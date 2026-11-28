@@ -61,28 +61,32 @@ Instant parseDate(def dt) {
   return Instant.MIN;
 }
 
-if (ctx._source.total_occurrences == 0 || parseDate(ctx._source.first_occurrence).isAfter(parseDate(params.minOccurrenceDateUtc))) {
+boolean resetFirst = ctx._source.total_occurrences == 0
+  ? parseDate(ctx._source.first_occurrence) != parseDate(params.minOccurrenceDateUtc)
+  : parseDate(ctx._source.first_occurrence).isAfter(parseDate(params.minOccurrenceDateUtc));
+boolean extendLast = parseDate(ctx._source.last_occurrence).isBefore(parseDate(params.maxOccurrenceDateUtc));
+if (params.count == 0 && !resetFirst && !extendLast) {
+  ctx.op = 'noop';
+  return;
+}
+
+if (resetFirst) {
   ctx._source.first_occurrence = params.minOccurrenceDateUtc;
 }
 
-if (parseDate(ctx._source.last_occurrence).isBefore(parseDate(params.maxOccurrenceDateUtc))) {
+if (extendLast) {
   ctx._source.last_occurrence = params.maxOccurrenceDateUtc;
-}
-
-if (parseDate(ctx._source.updated_utc).isBefore(parseDate(params.updated_utc))) {
-  ctx._source.updated_utc = params.updated_utc;
 }
 
 ctx._source.total_occurrences += params.count;";
 
         var operation = new ScriptPatch(script.TrimScript())
         {
-            Params = new Dictionary<string, object>(4)
+            Params = new Dictionary<string, object>(3)
             {
                 { "minOccurrenceDateUtc", minOccurrenceDateUtc },
                 { "maxOccurrenceDateUtc", maxOccurrenceDateUtc },
-                { "count", count },
-                { "updated_utc", _timeProvider.GetUtcNow().UtcDateTime }
+                { "count", count }
             }
         };
 
@@ -115,30 +119,25 @@ Instant parseDate(def dt) {
     return Instant.MIN;
 }
 
-if (ctx._source.total_occurrences == null || ctx._source.total_occurrences < params.totalOccurrences) {
-    ctx._source.total_occurrences = params.totalOccurrences;
-}
+boolean increaseCount = ctx._source.total_occurrences == null || ctx._source.total_occurrences < params.totalOccurrences;
+boolean extendFirst = parseDate(ctx._source.first_occurrence).isAfter(parseDate(params.firstOccurrenceUtc));
+boolean extendLast = parseDate(ctx._source.last_occurrence).isBefore(parseDate(params.lastOccurrenceUtc));
 
-if (parseDate(ctx._source.first_occurrence).isAfter(parseDate(params.firstOccurrenceUtc))) {
-    ctx._source.first_occurrence = params.firstOccurrenceUtc;
-}
-
-if (parseDate(ctx._source.last_occurrence).isBefore(parseDate(params.lastOccurrenceUtc))) {
-    ctx._source.last_occurrence = params.lastOccurrenceUtc;
-}
-
-if (parseDate(ctx._source.updated_utc).isBefore(parseDate(params.updated_utc))) {
-    ctx._source.updated_utc = params.updated_utc;
+if (!increaseCount && !extendFirst && !extendLast) {
+    ctx.op = 'noop';
+} else {
+    if (increaseCount) ctx._source.total_occurrences = params.totalOccurrences;
+    if (extendFirst) ctx._source.first_occurrence = params.firstOccurrenceUtc;
+    if (extendLast) ctx._source.last_occurrence = params.lastOccurrenceUtc;
 }";
 
         var operation = new ScriptPatch(script.TrimScript())
         {
-            Params = new Dictionary<string, object>(4)
+            Params = new Dictionary<string, object>(3)
             {
                 { "firstOccurrenceUtc", firstOccurrenceUtc },
                 { "lastOccurrenceUtc", lastOccurrenceUtc },
-                { "totalOccurrences", totalOccurrences },
-                { "updated_utc", _timeProvider.GetUtcNow().UtcDateTime }
+                { "totalOccurrences", totalOccurrences }
             }
         };
 
@@ -148,7 +147,7 @@ if (parseDate(ctx._source.updated_utc).isBefore(parseDate(params.updated_utc))) 
         }
         catch (DocumentNotFoundException)
         {
-            return true;
+            return false;
         }
     }
 
@@ -197,9 +196,16 @@ if (ctx._source.{field} == true) {{
         await Cache.RemoveAsync(GetClaimCacheKey(stack, kind));
 
         string field = GetPendingField(kind);
+        string script = $@"
+if (ctx._source.{field} == true) {{
+  ctx.op = 'noop';
+}} else {{
+  ctx._source.{field} = true;
+}}";
+
         try
         {
-            await PatchAsync(stack.Id, new ScriptPatch($"ctx._source.{field} = true;"), o => o.Notifications(false));
+            await PatchAsync(stack.Id, new ScriptPatch(script.TrimScript()), o => o.Notifications(false));
             await InvalidateStackCacheAsync(stack);
         }
         catch (DocumentNotFoundException)
@@ -240,6 +246,11 @@ if (ctx._source.{field} == true) {{
         // A script update changes only these fields on the current document, so a regression cannot restore or drop a claimed flag.
         // The claim guard key belongs to the regression cycle (see GetClaimCacheKey), so an earlier cycle's key never blocks this one.
         const string script = @"
+if (ctx._source.status == 'regressed' && ctx._source.is_new_notification_pending == false &&
+    ctx._source.is_regression_notification_pending == params.notificationPending) {
+    ctx.op = 'noop';
+    return;
+}
 ctx._source.status = 'regressed';
 ctx._source.is_new_notification_pending = false;
 ctx._source.is_regression_notification_pending = params.notificationPending;";
@@ -264,13 +275,21 @@ ctx._source.is_regression_notification_pending = params.notificationPending;";
         // Only the fields a status change owns are written. Whole-document saves of a copy that was read earlier would roll back counters
         // that ingestion incremented since, so patch the document that is current in the index.
         const string script = @"
+if (ctx._source.status == params.status &&
+    ctx._source.snooze_until_utc == params.snoozeUntilUtc &&
+    ctx._source.fixed_in_version == params.fixedInVersion &&
+    ctx._source.date_fixed == params.dateFixed &&
+    ctx._source.is_new_notification_pending == params.isNewNotificationPending &&
+    ctx._source.is_regression_notification_pending == params.isRegressionNotificationPending) {
+    ctx.op = 'noop';
+    return;
+}
 ctx._source.status = params.status;
 ctx._source.snooze_until_utc = params.snoozeUntilUtc;
 ctx._source.fixed_in_version = params.fixedInVersion;
 ctx._source.date_fixed = params.dateFixed;
 ctx._source.is_new_notification_pending = params.isNewNotificationPending;
-ctx._source.is_regression_notification_pending = params.isRegressionNotificationPending;
-ctx._source.updated_utc = params.updatedUtc;";
+ctx._source.is_regression_notification_pending = params.isRegressionNotificationPending;";
 
         var updatedUtc = _timeProvider.GetUtcNow().UtcDateTime;
         foreach (var stack in stacks)
@@ -321,6 +340,25 @@ ctx._source.updated_utc = params.updatedUtc;";
             q => q.Organization(organizationId).Project(projectId),
             new PartialPatch(new { is_deleted = true, updated_utc = _timeProvider.GetUtcNow().UtcDateTime })
         );
+    }
+
+    protected override ScriptPatch ApplyDateTracking(ScriptPatch script)
+    {
+        // Preserve Foundatio's explicit mapped-field override for callers that manage their own timestamp.
+        if (script.Params?.ContainsKey("updated_utc") == true)
+            return base.ApplyDateTracking(script);
+
+        const string updateTimestamp = @"
+if (ctx.op == 'noop' || ctx.op == 'none') return;
+if (ctx._source.updated_utc != null) {
+    try {
+        if (!Instant.parse(ctx._source.updated_utc).isBefore(Instant.parse(params.updatedUtc))) return;
+    } catch (DateTimeParseException e) {}
+}
+ctx._source.updated_utc = params.updatedUtc;";
+        var parameters = script.Params is null ? new Dictionary<string, object>() : new Dictionary<string, object>(script.Params);
+        parameters.TryAdd("updatedUtc", _timeProvider.GetUtcNow().UtcDateTime);
+        return new ScriptPatch($"{script.Script} {updateTimestamp.TrimScript()}") { Params = parameters };
     }
 
     protected override async Task AddDocumentsToCacheAsync(ICollection<FindHit<Stack>> findHits, ICommandOptions options, bool isDirtyRead)

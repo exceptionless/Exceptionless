@@ -205,55 +205,52 @@ public sealed class StackRepositoryTests : IntegrationTestsBase
         return await _repository.SaveAsync(stack, o => o.ImmediateConsistency());
     }
 
-    [Fact]
-    public async Task ReleaseNotificationAsync_WhenCalledTwice_AllowsExactlyOneMoreClaim()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ReleaseNotificationAsync_OnlyUpdatesTimestampWhenRestoringFlag(bool alreadyReleased)
     {
         // Arrange
         var stack = await AddPendingStackAsync();
-        var step = TimeSpan.FromMinutes(1);
-        TimeProvider.Advance(step);
+        await _repository.TryClaimNotificationAsync(stack, PendingStackNotification.New);
+        if (alreadyReleased)
+            await _repository.ReleaseNotificationAsync(stack, PendingStackNotification.New);
+
+        var before = (await _repository.GetByIdAsync(stack.Id, o => o.Cache(false)))!;
+        var releaseUtc = before.UpdatedUtc.AddMinutes(1);
+        TimeProvider.SetUtcNow(releaseUtc);
+
+        // Act
+        await _repository.ReleaseNotificationAsync(stack, PendingStackNotification.New);
+
+        // Assert
+        var released = (await _repository.GetByIdAsync(stack.Id, o => o.Cache(false)))!;
+        Assert.True(released.IsNewNotificationPending);
+        Assert.Equal(alreadyReleased ? before.UpdatedUtc : releaseUtc, released.UpdatedUtc);
+    }
+
+    [Fact]
+    public async Task TryClaimNotificationAsync_AfterTwoReleases_AllowsExactlyOneMoreClaim()
+    {
+        // Arrange
+        var stack = await AddPendingStackAsync();
+        await _repository.TryClaimNotificationAsync(stack, PendingStackNotification.New);
+        await _repository.ReleaseNotificationAsync(stack, PendingStackNotification.New);
+        await _repository.ReleaseNotificationAsync(stack, PendingStackNotification.New);
+        TimeProvider.Advance(TimeSpan.FromMinutes(1));
+        var claimUtc = TimeProvider.GetUtcNow().UtcDateTime;
 
         // Act
         bool claimed = await _repository.TryClaimNotificationAsync(stack, PendingStackNotification.New);
-
-        // Assert
-        var afterClaim = await _repository.GetByIdAsync(stack.Id, o => o.Cache(false));
-        Assert.True(claimed);
-        Assert.NotNull(afterClaim);
-        Assert.False(afterClaim.IsNewNotificationPending);
-        Assert.Equal(TimeProvider.GetUtcNow().UtcDateTime, afterClaim.UpdatedUtc);
-
-        for (int release = 0; release < 2; release++)
-        {
-            // Arrange
-            TimeProvider.Advance(step);
-
-            // Act
-            await _repository.ReleaseNotificationAsync(stack, PendingStackNotification.New);
-
-            // Assert
-            var afterRelease = await _repository.GetByIdAsync(stack.Id, o => o.Cache(false));
-            Assert.NotNull(afterRelease);
-            Assert.True(afterRelease.IsNewNotificationPending);
-            Assert.Equal(TimeProvider.GetUtcNow().UtcDateTime, afterRelease.UpdatedUtc);
-        }
-
-        // Arrange
-        TimeProvider.Advance(step);
-        var reclaimedUtc = TimeProvider.GetUtcNow().UtcDateTime;
-
-        // Act
-        bool reclaimed = await _repository.TryClaimNotificationAsync(stack, PendingStackNotification.New);
-        TimeProvider.Advance(step);
+        TimeProvider.Advance(TimeSpan.FromMinutes(1));
         bool claimedAgain = await _repository.TryClaimNotificationAsync(stack, PendingStackNotification.New);
 
         // Assert
-        var afterReclaim = await _repository.GetByIdAsync(stack.Id, o => o.Cache(false));
-        Assert.True(reclaimed);
+        var saved = (await _repository.GetByIdAsync(stack.Id, o => o.Cache(false)))!;
+        Assert.True(claimed);
         Assert.False(claimedAgain);
-        Assert.NotNull(afterReclaim);
-        Assert.False(afterReclaim.IsNewNotificationPending);
-        Assert.Equal(reclaimedUtc, afterReclaim.UpdatedUtc);
+        Assert.False(saved.IsNewNotificationPending);
+        Assert.Equal(claimUtc, saved.UpdatedUtc);
     }
 
     [Fact]
@@ -278,122 +275,99 @@ public sealed class StackRepositoryTests : IntegrationTestsBase
         Assert.Equal(expectedUpdatedUtc, regressed.UpdatedUtc);
     }
 
-    [Fact]
-    public async Task CanIncrementEventCounterAsync()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task UpdateStateAsync_OnlyUpdatesTimestampWhenStatusChanges(bool alreadyFixed)
     {
         // Arrange
-        var stack = await _repository.AddAsync(_stackData.GenerateStack(projectId: TestConstants.ProjectId, organizationId: TestConstants.OrganizationId), o => o.ImmediateConsistency());
-        var utcNow = TimeProvider.GetUtcNow().UtcDateTime;
-        var updatedUtc = stack.UpdatedUtc;
-        TimeProvider.SetUtcNow(updatedUtc.AddMinutes(-1));
+        var stack = await AddPendingStackAsync();
+        stack.MarkFixed(null, TimeProvider);
+        if (alreadyFixed)
+            await _repository.UpdateStateAsync([stack]);
+
+        var before = (await _repository.GetByIdAsync(stack.Id, o => o.Cache(false)))!;
+        var updateUtc = before.UpdatedUtc.AddMinutes(1);
+        TimeProvider.SetUtcNow(updateUtc);
 
         // Act
-        await _repository.IncrementEventCounterAsync(stack.OrganizationId, stack.ProjectId, stack.Id, utcNow, utcNow, 1);
+        await _repository.UpdateStateAsync([stack]);
 
         // Assert
-        Assert.Equal(0, stack.TotalOccurrences);
-        Assert.True(stack.FirstOccurrence <= utcNow);
-        Assert.True(stack.LastOccurrence <= utcNow);
-        Assert.NotEqual(DateTime.MinValue, stack.CreatedUtc);
-        Assert.NotEqual(DateTime.MinValue, stack.UpdatedUtc);
-        Assert.Equal(stack.CreatedUtc, stack.UpdatedUtc);
+        var saved = (await _repository.GetByIdAsync(stack.Id, o => o.Cache(false)))!;
+        Assert.Equal(stack.Status, saved.Status);
+        Assert.Equal(stack.DateFixed, saved.DateFixed);
+        Assert.Equal(alreadyFixed ? before.UpdatedUtc : updateUtc, saved.UpdatedUtc);
+    }
 
-        stack = await _repository.GetByIdAsync(stack.Id, o => o.Cache(false));
-        Assert.NotNull(stack);
-        Assert.Equal(1, stack.TotalOccurrences);
-        Assert.Equal(utcNow, stack.FirstOccurrence);
-        Assert.Equal(utcNow, stack.LastOccurrence);
-        Assert.Equal(updatedUtc, stack.CreatedUtc);
-        Assert.Equal(updatedUtc, stack.UpdatedUtc);
-
+    [Theory]
+    [InlineData(0, 1, -1, 1, 1)]
+    [InlineData(1, -1, 1, -1, 0)]
+    [InlineData(1, 1, 1, 0, 1)]
+    public async Task IncrementEventCounterAsync_UpdatesCountAndOccurrenceRangeWithoutRewindingTimestamp(
+        int initialCount, int eventDay, int clockMinutes, int expectedFirstDay, int expectedLastDay)
+    {
         // Arrange
-        TimeProvider.Advance(TimeSpan.FromMinutes(2));
-        var earlier = utcNow.AddDays(-1);
+        var baseline = TimeProvider.GetUtcNow().UtcDateTime;
+        var stack = await _repository.AddAsync(_stackData.GenerateStack(
+            organizationId: TestConstants.OrganizationId, projectId: TestConstants.ProjectId,
+            utcFirstOccurrence: baseline, utcLastOccurrence: baseline, totalOccurrences: initialCount));
+        var eventUtc = baseline.AddDays(eventDay);
+        TimeProvider.SetUtcNow(stack.UpdatedUtc.AddMinutes(clockMinutes));
 
         // Act
-        await _repository.IncrementEventCounterAsync(stack.OrganizationId, stack.ProjectId, stack.Id, earlier, earlier, 1);
+        bool modified = await _repository.IncrementEventCounterAsync(stack.OrganizationId, stack.ProjectId, stack.Id, eventUtc, eventUtc, 1);
 
         // Assert
-        stack = await _repository.GetByIdAsync(stack.Id, o => o.Cache(false));
-        Assert.NotNull(stack);
-        Assert.Equal(2, stack.TotalOccurrences);
-        Assert.Equal(earlier, stack.FirstOccurrence);
-        Assert.Equal(utcNow, stack.LastOccurrence);
-        Assert.Equal(TimeProvider.GetUtcNow().UtcDateTime, stack.UpdatedUtc);
-
-        // Arrange
-        var later = utcNow.AddDays(1);
-
-        // Act
-        await _repository.IncrementEventCounterAsync(stack.OrganizationId, stack.ProjectId, stack.Id, later, later, 1);
-
-        // Assert
-        stack = await _repository.GetByIdAsync(stack.Id, o => o.Cache(false));
-        Assert.NotNull(stack);
-        Assert.Equal(3, stack.TotalOccurrences);
-        Assert.Equal(earlier, stack.FirstOccurrence);
-        Assert.Equal(later, stack.LastOccurrence);
+        var saved = (await _repository.GetByIdAsync(stack.Id, o => o.Cache(false)))!;
+        Assert.True(modified);
+        Assert.Equal(initialCount + 1, saved.TotalOccurrences);
+        Assert.Equal(baseline.AddDays(expectedFirstDay), saved.FirstOccurrence);
+        Assert.Equal(baseline.AddDays(expectedLastDay), saved.LastOccurrence);
+        Assert.Equal(stack.CreatedUtc, saved.CreatedUtc);
+        Assert.Equal(stack.UpdatedUtc.AddMinutes(Math.Max(0, clockMinutes)), saved.UpdatedUtc);
     }
 
     [Fact]
-    public async Task SetEventCounterAsync_WhenIncomingValuesAreOlderOrLower_ShouldOnlyApplyMonotonicUpdates()
+    public async Task SetEventCounterAsync_WhenStackWasDeleted_ReturnsFalse()
     {
         // Arrange
-        var originalFirst = new DateTime(2026, 2, 15, 0, 0, 0, DateTimeKind.Utc);
-        var originalLast = new DateTime(2026, 2, 16, 0, 0, 0, DateTimeKind.Utc);
+        string missingId = TestConstants.InvalidStackId;
+        var now = TimeProvider.GetUtcNow().UtcDateTime;
+
+        // Act
+        bool repaired = await _repository.SetEventCounterAsync(missingId, now, now, 1);
+
+        // Assert
+        Assert.False(repaired);
+    }
+
+    [Theory]
+    [InlineData(5, 1, false)]
+    [InlineData(15, -1, true)]
+    [InlineData(15, 1, true)]
+    public async Task SetEventCounterAsync_AppliesOnlyNewInformation(int count, int clockMinutes, bool expectChange)
+    {
+        // Arrange
+        var first = TimeProvider.GetUtcNow().UtcDateTime.AddDays(-3);
+        var last = first.AddDays(2);
         var stack = await _repository.AddAsync(_stackData.GenerateStack(
-            generateId: true,
-            organizationId: TestConstants.OrganizationId,
-            projectId: TestConstants.ProjectId,
-            utcFirstOccurrence: originalFirst,
-            utcLastOccurrence: originalLast,
-            totalOccurrences: 10), o => o.ImmediateConsistency());
+            organizationId: TestConstants.OrganizationId, projectId: TestConstants.ProjectId,
+            utcFirstOccurrence: first, utcLastOccurrence: last, totalOccurrences: 10));
+        var incomingFirst = first.AddDays(expectChange ? -1 : 1);
+        var incomingLast = last.AddDays(expectChange ? 1 : -1);
+        TimeProvider.SetUtcNow(stack.UpdatedUtc.AddMinutes(clockMinutes));
 
         // Act
-        await _repository.SetEventCounterAsync(
-            stack.Id,
-            originalFirst.AddDays(1),
-            originalLast.AddDays(-1),
-            5,
-            sendNotifications: false);
+        bool modified = await _repository.SetEventCounterAsync(stack.Id, incomingFirst, incomingLast, count, sendNotifications: false);
 
         // Assert
-        var unchanged = await _repository.GetByIdAsync(stack.Id, o => o.Cache(false));
-        Assert.NotNull(unchanged);
-        Assert.Equal(10, unchanged.TotalOccurrences);
-        Assert.Equal(originalFirst, unchanged.FirstOccurrence);
-        Assert.Equal(originalLast, unchanged.LastOccurrence);
-
-        // Arrange
-        TimeProvider.SetUtcNow(unchanged.UpdatedUtc.AddMinutes(-1));
-
-        // Act
-        await _repository.SetEventCounterAsync(
-            stack.Id,
-            originalFirst.AddDays(-1),
-            originalLast.AddDays(1),
-            15,
-            sendNotifications: false);
-
-        // Assert
-        var updated = await _repository.GetByIdAsync(stack.Id, o => o.Cache(false));
-        Assert.NotNull(updated);
-        Assert.Equal(15, updated.TotalOccurrences);
-        Assert.Equal(originalFirst.AddDays(-1), updated.FirstOccurrence);
-        Assert.Equal(originalLast.AddDays(1), updated.LastOccurrence);
-        Assert.Equal(unchanged.UpdatedUtc, updated.UpdatedUtc);
-
-        // Arrange
-        TimeProvider.Advance(TimeSpan.FromMinutes(2));
-
-        // Act
-        await _repository.SetEventCounterAsync(stack.Id, updated.FirstOccurrence, updated.LastOccurrence, 16, sendNotifications: false);
-
-        // Assert
-        updated = await _repository.GetByIdAsync(stack.Id, o => o.Cache(false));
-        Assert.NotNull(updated);
-        Assert.Equal(16, updated.TotalOccurrences);
-        Assert.Equal(TimeProvider.GetUtcNow().UtcDateTime, updated.UpdatedUtc);
+        var saved = (await _repository.GetByIdAsync(stack.Id, o => o.Cache(false)))!;
+        Assert.Equal(expectChange, modified);
+        Assert.Equal(expectChange ? count : 10, saved.TotalOccurrences);
+        Assert.Equal(expectChange ? incomingFirst : first, saved.FirstOccurrence);
+        Assert.Equal(expectChange ? incomingLast : last, saved.LastOccurrence);
+        Assert.Equal(expectChange && clockMinutes > 0 ? TimeProvider.GetUtcNow().UtcDateTime : stack.UpdatedUtc, saved.UpdatedUtc);
     }
 
     [Fact]

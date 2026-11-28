@@ -138,6 +138,8 @@ await _tokenRepository.PatchAllAsync(
     o => o.ImmediateConsistency());
 ```
 
+Foundatio adds the mapped update timestamp to script and partial patches for date-tracked models. Stack scripts use camelCase parameters and the mapped `ctx._source.updated_utc` field. Set `ctx.op = 'noop'` when a script leaves the document unchanged. A single-document patch then returns false and preserves its timestamp. An exhausted version conflict throws. On the update-by-query path, bulk patch counts exclude skipped conflicts.
+
 ## Anti-Patterns
 
 Avoid these in normal repository/query work:
