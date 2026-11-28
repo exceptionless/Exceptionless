@@ -11,6 +11,7 @@ using Exceptionless.Tests.Utility;
 using Exceptionless.Web.Models;
 using FluentRest;
 using Foundatio.Repositories;
+using Foundatio.Xunit;
 using Microsoft.AspNetCore.Mvc;
 using Xunit;
 using ProblemDetails = Microsoft.AspNetCore.Mvc.ProblemDetails;
@@ -586,7 +587,9 @@ public sealed class WebHookEndpointTests : IntegrationTestsBase
 
         await RefreshDataAsync();
 
-        var previousLogs = AppLog.LogEntries;
+        // The shared API host retains the first test instance's logger factory.
+        var hostLog = Assert.IsType<TestLogger>(GetService<ILoggerFactory>());
+        var previousLogs = hostLog.LogEntries;
 
         // Act
         await SendRequestAsync(r => r
@@ -600,7 +603,7 @@ public sealed class WebHookEndpointTests : IntegrationTestsBase
         await RefreshDataAsync();
         var results = await _webHookRepository.GetByUrlAsync(zapierUrl);
         Assert.Empty(results.Documents);
-        var unsubscribeLogs = AppLog.LogEntries.Except(previousLogs).Where(entry => String.Equals(entry.EventId.Name, nameof(Exceptionless.Web.Extensions.LoggerExtensions.RemovingZapierUrls), StringComparison.Ordinal)).ToList();
+        var unsubscribeLogs = hostLog.LogEntries.Except(previousLogs).Where(entry => String.Equals(entry.EventId.Name, nameof(Exceptionless.Web.Extensions.LoggerExtensions.RemovingZapierUrls), StringComparison.Ordinal)).ToList();
         Assert.NotEmpty(unsubscribeLogs);
         Assert.All(unsubscribeLogs, entry =>
         {

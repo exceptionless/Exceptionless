@@ -1,7 +1,7 @@
-using System.Text.Json;
 using Exceptionless.Tests.Extensions;
 using Exceptionless.Web.Security;
 using FluentRest;
+using Foundatio.Serializer;
 using Microsoft.AspNetCore.Http;
 using Xunit;
 
@@ -12,7 +12,7 @@ public sealed class SpaCspReportEndpointTests : IntegrationTestsBase
     private const string ReportUrl = "https://localhost/csp-reports";
     private const string MediaType = "application/csp-report";
 
-    public SpaCspReportEndpointTests(ITestOutputHelper output, AppWebHostFactory factory) : base(output, factory) { }
+    public SpaCspReportEndpointTests(ITestOutputHelper output, AppWebHostFactory factory) : base(output, factory, shareHost: false) { }
 
     [Fact]
     public async Task PostAsync_BrowserReport_LogsOneSanitizedWarning()
@@ -36,7 +36,6 @@ public sealed class SpaCspReportEndpointTests : IntegrationTestsBase
               }
             }
             """;
-        var previousLogs = AppLog.LogEntries;
 
         // Act
         using var response = await SendRequestAsync(r => r
@@ -46,7 +45,7 @@ public sealed class SpaCspReportEndpointTests : IntegrationTestsBase
             .StatusCodeShouldBeNoContent());
 
         // Assert
-        var warning = Assert.Single(AppLog.LogEntries.Except(previousLogs), entry => entry.CategoryName == nameof(SpaCspReportEndpoint));
+        var warning = Assert.Single(Log.LogEntries, entry => entry.CategoryName == nameof(SpaCspReportEndpoint));
         Assert.Equal(LogLevel.Warning, warning.LogLevel);
         var fields = Assert.IsAssignableFrom<IEnumerable<KeyValuePair<string, object?>>>(warning.State).ToDictionary();
         Assert.Equal("script-src-elem", fields["EffectiveDirective"]);
@@ -59,7 +58,7 @@ public sealed class SpaCspReportEndpointTests : IntegrationTestsBase
         Assert.Equal((ushort)200, warning.Properties["DocumentStatusCode"]);
         Assert.Contains("csp", Assert.IsAssignableFrom<IEnumerable<string>>(warning.Properties["Tags"]));
         var scope = warning.Properties.Where(property => property.Value is not HttpContext);
-        string diagnostics = JsonSerializer.Serialize(new { fields, scope });
+        string diagnostics = GetService<ITextSerializer>().SerializeToString(new { fields, scope });
         Assert.DoesNotContain("private-", diagnostics, StringComparison.Ordinal);
         Assert.DoesNotContain("/_app/env.js", diagnostics, StringComparison.Ordinal);
     }
@@ -75,8 +74,7 @@ public sealed class SpaCspReportEndpointTests : IntegrationTestsBase
     [InlineData(/* language=json */ """{"csp-report":{}}""", null, null, null)]
     public async Task PostAsync_ReportedViolation_PreservesDirectiveAndSanitizesSource(string report, string? directive, string? disposition, string? source)
     {
-        // Arrange
-        var previousLogs = AppLog.LogEntries;
+        // Arrange is provided by InlineData.
 
         // Act
         using var response = await SendRequestAsync(r => r
@@ -86,7 +84,7 @@ public sealed class SpaCspReportEndpointTests : IntegrationTestsBase
             .StatusCodeShouldBeNoContent());
 
         // Assert
-        var warning = Assert.Single(AppLog.LogEntries.Except(previousLogs), entry => entry.CategoryName == nameof(SpaCspReportEndpoint));
+        var warning = Assert.Single(Log.LogEntries, entry => entry.CategoryName == nameof(SpaCspReportEndpoint));
         Assert.Equal(LogLevel.Warning, warning.LogLevel);
         var fields = Assert.IsAssignableFrom<IEnumerable<KeyValuePair<string, object?>>>(warning.State).ToDictionary();
         Assert.Equal(directive, fields["EffectiveDirective"]);
@@ -106,8 +104,7 @@ public sealed class SpaCspReportEndpointTests : IntegrationTestsBase
     [InlineData(/* language=json */ """{"csp-report":{"blocked-uri":"inline"}}""", "application/json")]
     public async Task PostAsync_InvalidReport_ReturnsNoContentWithoutLogging(string body, string mediaType)
     {
-        // Arrange
-        var previousLogs = AppLog.LogEntries;
+        // Arrange is provided by InlineData.
 
         // Act
         using var response = await SendRequestAsync(r => r
@@ -117,7 +114,7 @@ public sealed class SpaCspReportEndpointTests : IntegrationTestsBase
             .StatusCodeShouldBeNoContent());
 
         // Assert
-        Assert.DoesNotContain(AppLog.LogEntries.Except(previousLogs), entry => entry.CategoryName == nameof(SpaCspReportEndpoint));
+        Assert.DoesNotContain(Log.LogEntries, entry => entry.CategoryName == nameof(SpaCspReportEndpoint));
     }
 
     [Fact]

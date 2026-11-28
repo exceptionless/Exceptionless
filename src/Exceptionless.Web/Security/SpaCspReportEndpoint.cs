@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Exceptionless.Web.Models;
+using Foundatio.Serializer;
 using Microsoft.AspNetCore.Cors;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Net.Http.Headers;
@@ -21,7 +22,7 @@ internal static class SpaCspReportEndpoint
 
     [DisableCors]
     [RequestSizeLimit(16 * 1024)]
-    private static async Task<IResult> ReceiveAsync(HttpRequest request, JsonSerializerOptions jsonOptions, ILoggerFactory loggerFactory)
+    private static async Task<IResult> ReceiveAsync(HttpRequest request, ITextSerializer serializer, ILoggerFactory loggerFactory)
     {
         if (!MediaTypeHeaderValue.TryParse(request.ContentType, out var contentType) ||
             !String.Equals(contentType.MediaType.Value, "application/csp-report", StringComparison.OrdinalIgnoreCase))
@@ -30,8 +31,11 @@ internal static class SpaCspReportEndpoint
         CspReportEnvelope? envelope;
         try
         {
-            // Browsers post application/csp-report, which the Minimal API JSON body binder rejects.
-            envelope = await JsonSerializer.DeserializeAsync<CspReportEnvelope>(request.Body, jsonOptions, request.HttpContext.RequestAborted);
+            // Kestrel requires async body reads. ITextSerializer reads its input synchronously.
+            using var body = new MemoryStream();
+            await request.Body.CopyToAsync(body, request.HttpContext.RequestAborted);
+            body.Position = 0;
+            envelope = serializer.Deserialize<CspReportEnvelope>(body);
         }
         catch (JsonException)
         {

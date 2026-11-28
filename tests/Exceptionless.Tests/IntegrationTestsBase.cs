@@ -40,7 +40,7 @@ public abstract class IntegrationTestsBase : TestWithLoggingBase, Xunit.IAsyncLi
     private readonly ProxyTimeProvider _timeProvider;
     protected readonly IList<IDisposable> _disposables = new List<IDisposable>();
 
-    public IntegrationTestsBase(ITestOutputHelper output, AppWebHostFactory factory) : base(output)
+    public IntegrationTestsBase(ITestOutputHelper output, AppWebHostFactory factory, bool shareHost = true) : base(output)
     {
         _factory = factory;
         Log.DefaultLogLevel = LogLevel.Information;
@@ -50,14 +50,8 @@ public abstract class IntegrationTestsBase : TestWithLoggingBase, Xunit.IAsyncLi
         Log.SetLogLevel("StartupActions", LogLevel.Warning);
         Log.SetLogLevel<Microsoft.AspNetCore.DataProtection.KeyManagement.XmlKeyManager>(LogLevel.Warning);
 
-        var configuredFactory = factory.Factories.Count > 0 ? factory.Factories[0] : null;
-        if (configuredFactory is null)
-        {
-            configuredFactory = factory.WithWebHostBuilder(builder =>
-            {
-                builder.ConfigureTestServices(RegisterServices); // happens after normal container configure and overrides services
-            });
-        }
+        var sharedFactory = shareHost ? factory.Factories.FirstOrDefault() : null;
+        var configuredFactory = sharedFactory ?? factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(RegisterServices));
 
         _server = configuredFactory.Server;
         _server.PreserveExecutionContext = true;
@@ -65,7 +59,6 @@ public abstract class IntegrationTestsBase : TestWithLoggingBase, Xunit.IAsyncLi
         var testScope = configuredFactory.Services.CreateScope();
         _disposables.Add(testScope);
         ServiceProvider = testScope.ServiceProvider;
-        AppLog = ServiceProvider.GetTestLogger();
 
         _configuration = GetService<ExceptionlessElasticConfiguration>();
 
@@ -75,6 +68,8 @@ public abstract class IntegrationTestsBase : TestWithLoggingBase, Xunit.IAsyncLi
             throw new InvalidOperationException("TimeProvider must be of type ProxyTimeProvider");
 
         _disposables.Add(new DisposableAction(() => _timeProvider.Restore()));
+        if (!shareHost)
+            _disposables.Add(configuredFactory);
     }
 
     public override async ValueTask InitializeAsync()
@@ -90,7 +85,6 @@ public abstract class IntegrationTestsBase : TestWithLoggingBase, Xunit.IAsyncLi
         await ResetDataAsync();
     }
 
-    protected TestLogger AppLog { get; }
     protected ProxyTimeProvider TimeProvider => _timeProvider;
 
     private IServiceProvider ServiceProvider { get; }
@@ -103,7 +97,6 @@ public abstract class IntegrationTestsBase : TestWithLoggingBase, Xunit.IAsyncLi
     protected virtual void RegisterServices(IServiceCollection services)
     {
         // use xunit test logger
-        services.AddSingleton(Log);
         services.AddSingleton<ILoggerFactory>(Log);
         services.AddSingleton(typeof(ILogger<>), typeof(Logger<>));
         services.ReplaceSingleton<TimeProvider>(_ => new ProxyTimeProvider());
