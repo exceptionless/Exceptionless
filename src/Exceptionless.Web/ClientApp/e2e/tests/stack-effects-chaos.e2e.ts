@@ -91,7 +91,7 @@ test('stack effects stay bounded through background, paging, and navigation chao
         try {
             await pendingApiRequests.waitForPendingRequests();
             await openStackDetail(page, `/stack/${journey.stackId}`, e2eScenario.projectId);
-            await expect(page).toHaveURL(new RegExp(`/stack/${journey.stackId}$`));
+            await expect(page).toHaveURL(new RegExp(`/stack/${journey.stackId}/event/${journey.eventId}$`));
         } finally {
             page.off('requestfailed', recordFailedDetailRequest);
         }
