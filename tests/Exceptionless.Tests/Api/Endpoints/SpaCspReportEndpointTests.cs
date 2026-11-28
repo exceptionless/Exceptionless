@@ -15,12 +15,6 @@ public sealed class SpaCspReportEndpointTests : IntegrationTestsBase
 
     public SpaCspReportEndpointTests(ITestOutputHelper output, AppWebHostFactory factory) : base(output, factory) { }
 
-    protected override void RegisterServices(IServiceCollection services)
-    {
-        base.RegisterServices(services);
-        services.AddSingleton(Log);
-    }
-
     [Fact]
     public async Task PostAsync_BrowserReport_LogsOneSanitizedWarning()
     {
@@ -133,7 +127,8 @@ public sealed class SpaCspReportEndpointTests : IntegrationTestsBase
 
     private async Task<LogEntry[]> PostReportAsync(string body, string mediaType = MediaType)
     {
-        var log = GetService<TestLogger>();
+        var log = GetService<ILoggerFactory>() as TestLogger;
+        Assert.NotNull(log);
         var previousEntries = log.LogEntries;
 
         using var response = await SendRequestAsync(r => r
@@ -143,7 +138,7 @@ public sealed class SpaCspReportEndpointTests : IntegrationTestsBase
             .StatusCodeShouldBeNoContent());
 
         return log.LogEntries.Except(previousEntries)
-            .Where(entry => entry.CategoryName == nameof(SpaCspReportEndpoint))
+            .Where(entry => String.Equals(entry.CategoryName, nameof(SpaCspReportEndpoint), StringComparison.Ordinal))
             .ToArray();
     }
 }
