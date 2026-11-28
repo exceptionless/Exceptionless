@@ -65,6 +65,7 @@ public abstract class IntegrationTestsBase : TestWithLoggingBase, Xunit.IAsyncLi
         var testScope = configuredFactory.Services.CreateScope();
         _disposables.Add(testScope);
         ServiceProvider = testScope.ServiceProvider;
+        AppLog = ServiceProvider.GetTestLogger();
 
         _configuration = GetService<ExceptionlessElasticConfiguration>();
 
@@ -89,6 +90,7 @@ public abstract class IntegrationTestsBase : TestWithLoggingBase, Xunit.IAsyncLi
         await ResetDataAsync();
     }
 
+    protected TestLogger AppLog { get; }
     protected ProxyTimeProvider TimeProvider => _timeProvider;
 
     private IServiceProvider ServiceProvider { get; }
@@ -101,6 +103,7 @@ public abstract class IntegrationTestsBase : TestWithLoggingBase, Xunit.IAsyncLi
     protected virtual void RegisterServices(IServiceCollection services)
     {
         // use xunit test logger
+        services.AddSingleton(Log);
         services.AddSingleton<ILoggerFactory>(Log);
         services.AddSingleton(typeof(ILogger<>), typeof(Logger<>));
         services.ReplaceSingleton<TimeProvider>(_ => new ProxyTimeProvider());

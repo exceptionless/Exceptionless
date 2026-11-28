@@ -1,6 +1,5 @@
 using System.Text.Json;
-using System.Text.Json.Serialization;
-using Foundatio.Serializer;
+using Exceptionless.Web.Models;
 using Microsoft.AspNetCore.Cors;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Net.Http.Headers;
@@ -22,45 +21,34 @@ internal static class SpaCspReportEndpoint
 
     [DisableCors]
     [RequestSizeLimit(16 * 1024)]
-    private static async Task<IResult> ReceiveAsync(HttpRequest request, ITextSerializer serializer, ILoggerFactory loggerFactory)
+    private static async Task<IResult> ReceiveAsync(HttpRequest request, JsonSerializerOptions jsonOptions, ILoggerFactory loggerFactory)
     {
         if (!MediaTypeHeaderValue.TryParse(request.ContentType, out var contentType) ||
             !String.Equals(contentType.MediaType.Value, "application/csp-report", StringComparison.OrdinalIgnoreCase))
             return TypedResults.NoContent();
 
+        CspReportEnvelope? envelope;
         try
         {
-            using var body = new MemoryStream();
-            await request.Body.CopyToAsync(body, request.HttpContext.RequestAborted);
-            body.Position = 0;
-            var envelope = serializer.Deserialize<ReportEnvelope>(body);
-            if (envelope?.Report is { } report)
-            {
-                // Inspect only the wire names so an unfamiliar or null-valued field still identifies a report.
-                using var document = JsonDocument.Parse(body.GetBuffer().AsMemory(0, (int)body.Length));
-                var fields = document.RootElement.EnumerateObject()
-                    .Last(property => String.Equals(property.Name, "csp-report", StringComparison.OrdinalIgnoreCase)).Value;
-                if (fields.GetPropertyCount() > 0)
-                {
-                    var names = fields.EnumerateObject().Select(field => GetName(field.Name)).OfType<string>();
-                    LogReport(loggerFactory.CreateLogger(nameof(SpaCspReportEndpoint)), request.HttpContext, report, String.Join(", ", names));
-                }
-            }
-        }
-        catch (BadHttpRequestException ex)
-        {
-            // Preserve Kestrel's rejection status without reporting it as an application error.
-            return TypedResults.StatusCode(ex.StatusCode);
+            // Browsers post application/csp-report, which the Minimal API JSON body binder rejects.
+            envelope = await JsonSerializer.DeserializeAsync<CspReportEnvelope>(request.Body, jsonOptions, request.HttpContext.RequestAborted);
         }
         catch (JsonException)
         {
             return TypedResults.NoContent();
         }
+        catch (BadHttpRequestException ex)
+        {
+            return TypedResults.StatusCode(ex.StatusCode);
+        }
+
+        if (envelope?.Report is { } report)
+            LogReport(loggerFactory.CreateLogger(nameof(SpaCspReportEndpoint)), request.HttpContext, report);
 
         return TypedResults.NoContent();
     }
 
-    private static void LogReport(ILogger logger, HttpContext httpContext, CspReport report, string fieldNames)
+    private static void LogReport(ILogger logger, HttpContext httpContext, CspReport report)
     {
         string? directive = GetName(report.EffectiveDirective)
             ?? GetName(report.ViolatedDirective?.Split((char[]?)null, 2, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault());
@@ -76,8 +64,7 @@ internal static class SpaCspReportEndpoint
             .Property("SourceFileOrigin", GetOrigin(sourceFile))
             .Property("LineNumber", report.LineNumber)
             .Property("ColumnNumber", report.ColumnNumber)
-            .Property("DocumentStatusCode", report.StatusCode)
-            .Property("ReportFields", fieldNames));
+            .Property("DocumentStatusCode", report.StatusCode));
         logger.LogWarning("CSP {EffectiveDirective:l} ({Disposition:l}): {BlockedSource:l}", directive, disposition, blockedSource);
     }
 
@@ -88,34 +75,4 @@ internal static class SpaCspReportEndpoint
         uri?.Scheme is "http" or "https" or "ws" or "wss"
             ? uri.GetComponents(UriComponents.SchemeAndServer, UriFormat.UriEscaped)
             : null;
-
-    private sealed record ReportEnvelope([property: JsonPropertyName("csp-report")] CspReport? Report);
-
-    private sealed record CspReport(
-        [property: JsonPropertyName("effective-directive"), JsonConverter(typeof(OptionalScalarConverter<string>))] string? EffectiveDirective,
-        [property: JsonPropertyName("violated-directive"), JsonConverter(typeof(OptionalScalarConverter<string>))] string? ViolatedDirective,
-        [property: JsonPropertyName("disposition"), JsonConverter(typeof(OptionalScalarConverter<string>))] string? Disposition,
-        [property: JsonPropertyName("blocked-uri"), JsonConverter(typeof(OptionalScalarConverter<string>))] string? BlockedUri,
-        [property: JsonPropertyName("document-uri"), JsonConverter(typeof(OptionalScalarConverter<string>))] string? DocumentUri,
-        [property: JsonPropertyName("source-file"), JsonConverter(typeof(OptionalScalarConverter<string>))] string? SourceFile,
-        [property: JsonPropertyName("line-number"), JsonConverter(typeof(OptionalScalarConverter<int?>))] int? LineNumber,
-        [property: JsonPropertyName("column-number"), JsonConverter(typeof(OptionalScalarConverter<int?>))] int? ColumnNumber,
-        [property: JsonPropertyName("status-code"), JsonConverter(typeof(OptionalScalarConverter<int?>))] int? StatusCode);
-
-    // An unfamiliar shape for one optional field must not discard the rest of the report.
-    private sealed class OptionalScalarConverter<T> : JsonConverter<T>
-    {
-        public override T? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
-        {
-            if (typeof(T) == typeof(string) && reader.TokenType == JsonTokenType.String ||
-                typeof(T) == typeof(int?) && reader.TokenType == JsonTokenType.Number && reader.TryGetInt32(out _))
-                return JsonSerializer.Deserialize<T>(ref reader, options);
-
-            reader.Skip();
-            return default;
-        }
-
-        public override void Write(Utf8JsonWriter writer, T value, JsonSerializerOptions options) =>
-            JsonSerializer.Serialize(writer, value, options);
-    }
 }
