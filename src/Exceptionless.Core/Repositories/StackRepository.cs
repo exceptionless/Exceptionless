@@ -69,8 +69,8 @@ if (parseDate(ctx._source.last_occurrence).isBefore(parseDate(params.maxOccurren
   ctx._source.last_occurrence = params.maxOccurrenceDateUtc;
 }
 
-if (parseDate(ctx._source.updated_utc).isBefore(parseDate(params.updatedUtc))) {
-  ctx._source.updated_utc = params.updatedUtc;
+if (parseDate(ctx._source.updated_utc).isBefore(parseDate(params.updated_utc))) {
+  ctx._source.updated_utc = params.updated_utc;
 }
 
 ctx._source.total_occurrences += params.count;";
@@ -82,7 +82,7 @@ ctx._source.total_occurrences += params.count;";
                 { "minOccurrenceDateUtc", minOccurrenceDateUtc },
                 { "maxOccurrenceDateUtc", maxOccurrenceDateUtc },
                 { "count", count },
-                { "updatedUtc", _timeProvider.GetUtcNow().UtcDateTime }
+                { "updated_utc", _timeProvider.GetUtcNow().UtcDateTime }
             }
         };
 
@@ -127,8 +127,8 @@ if (parseDate(ctx._source.last_occurrence).isBefore(parseDate(params.lastOccurre
     ctx._source.last_occurrence = params.lastOccurrenceUtc;
 }
 
-if (parseDate(ctx._source.updated_utc).isBefore(parseDate(params.updatedUtc))) {
-    ctx._source.updated_utc = params.updatedUtc;
+if (parseDate(ctx._source.updated_utc).isBefore(parseDate(params.updated_utc))) {
+    ctx._source.updated_utc = params.updated_utc;
 }";
 
         var operation = new ScriptPatch(script.TrimScript())
@@ -138,7 +138,7 @@ if (parseDate(ctx._source.updated_utc).isBefore(parseDate(params.updatedUtc))) {
                 { "firstOccurrenceUtc", firstOccurrenceUtc },
                 { "lastOccurrenceUtc", lastOccurrenceUtc },
                 { "totalOccurrences", totalOccurrences },
-                { "updatedUtc", _timeProvider.GetUtcNow().UtcDateTime }
+                { "updated_utc", _timeProvider.GetUtcNow().UtcDateTime }
             }
         };
 
