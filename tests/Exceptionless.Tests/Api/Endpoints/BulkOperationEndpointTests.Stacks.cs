@@ -24,17 +24,17 @@ public partial class BulkOperationEndpointTests
     public async Task Create_StackFilterSelection_AppliesTheActionToEveryMatchingStackAcrossBatches()
     {
         // Arrange
-        var now = TimeProvider.GetUtcNow();
+        var utcNow = TimeProvider.GetUtcNow();
         var (stacks, _) = await CreateDataAsync(d =>
         {
             for (int i = 0; i < 5; i++)
-                d.Event().TestProject().Status(StackStatus.Open).Date(now.AddMinutes(-i - 1)).Create(1);
+                d.Event().TestProject().Status(StackStatus.Open).Date(utcNow.AddMinutes(-i - 1)).Create(1);
 
-            d.Event().TestProject().Status(StackStatus.Open).Date(now.AddDays(-20));
-            d.Event().TestProject().Status(StackStatus.Fixed).Date(now.AddHours(-1));
-            d.Event().FreeProject().Status(StackStatus.Open).Date(now.AddHours(-1));
+            d.Event().TestProject().Status(StackStatus.Open).Date(utcNow.AddDays(-20));
+            d.Event().TestProject().Status(StackStatus.Fixed).Date(utcNow.AddHours(-1));
+            d.Event().FreeProject().Status(StackStatus.Open).Date(utcNow.AddHours(-1));
         });
-        var matching = stacks.Where(s => s.OrganizationId == SampleDataService.TEST_ORG_ID && s.Status == StackStatus.Open).Take(5).ToList();
+        var matching = stacks.Where(s => String.Equals(s.OrganizationId, SampleDataService.TEST_ORG_ID, StringComparison.Ordinal) && s.Status is StackStatus.Open).Take(5).ToList();
         var request = StackFilterRequest("stacks.change-status", "status:open", ("status", "ignored"));
 
         // Act
@@ -51,8 +51,8 @@ public partial class BulkOperationEndpointTests
         Assert.Equal(5, finished.Succeeded);
         Assert.Equal(0, finished.Failed);
         Assert.All(matching, s => Assert.Equal(StackStatus.Ignored, after[s.Id].Status));
-        Assert.Equal(StackStatus.Open, after[stacks.Single(s => s.OrganizationId == SampleDataService.FREE_ORG_ID).Id].Status);
-        Assert.Equal(StackStatus.Fixed, after[stacks.Single(s => s.Status == StackStatus.Fixed).Id].Status);
+        Assert.Equal(StackStatus.Open, after[stacks.Single(s => String.Equals(s.OrganizationId, SampleDataService.FREE_ORG_ID, StringComparison.Ordinal)).Id].Status);
+        Assert.Equal(StackStatus.Fixed, after[stacks.Single(s => s.Status is StackStatus.Fixed).Id].Status);
     }
 
     [Fact]
@@ -138,16 +138,16 @@ public partial class BulkOperationEndpointTests
     public async Task Create_StackFilterSelection_DeleteRemovesTheStacksTheSameWayAsTheSingleEndpointAndTheirEventsWithTheCleanupJob()
     {
         // Arrange
-        var now = TimeProvider.GetUtcNow();
+        var utcNow = TimeProvider.GetUtcNow();
         var (stacks, events) = await CreateDataAsync(d =>
         {
-            d.Event().TestProject().Date(now.AddHours(-1)).Create(2);
-            d.Event().TestProject().Date(now.AddHours(-1));
-            d.Event().TestProject().Date(now.AddDays(-20));
+            d.Event().TestProject().Date(utcNow.AddHours(-1)).Create(2);
+            d.Event().TestProject().Date(utcNow.AddHours(-1));
+            d.Event().TestProject().Date(utcNow.AddDays(-20));
         });
-        var outside = events.Single(e => e.Date < now.AddDays(-10));
-        var single = stacks.First(s => s.Id != outside.StackId);
-        var matching = stacks.Where(s => s.Id != outside.StackId && s.Id != single.Id).ToList();
+        var outside = events.Single(e => e.Date < utcNow.AddDays(-10));
+        var single = stacks.First(s => !String.Equals(s.Id, outside.StackId, StringComparison.Ordinal));
+        var matching = stacks.Where(s => !String.Equals(s.Id, outside.StackId, StringComparison.Ordinal) && !String.Equals(s.Id, single.Id, StringComparison.Ordinal)).ToList();
         var request = StackFilterRequest("stacks.delete", "");
 
         // Act
@@ -185,9 +185,9 @@ public partial class BulkOperationEndpointTests
             d.Event().TestProject().Project(SampleDataService.TEST_ROCKET_SHIP_PROJECT_ID);
             d.Event().FreeProject();
         });
-        var own = stacks.Single(s => s.ProjectId == SampleDataService.TEST_PROJECT_ID);
-        var otherProject = stacks.Single(s => s.ProjectId == SampleDataService.TEST_ROCKET_SHIP_PROJECT_ID);
-        var foreign = stacks.Single(s => s.OrganizationId == SampleDataService.FREE_ORG_ID);
+        var own = stacks.Single(s => String.Equals(s.ProjectId, SampleDataService.TEST_PROJECT_ID, StringComparison.Ordinal));
+        var otherProject = stacks.Single(s => String.Equals(s.ProjectId, SampleDataService.TEST_ROCKET_SHIP_PROJECT_ID, StringComparison.Ordinal));
+        var foreign = stacks.Single(s => String.Equals(s.OrganizationId, SampleDataService.FREE_ORG_ID, StringComparison.Ordinal));
 
         // Act
         var created = await CreateOperationAsync(StackIdRequest("stacks.delete", [own.Id, otherProject.Id, foreign.Id]) with { ProjectId = SampleDataService.TEST_PROJECT_ID });
