@@ -1,7 +1,7 @@
 import type { ConsoleMessage, Page, Request, Response } from '@playwright/test';
 
 import { expect, test } from '../fixtures/e2e-test';
-import { isApplicationApiRequest, trackPendingApiRequests, waitForEventDetailResponses } from '../support/api-request-monitor';
+import { isApplicationApiRequest, openStackDetail, trackPendingApiRequests, waitForEventDetailResponses } from '../support/api-request-monitor';
 import { ExceptionlessE2EJourney } from '../support/exceptionless-journey';
 import { createRepresentativeEvent } from '../support/synthetic-event';
 import {
@@ -207,8 +207,7 @@ test('event list and detail effects stay bounded through paging and background c
     await measureAction(diagnostics, 'stack detail discovery route remounts', async () => {
         for (let index = 0; index < 5; index++) {
             await pendingApiRequests.waitForPendingRequests();
-            await page.goto(`/stack/${journey.stackId}`);
-            await expect(page.getByRole('tab', { name: 'Overview' })).toBeVisible();
+            await openStackDetail(page, `/stack/${journey.stackId}`, e2eScenario.projectId);
         }
     });
     expect(actionSample(diagnostics, 'stack detail discovery route remounts').eventDetails).toBeLessThanOrEqual(10);
@@ -218,8 +217,7 @@ test('event list and detail effects stay bounded through paging and background c
     await measureAction(diagnostics, 'canonical stack event route remounts', async () => {
         for (let index = 0; index < 5; index++) {
             await pendingApiRequests.waitForPendingRequests();
-            await page.goto(`/stack/${journey.stackId}/event/${journey.eventId}`);
-            await expect(page.getByRole('tab', { name: 'Overview' })).toBeVisible();
+            await openStackDetail(page, `/stack/${journey.stackId}/event/${journey.eventId}`, e2eScenario.projectId);
         }
     });
     expect(actionSample(diagnostics, 'canonical stack event route remounts').eventDetails).toBeLessThanOrEqual(10);

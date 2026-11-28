@@ -1,7 +1,7 @@
 import type { ConsoleMessage, Page, Request, Response } from '@playwright/test';
 
 import { expect, test } from '../fixtures/e2e-test';
-import { isApplicationApiRequest, trackPendingApiRequests, waitForEventDetailResponses } from '../support/api-request-monitor';
+import { isApplicationApiRequest, openStackDetail, trackPendingApiRequests, waitForEventDetailResponses } from '../support/api-request-monitor';
 import { ExceptionlessE2EJourney } from '../support/exceptionless-journey';
 import { createRepresentativeEvent } from '../support/synthetic-event';
 import {
@@ -90,9 +90,8 @@ test('stack effects stay bounded through background, paging, and navigation chao
 
         try {
             await pendingApiRequests.waitForPendingRequests();
-            await page.goto(`/stack/${journey.stackId}`);
-            await expect(page).toHaveURL(new RegExp(`/stack/${journey.stackId}$`));
-            await expect(page.getByRole('tab', { name: 'Overview' })).toBeVisible();
+            await openStackDetail(page, `/stack/${journey.stackId}`, e2eScenario.projectId);
+            await expect(page).toHaveURL(new RegExp(`/stack/${journey.stackId}/event/${journey.eventId}$`));
         } finally {
             page.off('requestfailed', recordFailedDetailRequest);
         }
