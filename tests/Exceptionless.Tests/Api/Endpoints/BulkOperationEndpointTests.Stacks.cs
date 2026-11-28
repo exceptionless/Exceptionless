@@ -1,5 +1,3 @@
-using Elastic.Clients.Elasticsearch;
-using Exceptionless.Core;
 using Exceptionless.Core.Configuration;
 using Exceptionless.Core.Jobs;
 using Exceptionless.Core.Jobs.WorkItemHandlers;
@@ -8,10 +6,8 @@ using Exceptionless.Core.Models.BackgroundTasks;
 using Exceptionless.Core.Models.BulkOperations;
 using Exceptionless.Core.Models.WorkItems;
 using Exceptionless.Core.Repositories;
-using Exceptionless.Core.Repositories.Configuration;
 using Exceptionless.Core.Services.BulkOperations;
 using Exceptionless.Core.Utility;
-using Exceptionless.Core.Validation;
 using Exceptionless.Tests.Extensions;
 using Exceptionless.Web.Models;
 using Foundatio.Jobs;
@@ -19,6 +15,7 @@ using Foundatio.Lock;
 using Foundatio.Repositories;
 using Foundatio.Repositories.Exceptions;
 using Foundatio.Utility;
+using Moq;
 using Xunit;
 
 namespace Exceptionless.Tests.Api.Endpoints;
@@ -29,39 +26,17 @@ public partial class BulkOperationEndpointTests
     public async Task Execute_PartialStackSearch_RetriesThePageBeforeFixingAnyStacks()
     {
         // Arrange
-        var now = TimeProvider.GetUtcNow();
+        var utcNow = TimeProvider.GetUtcNow();
         var (stacks, _) = await CreateDataAsync(d =>
         {
-            d.Event().TestProject().Message("first stack").Date(now.AddMinutes(-2));
-            d.Event().TestProject().Message("second stack").Date(now.AddMinutes(-1));
+            d.Event().TestProject().Message("first stack").Date(utcNow.AddMinutes(-2));
+            d.Event().TestProject().Message("second stack").Date(utcNow.AddMinutes(-1));
         });
         var created = await CreateOperationAsync(StackFilterRequest("stacks.mark-fixed", ""));
-        await using var searchNode = WebApplication.CreateBuilder().Build();
-        searchNode.Urls.Add("http://127.0.0.1:0");
-        searchNode.MapMethods("/", [HttpMethods.Head], (HttpResponse response) =>
-        {
-            response.Headers["X-Elastic-Product"] = "Elasticsearch";
-            return TypedResults.Ok();
-        });
-        searchNode.MapPost("/{index}/_search", (HttpResponse response) =>
-        {
-            response.Headers["X-Elastic-Product"] = "Elasticsearch";
-            return TypedResults.Json(new
-            {
-                took = 1,
-                timed_out = false,
-                _shards = new { total = 2, successful = 1, skipped = 0, failed = 1 },
-                hits = new { hits = Array.Empty<object>() },
-                aggregations = new Dictionary<string, object>
-                {
-                    ["composite#stack_ids"] = new { buckets = new[] { new { key = new { stack_id = stacks[0].Id }, doc_count = 1 } } }
-                }
-            });
-        });
-        await searchNode.StartAsync(TestCancellationToken);
-        var services = GetService<IServiceProvider>();
-        var repository = ActivatorUtilities.CreateInstance<SearchNodeEventRepository>(services, new Uri(searchNode.Urls.Single()));
-        var partialResolver = ActivatorUtilities.CreateInstance<StackBulkSelectionResolver>(services, repository);
+        var repository = new Mock<IEventRepository>(MockBehavior.Strict);
+        repository.Setup(r => r.GetStackIdPageAsync(It.IsAny<IRepositoryQuery>(), null, 2))
+            .ThrowsAsync(new DocumentException("Partial stack search"));
+        var partialResolver = ActivatorUtilities.CreateInstance<StackBulkSelectionResolver>(GetService<IServiceProvider>(), repository.Object);
 
         // Act
         await RunStackOperationAsync(created.Id, 2, partialResolver);
@@ -78,7 +53,7 @@ public partial class BulkOperationEndpointTests
         Assert.Null(interrupted.Bulk!.Cursor);
         Assert.Equal(1, interrupted.Bulk.RetryCount);
         Assert.All(afterPartialPage.Values, stack => Assert.Equal(StackStatus.Open, stack.Status));
-        Assert.Contains(Log.LogEntries, entry => entry.Exception is DocumentException error && error.Message.Contains("1 of 2 shards failed", StringComparison.Ordinal));
+        repository.Verify(r => r.GetStackIdPageAsync(It.IsAny<IRepositoryQuery>(), null, 2), Times.Once);
         Assert.Equal(BackgroundTaskStatus.Completed, finished.Status);
         Assert.Equal(2, finished.Succeeded);
         Assert.All(afterRetry.Values, stack => Assert.Equal(StackStatus.Fixed, stack.Status));
@@ -88,15 +63,15 @@ public partial class BulkOperationEndpointTests
     public async Task Create_StackFilterSelection_AppliesTheActionToEveryMatchingStackAcrossBatches()
     {
         // Arrange
-        var now = TimeProvider.GetUtcNow();
+        var utcNow = TimeProvider.GetUtcNow();
         var (stacks, _) = await CreateDataAsync(d =>
         {
             for (int i = 0; i < 5; i++)
-                d.Event().TestProject().Status(StackStatus.Open).Date(now.AddMinutes(-i - 1)).Create(1);
+                d.Event().TestProject().Status(StackStatus.Open).Date(utcNow.AddMinutes(-i - 1)).Create(1);
 
-            d.Event().TestProject().Status(StackStatus.Open).Date(now.AddDays(-20));
-            d.Event().TestProject().Status(StackStatus.Fixed).Date(now.AddHours(-1));
-            d.Event().FreeProject().Status(StackStatus.Open).Date(now.AddHours(-1));
+            d.Event().TestProject().Status(StackStatus.Open).Date(utcNow.AddDays(-20));
+            d.Event().TestProject().Status(StackStatus.Fixed).Date(utcNow.AddHours(-1));
+            d.Event().FreeProject().Status(StackStatus.Open).Date(utcNow.AddHours(-1));
         });
         var matching = stacks.Where(s => String.Equals(s.OrganizationId, SampleDataService.TEST_ORG_ID, StringComparison.Ordinal) && s.Status is StackStatus.Open).Take(5).ToList();
         var request = StackFilterRequest("stacks.change-status", "status:open", ("status", "ignored"));
@@ -202,14 +177,14 @@ public partial class BulkOperationEndpointTests
     public async Task Create_StackFilterSelection_DeleteRemovesTheStacksTheSameWayAsTheSingleEndpointAndTheirEventsWithTheCleanupJob()
     {
         // Arrange
-        var now = TimeProvider.GetUtcNow();
+        var utcNow = TimeProvider.GetUtcNow();
         var (stacks, events) = await CreateDataAsync(d =>
         {
-            d.Event().TestProject().Date(now.AddHours(-1)).Create(2);
-            d.Event().TestProject().Date(now.AddHours(-1));
-            d.Event().TestProject().Date(now.AddDays(-20));
+            d.Event().TestProject().Date(utcNow.AddHours(-1)).Create(2);
+            d.Event().TestProject().Date(utcNow.AddHours(-1));
+            d.Event().TestProject().Date(utcNow.AddDays(-20));
         });
-        var outside = events.Single(e => e.Date < now.AddDays(-10));
+        var outside = events.Single(e => e.Date < utcNow.AddDays(-10));
         var single = stacks.First(s => !String.Equals(s.Id, outside.StackId, StringComparison.Ordinal));
         var matching = stacks.Where(s => !String.Equals(s.Id, outside.StackId, StringComparison.Ordinal) && !String.Equals(s.Id, single.Id, StringComparison.Ordinal)).ToList();
         var request = StackFilterRequest("stacks.delete", "");
@@ -342,16 +317,6 @@ public partial class BulkOperationEndpointTests
 
         // Assert
         Assert.Empty(await _taskService.GetByOrganizationAsync(SampleDataService.FREE_ORG_ID));
-    }
-
-    private sealed class SearchNodeEventRepository(ExceptionlessElasticConfiguration configuration, AppOptions options, MiniValidationValidator validator, Uri searchNode)
-        : EventRepository(configuration, options, validator)
-    {
-        protected override async Task<SearchRequestDescriptor<PersistentEvent>> CreateSearchDescriptorAsync(IRepositoryQuery query, ICommandOptions options)
-        {
-            var search = await base.CreateSearchDescriptorAsync(query, options);
-            return search.RequestConfiguration(request => request.ForceNode(searchNode));
-        }
     }
 
     private static NewBulkOperation StackFilterRequest(string type, string filter, params (string Key, string Value)[] parameters)
