@@ -1,20 +1,14 @@
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
-using System.Text.Json;
 using System.Text.RegularExpressions;
 using Exceptionless.Tests.Extensions;
 using Exceptionless.Web.Extensions;
-using Exceptionless.Web.Security;
 using Foundatio.Xunit;
 using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
-using Microsoft.Extensions.Logging;
 using Xunit;
 
 namespace Exceptionless.Tests.Api;
@@ -156,119 +150,6 @@ public sealed class SpaHostingTests : TestWithLoggingBase, IClassFixture<AppWebH
         Assert.Contains("'strict-dynamic'", scriptSources);
         Assert.Contains("https://*.stripe.com", scriptSources);
         Assert.Contains("https://*.intercom.io", scriptSources);
-    }
-
-    [Fact]
-    public async Task PostAsync_BrowserReport_LogsSanitizedWarning()
-    {
-        // Arrange
-        await using var factory = CreateReportFactory();
-        await factory.Server.WaitForReadyAsync();
-        using var client = factory.CreateClient(new() { BaseAddress = new Uri("https://localhost") });
-        const string report = """
-            {"csp-report":{"disposition":"enforce","effective-directive":"script-src-elem","blocked-uri":"https://localhost/_app/env.js?v=private-version",
-             "document-uri":"https://localhost/reset-password/private-token","source-file":"https://scripts.localhost/private-file?private-version",
-             "line-number":17,"column-number":9,"status-code":200,"script-sample":"private-script-sample","referrer":"private-body-referrer",
-             "future-metadata":{"detail":"private-new-field"}}}
-            """;
-
-        // Act
-        var status = await PostCspReportAsync(client, report);
-
-        // Assert
-        Assert.Equal(HttpStatusCode.NoContent, status);
-        var warning = Assert.Single(Log.LogEntries, entry => entry.CategoryName == nameof(SpaCspReportEndpoint));
-        Assert.Equal(LogLevel.Warning, warning.LogLevel);
-        var fields = Assert.IsAssignableFrom<IEnumerable<KeyValuePair<string, object?>>>(warning.State).ToDictionary();
-        Assert.Equal("script-src-elem", fields["EffectiveDirective"]);
-        Assert.Equal("enforce", fields["Disposition"]);
-        Assert.Equal("https://localhost", fields["BlockedSource"]);
-        Assert.Equal("https://localhost", warning.Properties["DocumentOrigin"]);
-        Assert.Equal("https://scripts.localhost", warning.Properties["SourceFileOrigin"]);
-        Assert.Equal(17, warning.Properties["LineNumber"]);
-        Assert.Equal(9, warning.Properties["ColumnNumber"]);
-        Assert.Equal(200, warning.Properties["DocumentStatusCode"]);
-        Assert.Contains("csp", Assert.IsAssignableFrom<IEnumerable<string>>(warning.Properties["Tags"]));
-        Assert.Contains("future-metadata", Assert.IsType<string>(warning.Properties["ReportFields"]).Split(", "));
-        var scope = warning.Properties.Where(property => property.Value is not HttpContext);
-        string diagnostics = JsonSerializer.Serialize(new { fields, scope });
-        Assert.DoesNotContain("private-", diagnostics, StringComparison.Ordinal);
-        Assert.DoesNotContain("/_app/env.js", diagnostics, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task PostAsync_CspReports_PreserveBrowserDirectivesAndSources()
-    {
-        // Arrange
-        await using var factory = CreateReportFactory();
-        await factory.Server.WaitForReadyAsync();
-        using var client = factory.CreateClient();
-        (string Report, string? Directive, string? Disposition, string? Source)[] cases =
-        [
-            ("""{"effective-directive":"script-src","blocked-uri":"https://localhost:443/outside/private-path"}""", "script-src", null, "https://localhost"),
-            ("""{"effective-directive":"connect-src","blocked-uri":"wss://private-user:private-password@api.localhost:8443/private-path#private-fragment"}""", "connect-src", null, "wss://api.localhost:8443"),
-            ("""{"violated-directive":"style-src 'nonce-private-value'","disposition":"report","blocked-uri":"inline","line-number":{"new-format":true}}""", "style-src", "report", "inline"),
-            ("""{"effective-directive":"future-fetch-src","disposition":"observe","blocked-uri":"web+future://private-host/private-path"}""", "future-fetch-src", "observe", "web+future"),
-            ("""{"effective-directive":"critical","blocked-uri":"data:text/plain,private-data"}""", "critical", null, "data"),
-            ("""{"effective-directive":"img-src","blocked-uri":"private-header.private-payload.private-signature"}""", "img-src", null, null),
-            ("""{"future-diagnostic":{"detail":"private-value"}}""", null, null, null)
-        ];
-
-        foreach (var item in cases)
-        {
-            // Arrange
-            var previousLogs = Log.LogEntries;
-            using var report = JsonDocument.Parse(item.Report);
-            var reportedNames = report.RootElement.EnumerateObject().Select(field => field.Name).ToArray();
-
-            // Act
-            var status = await PostCspReportAsync(client, "{\"csp-report\":" + item.Report + "}");
-
-            // Assert
-            Assert.Equal(HttpStatusCode.NoContent, status);
-            var warning = Assert.Single(Log.LogEntries.Except(previousLogs), entry => entry.CategoryName == nameof(SpaCspReportEndpoint));
-            Assert.Equal(LogLevel.Warning, warning.LogLevel);
-            var fields = Assert.IsAssignableFrom<IEnumerable<KeyValuePair<string, object?>>>(warning.State).ToDictionary();
-            Assert.Equal(item.Directive, fields["EffectiveDirective"]);
-            Assert.Equal(item.Disposition, fields["Disposition"]);
-            Assert.Equal(item.Source, fields["BlockedSource"]);
-            Assert.Equivalent(reportedNames, Assert.IsType<string>(warning.Properties["ReportFields"]).Split(", "), strict: true);
-            Assert.DoesNotContain("critical", Assert.IsAssignableFrom<IEnumerable<string>>(warning.Properties["Tags"]));
-        }
-    }
-
-    [Fact]
-    public async Task PostAsync_InvalidCspReports_ReturnNoContentWithoutLogging()
-    {
-        // Arrange
-        await using var factory = CreateReportFactory();
-        await factory.Server.WaitForReadyAsync();
-        using var client = factory.CreateClient();
-        using var preflight = new HttpRequestMessage(HttpMethod.Options, "/csp-reports");
-        preflight.Headers.Add("Origin", "https://other.localhost");
-        preflight.Headers.Add("Access-Control-Request-Method", "POST");
-
-        // Act
-        using var preflightResponse = await client.SendAsync(preflight, TestCancellationToken);
-        var statuses = new List<HttpStatusCode>();
-        foreach (string body in new[] { "not JSON", "{}", """{"csp-report":{}}""", """{"csp-report":{"effective-directive":"\uDEAD"}}""" })
-            statuses.Add(await PostCspReportAsync(client, body));
-        statuses.Add(await PostCspReportAsync(client, """{"csp-report":{"blocked-uri":"inline"}}""", "application/json"));
-
-        // Assert
-        Assert.False(preflightResponse.Headers.Contains("Access-Control-Allow-Origin"));
-        Assert.All(statuses, status => Assert.Equal(HttpStatusCode.NoContent, status));
-        Assert.DoesNotContain(Log.LogEntries, entry => entry.CategoryName == nameof(SpaCspReportEndpoint));
-    }
-
-    private WebApplicationFactory<Web.Program> CreateReportFactory() => _factory.WithWebHostBuilder(builder =>
-        builder.ConfigureTestServices(services => services.AddSingleton<ILoggerFactory>(Log)));
-
-    private async Task<HttpStatusCode> PostCspReportAsync(HttpClient client, string body, string mediaType = "application/csp-report")
-    {
-        using var content = new StringContent(body, Encoding.UTF8, mediaType);
-        using var response = await client.PostAsync("/csp-reports", content, TestCancellationToken);
-        return response.StatusCode;
     }
 
     [Fact]

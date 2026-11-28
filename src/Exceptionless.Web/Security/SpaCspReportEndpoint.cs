@@ -34,8 +34,18 @@ internal static class SpaCspReportEndpoint
             await request.Body.CopyToAsync(body, request.HttpContext.RequestAborted);
             body.Position = 0;
             var envelope = serializer.Deserialize<ReportEnvelope>(body);
-            if (envelope?.Report is { Count: > 0 } report)
-                LogReport(loggerFactory.CreateLogger(nameof(SpaCspReportEndpoint)), request.HttpContext, report);
+            if (envelope?.Report is { } report)
+            {
+                // Inspect only the wire names so an unfamiliar or null-valued field still identifies a report.
+                using var document = JsonDocument.Parse(body.GetBuffer().AsMemory(0, (int)body.Length));
+                var fields = document.RootElement.EnumerateObject()
+                    .Last(property => String.Equals(property.Name, "csp-report", StringComparison.OrdinalIgnoreCase)).Value;
+                if (fields.GetPropertyCount() > 0)
+                {
+                    var names = fields.EnumerateObject().Select(field => GetName(field.Name)).OfType<string>();
+                    LogReport(loggerFactory.CreateLogger(nameof(SpaCspReportEndpoint)), request.HttpContext, report, String.Join(", ", names));
+                }
+            }
         }
         catch (BadHttpRequestException ex)
         {
@@ -50,29 +60,24 @@ internal static class SpaCspReportEndpoint
         return TypedResults.NoContent();
     }
 
-    private static void LogReport(ILogger logger, HttpContext httpContext, Dictionary<string, JsonElement> report)
+    private static void LogReport(ILogger logger, HttpContext httpContext, CspReport report, string fieldNames)
     {
-        string? Text(string name) =>
-            report.TryGetValue(name, out var field) && field.ValueKind == JsonValueKind.String ? field.Deserialize<string>() : null;
-        int? Number(string name) =>
-            report.TryGetValue(name, out var field) && field.ValueKind == JsonValueKind.Number && field.TryGetInt32(out int value) ? value : null;
-
-        string? directive = GetName(Text("effective-directive"))
-            ?? GetName(Text("violated-directive")?.Split((char[]?)null, 2, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault());
-        string? disposition = GetName(Text("disposition"));
-        string? blocked = Text("blocked-uri");
+        string? directive = GetName(report.EffectiveDirective)
+            ?? GetName(report.ViolatedDirective?.Split((char[]?)null, 2, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault());
+        string? disposition = GetName(report.Disposition);
+        string? blocked = report.BlockedUri;
         string? blockedSource = Uri.TryCreate(blocked, UriKind.Absolute, out var uri) ? GetOrigin(uri) ?? uri.Scheme : GetName(blocked);
-        Uri.TryCreate(Text("document-uri"), UriKind.Absolute, out var document);
-        Uri.TryCreate(Text("source-file"), UriKind.Absolute, out var sourceFile);
+        Uri.TryCreate(report.DocumentUri, UriKind.Absolute, out var document);
+        Uri.TryCreate(report.SourceFile, UriKind.Absolute, out var sourceFile);
 
         using var scope = logger.BeginScope(new ExceptionlessState().SetHttpContext(httpContext).Tag("csp")
             .Tag(directive is { Length: <= MaxTaggedDirectiveLength } ? $"csp-{directive}" : null)
             .Property("DocumentOrigin", GetOrigin(document))
             .Property("SourceFileOrigin", GetOrigin(sourceFile))
-            .Property("LineNumber", Number("line-number"))
-            .Property("ColumnNumber", Number("column-number"))
-            .Property("DocumentStatusCode", Number("status-code"))
-            .Property("ReportFields", String.Join(", ", report.Keys.Select(GetName).OfType<string>())));
+            .Property("LineNumber", report.LineNumber)
+            .Property("ColumnNumber", report.ColumnNumber)
+            .Property("DocumentStatusCode", report.StatusCode)
+            .Property("ReportFields", fieldNames));
         logger.LogWarning("CSP {EffectiveDirective:l} ({Disposition:l}): {BlockedSource:l}", directive, disposition, blockedSource);
     }
 
@@ -84,5 +89,33 @@ internal static class SpaCspReportEndpoint
             ? uri.GetComponents(UriComponents.SchemeAndServer, UriFormat.UriEscaped)
             : null;
 
-    private sealed record ReportEnvelope([property: JsonPropertyName("csp-report")] Dictionary<string, JsonElement>? Report);
+    private sealed record ReportEnvelope([property: JsonPropertyName("csp-report")] CspReport? Report);
+
+    private sealed record CspReport(
+        [property: JsonPropertyName("effective-directive"), JsonConverter(typeof(OptionalScalarConverter<string>))] string? EffectiveDirective,
+        [property: JsonPropertyName("violated-directive"), JsonConverter(typeof(OptionalScalarConverter<string>))] string? ViolatedDirective,
+        [property: JsonPropertyName("disposition"), JsonConverter(typeof(OptionalScalarConverter<string>))] string? Disposition,
+        [property: JsonPropertyName("blocked-uri"), JsonConverter(typeof(OptionalScalarConverter<string>))] string? BlockedUri,
+        [property: JsonPropertyName("document-uri"), JsonConverter(typeof(OptionalScalarConverter<string>))] string? DocumentUri,
+        [property: JsonPropertyName("source-file"), JsonConverter(typeof(OptionalScalarConverter<string>))] string? SourceFile,
+        [property: JsonPropertyName("line-number"), JsonConverter(typeof(OptionalScalarConverter<int?>))] int? LineNumber,
+        [property: JsonPropertyName("column-number"), JsonConverter(typeof(OptionalScalarConverter<int?>))] int? ColumnNumber,
+        [property: JsonPropertyName("status-code"), JsonConverter(typeof(OptionalScalarConverter<int?>))] int? StatusCode);
+
+    // An unfamiliar shape for one optional field must not discard the rest of the report.
+    private sealed class OptionalScalarConverter<T> : JsonConverter<T>
+    {
+        public override T? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        {
+            if (typeof(T) == typeof(string) && reader.TokenType == JsonTokenType.String ||
+                typeof(T) == typeof(int?) && reader.TokenType == JsonTokenType.Number && reader.TryGetInt32(out _))
+                return JsonSerializer.Deserialize<T>(ref reader, options);
+
+            reader.Skip();
+            return default;
+        }
+
+        public override void Write(Utf8JsonWriter writer, T value, JsonSerializerOptions options) =>
+            JsonSerializer.Serialize(writer, value, options);
+    }
 }
