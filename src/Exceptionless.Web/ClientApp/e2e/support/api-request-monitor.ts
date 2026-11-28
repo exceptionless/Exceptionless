@@ -15,6 +15,13 @@ export function isApplicationApiRequest(request: Request): boolean {
     );
 }
 
+export async function openStackDetail(page: Page, path: string, projectId: string): Promise<void> {
+    const [response] = await Promise.all([waitForProjectUserCountResponse(page, projectId), page.goto(path)]);
+    expect(response.ok()).toBe(true);
+    expect(await response.finished()).toBeNull();
+    await expect(page.getByRole('tab', { name: 'Overview' })).toBeVisible();
+}
+
 export function trackPendingApiRequests(page: Page): { waitForPendingRequests: () => Promise<void> } {
     const pendingRequests = new Set<Request>();
     page.on('request', (request) => {
@@ -45,7 +52,7 @@ export function waitForEventDetailResponses(page: Page, eventId: string, stackId
     return Promise.all([eventResponse, waitForProjectUserCountResponse(page, projectId)]);
 }
 
-export function waitForProjectUserCountResponse(page: Page, projectId: string): Promise<Response> {
+function waitForProjectUserCountResponse(page: Page, projectId: string): Promise<Response> {
     return page.waitForResponse((response) => {
         const url = new URL(response.url());
         return url.pathname === `/api/v2/projects/${projectId}/events/count` && url.searchParams.get('aggregations') === 'cardinality:user';
