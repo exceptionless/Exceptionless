@@ -2,6 +2,7 @@ using Exceptionless.Tests.Extensions;
 using Exceptionless.Web.Security;
 using FluentRest;
 using Foundatio.Serializer;
+using Foundatio.Xunit;
 using Microsoft.AspNetCore.Http;
 using Xunit;
 
@@ -12,7 +13,13 @@ public sealed class SpaCspReportEndpointTests : IntegrationTestsBase
     private const string ReportUrl = "https://localhost/csp-reports";
     private const string MediaType = "application/csp-report";
 
-    public SpaCspReportEndpointTests(ITestOutputHelper output, AppWebHostFactory factory) : base(output, factory, shareHost: false) { }
+    public SpaCspReportEndpointTests(ITestOutputHelper output, AppWebHostFactory factory) : base(output, factory) { }
+
+    protected override void RegisterServices(IServiceCollection services)
+    {
+        base.RegisterServices(services);
+        services.AddSingleton(Log);
+    }
 
     [Fact]
     public async Task PostAsync_BrowserReport_LogsOneSanitizedWarning()
@@ -38,14 +45,10 @@ public sealed class SpaCspReportEndpointTests : IntegrationTestsBase
             """;
 
         // Act
-        using var response = await SendRequestAsync(r => r
-            .Post()
-            .BaseUri(ReportUrl)
-            .Content(report, MediaType)
-            .StatusCodeShouldBeNoContent());
+        var entries = await PostReportAsync(report);
 
         // Assert
-        var warning = Assert.Single(Log.LogEntries, entry => entry.CategoryName == nameof(SpaCspReportEndpoint));
+        var warning = Assert.Single(entries);
         Assert.Equal(LogLevel.Warning, warning.LogLevel);
         var fields = Assert.IsAssignableFrom<IEnumerable<KeyValuePair<string, object?>>>(warning.State).ToDictionary();
         Assert.Equal("script-src-elem", fields["EffectiveDirective"]);
@@ -58,7 +61,8 @@ public sealed class SpaCspReportEndpointTests : IntegrationTestsBase
         Assert.Equal((ushort)200, warning.Properties["DocumentStatusCode"]);
         Assert.Contains("csp", Assert.IsAssignableFrom<IEnumerable<string>>(warning.Properties["Tags"]));
         var scope = warning.Properties.Where(property => property.Value is not HttpContext);
-        string diagnostics = GetService<ITextSerializer>().SerializeToString(new { fields, scope });
+        var serializer = GetService<ITextSerializer>();
+        string diagnostics = serializer.SerializeToString(new { fields, scope });
         Assert.DoesNotContain("private-", diagnostics, StringComparison.Ordinal);
         Assert.DoesNotContain("/_app/env.js", diagnostics, StringComparison.Ordinal);
     }
@@ -77,14 +81,10 @@ public sealed class SpaCspReportEndpointTests : IntegrationTestsBase
         // Arrange is provided by InlineData.
 
         // Act
-        using var response = await SendRequestAsync(r => r
-            .Post()
-            .BaseUri(ReportUrl)
-            .Content(report, MediaType)
-            .StatusCodeShouldBeNoContent());
+        var entries = await PostReportAsync(report);
 
         // Assert
-        var warning = Assert.Single(Log.LogEntries, entry => entry.CategoryName == nameof(SpaCspReportEndpoint));
+        var warning = Assert.Single(entries);
         Assert.Equal(LogLevel.Warning, warning.LogLevel);
         var fields = Assert.IsAssignableFrom<IEnumerable<KeyValuePair<string, object?>>>(warning.State).ToDictionary();
         Assert.Equal(directive, fields["EffectiveDirective"]);
@@ -107,14 +107,10 @@ public sealed class SpaCspReportEndpointTests : IntegrationTestsBase
         // Arrange is provided by InlineData.
 
         // Act
-        using var response = await SendRequestAsync(r => r
-            .Post()
-            .BaseUri(ReportUrl)
-            .Content(body, mediaType)
-            .StatusCodeShouldBeNoContent());
+        var entries = await PostReportAsync(body, mediaType);
 
         // Assert
-        Assert.DoesNotContain(Log.LogEntries, entry => entry.CategoryName == nameof(SpaCspReportEndpoint));
+        Assert.Empty(entries);
     }
 
     [Fact]
@@ -133,5 +129,21 @@ public sealed class SpaCspReportEndpointTests : IntegrationTestsBase
 
         // Assert
         Assert.False(response.Headers.Contains("Access-Control-Allow-Origin"));
+    }
+
+    private async Task<LogEntry[]> PostReportAsync(string body, string mediaType = MediaType)
+    {
+        var log = GetService<TestLogger>();
+        var previousEntries = log.LogEntries;
+
+        using var response = await SendRequestAsync(r => r
+            .Post()
+            .BaseUri(ReportUrl)
+            .Content(body, mediaType)
+            .StatusCodeShouldBeNoContent());
+
+        return log.LogEntries.Except(previousEntries)
+            .Where(entry => entry.CategoryName == nameof(SpaCspReportEndpoint))
+            .ToArray();
     }
 }
