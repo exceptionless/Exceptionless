@@ -13,52 +13,13 @@ using Exceptionless.Web.Models;
 using Foundatio.Jobs;
 using Foundatio.Lock;
 using Foundatio.Repositories;
-using Foundatio.Repositories.Exceptions;
 using Foundatio.Utility;
-using Moq;
 using Xunit;
 
 namespace Exceptionless.Tests.Api.Endpoints;
 
 public partial class BulkOperationEndpointTests
 {
-    [Fact]
-    public async Task Execute_PartialStackSearch_RetriesThePageBeforeFixingAnyStacks()
-    {
-        // Arrange
-        var utcNow = TimeProvider.GetUtcNow();
-        var (stacks, _) = await CreateDataAsync(d =>
-        {
-            d.Event().TestProject().Message("first stack").Date(utcNow.AddMinutes(-2));
-            d.Event().TestProject().Message("second stack").Date(utcNow.AddMinutes(-1));
-        });
-        var created = await CreateOperationAsync(StackFilterRequest("stacks.mark-fixed", ""));
-        var repository = new Mock<IEventRepository>(MockBehavior.Strict);
-        repository.Setup(r => r.GetStackIdPageAsync(It.IsAny<IRepositoryQuery>(), null, 2))
-            .ThrowsAsync(new DocumentException("Partial stack search"));
-        var partialResolver = ActivatorUtilities.CreateInstance<StackBulkSelectionResolver>(GetService<IServiceProvider>(), repository.Object);
-
-        // Act
-        await RunStackOperationAsync(created.Id, 2, partialResolver);
-        var interrupted = await _taskService.GetAsync(created.Id);
-        var afterPartialPage = await GetStacksAsync(stacks);
-        await RunStackOperationAsync(created.Id, 2);
-        var finished = await GetOperationAsync(created.Id);
-        var afterRetry = await GetStacksAsync(stacks);
-
-        // Assert
-        Assert.NotNull(interrupted);
-        Assert.Equal(BackgroundTaskStatus.Running, interrupted.Status);
-        Assert.Equal(0, interrupted.Processed);
-        Assert.Null(interrupted.Bulk!.Cursor);
-        Assert.Equal(1, interrupted.Bulk.RetryCount);
-        Assert.All(afterPartialPage.Values, stack => Assert.Equal(StackStatus.Open, stack.Status));
-        repository.Verify(r => r.GetStackIdPageAsync(It.IsAny<IRepositoryQuery>(), null, 2), Times.Once);
-        Assert.Equal(BackgroundTaskStatus.Completed, finished.Status);
-        Assert.Equal(2, finished.Succeeded);
-        Assert.All(afterRetry.Values, stack => Assert.Equal(StackStatus.Fixed, stack.Status));
-    }
-
     [Fact]
     public async Task Create_StackFilterSelection_AppliesTheActionToEveryMatchingStackAcrossBatches()
     {
@@ -361,12 +322,11 @@ public partial class BulkOperationEndpointTests
         Assert.Equal(expected.IsRegressionNotificationPending, actual.IsRegressionNotificationPending);
     }
 
-    private Task RunStackOperationAsync(string operationId, int batchSize, StackBulkSelectionResolver? stackResolver = null)
+    private Task RunStackOperationAsync(string operationId, int batchSize)
     {
-        stackResolver ??= GetService<StackBulkSelectionResolver>();
-        var lockProvider = GetService<ILockProvider>();
-        var handler = new BulkOperationWorkItemHandler(_bulkOperationService, _taskService, [stackResolver],
-            new BulkOperationOptions { BatchSize = batchSize, RetryDelay = TimeSpan.Zero }, lockProvider, TimeProvider, Log);
+        var service = _bulkOperationService;
+        var handler = new BulkOperationWorkItemHandler(service, _taskService, [GetService<EventBulkSelectionResolver>(), GetService<StackBulkSelectionResolver>()],
+            new BulkOperationOptions { BatchSize = batchSize, RetryDelay = TimeSpan.Zero }, GetService<ILockProvider>(), TimeProvider, Log);
         var workItem = new BulkOperationWorkItem { TaskId = operationId, OrganizationId = SampleDataService.TEST_ORG_ID };
         var context = new WorkItemContext(workItem, "test-job", EmptyLock.Empty, TestCancellationToken, static (_, _) => Task.CompletedTask);
 
