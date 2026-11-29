@@ -707,6 +707,30 @@ public class StackEndpointTests : IntegrationTestsBase
         Assert.Equal(ApiFilterPolicy.PremiumSearchUpgradeMessage, problemDetails.Title);
     }
 
+    [Theory]
+    [InlineData("projects/" + SampleDataService.TEST_PROJECT_ID + "/stacks", null, "title:*Exception*")]
+    [InlineData("stacks", null, "*timeout*")]
+    [InlineData("events", "stack_frequent", "title:*Exception*")]
+    [InlineData("events", null, "message:*timeout*")]
+    public async Task GetAsync_LeadingWildcardFilter_ReturnsBadRequest(string path, string? mode, string filter)
+    {
+        // Arrange
+        await CreateDataAsync(d => d.Event().TestProject().Message("Leading wildcard Exception"));
+
+        // Act
+        var problemDetails = await SendRequestAsAsync<ProblemDetails>(r => r
+            .AsGlobalAdminUser()
+            .AppendPath(path)
+            .QueryStringIf(() => mode is not null, "mode", mode)
+            .QueryString("filter", filter)
+            .StatusCodeShouldBeBadRequest()
+        );
+
+        // Assert
+        Assert.NotNull(problemDetails);
+        Assert.Contains("leading wildcard", problemDetails.Title, StringComparison.OrdinalIgnoreCase);
+    }
+
     [Fact]
     public async Task MarkCriticalAsync_ExistingStack_SetsOccurrencesAreCritical()
     {
