@@ -176,6 +176,9 @@ The Angular UI is gone. The Svelte UI, which 8.x served at `/next`, is now at th
 - Microsoft sign-in now uses the Microsoft identity platform: the `common` endpoint and the `User.Read` scope. Check
   that your app registration in Microsoft Entra accepts accounts from any organizational directory and lists your web
   app's origin as a **Web** redirect URI. The keys are still `MicrosoftId` and `MicrosoftSecret`.
+- A Microsoft sign-in never joins an existing account by email address, because Microsoft doesn't confirm who owns it.
+  People who used Windows Live sign in another way first (or use **Forgot password?**) and then connect Microsoft on
+  their **External Logins** page.
 - Facebook sign-in is removed, and `FacebookId` and `FacebookSecret` are ignored. People who signed in only with
   Facebook can set a password with **Forgot password?** on the sign-in page.
 

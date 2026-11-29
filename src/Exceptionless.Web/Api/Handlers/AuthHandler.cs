@@ -510,10 +510,10 @@ public class AuthHandler(
             throw;
         }
 
-        User? user;
+        Result<User> result;
         try
         {
-            user = await FromExternalLoginAsync(userInfo, authInfo.InviteToken, httpContext);
+            result = await FromExternalLoginAsync(userInfo, authInfo.InviteToken, httpContext);
         }
         catch (ApplicationException ex)
         {
@@ -526,18 +526,30 @@ public class AuthHandler(
             throw;
         }
 
-        if (!String.IsNullOrWhiteSpace(authInfo.InviteToken))
+        if (!result.IsSuccess)
+            return Result<TokenResult>.FromResult(result);
+
+        var user = result.Value;
+        bool hasInviteToken = !String.IsNullOrWhiteSpace(authInfo.InviteToken);
+        if (hasInviteToken)
             await AddInvitedUserToOrganizationAsync(authInfo.InviteToken, user, httpContext);
+
+        // A matching invitation verifies the address; otherwise new users from untrusted providers confirm it by email.
+        if (result.Status == ResultStatus.Created && !user.IsEmailAddressVerified)
+            await mailer.SendUserEmailVerifyAsync(user, isNewAccount: !hasInviteToken);
 
         logger.UserLoggedIn(user.EmailAddress);
         return new TokenResult { Token = await GetOrCreateAuthenticationTokenAsync(user) };
     }
 
-    private async Task<User> FromExternalLoginAsync(UserInfo userInfo, string? inviteToken, HttpContext httpContext)
+    private async Task<Result<User>> FromExternalLoginAsync(UserInfo userInfo, string? inviteToken, HttpContext httpContext)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(userInfo.Id);
         ArgumentException.ThrowIfNullOrWhiteSpace(userInfo.ProviderName);
         ArgumentException.ThrowIfNullOrWhiteSpace(userInfo.Email);
+
+        // Microsoft Graph profile email is set by the tenant and does not prove mailbox ownership.
+        bool isEmailTrusted = !IsMicrosoftProvider(userInfo.ProviderName);
 
         var existingUser = await userRepository.GetUserByOAuthProviderAsync(userInfo.ProviderName, userInfo.Id);
         using var _ = logger.BeginScope(new ExceptionlessState().Tag("External Login").Tag(userInfo.ProviderName).Identity(userInfo.Email).SetHttpContext(httpContext));
@@ -573,7 +585,7 @@ public class AuthHandler(
         if (existingUser is not null)
         {
             bool hasChanges = RemoveLegacyMicrosoftOAuthAccounts(existingUser, userInfo.ProviderName);
-            if (!existingUser.IsEmailAddressVerified)
+            if (isEmailTrusted && !existingUser.IsEmailAddressVerified)
             {
                 existingUser.MarkEmailAddressVerified();
                 hasChanges = true;
@@ -586,6 +598,11 @@ public class AuthHandler(
         }
 
         var user = !String.IsNullOrEmpty(userInfo.Email) ? await userRepository.GetByEmailAddressAsync(userInfo.Email) : null;
+        if (user is not null && !isEmailTrusted)
+        {
+            logger.LogWarning("External login for {EmailAddress} matched an existing account with an unverified {Provider} email", userInfo.Email, userInfo.ProviderName);
+            return Result.Forbidden("Sign in to your existing account first, then link Microsoft from your account settings.");
+        }
 
         if (user is null)
         {
@@ -598,15 +615,22 @@ public class AuthHandler(
             await AddGlobalAdminRoleIfFirstUserAsync(user);
         }
 
-        user.MarkEmailAddressVerified();
+        if (isEmailTrusted)
+            user.MarkEmailAddressVerified();
+        else
+            user.ResetVerifyEmailAddressTokenAndExpiration(timeProvider);
+
         user.AddOAuthAccount(userInfo.ProviderName, userInfo.Id, userInfo.Email);
 
-        if (String.IsNullOrEmpty(user.Id))
-            await userRepository.AddAsync(user, o => o.Cache());
-        else
-            await userRepository.SaveAsync(user, o => o.Cache());
+        if (!String.IsNullOrEmpty(user.Id))
+            return await userRepository.SaveAsync(user, o => o.Cache());
 
-        return user;
+        return Result<User>.Created(await userRepository.AddAsync(user, o => o.Cache()));
+    }
+
+    private static bool IsMicrosoftProvider(string providerName)
+    {
+        return String.Equals(providerName, MicrosoftOAuthProvider, StringComparison.OrdinalIgnoreCase);
     }
 
     private static bool RemoveLegacyMicrosoftOAuthAccounts(User user, string providerName)
