@@ -33,22 +33,23 @@ export function canonicalAppUrl(source: URL): URL {
         url.searchParams.delete('tab');
     }
 
-    const sessions = /^(?:\/(project|organization)\/([^/]+))?\/session\/events$/.exec(path);
-    if (sessions) {
-        const [, scope, id] = sessions;
-        if (scope === 'organization') {
-            url.pathname = `/organization/${id}/dashboard`;
-            url.searchParams.set('view', 'sessions');
-        } else {
-            url.pathname = '/sessions';
-            if (id) url.searchParams.set('project', id);
-        }
+    // The old UI sent session events and every session-typed dashboard to its Sessions page.
+    const scopedSessions = /^\/(project|organization)\/([^/]+)\/session\/(?:frequent|recent|new|users|events|timeline|dashboard)$/.exec(path);
+    const isGlobalSessions = /^\/(?:session\/events|type\/session\/(?:frequent|recent|new|users|events|timeline|dashboard))$/.test(path);
+    if (scopedSessions) {
+        // The scoped dashboard selects the resource's organization before opening Sessions.
+        const [, scope, id] = scopedSessions;
+        url.pathname = `/${scope}/${id}/dashboard`;
+        url.searchParams.set('view', 'sessions');
+    } else if (isGlobalSessions) {
+        url.pathname = '/sessions';
     }
 
     // The old UI served every dashboard globally, per type, per project, and per organization.
     const dashboard = /^(?:\/(project|organization)\/([^/]+))?(?:\/(?:type\/)?([^/]+))?\/(frequent|recent|new|users|events|timeline|dashboard)$/.exec(path);
-    if (dashboard && !sessions) {
-        const [, scope, id, type, view] = dashboard;
+    if (dashboard && !scopedSessions && !isGlobalSessions) {
+        const [, scope, id, encodedType, view] = dashboard;
+        const type = encodedType === undefined ? undefined : decodeURIComponent(encodedType);
         // Global typed dashboards were /type/{type}/{view}; other unscoped two-segment paths are not dashboards.
         const isDashboardRoute = scope !== undefined || type === undefined || path.startsWith('/type/');
         // Organization users is a current page; only its typed form is the old Most Users dashboard.
