@@ -162,11 +162,11 @@
 
     <div class="flex flex-col gap-4 sm:flex-row sm:items-center">
         <div class="flex items-center gap-3">
-            <input
-                bind:this={iconInput}
+            <Input
+                bind:ref={iconInput}
                 aria-label="Upload organization icon"
                 accept="image/png,image/jpeg,image/gif,image/webp"
-                class="sr-only"
+                class="hidden"
                 disabled={isIconSaving}
                 tabindex={-1}
                 type="file"
