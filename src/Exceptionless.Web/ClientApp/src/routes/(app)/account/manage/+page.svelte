@@ -213,8 +213,8 @@
 <div class="space-y-6">
     <div class="flex flex-col gap-4 sm:flex-row sm:items-center">
         <div class="flex items-center gap-3">
-            <Input
-                bind:ref={avatarInput}
+            <input
+                bind:this={avatarInput}
                 aria-label="Upload avatar"
                 accept="image/png,image/jpeg,image/gif,image/webp"
                 class="sr-only"
