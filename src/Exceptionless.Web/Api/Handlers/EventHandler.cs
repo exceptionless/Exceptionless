@@ -49,6 +49,7 @@ public class EventHandler(
     AppOptions appOptions,
     SystemSettingsService systemSettingsService,
     UsageService usageService,
+    EventDeletionService eventDeletionService,
     TimeProvider timeProvider,
     LinkGenerator linkGenerator,
     ILoggerFactory loggerFactory)
@@ -362,11 +363,13 @@ public class EventHandler(
         // Set the project for the configuration response filter.
         httpContext.Request.SetProject(project);
 
+        // Match RemovePrivateInformationPlugin: drop the email address when private information is not collected.
+        bool includePrivateInformation = project.Configuration.Settings.GetBoolean(SettingsDictionary.KnownKeys.IncludePrivateInformation, true);
         var eventUserDescription = new EventUserDescription
         {
             ProjectId = project.Id,
             ReferenceId = message.ReferenceId,
-            EmailAddress = message.Description.EmailAddress,
+            EmailAddress = includePrivateInformation ? message.Description.EmailAddress : null,
             Description = message.Description.Description,
             Data = message.Description.Data
         };
@@ -665,23 +668,7 @@ public class EventHandler(
             _logger.LogInformation("User {User} deleted {RemovedCount} events in project ({ProjectId})", currentUser.Id, projectGroup.Count(), ev.ProjectId);
         }
 
-        await eventRepository.RemoveAsync(list);
-
-        foreach (var projectGroup in projectGroups)
-        {
-            try
-            {
-                await usageService.IncrementDeletedAsync(projectGroup.Key.OrganizationId, projectGroup.Key.ProjectId, projectGroup.Count());
-            }
-            catch (OperationCanceledException)
-            {
-                throw;
-            }
-            catch (Exception ex)
-            {
-                _logger.LogWarning(ex, "Failed to increment deleted usage metrics for org {OrganizationId} project {ProjectId}: {Message}", projectGroup.Key.OrganizationId, projectGroup.Key.ProjectId, ex.Message);
-            }
-        }
+        await eventDeletionService.DeleteAsync(list.ToList());
 
         if (results.Failure.Count == 0)
             return new WorkInProgressResult();

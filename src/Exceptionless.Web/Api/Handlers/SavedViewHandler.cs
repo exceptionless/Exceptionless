@@ -400,7 +400,7 @@ public partial class SavedViewHandler(
             return results.Failure.Count == 1 ? Result<ModelActionResults>.FromResult(PermissionToResult(results.Failure.First())) : results;
 
         await ClearDefaultReferencesAsync(deletableItems);
-        await repository.RemoveAsync(deletableItems);
+        await repository.RemoveAsync(deletableItems, o => o.ImmediateConsistency());
 
         if (results.Failure.Count == 0)
             return new ModelActionResults();
