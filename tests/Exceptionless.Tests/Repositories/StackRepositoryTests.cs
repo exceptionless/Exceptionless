@@ -312,6 +312,56 @@ public sealed class StackRepositoryTests : IntegrationTestsBase
     }
 
     [Fact]
+    public async Task SetEventCounterAsync_WhenStackWasDeleted_ReturnsFalse()
+    {
+        // Arrange
+        var utcNow = TimeProvider.GetUtcNow().UtcDateTime;
+
+        // Act
+        bool repaired = await _repository.SetEventCounterAsync(TestConstants.InvalidStackId, utcNow, utcNow, 1);
+
+        // Assert
+        Assert.False(repaired);
+    }
+
+    [Fact]
+    public async Task IncrementEventCounterAsync_WhenClockIsBehind_KeepsNewerUpdatedUtc()
+    {
+        // Arrange
+        var stack = await _repository.AddAsync(_stackData.GenerateStack(projectId: TestConstants.ProjectId, organizationId: TestConstants.OrganizationId), o => o.ImmediateConsistency());
+        TimeProvider.SetUtcNow(stack.UpdatedUtc.AddMinutes(-5));
+        var occurrenceUtc = stack.LastOccurrence.AddMinutes(1);
+
+        // Act
+        bool modified = await _repository.IncrementEventCounterAsync(stack.OrganizationId, stack.ProjectId, stack.Id, occurrenceUtc, occurrenceUtc, 1);
+
+        // Assert
+        var saved = await _repository.GetByIdAsync(stack.Id, o => o.Cache(false));
+        Assert.True(modified);
+        Assert.NotNull(saved);
+        Assert.Equal(1, saved.TotalOccurrences);
+        Assert.Equal(occurrenceUtc, saved.LastOccurrence);
+        Assert.Equal(stack.UpdatedUtc, saved.UpdatedUtc);
+    }
+
+    [Fact]
+    public async Task UpdateStateAsync_WhenStateIsUnchanged_KeepsUpdatedUtc()
+    {
+        // Arrange
+        var stack = await _repository.AddAsync(_stackData.GenerateStack(projectId: TestConstants.ProjectId, organizationId: TestConstants.OrganizationId), o => o.ImmediateConsistency());
+        TimeProvider.SetUtcNow(stack.UpdatedUtc.AddMinutes(5));
+
+        // Act
+        await _repository.UpdateStateAsync([stack]);
+
+        // Assert
+        var saved = await _repository.GetByIdAsync(stack.Id, o => o.Cache(false));
+        Assert.NotNull(saved);
+        Assert.Equal(stack.Status, saved.Status);
+        Assert.Equal(stack.UpdatedUtc, saved.UpdatedUtc);
+    }
+
+    [Fact]
     public async Task CanFindManyAsync()
     {
         await _repository.AddAsync(_stackData.GenerateSampleStacks(), o => o.ImmediateConsistency());
