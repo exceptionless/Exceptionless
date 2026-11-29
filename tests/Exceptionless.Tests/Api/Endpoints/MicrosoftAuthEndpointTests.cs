@@ -316,11 +316,15 @@ public sealed class MicrosoftAuthEndpointTests : IntegrationTestsBase
         Assert.Null(await tokenRepository.GetByIdAsync(squatterLogin.Token));
         Assert.NotNull(await tokenRepository.GetByIdAsync(ownerLogin.Token));
 
-        await SendRequestAsync(request => request
+        // Act
+        var squatterRetry = await SendRequestAsAsync<ProblemDetails>(request => request
             .Post()
             .AppendPaths("auth", "microsoft")
             .Content(new ExternalAuthInfo { ClientId = "microsoft-client-id", Code = code, RedirectUri = "http://localhost" })
             .StatusCodeShouldBeForbidden());
+
+        // Assert
+        Assert.NotNull(squatterRetry);
     }
 
     [Fact]
