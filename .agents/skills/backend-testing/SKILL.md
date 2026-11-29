@@ -9,7 +9,7 @@ description: Write Exceptionless C# tests using local fixtures, HTTP helpers, an
 
 Follow [Microsoft's .NET unit testing best practices](https://learn.microsoft.com/en-us/dotnet/core/testing/unit-testing-best-practices).
 
-Give each test exactly one **Arrange**, one **Act**, and one **Assert** section. Put prerequisite operations in Arrange. Split independent actions into separate tests or parameterize equivalent cases.
+Organize tests as **Arrange–Act–Assert**:
 
 - **Arrange:** create the subject, minimal input, and required dependencies.
 - **Act:** perform the behavior under test, awaiting asynchronous work.

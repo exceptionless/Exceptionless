@@ -291,20 +291,18 @@ ctx._source.date_fixed = params.dateFixed;
 ctx._source.is_new_notification_pending = params.isNewNotificationPending;
 ctx._source.is_regression_notification_pending = params.isRegressionNotificationPending;";
 
-        var updatedUtc = _timeProvider.GetUtcNow().UtcDateTime;
         foreach (var stack in stacks)
         {
             var operation = new ScriptPatch(script.TrimScript())
             {
-                Params = new Dictionary<string, object>(7)
+                Params = new Dictionary<string, object>(6)
                 {
                     { "status", stack.Status.ToString().ToLowerInvariant() },
                     { "snoozeUntilUtc", stack.SnoozeUntilUtc!},
                     { "fixedInVersion", stack.FixedInVersion! },
                     { "dateFixed", stack.DateFixed! },
                     { "isNewNotificationPending", stack.IsNewNotificationPending },
-                    { "isRegressionNotificationPending", stack.IsRegressionNotificationPending },
-                    { "updatedUtc", updatedUtc }
+                    { "isRegressionNotificationPending", stack.IsRegressionNotificationPending }
                 }
             };
 
@@ -340,25 +338,6 @@ ctx._source.is_regression_notification_pending = params.isRegressionNotification
             q => q.Organization(organizationId).Project(projectId),
             new PartialPatch(new { is_deleted = true, updated_utc = _timeProvider.GetUtcNow().UtcDateTime })
         );
-    }
-
-    protected override ScriptPatch ApplyDateTracking(ScriptPatch script)
-    {
-        // Preserve Foundatio's explicit mapped-field override for callers that manage their own timestamp.
-        if (script.Params?.ContainsKey("updated_utc") == true)
-            return base.ApplyDateTracking(script);
-
-        const string updateTimestamp = @"
-if (ctx.op == 'noop' || ctx.op == 'none') return;
-if (ctx._source.updated_utc != null) {
-    try {
-        if (!Instant.parse(ctx._source.updated_utc).isBefore(Instant.parse(params.updatedUtc))) return;
-    } catch (DateTimeParseException e) {}
-}
-ctx._source.updated_utc = params.updatedUtc;";
-        var parameters = script.Params is null ? new Dictionary<string, object>() : new Dictionary<string, object>(script.Params);
-        parameters.TryAdd("updatedUtc", _timeProvider.GetUtcNow().UtcDateTime);
-        return new ScriptPatch($"{script.Script} {updateTimestamp.TrimScript()}") { Params = parameters };
     }
 
     protected override async Task AddDocumentsToCacheAsync(ICollection<FindHit<Stack>> findHits, ICommandOptions options, bool isDirtyRead)
