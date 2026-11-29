@@ -22,6 +22,19 @@ export interface AllMatchingTarget {
 export function createAllMatchingSelection(getIdentity: () => string) {
     let selection = $state<AllMatchingSelection>();
 
+    function select(count: number, expectedIdentity?: string): boolean {
+        const identity = getIdentity();
+        if (expectedIdentity !== undefined && expectedIdentity !== identity) {
+            return false;
+        }
+
+        selection = {
+            count,
+            identity
+        };
+        return true;
+    }
+
     return {
         get active(): AllMatchingSelection | undefined {
             return selection && selection.identity === getIdentity() ? selection : undefined;
@@ -37,17 +50,15 @@ export function createAllMatchingSelection(getIdentity: () => string) {
          * Selects everything matching the current query. When an expected identity is given and the query changed in
          * the meantime (the count was fetched for a different filter), nothing is selected and false is returned.
          */
-        select(count: number, expectedIdentity?: string): boolean {
+        select,
+        async selectWithRefresh(count: number, refresh: () => Promise<number | undefined>): Promise<void> {
             const identity = getIdentity();
-            if (expectedIdentity !== undefined && expectedIdentity !== identity) {
-                return false;
+            select(count, identity);
+            const selected = selection;
+            const refreshedCount = await refresh();
+            if (selection === selected && refreshedCount !== undefined) {
+                select(refreshedCount, identity);
             }
-
-            selection = {
-                count,
-                identity
-            };
-            return true;
         }
     };
 }

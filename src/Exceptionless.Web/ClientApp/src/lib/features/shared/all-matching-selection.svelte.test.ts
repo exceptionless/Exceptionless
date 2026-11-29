@@ -64,4 +64,72 @@ describe('createAllMatchingSelection', () => {
         // Assert
         expect(selection.active).toBeUndefined();
     });
+
+    it('selects the displayed estimate immediately and updates it when the count finishes', async () => {
+        // Arrange
+        const selection = createAllMatchingSelection(() => 'query');
+        const count = Promise.withResolvers<number | undefined>();
+
+        // Act
+        const pending = selection.selectWithRefresh(5, () => count.promise);
+
+        // Assert
+        expect(selection.active?.count).toBe(5);
+
+        // Act
+        count.resolve(7);
+        await pending;
+
+        // Assert
+        expect(selection.active?.count).toBe(7);
+    });
+
+    it('does not restore a selection cleared while the count was loading', async () => {
+        // Arrange
+        const selection = createAllMatchingSelection(() => 'query');
+        const count = Promise.withResolvers<number | undefined>();
+        const pending = selection.selectWithRefresh(5, () => count.promise);
+
+        // Act
+        selection.clear();
+        count.resolve(7);
+        await pending;
+
+        // Assert
+        expect(selection.active).toBeUndefined();
+    });
+
+    it('does not overwrite a newer selection when an earlier count finishes later', async () => {
+        // Arrange
+        const selection = createAllMatchingSelection(() => 'query');
+        const firstCount = Promise.withResolvers<number | undefined>();
+        const secondCount = Promise.withResolvers<number | undefined>();
+        const first = selection.selectWithRefresh(5, () => firstCount.promise);
+        const second = selection.selectWithRefresh(6, () => secondCount.promise);
+
+        // Act
+        secondCount.resolve(8);
+        await second;
+        firstCount.resolve(7);
+        await first;
+
+        // Assert
+        expect(selection.active?.count).toBe(8);
+    });
+
+    it('does not apply a refreshed count to a different query', async () => {
+        // Arrange
+        let identity = 'first';
+        const selection = createAllMatchingSelection(() => identity);
+        const count = Promise.withResolvers<number | undefined>();
+        const pending = selection.selectWithRefresh(5, () => count.promise);
+
+        // Act
+        identity = 'second';
+        count.resolve(7);
+        await pending;
+
+        // Assert
+        expect(selection.active).toBeUndefined();
+    });
 });
