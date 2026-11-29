@@ -1949,7 +1949,7 @@
             }
           },
           "403": {
-            "description": "Account Creation is currently disabled",
+            "description": "Account Creation is currently disabled, or the email belongs to an existing account that must sign in and link Microsoft first",
             "content": {
               "application/problem\u002Bjson": {
                 "schema": {

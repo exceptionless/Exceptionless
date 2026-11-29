@@ -586,14 +586,24 @@ public class AuthHandler(
         if (existingUser is not null)
         {
             bool hasChanges = RemoveLegacyMicrosoftOAuthAccounts(existingUser, userInfo.ProviderName);
-            if (isEmailTrusted && !existingUser.IsEmailAddressVerified)
+            bool removedLinkedUnverifiedLogins = false;
+            // A linked provider proves only its own address, which can differ from the account's.
+            bool provesAccountEmail = isEmailTrusted && String.Equals(existingUser.EmailAddress, userInfo.Email.Trim(), StringComparison.OrdinalIgnoreCase);
+            if (provesAccountEmail && !existingUser.IsEmailAddressVerified)
             {
+                removedLinkedUnverifiedLogins = RemoveUnverifiedMicrosoftOAuthAccounts(existingUser);
+                if (removedLinkedUnverifiedLogins)
+                    existingUser.AuthenticationVersion = Core.Extensions.StringExtensions.GetNewToken();
+
                 existingUser.MarkEmailAddressVerified();
                 hasChanges = true;
             }
 
             if (hasChanges)
-                await userRepository.SaveAsync(existingUser, o => o.Cache());
+                existingUser = await userRepository.SaveAsync(existingUser, o => o.Cache());
+
+            if (removedLinkedUnverifiedLogins)
+                await ResetUserTokensAsync(existingUser, "Verified email removed unverified Microsoft logins", httpContext);
 
             return existingUser;
         }

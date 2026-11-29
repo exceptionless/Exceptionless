@@ -328,6 +328,53 @@ public sealed class MicrosoftAuthEndpointTests : IntegrationTestsBase
     }
 
     [Fact]
+    public async Task MicrosoftAsync_IdMatchesAnotherProvidersAccount_DoesNotSignIntoThatUser()
+    {
+        // Arrange
+        const string sharedId = "shared-provider-id";
+        var user = CreateUser("multi-provider-owner@exceptionless.test");
+        user.AddOAuthAccount("Google", sharedId, user.EmailAddress);
+        user.AddOAuthAccount("Microsoft", "owner-microsoft-id", user.EmailAddress);
+        await _userRepository.AddAsync(user, o => o.ImmediateConsistency());
+
+        // Act
+        var result = await SendMicrosoftLoginAsync(sharedId);
+
+        // Assert
+        Assert.NotNull(result);
+        var token = await GetService<ITokenRepository>().GetByIdAsync(result.Token);
+        Assert.NotNull(token);
+        Assert.NotEqual(user.Id, token.UserId);
+        var unchangedUser = await _userRepository.GetByIdAsync(user.Id);
+        Assert.NotNull(unchangedUser);
+        Assert.Equal(2, unchangedUser.OAuthAccounts.Count);
+    }
+
+    [Theory]
+    [InlineData("linked-google-same-email", true)]
+    [InlineData("linked-google-other-email", false)]
+    public async Task GoogleAsync_LinkedIdentity_VerifiesOnlyTheAddressItProves(string code, bool isSameEmail)
+    {
+        // Arrange
+        string accountEmail = isSameEmail ? TestOAuthProviderClient.GetEmailAddress(code) : "local-only-address@exceptionless.test";
+        var user = CreateUser(accountEmail);
+        user.ResetVerifyEmailAddressTokenAndExpiration(TimeProvider);
+        user.AddOAuthAccount("Google", code, TestOAuthProviderClient.GetEmailAddress(code));
+        user.AddOAuthAccount("Microsoft", "unverified-microsoft-id", accountEmail);
+        await _userRepository.AddAsync(user, o => o.ImmediateConsistency());
+
+        // Act
+        var result = await SendExternalLoginAsync("google", code);
+
+        // Assert
+        Assert.NotNull(result);
+        var updatedUser = await _userRepository.GetByIdAsync(user.Id);
+        Assert.NotNull(updatedUser);
+        Assert.Equal(isSameEmail, updatedUser.IsEmailAddressVerified);
+        Assert.Equal(!isSameEmail, updatedUser.OAuthAccounts.Any(account => account.Provider == "microsoft"));
+    }
+
+    [Fact]
     public async Task ResetPassword_AccountCreatedWithMicrosoft_RemovesUnverifiedMicrosoftLogin()
     {
         // Arrange
