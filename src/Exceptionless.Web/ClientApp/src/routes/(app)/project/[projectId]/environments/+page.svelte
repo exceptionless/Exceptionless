@@ -284,8 +284,8 @@
             busy={busy || isCountingEvents}
             deleteEvents={confirmDeleteEvents}
             discardUnlisted={project?.discard_unlisted_environments ?? false}
-            isError={projectQuery.isError || observedQuery.isError}
-            isLoading={projectQuery.isLoading || observedQuery.isLoading}
+            isError={[projectQuery.isError, observedQuery.isError].some(Boolean)}
+            isLoading={[projectQuery.isLoading, observedQuery.isLoading].some(Boolean)}
             notifyOtherEnvironments={project?.notify_other_environments ?? true}
             remove={confirmRemove}
             {rows}
