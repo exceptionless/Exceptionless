@@ -31,8 +31,26 @@ describe('showInvalidQueryProblem', () => {
         expect(mocks.toastError).toHaveBeenCalledWith('Leading wildcards such as *timeout* are not supported.');
     });
 
-    it.each([createProblem(426, 'Upgrade'), createProblem(503, 'Unavailable'), new Error('network')])('ignores other failures', (error) => {
-        // Arrange & Act
+    it.each([
+        [426, 'Upgrade'],
+        [503, 'Unavailable']
+    ])('ignores a %i problem', (status, title) => {
+        // Arrange
+        const problem = createProblem(status, title);
+
+        // Act
+        const shown = showInvalidQueryProblem(problem);
+
+        // Assert
+        expect(shown).toBe(false);
+        expect(mocks.toastError).not.toHaveBeenCalled();
+    });
+
+    it('ignores errors that are not problem details', () => {
+        // Arrange
+        const error = new Error('network');
+
+        // Act
         const shown = showInvalidQueryProblem(error);
 
         // Assert

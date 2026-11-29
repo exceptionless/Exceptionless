@@ -156,12 +156,14 @@ public sealed class PersistentEventQueryValidatorTests : TestWithServices
     [InlineData("date:[* TO now]", true)]
     public async Task ValidateQueryAsync_LeadingWildcard_IsRejected(string query, bool isValid)
     {
+        // Arrange
+        string? expectedMessage = isValid ? null : AppQueryValidator.LeadingWildcardMessage;
+
         // Act
         var result = await _validator.ValidateQueryAsync(query);
 
         // Assert
         Assert.Equal(isValid, result.IsValid);
-        if (!isValid)
-            Assert.Equal(AppQueryValidator.LeadingWildcardMessage, result.Message);
+        Assert.Equal(expectedMessage, result.Message);
     }
 }
