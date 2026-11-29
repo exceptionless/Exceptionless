@@ -1184,16 +1184,16 @@ public sealed partial class ExceptionlessMcpTools
         if (!queryValidation.IsValid)
             return McpErrors.InvalidFilter($"Invalid filter: {queryValidation.Message ?? "Unable to parse filter."}");
 
-        return GetLeadingWildcardError(filter);
+        return null;
     }
 
-    /// <summary>Elasticsearch rejects leading wildcards, which would otherwise fail the whole search.</summary>
+    /// <summary>Project searches skip query validation, so they check for leading wildcards directly.</summary>
     private static McpErrorInfo? GetLeadingWildcardError(string? filter)
     {
         if (filter is null || !s_leadingWildcardPattern.IsMatch(filter))
             return null;
 
-        return McpErrors.InvalidFilter("Invalid filter: leading wildcards such as *timeout* are not supported. Search for a whole word or a word prefix instead, such as title:timeout or title:time*.");
+        return McpErrors.InvalidFilter($"Invalid filter: {AppQueryValidator.LeadingWildcardMessage}");
     }
 
     private static bool TryValidateSort(string? sort, IReadOnlySet<string> allowedSortFields, out string? error)
