@@ -23,6 +23,10 @@ public sealed class MicrosoftAuthEndpointTests : IntegrationTestsBase
     private readonly bool _originalEnableAccountCreation;
     private readonly string? _originalMicrosoftId;
     private readonly string? _originalMicrosoftSecret;
+    private readonly string? _originalGitHubId;
+    private readonly string? _originalGitHubSecret;
+    private readonly string? _originalGoogleId;
+    private readonly string? _originalGoogleSecret;
     private readonly IUserRepository _userRepository;
     private readonly IOrganizationRepository _organizationRepository;
     private readonly CountingMailer _mailer;
@@ -33,6 +37,10 @@ public sealed class MicrosoftAuthEndpointTests : IntegrationTestsBase
         _originalEnableAccountCreation = _authOptions.EnableAccountCreation;
         _originalMicrosoftId = _authOptions.MicrosoftId;
         _originalMicrosoftSecret = _authOptions.MicrosoftSecret;
+        _originalGitHubId = _authOptions.GitHubId;
+        _originalGitHubSecret = _authOptions.GitHubSecret;
+        _originalGoogleId = _authOptions.GoogleId;
+        _originalGoogleSecret = _authOptions.GoogleSecret;
         _userRepository = GetService<IUserRepository>();
         _organizationRepository = GetService<IOrganizationRepository>();
         _mailer = GetService<CountingMailer>();
@@ -51,6 +59,10 @@ public sealed class MicrosoftAuthEndpointTests : IntegrationTestsBase
         _authOptions.EnableAccountCreation = true;
         _authOptions.MicrosoftId = "microsoft-client-id";
         _authOptions.MicrosoftSecret = "microsoft-client-secret";
+        _authOptions.GitHubId = "github-client-id";
+        _authOptions.GitHubSecret = "github-client-secret";
+        _authOptions.GoogleId = "google-client-id";
+        _authOptions.GoogleSecret = "google-client-secret";
         await GetService<SampleDataService>().CreateDataAsync();
         _mailer.Reset();
     }
@@ -236,6 +248,110 @@ public sealed class MicrosoftAuthEndpointTests : IntegrationTestsBase
         Assert.Empty(_mailer.UserEmailVerifyCalls);
     }
 
+    [Theory]
+    [InlineData("github")]
+    [InlineData("google")]
+    public async Task TrustedProviderLogin_ExactEmailMatch_LinksAndVerifiesExistingUser(string provider)
+    {
+        // Arrange
+        string code = $"trusted-{provider}-match";
+        var user = CreateUser(TestOAuthProviderClient.GetEmailAddress(code));
+        user.ResetVerifyEmailAddressTokenAndExpiration(TimeProvider);
+        await _userRepository.AddAsync(user, o => o.ImmediateConsistency());
+
+        // Act
+        var result = await SendExternalLoginAsync(provider, code);
+
+        // Assert
+        Assert.NotNull(result);
+        var updatedUser = await _userRepository.GetByIdAsync(user.Id);
+        Assert.NotNull(updatedUser);
+        Assert.True(updatedUser.IsEmailAddressVerified);
+        var account = Assert.Single(updatedUser.OAuthAccounts);
+        Assert.Equal(provider, account.Provider);
+        Assert.Empty(_mailer.UserEmailVerifyCalls);
+    }
+
+    [Theory]
+    [InlineData("github")]
+    [InlineData("google")]
+    public async Task TrustedProviderLogin_UnmatchedEmail_CreatesVerifiedUser(string provider)
+    {
+        // Arrange
+        string code = $"trusted-{provider}-new";
+
+        // Act
+        var result = await SendExternalLoginAsync(provider, code);
+
+        // Assert
+        Assert.NotNull(result);
+        var user = await _userRepository.GetByEmailAddressAsync(TestOAuthProviderClient.GetEmailAddress(code));
+        Assert.NotNull(user);
+        Assert.True(user.IsEmailAddressVerified);
+        Assert.Empty(_mailer.UserEmailVerifyCalls);
+    }
+
+    [Theory]
+    [InlineData("github")]
+    [InlineData("google")]
+    public async Task TrustedProviderLogin_AccountCreatedWithMicrosoft_RemovesUnverifiedMicrosoftLogin(string provider)
+    {
+        // Arrange
+        const string code = "squatted-microsoft-user";
+        var squatterLogin = await SendMicrosoftLoginAsync(code);
+        Assert.NotNull(squatterLogin);
+        await RefreshDataAsync();
+
+        // Act
+        var ownerLogin = await SendExternalLoginAsync(provider, code);
+
+        // Assert
+        Assert.NotNull(ownerLogin);
+        var user = await _userRepository.GetByEmailAddressAsync(TestOAuthProviderClient.GetEmailAddress(code));
+        Assert.NotNull(user);
+        Assert.True(user.IsEmailAddressVerified);
+        var account = Assert.Single(user.OAuthAccounts);
+        Assert.Equal(provider, account.Provider);
+        var tokenRepository = GetService<ITokenRepository>();
+        Assert.Null(await tokenRepository.GetByIdAsync(squatterLogin.Token));
+        Assert.NotNull(await tokenRepository.GetByIdAsync(ownerLogin.Token));
+
+        await SendRequestAsync(request => request
+            .Post()
+            .AppendPaths("auth", "microsoft")
+            .Content(new ExternalAuthInfo { ClientId = "microsoft-client-id", Code = code, RedirectUri = "http://localhost" })
+            .StatusCodeShouldBeForbidden());
+    }
+
+    [Fact]
+    public async Task ResetPassword_AccountCreatedWithMicrosoft_RemovesUnverifiedMicrosoftLogin()
+    {
+        // Arrange
+        const string code = "reset-squatted-microsoft-user";
+        var squatterLogin = await SendMicrosoftLoginAsync(code);
+        Assert.NotNull(squatterLogin);
+        var user = await _userRepository.GetByEmailAddressAsync(TestOAuthProviderClient.GetEmailAddress(code));
+        Assert.NotNull(user);
+        user.CreatePasswordResetToken(TimeProvider);
+        string? passwordResetToken = user.PasswordResetToken;
+        Assert.NotNull(passwordResetToken);
+        await _userRepository.SaveAsync(user, o => o.ImmediateConsistency().Cache());
+
+        // Act
+        await SendRequestAsync(request => request
+            .Post()
+            .AppendPath("auth/reset-password")
+            .Content(new ResetPasswordModel { PasswordResetToken = passwordResetToken, Password = "Owner-P@ssword1" })
+            .StatusCodeShouldBeOk());
+
+        // Assert
+        var updatedUser = await _userRepository.GetByIdAsync(user.Id);
+        Assert.NotNull(updatedUser);
+        Assert.True(updatedUser.IsEmailAddressVerified);
+        Assert.Empty(updatedUser.OAuthAccounts);
+        Assert.Null(await GetService<ITokenRepository>().GetByIdAsync(squatterLogin.Token));
+    }
+
     private static User CreateUser(string emailAddress)
     {
         var user = new User
@@ -246,6 +362,20 @@ public sealed class MicrosoftAuthEndpointTests : IntegrationTestsBase
         };
         user.MarkEmailAddressVerified();
         return user;
+    }
+
+    private Task<TokenResult?> SendExternalLoginAsync(string provider, string code)
+    {
+        return SendRequestAsAsync<TokenResult>(request => request
+            .Post()
+            .AppendPaths("auth", provider)
+            .Content(new ExternalAuthInfo
+            {
+                ClientId = $"{provider}-client-id",
+                Code = code,
+                RedirectUri = "http://localhost/callback"
+            })
+            .StatusCodeShouldBeOk());
     }
 
     private Task<TokenResult?> SendMicrosoftLoginAsync(string code, bool isAuthenticated = false, string? inviteToken = null)
@@ -274,6 +404,10 @@ public sealed class MicrosoftAuthEndpointTests : IntegrationTestsBase
         _authOptions.EnableAccountCreation = _originalEnableAccountCreation;
         _authOptions.MicrosoftId = _originalMicrosoftId;
         _authOptions.MicrosoftSecret = _originalMicrosoftSecret;
+        _authOptions.GitHubId = _originalGitHubId;
+        _authOptions.GitHubSecret = _originalGitHubSecret;
+        _authOptions.GoogleId = _originalGoogleId;
+        _authOptions.GoogleSecret = _originalGoogleSecret;
         return base.DisposeAsync();
     }
 }

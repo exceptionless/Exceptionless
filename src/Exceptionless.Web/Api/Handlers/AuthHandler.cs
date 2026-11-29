@@ -444,6 +444,7 @@ public class AuthHandler(
             }
         }
 
+        RemoveUnverifiedMicrosoftOAuthAccounts(user);
         user.MarkEmailAddressVerified();
         await ChangePasswordAsync(user, model.Password!, "ResetPasswordAsync", httpContext);
         await ResetUserTokensAsync(user, "ResetPasswordAsync", httpContext);
@@ -615,17 +616,51 @@ public class AuthHandler(
             await AddGlobalAdminRoleIfFirstUserAsync(user);
         }
 
+        bool removedUnverifiedLogins = false;
         if (isEmailTrusted)
+        {
+            removedUnverifiedLogins = !String.IsNullOrEmpty(user.Id) && RemoveUnverifiedMicrosoftOAuthAccounts(user);
+            if (removedUnverifiedLogins)
+                user.AuthenticationVersion = Core.Extensions.StringExtensions.GetNewToken();
+
             user.MarkEmailAddressVerified();
+        }
         else
+        {
             user.ResetVerifyEmailAddressTokenAndExpiration(timeProvider);
+        }
 
         user.AddOAuthAccount(userInfo.ProviderName, userInfo.Id, userInfo.Email);
 
         if (!String.IsNullOrEmpty(user.Id))
-            return await userRepository.SaveAsync(user, o => o.Cache());
+        {
+            user = await userRepository.SaveAsync(user, o => o.Cache());
+            if (removedUnverifiedLogins)
+                await ResetUserTokensAsync(user, "Verified email removed unverified Microsoft logins", httpContext);
+
+            return user;
+        }
 
         return Result<User>.Created(await userRepository.AddAsync(user, o => o.Cache()));
+    }
+
+    /// <summary>
+    /// Anyone can create an unverified account with a Microsoft profile email they don't own. When the mailbox owner
+    /// proves ownership, remove those Microsoft logins so whoever created them loses access.
+    /// </summary>
+    private bool RemoveUnverifiedMicrosoftOAuthAccounts(User user)
+    {
+        if (user.IsEmailAddressVerified)
+            return false;
+
+        var accounts = user.OAuthAccounts.Where(account => IsMicrosoftProvider(account.Provider)).ToArray();
+        foreach (var account in accounts)
+            user.OAuthAccounts.Remove(account);
+
+        if (accounts.Length > 0)
+            logger.LogWarning("Removed {Count} unverified Microsoft logins from {EmailAddress} after the email address was verified", accounts.Length, user.EmailAddress);
+
+        return accounts.Length > 0;
     }
 
     private static bool IsMicrosoftProvider(string providerName)
