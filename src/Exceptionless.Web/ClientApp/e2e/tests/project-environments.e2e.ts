@@ -19,8 +19,32 @@ test('operator can list, configure, and filter environments and allow discarded 
     });
 
     await test.step('observed environments appear as unlisted rows', async () => {
+        // Arrange
+        const projectReleased = Promise.withResolvers<void>();
+        const projectIntercepted = Promise.withResolvers<void>();
+        const projectUrl = `**/api/v2/projects/${projectId}`;
+        await page.route(
+            projectUrl,
+            async (route) => {
+                projectIntercepted.resolve();
+                await projectReleased.promise;
+                await route.continue();
+            },
+            { times: 1 }
+        );
+        const activityResponse = page.waitForResponse(
+            (response) => response.url().includes(`/projects/${projectId}/events/count`) && response.status() === 200
+        );
+
         // Act
-        await page.goto(`/project/${projectId}/environments`);
+        try {
+            await page.goto(`/project/${projectId}/environments`);
+            await projectIntercepted.promise;
+            await (await activityResponse).finished();
+            await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
+        } finally {
+            projectReleased.resolve();
+        }
 
         // Assert
         await expect(page.getByRole('button', { name: 'Add Environment' })).toBeVisible();
@@ -125,6 +149,7 @@ test('operator can list, configure, and filter environments and allow discarded 
     await test.step('discarding unlisted environments reports the names that were rejected', async () => {
         // Arrange
         await page.goto(`/project/${projectId}/environments`);
+        await expect(page.getByRole('switch', { name: 'Send notifications for Production' })).toBeVisible();
         const discard = page.getByRole('radio', { name: 'Only environments in this list' });
         const settingsSaved = page.waitForResponse((response) => response.request().method() === 'PUT' && response.url().endsWith('/environments/settings'));
 
