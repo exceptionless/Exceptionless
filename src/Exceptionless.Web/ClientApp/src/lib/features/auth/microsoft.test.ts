@@ -74,7 +74,7 @@ describe('microsoftLogin', () => {
                 redirectUri: 'http://localhost:7131',
                 state
             },
-            { expectedStatusCodes: [401, 403, 422, 503] }
+            { expectedStatusCodes: [401, 403, 422] }
         );
         expect(accessToken.current).toBe('session-token');
         expect(goto).toHaveBeenCalledExactlyOnceWith('/organization/invited');
@@ -132,12 +132,8 @@ describe('microsoftLogin', () => {
         expect(popup.close).toHaveBeenCalledOnce();
     });
 
-    it.each([
-        { status: 401, title: 'Microsoft sign-in expired or was rejected. Start sign-in again.' },
-        { status: 403, title: 'Account Creation is currently disabled' },
-        { detail: 'Microsoft sign-in is unavailable. Try another sign-in method.', status: 503, title: 'Service Unavailable' }
-    ])('displays the $status response with the application error callback enabled', async (problem) => {
-        // Arrange
+    it('displays the 403 with the application error callback enabled', async () => {
+        const message = 'Account Creation is currently disabled';
         const client = new FetchClient({
             baseUrl: 'http://localhost/api/v2',
             defaultRequestOptions: {
@@ -146,23 +142,19 @@ describe('microsoftLogin', () => {
                 }
             },
             fetch: async () =>
-                new Response(JSON.stringify(problem), {
+                new Response(JSON.stringify({ status: 403, title: message }), {
                     headers: { 'Content-Type': 'application/problem+json' },
-                    status: problem.status
+                    status: 403
                 })
         });
         postJSON.mockImplementation(client.postJSON.bind(client));
         vi.stubGlobal('crypto', { randomUUID: () => 'expected-state' });
-
-        // Act
         const login = microsoftLogin();
         const completed = expect(login).resolves.toBeUndefined();
         popup.location = new URL('http://localhost:7131/?code=authorization-code&state=expected-state');
         await vi.advanceTimersByTimeAsync(500);
-
-        // Assert
         await completed;
-        expect(toastError).toHaveBeenCalledExactlyOnceWith(problem.detail ?? problem.title);
+        expect(toastError).toHaveBeenCalledExactlyOnceWith(message);
         expect(accessToken.current).toBeNull();
         expect(goto).not.toHaveBeenCalled();
     });

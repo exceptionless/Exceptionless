@@ -3,7 +3,6 @@ set -euo pipefail
 
 # Only publish client IDs. OAuth secrets must never enter env.js or startup logs.
 declare -A oauth_ids=()
-microsoft_secret_configured=false
 IFS=';' read -ra oauth_parts <<< "${EX_ConnectionStrings__OAuth:-}"
 for part in "${oauth_parts[@]}"; do
     key="${part%%=*}"
@@ -14,16 +13,8 @@ for part in "${oauth_parts[@]}"; do
     case "$key" in
         GitHubId|GoogleId|IntercomId|MicrosoftId|SlackId)
             oauth_ids[$key]="$value" ;;
-        MicrosoftSecret)
-            microsoft_secret_configured=false
-            [[ -z "$value" ]] || microsoft_secret_configured=true ;;
     esac
 done
-
-microsoft_id="${oauth_ids[MicrosoftId]:-}"
-if [[ "$microsoft_secret_configured" == false || ! "$microsoft_id" =~ ^[[:xdigit:]]{8}(-[[:xdigit:]]{4}){3}-[[:xdigit:]]{12}$ || "$microsoft_id" == 00000000-0000-0000-0000-000000000000 ]]; then
-    microsoft_id=""
-fi
 
 js_string() {
     local value="${1:-}"
@@ -54,7 +45,7 @@ mkdir -p _app
     write_setting PUBLIC_STRIPE_PUBLISHABLE_KEY "${EX_StripePublishableApiKey:-}"
     write_setting PUBLIC_GITHUB_APPID "${oauth_ids[GitHubId]:-}"
     write_setting PUBLIC_GOOGLE_APPID "${oauth_ids[GoogleId]:-}"
-    write_setting PUBLIC_MICROSOFT_APPID "$microsoft_id"
+    write_setting PUBLIC_MICROSOFT_APPID "${oauth_ids[MicrosoftId]:-}"
     write_setting PUBLIC_INTERCOM_APPID "${oauth_ids[IntercomId]:-}"
     write_setting PUBLIC_SLACK_APPID "${oauth_ids[SlackId]:-}"
     printf '};\n'

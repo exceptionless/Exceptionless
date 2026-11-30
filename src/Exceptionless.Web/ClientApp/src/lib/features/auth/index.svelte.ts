@@ -184,7 +184,7 @@ async function oauthLogin(options: OAuthLoginOptions) {
             state: data.state
         },
         {
-            expectedStatusCodes: options.provider === 'microsoft' ? [401, 403, 422, 503] : [401, 403, 422]
+            expectedStatusCodes: [401, 403, 422]
         }
     );
 
@@ -192,8 +192,7 @@ async function oauthLogin(options: OAuthLoginOptions) {
         accessToken.current = response.data.token;
         await gotoRedirect(options.redirectUrl || resolve('/(app)'));
     } else {
-        const unavailableMessage = response.status === 503 ? response.problem?.detail : undefined;
-        toast.error(unavailableMessage || getProblemMessage(response.problem, 'Unable to sign in. Please try again.'));
+        toast.error(getProblemMessage(response.problem, 'Unable to sign in. Please try again.'));
     }
 }
 

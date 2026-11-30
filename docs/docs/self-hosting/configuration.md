@@ -184,11 +184,6 @@ Include only the providers you use. Each provider sends users back to the origin
 | GitHub    | `GitHubId`, `GitHubSecret`       | A GitHub OAuth app. Set its authorization callback URL to your web app's origin. Exceptionless asks for the `user:email` scope.                                                                                                         |
 | Google    | `GoogleId`, `GoogleSecret`       | An OAuth client ID of type **Web application** in Google Cloud, with your web app's origin as an authorized redirect URI. Exceptionless asks for `openid profile email`.                                                                |
 
-Use the Entra **Application (client) ID** for `MicrosoftId`. Replace any saved 16-character Windows Live ID when migrating.
-For `MicrosoftSecret`, use the unexpired client secret **Value** from the same app registration. If Microsoft rejects
-token exchange, look for the OAuth error and Entra error code in the server log and check it against the
-[Microsoft Entra error reference](https://learn.microsoft.com/en-us/entra/identity-platform/reference-error-codes).
-
 ### Slack
 
 Slack notifications use the same connection string, with `SlackId` and `SlackSecret` from a Slack app:

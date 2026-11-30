@@ -140,18 +140,14 @@ public static class AuthEndpoints
         .AllowAnonymous()
         .Accepts<ExternalAuthInfo>("application/json", "application/*+json")
         .Produces<TokenResult>()
-        .ProducesProblem(StatusCodes.Status401Unauthorized)
         .ProducesProblem(StatusCodes.Status403Forbidden)
         .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
-        .ProducesProblem(StatusCodes.Status503ServiceUnavailable)
         .WithSummary("Sign in with Microsoft")
         .WithMetadata(new EndpointDocumentation {
             ResponseDescriptions = new() {
                 ["200"] = "User Authentication Token",
-                ["401"] = "The Microsoft authorization code expired or was rejected",
                 ["403"] = "Account Creation is currently disabled, or the email belongs to an existing account that must sign in and link Microsoft first",
                 ["422"] = "Validation error",
-                ["503"] = "Microsoft sign-in is unavailable",
             }
         });
 

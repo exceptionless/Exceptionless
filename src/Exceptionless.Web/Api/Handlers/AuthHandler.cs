@@ -1,8 +1,6 @@
 using System.Configuration;
 using System.IdentityModel.Tokens.Jwt;
-using System.Net;
 using System.Text;
-using System.Text.Json;
 using Exceptionless.Core.Authentication;
 using Exceptionless.Core.Authorization;
 using Exceptionless.Core.Configuration;
@@ -20,7 +18,6 @@ using Foundatio.Caching;
 using Foundatio.Mediator;
 using Foundatio.Repositories;
 using Microsoft.IdentityModel.Tokens;
-using OAuth2.Client;
 using OAuth2.Models;
 
 namespace Exceptionless.Web.Api.Handlers;
@@ -40,7 +37,6 @@ public class AuthHandler(
     TimeProvider timeProvider,
     ILogger<AuthHandler> logger)
 {
-    private const string MicrosoftSignInUnavailableMessage = "Microsoft sign-in is unavailable. Try another sign-in method.";
     private readonly ScopedCacheClient _cache = new(cacheClient, "Auth");
     private static bool _isFirstUserChecked;
     private static readonly TimeSpan IntercomJwtLifetime = TimeSpan.FromMinutes(60);
@@ -261,7 +257,7 @@ public class AuthHandler(
 
     public Task<Result<TokenResult>> Handle(GitHubLogin message)
     {
-        return ExternalLoginAsync(message.AuthInfo, message.Context, "GitHub",
+        return ExternalLoginAsync(message.AuthInfo, message.Context,
             authOptions.GitHubId,
             authOptions.GitHubSecret,
             oauthProviderClient.GetGitHubUserInfoAsync
@@ -270,7 +266,7 @@ public class AuthHandler(
 
     public Task<Result<TokenResult>> Handle(GoogleLogin message)
     {
-        return ExternalLoginAsync(message.AuthInfo, message.Context, "Google",
+        return ExternalLoginAsync(message.AuthInfo, message.Context,
             authOptions.GoogleId,
             authOptions.GoogleSecret,
             oauthProviderClient.GetGoogleUserInfoAsync
@@ -279,10 +275,7 @@ public class AuthHandler(
 
     public Task<Result<TokenResult>> Handle(MicrosoftLogin message)
     {
-        if (!authOptions.IsMicrosoftConfigured)
-            return Task.FromResult<Result<TokenResult>>(Result.Unavailable(MicrosoftSignInUnavailableMessage));
-
-        return ExternalLoginAsync(message.AuthInfo, message.Context, OAuthAccount.KnownProviders.Microsoft,
+        return ExternalLoginAsync(message.AuthInfo, message.Context,
             authOptions.MicrosoftId,
             authOptions.MicrosoftSecret,
             oauthProviderClient.GetMicrosoftUserInfoAsync
@@ -498,9 +491,9 @@ public class AuthHandler(
         _isFirstUserChecked = true;
     }
 
-    private async Task<Result<TokenResult>> ExternalLoginAsync(ExternalAuthInfo authInfo, HttpContext httpContext, string providerName, string? appId, string? appSecret, Func<ExternalAuthInfo, string, string, Task<UserInfo>> getUserInfoAsync)
+    private async Task<Result<TokenResult>> ExternalLoginAsync(ExternalAuthInfo authInfo, HttpContext httpContext, string? appId, string? appSecret, Func<ExternalAuthInfo, string, string, Task<UserInfo>> getUserInfoAsync)
     {
-        using var loginScope = logger.BeginScope(new ExceptionlessState().Tag("External Login"));
+        using var _ = logger.BeginScope(new ExceptionlessState().Tag("External Login").SetHttpContext(httpContext));
 
         if (String.IsNullOrEmpty(appId) || String.IsNullOrEmpty(appSecret))
             throw new ConfigurationErrorsException("Missing Configuration for OAuth provider");
@@ -510,25 +503,12 @@ public class AuthHandler(
         {
             userInfo = await getUserInfoAsync(authInfo, appId, appSecret);
         }
-        catch (UnexpectedResponseException ex) when (IsMicrosoftProvider(providerName))
-        {
-            var status = ex.Response?.StatusCode;
-            var (error, entraErrorCode) = ReadMicrosoftOAuthError(ex.Response?.Content);
-            logger.LogWarning("Microsoft sign-in failed with HTTP {ProviderStatus}, OAuth error {OAuthError}, Entra error code {EntraErrorCode}",
-                (int?)status, error, entraErrorCode);
-
-            if (error is "invalid_grant" && status is (HttpStatusCode.BadRequest or HttpStatusCode.Unauthorized))
-                return Result.Unauthorized("Microsoft sign-in expired or was rejected. Start sign-in again.");
-
-            return Result.Unavailable(MicrosoftSignInUnavailableMessage);
-        }
         catch (Exception ex)
         {
-            logger.LogCritical(ex, "External login failed for {Provider}: {Message}", providerName, ex.Message);
+            logger.LogCritical(ex, "External login failed RedirectUri={AuthRedirectUri}: {Message}", authInfo.RedirectUri, ex.Message);
             throw;
         }
 
-        using var requestScope = logger.BeginScope(new ExceptionlessState().SetHttpContext(httpContext));
         Result<User> result;
         try
         {
@@ -559,38 +539,6 @@ public class AuthHandler(
 
         logger.UserLoggedIn(user.EmailAddress);
         return new TokenResult { Token = await GetOrCreateAuthenticationTokenAsync(user) };
-    }
-
-    private static (string? Error, int? EntraErrorCode) ReadMicrosoftOAuthError(string? content)
-    {
-        if (String.IsNullOrEmpty(content))
-            return default;
-
-        try
-        {
-            using var document = JsonDocument.Parse(content);
-            var body = document.RootElement;
-            if (body.ValueKind is not JsonValueKind.Object)
-                return default;
-
-            string? error = body.TryGetProperty("error", out var errorValue) && errorValue.ValueKind is JsonValueKind.String
-                ? errorValue.GetString()
-                : null;
-            if (error is not ("invalid_client" or "invalid_grant" or "invalid_request" or "invalid_resource" or "invalid_scope"
-                or "unauthorized_client" or "interaction_required" or "temporarily_unavailable"))
-                error = null;
-
-            int? entraErrorCode = null;
-            if (body.TryGetProperty("error_codes", out var codes) && codes.ValueKind is JsonValueKind.Array && codes.GetArrayLength() > 0
-                && codes[0].ValueKind is JsonValueKind.Number && codes[0].TryGetInt32(out int code))
-                entraErrorCode = code;
-
-            return (error, entraErrorCode);
-        }
-        catch (JsonException)
-        {
-            return default;
-        }
     }
 
     private async Task<Result<User>> FromExternalLoginAsync(UserInfo userInfo, string? inviteToken, HttpContext httpContext)

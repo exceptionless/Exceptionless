@@ -13,9 +13,6 @@ public class AuthOptions
 
     public string? MicrosoftSecret { get; internal set; }
 
-    public bool IsMicrosoftConfigured => Guid.TryParseExact(MicrosoftId, "D", out var clientId)
-        && clientId != Guid.Empty && !String.IsNullOrWhiteSpace(MicrosoftSecret);
-
     public string? GitHubId { get; internal set; }
 
     public string? GitHubSecret { get; internal set; }

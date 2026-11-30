@@ -1,4 +1,3 @@
-using System.Net;
 using System.Security.Claims;
 using Exceptionless.Core;
 using Exceptionless.Core.Authentication;
@@ -21,8 +20,6 @@ using Foundatio.Repositories;
 using Foundatio.Repositories.Models;
 using Microsoft.AspNetCore.Http;
 using Moq;
-using OAuth2.Client;
-using RestSharp;
 using Xunit;
 
 namespace Exceptionless.Tests.Api.Handlers;
@@ -165,7 +162,7 @@ public sealed class AuthHandlerTests : TestWithServices
         // Arrange
         var userRepository = new Mock<IUserRepository>(MockBehavior.Strict);
         var oauthProvider = new Mock<IOAuthProviderClient>(MockBehavior.Strict);
-        oauthProvider.Setup(provider => provider.GetMicrosoftUserInfoAsync(It.IsAny<ExternalAuthInfo>(), TestOAuthProviderClient.MicrosoftClientId, "microsoft-client-secret"))
+        oauthProvider.Setup(provider => provider.GetMicrosoftUserInfoAsync(It.IsAny<ExternalAuthInfo>(), "microsoft-client-id", "microsoft-client-secret"))
             .ThrowsAsync(new InvalidOperationException("Microsoft provider failed."));
         var handler = CreateHandler(
             userRepository.Object,
@@ -177,7 +174,7 @@ public sealed class AuthHandlerTests : TestWithServices
         var exception = await Record.ExceptionAsync(async () =>
         {
             _ = await handler.Handle(new MicrosoftLogin(
-                new ExternalAuthInfo { ClientId = TestOAuthProviderClient.MicrosoftClientId, Code = "provider-failure", RedirectUri = "http://localhost" },
+                new ExternalAuthInfo { ClientId = "microsoft-client-id", Code = "provider-failure", RedirectUri = "http://localhost" },
                 new DefaultHttpContext()));
         });
 
@@ -186,73 +183,10 @@ public sealed class AuthHandlerTests : TestWithServices
         userRepository.VerifyNoOtherCalls();
     }
 
-    [Theory]
-    [InlineData(HttpStatusCode.Unauthorized, """{"error":"invalid_client","error_codes":[7000215],"error_description":"synthetic diagnostic"}""", "invalid_client", 7000215, ResultStatus.Unavailable)]
-    [InlineData(HttpStatusCode.Unauthorized, """{"error":"synthetic diagnostic","error_codes":["synthetic diagnostic"]}""", null, null, ResultStatus.Unavailable)]
-    [InlineData(HttpStatusCode.Unauthorized, "synthetic diagnostic", null, null, ResultStatus.Unavailable)]
-    [InlineData(HttpStatusCode.BadRequest, """{"error":"invalid_grant","error_codes":[54005]}""", "invalid_grant", 54005, ResultStatus.Unauthorized)]
-    public async Task Handle_MicrosoftTokenExchangeRejected_ReturnsSafeFailure(HttpStatusCode statusCode, string content, string? expectedError, int? expectedEntraCode, ResultStatus expectedStatus)
-    {
-        // Arrange
-        var users = new Mock<IUserRepository>(MockBehavior.Strict);
-        var tokens = new Mock<ITokenRepository>(MockBehavior.Strict);
-        var oauthProvider = new Mock<IOAuthProviderClient>(MockBehavior.Strict);
-        oauthProvider.Setup(provider => provider.GetMicrosoftUserInfoAsync(It.IsAny<ExternalAuthInfo>(), TestOAuthProviderClient.MicrosoftClientId, "microsoft-client-secret"))
-            .ThrowsAsync(new UnexpectedResponseException(new RestResponse { StatusCode = statusCode, Content = content }));
-        var handler = CreateHandler(users.Object, tokens.Object, GetService<IOAuthTokenRepository>(), oauthProvider.Object);
-        var message = new MicrosoftLogin(
-            new ExternalAuthInfo { ClientId = TestOAuthProviderClient.MicrosoftClientId, Code = "synthetic-code", RedirectUri = "http://localhost" },
-            new DefaultHttpContext());
-
-        // Act
-        var result = await handler.Handle(message);
-
-        // Assert
-        Assert.Equal(expectedStatus, result.Status);
-        Assert.Equal(expectedStatus is ResultStatus.Unauthorized
-            ? "Microsoft sign-in expired or was rejected. Start sign-in again."
-            : "Microsoft sign-in is unavailable. Try another sign-in method.", result.Message);
-        var warning = Assert.Single(Log.LogEntries, entry => entry.LogLevel is LogLevel.Warning && String.Equals(entry.CategoryName, typeof(AuthHandler).FullName, StringComparison.Ordinal));
-        var properties = Assert.IsAssignableFrom<IEnumerable<KeyValuePair<string, object?>>>(warning.State).ToDictionary(property => property.Key, property => property.Value);
-        Assert.Equal((int)statusCode, properties["ProviderStatus"]);
-        Assert.Equal(expectedError, properties["OAuthError"]);
-        Assert.Equal(expectedEntraCode, properties["EntraErrorCode"]);
-        Assert.DoesNotContain("synthetic diagnostic", warning.Message, StringComparison.Ordinal);
-        Assert.Null(warning.Exception);
-        users.VerifyNoOtherCalls();
-        tokens.VerifyNoOtherCalls();
-    }
-
-    [Theory]
-    [InlineData("abcdef0123456789", "synthetic-secret")]
-    [InlineData("00000000-0000-0000-0000-000000000000", "synthetic-secret")]
-    [InlineData(TestOAuthProviderClient.MicrosoftClientId, null)]
-    public async Task Handle_InvalidMicrosoftConfiguration_ReturnsUnavailableWithoutContactingProvider(string clientId, string? clientSecret)
-    {
-        // Arrange
-        var users = new Mock<IUserRepository>(MockBehavior.Strict);
-        var provider = new Mock<IOAuthProviderClient>(MockBehavior.Strict);
-        var handler = CreateHandler(users.Object, GetService<ITokenRepository>(), GetService<IOAuthTokenRepository>(), provider.Object);
-        var options = GetService<AppOptions>();
-        options.AuthOptions.MicrosoftId = clientId;
-        options.AuthOptions.MicrosoftSecret = clientSecret;
-        var message = new MicrosoftLogin(
-            new ExternalAuthInfo { ClientId = clientId, Code = "synthetic-code", RedirectUri = "http://localhost" },
-            new DefaultHttpContext());
-
-        // Act
-        var result = await handler.Handle(message);
-
-        // Assert
-        Assert.Equal(ResultStatus.Unavailable, result.Status);
-        provider.VerifyNoOtherCalls();
-        users.VerifyNoOtherCalls();
-    }
-
     private AuthHandler CreateHandler(IUserRepository userRepository, ITokenRepository tokenRepository, IOAuthTokenRepository oauthTokenRepository, IOAuthProviderClient oauthProvider)
     {
         var appOptions = GetService<AppOptions>();
-        appOptions.AuthOptions.MicrosoftId = TestOAuthProviderClient.MicrosoftClientId;
+        appOptions.AuthOptions.MicrosoftId = "microsoft-client-id";
         appOptions.AuthOptions.MicrosoftSecret = "microsoft-client-secret";
 
         return new AuthHandler(

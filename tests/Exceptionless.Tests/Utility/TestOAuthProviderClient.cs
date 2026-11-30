@@ -7,8 +7,6 @@ namespace Exceptionless.Tests.Utility;
 
 public sealed class TestOAuthProviderClient : IOAuthProviderClient
 {
-    public const string MicrosoftClientId = "00000000-0000-4000-8000-000000000001";
-
     public Task<UserInfo> GetGitHubUserInfoAsync(ExternalAuthInfo authInfo, string appId, string appSecret)
     {
         return GetUserInfoAsync("GitHub", authInfo);
