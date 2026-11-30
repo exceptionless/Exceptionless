@@ -86,7 +86,7 @@ public class AuthEndpointTests : IntegrationTestsBase
         _authOptions.GitHubSecret = "github-client-secret";
         _authOptions.GoogleId = "google-client-id";
         _authOptions.GoogleSecret = "google-client-secret";
-        _authOptions.MicrosoftId = "microsoft-client-id";
+        _authOptions.MicrosoftId = TestOAuthProviderClient.MicrosoftClientId;
         _authOptions.MicrosoftSecret = "microsoft-client-secret";
     }
 

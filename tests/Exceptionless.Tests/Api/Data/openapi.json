@@ -1948,6 +1948,16 @@
               }
             }
           },
+          "401": {
+            "description": "The Microsoft authorization code expired or was rejected",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
           "403": {
             "description": "Account Creation is currently disabled, or the email belongs to an existing account that must sign in and link Microsoft first",
             "content": {
@@ -1960,6 +1970,16 @@
           },
           "422": {
             "description": "Validation error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Microsoft sign-in is unavailable",
             "content": {
               "application/problem\u002Bjson": {
                 "schema": {

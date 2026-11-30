@@ -334,6 +334,9 @@ public class Bootstrapper
 
         if (!appOptions.AuthOptions.EnableAccountCreation)
             logger.LogWarning("Account Creation is NOT enabled on {MachineName}", Environment.MachineName);
+
+        if (!String.IsNullOrWhiteSpace(appOptions.AuthOptions.MicrosoftId) && !appOptions.AuthOptions.IsMicrosoftConfigured)
+            logger.LogWarning("Microsoft sign-in requires an Entra application ID in GUID format and a client secret value");
     }
 
     private static void LogConfigurationSummary(IServiceProvider serviceProvider, AppOptions options, ILogger logger)
@@ -385,7 +388,7 @@ public class Bootstrapper
         List<string> integrations = [];
         if (!String.IsNullOrWhiteSpace(options.AuthOptions.GoogleId))
             integrations.Add("Google OAuth");
-        if (!String.IsNullOrWhiteSpace(options.AuthOptions.MicrosoftId))
+        if (options.AuthOptions.IsMicrosoftConfigured)
             integrations.Add("Microsoft OAuth");
         if (!String.IsNullOrWhiteSpace(options.AuthOptions.GitHubId))
             integrations.Add("GitHub OAuth");

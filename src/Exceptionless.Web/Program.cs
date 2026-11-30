@@ -444,7 +444,7 @@ public partial class Program
                 options.StripeOptions.StripePublishableApiKey);
             Environment.SetEnvironmentVariable("PUBLIC_GITHUB_APPID", options.AuthOptions.GitHubId);
             Environment.SetEnvironmentVariable("PUBLIC_GOOGLE_APPID", options.AuthOptions.GoogleId);
-            Environment.SetEnvironmentVariable("PUBLIC_MICROSOFT_APPID", options.AuthOptions.MicrosoftId);
+            Environment.SetEnvironmentVariable("PUBLIC_MICROSOFT_APPID", options.AuthOptions.IsMicrosoftConfigured ? options.AuthOptions.MicrosoftId : null);
             Environment.SetEnvironmentVariable("PUBLIC_INTERCOM_APPID", options.IntercomOptions.IntercomId);
             Environment.SetEnvironmentVariable("PUBLIC_SLACK_APPID", options.SlackOptions.SlackId);
         }

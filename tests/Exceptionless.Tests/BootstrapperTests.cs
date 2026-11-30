@@ -1,4 +1,5 @@
 using Exceptionless.Core;
+using Exceptionless.Tests.Utility;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -140,7 +141,7 @@ public class BootstrapperTests
             new("ConnectionStrings:ElasticsearchToMigrate", "server=\"https://migrate-user:migrate-password-secret-canary@elastic-migrate.example.test:9243\""),
             new("ConnectionStrings:Email", "smtps://smtp-user:smtp-password-secret-canary@smtp.example.test:465"),
             new("ConnectionStrings:LDAP", "server=ldap.example.test;port=389;username=ldap-user;password=ldap-password-secret-canary"),
-            new("ConnectionStrings:OAuth", "GoogleId=google-id;GoogleSecret=google-secret-canary;MicrosoftId=microsoft-id;MicrosoftSecret=microsoft-secret-canary;GitHubId=github-id;GitHubSecret=github-secret-canary;IntercomId=intercom-id;IntercomSecret=intercom-secret-canary;SlackId=slack-id;SlackSecret=slack-secret-canary"),
+            new("ConnectionStrings:OAuth", $"GoogleId=google-id;GoogleSecret=google-secret-canary;MicrosoftId={TestOAuthProviderClient.MicrosoftClientId};MicrosoftSecret=microsoft-secret-canary;GitHubId=github-id;GitHubSecret=github-secret-canary;IntercomId=intercom-id;IntercomSecret=intercom-secret-canary;SlackId=slack-id;SlackSecret=slack-secret-canary"),
             new("StripeApiKey", "stripe-api-key-secret-canary"),
             new("StripePublishableApiKey", "stripe-publishable-key"),
             new("StripeWebHookSigningSecret", "stripe-signing-secret-canary"),

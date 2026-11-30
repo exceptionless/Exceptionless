@@ -57,7 +57,7 @@ public sealed class MicrosoftAuthEndpointTests : IntegrationTestsBase
     {
         await base.ResetDataAsync();
         _authOptions.EnableAccountCreation = true;
-        _authOptions.MicrosoftId = "microsoft-client-id";
+        _authOptions.MicrosoftId = TestOAuthProviderClient.MicrosoftClientId;
         _authOptions.MicrosoftSecret = "microsoft-client-secret";
         _authOptions.GitHubId = "github-client-id";
         _authOptions.GitHubSecret = "github-client-secret";
@@ -144,7 +144,7 @@ public sealed class MicrosoftAuthEndpointTests : IntegrationTestsBase
         var problem = await SendRequestAsAsync<ProblemDetails>(request => request
             .Post()
             .AppendPaths("auth", "microsoft")
-            .Content(new ExternalAuthInfo { ClientId = "microsoft-client-id", Code = code, RedirectUri = "http://localhost" })
+            .Content(new ExternalAuthInfo { ClientId = TestOAuthProviderClient.MicrosoftClientId, Code = code, RedirectUri = "http://localhost" })
             .StatusCodeShouldBeForbidden());
 
         // Assert
@@ -320,7 +320,7 @@ public sealed class MicrosoftAuthEndpointTests : IntegrationTestsBase
         var squatterRetry = await SendRequestAsAsync<ProblemDetails>(request => request
             .Post()
             .AppendPaths("auth", "microsoft")
-            .Content(new ExternalAuthInfo { ClientId = "microsoft-client-id", Code = code, RedirectUri = "http://localhost" })
+            .Content(new ExternalAuthInfo { ClientId = TestOAuthProviderClient.MicrosoftClientId, Code = code, RedirectUri = "http://localhost" })
             .StatusCodeShouldBeForbidden());
 
         // Assert
@@ -487,7 +487,7 @@ public sealed class MicrosoftAuthEndpointTests : IntegrationTestsBase
                 .AppendPaths("auth", "microsoft")
                 .Content(new ExternalAuthInfo
                 {
-                    ClientId = "microsoft-client-id",
+                    ClientId = TestOAuthProviderClient.MicrosoftClientId,
                     Code = code,
                     InviteToken = inviteToken,
                     RedirectUri = "http://localhost/callback"
