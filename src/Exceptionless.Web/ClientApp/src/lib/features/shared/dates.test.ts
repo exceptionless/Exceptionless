@@ -55,9 +55,14 @@ describe('formatDateLabel', () => {
 
 describe('usesTwelveHourClock', () => {
     it('follows the locale instead of always using AM/PM', () => {
-        expect(usesTwelveHourClock('en-US')).toBe(true);
-        expect(usesTwelveHourClock('nl-NL')).toBe(false);
-        expect(usesTwelveHourClock('de-DE')).toBe(false);
+        // Arrange
+        const locales = ['en-US', 'nl-NL', 'de-DE'];
+
+        // Act
+        const results = locales.map((locale) => usesTwelveHourClock(locale));
+
+        // Assert
+        expect(results).toEqual([true, false, false]);
     });
 });
 

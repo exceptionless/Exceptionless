@@ -37,11 +37,14 @@ describe('API hosting URLs', () => {
 
 describe('toIdPathSegments', () => {
     it('batches ids so each path segment stays short enough for strict hosts', async () => {
+        // Arrange
         const { toIdPathSegments } = await import('./urls');
         const ids = Array.from({ length: 12 }, (_, index) => index.toString(16).padStart(24, '0'));
 
+        // Act
         const segments = toIdPathSegments(ids);
 
+        // Assert
         expect(segments).toHaveLength(2);
         expect(segments[0]!.split(',')).toEqual(ids.slice(0, 10));
         expect(segments[1]!.split(',')).toEqual(ids.slice(10));
@@ -49,9 +52,15 @@ describe('toIdPathSegments', () => {
     });
 
     it('returns no segments for no ids', async () => {
+        // Arrange
         const { toIdPathSegments } = await import('./urls');
 
-        expect(toIdPathSegments(undefined)).toEqual([]);
-        expect(toIdPathSegments([])).toEqual([]);
+        // Act
+        const fromUndefined = toIdPathSegments(undefined);
+        const fromEmpty = toIdPathSegments([]);
+
+        // Assert
+        expect(fromUndefined).toEqual([]);
+        expect(fromEmpty).toEqual([]);
     });
 });
