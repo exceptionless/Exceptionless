@@ -102,6 +102,8 @@ jobs:
     replicaCount: 0
   stackEventCount:
     replicaCount: 0
+  stackStatus:
+    replicaCount: 0
   webhooks:
     replicaCount: 0
   workitem:
