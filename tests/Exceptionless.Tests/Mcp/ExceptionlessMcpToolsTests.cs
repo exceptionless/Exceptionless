@@ -152,7 +152,7 @@ public sealed class ExceptionlessMcpToolsTests : IntegrationTestsBase
 
         Assert.False(result.Ok);
         Assert.Equal(McpErrorCodes.InvalidFilter, result.Error?.Code);
-        Assert.Contains("leading wildcards", result.Error?.Message);
+        Assert.Contains("leading wildcards", result.Error?.Message, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -1054,7 +1054,7 @@ public sealed class ExceptionlessMcpToolsTests : IntegrationTestsBase
         // Assert
         Assert.False(result.Ok);
         Assert.Equal(McpErrorCodes.InvalidFilter, result.Error?.Code);
-        Assert.Contains("leading wildcards", result.Error?.Message);
+        Assert.Contains("leading wildcards", result.Error?.Message, StringComparison.OrdinalIgnoreCase);
     }
 
     [Theory]

@@ -64,6 +64,7 @@
     import { createAllMatchingSelection, getAllMatchingIdentity } from '#features/shared/all-matching-selection.svelte.ts';
     import * as agg from '#features/shared/api/aggregations.ts';
     import SelectAllBanner from '#features/shared/components/select-all-banner.svelte';
+    import { showInvalidQueryProblem } from '#features/shared/query-problems.ts';
     import { createPageSizePreference, getSharedTableOptions, removeTableData, removeTableSelection } from '#features/shared/table.svelte.ts';
     import { fillDateSeries } from '#features/shared/utils/charts.ts';
     import { parseDateMathRange, toDateMathRange } from '#features/shared/utils/datemath.ts';
@@ -866,10 +867,11 @@
         }
 
         lastErrorAt = errorUpdatedAt;
-        untrack(() =>
-            showBillingDialogOnUpgradeProblem(eventsQuery.error, organization.current, async () => {
-                await eventsQuery.refetch();
-            })
+        untrack(
+            () =>
+                showBillingDialogOnUpgradeProblem(eventsQuery.error, organization.current, async () => {
+                    await eventsQuery.refetch();
+                }) || showInvalidQueryProblem(eventsQuery.error)
         );
     });
 

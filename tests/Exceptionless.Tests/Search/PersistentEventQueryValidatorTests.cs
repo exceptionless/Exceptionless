@@ -139,4 +139,31 @@ public sealed class PersistentEventQueryValidatorTests : TestWithServices
         if (isValid)
             Assert.Equal(usesPremiumFeatures, info.UsesPremiumFeatures);
     }
+
+    [Theory]
+    [InlineData("*timeout*", false)]
+    [InlineData("message:*timeout", false)]
+    [InlineData("type:error (?imeout)", false)]
+    [InlineData("NOT message:*timeout*", false)]
+    [InlineData("type:error AND (tag:a OR tag:*b)", false)]
+    [InlineData("time*", true)]
+    [InlineData("message:time*out", true)]
+    [InlineData("message:*", true)]
+    [InlineData("*", true)]
+    [InlineData("message:\"*timeout*\"", true)]
+    [InlineData("message:/.*timeout.*/", true)]
+    [InlineData("_exists_:environment", true)]
+    [InlineData("date:[* TO now]", true)]
+    public async Task ValidateQueryAsync_LeadingWildcard_IsRejected(string query, bool isValid)
+    {
+        // Arrange
+        string? expectedMessage = isValid ? null : AppQueryValidator.LeadingWildcardMessage;
+
+        // Act
+        var result = await _validator.ValidateQueryAsync(query);
+
+        // Assert
+        Assert.Equal(isValid, result.IsValid);
+        Assert.Equal(expectedMessage, result.Message);
+    }
 }
