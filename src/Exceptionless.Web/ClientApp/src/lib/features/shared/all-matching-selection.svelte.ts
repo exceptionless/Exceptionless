@@ -19,8 +19,22 @@ export interface AllMatchingTarget {
  * for: as soon as the query identity (organization, filter, time range, saved view) changes it is no longer active, so
  * an action can never run against a different set of events than the user confirmed.
  */
-export function createAllMatchingSelection(getIdentity: () => string) {
+export function createAllMatchingSelection(getIdentity: () => string, refreshCount?: () => Promise<number | undefined>) {
     let selection = $state<AllMatchingSelection>();
+
+    async function updateCount(selected: AllMatchingSelection) {
+        let count: number | undefined;
+        try {
+            count = await refreshCount?.();
+        } catch {
+            // A failed count refresh leaves the displayed estimate in place.
+            return;
+        }
+
+        if (count !== undefined && selection === selected && selected.identity === getIdentity()) {
+            selected.count = count;
+        }
+    }
 
     return {
         get active(): AllMatchingSelection | undefined {
@@ -32,18 +46,6 @@ export function createAllMatchingSelection(getIdentity: () => string) {
         /** The query the list is showing right now. Capture it before awaiting a count, then pass it to select. */
         get identity(): string {
             return getIdentity();
-        },
-        /** Updates the estimate only while the same selection and query are still active. */
-        async refreshCount(refresh: () => Promise<number | undefined>): Promise<void> {
-            const selected = selection;
-            if (!selected || selected.identity !== getIdentity()) {
-                return;
-            }
-
-            const count = await refresh();
-            if (count !== undefined && selected === selection && selected.identity === getIdentity()) {
-                selected.count = count;
-            }
         },
         /**
          * Selects everything matching the current query. When an expected identity is given and the query changed in
@@ -59,6 +61,7 @@ export function createAllMatchingSelection(getIdentity: () => string) {
                 count,
                 identity
             };
+            void updateCount(selection);
             return true;
         }
     };

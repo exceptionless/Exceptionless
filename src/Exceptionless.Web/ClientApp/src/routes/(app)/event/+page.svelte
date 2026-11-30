@@ -774,13 +774,18 @@
 
     // Gmail-style "select everything matching the filter". It belongs to the query it was made for, so a different
     // filter, time range, project or saved view drops it.
-    const allMatching = createAllMatchingSelection(() =>
-        getAllMatchingIdentity({
-            filter: eventsQueryParameters.filter,
-            organizationId: organization.current,
-            savedViewId: savedViewsState.activeSavedView?.id,
-            time: eventsQueryParameters.time
-        })
+    const allMatching = createAllMatchingSelection(
+        () =>
+            getAllMatchingIdentity({
+                filter: eventsQueryParameters.filter,
+                organizationId: organization.current,
+                savedViewId: savedViewsState.activeSavedView?.id,
+                time: eventsQueryParameters.time
+            }),
+        async () => {
+            const result = await matchingTotalQuery.refetch();
+            return result.data?.meta.total as number | undefined;
+        }
     );
     const pageRowCount = $derived(table.getRowModel().rows.length);
     const isPageSelected = $derived(pageRowCount > 0 && table.getIsAllRowsSelected());
@@ -882,16 +887,12 @@
         table.setPageIndex(0);
     }
 
-    async function selectAllMatching() {
+    function selectAllMatching() {
         if (totalMatching === undefined) {
             return;
         }
 
         allMatching.select(totalMatching);
-        await allMatching.refreshCount(async () => {
-            const result = await matchingTotalQuery.refetch();
-            return result.data?.meta.total as number | undefined;
-        });
     }
 
     let reconcileTotalRequested = false;

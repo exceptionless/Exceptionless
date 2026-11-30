@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { createAllMatchingSelection, getAllMatchingIdentity } from './all-matching-selection.svelte';
 
@@ -67,32 +67,37 @@ describe('createAllMatchingSelection', () => {
 
     it('selects the displayed estimate immediately and updates it when the count finishes', async () => {
         // Arrange
-        const selection = createAllMatchingSelection(() => 'query');
         const count = Promise.withResolvers<number | undefined>();
+        const selection = createAllMatchingSelection(
+            () => 'query',
+            () => count.promise
+        );
 
         // Act
-        selection.select(5);
-        const pending = selection.refreshCount(() => count.promise);
+        const selected = selection.select(5);
         const initialCount = selection.active?.count;
         count.resolve(7);
-        await pending;
+        await count.promise;
 
         // Assert
+        expect(selected).toBe(true);
         expect(initialCount).toBe(5);
         expect(selection.active?.count).toBe(7);
     });
 
     it('does not restore a selection cleared while the count was loading', async () => {
         // Arrange
-        const selection = createAllMatchingSelection(() => 'query');
         const count = Promise.withResolvers<number | undefined>();
+        const selection = createAllMatchingSelection(
+            () => 'query',
+            () => count.promise
+        );
         selection.select(5);
-        const pending = selection.refreshCount(() => count.promise);
 
         // Act
         selection.clear();
         count.resolve(7);
-        await pending;
+        await count.promise;
 
         // Assert
         expect(selection.active).toBeUndefined();
@@ -100,19 +105,18 @@ describe('createAllMatchingSelection', () => {
 
     it('does not overwrite a newer selection when an earlier count finishes later', async () => {
         // Arrange
-        const selection = createAllMatchingSelection(() => 'query');
         const firstCount = Promise.withResolvers<number | undefined>();
         const secondCount = Promise.withResolvers<number | undefined>();
+        const refreshCount = vi.fn<() => Promise<number | undefined>>().mockReturnValueOnce(firstCount.promise).mockReturnValueOnce(secondCount.promise);
+        const selection = createAllMatchingSelection(() => 'query', refreshCount);
         selection.select(5);
-        const first = selection.refreshCount(() => firstCount.promise);
         selection.select(6);
-        const second = selection.refreshCount(() => secondCount.promise);
 
         // Act
         secondCount.resolve(8);
-        await second;
+        await secondCount.promise;
         firstCount.resolve(7);
-        await first;
+        await firstCount.promise;
 
         // Assert
         expect(selection.active?.count).toBe(8);
@@ -121,20 +125,39 @@ describe('createAllMatchingSelection', () => {
     it('does not apply a refreshed count to a different query', async () => {
         // Arrange
         let identity = 'first';
-        const selection = createAllMatchingSelection(() => identity);
         const count = Promise.withResolvers<number | undefined>();
+        const selection = createAllMatchingSelection(
+            () => identity,
+            () => count.promise
+        );
         selection.select(5);
-        const pending = selection.refreshCount(() => count.promise);
 
         // Act
         identity = 'second';
         count.resolve(7);
-        await pending;
+        await count.promise;
         const activeForDifferentQuery = selection.active;
         identity = 'first';
 
         // Assert
         expect(activeForDifferentQuery).toBeUndefined();
+        expect(selection.active?.count).toBe(5);
+    });
+
+    it('keeps the displayed estimate if the refresh fails', async () => {
+        // Arrange
+        const count = Promise.withResolvers<number>();
+        const selection = createAllMatchingSelection(
+            () => 'query',
+            () => count.promise
+        );
+
+        // Act
+        selection.select(5);
+        count.reject(new Error('Count unavailable'));
+        await count.promise.catch(() => undefined);
+
+        // Assert
         expect(selection.active?.count).toBe(5);
     });
 });
