@@ -29,7 +29,9 @@
     let runtimeCount = $derived(rows.filter((row) => row.isRuntime).length);
     let sortedRows = $derived(sortEventModules(rows, sortColumn, sortDirection));
     let visibleRows = $derived(
-        sortedRows.filter((row) => (query ? row.nameLower.includes(query) || row.versionLower.includes(query) : showRuntimeModules || !row.isRuntime))
+        sortedRows.filter((row) =>
+            query ? row.nameLower.includes(query) || row.versions.some((version) => version.versionLower.includes(query)) : showRuntimeModules || !row.isRuntime
+        )
     );
 
     function sortBy(column: ModuleSortColumn) {
@@ -83,11 +85,11 @@
         <Table.Header>
             <Table.Row>
                 {@render sortHeader('name', 'Name')}
-                {@render sortHeader('version', 'Version')}
+                {@render sortHeader('version', 'Reported versions')}
             </Table.Row>
         </Table.Header>
         <Table.Body>
-            {#each visibleRows as row (row.index)}
+            {#each visibleRows as row (row.key)}
                 <Table.Row class="only:table-row">
                     <Table.Cell class="align-top wrap-anywhere whitespace-normal">
                         {#if row.name}
@@ -95,45 +97,51 @@
                         {:else}
                             <Muted>Unnamed module</Muted>
                         {/if}
-                        {#if row.isEntry}
-                            <div class="mt-1">
-                                <Badge variant="secondary">Entry module</Badge>
-                            </div>
+                        {#if row.entryCount > 1}
+                            <Muted class="mt-0.5 text-xs">{row.entryCount} entries</Muted>
                         {/if}
                     </Table.Cell>
                     <Table.Cell class="align-top wrap-anywhere whitespace-normal">
-                        {#if row.version}
-                            <Code class="bg-transparent p-0 text-xs select-all">{row.versionLabel}</Code>
-                            {#if row.buildHash}
-                                {@const hash = row.buildHash}
-                                {@const shortBuild = hash.length > 8 ? `${hash.slice(0, 8)}…` : hash}
-                                <Popover.Root>
-                                    <Popover.Trigger
-                                        aria-label={`Show build metadata ${shortBuild} for ${row.name || 'unnamed module'}`}
-                                        class="text-muted-foreground hover:text-foreground focus-visible:ring-ring inline-block min-h-6 min-w-6 rounded-sm px-1 font-mono text-xs underline decoration-dotted underline-offset-2 focus-visible:ring-2 focus-visible:outline-none"
-                                        openOnHover>{shortBuild}</Popover.Trigger
-                                    >
-                                    <Popover.Content align="end" aria-label="Build metadata" class="w-88 max-w-[calc(100vw-2rem)]" role="dialog">
-                                        <Popover.Title>Build metadata</Popover.Title>
-                                        <Code class="bg-transparent p-0 text-xs wrap-anywhere select-all">{hash}</Code>
-                                        <div class="flex flex-wrap gap-2">
-                                            <CopyToClipboardButton size="sm" title="Copy build metadata" value={hash} variant="outline">
-                                                Copy build metadata
-                                            </CopyToClipboardButton>
-                                            <CopyToClipboardButton size="sm" title="Copy full version" value={row.version} variant="outline">
-                                                Copy full version
-                                            </CopyToClipboardButton>
-                                        </div>
-                                    </Popover.Content>
-                                </Popover.Root>
-                            {/if}
-                            {#if row.reportedVersions && row.reportedVersions.size > 1}
-                                {@const otherVersions = [...row.reportedVersions].filter((version) => version !== row.versionLabel)}
-                                <Muted class="mt-0.5 text-xs">Also reported <Code class="bg-transparent p-0 text-xs">{otherVersions.join(', ')}</Code></Muted>
-                            {/if}
-                        {:else}
-                            <Muted>Not reported</Muted>
-                        {/if}
+                        <ul class="flex flex-col gap-1">
+                            {#each row.versions as value (value.version)}
+                                <li class="flex flex-wrap items-baseline gap-x-1.5">
+                                    {#if value.version}
+                                        <Code class="bg-transparent p-0 text-xs select-all">{value.versionLabel}</Code>
+                                        {#if value.buildHash}
+                                            {@const hash = value.buildHash}
+                                            {@const shortBuild = hash.length > 8 ? `${hash.slice(0, 8)}…` : hash}
+                                            <Popover.Root>
+                                                <Popover.Trigger
+                                                    aria-label={`Show build metadata ${shortBuild} for ${row.name || 'unnamed module'}`}
+                                                    class="text-muted-foreground hover:text-foreground focus-visible:ring-ring inline-block min-h-6 min-w-6 rounded-sm px-1 font-mono text-xs underline decoration-dotted underline-offset-2 focus-visible:ring-2 focus-visible:outline-none"
+                                                    openOnHover>{shortBuild}</Popover.Trigger
+                                                >
+                                                <Popover.Content align="end" aria-label="Build metadata" class="w-88 max-w-[calc(100vw-2rem)]" role="dialog">
+                                                    <Popover.Title>Build metadata</Popover.Title>
+                                                    <Code class="bg-transparent p-0 text-xs wrap-anywhere select-all">{hash}</Code>
+                                                    <div class="flex flex-wrap gap-2">
+                                                        <CopyToClipboardButton size="sm" title="Copy build metadata" value={hash} variant="outline">
+                                                            Copy build metadata
+                                                        </CopyToClipboardButton>
+                                                        <CopyToClipboardButton size="sm" title="Copy full version" value={value.version} variant="outline">
+                                                            Copy full version
+                                                        </CopyToClipboardButton>
+                                                    </div>
+                                                </Popover.Content>
+                                            </Popover.Root>
+                                        {/if}
+                                    {:else}
+                                        <Muted>Not reported</Muted>
+                                    {/if}
+                                    {#if value.count > 1 && row.versions.length > 1}
+                                        <Muted class="text-xs">({value.count} entries)</Muted>
+                                    {/if}
+                                    {#if value.isEntry}
+                                        <Badge variant="secondary">Entry module</Badge>
+                                    {/if}
+                                </li>
+                            {/each}
+                        </ul>
                     </Table.Cell>
                 </Table.Row>
             {:else}

@@ -9,7 +9,7 @@ import ErrorView from './error.svelte';
 vi.mock('#features/events/components/filters/index.ts', () => ({ StringTrigger: null, VersionTrigger: null }));
 
 describe('Error view', () => {
-    it('preserves repeated module rows and shows the other version when filtered to one row', async () => {
+    it('groups entries by exact name and keeps all versions visible when one matches', async () => {
         // Arrange
         const event: PersistentEvent = {
             created_utc: '2026-01-01T00:00:00Z',
@@ -19,7 +19,10 @@ describe('Error view', () => {
                         { module_id: 3, name: 'Example.App', version: '1.0.0' },
                         { name: 'Example.Tools', version: '3.0.0' },
                         { module_id: 3, name: 'Example.App', version: '1.0.0' },
-                        { module_id: 3, name: 'Example.App', version: '2.0.0' },
+                        { is_entry: true, module_id: 3, name: 'Example.App', version: '2.0.0' },
+                        { name: 'example.app' },
+                        { module_id: 3, version: '5.0' },
+                        { module_id: 3, version: '6.0' },
                         { name: 'Example.Worker', version: '1.0.0' }
                     ],
                     type: 'InvalidOperationException'
@@ -40,10 +43,15 @@ describe('Error view', () => {
         // Assert
         expect(screen.getByRole('heading', { name: 'Stack Trace' })).toBeVisible();
         const table = within(screen.getByRole('table', { name: 'Modules' }));
-        const appRows = table.getAllByRole('row', { name: /Example.App/ });
-        expect(table.getAllByRole('row')).toHaveLength(6);
-        expect(appRows.map((row) => within(row).getAllByRole('cell')[1]?.querySelector('code')?.textContent)).toEqual(['1.0.0', '1.0.0', '2.0.0']);
-        expect(within(appRows[0]!).getByRole('cell', { name: '1.0.0 Also reported 2.0.0' })).toBeVisible();
+        const appRow = within(table.getByRole('row', { name: /^Example\.App / }));
+        expect(table.getAllByRole('row')).toHaveLength(7);
+        expect(appRow.getByText('3 entries')).toBeVisible();
+        const versions = appRow.getAllByRole('listitem');
+        expect(versions).toHaveLength(2);
+        expect(versions[0]).toHaveTextContent('2.0.0 Entry module');
+        expect(versions[1]).toHaveTextContent('1.0.0 (2 entries)');
+        expect(table.getByText('example.app', { exact: true })).toBeVisible();
+        expect(table.getAllByText('Unnamed module')).toHaveLength(2);
         expect(table.getByText('Example.Tools')).toBeVisible();
         expect(table.getByText('Example.Worker')).toBeVisible();
 
@@ -52,7 +60,8 @@ describe('Error view', () => {
 
         // Assert
         expect(table.getAllByRole('row')).toHaveLength(2);
-        expect(table.getByRole('cell', { name: '2.0.0 Also reported 1.0.0' })).toBeVisible();
+        expect(appRow.getByText('2.0.0')).toBeVisible();
+        expect(appRow.getByText('1.0.0')).toBeVisible();
     });
 
     it('matches name, version, and hidden build hash substrings case-insensitively', async () => {
@@ -77,23 +86,23 @@ describe('Error view', () => {
         await fireEvent.input(search, { target: { value: 'AwS-SdK/CLIENT' } });
 
         // Assert
-        expect(screen.getByRole('status')).toHaveTextContent('1 of 7 modules match');
+        expect(screen.getByRole('status')).toHaveTextContent('1 of 6 modules match');
         expect(screen.getByText('@aws-sdk/client-s3')).toBeVisible();
 
         // Act
         await fireEvent.input(search, { target: { value: '0.0-RC.2' } });
 
         // Assert
-        expect(screen.getByRole('status')).toHaveTextContent('2 of 7 modules match');
+        expect(screen.getByRole('status')).toHaveTextContent('1 of 6 modules match');
 
         // Act
         await fireEvent.input(search, { target: { value: ` ${hash.slice(-12).toUpperCase()} ` } });
 
         // Assert
-        expect(screen.getByRole('status')).toHaveTextContent('1 of 7 modules match');
-        expect(screen.getByRole('cell', { name: 'System.Runtime' })).toBeVisible();
-        expect(screen.getByText('10.0.0-rc.2', { exact: true })).toBeVisible();
-        expect(screen.queryByText('Also reported')).not.toBeInTheDocument();
+        expect(screen.getByRole('status')).toHaveTextContent('1 of 6 modules match');
+        const runtimeRow = within(screen.getByRole('row', { name: /^System\.Runtime/ }));
+        expect(runtimeRow.getAllByRole('listitem')).toHaveLength(2);
+        expect(runtimeRow.getByRole('button', { name: /Show build metadata 12345678/ })).toBeVisible();
         const build = screen.getByRole('button', { name: 'Show build metadata abcdef01… for System.Runtime' });
         expect(build.textContent?.trim()).toBe('abcdef01…');
         expect(screen.queryByText(hash, { exact: true })).not.toBeInTheDocument();
@@ -109,7 +118,7 @@ describe('Error view', () => {
 
         // Arrange
         await fireEvent.input(search, { target: { value: '' } });
-        const toggle = screen.getByRole('switch', { name: 'Show runtime & framework modules (4)' });
+        const toggle = screen.getByRole('switch', { name: 'Show runtime & framework modules (3)' });
         expect(toggle).not.toBeChecked();
         expect(screen.queryByText('System.Runtime')).not.toBeInTheDocument();
         expect(screen.getByText('Microsoft.Extensions.Example.Entry')).toBeVisible();
@@ -119,13 +128,12 @@ describe('Error view', () => {
         await fireEvent.click(toggle);
 
         // Assert
-        expect(screen.getByRole('status')).toHaveTextContent('7 of 7 modules shown');
+        expect(screen.getByRole('status')).toHaveTextContent('6 of 6 modules shown');
         expect(screen.getByText('node:fs')).toBeVisible();
         expect(screen.getByText('@aws-sdk/client-s3')).toBeVisible();
-        expect(screen.queryByText('Also reported')).not.toBeInTheDocument();
     });
 
-    it('requires a known assembly token and framework name to collapse .NET modules', () => {
+    it('collapses only groups where every entry matches a known runtime identity', () => {
         // Arrange
         const modules = [
             { data: { PublicKeyToken: 'B03F5F7F11D50A3A' }, name: 'System.Runtime' },
@@ -133,6 +141,11 @@ describe('Error view', () => {
             { name: 'System.Workflow' },
             { name: 'java.internal.tools' },
             { name: 'node:fs' },
+            { name: 'node:my-library' },
+            { name: 'terraform.io/builtin/terraform' },
+            { name: 'hashicorp/terraform' },
+            { data: { PublicKeyToken: 'cc7b13ffcd2ddd51' }, name: 'System.Text.Json', version: '8.0.0' },
+            { name: 'System.Text.Json', version: '1.0.0' },
             { name: 'node' },
             { data: { PublicKeyToken: 'adb9793829ddae60' }, name: 'Microsoft.Data.SqlClient' }
         ];
@@ -141,8 +154,12 @@ describe('Error view', () => {
         render(ErrorModules, { modules });
 
         // Assert
-        expect(screen.getByRole('switch', { name: 'Show runtime & framework modules (2)' })).not.toBeChecked();
+        expect(screen.getByRole('switch', { name: 'Show runtime & framework modules (3)' })).not.toBeChecked();
         expect(screen.queryByText('System.Runtime')).not.toBeInTheDocument();
+        expect(screen.queryByText('terraform.io/builtin/terraform')).not.toBeInTheDocument();
+        expect(screen.getByText('hashicorp/terraform')).toBeVisible();
+        expect(screen.getByText('node:my-library')).toBeVisible();
+        expect(screen.getByText('System.Text.Json')).toBeVisible();
         expect(screen.getByText('System.Workflow')).toBeVisible();
         expect(screen.getByText('java.internal.tools')).toBeVisible();
         expect(screen.getByText('node', { exact: true })).toBeVisible();
@@ -155,6 +172,7 @@ describe('Error view', () => {
         render(ErrorModules, {
             modules: [
                 { name: 'Example.Adapter', version: '2.9.0' },
+                { name: 'Example.Core', version: '1.0.0' },
                 { name: 'Example.Core', version: '2.10.0-rc.10+abcdef01' },
                 { name: 'Example.Engine', version: '2.10.0' },
                 { name: 'Example.Java', version: '21.0.2+13' },
@@ -165,15 +183,15 @@ describe('Error view', () => {
                 { name: 'Example.Worker' }
             ]
         });
-        const header = screen.getByRole('columnheader', { name: 'Version' });
-        const sort = within(header).getByRole('button', { name: 'Version' });
+        const header = screen.getByRole('columnheader', { name: 'Reported versions' });
+        const sort = within(header).getByRole('button', { name: 'Reported versions' });
         const versions = () =>
             screen
                 .getAllByRole('row')
                 .slice(1)
                 .map((row) => {
                     const cell = within(row).getAllByRole('cell')[1];
-                    return cell?.querySelector('code')?.textContent ?? cell?.textContent;
+                    return cell?.querySelector('code')?.textContent ?? cell?.textContent?.trim();
                 });
 
         // Act
