@@ -42,7 +42,7 @@ describe('Error view', () => {
         const table = within(screen.getByRole('table', { name: 'Modules' }));
         const appRows = table.getAllByRole('row', { name: /Example.App/ });
         expect(table.getAllByRole('row')).toHaveLength(6);
-        expect(appRows.map((row) => within(row).getAllByRole('cell')[1]?.textContent)).toEqual(['1.0.0', '1.0.0', '2.0.0']);
+        expect(appRows.map((row) => within(row).getAllByRole('cell')[1]?.textContent?.trim())).toEqual(['1.0.0', '1.0.0', '2.0.0']);
         expect(table.getAllByText('Multiple versions')).toHaveLength(3);
         expect(table.getByText('Example.Tools')).toBeVisible();
         expect(table.getByText('Example.Worker')).toBeVisible();
@@ -70,8 +70,20 @@ describe('Error view', () => {
         // Assert
         expect(screen.getByRole('status')).toHaveTextContent('1 of 7 modules match');
         expect(screen.getByRole('cell', { name: 'System.Runtime' })).toBeVisible();
-        expect(screen.getByRole('cell', { name: `10.0.0-rc.2+${hash}` })).toBeVisible();
+        expect(screen.getByText('10.0.0-rc.2', { exact: true })).toBeVisible();
         expect(screen.queryByText('Multiple versions')).not.toBeInTheDocument();
+        const build = screen.getByRole('button', { name: 'Show build metadata +abcdef01… for System.Runtime' });
+        expect(build).toHaveTextContent('+abcdef01…');
+        expect(screen.queryByText(hash, { exact: true })).not.toBeInTheDocument();
+
+        // Act
+        await fireEvent.click(build);
+
+        // Assert
+        const buildDetails = within(await screen.findByRole('dialog', { name: 'Build metadata' }));
+        expect(buildDetails.getByText(hash, { exact: true })).toBeVisible();
+        expect(buildDetails.getByRole('button', { name: 'Copy build metadata' })).toBeVisible();
+        expect(buildDetails.getByRole('button', { name: 'Copy full version' })).toBeVisible();
 
         // Arrange
         await fireEvent.input(search, { target: { value: '' } });
@@ -109,21 +121,24 @@ describe('Error view', () => {
             screen
                 .getAllByRole('row')
                 .slice(1)
-                .map((row) => within(row).getAllByRole('cell')[1]?.textContent);
+                .map((row) => {
+                    const cell = within(row).getAllByRole('cell')[1];
+                    return cell?.querySelector('code')?.textContent ?? cell?.textContent;
+                });
 
         // Act
         await fireEvent.click(sort);
 
         // Assert
         expect(header).toHaveAttribute('aria-sort', 'descending');
-        expect(versions()).toEqual(['2.10.0', '2.10.0-rc.10+abc123', '2.10.0-rc.2', '2.9.0', 'nightly', 'Not reported']);
+        expect(versions()).toEqual(['2.10.0', '2.10.0-rc.10', '2.10.0-rc.2', '2.9.0', 'nightly', 'Not reported']);
 
         // Act
         await fireEvent.click(sort);
 
         // Assert
         expect(header).toHaveAttribute('aria-sort', 'ascending');
-        expect(versions()).toEqual(['2.9.0', '2.10.0-rc.2', '2.10.0-rc.10+abc123', '2.10.0', 'nightly', 'Not reported']);
+        expect(versions()).toEqual(['2.9.0', '2.10.0-rc.2', '2.10.0-rc.10', '2.10.0', 'nightly', 'Not reported']);
 
         // Arrange
         const nameHeader = screen.getByRole('columnheader', { name: 'Name' });

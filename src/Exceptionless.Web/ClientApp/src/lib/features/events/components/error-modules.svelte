@@ -3,10 +3,12 @@
     import ArrowUp from '@lucide/svelte/icons/arrow-up';
     import ArrowUpDown from '@lucide/svelte/icons/arrow-up-down';
 
+    import CopyToClipboardButton from '#comp/copy-to-clipboard-button.svelte';
     import SearchInput from '#comp/search-input.svelte';
     import { H3 } from '#comp/typography/index.ts';
     import { Badge } from '#comp/ui/badge/index.ts';
     import { Button } from '#comp/ui/button/index.ts';
+    import * as Popover from '#comp/ui/popover/index.ts';
     import { Switch } from '#comp/ui/switch/index.ts';
     import * as Table from '#comp/ui/table/index.ts';
 
@@ -102,9 +104,30 @@
                     </Table.Cell>
                     <Table.Cell class="align-top wrap-anywhere whitespace-normal">
                         {#if row.version}
-                            <code class="text-xs select-all"
-                                >{row.versionLabel}{#if row.build}<span class="text-muted-foreground">{row.build}</span>{/if}</code
-                            >
+                            <code class="text-xs select-all">{row.versionLabel}</code>
+                            {#if row.build}
+                                {@const build = row.build.slice(1)}
+                                {@const shortBuild = build.length > 8 ? `${build.slice(0, 8)}…` : build}
+                                <Popover.Root>
+                                    <Popover.Trigger
+                                        aria-label={`Show build metadata +${shortBuild} for ${row.name || 'unnamed module'}`}
+                                        class="text-muted-foreground hover:text-foreground focus-visible:ring-ring inline-block min-h-6 min-w-6 rounded-sm px-1 font-mono text-xs underline decoration-dotted underline-offset-2 focus-visible:ring-2 focus-visible:outline-none"
+                                        openOnHover>+{shortBuild}</Popover.Trigger
+                                    >
+                                    <Popover.Content align="end" aria-label="Build metadata" class="max-w-[calc(100vw-2rem)]" role="dialog">
+                                        <Popover.Title>Build metadata</Popover.Title>
+                                        <code class="text-xs wrap-anywhere select-all">{build}</code>
+                                        <div class="flex flex-wrap gap-2">
+                                            <CopyToClipboardButton size="sm" title="Copy build metadata" value={build} variant="outline">
+                                                Copy build metadata
+                                            </CopyToClipboardButton>
+                                            <CopyToClipboardButton size="sm" title="Copy full version" value={row.version} variant="outline">
+                                                Copy full version
+                                            </CopyToClipboardButton>
+                                        </div>
+                                    </Popover.Content>
+                                </Popover.Root>
+                            {/if}
                         {:else}
                             <span class="text-muted-foreground">Not reported</span>
                         {/if}
