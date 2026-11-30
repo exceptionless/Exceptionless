@@ -39,6 +39,7 @@
         "@eslint/js": "^10.0.1",
         "@iconify-json/lucide": "^1.2.153",
         "@playwright/test": "^1.65.0",
+        "@shadcn/lint": "0.2.5",
         "@storybook/addon-a11y": "^10.6.7",
         "@storybook/addon-docs": "^10.6.7",
         "@storybook/addon-svelte-csf": "^5.1.6",
