@@ -20,20 +20,20 @@ for (const kind of ['event', 'stack'] as const) {
         }
         await page.goto(`/${kind}?project=${e2eScenario.projectId}&time=all&limit=2`);
         const table = page.locator('table:has(thead [role="checkbox"])').first();
-        await expect(table.getByRole('checkbox', { name: 'Select row' })).toHaveCount(2, { timeout: 30_000 });
+        await table.getByRole('checkbox', { name: 'Select row' }).nth(1).waitFor({ state: 'visible', timeout: 30_000 });
         const isCountRequest = (url: URL) =>
             url.pathname === `/api/v2/organizations/${e2eScenario.organizationId}/events` && url.searchParams.get('limit') === '1';
         const initialCount = page.waitForResponse((response) => isCountRequest(new URL(response.url())) && response.status() === 200);
         await table.getByRole('checkbox', { name: 'Select all rows' }).click();
         await (await initialCount).finished();
         const selectAll = page.getByRole('button', { name: `Select all 5 ${kind}s matching this filter` });
-        await expect(selectAll).toBeVisible();
-        let countStarted = false;
+        await selectAll.waitFor({ state: 'visible' });
+        const countStarted = Promise.withResolvers<void>();
         const countReleased = Promise.withResolvers<void>();
         await page.route(
             isCountRequest,
             async (route) => {
-                countStarted = true;
+                countStarted.resolve();
                 await countReleased.promise;
                 await route.continue();
             },
@@ -42,33 +42,29 @@ for (const kind of ['event', 'stack'] as const) {
         const countResponse = page.waitForResponse((response) => isCountRequest(new URL(response.url())) && response.status() === 200);
 
         // Act
+        let selectionText: null | string;
+        let dialogText: null | string;
         try {
             await selectAll.click();
-            await expect.poll(() => countStarted).toBe(true);
-
-            // Assert
-            await expect(page.getByRole('status').filter({ hasText: `All 5 ${kind}s are selected` })).toBeVisible({ timeout: 3_000 });
-
-            // Act
+            await countStarted.promise;
+            const selectionStatus = page.getByRole('status').filter({ hasText: `All 5 ${kind}s are selected` });
+            await selectionStatus.waitFor({ state: 'visible', timeout: 3_000 });
+            selectionText = await selectionStatus.textContent();
             await page.getByRole('button', { name: 'Actions' }).click();
             await page.getByRole('menuitem', { name: kind === 'event' ? 'Delete' : 'Mark Ignored' }).click();
-
-            // Assert
             const dialog = page.getByRole('alertdialog');
-            await expect(dialog).toContainText(`About 5 ${kind}s match this filter`);
-
-            // Act
+            await dialog.waitFor({ state: 'visible' });
+            dialogText = await dialog.textContent();
             await dialog.getByRole('button', { name: 'Cancel' }).click();
             await page.getByRole('button', { name: 'Clear selection' }).click();
-
-            // Assert
-            await expect(table.getByRole('checkbox', { name: 'Select all rows' })).not.toBeChecked();
         } finally {
             countReleased.resolve();
         }
         await (await countResponse).finished();
 
         // Assert
+        expect(selectionText).toContain(`All 5 ${kind}s are selected`);
+        expect(dialogText).toContain(`About 5 ${kind}s match this filter`);
         await expect(page.getByRole('button', { name: 'Clear selection' })).toBeHidden();
         await expect(table.getByRole('checkbox', { name: 'Select all rows' })).not.toBeChecked();
     });

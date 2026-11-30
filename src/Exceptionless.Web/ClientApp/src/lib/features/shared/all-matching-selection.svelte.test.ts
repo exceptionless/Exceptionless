@@ -72,15 +72,12 @@ describe('createAllMatchingSelection', () => {
 
         // Act
         const pending = selection.selectWithRefresh(5, () => count.promise);
-
-        // Assert
-        expect(selection.active?.count).toBe(5);
-
-        // Act
+        const initialCount = selection.active?.count;
         count.resolve(7);
         await pending;
 
         // Assert
+        expect(initialCount).toBe(5);
         expect(selection.active?.count).toBe(7);
     });
 
