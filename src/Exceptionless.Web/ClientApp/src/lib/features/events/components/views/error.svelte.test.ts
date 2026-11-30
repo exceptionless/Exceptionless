@@ -9,7 +9,7 @@ import ErrorView from './error.svelte';
 vi.mock('#features/events/components/filters/index.ts', () => ({ StringTrigger: null, VersionTrigger: null }));
 
 describe('Error view', () => {
-    it('renders every module when IDs repeat or are omitted', () => {
+    it('preserves repeated module rows and shows the other version when filtered to one row', async () => {
         // Arrange
         const event: PersistentEvent = {
             created_utc: '2026-01-01T00:00:00Z',
@@ -17,7 +17,7 @@ describe('Error view', () => {
                 '@error': {
                     modules: [
                         { module_id: 3, name: 'Example.App', version: '1.0.0' },
-                        { name: 'Example.Tools', version: '2.0.0' },
+                        { name: 'Example.Tools', version: '3.0.0' },
                         { module_id: 3, name: 'Example.App', version: '1.0.0' },
                         { module_id: 3, name: 'Example.App', version: '2.0.0' },
                         { name: 'Example.Worker', version: '1.0.0' }
@@ -42,10 +42,17 @@ describe('Error view', () => {
         const table = within(screen.getByRole('table', { name: 'Modules' }));
         const appRows = table.getAllByRole('row', { name: /Example.App/ });
         expect(table.getAllByRole('row')).toHaveLength(6);
-        expect(appRows.map((row) => within(row).getAllByRole('cell')[1]?.textContent?.trim())).toEqual(['1.0.0', '1.0.0', '2.0.0']);
-        expect(table.getAllByText('Multiple versions')).toHaveLength(3);
+        expect(appRows.map((row) => within(row).getAllByRole('cell')[1]?.querySelector('code')?.textContent)).toEqual(['1.0.0', '1.0.0', '2.0.0']);
+        expect(within(appRows[0]!).getByRole('cell', { name: '1.0.0 Also reported 2.0.0' })).toBeVisible();
         expect(table.getByText('Example.Tools')).toBeVisible();
         expect(table.getByText('Example.Worker')).toBeVisible();
+
+        // Act
+        await fireEvent.input(screen.getByRole('searchbox', { name: 'Search modules' }), { target: { value: '2.0.0' } });
+
+        // Assert
+        expect(table.getAllByRole('row')).toHaveLength(2);
+        expect(table.getByRole('cell', { name: '2.0.0 Also reported 1.0.0' })).toBeVisible();
     });
 
     it('matches name, version, and hidden build hash substrings case-insensitively', async () => {
@@ -85,7 +92,7 @@ describe('Error view', () => {
         expect(screen.getByRole('status')).toHaveTextContent('1 of 7 modules match');
         expect(screen.getByRole('cell', { name: 'System.Runtime' })).toBeVisible();
         expect(screen.getByText('10.0.0-rc.2', { exact: true })).toBeVisible();
-        expect(screen.queryByText('Multiple versions')).not.toBeInTheDocument();
+        expect(screen.queryByText('Also reported')).not.toBeInTheDocument();
         const build = screen.getByRole('button', { name: 'Show build metadata abcdef01… for System.Runtime' });
         expect(build.textContent?.trim()).toBe('abcdef01…');
         expect(screen.queryByText(hash, { exact: true })).not.toBeInTheDocument();
@@ -114,7 +121,7 @@ describe('Error view', () => {
         expect(screen.getByRole('status')).toHaveTextContent('7 of 7 modules shown');
         expect(screen.getByText('node:fs')).toBeVisible();
         expect(screen.getByText('@aws-sdk/client-s3')).toBeVisible();
-        expect(screen.queryByText('Multiple versions')).not.toBeInTheDocument();
+        expect(screen.queryByText('Also reported')).not.toBeInTheDocument();
     });
 
     it('requires .NET evidence to collapse framework namespaces and keeps ordinary dependencies visible', async () => {

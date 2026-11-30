@@ -95,10 +95,9 @@
                         {:else}
                             <span class="text-muted-foreground">Unnamed module</span>
                         {/if}
-                        {#if row.isEntry || row.hasMultipleVersions}
-                            <div class="mt-1 flex flex-wrap gap-1">
-                                {#if row.isEntry}<Badge variant="secondary">Entry module</Badge>{/if}
-                                {#if row.hasMultipleVersions}<Badge variant="outline">Multiple versions</Badge>{/if}
+                        {#if row.isEntry}
+                            <div class="mt-1">
+                                <Badge variant="secondary">Entry module</Badge>
                             </div>
                         {/if}
                     </Table.Cell>
@@ -127,6 +126,10 @@
                                         </div>
                                     </Popover.Content>
                                 </Popover.Root>
+                            {/if}
+                            {#if row.reportedVersions && row.reportedVersions.size > 1}
+                                {@const otherVersions = [...row.reportedVersions].filter((version) => version !== row.versionLabel)}
+                                <p class="text-muted-foreground mt-0.5 text-xs">Also reported <code>{otherVersions.join(', ')}</code></p>
                             {/if}
                         {:else}
                             <span class="text-muted-foreground">Not reported</span>

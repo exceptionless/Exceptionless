@@ -10,8 +10,7 @@ const versionPattern = /^(v?\d+(?:\.\d+)*)(-[a-z\d-]+(?:\.[a-z\d-]+)*)?(\+[a-z\d
 type ModuleRow = ReturnType<typeof describeEventModules>[number];
 
 export function describeEventModules(modules: ModuleInfo[], isDotNetEvent = false) {
-    const firstVersionByName = new Map<string, string>();
-    const namesWithMultipleVersions = new Set<string>();
+    const versionsByName = new Map<string, Set<string>>();
 
     const rows = modules.map((module, index) => {
         const name = module.name?.trim() ?? '';
@@ -23,12 +22,9 @@ export function describeEventModules(modules: ModuleInfo[], isDotNetEvent = fals
         const isRuntime = !isEntry && isRuntimeModule(nameLower, module, isDotNetEvent);
 
         if (name && versionLabel) {
-            const firstVersion = firstVersionByName.get(name);
-            if (firstVersion === undefined) {
-                firstVersionByName.set(name, versionLabel);
-            } else if (firstVersion !== versionLabel) {
-                namesWithMultipleVersions.add(name);
-            }
+            const versions = versionsByName.get(name) ?? new Set<string>();
+            versions.add(versionLabel);
+            versionsByName.set(name, versions);
         }
 
         // Use the submitted position because IDs can be missing or shared by multiple rows.
@@ -47,7 +43,7 @@ export function describeEventModules(modules: ModuleInfo[], isDotNetEvent = fals
         };
     });
 
-    return rows.map((row) => ({ ...row, hasMultipleVersions: !!row.version && namesWithMultipleVersions.has(row.name) }));
+    return rows.map((row) => ({ ...row, reportedVersions: row.versionLabel ? versionsByName.get(row.name) : undefined }));
 }
 
 export function sortEventModules(rows: ModuleRow[], column: ModuleSortColumn, direction: 'ascending' | 'descending') {
