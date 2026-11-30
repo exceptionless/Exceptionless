@@ -15,10 +15,10 @@
     import { buildEventDetailsHref } from '#features/events/components/summary/index.ts';
     import { organization } from '#features/organizations/context.svelte.ts';
 
-    import { getEventsNavigationOptionsForFilter, redirectToEventsWithFilter } from '../../redirect-to-events.svelte.ts';
+    import { getDetailsNavigationOptions, redirectToEventsWithFilter } from '../../redirect-to-events.svelte.ts';
 
     async function filterChanged(addedOrUpdated: FacetedFilter.IFilter) {
-        await redirectToEventsWithFilter(organization.current, addedOrUpdated, getEventsNavigationOptionsForFilter(addedOrUpdated));
+        await redirectToEventsWithFilter(organization.current, addedOrUpdated, getDetailsNavigationOptions());
     }
 
     async function handleError(problem: ProblemDetails) {

@@ -73,7 +73,7 @@
     import { parseDateMathRange } from '#features/shared/utils/datemath.ts';
     import { StackStatus } from '#features/stacks/models.ts';
     import { ChangeType, type WebSocketMessageValue } from '#features/websockets/models.ts';
-    import { DEFAULT_OFFSET } from '#shared/api/api.svelte.ts';
+    import { DEFAULT_OFFSET, getDateHistogramTerm } from '#shared/api/api.svelte.ts';
     import { createQueryParameters } from '#shared/query-params/index.ts';
 
     import {
@@ -983,7 +983,7 @@
         enabled: () => !isSavedViewRoutePending,
         params: {
             get aggregations() {
-                return `date:(date${DEFAULT_OFFSET ? `^${DEFAULT_OFFSET}` : ''} cardinality:stack sum:count~1) cardinality:stack terms:(first @include:true) sum:count~1`;
+                return `date:(${getDateHistogramTerm()} cardinality:stack sum:count~1) cardinality:stack terms:(first @include:true) sum:count~1`;
             },
             get filter() {
                 return eventsQueryParameters.filter;

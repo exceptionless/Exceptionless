@@ -83,6 +83,27 @@ public sealed class AggregationTests : IntegrationTestsBase
     }
 
     [Fact]
+    public async Task CanGetDateHistogramInTimeZoneAsync()
+    {
+        const int eventCount = 100;
+        await CreateDataAsync(eventCount, false);
+
+        // A time zone name keeps every day bucket on local midnight, including across daylight saving changes.
+        var result = await _eventRepository.CountAsync(q => q.Project(TestConstants.ProjectId).AggregationsExpression("date:(date~1d^Europe/Amsterdam cardinality:id)"));
+        var dateHistogram = result.Aggregations.DateHistogram("date_date");
+        Assert.NotNull(dateHistogram);
+        Assert.NotEmpty(dateHistogram.Buckets);
+        Assert.Equal(eventCount, dateHistogram.Buckets.Sum(t => t.Total));
+
+        var timeZone = TimeZoneInfo.FindSystemTimeZoneById("Europe/Amsterdam");
+        Assert.All(dateHistogram.Buckets, bucket =>
+        {
+            var local = TimeZoneInfo.ConvertTime(new DateTimeOffset(bucket.Date, TimeSpan.Zero), timeZone);
+            Assert.Equal(TimeSpan.Zero, local.TimeOfDay);
+        });
+    }
+
+    [Fact]
     public async Task CanGetExcludedTermsAggregationsAsync()
     {
         const int eventCount = 100;

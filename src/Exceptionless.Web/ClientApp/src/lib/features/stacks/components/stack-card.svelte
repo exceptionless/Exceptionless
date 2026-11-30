@@ -34,7 +34,7 @@
     import TagList from '#features/shared/components/tag-list.svelte';
     import { fillDateSeries } from '#features/shared/utils/charts.ts';
     import { getStackQuery } from '#features/stacks/api.svelte.ts';
-    import { DEFAULT_OFFSET } from '#shared/api/api.svelte.ts';
+    import { getDateHistogramTerm } from '#shared/api/api.svelte.ts';
 
     import StackLogLevel from './stack-log-level.svelte';
     import StackOptionsDropdownMenu from './stack-options-dropdown-menu.svelte';
@@ -91,7 +91,7 @@
     // TODO: Add stack charts for Occurrences, Average Value, Value Sum
     const stackCountQuery = getStackCountQuery({
         params: {
-            aggregations: `date:(date${DEFAULT_OFFSET ? '^' + DEFAULT_OFFSET : ''} cardinality:user sum:count~1) min:date max:date cardinality:user sum:count~1`,
+            aggregations: `date:(${getDateHistogramTerm()} cardinality:user sum:count~1) min:date max:date cardinality:user sum:count~1`,
             time: METRICS_TIME_RANGE
         },
         route: {

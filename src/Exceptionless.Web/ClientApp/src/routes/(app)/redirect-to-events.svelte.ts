@@ -104,6 +104,16 @@ export function deserializeTimeQueryParam(time: string): string {
 }
 
 /**
+ * Drilldowns from a stack or event details page have no time range of their own, and the event they come from can be older
+ * than the list's default range. Search all time so the destination always includes the event the value came from.
+ */
+export function getDetailsNavigationOptions(): ListNavigationOptions {
+    return {
+        time: null
+    };
+}
+
+/**
  * Stack filter drilldowns mean "show every event for this stack".
  * Clear any active date range so the destination cannot hide older stack events.
  */

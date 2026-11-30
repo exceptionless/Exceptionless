@@ -6,6 +6,7 @@ import type { WebSocketMessageValue } from '#features/websockets/models.ts';
 import type { WorkInProgressResult } from '#shared/models/index.ts';
 
 import { accessToken } from '#features/auth/index.svelte.ts';
+import { toIdPathSegments } from '#shared/api/urls.ts';
 
 import type { Stack, StackStatus } from './models';
 
@@ -169,7 +170,9 @@ export function deleteMarkCritical(request: PostMarkCriticalRequest) {
         enabled: () => !!accessToken.current && !!request.route.ids?.length,
         mutationFn: async () => {
             const client = useFetchClient();
-            await client.delete(`stacks/${request.route.ids?.join(',')}/mark-critical`);
+            for (const ids of toIdPathSegments(request.route.ids)) {
+                await client.delete(`stacks/${ids}/mark-critical`);
+            }
         },
         mutationKey: queryKeys.deleteMarkCritical(request.route.ids),
         onError: () => {
@@ -195,9 +198,15 @@ export function deleteStack(request: DeleteStackRequest) {
         enabled: () => !!accessToken.current && !!request.route.ids?.length,
         mutationFn: async () => {
             const client = useFetchClient();
-            const response = await client.deleteJSON<WorkInProgressResult>(`stacks/${request.route.ids?.join(',')}`);
+            const workers: string[] = [];
+            for (const ids of toIdPathSegments(request.route.ids)) {
+                const response = await client.deleteJSON<WorkInProgressResult>(`stacks/${ids}`);
+                workers.push(...(response.data?.workers ?? []));
+            }
 
-            return response.data!;
+            return {
+                workers
+            };
         },
         mutationKey: queryKeys.deleteStack(request.route.ids),
         onError: () => {
@@ -285,11 +294,13 @@ export function postChangeStatus(request: PostChangeStatusRequest) {
         enabled: () => !!accessToken.current && !!request.route.ids?.length,
         mutationFn: async (status: StackStatus) => {
             const client = useFetchClient();
-            await client.post(`stacks/${request.route.ids?.join(',')}/change-status`, undefined, {
-                params: {
-                    status
-                }
-            });
+            for (const ids of toIdPathSegments(request.route.ids)) {
+                await client.post(`stacks/${ids}/change-status`, undefined, {
+                    params: {
+                        status
+                    }
+                });
+            }
         },
         mutationKey: queryKeys.postChangeStatus(request.route.ids),
         onError: () => {
@@ -315,7 +326,9 @@ export function postMarkCritical(request: PostMarkCriticalRequest) {
         enabled: () => !!accessToken.current && !!request.route.ids?.length,
         mutationFn: async () => {
             const client = useFetchClient();
-            await client.post(`stacks/${request.route.ids?.join(',')}/mark-critical`);
+            for (const ids of toIdPathSegments(request.route.ids)) {
+                await client.post(`stacks/${ids}/mark-critical`);
+            }
         },
         mutationKey: queryKeys.postMarkCritical(request.route.ids),
         onError: () => {
@@ -341,11 +354,13 @@ export function postMarkFixed(request: PostMarkFixedRequest) {
         enabled: () => !!accessToken.current && !!request.route.ids?.length,
         mutationFn: async (version?: string) => {
             const client = useFetchClient();
-            await client.post(`stacks/${request.route.ids?.join(',')}/mark-fixed`, undefined, {
-                params: {
-                    version
-                }
-            });
+            for (const ids of toIdPathSegments(request.route.ids)) {
+                await client.post(`stacks/${ids}/mark-fixed`, undefined, {
+                    params: {
+                        version
+                    }
+                });
+            }
         },
         mutationKey: queryKeys.postMarkFixed(request.route.ids),
         onError: () => {
@@ -371,11 +386,13 @@ export function postMarkSnoozed(request: PostMarkSnoozedRequest) {
         enabled: () => !!accessToken.current && !!request.route.ids?.length,
         mutationFn: async (snoozeUntilUtc: Date) => {
             const client = useFetchClient();
-            await client.post(`stacks/${request.route.ids?.join(',')}/mark-snoozed`, undefined, {
-                params: {
-                    snoozeUntilUtc: snoozeUntilUtc.toISOString()
-                }
-            });
+            for (const ids of toIdPathSegments(request.route.ids)) {
+                await client.post(`stacks/${ids}/mark-snoozed`, undefined, {
+                    params: {
+                        snoozeUntilUtc: snoozeUntilUtc.toISOString()
+                    }
+                });
+            }
         },
         mutationKey: queryKeys.postMarkSnoozed(request.route.ids),
         onError: () => {

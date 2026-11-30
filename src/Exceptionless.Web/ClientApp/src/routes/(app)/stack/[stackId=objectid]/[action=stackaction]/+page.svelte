@@ -6,12 +6,12 @@
 
     import type { PageProps } from './$types';
 
-    import { getEventsNavigationOptionsForFilter, redirectToEventsWithFilter } from '../../../redirect-to-events.svelte.ts';
+    import { getDetailsNavigationOptions, redirectToEventsWithFilter } from '../../../redirect-to-events.svelte.ts';
 
     let { params }: PageProps = $props();
 
     async function filterChanged(filter: IFilter) {
-        await redirectToEventsWithFilter(organization.current, filter, getEventsNavigationOptionsForFilter(filter));
+        await redirectToEventsWithFilter(organization.current, filter, getDetailsNavigationOptions());
     }
 </script>
 

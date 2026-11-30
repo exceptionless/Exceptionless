@@ -34,3 +34,24 @@ describe('API hosting URLs', () => {
         expect((await import('../help-links')).apiReferenceHref).toBe('https://localhost:8443/docs');
     });
 });
+
+describe('toIdPathSegments', () => {
+    it('batches ids so each path segment stays short enough for strict hosts', async () => {
+        const { toIdPathSegments } = await import('./urls');
+        const ids = Array.from({ length: 12 }, (_, index) => index.toString(16).padStart(24, '0'));
+
+        const segments = toIdPathSegments(ids);
+
+        expect(segments).toHaveLength(2);
+        expect(segments[0]!.split(',')).toEqual(ids.slice(0, 10));
+        expect(segments[1]!.split(',')).toEqual(ids.slice(10));
+        expect(segments.every((segment) => segment.length < 260)).toBe(true);
+    });
+
+    it('returns no segments for no ids', async () => {
+        const { toIdPathSegments } = await import('./urls');
+
+        expect(toIdPathSegments(undefined)).toEqual([]);
+        expect(toIdPathSegments([])).toEqual([]);
+    });
+});

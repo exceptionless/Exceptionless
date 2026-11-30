@@ -14,7 +14,7 @@
     import { getStackQuery } from '#features/stacks/api.svelte.ts';
     import StackDetails from '#features/stacks/components/stack-details.svelte';
 
-    import { getEventsNavigationOptionsForFilter, redirectToEventsWithFilter } from '../../../../redirect-to-events.svelte.ts';
+    import { getDetailsNavigationOptions, redirectToEventsWithFilter } from '../../../../redirect-to-events.svelte.ts';
 
     const projectId = $derived(page.params.projectId || '');
     const stackId = $derived(page.params.stackId || '');
@@ -40,7 +40,7 @@
     });
 
     async function filterChanged(addedOrUpdated: IFilter) {
-        await redirectToEventsWithFilter(organization.current, addedOrUpdated, getEventsNavigationOptionsForFilter(addedOrUpdated));
+        await redirectToEventsWithFilter(organization.current, addedOrUpdated, getDetailsNavigationOptions());
     }
 
     async function handleDeleted() {

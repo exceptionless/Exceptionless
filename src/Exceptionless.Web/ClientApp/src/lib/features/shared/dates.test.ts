@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { formatDateLabel, formatDateRangeLabel, getDifferenceInSeconds, getRelativeTimeFormatUnit, getSetIntervalTime } from './dates';
+import { formatDateLabel, formatDateRangeLabel, getDifferenceInSeconds, getRelativeTimeFormatUnit, getSetIntervalTime, usesTwelveHourClock } from './dates';
 
 describe('formatDateLabel', () => {
     it('preserves local date and relative-label behavior without a timezone override', () => {
@@ -49,7 +49,15 @@ describe('formatDateLabel', () => {
 
         // Assert
         expect(label).toContain(' at ');
-        expect(label).toContain(new Intl.DateTimeFormat(undefined, { hour: 'numeric', hour12: true, minute: '2-digit', timeZone }).format(date));
+        expect(label).toContain(new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', timeZone }).format(date));
+    });
+});
+
+describe('usesTwelveHourClock', () => {
+    it('follows the locale instead of always using AM/PM', () => {
+        expect(usesTwelveHourClock('en-US')).toBe(true);
+        expect(usesTwelveHourClock('nl-NL')).toBe(false);
+        expect(usesTwelveHourClock('de-DE')).toBe(false);
     });
 });
 
