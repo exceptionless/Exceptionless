@@ -217,7 +217,7 @@
                 bind:ref={avatarInput}
                 aria-label="Upload avatar"
                 accept="image/png,image/jpeg,image/gif,image/webp"
-                class="sr-only"
+                class="hidden"
                 disabled={isAvatarSaving}
                 tabindex={-1}
                 type="file"
