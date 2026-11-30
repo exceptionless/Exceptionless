@@ -19,13 +19,13 @@ export interface AllMatchingTarget {
  * for: as soon as the query identity (organization, filter, time range, saved view) changes it is no longer active, so
  * an action can never run against a different set of events than the user confirmed.
  */
-export function createAllMatchingSelection(getIdentity: () => string, refreshCount?: () => Promise<number | undefined>) {
+export function createAllMatchingSelection(getIdentity: () => string, refreshCount: () => Promise<number | undefined>) {
     let selection = $state<AllMatchingSelection>();
 
     async function updateCount(selected: AllMatchingSelection) {
         let count: number | undefined;
         try {
-            count = await refreshCount?.();
+            count = await refreshCount();
         } catch {
             // A failed count refresh leaves the displayed estimate in place.
             return;

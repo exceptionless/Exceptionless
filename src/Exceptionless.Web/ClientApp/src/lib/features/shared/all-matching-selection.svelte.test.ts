@@ -6,7 +6,10 @@ describe('createAllMatchingSelection', () => {
     it('is active only for the query it was made for', () => {
         // Arrange
         const identity = getAllMatchingIdentity({ filter: 'type:error', organizationId: 'organization-id', time: '[now-7d TO now]' });
-        const selection = createAllMatchingSelection(() => identity);
+        const selection = createAllMatchingSelection(
+            () => identity,
+            async () => undefined
+        );
 
         // Act
         selection.select(1234);
@@ -24,7 +27,10 @@ describe('createAllMatchingSelection', () => {
     ])('is dropped when the %s changes', (_, changed) => {
         // Arrange
         let identity = getAllMatchingIdentity({ filter: 'type:error', organizationId: 'organization-id', time: '[now-7d TO now]' });
-        const selection = createAllMatchingSelection(() => identity);
+        const selection = createAllMatchingSelection(
+            () => identity,
+            async () => undefined
+        );
         selection.select(1234);
 
         // Act
@@ -37,7 +43,8 @@ describe('createAllMatchingSelection', () => {
     it('ignores a count that was fetched for a filter that is no longer showing', () => {
         // Arrange
         let identity = getAllMatchingIdentity({ filter: 'type:error', organizationId: 'organization-id' });
-        const selection = createAllMatchingSelection(() => identity);
+        const refreshCount = vi.fn(async () => 1234);
+        const selection = createAllMatchingSelection(() => identity, refreshCount);
         const identityWhenCountingStarted = selection.identity;
 
         // Act
@@ -46,6 +53,7 @@ describe('createAllMatchingSelection', () => {
 
         // Assert
         expect(selected).toBe(false);
+        expect(refreshCount).not.toHaveBeenCalled();
         expect(selection.active).toBeUndefined();
     });
 
@@ -53,7 +61,10 @@ describe('createAllMatchingSelection', () => {
         // Arrange
         const original = getAllMatchingIdentity({ filter: 'type:error', organizationId: 'organization-id' });
         let identity = original;
-        const selection = createAllMatchingSelection(() => identity);
+        const selection = createAllMatchingSelection(
+            () => identity,
+            async () => undefined
+        );
         selection.select(10);
 
         // Act
