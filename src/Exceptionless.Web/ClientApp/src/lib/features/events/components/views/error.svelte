@@ -29,7 +29,6 @@
     let code = $derived(event.data?.['@error']?.code);
     let message = $derived(getMessage(event));
     let modules = $derived(event.data?.['@error']?.modules || []);
-    let isDotNetEvent = $derived(event.data?.['@submission_client']?.user_agent === 'exceptionless');
     let submissionMethod = $derived(event.data?.['@submission_method']);
 </script>
 
@@ -92,6 +91,6 @@
 
 {#if modules.length}
     {#key event.id}
-        <ErrorModules {isDotNetEvent} {modules} />
+        <ErrorModules {modules} />
     {/key}
 {/if}

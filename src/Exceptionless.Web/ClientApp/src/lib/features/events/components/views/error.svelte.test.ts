@@ -58,13 +58,14 @@ describe('Error view', () => {
     it('matches name, version, and hidden build hash substrings case-insensitively', async () => {
         // Arrange
         const hash = 'abcdef0123456789abcdef0123456789abcdef01';
+        const assembly = { PublicKeyToken: 'b03f5f7f11d50a3a' };
+        const framework = { PublicKeyToken: 'adb9793829ddae60' };
         render(ErrorModules, {
-            isDotNetEvent: true,
             modules: [
-                { name: 'System.Runtime', version: `10.0.0-rc.2+${hash}` },
-                { name: 'System.Runtime', version: '10.0.0-rc.2+different-build' },
-                { name: 'Microsoft.Extensions.Hosting' },
-                { is_entry: true, name: 'Microsoft.Extensions.Example.Entry' },
+                { data: assembly, name: 'System.Runtime', version: `10.0.0-rc.2+${hash}` },
+                { data: assembly, name: 'System.Runtime', version: '10.0.0-rc.2+123456789abc' },
+                { data: framework, name: 'Microsoft.Extensions.Hosting' },
+                { data: framework, is_entry: true, name: 'Microsoft.Extensions.Example.Entry' },
                 { name: 'Systematic.Example' },
                 { name: 'node:fs' },
                 { name: '@aws-sdk/client-s3' }
@@ -124,19 +125,20 @@ describe('Error view', () => {
         expect(screen.queryByText('Also reported')).not.toBeInTheDocument();
     });
 
-    it('requires .NET evidence to collapse framework namespaces and keeps ordinary dependencies visible', async () => {
+    it('requires a known assembly token and framework name to collapse .NET modules', () => {
         // Arrange
         const modules = [
-            { data: { PublicKeyToken: 'b77a5c561934e089' }, name: 'System.Runtime' },
+            { data: { PublicKeyToken: 'B03F5F7F11D50A3A' }, name: 'System.Runtime' },
+            { data: { PublicKeyToken: '0123456789abcdef' }, name: 'Microsoft.Extensions.Custom' },
             { name: 'System.Workflow' },
             { name: 'java.internal.tools' },
             { name: 'node:fs' },
             { name: 'node' },
-            { name: 'Microsoft.Data.SqlClient' }
+            { data: { PublicKeyToken: 'adb9793829ddae60' }, name: 'Microsoft.Data.SqlClient' }
         ];
 
         // Act
-        const { rerender } = render(ErrorModules, { modules });
+        render(ErrorModules, { modules });
 
         // Assert
         expect(screen.getByRole('switch', { name: 'Show runtime & framework modules (2)' })).not.toBeChecked();
@@ -144,14 +146,7 @@ describe('Error view', () => {
         expect(screen.getByText('System.Workflow')).toBeVisible();
         expect(screen.getByText('java.internal.tools')).toBeVisible();
         expect(screen.getByText('node', { exact: true })).toBeVisible();
-
-        // Act
-        await rerender({ isDotNetEvent: true, modules });
-
-        // Assert
-        expect(screen.getByRole('switch', { name: 'Show runtime & framework modules (3)' })).not.toBeChecked();
-        expect(screen.queryByText('System.Runtime')).not.toBeInTheDocument();
-        expect(screen.queryByText('System.Workflow')).not.toBeInTheDocument();
+        expect(screen.getByText('Microsoft.Extensions.Custom')).toBeVisible();
         expect(screen.getByText('Microsoft.Data.SqlClient')).toBeVisible();
     });
 
@@ -160,8 +155,11 @@ describe('Error view', () => {
         render(ErrorModules, {
             modules: [
                 { name: 'Example.Adapter', version: '2.9.0' },
-                { name: 'Example.Core', version: '2.10.0-rc.10+abc123' },
+                { name: 'Example.Core', version: '2.10.0-rc.10+abcdef01' },
                 { name: 'Example.Engine', version: '2.10.0' },
+                { name: 'Example.Java', version: '21.0.2+13' },
+                { name: 'Example.Legacy', version: '2.10.0.19' },
+                { name: 'Example.Python', version: '2.1.0.post1+local' },
                 { name: 'Example.Service', version: '2.10.0-rc.2' },
                 { name: 'Example.Tools', version: 'nightly' },
                 { name: 'Example.Worker' }
@@ -183,14 +181,34 @@ describe('Error view', () => {
 
         // Assert
         expect(header).toHaveAttribute('aria-sort', 'descending');
-        expect(versions()).toEqual(['2.10.0', '2.10.0-rc.10', '2.10.0-rc.2', '2.9.0', 'nightly', 'Not reported']);
+        expect(versions()).toEqual([
+            '21.0.2+13',
+            '2.10.0.19',
+            '2.10.0',
+            '2.10.0-rc.10',
+            '2.10.0-rc.2',
+            '2.9.0',
+            'nightly',
+            '2.1.0.post1+local',
+            'Not reported'
+        ]);
 
         // Act
         await fireEvent.click(sort);
 
         // Assert
         expect(header).toHaveAttribute('aria-sort', 'ascending');
-        expect(versions()).toEqual(['2.9.0', '2.10.0-rc.2', '2.10.0-rc.10', '2.10.0', 'nightly', 'Not reported']);
+        expect(versions()).toEqual([
+            '2.9.0',
+            '2.10.0-rc.2',
+            '2.10.0-rc.10',
+            '2.10.0',
+            '2.10.0.19',
+            '21.0.2+13',
+            '2.1.0.post1+local',
+            'nightly',
+            'Not reported'
+        ]);
 
         // Arrange
         const nameHeader = screen.getByRole('columnheader', { name: 'Name' });

@@ -5,7 +5,7 @@
 
     import CopyToClipboardButton from '#comp/copy-to-clipboard-button.svelte';
     import SearchInput from '#comp/search-input.svelte';
-    import { H3 } from '#comp/typography/index.ts';
+    import { Code, H3, Muted } from '#comp/typography/index.ts';
     import { Badge } from '#comp/ui/badge/index.ts';
     import { Button } from '#comp/ui/button/index.ts';
     import * as Popover from '#comp/ui/popover/index.ts';
@@ -16,7 +16,7 @@
 
     import { describeEventModules, type ModuleSortColumn, sortEventModules } from '../event-modules';
 
-    let { isDotNetEvent, modules }: { isDotNetEvent?: boolean; modules: ModuleInfo[] } = $props();
+    let { modules }: { modules: ModuleInfo[] } = $props();
     const id = $props.id();
 
     let search = $state('');
@@ -25,7 +25,7 @@
     let sortDirection = $state<'ascending' | 'descending'>('ascending');
 
     let query = $derived(search.trim().toLowerCase());
-    let rows = $derived(describeEventModules(modules, isDotNetEvent));
+    let rows = $derived(describeEventModules(modules));
     let runtimeCount = $derived(rows.filter((row) => row.isRuntime).length);
     let sortedRows = $derived(sortEventModules(rows, sortColumn, sortDirection));
     let visibleRows = $derived(
@@ -71,13 +71,13 @@
             </div>
         {/if}
     </div>
-    <p class="text-muted-foreground text-xs tabular-nums" role="status">
+    <Muted class="text-xs tabular-nums" role="status">
         {#if query}
             {visibleRows.length} of {rows.length} {rows.length === 1 ? 'module matches' : 'modules match'}
         {:else}
             {visibleRows.length} of {rows.length} {rows.length === 1 ? 'module' : 'modules'} shown
         {/if}
-    </p>
+    </Muted>
 
     <Table.Root aria-labelledby={`${id}-heading`} class="table-fixed">
         <Table.Header>
@@ -93,7 +93,7 @@
                         {#if row.name}
                             <span class="font-medium">{row.name}</span>
                         {:else}
-                            <span class="text-muted-foreground">Unnamed module</span>
+                            <Muted>Unnamed module</Muted>
                         {/if}
                         {#if row.isEntry}
                             <div class="mt-1">
@@ -103,10 +103,10 @@
                     </Table.Cell>
                     <Table.Cell class="align-top wrap-anywhere whitespace-normal">
                         {#if row.version}
-                            <code class="text-xs select-all">{row.versionLabel}</code>
-                            {#if row.build}
-                                {@const build = row.build.slice(1)}
-                                {@const shortBuild = build.length > 8 ? `${build.slice(0, 8)}…` : build}
+                            <Code class="bg-transparent p-0 text-xs select-all">{row.versionLabel}</Code>
+                            {#if row.buildHash}
+                                {@const hash = row.buildHash}
+                                {@const shortBuild = hash.length > 8 ? `${hash.slice(0, 8)}…` : hash}
                                 <Popover.Root>
                                     <Popover.Trigger
                                         aria-label={`Show build metadata ${shortBuild} for ${row.name || 'unnamed module'}`}
@@ -115,9 +115,9 @@
                                     >
                                     <Popover.Content align="end" aria-label="Build metadata" class="w-88 max-w-[calc(100vw-2rem)]" role="dialog">
                                         <Popover.Title>Build metadata</Popover.Title>
-                                        <code class="text-xs wrap-anywhere select-all">{build}</code>
+                                        <Code class="bg-transparent p-0 text-xs wrap-anywhere select-all">{hash}</Code>
                                         <div class="flex flex-wrap gap-2">
-                                            <CopyToClipboardButton size="sm" title="Copy build metadata" value={build} variant="outline">
+                                            <CopyToClipboardButton size="sm" title="Copy build metadata" value={hash} variant="outline">
                                                 Copy build metadata
                                             </CopyToClipboardButton>
                                             <CopyToClipboardButton size="sm" title="Copy full version" value={row.version} variant="outline">
@@ -129,17 +129,17 @@
                             {/if}
                             {#if row.reportedVersions && row.reportedVersions.size > 1}
                                 {@const otherVersions = [...row.reportedVersions].filter((version) => version !== row.versionLabel)}
-                                <p class="text-muted-foreground mt-0.5 text-xs">Also reported <code>{otherVersions.join(', ')}</code></p>
+                                <Muted class="mt-0.5 text-xs">Also reported <Code class="bg-transparent p-0 text-xs">{otherVersions.join(', ')}</Code></Muted>
                             {/if}
                         {:else}
-                            <span class="text-muted-foreground">Not reported</span>
+                            <Muted>Not reported</Muted>
                         {/if}
                     </Table.Cell>
                 </Table.Row>
             {:else}
                 <Table.Row>
-                    <Table.Cell class="text-muted-foreground py-4 whitespace-normal" colspan={2}>
-                        {query ? 'No modules match your search.' : 'All reported modules match known runtime or framework names.'}
+                    <Table.Cell class="py-4 whitespace-normal" colspan={2}>
+                        <Muted>{query ? 'No modules match your search.' : 'All reported modules match known runtime or framework names.'}</Muted>
                     </Table.Cell>
                 </Table.Row>
             {/each}
