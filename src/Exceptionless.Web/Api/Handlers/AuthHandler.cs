@@ -654,14 +654,16 @@ public class AuthHandler(
 
     /// <summary>
     /// Anyone can create an unverified account with a Microsoft profile email they don't own. When the mailbox owner
-    /// proves ownership, remove those Microsoft logins so whoever created them loses access.
+    /// proves ownership, remove the Microsoft logins that claim this address so whoever created them loses access.
+    /// Microsoft logins linked under a different address, such as before an email change, stay linked.
     /// </summary>
     private bool RemoveUnverifiedMicrosoftOAuthAccounts(User user)
     {
         if (user.IsEmailAddressVerified)
             return false;
 
-        var accounts = user.OAuthAccounts.Where(account => IsMicrosoftProvider(account.Provider)).ToArray();
+        var accounts = user.OAuthAccounts.Where(account => IsMicrosoftProvider(account.Provider)
+            && String.Equals(account.EmailAddress(), user.EmailAddress, StringComparison.OrdinalIgnoreCase)).ToArray();
         foreach (var account in accounts)
             user.OAuthAccounts.Remove(account);
 

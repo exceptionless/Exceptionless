@@ -395,6 +395,29 @@ public sealed class MicrosoftAuthEndpointTests : IntegrationTestsBase
     }
 
     [Fact]
+    public async Task GoogleLogin_AfterEmailChange_PreservesEstablishedMicrosoftLink()
+    {
+        // Arrange
+        const string code = "changed-email-owner";
+        var user = CreateUser("old-address@exceptionless.test");
+        user.AddOAuthAccount("Microsoft", "established-microsoft-id", user.EmailAddress);
+        user.EmailAddress = TestOAuthProviderClient.GetEmailAddress(code);
+        user.ResetVerifyEmailAddressTokenAndExpiration(TimeProvider);
+        await _userRepository.AddAsync(user, o => o.ImmediateConsistency());
+
+        // Act
+        var result = await SendExternalLoginAsync("google", code);
+
+        // Assert
+        Assert.NotNull(result);
+        var updatedUser = await _userRepository.GetByIdAsync(user.Id);
+        Assert.NotNull(updatedUser);
+        Assert.True(updatedUser.IsEmailAddressVerified);
+        Assert.Contains(updatedUser.OAuthAccounts, account =>
+            account.Provider == "microsoft" && account.ProviderUserId == "established-microsoft-id");
+    }
+
+    [Fact]
     public async Task ResetPassword_AccountCreatedWithMicrosoft_RemovesUnverifiedMicrosoftLogin()
     {
         // Arrange
