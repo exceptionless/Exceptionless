@@ -1,6 +1,8 @@
 import { expect, test } from '../fixtures/e2e-test';
 import { createRepresentativeEvent } from '../support/synthetic-event';
 
+test.use({ e2eUseGeneratedUser: true });
+
 for (const kind of ['event', 'stack'] as const) {
     test(`selecting all matching ${kind}s takes effect while the count refreshes`, async ({ e2eApi, e2eScenario, page }) => {
         // Arrange
@@ -47,15 +49,15 @@ for (const kind of ['event', 'stack'] as const) {
         try {
             await selectAll.click();
             await countStarted.promise;
-            const selectionStatus = page.getByRole('status').filter({ hasText: `All 5 ${kind}s are selected` });
-            await selectionStatus.waitFor({ state: 'visible', timeout: 3_000 });
-            selectionText = await selectionStatus.textContent();
             await page.getByRole('button', { name: 'Actions' }).click();
             await page.getByRole('menuitem', { name: kind === 'event' ? 'Delete' : 'Mark Ignored' }).click();
             const dialog = page.getByRole('alertdialog');
             await dialog.waitFor({ state: 'visible' });
             dialogText = await dialog.textContent();
             await dialog.getByRole('button', { name: 'Cancel' }).click();
+            const selectionStatus = page.getByRole('status').filter({ hasText: `All 5 ${kind}s are selected` });
+            await selectionStatus.waitFor({ state: 'visible', timeout: 3_000 });
+            selectionText = await selectionStatus.textContent();
             await page.getByRole('button', { name: 'Clear selection' }).click();
         } finally {
             countReleased.resolve();

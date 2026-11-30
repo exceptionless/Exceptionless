@@ -887,7 +887,8 @@
             return;
         }
 
-        await allMatching.select(totalMatching, async () => {
+        allMatching.select(totalMatching);
+        await allMatching.refreshCount(async () => {
             const result = await matchingTotalQuery.refetch();
             return result.data?.meta.total as number | undefined;
         });
