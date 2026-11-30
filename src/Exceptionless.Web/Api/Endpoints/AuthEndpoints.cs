@@ -105,12 +105,14 @@ public static class AuthEndpoints
         .Accepts<ExternalAuthInfo>("application/json", "application/*+json")
         .Produces<TokenResult>()
         .ProducesProblem(StatusCodes.Status403Forbidden)
+        .ProducesProblem(StatusCodes.Status409Conflict)
         .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
         .WithSummary("Sign in with GitHub")
         .WithMetadata(new EndpointDocumentation {
             ResponseDescriptions = new() {
                 ["200"] = "User Authentication Token",
                 ["403"] = "Account Creation is currently disabled",
+                ["409"] = "The external account is the only sign-in method for another user",
                 ["422"] = "Validation error",
             }
         });
@@ -123,12 +125,14 @@ public static class AuthEndpoints
         .Accepts<ExternalAuthInfo>("application/json", "application/*+json")
         .Produces<TokenResult>()
         .ProducesProblem(StatusCodes.Status403Forbidden)
+        .ProducesProblem(StatusCodes.Status409Conflict)
         .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
         .WithSummary("Sign in with Google")
         .WithMetadata(new EndpointDocumentation {
             ResponseDescriptions = new() {
                 ["200"] = "User Authentication Token",
                 ["403"] = "Account Creation is currently disabled",
+                ["409"] = "The external account is the only sign-in method for another user",
                 ["422"] = "Validation error",
             }
         });
@@ -141,12 +145,14 @@ public static class AuthEndpoints
         .Accepts<ExternalAuthInfo>("application/json", "application/*+json")
         .Produces<TokenResult>()
         .ProducesProblem(StatusCodes.Status403Forbidden)
+        .ProducesProblem(StatusCodes.Status409Conflict)
         .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
         .WithSummary("Sign in with Microsoft")
         .WithMetadata(new EndpointDocumentation {
             ResponseDescriptions = new() {
                 ["200"] = "User Authentication Token",
                 ["403"] = "Account Creation is currently disabled, or the email belongs to an existing account that must sign in and link Microsoft first",
+                ["409"] = "The external account is the only sign-in method for another user",
                 ["422"] = "Validation error",
             }
         });

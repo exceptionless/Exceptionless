@@ -121,7 +121,7 @@ describe('microsoftLogin', () => {
                 redirectUri: 'http://localhost:7131',
                 state
             },
-            { expectedStatusCodes: [401, 403, 422] }
+            { expectedStatusCodes: [401, 403, 409, 422] }
         );
         expect(accessToken.current).toBe('session-token');
         expect(goto).toHaveBeenCalledExactlyOnceWith('/organization/invited');
