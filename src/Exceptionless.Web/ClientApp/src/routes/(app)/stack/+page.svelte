@@ -812,7 +812,8 @@
         if (totalMatching === undefined) {
             return;
         }
-        await allMatching.selectWithRefresh(totalMatching, async () => {
+
+        await allMatching.select(totalMatching, async () => {
             const result = await matchingTotalQuery.refetch();
             return result.data?.meta.total as number | undefined;
         });

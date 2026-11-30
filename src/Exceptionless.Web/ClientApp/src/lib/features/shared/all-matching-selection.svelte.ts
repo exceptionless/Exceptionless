@@ -22,19 +22,6 @@ export interface AllMatchingTarget {
 export function createAllMatchingSelection(getIdentity: () => string) {
     let selection = $state<AllMatchingSelection>();
 
-    function select(count: number, expectedIdentity?: string): boolean {
-        const identity = getIdentity();
-        if (expectedIdentity !== undefined && expectedIdentity !== identity) {
-            return false;
-        }
-
-        selection = {
-            count,
-            identity
-        };
-        return true;
-    }
-
     return {
         get active(): AllMatchingSelection | undefined {
             return selection && selection.identity === getIdentity() ? selection : undefined;
@@ -42,22 +29,15 @@ export function createAllMatchingSelection(getIdentity: () => string) {
         clear() {
             selection = undefined;
         },
-        /** The query the list is showing right now. Capture it before awaiting a count, then pass it to select. */
-        get identity(): string {
-            return getIdentity();
-        },
-        /**
-         * Selects everything matching the current query. When an expected identity is given and the query changed in
-         * the meantime (the count was fetched for a different filter), nothing is selected and false is returned.
-         */
-        select,
-        async selectWithRefresh(count: number, refresh: () => Promise<number | undefined>): Promise<void> {
-            const identity = getIdentity();
-            select(count, identity);
+        async select(count: number, refresh: () => Promise<number | undefined>): Promise<void> {
+            selection = {
+                count,
+                identity: getIdentity()
+            };
             const selected = selection;
             const refreshedCount = await refresh();
-            if (selection === selected && refreshedCount !== undefined) {
-                select(refreshedCount, identity);
+            if (selection === selected && getIdentity() === selected.identity && refreshedCount !== undefined) {
+                selection.count = refreshedCount;
             }
         }
     };

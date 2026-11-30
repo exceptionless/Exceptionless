@@ -3,13 +3,13 @@ import { describe, expect, it } from 'vitest';
 import { createAllMatchingSelection, getAllMatchingIdentity } from './all-matching-selection.svelte';
 
 describe('createAllMatchingSelection', () => {
-    it('is active only for the query it was made for', () => {
+    it('is active only for the query it was made for', async () => {
         // Arrange
         const identity = getAllMatchingIdentity({ filter: 'type:error', organizationId: 'organization-id', time: '[now-7d TO now]' });
         const selection = createAllMatchingSelection(() => identity);
 
         // Act
-        selection.select(1234);
+        await selection.select(1234, async () => undefined);
 
         // Assert
         expect(selection.active).toEqual({ count: 1234, identity });
@@ -21,11 +21,11 @@ describe('createAllMatchingSelection', () => {
         ['project filter', { filter: 'type:error project:project-b', organizationId: 'organization-id', time: '[now-7d TO now]' }],
         ['saved view', { filter: 'type:error', organizationId: 'organization-id', savedViewId: 'view-2', time: '[now-7d TO now]' }],
         ['organization', { filter: 'type:error', organizationId: 'another-organization', time: '[now-7d TO now]' }]
-    ])('is dropped when the %s changes', (_, changed) => {
+    ])('is dropped when the %s changes', async (_, changed) => {
         // Arrange
         let identity = getAllMatchingIdentity({ filter: 'type:error', organizationId: 'organization-id', time: '[now-7d TO now]' });
         const selection = createAllMatchingSelection(() => identity);
-        selection.select(1234);
+        await selection.select(1234, async () => undefined);
 
         // Act
         identity = getAllMatchingIdentity(changed);
@@ -34,27 +34,12 @@ describe('createAllMatchingSelection', () => {
         expect(selection.active).toBeUndefined();
     });
 
-    it('ignores a count that was fetched for a filter that is no longer showing', () => {
-        // Arrange
-        let identity = getAllMatchingIdentity({ filter: 'type:error', organizationId: 'organization-id' });
-        const selection = createAllMatchingSelection(() => identity);
-        const identityWhenCountingStarted = selection.identity;
-
-        // Act
-        identity = getAllMatchingIdentity({ filter: 'type:log', organizationId: 'organization-id' });
-        const selected = selection.select(1234, identityWhenCountingStarted);
-
-        // Assert
-        expect(selected).toBe(false);
-        expect(selection.active).toBeUndefined();
-    });
-
-    it('does not come back when the original query is restored after being cleared', () => {
+    it('does not come back when the original query is restored after being cleared', async () => {
         // Arrange
         const original = getAllMatchingIdentity({ filter: 'type:error', organizationId: 'organization-id' });
         let identity = original;
         const selection = createAllMatchingSelection(() => identity);
-        selection.select(10);
+        await selection.select(10, async () => undefined);
 
         // Act
         identity = getAllMatchingIdentity({ filter: 'type:log', organizationId: 'organization-id' });
@@ -71,7 +56,7 @@ describe('createAllMatchingSelection', () => {
         const count = Promise.withResolvers<number | undefined>();
 
         // Act
-        const pending = selection.selectWithRefresh(5, () => count.promise);
+        const pending = selection.select(5, () => count.promise);
         const initialCount = selection.active?.count;
         count.resolve(7);
         await pending;
@@ -85,7 +70,7 @@ describe('createAllMatchingSelection', () => {
         // Arrange
         const selection = createAllMatchingSelection(() => 'query');
         const count = Promise.withResolvers<number | undefined>();
-        const pending = selection.selectWithRefresh(5, () => count.promise);
+        const pending = selection.select(5, () => count.promise);
 
         // Act
         selection.clear();
@@ -101,8 +86,8 @@ describe('createAllMatchingSelection', () => {
         const selection = createAllMatchingSelection(() => 'query');
         const firstCount = Promise.withResolvers<number | undefined>();
         const secondCount = Promise.withResolvers<number | undefined>();
-        const first = selection.selectWithRefresh(5, () => firstCount.promise);
-        const second = selection.selectWithRefresh(6, () => secondCount.promise);
+        const first = selection.select(5, () => firstCount.promise);
+        const second = selection.select(6, () => secondCount.promise);
 
         // Act
         secondCount.resolve(8);
@@ -119,14 +104,17 @@ describe('createAllMatchingSelection', () => {
         let identity = 'first';
         const selection = createAllMatchingSelection(() => identity);
         const count = Promise.withResolvers<number | undefined>();
-        const pending = selection.selectWithRefresh(5, () => count.promise);
+        const pending = selection.select(5, () => count.promise);
 
         // Act
         identity = 'second';
         count.resolve(7);
         await pending;
+        const activeForDifferentQuery = selection.active;
+        identity = 'first';
 
         // Assert
-        expect(selection.active).toBeUndefined();
+        expect(activeForDifferentQuery).toBeUndefined();
+        expect(selection.active?.count).toBe(5);
     });
 });
