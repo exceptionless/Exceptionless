@@ -2,11 +2,6 @@ import type { ModuleInfo } from './models/event-data';
 
 export type ModuleSortColumn = 'name' | 'version';
 
-interface ModuleGroupingOptions {
-    isDotNetEvent?: boolean;
-    userNamespaces?: string;
-}
-
 const collator = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
 const dotNetRuntimeModules = new Set(['mscorlib', 'netstandard']);
 const dotNetFrameworkNamespaces = ['microsoft.aspnetcore', 'microsoft.csharp', 'microsoft.extensions', 'microsoft.visualbasic', 'microsoft.win32', 'system'];
@@ -14,14 +9,9 @@ const versionPattern = /^(v?\d+(?:\.\d+)*)(-[a-z\d-]+(?:\.[a-z\d-]+)*)?(\+[a-z\d
 
 type ModuleRow = ReturnType<typeof describeEventModules>[number];
 
-export function describeEventModules(modules: ModuleInfo[], { isDotNetEvent = false, userNamespaces = '' }: ModuleGroupingOptions = {}) {
+export function describeEventModules(modules: ModuleInfo[], isDotNetEvent = false) {
     const firstVersionByName = new Map<string, string>();
     const namesWithMultipleVersions = new Set<string>();
-    const userModulePrefixes = userNamespaces
-        .toLowerCase()
-        .split(',')
-        .map((namespace) => namespace.trim())
-        .filter(Boolean);
 
     const rows = modules.map((module, index) => {
         const name = module.name?.trim() ?? '';
@@ -30,7 +20,7 @@ export function describeEventModules(modules: ModuleInfo[], { isDotNetEvent = fa
         const versionLabel = build ? version.slice(0, -build.length) : version;
         const nameLower = name.toLowerCase();
         const isEntry = module.is_entry === true;
-        const isRuntime = !isEntry && !userModulePrefixes.some((prefix) => nameLower.startsWith(prefix)) && isRuntimeModule(nameLower, module, isDotNetEvent);
+        const isRuntime = !isEntry && isRuntimeModule(nameLower, module, isDotNetEvent);
 
         if (name && versionLabel) {
             const firstVersion = firstVersionByName.get(name);

@@ -57,7 +57,7 @@ describe('Error view', () => {
                 { name: 'System.Runtime', version: `10.0.0-rc.2+${hash}` },
                 { name: 'System.Runtime', version: '10.0.0-rc.2+different-build' },
                 { name: 'Microsoft.Extensions.Hosting' },
-                { is_entry: true, name: 'Microsoft.Example.Entry' },
+                { is_entry: true, name: 'Microsoft.Extensions.Example.Entry' },
                 { name: 'Systematic.Example' },
                 { name: 'node:fs' },
                 { name: '@aws-sdk/client-s3' }
@@ -86,8 +86,8 @@ describe('Error view', () => {
         expect(screen.getByRole('cell', { name: 'System.Runtime' })).toBeVisible();
         expect(screen.getByText('10.0.0-rc.2', { exact: true })).toBeVisible();
         expect(screen.queryByText('Multiple versions')).not.toBeInTheDocument();
-        const build = screen.getByRole('button', { name: 'Show build metadata +abcdef01… for System.Runtime' });
-        expect(build).toHaveTextContent('+abcdef01…');
+        const build = screen.getByRole('button', { name: 'Show build metadata abcdef01… for System.Runtime' });
+        expect(build.textContent?.trim()).toBe('abcdef01…');
         expect(screen.queryByText(hash, { exact: true })).not.toBeInTheDocument();
 
         // Act
@@ -104,7 +104,7 @@ describe('Error view', () => {
         const toggle = screen.getByRole('switch', { name: 'Show runtime & framework modules (4)' });
         expect(toggle).not.toBeChecked();
         expect(screen.queryByText('System.Runtime')).not.toBeInTheDocument();
-        expect(screen.getByText('Microsoft.Example.Entry')).toBeVisible();
+        expect(screen.getByText('Microsoft.Extensions.Example.Entry')).toBeVisible();
         expect(screen.getByText('Systematic.Example')).toBeVisible();
 
         // Act
@@ -117,7 +117,7 @@ describe('Error view', () => {
         expect(screen.queryByText('Multiple versions')).not.toBeInTheDocument();
     });
 
-    it('keeps unfamiliar modules visible and lets project namespaces override runtime matches', async () => {
+    it('requires .NET evidence to collapse framework namespaces and keeps ordinary dependencies visible', async () => {
         // Arrange
         const modules = [
             { data: { PublicKeyToken: 'b77a5c561934e089' }, name: 'System.Runtime' },
@@ -139,11 +139,11 @@ describe('Error view', () => {
         expect(screen.getByText('node', { exact: true })).toBeVisible();
 
         // Act
-        await rerender({ isDotNetEvent: true, modules, userNamespaces: ' Example.App , SYSTEM.RUNTIME ' });
+        await rerender({ isDotNetEvent: true, modules });
 
         // Assert
-        expect(screen.getByRole('switch', { name: 'Show runtime & framework modules (2)' })).not.toBeChecked();
-        expect(screen.getByText('System.Runtime')).toBeVisible();
+        expect(screen.getByRole('switch', { name: 'Show runtime & framework modules (3)' })).not.toBeChecked();
+        expect(screen.queryByText('System.Runtime')).not.toBeInTheDocument();
         expect(screen.queryByText('System.Workflow')).not.toBeInTheDocument();
         expect(screen.getByText('Microsoft.Data.SqlClient')).toBeVisible();
     });

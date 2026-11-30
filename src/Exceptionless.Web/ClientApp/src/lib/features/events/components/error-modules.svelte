@@ -16,7 +16,7 @@
 
     import { describeEventModules, type ModuleSortColumn, sortEventModules } from '../event-modules';
 
-    let { isDotNetEvent, modules, userNamespaces }: { isDotNetEvent?: boolean; modules: ModuleInfo[]; userNamespaces?: string } = $props();
+    let { isDotNetEvent, modules }: { isDotNetEvent?: boolean; modules: ModuleInfo[] } = $props();
     const id = $props.id();
 
     let search = $state('');
@@ -25,12 +25,7 @@
     let sortDirection = $state<'ascending' | 'descending'>('ascending');
 
     let query = $derived(search.trim().toLowerCase());
-    let rows = $derived(
-        describeEventModules(modules, {
-            isDotNetEvent,
-            userNamespaces
-        })
-    );
+    let rows = $derived(describeEventModules(modules, isDotNetEvent));
     let runtimeCount = $derived(rows.filter((row) => row.isRuntime).length);
     let sortedRows = $derived(sortEventModules(rows, sortColumn, sortDirection));
     let visibleRows = $derived(
@@ -115,9 +110,9 @@
                                 {@const shortBuild = build.length > 8 ? `${build.slice(0, 8)}…` : build}
                                 <Popover.Root>
                                     <Popover.Trigger
-                                        aria-label={`Show build metadata +${shortBuild} for ${row.name || 'unnamed module'}`}
+                                        aria-label={`Show build metadata ${shortBuild} for ${row.name || 'unnamed module'}`}
                                         class="text-muted-foreground hover:text-foreground focus-visible:ring-ring inline-block min-h-6 min-w-6 rounded-sm px-1 font-mono text-xs underline decoration-dotted underline-offset-2 focus-visible:ring-2 focus-visible:outline-none"
-                                        openOnHover>+{shortBuild}</Popover.Trigger
+                                        openOnHover>{shortBuild}</Popover.Trigger
                                     >
                                     <Popover.Content align="end" aria-label="Build metadata" class="w-88 max-w-[calc(100vw-2rem)]" role="dialog">
                                         <Popover.Title>Build metadata</Popover.Title>

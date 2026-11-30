@@ -146,7 +146,6 @@
             }
         }
     });
-    const projectUserNamespaces = $derived(projectQuery.data?.data?.UserNamespaces);
 
     const updateProjectMutation = updateProject({
         route: {
@@ -469,7 +468,7 @@
                     {#if tab === 'Overview'}
                         <Overview {filterChanged} {event}></Overview>
                     {:else if tab === 'Exception'}
-                        <Error {filterChanged} {event} userNamespaces={typeof projectUserNamespaces === 'string' ? projectUserNamespaces : undefined}></Error>
+                        <Error {filterChanged} {event}></Error>
                     {:else if tab === 'Environment'}
                         <Environment {filterChanged} {event}></Environment>
                     {:else if tab === 'Request'}

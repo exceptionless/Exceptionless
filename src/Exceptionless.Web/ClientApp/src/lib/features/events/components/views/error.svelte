@@ -18,10 +18,9 @@
     interface Props {
         event: PersistentEvent;
         filterChanged: (filter: IFilter) => void;
-        userNamespaces?: string;
     }
 
-    let { event, filterChanged, userNamespaces }: Props = $props();
+    let { event, filterChanged }: Props = $props();
 
     let errorData = $derived(getErrorData(event));
     let errorType = $derived(getErrorType(event));
@@ -93,6 +92,6 @@
 
 {#if modules.length}
     {#key event.id}
-        <ErrorModules {isDotNetEvent} {modules} {userNamespaces} />
+        <ErrorModules {isDotNetEvent} {modules} />
     {/key}
 {/if}
