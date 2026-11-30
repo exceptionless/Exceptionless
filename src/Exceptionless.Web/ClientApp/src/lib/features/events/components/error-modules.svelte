@@ -1,0 +1,122 @@
+<script lang="ts">
+    import ArrowDown from '@lucide/svelte/icons/arrow-down';
+    import ArrowUp from '@lucide/svelte/icons/arrow-up';
+    import ArrowUpDown from '@lucide/svelte/icons/arrow-up-down';
+
+    import SearchInput from '#comp/search-input.svelte';
+    import { H3 } from '#comp/typography/index.ts';
+    import { Badge } from '#comp/ui/badge/index.ts';
+    import { Button } from '#comp/ui/button/index.ts';
+    import { Switch } from '#comp/ui/switch/index.ts';
+    import * as Table from '#comp/ui/table/index.ts';
+
+    import type { ModuleInfo } from '../models/event-data';
+
+    import { describeEventModules, type ModuleSortColumn, sortEventModules } from '../event-modules';
+
+    let { modules }: { modules: ModuleInfo[] } = $props();
+    const id = $props.id();
+
+    let search = $state('');
+    let showSystemModules = $state(false);
+    let sortColumn = $state<ModuleSortColumn>('name');
+    let sortDirection = $state<'ascending' | 'descending'>('ascending');
+
+    let query = $derived(search.trim().toLowerCase());
+    let rows = $derived(describeEventModules(modules));
+    let systemCount = $derived(rows.filter((row) => row.isSystem).length);
+    let sortedRows = $derived(sortEventModules(rows, sortColumn, sortDirection));
+    let visibleRows = $derived(
+        sortedRows.filter((row) => (query ? row.nameLower.includes(query) || row.version.toLowerCase().includes(query) : showSystemModules || !row.isSystem))
+    );
+
+    function sortBy(column: ModuleSortColumn) {
+        if (sortColumn === column) {
+            sortDirection = sortDirection === 'ascending' ? 'descending' : 'ascending';
+        } else {
+            sortColumn = column;
+            sortDirection = column === 'name' ? 'ascending' : 'descending';
+        }
+    }
+</script>
+
+{#snippet sortHeader(column: ModuleSortColumn, label: string)}
+    {@const active = sortColumn === column}
+    {@const SortIcon = active ? (sortDirection === 'ascending' ? ArrowUp : ArrowDown) : ArrowUpDown}
+    <Table.Head aria-sort={active ? sortDirection : undefined} class="w-1/2 px-0" scope="col">
+        <Button onclick={() => sortBy(column)} size="sm" variant="ghost">
+            {label}
+            <SortIcon aria-hidden="true" data-icon="inline-end" />
+        </Button>
+    </Table.Head>
+{/snippet}
+
+<section aria-labelledby={`${id}-heading`} class="mt-4 flex flex-col gap-2">
+    <H3 id={`${id}-heading`}>Modules</H3>
+    <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <SearchInput
+            aria-label="Search modules"
+            bind:value={search}
+            groupClass="w-full sm:max-w-72"
+            id={`${id}-search`}
+            placeholder="Name, version, or build hash"
+            type="search"
+        />
+        {#if systemCount && !query}
+            <div class="flex min-h-8 items-center gap-2">
+                <Switch bind:checked={showSystemModules} id={`${id}-system`} size="sm" />
+                <label class="cursor-pointer text-sm" for={`${id}-system`}>Show system & vendor modules ({systemCount})</label>
+            </div>
+        {/if}
+    </div>
+    <p class="text-muted-foreground text-xs tabular-nums" role="status">
+        {#if query}
+            {visibleRows.length} of {rows.length} {rows.length === 1 ? 'module matches' : 'modules match'}
+        {:else}
+            {visibleRows.length} of {rows.length} {rows.length === 1 ? 'module' : 'modules'} shown
+        {/if}
+    </p>
+
+    <Table.Root aria-labelledby={`${id}-heading`} class="table-fixed">
+        <Table.Header>
+            <Table.Row>
+                {@render sortHeader('name', 'Name')}
+                {@render sortHeader('version', 'Version')}
+            </Table.Row>
+        </Table.Header>
+        <Table.Body>
+            {#each visibleRows as row (row.index)}
+                <Table.Row class="only:table-row">
+                    <Table.Cell class="align-top wrap-anywhere whitespace-normal">
+                        {#if row.name}
+                            <span class="font-medium">{row.name}</span>
+                        {:else}
+                            <span class="text-muted-foreground">Unnamed module</span>
+                        {/if}
+                        {#if row.isEntry || row.hasMultipleVersions}
+                            <div class="mt-1 flex flex-wrap gap-1">
+                                {#if row.isEntry}<Badge variant="secondary">Entry module</Badge>{/if}
+                                {#if row.hasMultipleVersions}<Badge variant="outline">Multiple versions</Badge>{/if}
+                            </div>
+                        {/if}
+                    </Table.Cell>
+                    <Table.Cell class="align-top wrap-anywhere whitespace-normal">
+                        {#if row.version}
+                            <code class="text-xs select-all"
+                                >{row.versionLabel}{#if row.build}<span class="text-muted-foreground">{row.build}</span>{/if}</code
+                            >
+                        {:else}
+                            <span class="text-muted-foreground">Not reported</span>
+                        {/if}
+                    </Table.Cell>
+                </Table.Row>
+            {:else}
+                <Table.Row>
+                    <Table.Cell class="text-muted-foreground py-4 whitespace-normal" colspan={2}>
+                        {query ? 'No modules match your search.' : 'All reported modules match system or vendor names.'}
+                    </Table.Cell>
+                </Table.Row>
+            {/each}
+        </Table.Body>
+    </Table.Root>
+</section>

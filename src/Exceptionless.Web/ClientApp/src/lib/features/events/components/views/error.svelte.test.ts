@@ -1,8 +1,9 @@
-import { render, screen, within } from '@testing-library/svelte';
+import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { PersistentEvent } from '../../models';
 
+import ErrorModules from '../error-modules.svelte';
 import ErrorView from './error.svelte';
 
 vi.mock('#features/events/components/filters/index.ts', () => ({ StringTrigger: null, VersionTrigger: null }));
@@ -38,21 +39,102 @@ describe('Error view', () => {
 
         // Assert
         expect(screen.getByRole('heading', { name: 'Stack Trace' })).toBeVisible();
-        const modules = screen.getByRole('columnheader', { name: 'Version' }).closest('table')!;
-        const rows = within(modules)
-            .getAllByRole('row')
-            .slice(1)
-            .map((row) =>
-                within(row)
-                    .getAllByRole('cell')
-                    .map((cell) => cell.textContent)
-            );
-        expect(rows).toEqual([
-            ['Example.App', '1.0.0'],
-            ['Example.Tools', '2.0.0'],
-            ['Example.App', '1.0.0'],
-            ['Example.App', '2.0.0'],
-            ['Example.Worker', '1.0.0']
-        ]);
+        const table = within(screen.getByRole('table', { name: 'Modules' }));
+        const appRows = table.getAllByRole('row', { name: /Example.App/ });
+        expect(table.getAllByRole('row')).toHaveLength(6);
+        expect(appRows.map((row) => within(row).getAllByRole('cell')[1]?.textContent)).toEqual(['1.0.0', '1.0.0', '2.0.0']);
+        expect(table.getAllByText('Multiple versions')).toHaveLength(3);
+        expect(table.getByText('Example.Tools')).toBeVisible();
+        expect(table.getByText('Example.Worker')).toBeVisible();
+    });
+
+    it('finds hidden system and vendor modules by full version and keeps entry and similarly named modules visible', async () => {
+        // Arrange
+        const hash = 'abcdef0123456789abcdef0123456789abcdef01';
+        render(ErrorModules, {
+            modules: [
+                { name: 'System.Runtime', version: `10.0.0-rc.2+${hash}` },
+                { name: 'System.Runtime', version: '10.0.0-rc.2+different-build' },
+                { name: 'Microsoft.Extensions.Hosting' },
+                { is_entry: true, name: 'Microsoft.Example.Entry' },
+                { name: 'Systematic.Example' },
+                { name: 'node:fs' },
+                { name: '@aws-sdk/client-s3' }
+            ]
+        });
+        const search = screen.getByRole('searchbox', { name: 'Search modules' });
+
+        // Act
+        await fireEvent.input(search, { target: { value: ` ${hash.toUpperCase()} ` } });
+
+        // Assert
+        expect(screen.getByRole('status')).toHaveTextContent('1 of 7 modules match');
+        expect(screen.getByRole('cell', { name: 'System.Runtime' })).toBeVisible();
+        expect(screen.getByRole('cell', { name: `10.0.0-rc.2+${hash}` })).toBeVisible();
+        expect(screen.queryByText('Multiple versions')).not.toBeInTheDocument();
+
+        // Arrange
+        await fireEvent.input(search, { target: { value: '' } });
+        const toggle = screen.getByRole('switch', { name: 'Show system & vendor modules (5)' });
+        expect(toggle).not.toBeChecked();
+        expect(screen.queryByText('System.Runtime')).not.toBeInTheDocument();
+        expect(screen.getByText('Microsoft.Example.Entry')).toBeVisible();
+        expect(screen.getByText('Systematic.Example')).toBeVisible();
+
+        // Act
+        await fireEvent.click(toggle);
+
+        // Assert
+        expect(screen.getByRole('status')).toHaveTextContent('7 of 7 modules shown');
+        expect(screen.getByText('node:fs')).toBeVisible();
+        expect(screen.getByText('@aws-sdk/client-s3')).toBeVisible();
+        expect(screen.queryByText('Multiple versions')).not.toBeInTheDocument();
+    });
+
+    it('sorts numeric versions and prereleases in both directions and puts missing values last', async () => {
+        // Arrange
+        render(ErrorModules, {
+            modules: [
+                { name: 'Example.Adapter', version: '2.9.0' },
+                { name: 'Example.Core', version: '2.10.0-rc.10+abc123' },
+                { name: 'Example.Engine', version: '2.10.0' },
+                { name: 'Example.Service', version: '2.10.0-rc.2' },
+                { name: 'Example.Tools', version: 'nightly' },
+                { name: 'Example.Worker' }
+            ]
+        });
+        const header = screen.getByRole('columnheader', { name: 'Version' });
+        const sort = within(header).getByRole('button', { name: 'Version' });
+        const versions = () =>
+            screen
+                .getAllByRole('row')
+                .slice(1)
+                .map((row) => within(row).getAllByRole('cell')[1]?.textContent);
+
+        // Act
+        await fireEvent.click(sort);
+
+        // Assert
+        expect(header).toHaveAttribute('aria-sort', 'descending');
+        expect(versions()).toEqual(['2.10.0', '2.10.0-rc.10+abc123', '2.10.0-rc.2', '2.9.0', 'nightly', 'Not reported']);
+
+        // Act
+        await fireEvent.click(sort);
+
+        // Assert
+        expect(header).toHaveAttribute('aria-sort', 'ascending');
+        expect(versions()).toEqual(['2.9.0', '2.10.0-rc.2', '2.10.0-rc.10+abc123', '2.10.0', 'nightly', 'Not reported']);
+
+        // Arrange
+        const nameHeader = screen.getByRole('columnheader', { name: 'Name' });
+        const sortByName = within(nameHeader).getByRole('button', { name: 'Name' });
+
+        // Act
+        await fireEvent.click(sortByName);
+        await fireEvent.click(sortByName);
+
+        // Assert
+        expect(nameHeader).toHaveAttribute('aria-sort', 'descending');
+        expect(versions()[0]).toBe('Not reported');
     });
 });
