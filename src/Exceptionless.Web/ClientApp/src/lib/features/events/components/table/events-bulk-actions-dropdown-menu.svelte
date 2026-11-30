@@ -3,8 +3,6 @@
 </script>
 
 <script generics="TData extends RowData" lang="ts">
-    import type { ProblemDetails } from '@foundatiofx/fetchclient';
-
     import ChevronDown from '@lucide/svelte/icons/chevron-down';
     import { type RowData, type StockFeatures, type Table } from '@tanstack/svelte-table';
     import { toast } from 'svelte-sonner';
@@ -13,9 +11,10 @@
 
     import { Button } from '#comp/ui/button/index.ts';
     import * as DropdownMenu from '#comp/ui/dropdown-menu/index.ts';
-    import { deleteEvent } from '#features/events/api.svelte.ts';
+    import { organization } from '#features/organizations/context.svelte.ts';
     import { postBulkOperation } from '#features/tasks/api.svelte.ts';
     import { BulkOperationSelectionKind, EVENTS_DELETE_OPERATION } from '#features/tasks/models.ts';
+    import { getProblemMessage } from '#shared/validation.ts';
 
     import RemoveEventDialog from '../dialogs/remove-event-dialog.svelte';
 
@@ -54,73 +53,62 @@
         }
     });
 
-    const removeEvents = deleteEvent({
-        route: {
-            get ids() {
-                return ids;
-            }
-        }
-    });
-
-    const removeMatchingEvents = postBulkOperation();
+    const startBulk = postBulkOperation();
 
     function confirmRemove(): void {
         confirmedSelectionIdentity = selectionIdentity;
         openRemoveEventDialog = true;
     }
 
+    /**
+     * Deletes the selected events, or everything matching the filter, as a background task. Ids go in the request body, so
+     * any number of selected events works. When it can't be started the problem is shown and the selection is kept.
+     */
     async function remove() {
-        if (isRemoving || confirmedSelectionIdentity !== selectionIdentity) {
+        const target = allMatching;
+        const selectedIds = ids;
+        const organizationId = target?.organizationId ?? organization.current;
+        if (!organizationId || selectedCount === 0 || isRemoving || confirmedSelectionIdentity !== selectionIdentity) {
             return;
         }
 
         isRemoving = true;
         try {
-            if (allMatching) {
-                await removeAllMatching(allMatching);
+            try {
+                await startBulk.mutateAsync({
+                    organization_id: organizationId,
+                    selection: target
+                        ? {
+                              filter: target.filter ?? '',
+                              kind: BulkOperationSelectionKind.Filter,
+                              offset: target.offset,
+                              time: target.time
+                          }
+                        : {
+                              ids: selectedIds,
+                              kind: BulkOperationSelectionKind.Ids
+                          },
+                    type: EVENTS_DELETE_OPERATION
+                });
+            } catch (error) {
+                // Keep the selection so the user can try again, for example after another delete finishes.
+                toast.error(getProblemMessage(error, 'Unable to start deleting the selected events.'));
                 return;
             }
 
-            await removeSelected();
+            const count = target
+                ? `about ${Intl.NumberFormat().format(target.count)} events`
+                : selectedIds.length === 1
+                  ? '1 event'
+                  : `${Intl.NumberFormat().format(selectedIds.length)} events`;
+            toast.success(`Deleting ${count}. Progress is shown at the bottom of the page.`);
+            table.resetRowSelection();
+            if (target) {
+                onAllMatchingStarted?.();
+            }
         } finally {
             isRemoving = false;
         }
-    }
-
-    async function removeAllMatching(target: AllMatchingTarget) {
-        try {
-            await removeMatchingEvents.mutateAsync({
-                organization_id: target.organizationId,
-                selection: {
-                    filter: target.filter ?? '',
-                    kind: BulkOperationSelectionKind.Filter,
-                    offset: target.offset,
-                    time: target.time
-                },
-                type: EVENTS_DELETE_OPERATION
-            });
-        } catch (error) {
-            // Keep the selection so the user can try again, for example after another delete finishes.
-            toast.error((error as Partial<ProblemDetails>)?.title || 'Unable to start deleting the matching events.');
-            return;
-        }
-
-        toast.success(`Deleting about ${Intl.NumberFormat().format(target.count)} events. Progress is shown at the bottom of the page.`);
-        table.resetRowSelection();
-        onAllMatchingStarted?.();
-    }
-
-    async function removeSelected() {
-        const deletedCount = ids.length;
-        await removeEvents.mutateAsync();
-
-        if (deletedCount === 1) {
-            toast.success('Successfully deleted event.');
-        } else {
-            toast.success(`Successfully deleted ${Intl.NumberFormat().format(deletedCount)} events.`);
-        }
-
-        table.resetRowSelection();
     }
 
     function setOpen(isOpen: boolean): void {

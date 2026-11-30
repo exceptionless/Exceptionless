@@ -12,6 +12,7 @@
 
     import { Button } from '#comp/ui/button/index.ts';
     import * as DropdownMenu from '#comp/ui/dropdown-menu/index.ts';
+    import { organization } from '#features/organizations/context.svelte.ts';
     import { postBulkOperation } from '#features/tasks/api.svelte.ts';
     import {
         BulkOperationSelectionKind,
@@ -22,8 +23,6 @@
     } from '#features/tasks/models.ts';
     import { getProblemMessage } from '#shared/validation.ts';
 
-    import { deleteStack, postChangeStatus, postMarkFixed, postMarkSnoozed } from '../api.svelte';
-    import { StackStatus } from '../models';
     import ConfirmMatchingStacksDialog from './dialogs/confirm-matching-stacks-dialog.svelte';
     import MarkStackDiscardedDialog from './dialogs/mark-stack-discarded-dialog.svelte';
     import MarkStackFixedInVersionDialog from './dialogs/mark-stack-fixed-in-version-dialog.svelte';
@@ -34,7 +33,8 @@
         detail?: string;
         label: string;
         parameters: Record<string, string>;
-        success: string;
+        /** The toast shown once started, given the count, e.g. "Marking 12 stacks as ignored". */
+        success: (count: string) => string;
         type: string;
     }
 
@@ -91,144 +91,54 @@
         openRemoveStackDialog = dialog === 'remove';
     }
 
-    const updateMarkFixed = postMarkFixed({
-        route: {
-            get ids() {
-                return ids;
-            }
-        }
-    });
-
-    const updateMarkSnoozed = postMarkSnoozed({
-        route: {
-            get ids() {
-                return ids;
-            }
-        }
-    });
-
-    const changeStatus = postChangeStatus({
-        route: {
-            get ids() {
-                return ids;
-            }
-        }
-    });
-
-    const removeStack = deleteStack({
-        route: {
-            get ids() {
-                return ids;
-            }
-        }
-    });
-
     const startBulk = postBulkOperation();
 
+    function formatStackCount(count: number): string {
+        return count === 1 ? '1 stack' : `${Intl.NumberFormat().format(count)} stacks`;
+    }
+
     async function markDiscarded() {
-        if (allMatching) {
-            await runAllMatching(
-                STACKS_CHANGE_STATUS_OPERATION,
-                {
-                    status: 'discarded'
-                },
-                'Marking as discarded'
-            );
-            return;
-        }
-
-        await changeStatus.mutateAsync(StackStatus.Discarded);
-
-        if (ids.length === 1) {
-            toast.success('Successfully marked stack as discarded.');
-        } else {
-            toast.success(`Successfully marked ${Intl.NumberFormat().format(ids.length)} stacks as discarded.`);
-        }
-
-        table.resetRowSelection();
+        await startBulkOperation(
+            STACKS_CHANGE_STATUS_OPERATION,
+            {
+                status: 'discarded'
+            },
+            (count) => `Marking ${count} as discarded`
+        );
     }
 
     async function markFixed(version?: string) {
-        if (allMatching) {
-            await runAllMatching(
-                STACKS_MARK_FIXED_OPERATION,
-                version
-                    ? {
-                          version
-                      }
-                    : {},
-                'Marking as fixed'
-            );
-            return;
-        }
-
-        await updateMarkFixed.mutateAsync(version);
-
-        if (ids.length === 1) {
-            toast.success('Successfully marked stack as fixed.');
-        } else {
-            toast.success(`Successfully marked ${Intl.NumberFormat().format(ids.length)} stacks as fixed.`);
-        }
-
-        table.resetRowSelection();
+        await startBulkOperation(
+            STACKS_MARK_FIXED_OPERATION,
+            version
+                ? {
+                      version
+                  }
+                : {},
+            (count) => `Marking ${count} as fixed`
+        );
     }
 
     async function markIgnored() {
-        if (allMatching) {
-            requestConfirm({
-                label: 'Mark Matching Stacks Ignored',
-                parameters: {
-                    status: 'ignored'
-                },
-                success: 'Marking as ignored',
-                type: STACKS_CHANGE_STATUS_OPERATION
-            });
-            return;
-        }
-
-        try {
-            await changeStatus.mutateAsync(StackStatus.Ignored);
-        } catch (error) {
-            toast.error(getProblemMessage(error, 'Unable to change stack status.'));
-            return;
-        }
-
-        if (ids.length === 1) {
-            toast.success('Successfully marked stack as ignored.');
-        } else {
-            toast.success(`Successfully marked ${Intl.NumberFormat().format(ids.length)} stacks as ignored.`);
-        }
-
-        table.resetRowSelection();
+        await runOrConfirm({
+            label: 'Mark Matching Stacks Ignored',
+            parameters: {
+                status: 'ignored'
+            },
+            success: (count) => `Marking ${count} as ignored`,
+            type: STACKS_CHANGE_STATUS_OPERATION
+        });
     }
 
     async function markOpen() {
-        if (allMatching) {
-            requestConfirm({
-                label: 'Mark Matching Stacks Open',
-                parameters: {
-                    status: 'open'
-                },
-                success: 'Marking as open',
-                type: STACKS_CHANGE_STATUS_OPERATION
-            });
-            return;
-        }
-
-        try {
-            await changeStatus.mutateAsync(StackStatus.Open);
-        } catch (error) {
-            toast.error(getProblemMessage(error, 'Unable to change stack status.'));
-            return;
-        }
-
-        if (ids.length === 1) {
-            toast.success('Successfully marked stack as open.');
-        } else {
-            toast.success(`Successfully marked ${Intl.NumberFormat().format(ids.length)} stacks as open.`);
-        }
-
-        table.resetRowSelection();
+        await runOrConfirm({
+            label: 'Mark Matching Stacks Open',
+            parameters: {
+                status: 'open'
+            },
+            success: (count) => `Marking ${count} as open`,
+            type: STACKS_CHANGE_STATUS_OPERATION
+        });
     }
 
     async function markSnoozed(timePeriod: '6hours' | 'day' | 'month' | 'week') {
@@ -254,62 +164,53 @@
                 break;
         }
 
-        if (allMatching) {
-            requestConfirm({
-                detail: `Snooze for ${duration}, until ${snoozeUntilUtc.toLocaleString()}.`,
-                label: 'Snooze Matching Stacks',
-                parameters: {
-                    snooze_until_utc: snoozeUntilUtc.toISOString()
-                },
-                success: 'Snoozing',
-                type: STACKS_SNOOZE_OPERATION
-            });
-            return;
-        }
-
-        try {
-            await updateMarkSnoozed.mutateAsync(snoozeUntilUtc);
-        } catch (error) {
-            toast.error(getProblemMessage(error, 'Unable to snooze selected stacks.'));
-            return;
-        }
-
-        if (ids.length === 1) {
-            toast.success('Successfully marked stack as snoozed.');
-        } else {
-            toast.success(`Successfully marked ${Intl.NumberFormat().format(ids.length)} stacks as snoozed.`);
-        }
-
-        table.resetRowSelection();
+        await runOrConfirm({
+            detail: `Snooze for ${duration}, until ${snoozeUntilUtc.toLocaleString()}.`,
+            label: 'Snooze Matching Stacks',
+            parameters: {
+                snooze_until_utc: snoozeUntilUtc.toISOString()
+            },
+            success: (count) => `Snoozing ${count}`,
+            type: STACKS_SNOOZE_OPERATION
+        });
     }
 
     async function remove() {
+        await startBulkOperation(STACKS_DELETE_OPERATION, {}, (count) => `Deleting ${count}`);
+    }
+
+    /** Selected rows run right away; everything matching a filter asks first, since the user can't see every stack it covers. */
+    async function runOrConfirm(request: PendingConfirm): Promise<void> {
+        confirmed();
         if (allMatching) {
-            await runAllMatching(STACKS_DELETE_OPERATION, {}, 'Deleting');
+            pendingConfirm = request;
+            openConfirmDialog = true;
             return;
         }
 
-        await removeStack.mutateAsync();
+        await startBulkOperation(request.type, request.parameters, request.success);
+    }
 
-        if (ids.length === 1) {
-            toast.success('Successfully deleted stack.');
-        } else {
-            toast.success(`Successfully deleted ${Intl.NumberFormat().format(ids.length)} stacks.`);
+    async function runPending(): Promise<void> {
+        const request = pendingConfirm;
+        if (request) {
+            await startBulkOperation(request.type, request.parameters, request.success);
         }
-
-        table.resetRowSelection();
     }
 
-    function requestConfirm(request: PendingConfirm): void {
-        confirmed();
-        pendingConfirm = request;
-        openConfirmDialog = true;
+    function setOpen(isOpen: boolean): void {
+        open = selectedCount > 0 && isOpen;
     }
 
-    /** Starts the action on everything matching the filter. When it can't be started the problem is shown and the selection is kept. */
-    async function runAllMatching(type: string, parameters: Record<string, string>, success: string): Promise<void> {
+    /**
+     * Runs the action as a background task, on the selected stacks or on everything matching the filter. Ids go in the request
+     * body, so any number of selected stacks works. When it can't be started the problem is shown and the selection is kept.
+     */
+    async function startBulkOperation(type: string, parameters: Record<string, string>, success: (count: string) => string): Promise<void> {
         const target = allMatching;
-        if (!target || isStarting || confirmedSelectionIdentity !== selectionIdentity) {
+        const selectedIds = ids;
+        const organizationId = target?.organizationId ?? organization.current;
+        if (!organizationId || selectedCount === 0 || isStarting || confirmedSelectionIdentity !== selectionIdentity) {
             return;
         }
 
@@ -317,39 +218,36 @@
         try {
             try {
                 await startBulk.mutateAsync({
-                    organization_id: target.organizationId,
+                    organization_id: organizationId,
                     parameters: Object.keys(parameters).length > 0 ? parameters : undefined,
-                    selection: {
-                        filter: target.filter ?? '',
-                        kind: BulkOperationSelectionKind.Filter,
-                        offset: target.offset,
-                        time: target.time
-                    },
+                    selection: target
+                        ? {
+                              filter: target.filter ?? '',
+                              kind: BulkOperationSelectionKind.Filter,
+                              offset: target.offset,
+                              time: target.time
+                          }
+                        : {
+                              ids: selectedIds,
+                              kind: BulkOperationSelectionKind.Ids
+                          },
                     type
                 });
             } catch (error) {
                 // Keep the selection so the user can try again, for example after another delete finishes.
-                toast.error(getProblemMessage(error, 'Unable to start the operation on the matching stacks.'));
+                toast.error(getProblemMessage(error, 'Unable to start the operation on the selected stacks.'));
                 return;
             }
 
-            toast.success(`${success} about ${Intl.NumberFormat().format(target.count)} stacks. Progress is shown at the bottom of the page.`);
+            const count = target ? `about ${Intl.NumberFormat().format(target.count)} stacks` : formatStackCount(selectedIds.length);
+            toast.success(`${success(count)}. Progress is shown at the bottom of the page.`);
             table.resetRowSelection();
-            onAllMatchingStarted?.();
+            if (target) {
+                onAllMatchingStarted?.();
+            }
         } finally {
             isStarting = false;
         }
-    }
-
-    async function runPending(): Promise<void> {
-        const request = pendingConfirm;
-        if (request) {
-            await runAllMatching(request.type, request.parameters, request.success);
-        }
-    }
-
-    function setOpen(isOpen: boolean): void {
-        open = selectedCount > 0 && isOpen;
     }
 </script>
 

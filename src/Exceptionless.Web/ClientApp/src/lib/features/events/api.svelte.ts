@@ -8,7 +8,6 @@ import type { CountResult, WorkInProgressResult } from '#shared/models/index.ts'
 import { accessToken } from '#features/auth/index.svelte.ts';
 import { queryKeys as stackQueryKeys } from '#features/stacks/api.svelte.ts';
 import { DEFAULT_OFFSET } from '#shared/api/api.svelte.ts';
-import { toIdPathSegments } from '#shared/api/urls.ts';
 
 import type { EventSummaryModel, SummaryTemplateKeys } from './components/summary/index';
 import type { PersistentEvent } from './models';
@@ -352,15 +351,9 @@ export function deleteEvent(request: DeleteEventsRequest) {
         enabled: () => !!accessToken.current && !!request.route.ids?.length,
         mutationFn: async () => {
             const client = useFetchClient();
-            const workers: string[] = [];
-            for (const ids of toIdPathSegments(request.route.ids)) {
-                const response = await client.deleteJSON<WorkInProgressResult>(`events/${ids}`);
-                workers.push(...(response.data?.workers ?? []));
-            }
+            const response = await client.deleteJSON<WorkInProgressResult>(`events/${request.route.ids?.join(',')}`);
 
-            return {
-                workers
-            };
+            return response.data!;
         },
         mutationKey: queryKeys.deleteEvent(request.route.ids),
         onError: () => {

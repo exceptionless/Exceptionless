@@ -3,17 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const startBulk = vi.hoisted(() => vi.fn());
 const toast = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn() }));
-const mutations = vi.hoisted(() => ({ changeStatus: vi.fn(), delete: vi.fn(), markFixed: vi.fn(), snooze: vi.fn() }));
 
 vi.mock('svelte-sonner', () => ({ toast }));
 vi.mock('#features/tasks/api.svelte.ts', () => ({ postBulkOperation: () => ({ mutateAsync: startBulk }) }));
-
-vi.mock('../api.svelte', () => ({
-    deleteStack: vi.fn(() => ({ mutateAsync: mutations.delete })),
-    postChangeStatus: vi.fn(() => ({ mutateAsync: mutations.changeStatus })),
-    postMarkFixed: vi.fn(() => ({ mutateAsync: mutations.markFixed })),
-    postMarkSnoozed: vi.fn(() => ({ mutateAsync: mutations.snooze }))
-}));
+vi.mock('#features/organizations/context.svelte.ts', () => ({ organization: { current: 'current-organization-id' } }));
 
 import { BulkOperationSelectionKind } from '#features/tasks/models.ts';
 
@@ -40,7 +33,6 @@ describe('StacksBulkActionsDropdownMenu', () => {
         startBulk.mockResolvedValue(undefined);
         toast.error.mockClear();
         toast.success.mockClear();
-        Object.values(mutations).forEach((m) => m.mockReset());
     });
 
     afterEach(async () => {
@@ -81,17 +73,30 @@ describe('StacksBulkActionsDropdownMenu', () => {
         expect(trigger.title).toBe('Actions');
     });
 
-    it('changes the selected stacks through the per-id endpoint when all matching is not active', async () => {
+    it('starts a background task for the selected stack ids without confirming', async () => {
         // Arrange
-        const table = { getSelectedRowModel: () => ({ flatRows: [{ id: 'a' }] }), resetRowSelection: vi.fn() } as never;
-        render(StacksBulkActionsDropdownMenu, { props: { table } });
+        const ids = Array.from({ length: 12 }, (_, index) => `stack-${index}`);
+        const resetRowSelection = vi.fn();
+        const onAllMatchingStarted = vi.fn();
+        const table = { getSelectedRowModel: () => ({ flatRows: ids.map((id) => ({ id })) }), resetRowSelection } as never;
+        render(StacksBulkActionsDropdownMenu, { props: { onAllMatchingStarted, table } });
 
         // Act
-        await choose('Mark Open');
+        await choose('Mark Ignored');
 
         // Assert
-        await waitFor(() => expect(mutations.changeStatus).toHaveBeenCalledWith('open'));
-        expect(startBulk).not.toHaveBeenCalled();
+        await waitFor(() =>
+            expect(startBulk).toHaveBeenCalledWith({
+                organization_id: 'current-organization-id',
+                parameters: { status: 'ignored' },
+                selection: { ids, kind: BulkOperationSelectionKind.Ids },
+                type: 'stacks.change-status'
+            })
+        );
+        expect(screen.queryByRole('alertdialog')).toBeNull();
+        expect(resetRowSelection).toHaveBeenCalledOnce();
+        expect(onAllMatchingStarted).not.toHaveBeenCalled();
+        expect(toast.success).toHaveBeenCalledWith('Marking 12 stacks as ignored. Progress is shown at the bottom of the page.');
     });
 
     it.each([
@@ -111,7 +116,6 @@ describe('StacksBulkActionsDropdownMenu', () => {
         await waitFor(() => expect(startBulk).toHaveBeenCalledWith({ organization_id: 'organization-id', parameters, selection, type }));
         expect(onAllMatchingStarted).toHaveBeenCalledOnce();
         expect(resetRowSelection).toHaveBeenCalledOnce();
-        expect(mutations.changeStatus).not.toHaveBeenCalled();
     });
 
     it('only opens the snooze durations when the submenu is opened with the keyboard', async () => {

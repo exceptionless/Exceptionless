@@ -1,13 +1,11 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mutateAsync = vi.hoisted(() => vi.fn());
-const deleteEvent = vi.hoisted(() => vi.fn(() => ({ mutateAsync })));
 const toast = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn() }));
 const startBulkOperation = vi.hoisted(() => vi.fn());
 const postBulkOperation = vi.hoisted(() => vi.fn(() => ({ mutateAsync: startBulkOperation })));
 
-vi.mock('#features/events/api.svelte.ts', () => ({ deleteEvent }));
+vi.mock('#features/organizations/context.svelte.ts', () => ({ organization: { current: 'current-organization-id' } }));
 vi.mock('#features/tasks/api.svelte.ts', () => ({ postBulkOperation }));
 vi.mock('svelte-sonner', () => ({ toast }));
 
@@ -15,10 +13,8 @@ import EventsBulkActionsDropdownMenu from './events-bulk-actions-dropdown-menu.s
 
 describe('EventsBulkActionsDropdownMenu', () => {
     beforeEach(() => {
-        mutateAsync.mockResolvedValue(undefined);
         startBulkOperation.mockReset();
         startBulkOperation.mockResolvedValue(undefined);
-        deleteEvent.mockClear();
         toast.success.mockClear();
         toast.error.mockClear();
     });
@@ -75,10 +71,14 @@ describe('EventsBulkActionsDropdownMenu', () => {
         await fireEvent.click(screen.getByRole('button', { name: 'Delete Event' }));
 
         // Assert
-        await waitFor(() => expect(mutateAsync).toHaveBeenCalledOnce());
+        await waitFor(() => expect(startBulkOperation).toHaveBeenCalledOnce());
+        expect(startBulkOperation).toHaveBeenCalledWith({
+            organization_id: 'current-organization-id',
+            selection: { ids: ['event-id'], kind: 'Ids' },
+            type: 'events.delete'
+        });
         expect(resetRowSelection).toHaveBeenCalledOnce();
-        expect(toast.success).toHaveBeenCalledWith('Successfully deleted event.');
-        expect(startBulkOperation).not.toHaveBeenCalled();
+        expect(toast.success).toHaveBeenCalledWith('Deleting 1 event. Progress is shown at the bottom of the page.');
     });
 
     it('uses the selected count for the bulk delete confirmation', async () => {
@@ -95,8 +95,8 @@ describe('EventsBulkActionsDropdownMenu', () => {
         await fireEvent.click(screen.getByRole('button', { name: 'Delete 2 Events' }));
 
         // Assert
-        await waitFor(() => expect(mutateAsync).toHaveBeenCalledOnce());
-        expect(toast.success).toHaveBeenCalledWith('Successfully deleted 2 events.');
+        await waitFor(() => expect(startBulkOperation).toHaveBeenCalledOnce());
+        expect(toast.success).toHaveBeenCalledWith('Deleting 2 events. Progress is shown at the bottom of the page.');
     });
 
     it('closes the confirmation when selected row IDs change even if the count stays the same', async () => {
@@ -113,7 +113,6 @@ describe('EventsBulkActionsDropdownMenu', () => {
 
         // Assert
         await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
-        expect(mutateAsync).not.toHaveBeenCalled();
         expect(startBulkOperation).not.toHaveBeenCalled();
     });
 
@@ -156,7 +155,6 @@ describe('EventsBulkActionsDropdownMenu', () => {
                 selection: { filter: 'type:error', kind: 'Filter', offset: '-300m', time: '[now-7d TO now]' },
                 type: 'events.delete'
             });
-            expect(mutateAsync).not.toHaveBeenCalled();
             expect(resetRowSelection).toHaveBeenCalledOnce();
             expect(onAllMatchingStarted).toHaveBeenCalledOnce();
             expect(toast.success).toHaveBeenCalledWith(expect.stringContaining('Deleting about 1,234 events'));
