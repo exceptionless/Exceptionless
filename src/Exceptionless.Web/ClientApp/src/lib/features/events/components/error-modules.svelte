@@ -16,20 +16,25 @@
 
     import { describeEventModules, type ModuleSortColumn, sortEventModules } from '../event-modules';
 
-    let { modules }: { modules: ModuleInfo[] } = $props();
+    let { isDotNetEvent, modules, userNamespaces }: { isDotNetEvent?: boolean; modules: ModuleInfo[]; userNamespaces?: string } = $props();
     const id = $props.id();
 
     let search = $state('');
-    let showSystemModules = $state(false);
+    let showRuntimeModules = $state(false);
     let sortColumn = $state<ModuleSortColumn>('name');
     let sortDirection = $state<'ascending' | 'descending'>('ascending');
 
     let query = $derived(search.trim().toLowerCase());
-    let rows = $derived(describeEventModules(modules));
-    let systemCount = $derived(rows.filter((row) => row.isSystem).length);
+    let rows = $derived(
+        describeEventModules(modules, {
+            isDotNetEvent,
+            userNamespaces
+        })
+    );
+    let runtimeCount = $derived(rows.filter((row) => row.isRuntime).length);
     let sortedRows = $derived(sortEventModules(rows, sortColumn, sortDirection));
     let visibleRows = $derived(
-        sortedRows.filter((row) => (query ? row.nameLower.includes(query) || row.version.toLowerCase().includes(query) : showSystemModules || !row.isSystem))
+        sortedRows.filter((row) => (query ? row.nameLower.includes(query) || row.versionLower.includes(query) : showRuntimeModules || !row.isRuntime))
     );
 
     function sortBy(column: ModuleSortColumn) {
@@ -64,10 +69,10 @@
             placeholder="Name, version, or build hash"
             type="search"
         />
-        {#if systemCount && !query}
+        {#if runtimeCount && !query}
             <div class="flex min-h-8 items-center gap-2">
-                <Switch bind:checked={showSystemModules} id={`${id}-system`} size="sm" />
-                <label class="cursor-pointer text-sm" for={`${id}-system`}>Show system & vendor modules ({systemCount})</label>
+                <Switch bind:checked={showRuntimeModules} id={`${id}-runtime`} size="sm" />
+                <label class="cursor-pointer text-sm" for={`${id}-runtime`}>Show runtime & framework modules ({runtimeCount})</label>
             </div>
         {/if}
     </div>
@@ -114,7 +119,7 @@
                                         class="text-muted-foreground hover:text-foreground focus-visible:ring-ring inline-block min-h-6 min-w-6 rounded-sm px-1 font-mono text-xs underline decoration-dotted underline-offset-2 focus-visible:ring-2 focus-visible:outline-none"
                                         openOnHover>+{shortBuild}</Popover.Trigger
                                     >
-                                    <Popover.Content align="end" aria-label="Build metadata" class="max-w-[calc(100vw-2rem)]" role="dialog">
+                                    <Popover.Content align="end" aria-label="Build metadata" class="w-88 max-w-[calc(100vw-2rem)]" role="dialog">
                                         <Popover.Title>Build metadata</Popover.Title>
                                         <code class="text-xs wrap-anywhere select-all">{build}</code>
                                         <div class="flex flex-wrap gap-2">
@@ -136,7 +141,7 @@
             {:else}
                 <Table.Row>
                     <Table.Cell class="text-muted-foreground py-4 whitespace-normal" colspan={2}>
-                        {query ? 'No modules match your search.' : 'All reported modules match system or vendor names.'}
+                        {query ? 'No modules match your search.' : 'All reported modules match known runtime or framework names.'}
                     </Table.Cell>
                 </Table.Row>
             {/each}

@@ -258,7 +258,7 @@
                 <Large>User Namespaces</Large>
                 <Muted
                     >A comma delimited list of the namespace names that your applications code belongs to. If this value is set, only methods inside of these
-                    namespaces will be considered as stacking targets.</Muted
+                    namespaces will be considered as stacking targets. Matching modules also stay visible in the Exception tab.</Muted
                 >
                 <Input type="text" placeholder="Example: Contoso" bind:value={userNamespaces} onchange={debouncedSaveUserNamespaces} />
             </div>

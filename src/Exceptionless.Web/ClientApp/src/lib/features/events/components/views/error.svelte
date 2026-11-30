@@ -18,9 +18,10 @@
     interface Props {
         event: PersistentEvent;
         filterChanged: (filter: IFilter) => void;
+        userNamespaces?: string;
     }
 
-    let { event, filterChanged }: Props = $props();
+    let { event, filterChanged, userNamespaces }: Props = $props();
 
     let errorData = $derived(getErrorData(event));
     let errorType = $derived(getErrorType(event));
@@ -29,6 +30,7 @@
     let code = $derived(event.data?.['@error']?.code);
     let message = $derived(getMessage(event));
     let modules = $derived(event.data?.['@error']?.modules || []);
+    let isDotNetEvent = $derived(event.data?.['@submission_client']?.user_agent === 'exceptionless');
     let submissionMethod = $derived(event.data?.['@submission_method']);
 </script>
 
@@ -91,6 +93,6 @@
 
 {#if modules.length}
     {#key event.id}
-        <ErrorModules {modules} />
+        <ErrorModules {isDotNetEvent} {modules} {userNamespaces} />
     {/key}
 {/if}

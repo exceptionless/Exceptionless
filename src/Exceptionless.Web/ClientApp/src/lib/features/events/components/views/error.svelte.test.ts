@@ -48,10 +48,11 @@ describe('Error view', () => {
         expect(table.getByText('Example.Worker')).toBeVisible();
     });
 
-    it('finds hidden system and vendor modules by full version and keeps entry and similarly named modules visible', async () => {
+    it('matches name, version, and hidden build hash substrings case-insensitively', async () => {
         // Arrange
         const hash = 'abcdef0123456789abcdef0123456789abcdef01';
         render(ErrorModules, {
+            isDotNetEvent: true,
             modules: [
                 { name: 'System.Runtime', version: `10.0.0-rc.2+${hash}` },
                 { name: 'System.Runtime', version: '10.0.0-rc.2+different-build' },
@@ -65,7 +66,20 @@ describe('Error view', () => {
         const search = screen.getByRole('searchbox', { name: 'Search modules' });
 
         // Act
-        await fireEvent.input(search, { target: { value: ` ${hash.toUpperCase()} ` } });
+        await fireEvent.input(search, { target: { value: 'AwS-SdK/CLIENT' } });
+
+        // Assert
+        expect(screen.getByRole('status')).toHaveTextContent('1 of 7 modules match');
+        expect(screen.getByText('@aws-sdk/client-s3')).toBeVisible();
+
+        // Act
+        await fireEvent.input(search, { target: { value: '0.0-RC.2' } });
+
+        // Assert
+        expect(screen.getByRole('status')).toHaveTextContent('2 of 7 modules match');
+
+        // Act
+        await fireEvent.input(search, { target: { value: ` ${hash.slice(-12).toUpperCase()} ` } });
 
         // Assert
         expect(screen.getByRole('status')).toHaveTextContent('1 of 7 modules match');
@@ -87,7 +101,7 @@ describe('Error view', () => {
 
         // Arrange
         await fireEvent.input(search, { target: { value: '' } });
-        const toggle = screen.getByRole('switch', { name: 'Show system & vendor modules (5)' });
+        const toggle = screen.getByRole('switch', { name: 'Show runtime & framework modules (4)' });
         expect(toggle).not.toBeChecked();
         expect(screen.queryByText('System.Runtime')).not.toBeInTheDocument();
         expect(screen.getByText('Microsoft.Example.Entry')).toBeVisible();
@@ -101,6 +115,37 @@ describe('Error view', () => {
         expect(screen.getByText('node:fs')).toBeVisible();
         expect(screen.getByText('@aws-sdk/client-s3')).toBeVisible();
         expect(screen.queryByText('Multiple versions')).not.toBeInTheDocument();
+    });
+
+    it('keeps unfamiliar modules visible and lets project namespaces override runtime matches', async () => {
+        // Arrange
+        const modules = [
+            { data: { PublicKeyToken: 'b77a5c561934e089' }, name: 'System.Runtime' },
+            { name: 'System.Workflow' },
+            { name: 'java.internal.tools' },
+            { name: 'node:fs' },
+            { name: 'node' },
+            { name: 'Microsoft.Data.SqlClient' }
+        ];
+
+        // Act
+        const { rerender } = render(ErrorModules, { modules });
+
+        // Assert
+        expect(screen.getByRole('switch', { name: 'Show runtime & framework modules (2)' })).not.toBeChecked();
+        expect(screen.queryByText('System.Runtime')).not.toBeInTheDocument();
+        expect(screen.getByText('System.Workflow')).toBeVisible();
+        expect(screen.getByText('java.internal.tools')).toBeVisible();
+        expect(screen.getByText('node', { exact: true })).toBeVisible();
+
+        // Act
+        await rerender({ isDotNetEvent: true, modules, userNamespaces: ' Example.App , SYSTEM.RUNTIME ' });
+
+        // Assert
+        expect(screen.getByRole('switch', { name: 'Show runtime & framework modules (2)' })).not.toBeChecked();
+        expect(screen.getByText('System.Runtime')).toBeVisible();
+        expect(screen.queryByText('System.Workflow')).not.toBeInTheDocument();
+        expect(screen.getByText('Microsoft.Data.SqlClient')).toBeVisible();
     });
 
     it('sorts numeric versions and prereleases in both directions and puts missing values last', async () => {
