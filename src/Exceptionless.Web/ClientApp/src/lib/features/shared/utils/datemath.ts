@@ -344,6 +344,20 @@ export function toDateMathRange(start: Date, end: Date): string {
 }
 
 /**
+ * A date math range from the start of the local day of `since` until now, e.g. `[2026-09-03T00:00:00.000 TO now]`.
+ * Returns undefined when `since` is missing or not a valid date.
+ */
+export function toDateMathRangeSinceStartOfDay(since?: Date | null | string): string | undefined {
+    const start = since ? new Date(since) : undefined;
+    if (!start || Number.isNaN(start.getTime())) {
+        return undefined;
+    }
+
+    start.setHours(0, 0, 0, 0);
+    return `[${toLocalISOString(start)} TO now]`;
+}
+
+/**
  * Validate and resolve a time expression to an actual date
  * Returns null if the expression is invalid, otherwise returns the resolved Date
  */

@@ -248,12 +248,21 @@
                             >
                                 <Info aria-hidden="true" class="size-3.5" />
                             </Tooltip.Trigger>
-                            <Tooltip.Content sideOffset={6}><Number value={userCount} /> of <Number value={totalUserCount} /> Users Affected</Tooltip.Content>
+                            <Tooltip.Content sideOffset={6}>
+                                {#if totalUserCount > 0}
+                                    <Number value={userCount} /> of <Number value={totalUserCount} /> users (<Percentage
+                                        percent={(userCount / totalUserCount) * 100.0}
+                                    />)
+                                {:else}
+                                    No users were identified on these events.
+                                {/if}
+                            </Tooltip.Content>
                         </Tooltip.Root>
                     </Card.Header>
                     <Card.Content class="px-3">
                         <div class={metricValueClass}>
-                            <Percentage percent={(userCount / totalUserCount) * 100.0} />
+                            <!-- A count reads well for any project size; a share of a large user base rounds to 0%. The tooltip keeps the share. -->
+                            <Number value={userCount} />
                         </div>
                     </Card.Content>
                 </Card.Root>

@@ -5,6 +5,7 @@ import { SvelteURLSearchParams } from 'svelte/reactivity';
 import type { IFilter } from '#comp/faceted-filter/index.ts';
 
 import { toFilter } from '#features/events/components/filters/helpers.svelte.ts';
+import { toDateMathRangeSinceStartOfDay } from '#features/shared/utils/datemath.ts';
 
 interface ListNavigationOptions {
     time?: null | string;
@@ -105,11 +106,12 @@ export function deserializeTimeQueryParam(time: string): string {
 
 /**
  * Drilldowns from a stack or event details page have no time range of their own, and the event they come from can be older
- * than the list's default range. Search all time so the destination always includes the event the value came from.
+ * than the list's default range. Search from the start of the day the stack first occurred, so the destination includes the
+ * event the value came from and the Date filter shows the range. Without a start date, search all time.
  */
-export function getDetailsNavigationOptions(): ListNavigationOptions {
+export function getDetailsNavigationOptions(since?: Date | null | string): ListNavigationOptions {
     return {
-        time: null
+        time: toDateMathRangeSinceStartOfDay(since) ?? null
     };
 }
 

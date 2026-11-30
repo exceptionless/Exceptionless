@@ -362,6 +362,44 @@ public sealed class StackRepositoryTests : IntegrationTestsBase
     }
 
     [Fact]
+    public async Task UpdateStateAsync_WhenStatusChanges_IsSearchableImmediately()
+    {
+        // Arrange
+        List<Stack> stacks = [
+            _stackData.GenerateStack(projectId: TestConstants.ProjectId, organizationId: TestConstants.OrganizationId),
+            _stackData.GenerateStack(projectId: TestConstants.ProjectId, organizationId: TestConstants.OrganizationId)
+        ];
+        await _repository.AddAsync(stacks, o => o.ImmediateConsistency());
+
+        foreach (var stack in stacks)
+            stack.Status = StackStatus.Ignored;
+
+        // Act
+        await _repository.UpdateStateAsync(stacks);
+
+        // Assert
+        var ignored = await _repository.FindAsync(q => q.FilterExpression("status:ignored"));
+        Assert.Equal(2, ignored.Total);
+    }
+
+    [Fact]
+    public async Task SoftDeleteAsync_WhenStacksAreDeleted_IsSearchableImmediately()
+    {
+        // Arrange
+        List<Stack> stacks = [
+            _stackData.GenerateStack(projectId: TestConstants.ProjectId, organizationId: TestConstants.OrganizationId),
+            _stackData.GenerateStack(projectId: TestConstants.ProjectId, organizationId: TestConstants.OrganizationId)
+        ];
+        await _repository.AddAsync(stacks, o => o.ImmediateConsistency());
+
+        // Act
+        await _repository.SoftDeleteAsync(stacks);
+
+        // Assert
+        Assert.Equal(0, await _repository.CountAsync());
+    }
+
+    [Fact]
     public async Task CanFindManyAsync()
     {
         await _repository.AddAsync(_stackData.GenerateSampleStacks(), o => o.ImmediateConsistency());

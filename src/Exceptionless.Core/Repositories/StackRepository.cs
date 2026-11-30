@@ -291,6 +291,7 @@ ctx._source.date_fixed = params.dateFixed;
 ctx._source.is_new_notification_pending = params.isNewNotificationPending;
 ctx._source.is_regression_notification_pending = params.isRegressionNotificationPending;";
 
+        var lastStack = stacks.LastOrDefault();
         foreach (var stack in stacks)
         {
             var operation = new ScriptPatch(script.TrimScript())
@@ -306,21 +307,27 @@ ctx._source.is_regression_notification_pending = params.isRegressionNotification
                 }
             };
 
-            await PatchStackAsync(stack, operation);
+            await PatchStackAsync(stack, operation, ReferenceEquals(stack, lastStack));
         }
     }
 
     public async Task SoftDeleteAsync(IReadOnlyCollection<Stack> stacks)
     {
+        var lastStack = stacks.LastOrDefault();
         foreach (var stack in stacks)
-            await PatchStackAsync(stack, new PartialPatch(new { is_deleted = true, updated_utc = _timeProvider.GetUtcNow().UtcDateTime }));
+            await PatchStackAsync(stack, new PartialPatch(new { is_deleted = true, updated_utc = _timeProvider.GetUtcNow().UtcDateTime }), ReferenceEquals(stack, lastStack));
     }
 
-    private async Task PatchStackAsync(Stack stack, IPatchOperation operation)
+    /// <summary>
+    /// Patches one stack. <paramref name="refresh"/> makes this and every earlier patch searchable before returning. It is set
+    /// on the last stack of a change, so a list reloaded as soon as the change finishes no longer shows the old state, at the
+    /// cost of one index refresh per change.
+    /// </summary>
+    private async Task PatchStackAsync(Stack stack, IPatchOperation operation, bool refresh)
     {
         try
         {
-            await PatchAsync(stack.Id, operation);
+            await PatchAsync(stack.Id, operation, o => refresh ? o.ImmediateConsistency() : o);
             await InvalidateStackCacheAsync(stack);
         }
         catch (DocumentNotFoundException)

@@ -78,7 +78,7 @@ describe('EventsBulkActionsDropdownMenu', () => {
             type: 'events.delete'
         });
         expect(resetRowSelection).toHaveBeenCalledOnce();
-        expect(toast.success).toHaveBeenCalledWith('Deleting 1 event. Progress is shown at the bottom of the page.');
+        expect(toast.success).not.toHaveBeenCalled();
     });
 
     it('uses the selected count for the bulk delete confirmation', async () => {
@@ -96,7 +96,7 @@ describe('EventsBulkActionsDropdownMenu', () => {
 
         // Assert
         await waitFor(() => expect(startBulkOperation).toHaveBeenCalledOnce());
-        expect(toast.success).toHaveBeenCalledWith('Deleting 2 events. Progress is shown at the bottom of the page.');
+        expect(toast.success).not.toHaveBeenCalled();
     });
 
     it('closes the confirmation when selected row IDs change even if the count stays the same', async () => {
@@ -157,7 +157,7 @@ describe('EventsBulkActionsDropdownMenu', () => {
             });
             expect(resetRowSelection).toHaveBeenCalledOnce();
             expect(onAllMatchingStarted).toHaveBeenCalledOnce();
-            expect(toast.success).toHaveBeenCalledWith(expect.stringContaining('Deleting about 1,234 events'));
+            expect(toast.success).not.toHaveBeenCalled();
         });
 
         it('sends one request when the confirmation is clicked again while the first is pending', async () => {

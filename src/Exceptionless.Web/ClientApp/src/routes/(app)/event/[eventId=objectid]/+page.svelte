@@ -17,8 +17,10 @@
 
     import { getDetailsNavigationOptions, redirectToEventsWithFilter } from '../../redirect-to-events.svelte.ts';
 
+    let eventDate = $state<string>();
+
     async function filterChanged(addedOrUpdated: FacetedFilter.IFilter) {
-        await redirectToEventsWithFilter(organization.current, addedOrUpdated, getDetailsNavigationOptions());
+        await redirectToEventsWithFilter(organization.current, addedOrUpdated, getDetailsNavigationOptions(eventDate));
     }
 
     async function handleError(problem: ProblemDetails) {
@@ -32,6 +34,7 @@
 
     async function handleEventLoaded(event: PersistentEvent) {
         organization.current = event.organization_id;
+        eventDate = event.date;
         assistantPageContext.setPageEvent(event);
         await goto(buildEventDetailsHref(event.id, event.stack_id), {
             replace: true

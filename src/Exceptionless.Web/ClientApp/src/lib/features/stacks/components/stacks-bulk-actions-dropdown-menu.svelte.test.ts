@@ -96,7 +96,7 @@ describe('StacksBulkActionsDropdownMenu', () => {
         expect(screen.queryByRole('alertdialog')).toBeNull();
         expect(resetRowSelection).toHaveBeenCalledOnce();
         expect(onAllMatchingStarted).not.toHaveBeenCalled();
-        expect(toast.success).toHaveBeenCalledWith('Marking 12 stacks as ignored. Progress is shown at the bottom of the page.');
+        expect(toast.success).not.toHaveBeenCalled();
     });
 
     it.each([

@@ -96,12 +96,7 @@
                 return;
             }
 
-            const count = target
-                ? `about ${Intl.NumberFormat().format(target.count)} events`
-                : selectedIds.length === 1
-                  ? '1 event'
-                  : `${Intl.NumberFormat().format(selectedIds.length)} events`;
-            toast.success(`Deleting ${count}. Progress is shown at the bottom of the page.`);
+            // The task panel at the bottom of the page shows the operation and its progress.
             table.resetRowSelection();
             if (target) {
                 onAllMatchingStarted?.();

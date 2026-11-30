@@ -40,7 +40,7 @@
     });
 
     async function filterChanged(addedOrUpdated: IFilter) {
-        await redirectToEventsWithFilter(organization.current, addedOrUpdated, getDetailsNavigationOptions());
+        await redirectToEventsWithFilter(organization.current, addedOrUpdated, getDetailsNavigationOptions(stackQuery.data?.first_occurrence));
     }
 
     async function handleDeleted() {

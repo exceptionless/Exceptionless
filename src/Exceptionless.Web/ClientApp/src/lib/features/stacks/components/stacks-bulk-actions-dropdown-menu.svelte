@@ -33,8 +33,6 @@
         detail?: string;
         label: string;
         parameters: Record<string, string>;
-        /** The toast shown once started, given the count, e.g. "Marking 12 stacks as ignored". */
-        success: (count: string) => string;
         type: string;
     }
 
@@ -93,18 +91,10 @@
 
     const startBulk = postBulkOperation();
 
-    function formatStackCount(count: number): string {
-        return count === 1 ? '1 stack' : `${Intl.NumberFormat().format(count)} stacks`;
-    }
-
     async function markDiscarded() {
-        await startBulkOperation(
-            STACKS_CHANGE_STATUS_OPERATION,
-            {
-                status: 'discarded'
-            },
-            (count) => `Marking ${count} as discarded`
-        );
+        await startBulkOperation(STACKS_CHANGE_STATUS_OPERATION, {
+            status: 'discarded'
+        });
     }
 
     async function markFixed(version?: string) {
@@ -114,8 +104,7 @@
                 ? {
                       version
                   }
-                : {},
-            (count) => `Marking ${count} as fixed`
+                : {}
         );
     }
 
@@ -125,7 +114,6 @@
             parameters: {
                 status: 'ignored'
             },
-            success: (count) => `Marking ${count} as ignored`,
             type: STACKS_CHANGE_STATUS_OPERATION
         });
     }
@@ -136,7 +124,6 @@
             parameters: {
                 status: 'open'
             },
-            success: (count) => `Marking ${count} as open`,
             type: STACKS_CHANGE_STATUS_OPERATION
         });
     }
@@ -170,13 +157,12 @@
             parameters: {
                 snooze_until_utc: snoozeUntilUtc.toISOString()
             },
-            success: (count) => `Snoozing ${count}`,
             type: STACKS_SNOOZE_OPERATION
         });
     }
 
     async function remove() {
-        await startBulkOperation(STACKS_DELETE_OPERATION, {}, (count) => `Deleting ${count}`);
+        await startBulkOperation(STACKS_DELETE_OPERATION, {});
     }
 
     /** Selected rows run right away; everything matching a filter asks first, since the user can't see every stack it covers. */
@@ -188,13 +174,13 @@
             return;
         }
 
-        await startBulkOperation(request.type, request.parameters, request.success);
+        await startBulkOperation(request.type, request.parameters);
     }
 
     async function runPending(): Promise<void> {
         const request = pendingConfirm;
         if (request) {
-            await startBulkOperation(request.type, request.parameters, request.success);
+            await startBulkOperation(request.type, request.parameters);
         }
     }
 
@@ -206,7 +192,7 @@
      * Runs the action as a background task, on the selected stacks or on everything matching the filter. Ids go in the request
      * body, so any number of selected stacks works. When it can't be started the problem is shown and the selection is kept.
      */
-    async function startBulkOperation(type: string, parameters: Record<string, string>, success: (count: string) => string): Promise<void> {
+    async function startBulkOperation(type: string, parameters: Record<string, string>): Promise<void> {
         const target = allMatching;
         const selectedIds = ids;
         const organizationId = target?.organizationId ?? organization.current;
@@ -239,8 +225,7 @@
                 return;
             }
 
-            const count = target ? `about ${Intl.NumberFormat().format(target.count)} stacks` : formatStackCount(selectedIds.length);
-            toast.success(`${success(count)}. Progress is shown at the bottom of the page.`);
+            // The task panel at the bottom of the page shows the operation and its progress.
             table.resetRowSelection();
             if (target) {
                 onAllMatchingStarted?.();

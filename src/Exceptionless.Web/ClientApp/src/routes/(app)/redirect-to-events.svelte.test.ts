@@ -99,7 +99,20 @@ describe('redirect-to-events', () => {
         expect(url.searchParams.has('filters')).toBe(false);
     });
 
-    it('searches all time for drilldowns from a details page', async () => {
+    it("searches from the start of the stack's first day for drilldowns from a details page", async () => {
+        // Arrange
+        const { buildListPageHref, deserializeTimeQueryParam, getDetailsNavigationOptions } = await import('./redirect-to-events.svelte');
+        const firstOccurrence = new Date(2026, 8, 26, 14, 30, 15);
+
+        // Act
+        const href = buildListPageHref('events', 'org-1', [new StringFilter('error.code', '500')], getDetailsNavigationOptions(firstOccurrence));
+        const url = new URL(href, 'https://example.test');
+
+        // Assert
+        expect(deserializeTimeQueryParam(url.searchParams.get('time')!)).toBe('[2026-09-26T00:00:00.000 TO now]');
+    });
+
+    it('searches all time for drilldowns from a details page when the first occurrence is unknown', async () => {
         // Arrange
         const { ALL_TIME_QUERY_VALUE, buildListPageHref, getDetailsNavigationOptions } = await import('./redirect-to-events.svelte');
 
