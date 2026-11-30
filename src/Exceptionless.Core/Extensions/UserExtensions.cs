@@ -86,8 +86,8 @@ public static class UserExtensions
             return true;
 
         var activeOAuthAccounts = user.OAuthAccounts
-            .Where(o => !String.Equals(o.Provider, "facebook", StringComparison.OrdinalIgnoreCase)
-                && !String.Equals(o.Provider, "windowslive", StringComparison.OrdinalIgnoreCase))
+            .Where(o => !String.Equals(o.Provider, OAuthAccount.KnownProviders.Facebook, StringComparison.OrdinalIgnoreCase)
+                && !String.Equals(o.Provider, OAuthAccount.KnownProviders.WindowsLive, StringComparison.OrdinalIgnoreCase))
             .ToArray();
         if (String.IsNullOrEmpty(user.Password) && activeOAuthAccounts.Length <= 1 && activeOAuthAccounts.Contains(account))
             return false;

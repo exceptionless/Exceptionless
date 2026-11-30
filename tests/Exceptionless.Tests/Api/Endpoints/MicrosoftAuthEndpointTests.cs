@@ -375,6 +375,26 @@ public sealed class MicrosoftAuthEndpointTests : IntegrationTestsBase
     }
 
     [Fact]
+    public async Task TrustedProviderLink_WhileSignedInToMicrosoftAccount_KeepsMicrosoftLogin()
+    {
+        // Arrange
+        const string code = "linking-microsoft-user";
+        var microsoftLogin = await SendMicrosoftLoginAsync(code);
+        Assert.NotNull(microsoftLogin);
+        await RefreshDataAsync();
+
+        // Act
+        var linkResult = await SendExternalLoginAsync("google", "linked-google-identity", microsoftLogin.Token);
+
+        // Assert
+        Assert.NotNull(linkResult);
+        var user = await _userRepository.GetByEmailAddressAsync(TestOAuthProviderClient.GetEmailAddress(code));
+        Assert.NotNull(user);
+        Assert.Contains(user.OAuthAccounts, account => account.Provider == "microsoft" && account.ProviderUserId == code);
+        Assert.Contains(user.OAuthAccounts, account => account.Provider == "google" && account.ProviderUserId == "linked-google-identity");
+    }
+
+    [Fact]
     public async Task ResetPassword_AccountCreatedWithMicrosoft_RemovesUnverifiedMicrosoftLogin()
     {
         // Arrange
@@ -415,18 +435,24 @@ public sealed class MicrosoftAuthEndpointTests : IntegrationTestsBase
         return user;
     }
 
-    private Task<TokenResult?> SendExternalLoginAsync(string provider, string code)
+    private Task<TokenResult?> SendExternalLoginAsync(string provider, string code, string? bearerToken = null)
     {
-        return SendRequestAsAsync<TokenResult>(request => request
-            .Post()
-            .AppendPaths("auth", provider)
-            .Content(new ExternalAuthInfo
-            {
-                ClientId = $"{provider}-client-id",
-                Code = code,
-                RedirectUri = "http://localhost/callback"
-            })
-            .StatusCodeShouldBeOk());
+        return SendRequestAsAsync<TokenResult>(request =>
+        {
+            request
+                .Post()
+                .AppendPaths("auth", provider)
+                .Content(new ExternalAuthInfo
+                {
+                    ClientId = $"{provider}-client-id",
+                    Code = code,
+                    RedirectUri = "http://localhost/callback"
+                })
+                .StatusCodeShouldBeOk();
+
+            if (bearerToken is not null)
+                request.BearerToken(bearerToken);
+        });
     }
 
     private Task<TokenResult?> SendMicrosoftLoginAsync(string code, bool isAuthenticated = false, string? inviteToken = null)

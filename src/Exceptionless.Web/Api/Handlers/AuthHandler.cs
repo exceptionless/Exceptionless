@@ -37,8 +37,6 @@ public class AuthHandler(
     TimeProvider timeProvider,
     ILogger<AuthHandler> logger)
 {
-    private const string LegacyMicrosoftOAuthProvider = "WindowsLive";
-    private const string MicrosoftOAuthProvider = "Microsoft";
     private readonly ScopedCacheClient _cache = new(cacheClient, "Auth");
     private static bool _isFirstUserChecked;
     private static readonly TimeSpan IntercomJwtLifetime = TimeSpan.FromMinutes(60);
@@ -536,7 +534,7 @@ public class AuthHandler(
             await AddInvitedUserToOrganizationAsync(authInfo.InviteToken, user, httpContext);
 
         // A matching invitation verifies the address; otherwise new users from untrusted providers confirm it by email.
-        if (result.Status == ResultStatus.Created && !user.IsEmailAddressVerified)
+        if (result.Status is ResultStatus.Created && !user.IsEmailAddressVerified)
             await mailer.SendUserEmailVerifyAsync(user, isNewAccount: !hasInviteToken);
 
         logger.UserLoggedIn(user.EmailAddress);
@@ -675,16 +673,16 @@ public class AuthHandler(
 
     private static bool IsMicrosoftProvider(string providerName)
     {
-        return String.Equals(providerName, MicrosoftOAuthProvider, StringComparison.OrdinalIgnoreCase);
+        return String.Equals(providerName, OAuthAccount.KnownProviders.Microsoft, StringComparison.OrdinalIgnoreCase);
     }
 
     private static bool RemoveLegacyMicrosoftOAuthAccounts(User user, string providerName)
     {
-        if (!String.Equals(providerName, MicrosoftOAuthProvider, StringComparison.OrdinalIgnoreCase))
+        if (!String.Equals(providerName, OAuthAccount.KnownProviders.Microsoft, StringComparison.OrdinalIgnoreCase))
             return false;
 
         var legacyAccounts = user.OAuthAccounts
-            .Where(account => String.Equals(account.Provider, LegacyMicrosoftOAuthProvider, StringComparison.OrdinalIgnoreCase))
+            .Where(account => String.Equals(account.Provider, OAuthAccount.KnownProviders.WindowsLive, StringComparison.OrdinalIgnoreCase))
             .ToArray();
         foreach (var account in legacyAccounts)
             user.OAuthAccounts.Remove(account);

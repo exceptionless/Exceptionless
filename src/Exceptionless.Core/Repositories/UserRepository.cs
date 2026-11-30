@@ -131,7 +131,7 @@ public class UserRepository : RepositoryBase<User>, IUserRepository
         provider = provider.ToLowerInvariant();
         var results = (await FindAsync(q => q.FieldEquals(u => u.OAuthAccounts.First().ProviderUserId, providerUserId))).Documents;
         // OAuth accounts are indexed as objects, so match the provider and ID on the same account here.
-        return results.FirstOrDefault(u => u.OAuthAccounts.Any(o => o.Provider == provider && String.Equals(o.ProviderUserId, providerUserId, StringComparison.Ordinal)));
+        return results.FirstOrDefault(u => u.OAuthAccounts.Any(o => String.Equals(o.Provider, provider, StringComparison.Ordinal) && String.Equals(o.ProviderUserId, providerUserId, StringComparison.Ordinal)));
     }
 
     public async Task<User?> GetByVerifyEmailAddressTokenAsync(string token)
