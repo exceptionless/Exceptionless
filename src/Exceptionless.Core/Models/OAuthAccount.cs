@@ -2,6 +2,16 @@
 
 public record OAuthAccount
 {
+    /// <summary>Provider names as stored on accounts. Compare them case-insensitively.</summary>
+    public static class KnownProviders
+    {
+        public const string GitHub = "github";
+        public const string Google = "google";
+        public const string Microsoft = "microsoft";
+        public const string Facebook = "facebook";
+        public const string WindowsLive = "windowslive";
+    }
+
     public required string Provider { get; init; }
     public required string ProviderUserId { get; init; }
     public required string Username { get; init; }

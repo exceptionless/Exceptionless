@@ -146,7 +146,7 @@ public static class AuthEndpoints
         .WithMetadata(new EndpointDocumentation {
             ResponseDescriptions = new() {
                 ["200"] = "User Authentication Token",
-                ["403"] = "Account Creation is currently disabled",
+                ["403"] = "Account Creation is currently disabled, or the email belongs to an existing account that must sign in and link Microsoft first",
                 ["422"] = "Validation error",
             }
         });

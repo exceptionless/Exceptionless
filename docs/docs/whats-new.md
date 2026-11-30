@@ -172,10 +172,12 @@ maps** on the project's **Settings** page and upload them, or upload them from C
 
 ## Sign-in changes
 
-- **Microsoft sign-in** replaces Windows Live. If you used Windows Live before, sign in with **Microsoft** using the
-  same email address, and your account picks up the new login.
-- **Facebook sign-in is gone.** If you signed in with Facebook, sign in with Microsoft, Google, or GitHub using the same
-  email address, or use **Forgot password?** on the login page to set a password.
+- **Microsoft sign-in** replaces Windows Live. If you used Windows Live before, sign in to your existing account first
+  (with your password, Google, or GitHub, or use **Forgot password?** on the login page), then connect **Microsoft** on
+  your account's **External Logins** page. Microsoft doesn't confirm who owns an email address, so a Microsoft sign-in
+  never joins an existing account by email alone. New accounts created with Microsoft confirm their email address.
+- **Facebook sign-in is gone.** If you signed in with Facebook, sign in with Google or GitHub using the same email
+  address, or use **Forgot password?** on the login page to set a password.
 
 Manage your logins on your account's **External Logins** page.
 
