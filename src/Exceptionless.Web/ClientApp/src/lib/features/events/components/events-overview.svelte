@@ -137,6 +137,7 @@
 
     const event = $derived(eventQuery.data?.event);
     const navigation = $derived(eventQuery.data?.navigation);
+    const currentNavigation = $derived(event?.id === id ? navigation : undefined);
 
     const projectQuery = getProjectQuery({
         route: {
@@ -252,14 +253,14 @@
     }
 
     function navigateToNext(): void {
-        if (event?.id === id && navigation?.nextId && onNavigate) {
-            onNavigate(navigation.nextId);
+        if (currentNavigation?.nextId) {
+            onNavigate?.(currentNavigation.nextId);
         }
     }
 
     function navigateToPrevious(): void {
-        if (event?.id === id && navigation?.previousId && onNavigate) {
-            onNavigate(navigation.previousId);
+        if (currentNavigation?.previousId) {
+            onNavigate?.(currentNavigation.previousId);
         }
     }
 
@@ -374,7 +375,7 @@
             {#if onNavigate && (navigation?.previousId || navigation?.nextId)}
                 <Button
                     aria-label="Older event"
-                    disabled={event?.id !== id || !navigation?.previousId}
+                    disabled={!currentNavigation?.previousId}
                     onclick={navigateToPrevious}
                     size="icon-sm"
                     title="Older event"
@@ -384,7 +385,7 @@
                 </Button>
                 <Button
                     aria-label="Newer event"
-                    disabled={event?.id !== id || !navigation?.nextId}
+                    disabled={!currentNavigation?.nextId}
                     onclick={navigateToNext}
                     size="icon-sm"
                     title="Newer event"
