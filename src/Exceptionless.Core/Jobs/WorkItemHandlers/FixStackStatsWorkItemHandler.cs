@@ -143,8 +143,10 @@ public class FixStackStatsWorkItemHandler : WorkItemHandlerBase
                     stack.LastOccurrence, newLast,
                     stack.TotalOccurrences, newTotal);
 
-                await _stackRepository.SetEventCounterAsync(stack.Id, newFirst, newLast, newTotal, sendNotifications: false);
-                repaired++;
+                if (await _stackRepository.SetEventCounterAsync(stack.Id, newFirst, newLast, newTotal, sendNotifications: false))
+                    repaired++;
+                else
+                    skipped++;
             }
         }
 
