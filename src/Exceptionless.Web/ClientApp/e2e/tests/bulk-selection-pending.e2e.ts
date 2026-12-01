@@ -51,7 +51,7 @@ for (const kind of ['event', 'stack'] as const) {
             await selectAll.click();
             await countStarted.promise;
             await page.getByRole('button', { name: 'Actions' }).click();
-            await page.getByRole('menuitem', { name: kind === 'event' ? 'Delete' : 'Mark Ignored' }).click();
+            await page.getByRole('menuitem', { name: kind === 'event' ? 'Delete' : 'Ignored' }).click();
 
             // Assert
             const title = kind === 'event' ? 'Delete Matching Events' : 'Mark Matching Stacks Ignored';
