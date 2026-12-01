@@ -70,7 +70,7 @@ public partial class BulkOperationEndpointTests : IntegrationTestsBase
         Assert.Equal(BackgroundTaskStatus.Queued, created.Status);
         Assert.Equal("events.delete", created.Type);
         Assert.Equal(3, created.Total);
-        Assert.Equal("Delete 3 events matching filter", created.Description);
+        Assert.Equal("Delete ~3 events matching filter", created.Description);
         Assert.Equal(BackgroundTaskStatus.Completed, finished.Status);
         Assert.Equal(3, finished.Processed);
         Assert.Equal(3, finished.Succeeded);

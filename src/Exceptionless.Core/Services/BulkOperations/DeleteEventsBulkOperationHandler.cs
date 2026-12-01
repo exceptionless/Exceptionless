@@ -48,7 +48,7 @@ public class DeleteEventsBulkOperationHandler : IBulkOperationHandler
     {
         return task.Bulk!.Selection.Kind is BulkOperationSelectionKind.Ids
             ? $"Delete {task.Total:N0} selected events"
-            : $"Delete {task.Total:N0} events matching filter";
+            : $"Delete ~{task.Total:N0} events matching filter";
     }
 
     public async Task<BulkBatchResult> ExecuteBatchAsync(BackgroundTask task, IReadOnlyCollection<string> ids, CancellationToken cancellationToken)

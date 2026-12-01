@@ -102,7 +102,7 @@
                 <AlertDialog.Description>
                     {#if stackTitle}<strong>{stackTitle}</strong><br />{/if}
                     {#if matchingFilter}
-                        About <Number value={count} />
+                        ~<Number value={count} />
                         {count === 1 ? 'stack matches' : 'stacks match'} this filter. The final count may differ.
                     {/if}
                     Marks
