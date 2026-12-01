@@ -134,6 +134,41 @@ public partial class BulkOperationEndpointTests
         AssertSameStackState(after[single.Id], after[bulk.Id]);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Create_StackIdSelection_MarkCriticalMatchesTheSingleEndpoint(bool critical)
+    {
+        // Arrange
+        var (stacks, _) = await CreateDataAsync(d =>
+        {
+            d.Event().TestProject().MutateStack(s => s.OccurrencesAreCritical = !critical);
+            d.Event().TestProject().MutateStack(s => s.OccurrencesAreCritical = !critical);
+        });
+        var (bulk, single) = (stacks[0], stacks[1]);
+
+        // Act
+        var created = await CreateOperationAsync(StackIdRequest("stacks.mark-critical", [bulk.Id], ("critical", critical ? "true" : "false")));
+        await _workItemJob.RunUntilEmptyAsync(TestCancellationToken);
+        await SendRequestAsync(r =>
+        {
+            var request = r.AsTestOrganizationUser().AppendPath($"stacks/{single.Id}/mark-critical");
+            if (critical)
+                request.Post().StatusCodeShouldBeOk();
+            else
+                request.Delete().StatusCodeShouldBeNoContent();
+        });
+        var after = await GetStacksAsync(stacks);
+
+        // Assert
+        Assert.Equal(BackgroundTaskStatus.Completed, (await GetOperationAsync(created.Id)).Status);
+        Assert.Equal($"Mark 1 selected stacks as {(critical ? "critical" : "not critical")}", created.Description);
+        Assert.Equal(critical, after[bulk.Id].OccurrencesAreCritical);
+        Assert.Equal(critical, after[single.Id].OccurrencesAreCritical);
+        Assert.Equal(bulk.TotalOccurrences, after[bulk.Id].TotalOccurrences);
+        AssertSameStackState(after[single.Id], after[bulk.Id]);
+    }
+
     [Fact]
     public async Task Create_StackFilterSelection_DeleteRemovesTheStacksTheSameWayAsTheSingleEndpointAndTheirEventsWithTheCleanupJob()
     {
@@ -253,6 +288,10 @@ public partial class BulkOperationEndpointTests
             StackFilterRequest("stacks.change-status", "", ("status", "snoozed")),
             StackFilterRequest("stacks.change-status", "", ("status", "fixed")),
             StackFilterRequest("stacks.change-status", "", ("status", "bogus")),
+            StackFilterRequest("stacks.mark-critical", ""),
+            StackFilterRequest("stacks.mark-critical", "", ("critical", "yes")),
+            StackFilterRequest("stacks.mark-critical", "", ("critical", "True")),
+            StackFilterRequest("stacks.mark-critical", "", ("critical", "true"), ("other", "x")),
             StackFilterRequest("stacks.delete", "", ("force", "true")),
             StackFilterRequest("stacks.delete", "status:(open"),
             StackFilterRequest("stacks.delete", "", time: "not a time range"),

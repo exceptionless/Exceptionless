@@ -12,6 +12,9 @@
     import { Button } from '#comp/ui/button/index.ts';
     import * as DropdownMenu from '#comp/ui/dropdown-menu/index.ts';
     import { organization } from '#features/organizations/context.svelte.ts';
+    import StackBulkActionDialogs from '#features/stacks/components/stack-bulk-action-dialogs.svelte';
+    import StackBulkActionItems from '#features/stacks/components/stack-bulk-action-items.svelte';
+    import { StackBulkActions } from '#features/stacks/components/stack-bulk-actions.svelte.ts';
     import { postBulkOperation } from '#features/tasks/api.svelte.ts';
     import { BulkOperationSelectionKind, EVENTS_DELETE_OPERATION } from '#features/tasks/models.ts';
     import { getProblemMessage } from '#shared/validation.ts';
@@ -21,12 +24,14 @@
     interface Props {
         /** When set, actions run against the filter instead of the selected rows. */
         allMatching?: AllMatchingTarget;
+        /** How many stacks have events matching the filter, shown when a stack action runs against everything matching. */
+        allMatchingStackCount?: number;
         /** Called once an all-matching action was started, so the selection can be cleared. */
         onAllMatchingStarted?: () => void;
         table: Table<StockFeatures, TData>;
     }
 
-    let { allMatching, onAllMatchingStarted, table }: Props = $props();
+    let { allMatching, allMatchingStackCount, onAllMatchingStarted, table }: Props = $props();
     const componentId = $props.id();
     const bulkActionsDescriptionId = `${componentId}-bulk-actions-description`;
     const ids = $derived(table.getSelectedRowModel().flatRows.map((row) => row.id));
@@ -38,6 +43,26 @@
                 : ['ids', ...ids.toSorted()]
         )
     );
+
+    // Stack actions run on the distinct stacks of the selected events, or on every stack with events matching the filter.
+    const stackActions = new StackBulkActions({
+        allMatching: () => allMatching,
+        allMatchingStackCount: () => allMatchingStackCount,
+        onStarted: (isAllMatching) => {
+            table.resetRowSelection();
+            if (isAllMatching) {
+                onAllMatchingStarted?.();
+            }
+        },
+        stackIds: () => [
+            ...new Set(
+                table
+                    .getSelectedRowModel()
+                    .flatRows.map((row) => (row.original as undefined | { stack_id?: string })?.stack_id)
+                    .filter((stackId): stackId is string => !!stackId)
+            )
+        ]
+    });
 
     let open = $state(false);
     let openRemoveEventDialog = $state<boolean>(false);
@@ -128,7 +153,15 @@
         {/snippet}
     </DropdownMenu.Trigger>
     <DropdownMenu.Content>
+        {#if stackActions.count > 0}
+            <DropdownMenu.Group>
+                <DropdownMenu.GroupHeading>Stacks</DropdownMenu.GroupHeading>
+                <StackBulkActionItems actions={stackActions} />
+            </DropdownMenu.Group>
+            <DropdownMenu.Separator />
+        {/if}
         <DropdownMenu.Group>
+            <DropdownMenu.GroupHeading>Events</DropdownMenu.GroupHeading>
             <DropdownMenu.Item onclick={confirmRemove} class="text-destructive" title="Delete event">Delete</DropdownMenu.Item>
         </DropdownMenu.Group>
     </DropdownMenu.Content>
@@ -140,3 +173,5 @@
 {#if openRemoveEventDialog}
     <RemoveEventDialog bind:open={openRemoveEventDialog} {remove} count={selectedCount} matchingFilter={!!allMatching} />
 {/if}
+
+<StackBulkActionDialogs actions={stackActions} />

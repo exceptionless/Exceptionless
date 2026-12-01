@@ -52,7 +52,9 @@ describe('EventsBulkActionsDropdownMenu', () => {
 
         await fireEvent.click(screen.getByRole('button', { name: 'Actions' }));
 
-        expect(document.querySelector('[data-slot="dropdown-menu-group-heading"]')).toBeNull();
+        expect([...document.querySelectorAll('[data-slot="dropdown-menu-group-heading"]')].map((heading) => heading.textContent?.trim())).not.toContain(
+            'Actions'
+        );
         expect(screen.getByRole('menuitem', { name: 'Delete' })).toBeTruthy();
     });
 
@@ -116,6 +118,71 @@ describe('EventsBulkActionsDropdownMenu', () => {
         expect(startBulkOperation).not.toHaveBeenCalled();
     });
 
+    it('changes the status of the distinct stacks of the selected events', async () => {
+        // Arrange
+        const resetRowSelection = vi.fn();
+        const table = {
+            getSelectedRowModel: () => ({
+                flatRows: [
+                    { id: 'event-1', original: { stack_id: 'stack-a' } },
+                    { id: 'event-2', original: { stack_id: 'stack-a' } },
+                    { id: 'event-3', original: { stack_id: 'stack-b' } }
+                ]
+            }),
+            resetRowSelection
+        } as never;
+        render(EventsBulkActionsDropdownMenu, { props: { table } });
+
+        // Act
+        await fireEvent.click(screen.getByRole('button', { name: 'Actions' }));
+        await fireEvent.click(screen.getByRole('menuitem', { name: 'Mark Ignored' }));
+
+        // Assert
+        await waitFor(() => expect(startBulkOperation).toHaveBeenCalledOnce());
+        expect(startBulkOperation).toHaveBeenCalledWith({
+            organization_id: 'current-organization-id',
+            parameters: { status: 'ignored' },
+            selection: { ids: ['stack-a', 'stack-b'], kind: 'Ids' },
+            type: 'stacks.change-status'
+        });
+        expect(resetRowSelection).toHaveBeenCalledOnce();
+    });
+
+    it('marks the stacks of the selected events critical', async () => {
+        // Arrange
+        const table = {
+            getSelectedRowModel: () => ({ flatRows: [{ id: 'event-1', original: { stack_id: 'stack-a' } }] }),
+            resetRowSelection: vi.fn()
+        } as never;
+        render(EventsBulkActionsDropdownMenu, { props: { table } });
+
+        // Act
+        await fireEvent.click(screen.getByRole('button', { name: 'Actions' }));
+        await fireEvent.click(screen.getByRole('menuitem', { name: 'Mark Critical' }));
+
+        // Assert
+        await waitFor(() => expect(startBulkOperation).toHaveBeenCalledOnce());
+        expect(startBulkOperation).toHaveBeenCalledWith(
+            expect.objectContaining({ parameters: { critical: 'true' }, selection: { ids: ['stack-a'], kind: 'Ids' }, type: 'stacks.mark-critical' })
+        );
+    });
+
+    it('offers no stack actions to delete stacks', async () => {
+        // Arrange
+        const table = {
+            getSelectedRowModel: () => ({ flatRows: [{ id: 'event-1', original: { stack_id: 'stack-a' } }] }),
+            resetRowSelection: vi.fn()
+        } as never;
+        render(EventsBulkActionsDropdownMenu, { props: { table } });
+
+        // Act
+        await fireEvent.click(screen.getByRole('button', { name: 'Actions' }));
+
+        // Assert
+        expect(screen.getAllByRole('menuitem', { name: 'Delete' })).toHaveLength(1);
+        expect(screen.getByRole('menuitem', { name: 'Mark Open' })).toBeTruthy();
+    });
+
     describe('when everything matching the filter is selected', () => {
         const allMatching = { count: 1234, filter: 'type:error', offset: '-300m', organizationId: 'organization-id', time: '[now-7d TO now]' };
 
@@ -158,6 +225,30 @@ describe('EventsBulkActionsDropdownMenu', () => {
             expect(resetRowSelection).toHaveBeenCalledOnce();
             expect(onAllMatchingStarted).toHaveBeenCalledOnce();
             expect(toast.success).not.toHaveBeenCalled();
+        });
+
+        it('runs stack actions against the filter and confirms the matching stack count', async () => {
+            // Arrange
+            const onAllMatchingStarted = vi.fn();
+            const table = { getSelectedRowModel: () => ({ flatRows: [] }), resetRowSelection: vi.fn() } as never;
+            render(EventsBulkActionsDropdownMenu, { props: { allMatching, allMatchingStackCount: 62, onAllMatchingStarted, table } });
+
+            // Act
+            await fireEvent.click(screen.getByRole('button', { name: 'Actions' }));
+            await fireEvent.click(screen.getByRole('menuitem', { name: 'Mark Ignored' }));
+            const dialogText = (screen.getByRole('alertdialog').textContent ?? '').replace(/\s+/g, ' ');
+            await fireEvent.click(screen.getByRole('button', { name: 'Mark Matching Stacks Ignored' }));
+
+            // Assert
+            expect(dialogText).toContain('62 stacks match this filter.');
+            await waitFor(() => expect(startBulkOperation).toHaveBeenCalledOnce());
+            expect(startBulkOperation).toHaveBeenCalledWith({
+                organization_id: 'organization-id',
+                parameters: { status: 'ignored' },
+                selection: { filter: 'type:error', kind: 'Filter', offset: '-300m', time: '[now-7d TO now]' },
+                type: 'stacks.change-status'
+            });
+            expect(onAllMatchingStarted).toHaveBeenCalledOnce();
         });
 
         it('sends one request when the confirmation is clicked again while the first is pending', async () => {

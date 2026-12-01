@@ -318,6 +318,16 @@ ctx._source.is_regression_notification_pending = params.isRegressionNotification
             await PatchStackAsync(stack, new PartialPatch(new { is_deleted = true, updated_utc = _timeProvider.GetUtcNow().UtcDateTime }), ReferenceEquals(stack, lastStack));
     }
 
+    public async Task UpdateCriticalAsync(IReadOnlyCollection<Stack> stacks)
+    {
+        var lastStack = stacks.LastOrDefault();
+        foreach (var stack in stacks)
+        {
+            var operation = new PartialPatch(new { occurrences_are_critical = stack.OccurrencesAreCritical, updated_utc = _timeProvider.GetUtcNow().UtcDateTime });
+            await PatchStackAsync(stack, operation, ReferenceEquals(stack, lastStack));
+        }
+    }
+
     /// <summary>
     /// Patches one stack. <paramref name="refresh"/> makes this and every earlier patch searchable before returning. It is set
     /// on the last stack of a change, so a list reloaded as soon as the change finishes no longer shows the old state, at the
