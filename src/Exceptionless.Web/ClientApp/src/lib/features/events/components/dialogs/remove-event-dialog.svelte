@@ -51,10 +51,10 @@
             </AlertDialog.Title>
             <AlertDialog.Description>
                 {#if environment}
-                    About <Number value={count} />
+                    ~<Number value={count} />
                     {count === 1 ? 'event' : 'events'} from all time in {environment} will be deleted. The final count may differ. This can't be undone.
                 {:else if matchingFilter}
-                    About <Number value={count} />
+                    ~<Number value={count} />
                     {count === 1 ? 'event matches' : 'events match'} this filter. The final count may differ. This can't be undone.
                 {:else}
                     Are you sure you want to delete

@@ -65,7 +65,6 @@
     import { isSavedViewHydrationPending, isSavedViewUnavailable, useSavedViews } from '#features/saved-views/use-saved-views.svelte.ts';
     import { createAllMatchingSelection, getAllMatchingIdentity } from '#features/shared/all-matching-selection.svelte.ts';
     import * as agg from '#features/shared/api/aggregations.ts';
-    import SelectAllBanner from '#features/shared/components/select-all-banner.svelte';
     import { showInvalidQueryProblem } from '#features/shared/query-problems.ts';
     import { createPageSizePreference, getSharedTableOptions, removeTableData, removeTableSelection } from '#features/shared/table.svelte.ts';
     import { fillDateSeries } from '#features/shared/utils/charts.ts';
@@ -785,6 +784,7 @@
     );
     const pageRowCount = $derived(table.getRowModel().rows.length);
     const isPageSelected = $derived(pageRowCount > 0 && table.getIsAllRowsSelected());
+    const selectedRowCount = $derived(table.getSelectedRowModel().rows.length);
 
     // The same request the list makes, asking only for the total, so the count always agrees with the list.
     const matchingTotalQuery = getOrganizationEventsQuery({
@@ -1127,19 +1127,6 @@
                 />
             {/if}
 
-            <SelectAllBanner
-                allMatchingCount={allMatching.active?.count}
-                {isPageSelected}
-                noun="event"
-                onClear={() => {
-                    allMatching.clear();
-                    table.resetRowSelection();
-                }}
-                onSelectAllMatching={selectAllMatching}
-                pageCount={pageRowCount}
-                {totalMatching}
-            />
-
             <div data-tour="event-list">
                 <EventsDataTable
                     autoFillColumnId={savedViewsState.autoFillColumnId}
@@ -1152,17 +1139,35 @@
                     wrappedColumnIds={savedViewsState.wrappedColumnIds}
                 >
                     {#snippet footerChildren()}
-                        <div class="flex min-w-0 items-center gap-3">
+                        <div class="flex min-w-0 flex-1 items-center gap-3">
                             <EventsBulkActionsDropdownMenu
                                 allMatching={allMatchingTarget}
                                 allMatchingStackCount={stats.totalStacks}
                                 onAllMatchingStarted={() => allMatching.clear()}
                                 {table}
                             />
-                            <DataTable.Selection {table} />
+                            <DataTable.BulkSelection
+                                allMatchingCount={allMatching.active?.count}
+                                {isPageSelected}
+                                noun="event"
+                                onClear={() => {
+                                    allMatching.clear();
+                                    table.resetRowSelection();
+                                }}
+                                onSelectAllMatching={selectAllMatching}
+                                pageCount={pageRowCount}
+                                selectedCount={selectedRowCount}
+                                {totalMatching}
+                            />
                         </div>
 
-                        <DataTable.Pager bind:value={eventsQueryParameters.limit!} {table} variant="floating" />
+                        <!-- On narrow screens the toolbar switches to the selection while anything is selected, so it fits on one line. -->
+                        <DataTable.Pager
+                            bind:value={eventsQueryParameters.limit!}
+                            class={selectedRowCount > 0 || allMatching.active ? 'max-sm:hidden' : undefined}
+                            {table}
+                            variant="floating"
+                        />
                     {/snippet}
                 </EventsDataTable>
             </div>

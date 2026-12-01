@@ -199,7 +199,7 @@ describe('EventsBulkActionsDropdownMenu', () => {
             // Assert
             expect(trigger.getAttribute('aria-disabled')).toBe('false');
             expect(screen.getByRole('heading', { name: 'Delete Matching Events' })).toBeTruthy();
-            expect(screen.getByText(/About\s+1,234\s+events match this filter\. The final count may differ\. This can't be undone\./)).toBeTruthy();
+            expect(screen.getByText(/~\s*1,234\s+events match this filter\. The final count may differ\. This can't be undone\./)).toBeTruthy();
             expect(screen.getByRole('button', { name: 'Delete Matching Events' })).toBeTruthy();
         });
 

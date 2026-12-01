@@ -68,7 +68,7 @@ public abstract class StackBulkOperationHandler : IBulkOperationHandler
 
     protected static string Subject(BackgroundTask task) => task.Bulk!.Selection.Kind is BulkOperationSelectionKind.Ids
         ? $"{task.Total:N0} selected stacks"
-        : $"{task.Total:N0} stacks matching filter";
+        : $"~{task.Total:N0} stacks matching filter";
 
     /// <summary>Allows only the named parameters. Anything else is rejected so a typo never silently does nothing.</summary>
     protected BulkOperationCheckResult RejectUnknownParameters(BulkOperationRequest request, params string[] allowed)

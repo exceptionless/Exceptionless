@@ -112,7 +112,7 @@ describe('StacksBulkActionsDropdownMenu', () => {
         await fireEvent.click(screen.getByRole('button', { name: button }));
 
         // Assert
-        expect(dialogText).toContain('About 1,234 stacks match this filter. The final count may differ.');
+        expect(dialogText).toContain('~1,234 stacks match this filter. The final count may differ.');
         await waitFor(() => expect(startBulk).toHaveBeenCalledWith({ organization_id: 'organization-id', parameters, selection, type }));
         expect(onAllMatchingStarted).toHaveBeenCalledOnce();
         expect(resetRowSelection).toHaveBeenCalledOnce();
