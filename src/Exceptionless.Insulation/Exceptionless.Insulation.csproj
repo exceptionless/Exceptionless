@@ -13,9 +13,9 @@
     <PackageReference Include="Microsoft.Extensions.DependencyModel" Version="11.0.0" />
     <PackageReference Include="Microsoft.Extensions.Logging.Console" Version="11.0.0" />
     <PackageReference Include="MailKit" Version="5.0.0" />
-    <PackageReference Include="Serilog.Extensions.Logging" Version="10.0.0" />
+    <PackageReference Include="Serilog.Extensions.Logging" Version="11.0.0" />
     <PackageReference Include="Serilog.Formatting.Compact" Version="3.0.0" />
-    <PackageReference Include="Serilog.Settings.Configuration" Version="10.0.1" />
+    <PackageReference Include="Serilog.Settings.Configuration" Version="11.0.0" />
     <PackageReference Include="Serilog.Sinks.Console" Version="6.1.1" />
     <PackageReference Include="Serilog.Sinks.ExceptionLess" Version="5.0.0" />
     <!-- AWSSDK.Extensions.CborProtocol (via Foundatio.AWS) pins 9.0.5, which has GHSA-vmv3-wvjp-wqpj. -->
