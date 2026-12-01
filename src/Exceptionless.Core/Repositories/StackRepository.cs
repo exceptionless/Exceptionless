@@ -320,11 +320,11 @@ ctx._source.is_regression_notification_pending = params.isRegressionNotification
 
     public async Task UpdateCriticalAsync(IReadOnlyCollection<Stack> stacks)
     {
-        var lastStack = stacks.LastOrDefault();
+        int remaining = stacks.Count;
         foreach (var stack in stacks)
         {
             var operation = new PartialPatch(new { occurrences_are_critical = stack.OccurrencesAreCritical, updated_utc = _timeProvider.GetUtcNow().UtcDateTime });
-            await PatchStackAsync(stack, operation, ReferenceEquals(stack, lastStack));
+            await PatchStackAsync(stack, operation, waitForRefresh: --remaining == 0);
         }
     }
 
