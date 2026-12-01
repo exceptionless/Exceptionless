@@ -133,8 +133,8 @@ public partial class BulkOperationEndpointTests
             Assert.NotNull((await service.CreateAsync(NewIdsOperation("test.record"))).Task);
 
         // Act
-        var newest = await service.CreateAsync(NewIdsOperation("test.destructive"));
-        var blocked = await service.CreateAsync(NewIdsOperation("test.destructive"));
+        var newest = await service.CreateAsync(NewRecordingOperation("test.destructive"));
+        var blocked = await service.CreateAsync(NewRecordingOperation("test.destructive"));
         var list = await _taskService.GetByOrganizationAsync(SampleDataService.TEST_ORG_ID);
 
         // Assert
