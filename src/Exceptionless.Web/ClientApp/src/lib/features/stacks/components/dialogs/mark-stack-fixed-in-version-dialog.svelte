@@ -14,17 +14,22 @@
     import { getFormErrorMessages, mapFieldErrors, problemDetailsToFormErrors } from '#shared/validation.ts';
 
     import { type FixedInVersionFormData, FixedInVersionSchema } from '../../schemas';
+    import StackEventScopeNote from './stack-event-scope-note.svelte';
 
     interface Props {
         count?: number;
+        /** The action was started from the events list, so it reaches events beyond the selection. */
+        fromEvents?: boolean;
         /** The action runs against everything matching the current filter; the count is an estimate. */
         matchingFilter?: boolean;
         open: boolean;
         save: (version?: string) => Promise<void>;
+        /** How many events are selected, when the action runs on the stacks of selected events. */
+        selectedEventCount?: number;
         stackTitle?: string;
     }
 
-    let { count = 1, matchingFilter = false, open = $bindable(), save, stackTitle }: Props = $props();
+    let { count = 1, fromEvents = false, matchingFilter = false, open = $bindable(), save, selectedEventCount, stackTitle }: Props = $props();
 
     const form = createForm(() => ({
         defaultValues: {
@@ -101,12 +106,14 @@
                 </AlertDialog.Title>
                 <AlertDialog.Description>
                     {#if stackTitle}<strong>{stackTitle}</strong><br />{/if}
-                    {#if matchingFilter}
+                    {#if matchingFilter && count > 0}
                         ~<Number value={count} />
                         {count === 1 ? 'stack matches' : 'stacks match'} this filter. The final count may differ.
                     {/if}
                     Marks
-                    {#if count === 1}
+                    {#if matchingFilter && count === 0}
+                        the matching stacks
+                    {:else if count === 1}
                         the stack
                     {:else}
                         <Number value={count} /> stacks
@@ -114,6 +121,10 @@
                     as fixed. This will also prevent error occurrences from being displayed in the dashboard.
                 </AlertDialog.Description>
             </AlertDialog.Header>
+
+            {#if fromEvents}
+                <StackEventScopeNote {matchingFilter} {selectedEventCount} stackCount={count} />
+            {/if}
 
             <form.Subscribe selector={(state) => state.errors}>
                 {#snippet children(errors)}

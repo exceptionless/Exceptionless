@@ -15,6 +15,7 @@ describe('SessionDurationCell', () => {
             date: '2026-08-17T00:00:00Z',
             id: 'event-id',
             project_id: 'project-id',
+            stack_id: 'stack-id',
             tags: [],
             template_key: 'event-session-summary'
         };

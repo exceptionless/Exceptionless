@@ -1140,7 +1140,12 @@
                 >
                     {#snippet footerChildren()}
                         <div class="flex min-w-0 flex-1 items-center gap-3">
-                            <EventsBulkActionsDropdownMenu allMatching={allMatchingTarget} onAllMatchingStarted={() => allMatching.clear()} {table} />
+                            <EventsBulkActionsDropdownMenu
+                                allMatching={allMatchingTarget}
+                                allMatchingStackCount={stats.totalStacks || undefined}
+                                onAllMatchingStarted={() => allMatching.clear()}
+                                {table}
+                            />
                             <DataTable.BulkSelection
                                 allMatchingCount={allMatching.active?.count}
                                 {isPageSelected}

@@ -7,6 +7,7 @@ export { BackgroundTaskStatus, BulkOperationSelectionKind, type NewBulkOperation
 export const EVENTS_DELETE_OPERATION = 'events.delete';
 export const STACKS_CHANGE_STATUS_OPERATION = 'stacks.change-status';
 export const STACKS_DELETE_OPERATION = 'stacks.delete';
+export const STACKS_MARK_CRITICAL_OPERATION = 'stacks.mark-critical';
 export const STACKS_MARK_FIXED_OPERATION = 'stacks.mark-fixed';
 export const STACKS_SNOOZE_OPERATION = 'stacks.snooze';
 

@@ -168,15 +168,7 @@ public class StackHandler(
         if (stacks.Count is 0)
             return Result.NotFound("Stacks not found.");
 
-        stacks = stacks.Where(s => !s.OccurrencesAreCritical).ToList();
-        if (stacks.Count > 0)
-        {
-            foreach (var stack in stacks)
-                stack.OccurrencesAreCritical = true;
-
-            await stackRepository.SaveAsync(stacks);
-        }
-
+        await stackActions.SetCriticalAsync(stacks.ToList(), true);
         return Result.Success();
     }
 
@@ -186,15 +178,7 @@ public class StackHandler(
         if (stacks.Count is 0)
             return Result.NotFound("Stacks not found.");
 
-        stacks = stacks.Where(s => s.OccurrencesAreCritical).ToList();
-        if (stacks.Count > 0)
-        {
-            foreach (var stack in stacks)
-                stack.OccurrencesAreCritical = false;
-
-            await stackRepository.SaveAsync(stacks);
-        }
-
+        await stackActions.SetCriticalAsync(stacks.ToList(), false);
         return Result.NoContent();
     }
 
