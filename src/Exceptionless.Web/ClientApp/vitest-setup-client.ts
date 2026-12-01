@@ -18,6 +18,20 @@ Object.defineProperty(window, 'matchMedia', {
     writable: true
 });
 
+// jsdom does not implement ResizeObserver, which Bits UI floating content (tooltips, popovers) observes.
+// Tests that assert on resize callbacks stub their own with vi.stubGlobal.
+class ResizeObserverStub {
+    public disconnect() {}
+    public observe() {}
+    public unobserve() {}
+}
+
+Object.defineProperty(window, 'ResizeObserver', {
+    configurable: true,
+    value: ResizeObserverStub,
+    writable: true
+});
+
 // Mock localStorage for all client tests
 let storage: Record<string, string> = {};
 
