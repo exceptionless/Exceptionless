@@ -344,8 +344,9 @@ export function toDateMathRange(start: Date, end: Date): string {
 }
 
 /**
- * A date math range from the start of the local day of `since` until now, e.g. `[2026-09-03T00:00:00.000 TO now]`.
- * Returns undefined when `since` is missing or not a valid date.
+ * A date math range from the start of the local day of `since` until now, e.g. `[2026-07-01T22:00:00.000Z TO now]` for
+ * July 2 in Amsterdam. The start is written in UTC: the list sends today's UTC offset, which differs from the start's across
+ * a daylight saving change and would move a local start by an hour. Returns undefined when `since` is missing or invalid.
  */
 export function toDateMathRangeSinceStartOfDay(since?: Date | null | string): string | undefined {
     const start = since ? new Date(since) : undefined;
@@ -354,7 +355,7 @@ export function toDateMathRangeSinceStartOfDay(since?: Date | null | string): st
     }
 
     start.setHours(0, 0, 0, 0);
-    return `[${toLocalISOString(start)} TO now]`;
+    return `[${start.toISOString()} TO now]`;
 }
 
 /**

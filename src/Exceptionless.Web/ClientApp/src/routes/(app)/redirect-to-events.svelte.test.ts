@@ -109,7 +109,7 @@ describe('redirect-to-events', () => {
         const url = new URL(href, 'https://example.test');
 
         // Assert
-        expect(deserializeTimeQueryParam(url.searchParams.get('time')!)).toBe('[2026-09-26T00:00:00.000 TO now]');
+        expect(deserializeTimeQueryParam(url.searchParams.get('time')!)).toBe(`[${new Date(2026, 8, 26).toISOString()} TO now]`);
     });
 
     it('searches all time for drilldowns from a details page when the first occurrence is unknown', async () => {
