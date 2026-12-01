@@ -1,3 +1,4 @@
+using Exceptionless.Core.Models;
 using Exceptionless.Core.Models.BackgroundTasks;
 using Exceptionless.Core.Models.BulkOperations;
 using Exceptionless.Core.Models.WorkItems;
@@ -143,6 +144,26 @@ public class BulkOperationServiceTests : TestWithLoggingBase, IDisposable
     }
 
     [Fact]
+    public async Task CreateAsync_DestructiveIdSelections_NeitherConflictWithNorBlockFilterTasks()
+    {
+        // Arrange
+        var filterTask = await _service.CreateAsync(NewTask("test.destructive", null));
+
+        // Act
+        var idsWhileFilterRuns = await _service.CreateAsync(NewTask("test.destructive", null, ids: 2));
+        var secondIds = await _service.CreateAsync(NewTask("test.destructive", ProjectId, ids: 2));
+        var secondFilter = await _service.CreateAsync(NewTask("test.destructive", ProjectId));
+        await _harness.Tasks.CancelAsync(filterTask.Task!.Id);
+        var filterWhileIdsRun = await _service.CreateAsync(NewTask("test.destructive", ProjectId));
+
+        // Assert
+        Assert.NotNull(idsWhileFilterRuns.Task);
+        Assert.NotNull(secondIds.Task);
+        Assert.Equal(filterTask.Task.Id, secondFilter.Conflict?.Id);
+        Assert.NotNull(filterWhileIdsRun.Task);
+    }
+
+    [Fact]
     public async Task CreateAsync_NonDestructiveTasks_NeitherConflictNorBlockDestructiveOnes()
     {
         // Arrange
@@ -249,11 +270,13 @@ public class BulkOperationServiceTests : TestWithLoggingBase, IDisposable
     private BulkOperationService CreateService(BackgroundTaskTestHarness harness)
     {
         return new BulkOperationService(harness.Tasks, harness.Cache, harness.LockProvider,
-            [new StubHandler("test.destructive", isDestructive: true), new StubHandler("test.safe", isDestructive: false)], [], _time);
+            [new StubHandler("test.destructive", isDestructive: true), new StubHandler("test.safe", isDestructive: false)], [new StubResolver()], _time);
     }
 
-    private static BackgroundTask NewTask(string type, string? projectId, string organizationId = OrganizationId, int ids = 1)
+    /// <summary>A task that selects everything matching a filter, or exactly <paramref name="ids"/> generated ids when set.</summary>
+    private BackgroundTask NewTask(string type, string? projectId, string organizationId = OrganizationId, int? ids = null)
     {
+        var utcNow = _time.GetUtcNow().UtcDateTime;
         return new BackgroundTask
         {
             OrganizationId = organizationId,
@@ -262,11 +285,19 @@ public class BulkOperationServiceTests : TestWithLoggingBase, IDisposable
             CreatedByUserId = "537650f3b77efe23a47914f8",
             Bulk = new BulkOperationDetails
             {
-                Selection = new BulkOperationSelection
-                {
-                    Kind = BulkOperationSelectionKind.Ids,
-                    Ids = Enumerable.Range(0, ids).Select(_ => Foundatio.Repositories.Utility.ObjectId.GenerateNewId().ToString()).ToList()
-                }
+                Selection = ids is { } count
+                    ? new BulkOperationSelection
+                    {
+                        Kind = BulkOperationSelectionKind.Ids,
+                        Ids = Enumerable.Range(0, count).Select(_ => Foundatio.Repositories.Utility.ObjectId.GenerateNewId().ToString()).ToList()
+                    }
+                    : new BulkOperationSelection
+                    {
+                        Kind = BulkOperationSelectionKind.Filter,
+                        Filter = String.Empty,
+                        UtcStart = utcNow.AddDays(-7),
+                        UtcEnd = utcNow
+                    }
             }
         };
     }
@@ -281,5 +312,14 @@ public class BulkOperationServiceTests : TestWithLoggingBase, IDisposable
         public Task<BulkOperationCheckResult> ValidateAsync(BulkOperationRequest request) => Task.FromResult(BulkOperationCheckResult.Ok);
         public string Describe(BackgroundTask task) => $"Record {task.Total}";
         public Task<BulkBatchResult> ExecuteBatchAsync(BackgroundTask task, IReadOnlyCollection<string> ids, CancellationToken cancellationToken) => Task.FromResult(new BulkBatchResult(ids.Count, 0));
+    }
+
+    private sealed class StubResolver : IBulkSelectionResolver
+    {
+        public BulkOperationEntity Entity => BulkOperationEntity.Events;
+
+        public Task<BulkOperationCheckResult> ValidateSelectionAsync(Organization organization, BulkOperationSelection selection) => Task.FromResult(BulkOperationCheckResult.Ok);
+        public Task<BulkSelectionPreparation> PrepareAsync(BackgroundTask task, CancellationToken cancellationToken) => Task.FromResult(new BulkSelectionPreparation(BulkOperationCheckResult.Ok, 1));
+        public Task<BulkSelectionPage> GetPageAsync(BackgroundTask task, string? pinnedState, string? cursor, int size, CancellationToken cancellationToken) => Task.FromResult(new BulkSelectionPage([], null));
     }
 }

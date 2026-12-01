@@ -408,6 +408,28 @@ public partial class BulkOperationEndpointTests : IntegrationTestsBase
     }
 
     [Fact]
+    public async Task Create_DeleteOfSelectedIdsWhileAFilterDeleteIsActive_IsAccepted()
+    {
+        // Arrange
+        var (_, events) = await CreateDataAsync(d => d.Event().TestProject());
+        var active = await CreateOperationAsync(FilterRequest(SampleDataService.TEST_ORG_ID, null, ""));
+
+        // Act
+        var selected = await CreateOperationAsync(new NewBulkOperation
+        {
+            Type = "events.delete",
+            OrganizationId = SampleDataService.TEST_ORG_ID,
+            Selection = new NewBulkOperationSelection { Kind = BulkOperationSelectionKind.Ids, Ids = events.Select(e => e.Id).ToList() }
+        });
+        await _taskService.CancelAsync(active.Id);
+        var filterWhileSelectedIsQueued = await CreateOperationAsync(FilterRequest(SampleDataService.TEST_ORG_ID, SampleDataService.TEST_PROJECT_ID, ""));
+
+        // Assert
+        Assert.Equal(BackgroundTaskStatus.Queued, (await GetOperationAsync(selected.Id)).Status);
+        Assert.Equal(BackgroundTaskStatus.Queued, filterWhileSelectedIsQueued.Status);
+    }
+
+    [Fact]
     public async Task Create_AfterTheActiveOperationFinishesOrIsCancelled_IsAllowedAgain()
     {
         // Arrange

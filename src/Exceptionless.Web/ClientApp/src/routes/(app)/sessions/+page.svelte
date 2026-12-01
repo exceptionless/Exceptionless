@@ -60,7 +60,7 @@
     import { fillDateSeries } from '#features/shared/utils/charts.ts';
     import { parseDateMathRange, toDateMathRange } from '#features/shared/utils/datemath.ts';
     import { ChangeType, type WebSocketMessageValue } from '#features/websockets/models.ts';
-    import { DEFAULT_OFFSET } from '#shared/api/api.svelte.ts';
+    import { DEFAULT_OFFSET, getDateHistogramTerm } from '#shared/api/api.svelte.ts';
     import { createQueryParameters } from '#shared/query-params/index.ts';
 
     import {
@@ -859,7 +859,7 @@
         enabled: () => hasPremiumFeatures && !isSavedViewRoutePending,
         params: {
             get aggregations() {
-                return `avg:value cardinality:user date:(date${DEFAULT_OFFSET ? `^${DEFAULT_OFFSET}` : ''} cardinality:user)`;
+                return `avg:value cardinality:user date:(${getDateHistogramTerm()} cardinality:user)`;
             },
             get filter() {
                 return eventsQueryParameters.filter;
