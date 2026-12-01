@@ -54,6 +54,7 @@
                 onAllMatchingStarted?.();
             }
         },
+        selectedEventCount: () => ids.length,
         stackIds: () => [
             ...new Set(
                 table
@@ -155,7 +156,10 @@
     <DropdownMenu.Content>
         {#if stackActions.count > 0}
             <DropdownMenu.Group>
-                <DropdownMenu.GroupHeading>Stacks</DropdownMenu.GroupHeading>
+                <DropdownMenu.GroupHeading>{stackActions.matchingFilter ? 'Stacks of matching events' : 'Stacks of selected events'}</DropdownMenu.GroupHeading>
+                <p class="text-muted-foreground max-w-60 px-2 pb-1.5 text-xs" data-slot="stack-actions-scope">
+                    Changes every event in these stacks, not only the {stackActions.matchingFilter ? 'matching' : 'selected'} events.
+                </p>
                 <StackBulkActionItems actions={stackActions} />
             </DropdownMenu.Group>
             <DropdownMenu.Separator />

@@ -6,16 +6,22 @@
     import { Button } from '#comp/ui/button/index.ts';
     import { getProblemMessage } from '#shared/validation.ts';
 
+    import StackEventScopeNote from './stack-event-scope-note.svelte';
+
     interface Props {
         count?: number;
         discard: () => Promise<void>;
+        /** The action was started from the events list, so it reaches events beyond the selection. */
+        fromEvents?: boolean;
         /** The action runs against everything matching the current filter; the count is an estimate. */
         matchingFilter?: boolean;
         open: boolean;
+        /** How many events are selected, when the action runs on the stacks of selected events. */
+        selectedEventCount?: number;
         stackTitle?: string;
     }
 
-    let { count = 1, discard, matchingFilter = false, open = $bindable(), stackTitle }: Props = $props();
+    let { count = 1, discard, fromEvents = false, matchingFilter = false, open = $bindable(), selectedEventCount, stackTitle }: Props = $props();
     let submitting = $state(false);
 
     async function onSubmit() {
@@ -66,6 +72,9 @@
                 instead.
             </AlertDialog.Description>
         </AlertDialog.Header>
+        {#if fromEvents}
+            <StackEventScopeNote {matchingFilter} {selectedEventCount} stackCount={count} />
+        {/if}
         All future occurrences will be discarded and will not count against your event limit.
         <AlertDialog.Footer>
             <AlertDialog.Cancel disabled={submitting}>Cancel</AlertDialog.Cancel>

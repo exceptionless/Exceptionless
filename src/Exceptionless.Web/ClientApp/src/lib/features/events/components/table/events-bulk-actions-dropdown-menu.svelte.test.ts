@@ -136,8 +136,14 @@ describe('EventsBulkActionsDropdownMenu', () => {
         // Act
         await fireEvent.click(screen.getByRole('button', { name: 'Actions' }));
         await fireEvent.click(screen.getByRole('menuitem', { name: 'Mark Ignored' }));
+        const dialogText = (screen.getByRole('alertdialog').textContent ?? '').replace(/\s+/g, ' ');
+        expect(startBulkOperation).not.toHaveBeenCalled();
+        await fireEvent.click(screen.getByRole('button', { name: 'Mark 2 Stacks Ignored' }));
 
         // Assert
+        expect(dialogText).toContain(
+            'This changes the 2 stacks of the 3 selected events, so it applies to every event in those stacks, not only the ones you selected.'
+        );
         await waitFor(() => expect(startBulkOperation).toHaveBeenCalledOnce());
         expect(startBulkOperation).toHaveBeenCalledWith({
             organization_id: 'current-organization-id',
@@ -159,8 +165,11 @@ describe('EventsBulkActionsDropdownMenu', () => {
         // Act
         await fireEvent.click(screen.getByRole('button', { name: 'Actions' }));
         await fireEvent.click(screen.getByRole('menuitem', { name: 'Mark Critical' }));
+        const dialogText = (screen.getByRole('alertdialog').textContent ?? '').replace(/\s+/g, ' ');
+        await fireEvent.click(screen.getByRole('button', { name: 'Mark Stack Critical' }));
 
         // Assert
+        expect(dialogText).toContain('so it applies to every event in that stack, not only the one you selected.');
         await waitFor(() => expect(startBulkOperation).toHaveBeenCalledOnce());
         expect(startBulkOperation).toHaveBeenCalledWith(
             expect.objectContaining({ parameters: { critical: 'true' }, selection: { ids: ['stack-a'], kind: 'Ids' }, type: 'stacks.mark-critical' })
@@ -180,6 +189,8 @@ describe('EventsBulkActionsDropdownMenu', () => {
 
         // Assert
         expect(screen.getAllByRole('menuitem', { name: 'Delete' })).toHaveLength(1);
+        expect(screen.getByText('Stacks of selected events')).toBeTruthy();
+        expect(screen.getByText(/Changes every event in these stacks, not only the selected events\./)).toBeTruthy();
         expect(screen.getByRole('menuitem', { name: 'Mark Open' })).toBeTruthy();
     });
 
@@ -241,6 +252,7 @@ describe('EventsBulkActionsDropdownMenu', () => {
 
             // Assert
             expect(dialogText).toContain('62 stacks match this filter.');
+            expect(dialogText).toContain('applies to all events in those stacks, including events outside this filter.');
             await waitFor(() => expect(startBulkOperation).toHaveBeenCalledOnce());
             expect(startBulkOperation).toHaveBeenCalledWith({
                 organization_id: 'organization-id',

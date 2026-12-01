@@ -18,15 +18,19 @@
         bind:open={actions.openDiscarded}
         count={actions.count}
         discard={() => actions.markDiscarded()}
+        fromEvents={actions.fromEvents}
         matchingFilter={actions.matchingFilter}
+        selectedEventCount={actions.selectedEventCount}
     />
 {/if}
 {#if actions.openFixed}
     <MarkStackFixedInVersionDialog
         bind:open={actions.openFixed}
         count={actions.count}
+        fromEvents={actions.fromEvents}
         matchingFilter={actions.matchingFilter}
         save={(version) => actions.markFixed(version)}
+        selectedEventCount={actions.selectedEventCount}
     />
 {/if}
 {#if actions.openRemove}
@@ -35,9 +39,13 @@
 {#if actions.openConfirm && actions.pendingConfirm}
     <ConfirmMatchingStacksDialog
         bind:open={actions.openConfirm}
+        action={actions.pendingConfirm.action}
         confirm={() => actions.runPending()}
         count={actions.count}
         detail={actions.pendingConfirm.detail}
-        label={actions.pendingConfirm.label}
+        fromEvents={actions.fromEvents}
+        matchingFilter={actions.matchingFilter}
+        outcome={actions.pendingConfirm.outcome}
+        selectedEventCount={actions.selectedEventCount}
     />
 {/if}

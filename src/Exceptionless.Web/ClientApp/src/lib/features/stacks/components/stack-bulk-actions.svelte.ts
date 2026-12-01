@@ -15,6 +15,17 @@ import {
 } from '#features/tasks/models.ts';
 import { getProblemMessage } from '#shared/validation.ts';
 
+export interface PendingConfirm {
+    /** The verb of the confirmation's title and button, e.g. "Mark" in "Mark 2 Stacks Ignored". */
+    action: string;
+    /** What the choice does, shown in the confirmation, e.g. the snooze duration and when it ends. */
+    detail?: string;
+    /** What the stacks become, e.g. "Ignored" in "Mark 2 Stacks Ignored". */
+    outcome?: string;
+    parameters: Record<string, string>;
+    type: string;
+}
+
 export type SnoozePeriod = '6hours' | 'day' | 'month' | 'week';
 
 export interface StackBulkActionsOptions {
@@ -24,16 +35,13 @@ export interface StackBulkActionsOptions {
     allMatchingStackCount?: () => number | undefined;
     /** Called once an action was started, so the selection can be cleared. */
     onStarted: (allMatching: boolean) => void;
+    /**
+     * Set on the events list, where the stacks come from the selected events: how many events are selected. A stack action
+     * changes every event in the stack, not only the selected ones, so every action asks first and says so.
+     */
+    selectedEventCount?: () => number;
     /** The ids of the selected stacks. */
     stackIds: () => string[];
-}
-
-interface PendingConfirm {
-    /** What the choice does, shown in the confirmation, e.g. the snooze duration and when it ends. */
-    detail?: string;
-    label: string;
-    parameters: Record<string, string>;
-    type: string;
 }
 
 /**
@@ -58,8 +66,17 @@ export class StackBulkActions {
         return this.#options.stackIds().length;
     }
 
+    /** True on the events list, where an action reaches events beyond the selection. */
+    public get fromEvents(): boolean {
+        return !!this.#options.selectedEventCount;
+    }
+
     public get matchingFilter(): boolean {
         return !!this.#options.allMatching();
+    }
+
+    public get selectedEventCount(): number | undefined {
+        return this.#options.selectedEventCount?.();
     }
 
     #confirmedIdentity = $state<string>();
@@ -97,7 +114,8 @@ export class StackBulkActions {
 
     public async markCritical(critical: boolean): Promise<void> {
         await this.#runOrConfirm({
-            label: critical ? 'Mark Matching Stacks Critical' : 'Mark Matching Stacks Not Critical',
+            action: 'Mark',
+            outcome: critical ? 'Critical' : 'Not Critical',
             parameters: {
                 critical: critical ? 'true' : 'false'
             },
@@ -124,7 +142,8 @@ export class StackBulkActions {
 
     public async markIgnored(): Promise<void> {
         await this.#runOrConfirm({
-            label: 'Mark Matching Stacks Ignored',
+            action: 'Mark',
+            outcome: 'Ignored',
             parameters: {
                 status: 'ignored'
             },
@@ -134,7 +153,8 @@ export class StackBulkActions {
 
     public async markOpen(): Promise<void> {
         await this.#runOrConfirm({
-            label: 'Mark Matching Stacks Open',
+            action: 'Mark',
+            outcome: 'Open',
             parameters: {
                 status: 'open'
             },
@@ -166,8 +186,8 @@ export class StackBulkActions {
         }
 
         await this.#runOrConfirm({
+            action: 'Snooze',
             detail: `Snooze for ${duration}, until ${snoozeUntilUtc.toLocaleString()}.`,
-            label: 'Snooze Matching Stacks',
             parameters: {
                 snooze_until_utc: snoozeUntilUtc.toISOString()
             },
@@ -194,10 +214,13 @@ export class StackBulkActions {
         }
     }
 
-    /** Selected stacks run right away; everything matching a filter asks first, since the user can't see every stack it covers. */
+    /**
+     * Selected stacks run right away. Everything matching a filter asks first, since the user can't see every stack it covers,
+     * and so does every action on the events list, since it changes events that weren't selected.
+     */
     async #runOrConfirm(request: PendingConfirm): Promise<void> {
         this.#confirmedIdentity = this.#selectionIdentity;
-        if (this.#options.allMatching()) {
+        if (this.#options.allMatching() || this.fromEvents) {
             this.pendingConfirm = request;
             this.openConfirm = true;
             return;
