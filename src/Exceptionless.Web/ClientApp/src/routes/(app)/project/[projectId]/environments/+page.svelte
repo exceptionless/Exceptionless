@@ -232,7 +232,7 @@
             return;
         }
 
-        toast.success(`Deleting about ${Intl.NumberFormat().format(target.count)} events in ${target.name}. Progress is shown at the bottom of the page.`);
+        toast.success(`Deleting ~${Intl.NumberFormat().format(target.count)} events in ${target.name}. Progress is shown at the bottom of the page.`);
     }
 
     async function remove() {

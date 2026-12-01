@@ -1054,7 +1054,13 @@
                         />
                     </div>
 
-                    <DataTable.Pager bind:value={eventsQueryParameters.limit!} {table} variant="floating" />
+                    <!-- On narrow screens the toolbar switches to the selection while anything is selected, so it fits on one line. -->
+                    <DataTable.Pager
+                        bind:value={eventsQueryParameters.limit!}
+                        class={selectedRowCount > 0 || allMatching.active ? 'max-sm:hidden' : undefined}
+                        {table}
+                        variant="floating"
+                    />
                 {/snippet}
             </EventsDataTable>
         {/if}

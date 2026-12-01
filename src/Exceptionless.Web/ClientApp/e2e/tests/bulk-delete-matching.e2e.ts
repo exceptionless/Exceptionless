@@ -34,15 +34,15 @@ test('deleting everything matching the filter runs in the background and shows p
 
         // Assert
         await expect(page.getByRole('status').filter({ hasText: `${PAGE_SIZE} selected` })).toBeVisible();
-        await expect(page.getByRole('button', { name: `Select all ${EVENT_COUNT} events matching this filter` })).toBeVisible();
+        await expect(page.getByRole('button', { name: `Select all ~${EVENT_COUNT} events matching this filter` })).toBeVisible();
     });
 
     await test.step('selecting everything matching the filter shows the total instead of the page count', async () => {
         // Act
-        await page.getByRole('button', { name: `Select all ${EVENT_COUNT} events matching this filter` }).click();
+        await page.getByRole('button', { name: `Select all ~${EVENT_COUNT} events matching this filter` }).click();
 
         // Assert
-        await expect(page.getByRole('status').filter({ hasText: `All ${EVENT_COUNT} events matching this filter selected` })).toBeVisible();
+        await expect(page.getByRole('status').filter({ hasText: `All ~${EVENT_COUNT} events matching this filter selected` })).toBeVisible();
         await expect(page.getByRole('button', { name: 'Clear selection' })).toBeVisible();
     });
 
@@ -58,7 +58,7 @@ test('deleting everything matching the filter runs in the background and shows p
     await test.step('deleting against the filter asks to confirm the exact count', async () => {
         // Arrange
         await table.getByRole('checkbox', { name: 'Select all rows' }).click();
-        await page.getByRole('button', { name: `Select all ${EVENT_COUNT} events matching this filter` }).click();
+        await page.getByRole('button', { name: `Select all ~${EVENT_COUNT} events matching this filter` }).click();
 
         // Act
         await page.getByRole('button', { name: 'Actions' }).click();
@@ -66,7 +66,7 @@ test('deleting everything matching the filter runs in the background and shows p
 
         // Assert
         await expect(page.getByRole('alertdialog')).toContainText(
-            `About ${EVENT_COUNT} events match this filter. The final count may differ. This can't be undone.`
+            `~${EVENT_COUNT} events match this filter. The final count may differ. This can't be undone.`
         );
     });
 
@@ -76,7 +76,7 @@ test('deleting everything matching the filter runs in the background and shows p
 
         // Assert
         const panel = page.getByRole('region', { name: 'Background tasks' });
-        await expect(panel).toContainText(/Delete \d+ events matching filter/, { timeout: 30_000 });
+        await expect(panel).toContainText(/Delete ~\d+ events matching filter/, { timeout: 30_000 });
         await expect(panel).toContainText(`Completed · ${EVENT_COUNT} processed`, { timeout: 60_000 });
         await expect(table.getByRole('checkbox', { name: 'Select row' })).toHaveCount(0, { timeout: 30_000 });
     });

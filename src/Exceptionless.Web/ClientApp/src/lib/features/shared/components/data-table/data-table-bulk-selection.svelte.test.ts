@@ -19,28 +19,30 @@ function statusText(): string {
 describe('DataTableBulkSelection', () => {
     afterEach(cleanup);
 
-    it('counts the selected rows', () => {
+    it('counts the selected rows and offers to clear them', async () => {
         // Arrange
-        render(BulkSelection, { props: { ...baseProps, selectedCount: 3, totalMatching: 1234 } });
+        const onClear = vi.fn();
+        render(BulkSelection, { props: { ...baseProps, onClear, selectedCount: 3, totalMatching: 1234 } });
 
         // Act
-        const text = statusText();
+        await fireEvent.click(screen.getByRole('button', { name: 'Clear selection' }));
 
         // Assert
-        expect(text).toBe('3 selected');
-        expect(screen.queryByRole('button')).toBeNull();
+        expect(statusText()).toBe('3 selected');
+        expect(screen.queryByRole('button', { name: /Select all/ })).toBeNull();
+        expect(onClear).toHaveBeenCalledOnce();
     });
 
-    it('offers to select everything matching the filter once the page is selected', async () => {
+    it('offers to select an approximate count of everything matching once the page is selected', async () => {
         // Arrange
         const onSelectAllMatching = vi.fn();
         render(BulkSelection, { props: { ...baseProps, isPageSelected: true, onSelectAllMatching, selectedCount: 20, totalMatching: 1234 } });
 
         // Act
-        await fireEvent.click(screen.getByRole('button', { name: 'Select all 1,234 events matching this filter' }));
+        await fireEvent.click(screen.getByRole('button', { name: 'Select all ~1,234 events matching this filter' }));
 
         // Assert
-        expect(statusText()).toMatch(/^20 selected · Select all 1,234 matching/);
+        expect(statusText()).toMatch(/^20 selected · /);
         expect(onSelectAllMatching).toHaveBeenCalledOnce();
     });
 
@@ -50,10 +52,10 @@ describe('DataTableBulkSelection', () => {
         render(BulkSelection, { props: { ...baseProps, allMatchingCount: 1234, isPageSelected: true, onClear, selectedCount: 20, totalMatching: 1234 } });
 
         // Act
-        await fireEvent.click(screen.getByRole('button', { name: 'Clear selection' }));
+        await fireEvent.click(screen.getAllByRole('button', { name: 'Clear selection' })[0]!);
 
         // Assert
-        expect(statusText()).toBe('All 1,234 events matching this filter selected · Clear Clear selection');
+        expect(statusText()).toBe('All ~1,234 events matching this filter selected · Clear selection');
         expect(statusText()).not.toContain('20 selected');
         expect(screen.queryByRole('button', { name: /Select all/ })).toBeNull();
         expect(onClear).toHaveBeenCalledOnce();
@@ -67,7 +69,7 @@ describe('DataTableBulkSelection', () => {
         const text = statusText();
 
         // Assert
-        expect(text).toMatch(/^All 1 stack matching this filter selected/);
+        expect(text).toMatch(/^All ~1 stack matching this filter selected/);
     });
 
     it.each([
@@ -94,5 +96,6 @@ describe('DataTableBulkSelection', () => {
 
         // Assert
         expect(text).toBe('');
+        expect(screen.queryByRole('button')).toBeNull();
     });
 });

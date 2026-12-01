@@ -1,4 +1,6 @@
 <script lang="ts">
+    import XIcon from '@lucide/svelte/icons/x';
+
     import Number from '#comp/formatters/number.svelte';
     import { Button } from '#comp/ui/button/index.ts';
 
@@ -22,34 +24,40 @@
     let { allMatchingCount, isPageSelected, noun, onClear, onSelectAllMatching, pageCount, selectedCount, totalMatching }: Props = $props();
 
     const canSelectAllMatching = $derived(allMatchingCount === undefined && isPageSelected && totalMatching !== undefined && totalMatching > pageCount);
+    const hasSelection = $derived(allMatchingCount !== undefined || selectedCount > 0);
     const pluralNoun = $derived(`${noun}s`);
 </script>
 
 <!--
     Lives in the table's floating toolbar next to the Actions menu, so what the actions will run against is always in view.
-    While everything matching the filter is selected it says so instead of counting the page's rows.
+    While everything matching the filter is selected it says so instead of counting the page's rows. Counts of everything
+    matching are approximate (~), because matches can come and go before the action runs.
+    On narrow screens the page hides the pager while anything is selected, and this shows short text and a clear button.
 -->
 <div class="text-muted-foreground flex min-w-0 items-center gap-x-2 text-sm" data-slot="data-table-bulk-selection" role="status">
     {#if allMatchingCount !== undefined}
         <span class="text-foreground truncate font-medium">
-            All <Number value={allMatchingCount} />
+            <span class="sr-only sm:not-sr-only">All</span>
+            ~<Number value={allMatchingCount} />
             <span class="sr-only sm:not-sr-only">{allMatchingCount === 1 ? noun : pluralNoun} matching this filter</span>
             selected
         </span>
-        <span aria-hidden="true">·</span>
-        <Button aria-label="Clear selection" class="h-auto shrink-0 p-0" onclick={onClear} variant="link">
-            <span class="sm:hidden">Clear</span>
-            <span class="hidden sm:inline">Clear selection</span>
-        </Button>
+        <span aria-hidden="true" class="hidden sm:inline">·</span>
+        <Button class="hidden h-auto shrink-0 p-0 sm:inline-flex" onclick={onClear} variant="link">Clear selection</Button>
     {:else if selectedCount > 0}
-        <span class="truncate"><Number value={selectedCount} /> selected</span>
+        <span class="shrink-0"><Number value={selectedCount} /> selected</span>
         {#if canSelectAllMatching}
             <span aria-hidden="true">·</span>
-            <Button class="h-auto min-w-0 shrink gap-1 p-0" onclick={onSelectAllMatching} variant="link">
-                <span class="truncate">Select all <Number value={totalMatching!} /></span>
-                <span aria-hidden="true" class="hidden sm:inline">matching</span>
-                <span class="sr-only">{pluralNoun} matching this filter</span>
+            <Button class="h-auto min-w-0 shrink p-0" onclick={onSelectAllMatching} variant="link">
+                <span aria-hidden="true" class="truncate sm:hidden">All ~<Number value={totalMatching!} /></span>
+                <span aria-hidden="true" class="hidden truncate sm:inline">Select all ~<Number value={totalMatching!} /> matching</span>
+                <span class="sr-only">Select all ~<Number value={totalMatching!} /> {pluralNoun} matching this filter</span>
             </Button>
         {/if}
+    {/if}
+    {#if hasSelection}
+        <Button aria-label="Clear selection" class="size-7 shrink-0 sm:hidden" onclick={onClear} size="icon" title="Clear selection" variant="ghost">
+            <XIcon />
+        </Button>
     {/if}
 </div>

@@ -333,7 +333,7 @@
                 return;
             }
 
-            toast.success(`${success} about ${Intl.NumberFormat().format(target.count)} stacks. Progress is shown at the bottom of the page.`);
+            toast.success(`${success} ~${Intl.NumberFormat().format(target.count)} stacks. Progress is shown at the bottom of the page.`);
             table.resetRowSelection();
             onAllMatchingStarted?.();
         } finally {
