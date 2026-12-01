@@ -466,22 +466,10 @@
                                 <PaginationFirstButton {currentPage} />
                             </PaginationItem>
                             <PaginationItem>
-                                <PaginationPrevious
-                                    page={{
-                                        type: 'page',
-                                        value: Math.max(1, currentPage - 1)
-                                    }}
-                                    isActive={false}
-                                />
+                                <PaginationPrevious />
                             </PaginationItem>
                             <PaginationItem>
-                                <PaginationNext
-                                    page={{
-                                        type: 'page',
-                                        value: Math.min(totalPages, currentPage + 1)
-                                    }}
-                                    isActive={false}
-                                />
+                                <PaginationNext />
                             </PaginationItem>
                         </PaginationContent>
                     </Pagination>
