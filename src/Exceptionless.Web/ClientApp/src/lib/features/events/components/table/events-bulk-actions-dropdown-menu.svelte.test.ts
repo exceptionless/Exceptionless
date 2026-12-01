@@ -40,7 +40,7 @@ describe('EventsBulkActionsDropdownMenu', () => {
         trigger.focus();
         expect(document.activeElement).toBe(trigger);
         await fireEvent.click(trigger);
-        expect(screen.queryByRole('menuitem', { name: 'Delete' })).toBeNull();
+        expect(screen.queryByRole('menuitem', { name: /^Delete/ })).toBeNull();
     });
 
     it('does not repeat the trigger label inside the menu', async () => {
@@ -55,7 +55,7 @@ describe('EventsBulkActionsDropdownMenu', () => {
         expect([...document.querySelectorAll('[data-slot="dropdown-menu-group-heading"]')].map((heading) => heading.textContent?.trim())).not.toContain(
             'Actions'
         );
-        expect(screen.getByRole('menuitem', { name: 'Delete' })).toBeTruthy();
+        expect(screen.getByRole('menuitem', { name: /^Delete/ })).toBeTruthy();
     });
 
     it('deletes the selected events and clears the selection', async () => {
@@ -69,7 +69,7 @@ describe('EventsBulkActionsDropdownMenu', () => {
 
         // Act
         await fireEvent.click(screen.getByRole('button', { name: 'Actions' }));
-        await fireEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
+        await fireEvent.click(screen.getByRole('menuitem', { name: /^Delete/ }));
         await fireEvent.click(screen.getByRole('button', { name: 'Delete Event' }));
 
         // Assert
@@ -93,7 +93,7 @@ describe('EventsBulkActionsDropdownMenu', () => {
 
         // Act
         await fireEvent.click(screen.getByRole('button', { name: 'Actions' }));
-        await fireEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
+        await fireEvent.click(screen.getByRole('menuitem', { name: /^Delete/ }));
         await fireEvent.click(screen.getByRole('button', { name: 'Delete 2 Events' }));
 
         // Assert
@@ -107,7 +107,7 @@ describe('EventsBulkActionsDropdownMenu', () => {
         const nextTable = { getSelectedRowModel: () => ({ flatRows: [{ id: 'event-b' }] }), resetRowSelection: vi.fn() } as never;
         const { rerender } = render(EventsBulkActionsDropdownMenu, { props: { table: firstTable } });
         await fireEvent.click(screen.getByRole('button', { name: 'Actions' }));
-        await fireEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
+        await fireEvent.click(screen.getByRole('menuitem', { name: /^Delete/ }));
         expect(screen.getByRole('alertdialog')).toBeTruthy();
 
         // Act
@@ -216,9 +216,10 @@ describe('EventsBulkActionsDropdownMenu', () => {
         await fireEvent.click(screen.getByRole('button', { name: 'Actions' }));
 
         // Assert
-        expect(screen.getAllByRole('menuitem', { name: 'Delete' })).toHaveLength(1);
-        expect(screen.getByText('Stacks of selected events')).toBeTruthy();
-        expect(screen.getByText(/Changes every event in these stacks, not only the selected events\./)).toBeTruthy();
+        expect(screen.getAllByRole('menuitem', { name: /^Delete/ })).toHaveLength(1);
+        expect((document.querySelector('[data-slot="stack-actions-scope"]')?.textContent ?? '').replace(/\s+/g, ' ').trim()).toBe(
+            'Applies to 1 stack and all its events'
+        );
         expect(screen.getByRole('menuitem', { name: 'Mark Open' })).toBeTruthy();
     });
 
@@ -233,7 +234,7 @@ describe('EventsBulkActionsDropdownMenu', () => {
             // Act
             const trigger = screen.getByRole('button', { name: 'Actions' });
             await fireEvent.click(trigger);
-            await fireEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
+            await fireEvent.click(screen.getByRole('menuitem', { name: /^Delete/ }));
 
             // Assert
             expect(trigger.getAttribute('aria-disabled')).toBe('false');
@@ -251,7 +252,7 @@ describe('EventsBulkActionsDropdownMenu', () => {
 
             // Act
             await fireEvent.click(screen.getByRole('button', { name: 'Actions' }));
-            await fireEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
+            await fireEvent.click(screen.getByRole('menuitem', { name: /^Delete/ }));
             await fireEvent.click(screen.getByRole('button', { name: 'Delete Matching Events' }));
 
             // Assert
@@ -313,7 +314,7 @@ describe('EventsBulkActionsDropdownMenu', () => {
             const table = { getSelectedRowModel: () => ({ flatRows: [] }), resetRowSelection: vi.fn() } as never;
             render(EventsBulkActionsDropdownMenu, { props: { allMatching, table } });
             await fireEvent.click(screen.getByRole('button', { name: 'Actions' }));
-            await fireEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
+            await fireEvent.click(screen.getByRole('menuitem', { name: /^Delete/ }));
             const confirm = screen.getByRole('button', { name: 'Delete Matching Events' }) as HTMLButtonElement;
 
             // Act
@@ -339,7 +340,7 @@ describe('EventsBulkActionsDropdownMenu', () => {
 
             // Act
             await fireEvent.click(screen.getByRole('button', { name: 'Actions' }));
-            await fireEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
+            await fireEvent.click(screen.getByRole('menuitem', { name: /^Delete/ }));
             await fireEvent.click(screen.getByRole('button', { name: 'Delete Matching Events' }));
 
             // Assert

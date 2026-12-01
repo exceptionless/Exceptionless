@@ -62,7 +62,7 @@ test('deleting everything matching the filter runs in the background and shows p
 
         // Act
         await page.getByRole('button', { name: 'Actions' }).click();
-        await page.getByRole('menuitem', { name: 'Delete' }).click();
+        await page.getByRole('menuitem', { name: 'Delete Matching Events' }).click();
 
         // Assert
         await expect(page.getByRole('alertdialog')).toContainText(

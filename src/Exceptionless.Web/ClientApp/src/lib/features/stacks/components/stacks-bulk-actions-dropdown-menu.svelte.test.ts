@@ -122,7 +122,7 @@ describe('StacksBulkActionsDropdownMenu', () => {
         // Arrange
         renderMatching();
         await fireEvent.click(screen.getByRole('button', { name: 'Actions' }));
-        const trigger = screen.getByRole('menuitem', { name: 'Mark Snoozed' });
+        const trigger = screen.getByRole('menuitem', { name: 'Snooze' });
         trigger.focus();
 
         // Act
@@ -138,7 +138,7 @@ describe('StacksBulkActionsDropdownMenu', () => {
         // Arrange
         renderMatching();
         await fireEvent.click(screen.getByRole('button', { name: 'Actions' }));
-        const trigger = screen.getByRole('menuitem', { name: 'Mark Snoozed' });
+        const trigger = screen.getByRole('menuitem', { name: 'Snooze' });
         trigger.focus();
         await fireEvent.keyDown(trigger, { key: 'ArrowRight' });
 
