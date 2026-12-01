@@ -14,8 +14,7 @@
 
 {#snippet Fallback()}
 	<ChevronLeftIcon class={cn("cn-rtl-flip size-4", className)} />
-	<!-- CUSTOM: KEEP ACCESSIBLE PREVIOUS LABEL FOR SCREEN READERS/KEYBOARD CONTEXT; LABEL IS INTENTIONALLY COMMENTED TO AVOID BEING NUKED BY UPSTREAM UPDATES. -->
-	<!-- <span>Previous</span> -->
+	<!-- CUSTOM: ICON-ONLY BUTTON; THE ARIA-LABEL BELOW IS THE ACCESSIBLE NAME. -->
 {/snippet}
 
 <PaginationPrimitive.PrevButton

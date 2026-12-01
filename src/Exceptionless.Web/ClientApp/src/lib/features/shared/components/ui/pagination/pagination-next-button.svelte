@@ -13,8 +13,7 @@
 </script>
 
 {#snippet Fallback()}
-	<!-- CUSTOM: KEEP ACCESSIBLE NEXT LABEL FOR SCREEN READERS/KEYBOARD CONTEXT; LABEL IS INTENTIONALLY COMMENTED TO AVOID BEING NUKED BY UPSTREAM UPDATES. -->
-	<!-- <span>Next</span> -->
+	<!-- CUSTOM: ICON-ONLY BUTTON; THE ARIA-LABEL BELOW IS THE ACCESSIBLE NAME. -->
 	<ChevronRightIcon class={cn("cn-rtl-flip size-4", className)} />
 {/snippet}
 

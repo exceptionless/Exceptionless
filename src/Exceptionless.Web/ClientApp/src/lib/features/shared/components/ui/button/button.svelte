@@ -3,7 +3,7 @@
 	import { cn, type WithElementRef } from "#lib/utils.ts";
 	import type { HTMLAnchorAttributes, HTMLButtonAttributes } from "svelte/elements";
 
-	// CUSTOM: FORCE EXCEPTIONLESS PRIMARY/SUCCESS BUTTON COLORS TO STAY ON-BRAND FOR THE MOST-USED ACTIONS.
+	// CUSTOM: FORCE EXCEPTIONLESS PRIMARY BUTTON COLORS TO STAY ON-BRAND FOR THE MOST-USED ACTIONS.
 	const primaryActionVariant =
 		"bg-[#4f9630] text-white hover:bg-[#427f28] focus-visible:border-[#427f28] focus-visible:ring-[#4f9630]/20 dark:bg-[#4f9630] dark:hover:bg-[#427f28]";
 
@@ -14,7 +14,6 @@
 				default: primaryActionVariant,
 				outline: "border-border bg-background hover:bg-muted hover:text-foreground dark:bg-input/30 dark:border-input dark:hover:bg-input/50 aria-expanded:bg-muted aria-expanded:text-foreground",
 				secondary: "bg-secondary text-secondary-foreground hover:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_5%)] aria-expanded:bg-secondary aria-expanded:text-secondary-foreground",
-				success: primaryActionVariant,
 				ghost: "hover:border-accent-foreground/40 hover:bg-accent hover:text-accent-foreground aria-expanded:bg-muted aria-expanded:text-foreground",
 				destructive: "bg-destructive/10 hover:bg-destructive/20 focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/40 dark:bg-destructive/20 text-destructive focus-visible:border-destructive/40 dark:hover:bg-destructive/30",
 				link: "text-primary underline-offset-4 hover:underline",
