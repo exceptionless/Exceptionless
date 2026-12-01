@@ -1,6 +1,4 @@
 <script lang="ts">
-    import XIcon from '@lucide/svelte/icons/x';
-
     import Number from '#comp/formatters/number.svelte';
     import { Button } from '#comp/ui/button/index.ts';
 
@@ -32,9 +30,9 @@
     Lives in the table's floating toolbar next to the Actions menu, so what the actions will run against is always in view.
     While everything matching the filter is selected it says so instead of counting the page's rows. Counts of everything
     matching are approximate (~), because matches can come and go before the action runs.
-    On narrow screens the page hides the pager while anything is selected, and this shows short text and a clear button.
+    On narrow screens the page hides the pager while anything is selected, and this shows short text and a Clear segment.
 -->
-<div class="text-muted-foreground flex min-w-0 items-center gap-x-2 text-sm" data-slot="data-table-bulk-selection" role="status">
+<div class="text-muted-foreground flex min-w-0 flex-1 items-center gap-x-2 text-sm" data-slot="data-table-bulk-selection" role="status">
     {#if allMatchingCount !== undefined}
         <span class="text-foreground truncate font-medium">
             <span class="sr-only sm:not-sr-only">All</span>
@@ -56,8 +54,10 @@
         {/if}
     {/if}
     {#if hasSelection}
-        <Button aria-label="Clear selection" class="size-7 shrink-0 sm:hidden" onclick={onClear} size="icon" title="Clear selection" variant="ghost">
-            <XIcon />
+        <!-- Takes the pager's place at the right edge of the toolbar on narrow screens, styled like the toolbar's other segments. -->
+        <Button class="ml-auto shrink-0 rounded-l-none rounded-r-lg border-0 border-l sm:hidden" onclick={onClear} title="Clear selection" variant="outline">
+            <span class="sr-only">Clear selection</span>
+            <span aria-hidden="true">Clear</span>
         </Button>
     {/if}
 </div>

@@ -1139,7 +1139,7 @@
                     wrappedColumnIds={savedViewsState.wrappedColumnIds}
                 >
                     {#snippet footerChildren()}
-                        <div class="flex min-w-0 items-center gap-3">
+                        <div class="flex min-w-0 flex-1 items-center gap-3">
                             <EventsBulkActionsDropdownMenu allMatching={allMatchingTarget} onAllMatchingStarted={() => allMatching.clear()} {table} />
                             <DataTable.BulkSelection
                                 allMatchingCount={allMatching.active?.count}

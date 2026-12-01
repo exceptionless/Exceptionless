@@ -28,7 +28,7 @@ describe('DataTableBulkSelection', () => {
         await fireEvent.click(screen.getByRole('button', { name: 'Clear selection' }));
 
         // Assert
-        expect(statusText()).toBe('3 selected');
+        expect(statusText()).toMatch(/^3 selected\b/);
         expect(screen.queryByRole('button', { name: /Select all/ })).toBeNull();
         expect(onClear).toHaveBeenCalledOnce();
     });
@@ -55,7 +55,7 @@ describe('DataTableBulkSelection', () => {
         await fireEvent.click(screen.getAllByRole('button', { name: 'Clear selection' })[0]!);
 
         // Assert
-        expect(statusText()).toBe('All ~1,234 events matching this filter selected · Clear selection');
+        expect(statusText()).toMatch(/^All ~1,234 events matching this filter selected · Clear selection/);
         expect(statusText()).not.toContain('20 selected');
         expect(screen.queryByRole('button', { name: /Select all/ })).toBeNull();
         expect(onClear).toHaveBeenCalledOnce();
