@@ -745,13 +745,18 @@
 
     // Gmail-style "select everything matching the filter". It belongs to the query it was made for, so a different
     // filter, time range, project or saved view drops it.
-    const allMatching = createAllMatchingSelection(() =>
-        getAllMatchingIdentity({
-            filter: eventsQueryParameters.filter,
-            organizationId: organization.current,
-            savedViewId: savedViewsState.activeSavedView?.id,
-            time: eventsQueryParameters.time
-        })
+    const allMatching = createAllMatchingSelection(
+        () =>
+            getAllMatchingIdentity({
+                filter: eventsQueryParameters.filter,
+                organizationId: organization.current,
+                savedViewId: savedViewsState.activeSavedView?.id,
+                time: eventsQueryParameters.time
+            }),
+        async () => {
+            const result = await matchingTotalQuery.refetch();
+            return result.data?.meta.total as number | undefined;
+        }
     );
     const pageRowCount = $derived(table.getRowModel().rows.length);
     const isPageSelected = $derived(pageRowCount > 0 && table.getIsAllRowsSelected());
@@ -808,15 +813,12 @@
         table.setPageIndex(0);
     }
 
-    async function selectAllMatching() {
-        // Count again right now, so the number the user confirms is current. If the filter changes while the count is
-        // loading, the count belongs to the old filter and must not be bound to the new one.
-        const identity = allMatching.identity;
-        const result = await matchingTotalQuery.refetch();
-        const count = (result.data?.meta.total ?? totalMatching) as number | undefined;
-        if (count !== undefined) {
-            allMatching.select(count, identity);
+    function selectAllMatching() {
+        if (totalMatching === undefined) {
+            return;
         }
+
+        allMatching.select(totalMatching);
     }
 
     const debouncedReconciliationRefetch = debounce(1500, () => eventsQuery.refetch());
