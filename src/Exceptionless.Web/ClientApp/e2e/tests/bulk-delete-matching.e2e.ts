@@ -33,16 +33,16 @@ test('deleting everything matching the filter runs in the background and shows p
         await table.getByRole('checkbox', { name: 'Select all rows' }).click();
 
         // Assert
-        await expect(page.getByRole('status').filter({ hasText: `All ${PAGE_SIZE} events on this page are selected.` })).toBeVisible();
+        await expect(page.getByRole('status').filter({ hasText: `${PAGE_SIZE} selected` })).toBeVisible();
         await expect(page.getByRole('button', { name: `Select all ${EVENT_COUNT} events matching this filter` })).toBeVisible();
     });
 
-    await test.step('selecting everything matching the filter shows the total', async () => {
+    await test.step('selecting everything matching the filter shows the total instead of the page count', async () => {
         // Act
         await page.getByRole('button', { name: `Select all ${EVENT_COUNT} events matching this filter` }).click();
 
         // Assert
-        await expect(page.getByRole('status').filter({ hasText: `All ${EVENT_COUNT} events are selected` })).toBeVisible();
+        await expect(page.getByRole('status').filter({ hasText: `All ${EVENT_COUNT} events matching this filter selected` })).toBeVisible();
         await expect(page.getByRole('button', { name: 'Clear selection' })).toBeVisible();
     });
 
