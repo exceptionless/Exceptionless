@@ -4,11 +4,13 @@
 
 <script generics="TData extends RowData" lang="ts">
     import ChevronDown from '@lucide/svelte/icons/chevron-down';
+    import Trash from '@lucide/svelte/icons/trash-2';
     import { type RowData, type StockFeatures, type Table } from '@tanstack/svelte-table';
     import { toast } from 'svelte-sonner';
 
     import type { AllMatchingTarget } from '#features/shared/all-matching-selection.svelte.ts';
 
+    import Number from '#comp/formatters/number.svelte';
     import { Button } from '#comp/ui/button/index.ts';
     import * as DropdownMenu from '#comp/ui/dropdown-menu/index.ts';
     import { organization } from '#features/organizations/context.svelte.ts';
@@ -153,21 +155,34 @@
             </Button>
         {/snippet}
     </DropdownMenu.Trigger>
-    <DropdownMenu.Content>
+    <DropdownMenu.Content class="min-w-56">
         {#if stackActions.canRun}
             <DropdownMenu.Group>
-                <DropdownMenu.GroupHeading>{stackActions.matchingFilter ? 'Stacks of matching events' : 'Stacks of selected events'}</DropdownMenu.GroupHeading>
-                <p class="text-muted-foreground max-w-60 px-2 pb-1.5 text-xs" data-slot="stack-actions-scope">
-                    Changes every event in these stacks, not only the {stackActions.matchingFilter ? 'matching' : 'selected'} events.
-                </p>
+                <!-- Stack actions reach every event in the stacks, not only the selected rows; the confirmation spells it out. -->
+                <DropdownMenu.GroupHeading class="text-muted-foreground px-1.5 py-1 text-xs font-medium" data-slot="stack-actions-scope">
+                    Applies to
+                    {#if stackActions.matchingFilter}
+                        the matching stacks and all their events
+                    {:else if stackActions.count === 1}
+                        1 stack and all its events
+                    {:else}
+                        <Number value={stackActions.count} /> stacks and all their events
+                    {/if}
+                </DropdownMenu.GroupHeading>
                 <StackBulkActionItems actions={stackActions} />
             </DropdownMenu.Group>
             <DropdownMenu.Separator />
         {/if}
-        <DropdownMenu.Group>
-            <DropdownMenu.GroupHeading>Events</DropdownMenu.GroupHeading>
-            <DropdownMenu.Item onclick={confirmRemove} class="text-destructive" title="Delete event">Delete</DropdownMenu.Item>
-        </DropdownMenu.Group>
+        <DropdownMenu.Item onclick={confirmRemove} title="Delete the selected events" variant="destructive">
+            <Trash aria-hidden="true" />
+            {#if allMatching}
+                Delete Matching Events
+            {:else if selectedCount === 1}
+                Delete Event
+            {:else}
+                Delete <Number value={selectedCount} /> Events
+            {/if}
+        </DropdownMenu.Item>
     </DropdownMenu.Content>
 </DropdownMenu.Root>
 {#if selectedCount === 0}
