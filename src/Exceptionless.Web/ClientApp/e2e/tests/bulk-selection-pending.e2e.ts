@@ -28,7 +28,7 @@ for (const kind of ['event', 'stack'] as const) {
         const initialCount = page.waitForResponse((response) => isCountRequest(new URL(response.url())) && response.status() === 200);
         await table.getByRole('checkbox', { name: 'Select all rows' }).click();
         await (await initialCount).finished();
-        const selectAll = page.getByRole('button', { name: `Select all 5 ${kind}s matching this filter` });
+        const selectAll = page.getByRole('button', { name: `Select all ~5 ${kind}s matching this filter` });
         await selectAll.waitFor({ state: 'visible' });
         const countStarted = Promise.withResolvers<void>();
         const countReleased = Promise.withResolvers<void>();
@@ -42,32 +42,37 @@ for (const kind of ['event', 'stack'] as const) {
             { times: 1 }
         );
         const countResponse = page.waitForResponse((response) => isCountRequest(new URL(response.url())) && response.status() === 200);
+        const clearSelection = page.getByRole('button', { name: 'Clear selection' });
+        const selectionStatus = page.getByRole('status').filter({ has: clearSelection });
+        const dialog = page.getByRole('alertdialog');
 
         // Act
-        let selectionText: null | string;
-        let dialogText: null | string;
         try {
             await selectAll.click();
             await countStarted.promise;
             await page.getByRole('button', { name: 'Actions' }).click();
             await page.getByRole('menuitem', { name: kind === 'event' ? 'Delete' : 'Mark Ignored' }).click();
-            const dialog = page.getByRole('alertdialog');
-            await dialog.waitFor({ state: 'visible' });
-            dialogText = await dialog.textContent();
+
+            // Assert
+            const title = kind === 'event' ? 'Delete Matching Events' : 'Mark Matching Stacks Ignored';
+            await expect(dialog.getByRole('heading', { name: title })).toBeVisible({ timeout: 3_000 });
+            await expect(dialog).toContainText(new RegExp(`~5\\s+${kind}s match this filter`));
+
+            // Act
             await dialog.getByRole('button', { name: 'Cancel' }).click();
-            const selectionStatus = page.getByRole('status').filter({ hasText: `All 5 ${kind}s are selected` });
-            await selectionStatus.waitFor({ state: 'visible', timeout: 3_000 });
-            selectionText = await selectionStatus.textContent();
-            await page.getByRole('button', { name: 'Clear selection' }).click();
+
+            // Assert
+            await expect(selectionStatus).toContainText(new RegExp(`All\\s+~5\\s+${kind}s matching this filter\\s+selected`));
+
+            // Act
+            await clearSelection.click();
         } finally {
             countReleased.resolve();
+            await (await countResponse).finished();
         }
-        await (await countResponse).finished();
 
         // Assert
-        expect(selectionText).toContain(`All 5 ${kind}s are selected`);
-        expect(dialogText).toContain(`About 5 ${kind}s match this filter`);
-        await expect(page.getByRole('button', { name: 'Clear selection' })).toBeHidden();
+        await expect(clearSelection).toBeHidden();
         await expect(table.getByRole('checkbox', { name: 'Select all rows' })).not.toBeChecked();
     });
 }
