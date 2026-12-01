@@ -40,13 +40,17 @@
                 <A
                     href={resolve('/(app)/organization/[organizationId]/users', {
                         organizationId
-                    })}>users and pending invitations</A
+                    })}
                 >
+                    users and pending invitations
+                </A>
                 and <A
                     href={resolve('/(app)/organization/[organizationId]/projects', {
                         organizationId
-                    })}>projects</A
-                >. Event ingestion resumes automatically once both limits are met.
+                    })}
+                >
+                    projects
+                </A>. Event ingestion resumes automatically once both limits are met.
             </p>
         {:else if suspensionCode === SuspensionCode.Abuse || suspensionCode === SuspensionCode.Overage}
             <p>

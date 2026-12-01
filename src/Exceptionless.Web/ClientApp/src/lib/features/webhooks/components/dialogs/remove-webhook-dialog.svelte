@@ -30,8 +30,10 @@
                 class={buttonVariants({
                     variant: 'destructive'
                 })}
-                onclick={onSubmit}>Delete Webhook</AlertDialog.Action
+                onclick={onSubmit}
             >
+                Delete Webhook
+            </AlertDialog.Action>
         </AlertDialog.Footer>
     </AlertDialog.Content>
 </AlertDialog.Root>

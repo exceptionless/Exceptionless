@@ -141,8 +141,10 @@
             <DropdownMenu.Item title="Stop sending occurrence notifications for this stack" onclick={() => markIgnored()}>Ignored</DropdownMenu.Item>
             <DropdownMenu.Item
                 title="All future occurrences will be discarded and will not count against your event limit"
-                onclick={() => (openMarkStackDiscardedDialog = true)}>Discarded</DropdownMenu.Item
+                onclick={() => (openMarkStackDiscardedDialog = true)}
             >
+                Discarded
+            </DropdownMenu.Item>
         </DropdownMenu.Group>
     </DropdownMenu.Content>
 </DropdownMenu.Root>

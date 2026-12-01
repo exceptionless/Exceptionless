@@ -66,8 +66,8 @@
                     You are currently on the
                     {#if canChangePlan}
                         <Button variant="link" class="h-auto p-0" onclick={() => (changePlanDialogOpen = true)}>
-                            <span class="font-bold">{organizationQuery.data?.plan_name}</span> plan</Button
-                        >
+                            <span class="font-bold">{organizationQuery.data?.plan_name}</span> plan
+                        </Button>
                     {:else}
                         <span class="font-bold">{organizationQuery.data?.plan_name}</span> plan
                     {/if}
@@ -80,9 +80,9 @@
                     (<TimeAgo value={nextBillingDate} />).
 
                     {#if canChangePlan}
-                        <Button variant="link" class="h-auto p-0" onclick={() => (changePlanDialogOpen = true)}
-                            >Click here to change your plan or billing information.</Button
-                        >
+                        <Button variant="link" class="h-auto p-0" onclick={() => (changePlanDialogOpen = true)}>
+                            Click here to change your plan or billing information.
+                        </Button>
                     {/if}
                 </p>
             </div>

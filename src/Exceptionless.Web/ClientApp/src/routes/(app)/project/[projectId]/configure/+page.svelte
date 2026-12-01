@@ -272,9 +272,9 @@
             <ListeningStatus bind:isTakingAWhile bind:troubleshootingOpen platform={selectedPlatform} serverUrl={serverUrls.submissionServerUrl}>
                 {#snippet actions()}
                     {#if projectConfigureCheckpoint && projectConfigureCheckpoint.checkpointName !== 'choose-platform'}
-                        <Button onclick={() => projectConfigureCheckpoint && tourActions.dismiss(projectConfigureCheckpoint)} size="sm" variant="ghost"
-                            >End guide</Button
-                        >
+                        <Button onclick={() => projectConfigureCheckpoint && tourActions.dismiss(projectConfigureCheckpoint)} size="sm" variant="ghost">
+                            End guide
+                        </Button>
                     {/if}
                     <SampleDataButton onQueued={() => (sampleDataRequested = true)} {projectId} projectName={projectQuery.data?.name} size="sm" />
                 {/snippet}
@@ -356,8 +356,10 @@
                         JavaScript, <A
                             href={resolve('/(app)/project/[projectId]/source-maps', {
                                 projectId
-                            })}>upload and manage them</A
-                        > to restore the original function names and source locations.
+                            })}
+                        >
+                            upload and manage them
+                        </A> to restore the original function names and source locations.
                     </P>
                 </NotificationDescription>
             </Notification>

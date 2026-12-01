@@ -20,8 +20,10 @@
             id: application.id
         })}
         class="font-medium"
-        title={application.name}>{application.name}</A
+        title={application.name}
     >
+        {application.name}
+    </A>
     <div class="text-muted-foreground text-xs">Updated <TimeAgo value={application.updated_utc} /></div>
     {#if application.is_disabled}
         <Badge variant="outline">Disabled</Badge>
