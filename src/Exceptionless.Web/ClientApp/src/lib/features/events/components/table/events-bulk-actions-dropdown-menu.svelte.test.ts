@@ -136,7 +136,7 @@ describe('EventsBulkActionsDropdownMenu', () => {
 
         // Act
         await fireEvent.click(screen.getByRole('button', { name: 'Actions' }));
-        await fireEvent.click(screen.getByRole('menuitem', { name: 'Mark Ignored' }));
+        await fireEvent.click(screen.getByRole('menuitem', { name: 'Ignored' }));
 
         // Assert
         expect((screen.getByRole('alertdialog').textContent ?? '').replace(/\s+/g, ' ')).toContain(
@@ -150,7 +150,7 @@ describe('EventsBulkActionsDropdownMenu', () => {
         const table = threeEventsInTwoStacks() as unknown as { resetRowSelection: () => void };
         render(EventsBulkActionsDropdownMenu, { props: { table: table as never } });
         await fireEvent.click(screen.getByRole('button', { name: 'Actions' }));
-        await fireEvent.click(screen.getByRole('menuitem', { name: 'Mark Ignored' }));
+        await fireEvent.click(screen.getByRole('menuitem', { name: 'Ignored' }));
 
         // Act
         await fireEvent.click(screen.getByRole('button', { name: 'Mark 2 Stacks Ignored' }));
@@ -176,7 +176,7 @@ describe('EventsBulkActionsDropdownMenu', () => {
 
         // Act
         await fireEvent.click(screen.getByRole('button', { name: 'Actions' }));
-        await fireEvent.click(screen.getByRole('menuitem', { name: 'Mark Critical' }));
+        await fireEvent.click(screen.getByRole('menuitem', { name: 'Critical' }));
 
         // Assert
         const dialogText = (screen.getByRole('alertdialog').textContent ?? '').replace(/\s+/g, ' ');
@@ -192,7 +192,7 @@ describe('EventsBulkActionsDropdownMenu', () => {
         } as never;
         render(EventsBulkActionsDropdownMenu, { props: { table } });
         await fireEvent.click(screen.getByRole('button', { name: 'Actions' }));
-        await fireEvent.click(screen.getByRole('menuitem', { name: 'Mark Critical' }));
+        await fireEvent.click(screen.getByRole('menuitem', { name: 'Critical' }));
 
         // Act
         await fireEvent.click(screen.getByRole('button', { name: 'Mark Stack Critical' }));
@@ -220,7 +220,7 @@ describe('EventsBulkActionsDropdownMenu', () => {
         expect((document.querySelector('[data-slot="stack-actions-scope"]')?.textContent ?? '').replace(/\s+/g, ' ').trim()).toBe(
             'Applies to 1 stack and all its events'
         );
-        expect(screen.getByRole('menuitem', { name: 'Mark Open' })).toBeTruthy();
+        expect(screen.getByRole('menuitem', { name: 'Open' })).toBeTruthy();
     });
 
     describe('when everything matching the filter is selected', () => {
@@ -275,7 +275,7 @@ describe('EventsBulkActionsDropdownMenu', () => {
 
             // Act
             await fireEvent.click(screen.getByRole('button', { name: 'Actions' }));
-            await fireEvent.click(screen.getByRole('menuitem', { name: 'Mark Ignored' }));
+            await fireEvent.click(screen.getByRole('menuitem', { name: 'Ignored' }));
             const dialogText = (screen.getByRole('alertdialog').textContent ?? '').replace(/\s+/g, ' ');
             await fireEvent.click(screen.getByRole('button', { name: 'Mark Matching Stacks Ignored' }));
 
@@ -299,7 +299,7 @@ describe('EventsBulkActionsDropdownMenu', () => {
 
             // Act
             await fireEvent.click(screen.getByRole('button', { name: 'Actions' }));
-            await fireEvent.click(screen.getByRole('menuitem', { name: 'Mark Ignored' }));
+            await fireEvent.click(screen.getByRole('menuitem', { name: 'Ignored' }));
 
             // Assert
             const dialogText = (screen.getByRole('alertdialog').textContent ?? '').replace(/\s+/g, ' ');

@@ -57,7 +57,7 @@ describe('StacksBulkActionsDropdownMenu', () => {
         trigger.focus();
         expect(document.activeElement).toBe(trigger);
         await fireEvent.click(trigger);
-        expect(screen.queryByRole('menuitem', { name: 'Mark Open' })).toBeNull();
+        expect(screen.queryByRole('menuitem', { name: 'Open' })).toBeNull();
     });
 
     it('enables bulk actions when a stack is selected', () => {
@@ -82,7 +82,7 @@ describe('StacksBulkActionsDropdownMenu', () => {
         render(StacksBulkActionsDropdownMenu, { props: { onAllMatchingStarted, table } });
 
         // Act
-        await choose('Mark Ignored');
+        await choose('Ignored');
 
         // Assert
         await waitFor(() =>
@@ -100,8 +100,8 @@ describe('StacksBulkActionsDropdownMenu', () => {
     });
 
     it.each([
-        ['Mark Open', 'Mark Matching Stacks Open', 'stacks.change-status', { status: 'open' }],
-        ['Mark Ignored', 'Mark Matching Stacks Ignored', 'stacks.change-status', { status: 'ignored' }]
+        ['Open', 'Mark Matching Stacks Open', 'stacks.change-status', { status: 'open' }],
+        ['Ignored', 'Mark Matching Stacks Ignored', 'stacks.change-status', { status: 'ignored' }]
     ])('confirms the estimated count and then starts %s on everything matching', async (item, button, type, parameters) => {
         // Arrange
         const { onAllMatchingStarted, resetRowSelection } = renderMatching();
@@ -122,7 +122,7 @@ describe('StacksBulkActionsDropdownMenu', () => {
         // Arrange
         renderMatching();
         await fireEvent.click(screen.getByRole('button', { name: 'Actions' }));
-        const trigger = screen.getByRole('menuitem', { name: 'Snooze' });
+        const trigger = screen.getByRole('menuitem', { name: 'Snoozed' });
         trigger.focus();
 
         // Act
@@ -138,7 +138,7 @@ describe('StacksBulkActionsDropdownMenu', () => {
         // Arrange
         renderMatching();
         await fireEvent.click(screen.getByRole('button', { name: 'Actions' }));
-        const trigger = screen.getByRole('menuitem', { name: 'Snooze' });
+        const trigger = screen.getByRole('menuitem', { name: 'Snoozed' });
         trigger.focus();
         await fireEvent.keyDown(trigger, { key: 'ArrowRight' });
 
@@ -162,7 +162,7 @@ describe('StacksBulkActionsDropdownMenu', () => {
         renderMatching();
 
         // Act
-        await choose('Mark Fixed');
+        await choose('Fixed');
         await fireEvent.input(screen.getByLabelText('Version'), { target: { value: '1.2.3' } });
         await fireEvent.click(screen.getByRole('button', { name: 'Mark Matching Stacks Fixed' }));
 
@@ -200,7 +200,7 @@ describe('StacksBulkActionsDropdownMenu', () => {
         renderMatching();
 
         // Act
-        await choose('Mark Discarded');
+        await choose('Discarded');
         await fireEvent.click(screen.getByRole('button', { name: 'Discard Matching Stacks' }));
 
         // Assert
