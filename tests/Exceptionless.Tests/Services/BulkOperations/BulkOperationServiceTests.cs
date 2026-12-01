@@ -276,7 +276,7 @@ public class BulkOperationServiceTests : TestWithLoggingBase, IDisposable
     /// <summary>A task that selects everything matching a filter, or exactly <paramref name="ids"/> generated ids when set.</summary>
     private BackgroundTask NewTask(string type, string? projectId, string organizationId = OrganizationId, int? ids = null)
     {
-        var now = _time.GetUtcNow().UtcDateTime;
+        var utcNow = _time.GetUtcNow().UtcDateTime;
         return new BackgroundTask
         {
             OrganizationId = organizationId,
@@ -295,8 +295,8 @@ public class BulkOperationServiceTests : TestWithLoggingBase, IDisposable
                     {
                         Kind = BulkOperationSelectionKind.Filter,
                         Filter = String.Empty,
-                        UtcStart = now.AddDays(-7),
-                        UtcEnd = now
+                        UtcStart = utcNow.AddDays(-7),
+                        UtcEnd = utcNow
                     }
             }
         };

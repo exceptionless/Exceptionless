@@ -39,6 +39,18 @@
         }
     }
 
+    const providerDisplayNames: Record<string, string> = {
+        facebook: 'Facebook',
+        github: 'GitHub',
+        google: 'Google',
+        microsoft: 'Microsoft',
+        windowslive: 'Windows Live'
+    };
+
+    function getProviderDisplayName(provider: string) {
+        return providerDisplayNames[provider.toLowerCase()] ?? provider;
+    }
+
     const linkOptions = {
         linkToCurrentUser: true
     };
@@ -89,7 +101,7 @@
                         {#each oauthAccounts as account (account.provider_user_id)}
                             {@const canUnlinkAccount = hasLocalAccount || activeOAuthAccounts.length > 1 || !activeOAuthAccounts.includes(account)}
                             <Table.Row>
-                                <Table.Cell class="capitalize">{account.provider} ({account.username || account.provider_user_id})</Table.Cell>
+                                <Table.Cell>{getProviderDisplayName(account.provider)} ({account.username || account.provider_user_id})</Table.Cell>
                                 <Table.Cell class="text-right">
                                     <Button
                                         aria-label="Remove {account.provider} account"
