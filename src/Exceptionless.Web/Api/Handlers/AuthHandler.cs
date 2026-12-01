@@ -560,8 +560,13 @@ public class AuthHandler(
             {
                 if (!String.Equals(existingUser.Id, currentUser.Id, StringComparison.Ordinal))
                 {
+                    // Moving the only sign-in method would lock the other account out.
                     if (!existingUser.RemoveOAuthAccount(userInfo.ProviderName, userInfo.Id))
-                        throw new Exception($"Unable to remove existing oauth account for existing user: {existingUser.EmailAddress}");
+                    {
+                        logger.LogWarning("Unable to link {Provider} account because it is the only sign-in method for another user", userInfo.ProviderName);
+                        string providerName = GetProviderDisplayName(userInfo.ProviderName);
+                        return Result.Conflict($"This {providerName} account is the only way to sign in to another Exceptionless account. Sign in with {providerName}, add a password or another sign-in method to that account, then link it here.");
+                    }
 
                     existingUser.AuthenticationVersion = Core.Extensions.StringExtensions.GetNewToken();
                     await userRepository.SaveAsync(existingUser, o => o.Cache());
@@ -671,6 +676,17 @@ public class AuthHandler(
             logger.LogWarning("Removed {Count} unverified Microsoft logins from {EmailAddress} after the email address was verified", accounts.Length, user.EmailAddress);
 
         return accounts.Length > 0;
+    }
+
+    private static string GetProviderDisplayName(string providerName)
+    {
+        return providerName.ToLowerInvariant() switch
+        {
+            OAuthAccount.KnownProviders.GitHub => "GitHub",
+            OAuthAccount.KnownProviders.Google => "Google",
+            OAuthAccount.KnownProviders.Microsoft => "Microsoft",
+            _ => providerName
+        };
     }
 
     private static bool IsMicrosoftProvider(string providerName)
