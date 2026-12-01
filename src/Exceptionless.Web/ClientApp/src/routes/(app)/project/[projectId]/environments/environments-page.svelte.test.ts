@@ -242,7 +242,7 @@ describe('Environments page', () => {
         // Assert
         expect(mocks.countMatching).toHaveBeenCalledWith('project-id', filter);
         expect(dialog.querySelector('[data-slot="alert-dialog-title"]')?.textContent?.trim()).toBe(`Delete all events from ${name}?`);
-        expect(description).toContain(`About 42 events from all time in ${name} will be deleted.`);
+        expect(description).toContain(`~42 events from all time in ${name} will be deleted.`);
         await waitFor(() =>
             expect(mocks.startBulk).toHaveBeenCalledWith({
                 organization_id: 'organization-id',

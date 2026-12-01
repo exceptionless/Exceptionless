@@ -46,7 +46,7 @@ public partial class BulkOperationEndpointTests
         // Assert
         Assert.Equal("stacks.change-status", created.Type);
         Assert.Equal(5, created.Total);
-        Assert.StartsWith("Mark 5 stacks matching filter as ignored", created.Description);
+        Assert.StartsWith("Mark ~5 stacks matching filter as ignored", created.Description);
         Assert.Equal(BackgroundTaskStatus.Completed, finished.Status);
         Assert.Equal(5, finished.Succeeded);
         Assert.Equal(0, finished.Failed);
@@ -166,7 +166,7 @@ public partial class BulkOperationEndpointTests
 
         // Assert
         Assert.Equal(1, created.Total);
-        Assert.Equal("Delete 1 stacks matching filter", created.Description);
+        Assert.Equal("Delete ~1 stacks matching filter", created.Description);
         Assert.Equal(BackgroundTaskStatus.Completed, (await GetOperationAsync(created.Id)).Status);
         Assert.Equal(matching.Select(s => s.Id).Order(), deletedBulk.Select(s => s.Id).Order());
         Assert.All(deletedBulk, s => Assert.True(s.IsDeleted));

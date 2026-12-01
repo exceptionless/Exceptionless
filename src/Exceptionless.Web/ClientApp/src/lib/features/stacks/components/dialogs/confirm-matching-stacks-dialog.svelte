@@ -42,7 +42,7 @@
         <AlertDialog.Header>
             <AlertDialog.Title>{label}</AlertDialog.Title>
             <AlertDialog.Description>
-                About <Number value={count} />
+                ~<Number value={count} />
                 {count === 1 ? 'stack matches' : 'stacks match'} this filter. The final count may differ.
                 {#if detail}
                     {detail}
