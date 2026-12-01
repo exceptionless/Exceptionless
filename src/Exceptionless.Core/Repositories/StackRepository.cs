@@ -270,7 +270,7 @@ ctx._source.is_regression_notification_pending = params.notificationPending;";
         }
     }
 
-    public async Task UpdateStateAsync(IReadOnlyCollection<Stack> stacks)
+    public Task UpdateStateAsync(IReadOnlyCollection<Stack> stacks)
     {
         // Only the fields a status change owns are written. Whole-document saves of a copy that was read earlier would roll back counters
         // that ingestion incremented since, so patch the document that is current in the index.
@@ -291,10 +291,9 @@ ctx._source.date_fixed = params.dateFixed;
 ctx._source.is_new_notification_pending = params.isNewNotificationPending;
 ctx._source.is_regression_notification_pending = params.isRegressionNotificationPending;";
 
-        int remaining = stacks.Count;
-        foreach (var stack in stacks)
-        {
-            var operation = new ScriptPatch(script.TrimScript())
+        return PatchStacksAsync(stacks,
+            stack => (stack.Status, stack.SnoozeUntilUtc, stack.FixedInVersion, stack.DateFixed, stack.IsNewNotificationPending, stack.IsRegressionNotificationPending),
+            stack => new ScriptPatch(script.TrimScript())
             {
                 Params = new Dictionary<string, object>(6)
                 {
@@ -305,46 +304,73 @@ ctx._source.is_regression_notification_pending = params.isRegressionNotification
                     { "isNewNotificationPending", stack.IsNewNotificationPending },
                     { "isRegressionNotificationPending", stack.IsRegressionNotificationPending }
                 }
-            };
-
-            await PatchStackAsync(stack, operation, waitForRefresh: --remaining == 0);
-        }
+            });
     }
 
-    public async Task SoftDeleteAsync(IReadOnlyCollection<Stack> stacks)
+    public Task SoftDeleteAsync(IReadOnlyCollection<Stack> stacks)
     {
-        int remaining = stacks.Count;
-        foreach (var stack in stacks)
-            await PatchStackAsync(stack, new PartialPatch(new { is_deleted = true, updated_utc = _timeProvider.GetUtcNow().UtcDateTime }), waitForRefresh: --remaining == 0);
+        var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
+        return PatchStacksAsync(stacks, _ => true, _ => new PartialPatch(new { is_deleted = true, updated_utc = utcNow }));
     }
 
-    public async Task UpdateCriticalAsync(IReadOnlyCollection<Stack> stacks)
+    public Task UpdateCriticalAsync(IReadOnlyCollection<Stack> stacks)
     {
-        int remaining = stacks.Count;
-        foreach (var stack in stacks)
-        {
-            var operation = new PartialPatch(new { occurrences_are_critical = stack.OccurrencesAreCritical, updated_utc = _timeProvider.GetUtcNow().UtcDateTime });
-            await PatchStackAsync(stack, operation, waitForRefresh: --remaining == 0);
-        }
+        var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
+        return PatchStacksAsync(stacks, stack => stack.OccurrencesAreCritical,
+            stack => new PartialPatch(new { occurrences_are_critical = stack.OccurrencesAreCritical, updated_utc = utcNow }));
     }
 
     /// <summary>
-    /// Patches one stack. With <paramref name="waitForRefresh"/> the patch returns only once the index's next scheduled refresh
-    /// has made it searchable (refresh=wait_for); it never forces a refresh. A refresh makes every earlier write searchable too,
-    /// so callers set it on the final patch of a change only, whatever order the stacks are in. A list reloaded as soon as the
-    /// change finishes then no longer shows the old state, at the cost of up to one refresh interval of latency per change.
+    /// Applies a user's change to the stacks. Stacks that get the same change (the same <paramref name="changeKey"/>) share one bulk
+    /// request with refresh=wait_for, which returns once the index's next scheduled refresh has made the writes searchable on every
+    /// shard the request touched. It never forces a refresh. A list reloaded as soon as the change finishes no longer shows the old
+    /// state, at the cost of up to one refresh interval of latency per distinct change. Then clients are told which organization and
+    /// project changed, so open pages update.
     /// </summary>
-    private async Task PatchStackAsync(Stack stack, IPatchOperation operation, bool waitForRefresh)
+    private async Task PatchStacksAsync<TKey>(IReadOnlyCollection<Stack> stacks, Func<Stack, TKey> changeKey, Func<Stack, IPatchOperation> createOperation)
     {
-        try
+        if (stacks.Count is 0)
+            return;
+
+        foreach (var change in stacks.GroupBy(changeKey))
         {
-            await PatchAsync(stack.Id, operation, o => waitForRefresh ? o.ImmediateConsistency(shouldWait: true) : o);
-            await InvalidateStackCacheAsync(stack);
+            var changed = change.ToList();
+            try
+            {
+                await PatchAsync(new Ids(changed.Select(s => s.Id)), createOperation(changed[0]), o => o.ImmediateConsistency(shouldWait: true).Notifications(false));
+            }
+            catch (DocumentNotFoundException)
+            {
+                _logger.LogWarning("Stack {StackId} not found when updating it", changed[0].Id);
+            }
+            catch (DocumentException ex) when (ex.InnerException is null && ex is not VersionConflictDocumentException)
+            {
+                // Items of a bulk request fail on their own, for example a stack deleted since it was read; the rest are applied.
+                _logger.LogWarning(ex, "Some of {StackCount} stacks could not be updated", changed.Count);
+            }
+
+            foreach (var stack in changed)
+                await InvalidateStackCacheAsync(stack);
         }
-        catch (DocumentNotFoundException)
+
+        await PublishStackChangesAsync(stacks);
+    }
+
+    /// <summary>
+    /// The patches above can't publish change messages with the organization and project, and clients only receive scoped ones.
+    /// One changed stack is named by id; for more, one message per project refreshes that project's stacks.
+    /// </summary>
+    private async Task PublishStackChangesAsync(IReadOnlyCollection<Stack> stacks)
+    {
+        if (stacks.Count is 1)
         {
-            _logger.LogWarning("Stack {StackId} not found when updating its state", stack.Id);
+            var stack = stacks.First();
+            await PublishMessageAsync(CreateEntityChanged(ChangeType.Saved, stack.OrganizationId, stack.ProjectId, null, stack.Id));
+            return;
         }
+
+        foreach (var project in stacks.Select(s => (s.OrganizationId, s.ProjectId)).Distinct())
+            await PublishMessageAsync(CreateEntityChanged(ChangeType.Saved, project.OrganizationId, project.ProjectId));
     }
 
     public Task<long> SoftDeleteByProjectIdAsync(string organizationId, string projectId)

@@ -20,6 +20,8 @@ export interface PendingConfirm {
     action: string;
     /** What the choice does, shown in the confirmation, e.g. the snooze duration and when it ends. */
     detail?: string;
+    /** The action only changes future occurrences (marking them critical), not the stack's existing events. */
+    futureOccurrencesOnly?: boolean;
     /** What the stacks become, e.g. "Ignored" in "Mark 2 Stacks Ignored". */
     outcome?: string;
     parameters: Record<string, string>;
@@ -57,10 +59,16 @@ export class StackBulkActions {
     public openRemove = $state(false);
     public pendingConfirm = $state<PendingConfirm>();
 
+    /** Something is selected the actions can run on. The stack count of "all matching" can still be unknown. */
+    public get canRun(): boolean {
+        return this.matchingFilter || this.#options.stackIds().length > 0;
+    }
+
+    /** How many stacks an action changes. 0 when it runs against everything matching and the stack count isn't known yet. */
     public get count(): number {
         const target = this.#options.allMatching();
         if (target) {
-            return this.#options.allMatchingStackCount?.() ?? target.count;
+            return this.#options.allMatchingStackCount ? (this.#options.allMatchingStackCount() ?? 0) : target.count;
         }
 
         return this.#options.stackIds().length;
@@ -115,6 +123,10 @@ export class StackBulkActions {
     public async markCritical(critical: boolean): Promise<void> {
         await this.#runOrConfirm({
             action: 'Mark',
+            detail: critical
+                ? "Future occurrences are marked critical. Whether that sends notifications depends on each project's notification settings."
+                : 'Future occurrences are no longer marked critical.',
+            futureOccurrencesOnly: true,
             outcome: critical ? 'Critical' : 'Not Critical',
             parameters: {
                 critical: critical ? 'true' : 'false'
@@ -237,7 +249,7 @@ export class StackBulkActions {
         const target = this.#options.allMatching();
         const stackIds = this.#options.stackIds();
         const organizationId = target?.organizationId ?? organization.current;
-        if (!organizationId || this.count === 0 || this.#isStarting || this.#confirmedIdentity !== this.#selectionIdentity) {
+        if (!organizationId || !this.canRun || this.#isStarting || this.#confirmedIdentity !== this.#selectionIdentity) {
             return;
         }
 

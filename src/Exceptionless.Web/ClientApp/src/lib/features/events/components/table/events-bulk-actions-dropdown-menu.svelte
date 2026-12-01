@@ -154,7 +154,7 @@
         {/snippet}
     </DropdownMenu.Trigger>
     <DropdownMenu.Content>
-        {#if stackActions.count > 0}
+        {#if stackActions.canRun}
             <DropdownMenu.Group>
                 <DropdownMenu.GroupHeading>{stackActions.matchingFilter ? 'Stacks of matching events' : 'Stacks of selected events'}</DropdownMenu.GroupHeading>
                 <p class="text-muted-foreground max-w-60 px-2 pb-1.5 text-xs" data-slot="stack-actions-scope">

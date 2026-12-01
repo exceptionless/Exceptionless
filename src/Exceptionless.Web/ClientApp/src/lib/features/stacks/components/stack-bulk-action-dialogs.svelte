@@ -44,6 +44,7 @@
         count={actions.count}
         detail={actions.pendingConfirm.detail}
         fromEvents={actions.fromEvents}
+        futureOccurrencesOnly={actions.pendingConfirm.futureOccurrencesOnly}
         matchingFilter={actions.matchingFilter}
         outcome={actions.pendingConfirm.outcome}
         selectedEventCount={actions.selectedEventCount}

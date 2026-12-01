@@ -1,4 +1,5 @@
 using Exceptionless.Core.Extensions;
+using Exceptionless.Core.Messaging.Models;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Repositories;
 using Exceptionless.Core.Repositories.Queries;
@@ -7,6 +8,8 @@ using Exceptionless.DateTimeExtensions;
 using Exceptionless.Tests.Utility;
 using Foundatio.Caching;
 using Foundatio.Repositories;
+using Foundatio.Repositories.Elasticsearch;
+using Foundatio.Repositories.Models;
 using Foundatio.Repositories.Options;
 using Foundatio.Serializer;
 using Xunit;
@@ -380,6 +383,72 @@ public sealed class StackRepositoryTests : IntegrationTestsBase
         // Assert
         var ignored = await _repository.FindAsync(q => q.FilterExpression("status:ignored"));
         Assert.Equal(2, ignored.Total);
+    }
+
+    [Fact]
+    public async Task UpdateStateAsync_WhenStacksGetDifferentChanges_AppliesEachAndKeepsCounters()
+    {
+        // Arrange
+        List<Stack> stacks = [
+            _stackData.GenerateStack(projectId: TestConstants.ProjectId, organizationId: TestConstants.OrganizationId),
+            _stackData.GenerateStack(projectId: TestConstants.ProjectId, organizationId: TestConstants.OrganizationId),
+            _stackData.GenerateStack(projectId: TestConstants.ProjectId, organizationId: TestConstants.OrganizationId)
+        ];
+        await _repository.AddAsync(stacks, o => o.ImmediateConsistency());
+        var utcNow = TimeProvider.GetUtcNow().UtcDateTime;
+        await _repository.IncrementEventCounterAsync(TestConstants.OrganizationId, TestConstants.ProjectId, stacks[0].Id, utcNow, utcNow, 5, sendNotifications: false);
+        stacks[0].Status = StackStatus.Ignored;
+        stacks[1].Status = StackStatus.Ignored;
+        stacks[2].Status = StackStatus.Discarded;
+
+        // Act
+        await _repository.UpdateStateAsync(stacks);
+
+        // Assert
+        Assert.Equal(2, (await _repository.FindAsync(q => q.FilterExpression("status:ignored"))).Total);
+        Assert.Equal(1, (await _repository.FindAsync(q => q.FilterExpression("status:discarded"))).Total);
+        var counted = await _repository.GetByIdAsync(stacks[0].Id, o => o.Cache(false));
+        Assert.NotNull(counted);
+        Assert.Equal(stacks[0].TotalOccurrences + 5, counted.TotalOccurrences);
+    }
+
+    [Fact]
+    public async Task UpdateCriticalAsync_WhenStacksChange_PublishesTheChangeForTheirProject()
+    {
+        // Arrange
+        List<Stack> stacks = [
+            _stackData.GenerateStack(projectId: TestConstants.ProjectId, organizationId: TestConstants.OrganizationId),
+            _stackData.GenerateStack(projectId: TestConstants.ProjectId, organizationId: TestConstants.OrganizationId)
+        ];
+        await _repository.AddAsync(stacks, o => o.ImmediateConsistency().Notifications(false));
+        // Messages for an organization nobody is connected to are dropped before they reach the bus, so capture them before that.
+        var messages = new System.Collections.Concurrent.ConcurrentQueue<EntityChanged>();
+        var repository = (StackRepository)_repository;
+        Func<object, BeforePublishEntityChangedEventArgs<Stack>, Task> capture = (_, args) =>
+        {
+            messages.Enqueue(args.Message);
+            return Task.CompletedTask;
+        };
+        repository.BeforePublishEntityChanged.AddHandler(capture);
+        foreach (var stack in stacks)
+            stack.OccurrencesAreCritical = true;
+
+        // Act
+        try
+        {
+            await _repository.UpdateCriticalAsync(stacks);
+        }
+        finally
+        {
+            repository.BeforePublishEntityChanged.RemoveHandler(capture);
+        }
+
+        // Assert
+        Assert.Equal(2, (await _repository.FindAsync(q => q.FilterExpression("critical:true"))).Total);
+        var changed = Assert.Single(messages, m => m.Type == nameof(Stack));
+        Assert.Equal(TestConstants.OrganizationId, changed.Data[ExtendedEntityChanged.KnownKeys.OrganizationId]);
+        Assert.Equal(TestConstants.ProjectId, changed.Data[ExtendedEntityChanged.KnownKeys.ProjectId]);
+        Assert.Null(changed.Id);
     }
 
     [Fact]

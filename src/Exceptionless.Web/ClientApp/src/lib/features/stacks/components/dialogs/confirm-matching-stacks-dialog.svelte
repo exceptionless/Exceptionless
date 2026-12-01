@@ -18,6 +18,8 @@
         detail?: string;
         /** The action was started from the events list, so it reaches events beyond the selection. */
         fromEvents?: boolean;
+        /** The action only changes future occurrences, not existing events. */
+        futureOccurrencesOnly?: boolean;
         /** The action runs against everything matching the filter instead of selected stacks. */
         matchingFilter?: boolean;
         open: boolean;
@@ -27,7 +29,18 @@
         selectedEventCount?: number;
     }
 
-    let { action, confirm, count, detail, fromEvents = false, matchingFilter = true, open = $bindable(), outcome, selectedEventCount }: Props = $props();
+    let {
+        action,
+        confirm,
+        count,
+        detail,
+        fromEvents = false,
+        futureOccurrencesOnly = false,
+        matchingFilter = true,
+        open = $bindable(),
+        outcome,
+        selectedEventCount
+    }: Props = $props();
     let submitting = $state(false);
 
     async function onSubmit() {
@@ -64,7 +77,7 @@
         <AlertDialog.Header>
             <AlertDialog.Title>{@render title()}</AlertDialog.Title>
             <AlertDialog.Description>
-                {#if matchingFilter}
+                {#if matchingFilter && count > 0}
                     ~<Number value={count} />
                     {count === 1 ? 'stack matches' : 'stacks match'} this filter. The final count may differ.
                 {/if}
@@ -74,7 +87,7 @@
             </AlertDialog.Description>
         </AlertDialog.Header>
         {#if fromEvents}
-            <StackEventScopeNote {matchingFilter} {selectedEventCount} stackCount={count} />
+            <StackEventScopeNote {futureOccurrencesOnly} {matchingFilter} {selectedEventCount} stackCount={count} />
         {/if}
         <AlertDialog.Footer>
             <AlertDialog.Cancel disabled={submitting}>Cancel</AlertDialog.Cancel>

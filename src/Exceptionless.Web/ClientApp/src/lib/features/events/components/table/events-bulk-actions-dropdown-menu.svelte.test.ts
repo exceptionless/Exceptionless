@@ -118,10 +118,8 @@ describe('EventsBulkActionsDropdownMenu', () => {
         expect(startBulkOperation).not.toHaveBeenCalled();
     });
 
-    it('changes the status of the distinct stacks of the selected events', async () => {
-        // Arrange
-        const resetRowSelection = vi.fn();
-        const table = {
+    const threeEventsInTwoStacks = () =>
+        ({
             getSelectedRowModel: () => ({
                 flatRows: [
                     { id: 'event-1', original: { stack_id: 'stack-a' } },
@@ -129,21 +127,35 @@ describe('EventsBulkActionsDropdownMenu', () => {
                     { id: 'event-3', original: { stack_id: 'stack-b' } }
                 ]
             }),
-            resetRowSelection
-        } as never;
-        render(EventsBulkActionsDropdownMenu, { props: { table } });
+            resetRowSelection: vi.fn()
+        }) as never;
+
+    it('asks before a stack action and says it changes every event in the stacks', async () => {
+        // Arrange
+        render(EventsBulkActionsDropdownMenu, { props: { table: threeEventsInTwoStacks() } });
 
         // Act
         await fireEvent.click(screen.getByRole('button', { name: 'Actions' }));
         await fireEvent.click(screen.getByRole('menuitem', { name: 'Mark Ignored' }));
-        const dialogText = (screen.getByRole('alertdialog').textContent ?? '').replace(/\s+/g, ' ');
+
+        // Assert
+        expect((screen.getByRole('alertdialog').textContent ?? '').replace(/\s+/g, ' ')).toContain(
+            'This changes the 2 stacks of the 3 selected events, so it applies to every event in those stacks, not only the ones you selected.'
+        );
         expect(startBulkOperation).not.toHaveBeenCalled();
+    });
+
+    it('changes the status of the distinct stacks of the selected events once confirmed', async () => {
+        // Arrange
+        const table = threeEventsInTwoStacks() as unknown as { resetRowSelection: () => void };
+        render(EventsBulkActionsDropdownMenu, { props: { table: table as never } });
+        await fireEvent.click(screen.getByRole('button', { name: 'Actions' }));
+        await fireEvent.click(screen.getByRole('menuitem', { name: 'Mark Ignored' }));
+
+        // Act
         await fireEvent.click(screen.getByRole('button', { name: 'Mark 2 Stacks Ignored' }));
 
         // Assert
-        expect(dialogText).toContain(
-            'This changes the 2 stacks of the 3 selected events, so it applies to every event in those stacks, not only the ones you selected.'
-        );
         await waitFor(() => expect(startBulkOperation).toHaveBeenCalledOnce());
         expect(startBulkOperation).toHaveBeenCalledWith({
             organization_id: 'current-organization-id',
@@ -151,10 +163,10 @@ describe('EventsBulkActionsDropdownMenu', () => {
             selection: { ids: ['stack-a', 'stack-b'], kind: 'Ids' },
             type: 'stacks.change-status'
         });
-        expect(resetRowSelection).toHaveBeenCalledOnce();
+        expect(table.resetRowSelection).toHaveBeenCalledOnce();
     });
 
-    it('marks the stacks of the selected events critical', async () => {
+    it('says that marking critical changes only future events', async () => {
         // Arrange
         const table = {
             getSelectedRowModel: () => ({ flatRows: [{ id: 'event-1', original: { stack_id: 'stack-a' } }] }),
@@ -165,11 +177,27 @@ describe('EventsBulkActionsDropdownMenu', () => {
         // Act
         await fireEvent.click(screen.getByRole('button', { name: 'Actions' }));
         await fireEvent.click(screen.getByRole('menuitem', { name: 'Mark Critical' }));
+
+        // Assert
         const dialogText = (screen.getByRole('alertdialog').textContent ?? '').replace(/\s+/g, ' ');
+        expect(dialogText).toContain("so it applies to all future events in that stack. Existing events, including the selected ones, don't change.");
+        expect(dialogText).not.toContain('every event in that stack');
+    });
+
+    it('marks the stacks of the selected events critical once confirmed', async () => {
+        // Arrange
+        const table = {
+            getSelectedRowModel: () => ({ flatRows: [{ id: 'event-1', original: { stack_id: 'stack-a' } }] }),
+            resetRowSelection: vi.fn()
+        } as never;
+        render(EventsBulkActionsDropdownMenu, { props: { table } });
+        await fireEvent.click(screen.getByRole('button', { name: 'Actions' }));
+        await fireEvent.click(screen.getByRole('menuitem', { name: 'Mark Critical' }));
+
+        // Act
         await fireEvent.click(screen.getByRole('button', { name: 'Mark Stack Critical' }));
 
         // Assert
-        expect(dialogText).toContain('so it applies to every event in that stack, not only the one you selected.');
         await waitFor(() => expect(startBulkOperation).toHaveBeenCalledOnce());
         expect(startBulkOperation).toHaveBeenCalledWith(
             expect.objectContaining({ parameters: { critical: 'true' }, selection: { ids: ['stack-a'], kind: 'Ids' }, type: 'stacks.mark-critical' })
@@ -261,6 +289,21 @@ describe('EventsBulkActionsDropdownMenu', () => {
                 type: 'stacks.change-status'
             });
             expect(onAllMatchingStarted).toHaveBeenCalledOnce();
+        });
+
+        it('offers stack actions before the stack count is known', async () => {
+            // Arrange
+            const table = { getSelectedRowModel: () => ({ flatRows: [] }), resetRowSelection: vi.fn() } as never;
+            render(EventsBulkActionsDropdownMenu, { props: { allMatching, allMatchingStackCount: undefined, table } });
+
+            // Act
+            await fireEvent.click(screen.getByRole('button', { name: 'Actions' }));
+            await fireEvent.click(screen.getByRole('menuitem', { name: 'Mark Ignored' }));
+
+            // Assert
+            const dialogText = (screen.getByRole('alertdialog').textContent ?? '').replace(/\s+/g, ' ');
+            expect(dialogText).not.toMatch(/\d+ stacks? match/);
+            expect(screen.getByRole('button', { name: 'Mark Matching Stacks Ignored' })).toBeTruthy();
         });
 
         it('sends one request when the confirmation is clicked again while the first is pending', async () => {

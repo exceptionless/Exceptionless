@@ -28,9 +28,12 @@
     >Mark Discarded</DropdownMenu.Item
 >
 <DropdownMenu.Separator />
-<DropdownMenu.Item title="Always send occurrence notifications for these stacks" onclick={() => actions.markCritical(true)}>Mark Critical</DropdownMenu.Item>
-<DropdownMenu.Item title="Send occurrence notifications for these stacks as usual" onclick={() => actions.markCritical(false)}
-    >Mark Not Critical</DropdownMenu.Item
+<DropdownMenu.Item title="Mark future occurrences of these stacks as critical. Existing events don't change." onclick={() => actions.markCritical(true)}
+    >Mark Critical</DropdownMenu.Item
+>
+<DropdownMenu.Item
+    title="Stop marking future occurrences of these stacks as critical. Existing events don't change."
+    onclick={() => actions.markCritical(false)}>Mark Not Critical</DropdownMenu.Item
 >
 {#if includeDelete}
     <DropdownMenu.Separator />

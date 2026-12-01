@@ -1142,7 +1142,7 @@
                         <div class="flex min-w-0 flex-1 items-center gap-3">
                             <EventsBulkActionsDropdownMenu
                                 allMatching={allMatchingTarget}
-                                allMatchingStackCount={stats.totalStacks}
+                                allMatchingStackCount={stats.totalStacks || undefined}
                                 onAllMatchingStarted={() => allMatching.clear()}
                                 {table}
                             />

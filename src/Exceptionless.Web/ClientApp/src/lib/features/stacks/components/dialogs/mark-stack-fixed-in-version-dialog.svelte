@@ -106,12 +106,14 @@
                 </AlertDialog.Title>
                 <AlertDialog.Description>
                     {#if stackTitle}<strong>{stackTitle}</strong><br />{/if}
-                    {#if matchingFilter}
+                    {#if matchingFilter && count > 0}
                         ~<Number value={count} />
                         {count === 1 ? 'stack matches' : 'stacks match'} this filter. The final count may differ.
                     {/if}
                     Marks
-                    {#if count === 1}
+                    {#if matchingFilter && count === 0}
+                        the matching stacks
+                    {:else if count === 1}
                         the stack
                     {:else}
                         <Number value={count} /> stacks
