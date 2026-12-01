@@ -56,8 +56,9 @@
                 <span
                     aria-hidden="true"
                     class="border-border text-muted-foreground mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full border text-xs font-semibold"
-                    >{index + 1}</span
                 >
+                    {index + 1}
+                </span>
                 {@render stepContent(step)}
             </li>
         {/each}

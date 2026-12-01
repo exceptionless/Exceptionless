@@ -353,13 +353,13 @@
                     No environments are listed, so <span class="font-medium">every event that has an environment will be discarded</span> until you list them. Clients
                     are told the events were accepted, so nothing will look wrong on their side.
                 {:else if discardWarning === 'unknown-activity'}
-                    Recent activity could not be loaded, so it is not possible to check which environments are sending events. <span class="font-medium"
-                        >Events from any environment that is not listed will be discarded</span
-                    >. Clients are told the events were accepted, so nothing will look wrong on their side.
+                    Recent activity could not be loaded, so it is not possible to check which environments are sending events. <span class="font-medium">
+                        Events from any environment that is not listed will be discarded
+                    </span>. Clients are told the events were accepted, so nothing will look wrong on their side.
                 {:else}
-                    None of the listed environments has had events in the last 30 days, so <span class="font-medium"
-                        >events from the environments you are sending now will be discarded</span
-                    >. Clients are told the events were accepted, so nothing will look wrong on their side.
+                    None of the listed environments has had events in the last 30 days, so <span class="font-medium">
+                        events from the environments you are sending now will be discarded
+                    </span>. Clients are told the events were accepted, so nothing will look wrong on their side.
                 {/if}
                 You can turn this off again at any time, but discarded events are not recovered.
             </AlertDialog.Description>
@@ -370,8 +370,10 @@
                 class={buttonVariants({
                     variant: 'destructive'
                 })}
-                onclick={confirmDiscard}>Discard Unlisted Environments</AlertDialog.Action
+                onclick={confirmDiscard}
             >
+                Discard Unlisted Environments
+            </AlertDialog.Action>
         </AlertDialog.Footer>
     </AlertDialog.Content>
 </AlertDialog.Root>
@@ -391,8 +393,10 @@
                 class={buttonVariants({
                     variant: 'destructive'
                 })}
-                onclick={remove}>Remove Environment</AlertDialog.Action
+                onclick={remove}
             >
+                Remove Environment
+            </AlertDialog.Action>
         </AlertDialog.Footer>
     </AlertDialog.Content>
 </AlertDialog.Root>

@@ -41,9 +41,9 @@
 >
     {#snippet template(args)}
         <div class="max-w-md p-4">
-            <ExieGuide layout={args.layout} mood={args.mood} size={args.size} title={args.title}
-                >I'll help you catch your first error in about 5 minutes.</ExieGuide
-            >
+            <ExieGuide layout={args.layout} mood={args.mood} size={args.size} title={args.title}>
+                I'll help you catch your first error in about 5 minutes.
+            </ExieGuide>
         </div>
     {/snippet}
 </Story>

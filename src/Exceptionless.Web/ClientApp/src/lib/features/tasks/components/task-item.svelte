@@ -83,9 +83,9 @@
         </div>
         {#if isActive}
             {#if canCancel}
-                <Button aria-label={`Cancel ${task.description}`} disabled={isCancelling} onclick={() => onCancel(task)} size="sm" variant="outline"
-                    >Cancel</Button
-                >
+                <Button aria-label={`Cancel ${task.description}`} disabled={isCancelling} onclick={() => onCancel(task)} size="sm" variant="outline">
+                    Cancel
+                </Button>
             {/if}
         {:else}
             <Button aria-label={`Dismiss ${task.description}`} onclick={() => onDismiss(task)} size="icon-sm" variant="ghost">

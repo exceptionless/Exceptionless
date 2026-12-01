@@ -166,16 +166,20 @@
                         checked={lvl.value === level}
                         title={`Update Log Level to ${lvl.label}`}
                         onclick={() => setLogLevel(lvl.value)}
-                        disabled={updateProjectConfig.isPending}>{lvl.label}</DropdownMenu.CheckboxItem
+                        disabled={updateProjectConfig.isPending}
                     >
+                        {lvl.label}
+                    </DropdownMenu.CheckboxItem>
                 {/each}
                 {#if level && source !== '*'}
                     <DropdownMenu.Separator />
                     <DropdownMenu.Item
                         title={`Reset to default (${defaultLevelDisplayName})`}
                         onclick={revertToDefaultLogLevel}
-                        disabled={removeProjectConfig.isPending}>Default ({defaultLevelDisplayName})</DropdownMenu.Item
+                        disabled={removeProjectConfig.isPending}
                     >
+                        Default ({defaultLevelDisplayName})
+                    </DropdownMenu.Item>
                 {/if}
             </DropdownMenu.Group>
         </DropdownMenu.Content>

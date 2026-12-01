@@ -61,11 +61,11 @@
             <Table.Row class="group">
                 <Table.Head class="w-40 font-semibold whitespace-nowrap">URL</Table.Head>
                 <Table.Cell class="w-4 pr-0"><EventsFacetedFilter.StringTrigger changed={filterChanged} term="path" value={requestUrlPath} /></Table.Cell>
-                <Table.Cell class="flex items-center gap-x-1"
-                    >{requestUrl}<Button href={requestUrl} rel="noopener noreferrer" size="sm" target="_blank" title="Open in new window" variant="ghost"
-                        ><ExternalLink /></Button
-                    ></Table.Cell
-                >
+                <Table.Cell class="flex items-center gap-x-1">
+                    {requestUrl}<Button href={requestUrl} rel="noopener noreferrer" size="sm" target="_blank" title="Open in new window" variant="ghost">
+                        <ExternalLink />
+                    </Button>
+                </Table.Cell>
             </Table.Row>
         {:else if requestUrlPath}
             <Table.Row class="group">
@@ -78,33 +78,35 @@
             <Table.Row>
                 <Table.Head class="w-40 font-semibold whitespace-nowrap">Referrer</Table.Head>
                 <Table.Cell class="w-4 pr-0"></Table.Cell>
-                <Table.Cell class="flex items-center gap-x-1"
-                    >{request.referrer}<Button
+                <Table.Cell class="flex items-center gap-x-1">
+                    {request.referrer}<Button
                         href={request.referrer}
                         rel="noopener noreferrer"
                         size="sm"
                         target="_blank"
                         title="Open in new window"
-                        variant="ghost"><ExternalLink /></Button
-                    ></Table.Cell
-                >
+                        variant="ghost"
+                    >
+                        <ExternalLink />
+                    </Button>
+                </Table.Cell>
             </Table.Row>
         {/if}
         {#if request.client_ip_address}
             <Table.Row class="group">
                 <Table.Head class="w-40 font-semibold whitespace-nowrap">Client IP Address</Table.Head>
-                <Table.Cell class="w-4 pr-0"
-                    ><EventsFacetedFilter.StringTrigger changed={filterChanged} term="ip" value={request.client_ip_address} /></Table.Cell
-                >
+                <Table.Cell class="w-4 pr-0">
+                    <EventsFacetedFilter.StringTrigger changed={filterChanged} term="ip" value={request.client_ip_address} />
+                </Table.Cell>
                 <Table.Cell class="flex items-center">{request.client_ip_address}</Table.Cell>
             </Table.Row>
         {/if}
         {#if request.user_agent}
             <Table.Row class="group">
                 <Table.Head class="w-40 font-semibold whitespace-nowrap">User Agent</Table.Head>
-                <Table.Cell class="w-4 pr-0"
-                    ><EventsFacetedFilter.StringTrigger changed={filterChanged} term="useragent" value={request.user_agent} /></Table.Cell
-                >
+                <Table.Cell class="w-4 pr-0">
+                    <EventsFacetedFilter.StringTrigger changed={filterChanged} term="useragent" value={request.user_agent} />
+                </Table.Cell>
                 <Table.Cell>{request.user_agent}</Table.Cell>
             </Table.Row>
         {/if}
@@ -119,28 +121,28 @@
             <Table.Row class="group">
                 <Table.Head class="w-40 font-semibold whitespace-nowrap">Browser</Table.Head>
                 <Table.Cell class="w-4 pr-0"><EventsFacetedFilter.StringTrigger changed={filterChanged} term="browser" value={browser} /></Table.Cell>
-                <Table.Cell class="flex items-center"
-                    >{browser}
+                <Table.Cell class="flex items-center">
+                    {browser}
                     {#if browserMajorVersion}&nbsp;
-                        <EventsFacetedFilter.StringTrigger changed={filterChanged} term="browser.major" value={browserMajorVersion} class="decoration-dotted"
-                            >{browserVersion}</EventsFacetedFilter.StringTrigger
-                        >
-                    {/if}</Table.Cell
-                >
+                        <EventsFacetedFilter.StringTrigger changed={filterChanged} term="browser.major" value={browserMajorVersion} class="decoration-dotted">
+                            {browserVersion}
+                        </EventsFacetedFilter.StringTrigger>
+                    {/if}
+                </Table.Cell>
             </Table.Row>
         {/if}
         {#if os}
             <Table.Row class="group">
                 <Table.Head class="w-40 font-semibold whitespace-nowrap">Browser OS</Table.Head>
                 <Table.Cell class="w-4 pr-0"><EventsFacetedFilter.StringTrigger changed={filterChanged} term="os" value={os} /></Table.Cell>
-                <Table.Cell class="flex items-center"
-                    >{os}
+                <Table.Cell class="flex items-center">
+                    {os}
                     {#if osMajorVersion}&nbsp;
-                        <EventsFacetedFilter.StringTrigger changed={filterChanged} term="os.major" value={osMajorVersion} class="decoration-dotted"
-                            >{osVersion}</EventsFacetedFilter.StringTrigger
-                        >
-                    {/if}</Table.Cell
-                >
+                        <EventsFacetedFilter.StringTrigger changed={filterChanged} term="os.major" value={osMajorVersion} class="decoration-dotted">
+                            {osVersion}
+                        </EventsFacetedFilter.StringTrigger>
+                    {/if}
+                </Table.Cell>
             </Table.Row>
         {/if}
     </Table.Body>
