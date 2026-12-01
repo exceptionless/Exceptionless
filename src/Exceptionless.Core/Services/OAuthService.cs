@@ -185,7 +185,7 @@ public class OAuthService(OAuthServerOptions options, ICacheClient cacheClient, 
         string? applicationId = await cacheClient.GetAsync<string?>(cacheKey, null);
         if (!String.IsNullOrEmpty(applicationId))
         {
-            var current = await oauthApplicationRepository.GetByIdAsync(applicationId, o => o.Cache(false));
+            var current = await oauthApplicationRepository.GetByIdAsync(applicationId);
             if (current is not null && String.Equals(current.ClientId, clientId, StringComparison.Ordinal))
                 return !current.IsDisabled;
 
@@ -193,7 +193,7 @@ public class OAuthService(OAuthServerOptions options, ICacheClient cacheClient, 
         }
 
         // Cache only the lookup identity; application state always comes from storage.
-        var application = await oauthApplicationRepository.GetByClientIdAsync(clientId, o => o.Cache(false));
+        var application = await oauthApplicationRepository.GetByClientIdAsync(clientId);
         if (application is not null)
             await cacheClient.SetAsync(cacheKey, application.Id, TimeSpan.FromMinutes(5));
 

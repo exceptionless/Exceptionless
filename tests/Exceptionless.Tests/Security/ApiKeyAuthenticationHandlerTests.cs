@@ -60,10 +60,10 @@ public sealed class ApiKeyAuthenticationHandlerTests(ITestOutputHelper output) :
             }).ReturnsAsync(user);
         var tokens = new Mock<ITokenRepository>(MockBehavior.Strict);
         var oauthTokens = new Mock<IOAuthTokenRepository>(MockBehavior.Strict);
-        oauthTokens.Setup(repository => repository.GetByIdAsync(tokenId, It.IsAny<CommandOptionsDescriptor<OAuthToken>>())).ReturnsAsync(token);
+        oauthTokens.Setup(repository => repository.GetByIdAsync(tokenId, (ICommandOptions?)null)).ReturnsAsync(token);
         oauthTokens.Setup(repository => repository.SaveAsync(token, It.IsAny<CommandOptionsDescriptor<OAuthToken>>())).ReturnsAsync(token);
         var applications = new Mock<IOAuthApplicationRepository>(MockBehavior.Strict);
-        applications.Setup(repository => repository.GetByClientIdAsync(clientId, It.IsAny<CommandOptionsDescriptor<OAuthApplication>>())).ReturnsAsync(new OAuthApplication { ClientId = clientId });
+        applications.Setup(repository => repository.GetByClientIdAsync(clientId, null)).ReturnsAsync(new OAuthApplication { ClientId = clientId });
         var oauthService = new OAuthService(new OAuthServerOptions(), cache, GetService<ILockProvider>(), applications.Object,
             GetService<IOAuthClientMetadataService>(), oauthTokens.Object, users.Object, TimeProvider);
         var options = new Mock<IOptionsMonitor<ApiKeyAuthenticationOptions>>(MockBehavior.Strict);
@@ -86,9 +86,9 @@ public sealed class ApiKeyAuthenticationHandlerTests(ITestOutputHelper output) :
         Assert.Equal(!isActive, token.IsDisabled);
         Assert.Equal(isActive ? refreshHash : null, token.RefreshTokenHash);
         oauthTokens.Verify(repository => repository.SaveAsync(token, It.IsAny<CommandOptionsDescriptor<OAuthToken>>()), Times.Exactly(isActive ? 0 : 1));
-        oauthTokens.Verify(repository => repository.GetByIdAsync(tokenId, It.IsAny<CommandOptionsDescriptor<OAuthToken>>()), Times.Once);
+        oauthTokens.Verify(repository => repository.GetByIdAsync(tokenId, (ICommandOptions?)null), Times.Once);
         users.Verify(repository => repository.GetByIdAsync(user.Id, It.IsAny<CommandOptionsDescriptor<User>>()), Times.Once);
-        applications.Verify(repository => repository.GetByClientIdAsync(clientId, It.IsAny<CommandOptionsDescriptor<OAuthApplication>>()), Times.Once);
+        applications.Verify(repository => repository.GetByClientIdAsync(clientId, null), Times.Once);
         oauthTokens.VerifyNoOtherCalls();
         users.VerifyNoOtherCalls();
         applications.VerifyNoOtherCalls();
@@ -130,7 +130,8 @@ public sealed class ApiKeyAuthenticationHandlerTests(ITestOutputHelper output) :
             })
             .ReturnsAsync(user);
         var tokens = new Mock<ITokenRepository>(MockBehavior.Strict);
-        tokens.Setup(repository => repository.GetForAuthenticationAsync(tokenId)).ReturnsAsync(token);
+        tokens.Setup(repository => repository.GetByIdAsync(tokenId, It.IsAny<CommandOptionsDescriptor<Token>>())).ReturnsAsync(token);
+        tokens.Setup(repository => repository.GetByIdAsync(tokenId, (ICommandOptions?)null)).ReturnsAsync(token);
         var oauthTokens = new Mock<IOAuthTokenRepository>(MockBehavior.Strict);
         var options = new Mock<IOptionsMonitor<ApiKeyAuthenticationOptions>>(MockBehavior.Strict);
         options.Setup(monitor => monitor.Get(It.IsAny<string>())).Returns(new ApiKeyAuthenticationOptions());
@@ -149,10 +150,54 @@ public sealed class ApiKeyAuthenticationHandlerTests(ITestOutputHelper output) :
         // Assert
         Assert.Equal(expectedSuccess, result.Succeeded);
         users.Verify(repository => repository.GetByIdAsync(user.Id, It.IsAny<CommandOptionsDescriptor<User>>()), Times.Once);
-        tokens.Verify(repository => repository.GetForAuthenticationAsync(tokenId), Times.Once);
+        tokens.Verify(repository => repository.GetByIdAsync(tokenId, It.IsAny<CommandOptionsDescriptor<Token>>()), Times.Once);
+        tokens.Verify(repository => repository.GetByIdAsync(tokenId, (ICommandOptions?)null), Times.Once);
         users.VerifyNoOtherCalls();
         tokens.VerifyNoOtherCalls();
         oauthTokens.VerifyNoOtherCalls();
+    }
+
+    [Theory]
+    [InlineData("Bearer", true)]
+    [InlineData("Basic", true)]
+    [InlineData("Bearer", false)]
+    [InlineData("Basic", false)]
+    public async Task AuthenticateAsync_StaleUserToken_RejectsDeletedOrDisabledToken(string scheme, bool deleted)
+    {
+        // Arrange
+        const string tokenId = "stale-user-token";
+        var user = new User
+        {
+            Id = "123456789012345678901234",
+            EmailAddress = EmailAddress,
+            FullName = "Token Test User",
+            IsActive = true,
+            Roles = new HashSet<string> { AuthorizationRoles.User }
+        };
+        var stale = new Token { Id = tokenId, UserId = user.Id, Type = deleted ? TokenType.Authentication : TokenType.Access };
+        var current = deleted ? null : new Token { Id = tokenId, UserId = user.Id, Type = TokenType.Access, IsDisabled = true };
+        var users = new Mock<IUserRepository>();
+        users.Setup(repository => repository.GetByIdAsync(user.Id, It.IsAny<CommandOptionsDescriptor<User>>())).ReturnsAsync(user);
+        var tokens = new Mock<ITokenRepository>(MockBehavior.Strict);
+        tokens.Setup(repository => repository.GetByIdAsync(tokenId, It.IsAny<CommandOptionsDescriptor<Token>>())).ReturnsAsync(stale);
+        tokens.Setup(repository => repository.GetByIdAsync(tokenId, (ICommandOptions?)null)).ReturnsAsync(current);
+        var options = new Mock<IOptionsMonitor<ApiKeyAuthenticationOptions>>();
+        options.Setup(monitor => monitor.Get(It.IsAny<string>())).Returns(new ApiKeyAuthenticationOptions());
+        var handler = new ApiKeyAuthenticationHandler(tokens.Object, Mock.Of<IOAuthTokenRepository>(), GetService<ICacheClient>(), GetService<AuthService>(), users.Object,
+            GetService<OAuthService>(), GetService<AppOptions>(), options.Object, TimeProvider, Log, UrlEncoder.Default);
+        var context = new DefaultHttpContext { RequestServices = GetService<IServiceProvider>() };
+        context.Request.Path = "/api/v2/users/me";
+        string credentials = String.Equals(scheme, "Basic", StringComparison.Ordinal)
+            ? Convert.ToBase64String(Encoding.UTF8.GetBytes($"client:{tokenId}")) : tokenId;
+        context.Request.Headers.Authorization = $"{scheme} {credentials}";
+        await handler.InitializeAsync(new AuthenticationScheme(ApiKeyAuthenticationOptions.ApiKeySchema, null, typeof(ApiKeyAuthenticationHandler)), context);
+
+        // Act
+        var result = await handler.AuthenticateAsync();
+
+        // Assert
+        Assert.False(result.Succeeded);
+        Assert.NotNull(result.Failure);
     }
 
     [Theory]

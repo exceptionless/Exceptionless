@@ -10,7 +10,6 @@ using Exceptionless.Tests.Utility;
 using Foundatio.Caching;
 using Foundatio.Lock;
 using Foundatio.Repositories;
-using Foundatio.Repositories.Options;
 using Foundatio.Repositories.Utility;
 using Moq;
 using Xunit;
@@ -45,16 +44,9 @@ public sealed class OAuthAuthorizationValidationTests(ITestOutputHelper output) 
             Id = original.Id, ClientId = state == "renamed" ? "renamed" : clientId, IsDisabled = state == "disabled"
         };
         var applications = new Mock<IOAuthApplicationRepository>(MockBehavior.Strict);
-        applications.SetupSequence(repository => repository.GetByClientIdAsync(clientId, It.IsAny<CommandOptionsDescriptor<OAuthApplication>>()))
+        applications.SetupSequence(repository => repository.GetByClientIdAsync(clientId, null))
             .ReturnsAsync(original).ReturnsAsync(state is "deleted" or "renamed" ? null : current);
-        bool readCache = true;
-        applications.Setup(repository => repository.GetByIdAsync(original.Id, It.IsAny<CommandOptionsDescriptor<OAuthApplication>>()))
-            .Callback<Id, CommandOptionsDescriptor<OAuthApplication>>((_, configure) =>
-            {
-                var options = new CommandOptions<OAuthApplication>();
-                configure(options);
-                readCache = options.ShouldReadCache();
-            }).ReturnsAsync(current);
+        applications.Setup(repository => repository.GetByIdAsync(original.Id, (ICommandOptions?)null)).ReturnsAsync(current);
         var service = new OAuthService(GetService<OAuthServerOptions>(), GetService<ICacheClient>(), GetService<ILockProvider>(),
             applications.Object, GetService<IOAuthClientMetadataService>(), Mock.Of<IOAuthTokenRepository>(), Mock.Of<IUserRepository>(), TimeProvider);
 
@@ -65,9 +57,8 @@ public sealed class OAuthAuthorizationValidationTests(ITestOutputHelper output) 
         // Assert
         Assert.True(initialValid);
         Assert.Equal(expectedValid, currentValid);
-        Assert.False(readCache);
-        applications.Verify(repository => repository.GetByClientIdAsync(clientId, It.IsAny<CommandOptionsDescriptor<OAuthApplication>>()), Times.Exactly(expectedSearches));
-        applications.Verify(repository => repository.GetByIdAsync(original.Id, It.IsAny<CommandOptionsDescriptor<OAuthApplication>>()), Times.Once);
+        applications.Verify(repository => repository.GetByClientIdAsync(clientId, null), Times.Exactly(expectedSearches));
+        applications.Verify(repository => repository.GetByIdAsync(original.Id, (ICommandOptions?)null), Times.Once);
         applications.VerifyNoOtherCalls();
     }
 

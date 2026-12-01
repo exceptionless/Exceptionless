@@ -38,7 +38,8 @@ public sealed class UserTokenStateEndpointTests(ITestOutputHelper output, AppWeb
     protected override async Task ResetDataAsync()
     {
         await base.ResetDataAsync();
-        await GetService<SampleDataService>().CreateDataAsync();
+        var sampleData = GetService<SampleDataService>();
+        await sampleData.CreateDataAsync();
     }
 
     [Theory]
@@ -46,34 +47,42 @@ public sealed class UserTokenStateEndpointTests(ITestOutputHelper output, AppWeb
     [InlineData(true)]
     public async Task AuthenticateAsync_ChangedUserTokenWithLateCacheWrite_ReturnsUnauthorized(bool logout)
     {
+        // Arrange
         var repository = (CachingTokenRepository)GetService<ITokenRepository>();
         var login = await SendRequestAsAsync<TokenResult>(r => r.Post().AppendPath("auth/login")
             .Content(new Login { Email = SampleDataService.TEST_USER_EMAIL, Password = SampleDataService.TEST_USER_PASSWORD })
             .StatusCodeShouldBeOk());
         Assert.NotNull(login);
+
         if (!logout)
         {
-            var access = await repository.GetByIdAsync(login.Token, o => o.Cache(false));
+            var access = await repository.GetByIdAsync(login.Token);
             Assert.NotNull(access);
             access.Type = TokenType.Access;
             await repository.SaveAsync(access, o => o.ImmediateConsistency());
         }
+
         await SendRequestAsync(r => r.BearerToken(login.Token).AppendPath("users/me").StatusCodeShouldBeOk());
-        var stale = await repository.GetByIdAsync(login.Token, o => o.Cache(false));
+        var stale = await repository.GetByIdAsync(login.Token);
         Assert.NotNull(stale);
+
         if (logout)
         {
             await SendRequestAsync(r => r.BearerToken(login.Token).AppendPath("auth/logout").StatusCodeShouldBeOk());
-            Assert.Null(await repository.GetByIdAsync(login.Token, o => o.Cache(false)));
+            Assert.Null(await repository.GetByIdAsync(login.Token));
         }
         else
         {
-            var current = await repository.GetByIdAsync(login.Token, o => o.Cache(false));
+            var current = await repository.GetByIdAsync(login.Token);
             Assert.NotNull(current);
             current.IsDisabled = true;
             await repository.SaveAsync(current, o => o.ImmediateConsistency());
         }
+
+        // Act
         await repository.CacheTokenAsync(stale);
+
+        // Assert
         await SendRequestAsync(r => r.BearerToken(login.Token).AppendPath("users/me").StatusCodeShouldBeUnauthorized());
         await SendRequestAsync(r => r.BasicAuthorization("client", login.Token).AppendPath("users/me").StatusCodeShouldBeUnauthorized());
     }
@@ -83,9 +92,11 @@ public sealed class UserTokenStateEndpointTests(ITestOutputHelper output, AppWeb
     [InlineData(true)]
     public async Task AuthenticateAsync_ChangedOAuthStateWithLateCacheWrite_ReturnsUnauthorized(bool disableApplication)
     {
+        // Arrange
         var applications = GetService<IOAuthApplicationRepository>();
         var tokens = (CachingOAuthTokenRepository)GetService<IOAuthTokenRepository>();
-        var user = await GetService<IUserRepository>().GetByEmailAddressAsync(SampleDataService.TEST_USER_EMAIL);
+        var users = GetService<IUserRepository>();
+        var user = await users.GetByEmailAddressAsync(SampleDataService.TEST_USER_EMAIL);
         Assert.NotNull(user);
         var now = TimeProvider.GetUtcNow().UtcDateTime;
         var application = new OAuthApplication
@@ -107,6 +118,8 @@ public sealed class UserTokenStateEndpointTests(ITestOutputHelper output, AppWeb
         await tokens.AddAsync(stale, o => o.ImmediateConsistency());
         await SendRequestAsync(r => r.BearerToken(accessToken).AppendPath("projects").StatusCodeShouldBeOk());
 
+        // Act
+        OAuthToken? stored = null;
         if (disableApplication)
         {
             var service = GetService<OAuthService>();
@@ -137,11 +150,17 @@ public sealed class UserTokenStateEndpointTests(ITestOutputHelper output, AppWeb
                 {
                     ["token"] = accessToken, ["client_id"] = application.ClientId
                 })).StatusCodeShouldBeOk());
-            var stored = await tokens.GetByIdAsync(stale.Id, o => o.Cache(false));
-            Assert.NotNull(stored);
-            Assert.True(stored.IsDisabled);
+            stored = await tokens.GetByIdAsync(stale.Id);
             await tokens.CacheTokenAsync(stale);
         }
+
+        // Assert
+        if (!disableApplication)
+        {
+            Assert.NotNull(stored);
+            Assert.True(stored.IsDisabled);
+        }
+
         await SendRequestAsync(r => r.BearerToken(accessToken).AppendPath("projects").StatusCodeShouldBeUnauthorized());
     }
 
