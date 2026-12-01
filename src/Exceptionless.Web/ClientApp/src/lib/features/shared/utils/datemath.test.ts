@@ -533,9 +533,17 @@ describe('DateMath Library', () => {
         });
 
         it('returns undefined without a valid date', () => {
-            // Act & Assert
-            expect(toDateMathRangeSinceStartOfDay(undefined)).toBeUndefined();
-            expect(toDateMathRangeSinceStartOfDay('not a date')).toBeUndefined();
+            // Arrange
+            const missing = undefined;
+            const invalid = 'not a date';
+
+            // Act
+            const missingRange = toDateMathRangeSinceStartOfDay(missing);
+            const invalidRange = toDateMathRangeSinceStartOfDay(invalid);
+
+            // Assert
+            expect(missingRange).toBeUndefined();
+            expect(invalidRange).toBeUndefined();
         });
     });
 });
