@@ -319,15 +319,15 @@ ctx._source.is_regression_notification_pending = params.isRegressionNotification
     }
 
     /// <summary>
-    /// Patches one stack. <paramref name="refresh"/> makes this and every earlier patch searchable before returning. It is set
-    /// on the last stack of a change, so a list reloaded as soon as the change finishes no longer shows the old state, at the
-    /// cost of one index refresh per change.
+    /// Patches one stack. <paramref name="refresh"/> is set on the last stack of a change: that patch waits for the index's next
+    /// scheduled refresh (refresh=wait_for), so a list reloaded as soon as the change finishes no longer shows the old state.
+    /// It never forces a refresh, so it adds no indexing load; the cost is up to one refresh interval of latency per change.
     /// </summary>
     private async Task PatchStackAsync(Stack stack, IPatchOperation operation, bool refresh)
     {
         try
         {
-            await PatchAsync(stack.Id, operation, o => refresh ? o.ImmediateConsistency() : o);
+            await PatchAsync(stack.Id, operation, o => refresh ? o.ImmediateConsistency(shouldWait: true) : o);
             await InvalidateStackCacheAsync(stack);
         }
         catch (DocumentNotFoundException)
