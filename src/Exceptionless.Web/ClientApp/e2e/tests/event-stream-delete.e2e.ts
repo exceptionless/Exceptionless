@@ -45,8 +45,9 @@ for (const pauseDuringRefresh of [false, true]) {
             }
             await setDocumentHidden(page, true);
             await page.waitForFunction(() => {
-                const browser = window as Window & { __exceptionlessE2EWebSockets?: WebSocket[] };
-                return browser.__exceptionlessE2EWebSockets?.some((socket) => socket.url.includes('/api/v2/push') && socket.readyState === WebSocket.CLOSED);
+                const browser = window as Window & { __exceptionlessE2ESseControllers?: unknown[]; __exceptionlessE2EWebSockets?: WebSocket[] };
+                const sockets = browser.__exceptionlessE2EWebSockets?.filter((socket) => socket.url.includes('/api/v2/push'));
+                return sockets?.every((socket) => socket.readyState === WebSocket.CLOSED) && !browser.__exceptionlessE2ESseControllers?.length;
             });
             await deletePage.goto(`/event?project=${projectId}&time=all`);
             await deletePage.getByRole('row').filter({ hasText: deletedMessage }).getByRole('checkbox', { name: 'Select row' }).check();
