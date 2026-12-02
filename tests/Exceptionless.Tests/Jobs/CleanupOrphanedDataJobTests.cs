@@ -742,22 +742,31 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
 
         // Act
         await _job.RunAsync(TestCancellationToken);
+        var health = await _job.CheckHealthAsync(new HealthCheckContext(), TestCancellationToken);
 
         // Assert
         var totalAfter = await _eventRepository.CountAsync(o => o.IncludeSoftDeletes().ImmediateConsistency());
         Assert.Equal(0, totalAfter);
-
-        var health = await _job.CheckHealthAsync(new HealthCheckContext(), TestCancellationToken);
         Assert.Equal(HealthStatus.Healthy, health.Status);
         Assert.Equal("Job has completed successfully in the last 9 hours.", health.Description);
 
+        // Arrange
         TimeProvider.Advance(TimeSpan.FromHours(9));
+
+        // Act
         health = await _job.CheckHealthAsync(new HealthCheckContext(), TestCancellationToken);
+
+        // Assert
         Assert.Equal(HealthStatus.Healthy, health.Status);
         Assert.Equal("Job has completed successfully in the last 9 hours.", health.Description);
 
+        // Arrange
         TimeProvider.Advance(TimeSpan.FromMilliseconds(1));
+
+        // Act
         health = await _job.CheckHealthAsync(new HealthCheckContext(), TestCancellationToken);
+
+        // Assert
         Assert.Equal(HealthStatus.Unhealthy, health.Status);
         Assert.Equal("Job has not completed successfully in the last 9 hours.", health.Description);
     }
@@ -784,10 +793,10 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
 
         // Act
         await _job.RunAsync(TestCancellationToken);
+        var health = await _job.CheckHealthAsync(new HealthCheckContext(), TestCancellationToken);
 
         // Assert
         Assert.Equal(1, await _eventRepository.CountAsync(o => o.IncludeSoftDeletes().ImmediateConsistency()));
-        var health = await _job.CheckHealthAsync(new HealthCheckContext(), TestCancellationToken);
         Assert.Equal(HealthStatus.Healthy, health.Status);
         Assert.Equal("Job has completed successfully in the last 9 hours.", health.Description);
     }
@@ -801,7 +810,13 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
 
         var job = CreateJob();
 
-        Assert.Equal(JobResult.Success, await job.RunAsync(TestCancellationToken));
+        // Act
+        var result = await job.RunAsync(TestCancellationToken);
+
+        // Assert
+        Assert.Equal(JobResult.Success, result);
+
+        // Arrange
         TimeProvider.Advance(TimeSpan.FromHours(9) + TimeSpan.FromMilliseconds(1));
 
         var failingClient = new ElasticsearchClient(new ElasticsearchClientSettings(new Uri("http://127.0.0.1:1"))
@@ -813,10 +828,10 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
 
         // Act
         var exception = await Assert.ThrowsAsync<ApplicationException>(() => job.RunAsync(TestCancellationToken));
+        var health = await job.CheckHealthAsync(new HealthCheckContext(), TestCancellationToken);
 
         // Assert
         Assert.StartsWith("Error getting stack cardinality:", exception.Message, StringComparison.Ordinal);
-        var health = await job.CheckHealthAsync(new HealthCheckContext(), TestCancellationToken);
         Assert.Equal(HealthStatus.Unhealthy, health.Status);
         Assert.Equal("Job has not completed successfully in the last 9 hours.", health.Description);
     }
@@ -875,6 +890,15 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
     {
         // Arrange
         var job = CreateJob();
+
+        // Act
+        var health = await job.CheckHealthAsync(new HealthCheckContext(), TestCancellationToken);
+
+        // Assert
+        Assert.Equal(HealthStatus.Healthy, health.Status);
+        Assert.Equal("Job has not run yet.", health.Description);
+
+        // Arrange
         var failingClient = new ElasticsearchClient(new ElasticsearchClientSettings(new Uri("http://127.0.0.1:1"))
             .MaximumRetries(0)
             .RequestTimeout(TimeSpan.FromMilliseconds(100)));
@@ -882,15 +906,11 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
             .GetField("_elasticClient", BindingFlags.Instance | BindingFlags.NonPublic)!
             .SetValue(job, failingClient);
 
-        var health = await job.CheckHealthAsync(new HealthCheckContext(), TestCancellationToken);
-        Assert.Equal(HealthStatus.Healthy, health.Status);
-        Assert.Equal("Job has not run yet.", health.Description);
-
         // Act
         await Assert.ThrowsAsync<ApplicationException>(() => job.RunAsync(TestCancellationToken));
+        health = await job.CheckHealthAsync(new HealthCheckContext(), TestCancellationToken);
 
         // Assert
-        health = await job.CheckHealthAsync(new HealthCheckContext(), TestCancellationToken);
         Assert.Equal(HealthStatus.Unhealthy, health.Status);
         Assert.Equal("Job has not completed successfully yet.", health.Description);
     }
