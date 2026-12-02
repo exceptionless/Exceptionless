@@ -120,6 +120,10 @@ public sealed class MessageBusBroker : IStartupAction
                     string? organizationId = entityChanged.OrganizationId;
                     foreach (string connectionId in userConnectionIds)
                     {
+                        // The owning replica needs the shared mapping to find and close its socket.
+                        if (_connectionManager.GetWebSocketById(connectionId) is null)
+                            continue;
+
                         if (organizationId is { Length: > 0 })
                             await _connectionMapping.GroupRemoveAsync(organizationId, connectionId);
 
