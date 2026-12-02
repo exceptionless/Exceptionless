@@ -99,6 +99,44 @@ public sealed class AuthHandlerTests : TestWithServices
         providerClient.VerifyAll();
     }
 
+    [Fact]
+    public async Task Handle_LinkExternalAccountThatIsAnotherUsersOnlyLogin_ReturnsConflictWithoutChanges()
+    {
+        // Arrange
+        const string provider = "github";
+        const string providerId = "123456789";
+        var owner = GetService<UserData>().GenerateUser(id: TestConstants.UserId, emailAddress: TestConstants.UserEmail) with { Password = null };
+        owner.AddOAuthAccount(provider, providerId, owner.EmailAddress);
+        var current = GetService<UserData>().GenerateUser(id: TestConstants.UserId2, emailAddress: TestConstants.UserEmail2);
+        var context = new DefaultHttpContext { User = new ClaimsPrincipal(new ClaimsIdentity(IdentityUtils.UserAuthenticationType)) };
+        context.Request.SetUser(current);
+        var users = new Mock<IUserRepository>(MockBehavior.Strict);
+        users.Setup(repository => repository.GetUserByOAuthProviderAsync(provider, providerId)).ReturnsAsync(owner);
+        var tokens = new Mock<ITokenRepository>(MockBehavior.Strict);
+        var oauthTokens = new Mock<IOAuthTokenRepository>(MockBehavior.Strict);
+        var providerClient = new Mock<IOAuthProviderClient>(MockBehavior.Strict);
+        providerClient.Setup(client => client.GetGitHubUserInfoAsync(It.IsAny<ExternalAuthInfo>(), "test-client", "test-secret"))
+            .ReturnsAsync(new OAuth2.Models.UserInfo { ProviderName = provider, Id = providerId, Email = owner.EmailAddress });
+        var options = GetService<AppOptions>().AuthOptions;
+        options.GitHubId = "test-client";
+        options.GitHubSecret = "test-secret";
+        var handler = CreateHandler(users.Object, tokens.Object, oauthTokens.Object, providerClient.Object);
+
+        // Act
+        var result = await handler.Handle(new GitHubLogin(new ExternalAuthInfo(), context));
+
+        // Assert
+        Assert.Equal(ResultStatus.Conflict, result.Status);
+        Assert.Contains("GitHub", result.Message);
+        Assert.DoesNotContain(owner.EmailAddress, result.Message);
+        Assert.Contains(owner.OAuthAccounts, account => String.Equals(account.ProviderUserId, providerId, StringComparison.Ordinal));
+        Assert.DoesNotContain(current.OAuthAccounts, account => String.Equals(account.ProviderUserId, providerId, StringComparison.Ordinal));
+        users.VerifyAll();
+        users.VerifyNoOtherCalls();
+        tokens.VerifyNoOtherCalls();
+        oauthTokens.VerifyNoOtherCalls();
+    }
+
     [Theory]
     [MemberData(nameof(LoginRepositoryExceptions))]
     public async Task Handle_LoginRepositoryException_ReturnsUnauthorizedResult(Exception exception, bool currentRead)

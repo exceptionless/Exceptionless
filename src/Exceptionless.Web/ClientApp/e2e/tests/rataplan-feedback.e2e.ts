@@ -191,7 +191,7 @@ test('approved Rataplan UI feedback remains fixed', async ({ e2eApi, e2eScenario
             .toBeLessThanOrEqual(16);
         await bulkActionsButton.click();
         await expect(page.locator('[data-slot="dropdown-menu-group-heading"]', { hasText: 'Actions' })).toHaveCount(0);
-        await page.getByRole('menuitem', { name: 'Mark Fixed' }).click();
+        await page.getByRole('menuitem', { name: 'Fixed' }).click();
 
         const versionField = page.getByRole('textbox', { name: 'Version' }).locator('xpath=..');
         await expect(versionField).toBeVisible();

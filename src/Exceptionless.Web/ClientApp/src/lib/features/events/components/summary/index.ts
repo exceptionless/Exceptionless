@@ -64,6 +64,7 @@ export interface EventSummaryModel<T extends SummaryTemplateKeys> extends Summar
     environment?: string;
     project_id: string;
     project_name?: string;
+    stack_id: string;
     tags: string[];
     type?: string;
     version?: string;

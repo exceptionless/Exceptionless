@@ -47,6 +47,7 @@
         date: '2026-07-28T00:00:00Z',
         id: 'event-id',
         project_id: 'project-id',
+        stack_id: 'stack-id',
         tags: [],
         template_key: 'event-error-summary'
     };
