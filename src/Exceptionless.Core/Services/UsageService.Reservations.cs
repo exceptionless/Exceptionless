@@ -82,7 +82,7 @@ public partial class UsageService
         if (newlySmartThrottleBlockedCount > 0)
             AppDiagnostics.EventsSmartThrottled.Add(newlySmartThrottleBlockedCount);
         if (smartThrottleToActivate is not null)
-            await ActivateSmartThrottleAsync(utcNow, organization, project, smartThrottleToActivate);
+            await RecordSmartThrottleAsync(utcNow, organization, project, smartThrottleToActivate);
 
         return reservation;
     }
@@ -332,6 +332,14 @@ public partial class UsageService
                 if (discardedCount > 0)
                     AppDiagnostics.EventsDiscarded.Add(discardedCount);
             }
+        }
+
+        // The notification handler can run immediately. Publish only after accepted usage is committed.
+        if (reservation.SmartThrottle.IsThrottled)
+        {
+            var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
+            if (reservation.BucketUtc == utcNow.Floor(_bucketSize))
+                await PublishSmartThrottleNotificationAsync(utcNow, organization.Id, projectId, reservation.SmartThrottle);
         }
 
         if (committedCount > 0)

@@ -139,6 +139,7 @@ public sealed class UsageBudgetNotificationTests : TestWithServices
         async Task<ProjectSmartThrottleWorkItem> SubmitBatchAsync(string postId)
         {
             var reservation = await UsageService.ReserveEventIngestAsync(organization, project, postId, candidates, TestCancellationToken);
+            Assert.Equal(0, (await queue.GetQueueStatsAsync()).Queued);
             await UsageService.CompleteEventIngestReservationAsync(reservation, organization, reservation.ReservedCount);
             var entry = await queue.DequeueAsync(TimeSpan.FromSeconds(3));
             Assert.NotNull(entry);

@@ -66,8 +66,8 @@ public partial class UsageService
         }
 
         var smartThrottle = await GetSmartThrottleResultAsync(utcNow, organization, maxEventsPerMonth, totals, submittedEventCount);
-        if (activateSmartThrottle && smartThrottle.IsThrottled)
-            await ActivateSmartThrottleAsync(utcNow, organization, project, smartThrottle);
+        if (activateSmartThrottle && smartThrottle.IsThrottled && await RecordSmartThrottleAsync(utcNow, organization, project, smartThrottle))
+            await PublishSmartThrottleNotificationAsync(utcNow, organization.Id, project.Id, smartThrottle);
 
         return new EventIngestAllowance
         {
@@ -233,7 +233,7 @@ public partial class UsageService
         return result;
     }
 
-    private async Task ActivateSmartThrottleAsync(DateTime utcNow, Organization organization, Project project, SmartThrottleResult result)
+    private async Task<bool> RecordSmartThrottleAsync(DateTime utcNow, Organization organization, Project project, SmartThrottleResult result)
     {
         string stateKey = GetProjectSmartThrottleKey(utcNow, organization.Id, project.Id);
         bool isNewTransition;
@@ -244,7 +244,7 @@ public partial class UsageService
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to record smart throttle state for project {ProjectId}: {Message}", project.Id, ex.Message);
-            return;
+            return false;
         }
 
         if (isNewTransition)
@@ -253,7 +253,12 @@ public partial class UsageService
                 organization.Id, project.Id, result.SampleRate, result.CurrentProjectUsage, result.FairShareLimit);
         }
 
-        string notificationKey = GetSmartThrottleNotificationKey(utcNow, organization.Id, project.Id);
+        return true;
+    }
+
+    private async Task PublishSmartThrottleNotificationAsync(DateTime utcNow, string organizationId, string projectId, SmartThrottleResult result)
+    {
+        string notificationKey = GetSmartThrottleNotificationKey(utcNow, organizationId, projectId);
         var bucketStart = utcNow.Floor(_bucketSize);
         int claim = bucketStart.ToEpoch();
         bool notificationClaimed = false;
@@ -267,8 +272,8 @@ public partial class UsageService
 
             await _messagePublisher.PublishAsync(new ProjectSmartThrottleApplied
             {
-                OrganizationId = organization.Id,
-                ProjectId = project.Id,
+                OrganizationId = organizationId,
+                ProjectId = projectId,
                 SampleRate = result.SampleRate,
                 CurrentEventCount = result.CurrentProjectUsage,
                 EventLimit = result.FairShareLimit,
@@ -285,11 +290,11 @@ public partial class UsageService
                 }
                 catch (Exception cleanupException)
                 {
-                    _logger.LogWarning(cleanupException, "Failed to release smart throttle notification claim for project {ProjectId}: {Message}", project.Id, cleanupException.Message);
+                    _logger.LogWarning(cleanupException, "Failed to release smart throttle notification claim for project {ProjectId}: {Message}", projectId, cleanupException.Message);
                 }
             }
 
-            _logger.LogError(ex, "Failed to publish smart throttle notification for project {ProjectId}: {Message}", project.Id, ex.Message);
+            _logger.LogError(ex, "Failed to publish smart throttle notification for project {ProjectId}: {Message}", projectId, ex.Message);
         }
     }
 
