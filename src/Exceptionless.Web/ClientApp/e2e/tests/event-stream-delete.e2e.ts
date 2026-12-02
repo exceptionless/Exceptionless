@@ -24,32 +24,42 @@ for (const pauseDuringRefresh of [false, true]) {
             referenceId: createReferenceId(e2eScenario.run, '-retained')
         });
         await installWebSocketTestHarness(page);
-        await page.goto(`/stream?project=${projectId}&time=all`);
-        await waitForWebSocketConnection(page);
         const deletedRow = page.getByRole('row').filter({ hasText: deletedMessage });
-        await expect(deletedRow).toBeVisible();
-        await expect(page.getByRole('row').filter({ hasText: retainedMessage })).toBeVisible();
+        const retainedRow = page.getByRole('row').filter({ hasText: retainedMessage });
 
         // Act
-        if (!pauseDuringRefresh) {
-            await page.getByTitle('Pause streaming updates').click();
-        }
-        await setDocumentHidden(page, true);
-        await page.waitForFunction(() => {
-            const browser = window as Window & { __exceptionlessE2EWebSockets?: WebSocket[] };
-            return browser.__exceptionlessE2EWebSockets?.some((socket) => socket.url.includes('/api/v2/push') && socket.readyState === WebSocket.CLOSED);
-        });
+        await page.goto(`/stream?project=${projectId}&time=all`);
+        await waitForWebSocketConnection(page);
+
+        // Assert
+        await expect(deletedRow).toBeVisible();
+        await expect(retainedRow).toBeVisible();
+
+        // Arrange
         const deletePage = await context.newPage();
+        const pauseButton = page.getByTitle('Pause streaming updates');
         try {
+            // Act
+            if (!pauseDuringRefresh) {
+                await pauseButton.click();
+            }
+            await setDocumentHidden(page, true);
+            await page.waitForFunction(() => {
+                const browser = window as Window & { __exceptionlessE2EWebSockets?: WebSocket[] };
+                return browser.__exceptionlessE2EWebSockets?.some((socket) => socket.url.includes('/api/v2/push') && socket.readyState === WebSocket.CLOSED);
+            });
             await deletePage.goto(`/event?project=${projectId}&time=all`);
             await deletePage.getByRole('row').filter({ hasText: deletedMessage }).getByRole('checkbox', { name: 'Select row' }).check();
             await deletePage.getByRole('button', { exact: true, name: 'Actions' }).click();
             await deletePage.getByRole('menuitem', { exact: true, name: 'Delete Event' }).click();
             await deletePage.getByRole('alertdialog').getByRole('button', { exact: true, name: 'Delete Event' }).click();
+
+            // Assert
             await expect(deletePage.getByRole('region', { name: 'Background tasks' })).toContainText('Completed · 1 processed', { timeout: 60_000 });
             await expect.poll(async () => (await e2eApi.getEventsByReference(userToken, projectId, deletedReference)).length).toBe(0);
             await expect(deletedRow).toBeVisible();
 
+            // Arrange
             await page.evaluate(() =>
                 document.addEventListener('refresh', () => document.documentElement.setAttribute('data-stream-reconnected', ''), { once: true })
             );
@@ -67,26 +77,41 @@ for (const pauseDuringRefresh of [false, true]) {
                     { times: 1 }
                 );
             }
+
+            // Act
             await setDocumentHidden(page, false);
             await waitForWebSocketConnection(page);
+
+            // Assert
             await expect(page.locator('html')).toHaveAttribute('data-stream-reconnected', '');
+
             if (pauseDuringRefresh) {
+                // Arrange
                 await refreshRequested.promise;
+
+                // Act
                 try {
-                    await page.getByTitle('Pause streaming updates').click();
+                    await pauseButton.click();
                     const refreshResponse = page.waitForResponse((response) => isStreamRefresh(new URL(response.url())));
                     releaseRefresh.resolve();
                     await (await refreshResponse).finished();
                 } finally {
                     releaseRefresh.resolve();
                 }
+
+                // Assert
                 await expect(deletedRow).toBeVisible();
             }
-            await page.getByTitle('Resume streaming updates').click();
+
+            // Arrange
+            const resumeButton = page.getByTitle('Resume streaming updates');
+
+            // Act
+            await resumeButton.click();
 
             // Assert
             await expect(deletedRow).toHaveCount(0);
-            await expect(page.getByRole('row').filter({ hasText: retainedMessage })).toBeVisible();
+            await expect(retainedRow).toBeVisible();
         } finally {
             await deletePage.close();
         }
