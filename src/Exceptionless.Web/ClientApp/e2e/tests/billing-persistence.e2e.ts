@@ -1,8 +1,8 @@
 import { expect, test } from '../fixtures/e2e-test';
 
-test.use({ e2eUseGeneratedUser: true });
+const testWithGeneratedUser = test.extend({ e2eUseGeneratedUser: true });
 
-test('billing information persists across reloads and clearing removes its stored key', async ({ e2eScenario, page, request }) => {
+testWithGeneratedUser('billing information persists across reloads and clearing removes its stored key', async ({ e2eScenario, page, request }) => {
     // Arrange
     const headers = { Authorization: `Bearer ${e2eScenario.userToken}` };
     const organizationUrl = `/api/v2/organizations/${e2eScenario.organizationId}`;
