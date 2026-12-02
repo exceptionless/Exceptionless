@@ -5,9 +5,8 @@ import type { ModuleInfo } from './models/event-data';
 export type ModuleSortColumn = 'name' | 'version';
 
 const collator = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
-const dotNetRuntimeModules = new Set(['mscorlib', 'netstandard']);
-const dotNetFrameworkNamespaces = ['microsoft.aspnetcore', 'microsoft.csharp', 'microsoft.extensions', 'microsoft.visualbasic', 'microsoft.win32', 'system'];
-// Match .NET and ASP.NET assembly identities even when the event was forwarded by another client.
+const dotNetRuntimeModules = new Set(['mscorlib', 'netstandard', 'system', 'system.core', 'system.private.corelib', 'system.runtime']);
+// Microsoft also signs standalone NuGet packages. Match core assembly names exactly.
 const dotNetFrameworkTokens = new Set(['7cec85d7bea7798e', '31bf3856ad364e35', 'adb9793829ddae60', 'b03f5f7f11d50a3a', 'b77a5c561934e089', 'cc7b13ffcd2ddd51']);
 // Public specifiers from Node's module.builtinModules. Bare names can belong to other platforms.
 const nodeBuiltins = new Set([
@@ -154,8 +153,5 @@ function isRuntimeModule(name: string, module: ModuleInfo) {
         return false;
     }
 
-    const nameLower = name.toLowerCase();
-    return (
-        dotNetRuntimeModules.has(nameLower) || dotNetFrameworkNamespaces.some((namespace) => nameLower === namespace || nameLower.startsWith(`${namespace}.`))
-    );
+    return dotNetRuntimeModules.has(name.toLowerCase());
 }

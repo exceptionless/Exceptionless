@@ -118,10 +118,11 @@ describe('Error view', () => {
 
         // Arrange
         await fireEvent.input(search, { target: { value: '' } });
-        const toggle = screen.getByRole('switch', { name: 'Show runtime & framework modules (3)' });
+        const toggle = screen.getByRole('switch', { name: 'Show runtime & framework modules (2)' });
         expect(toggle).not.toBeChecked();
         expect(screen.queryByText('System.Runtime')).not.toBeInTheDocument();
         expect(screen.getByText('Microsoft.Extensions.Example.Entry')).toBeVisible();
+        expect(screen.getByText('Microsoft.Extensions.Hosting')).toBeVisible();
         expect(screen.getByText('Systematic.Example')).toBeVisible();
 
         // Act
@@ -144,10 +145,12 @@ describe('Error view', () => {
             { name: 'node:my-library' },
             { name: 'terraform.io/builtin/terraform' },
             { name: 'hashicorp/terraform' },
-            { data: { PublicKeyToken: 'cc7b13ffcd2ddd51' }, name: 'System.Text.Json', version: '8.0.0' },
-            { name: 'System.Text.Json', version: '1.0.0' },
+            { data: { PublicKeyToken: '7cec85d7bea7798e' }, name: 'System.Private.CoreLib', version: '11.0.0' },
+            { name: 'System.Private.CoreLib', version: '1.0.0' },
             { name: 'node' },
-            { data: { PublicKeyToken: 'adb9793829ddae60' }, name: 'Microsoft.Data.SqlClient' }
+            { data: { PublicKeyToken: 'adb9793829ddae60' }, name: 'Microsoft.Data.SqlClient' },
+            { data: { PublicKeyToken: 'adb9793829ddae60' }, name: 'Microsoft.AspNetCore.OpenApi' },
+            { data: { PublicKeyToken: 'cc7b13ffcd2ddd51' }, name: 'System.Text.Json' }
         ];
 
         // Act
@@ -160,11 +163,13 @@ describe('Error view', () => {
         expect(screen.getByText('hashicorp/terraform')).toBeVisible();
         expect(screen.getByText('node:my-library')).toBeVisible();
         expect(screen.getByText('System.Text.Json')).toBeVisible();
+        expect(screen.getByText('System.Private.CoreLib')).toBeVisible();
         expect(screen.getByText('System.Workflow')).toBeVisible();
         expect(screen.getByText('java.internal.tools')).toBeVisible();
         expect(screen.getByText('node', { exact: true })).toBeVisible();
         expect(screen.getByText('Microsoft.Extensions.Custom')).toBeVisible();
         expect(screen.getByText('Microsoft.Data.SqlClient')).toBeVisible();
+        expect(screen.getByText('Microsoft.AspNetCore.OpenApi')).toBeVisible();
     });
 
     it('sorts numeric versions and prereleases in both directions and puts missing values last', async () => {
