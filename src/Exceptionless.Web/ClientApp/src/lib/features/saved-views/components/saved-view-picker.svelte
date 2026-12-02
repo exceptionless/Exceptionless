@@ -8,6 +8,7 @@
     import type { ProblemDetails } from '@foundatiofx/fetchclient';
     import type { StockFeatures, Table } from '@tanstack/svelte-table';
 
+    import { goto } from '$app/navigation';
     import Building2 from '@lucide/svelte/icons/building-2';
     import Columns3 from '@lucide/svelte/icons/columns-3';
     import House from '@lucide/svelte/icons/house';
@@ -27,6 +28,7 @@
     import * as Tooltip from '#comp/ui/tooltip/index.ts';
     import { toFilter } from '#features/events/components/filters/helpers.svelte.ts';
     import { serializeFilters } from '#features/events/components/filters/helpers.svelte.ts';
+    import { getVisibleUrl } from '#features/navigation/visible-url.ts';
     import { getOrganizationQuery, getOrganizationsQuery } from '#features/organizations/api.svelte.ts';
     import { organization } from '#features/organizations/context.svelte.ts';
     import SavedViewCreateTour from '#features/product-tours/components/saved-view-create-tour.svelte';
@@ -47,6 +49,7 @@
     } from '../api.svelte';
     import { buildColumnSettings } from '../column-settings';
     import { resolveSavedViewDefaults } from '../defaults';
+    import { savedViewHref } from '../slugs';
     import ColumnManagementDialog from './column-management-dialog.svelte';
     import DeleteViewDialog from './delete-view-dialog.svelte';
     import RenameViewDialog from './rename-view-dialog.svelte';
@@ -280,12 +283,22 @@
             return;
         }
 
+        const previousHref = savedViewHref(activeView);
         try {
             const result = await updateMutation.mutateAsync({
                 name,
                 slug
             });
             isRenameDialogOpen = false;
+
+            const renamedHref = savedViewHref(result);
+            const visibleUrl = getVisibleUrl();
+            if (renamedHref !== previousHref && visibleUrl.pathname === previousHref) {
+                await goto(`${renamedHref}${visibleUrl.search}${visibleUrl.hash}`, {
+                    replaceState: true
+                });
+            }
+
             toast.success(`View renamed to "${result.name}".`);
         } catch (error) {
             toast.error(getErrorMessage(error, 'Failed to rename view. Please try again.'));
