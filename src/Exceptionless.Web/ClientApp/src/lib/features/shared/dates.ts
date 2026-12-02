@@ -4,7 +4,7 @@ import { fromDate, getLocalTimeZone, isSameDay, isSameYear } from '@internationa
  * Configuration options for date and time formatting
  */
 interface DateLabelFormatOptions {
-    /** Use 12-hour format with AM/PM (default: true) */
+    /** Use 12-hour format with AM/PM (default: the user's locale) */
     hour12?: boolean;
     /** Show relative labels like "Today" and "Yesterday" (default: true) */
     includeRelative?: boolean;
@@ -54,7 +54,7 @@ export function formatDate(value: Date): string {
  * })
  */
 export function formatDateLabel(date: Date, currentDate: Date = new Date(), options: DateLabelFormatOptions = {}): string {
-    const { hour12 = true, includeRelative = true, joiner = ' at ', month = 'long', timeZone } = options;
+    const { hour12, includeRelative = true, joiner = ' at ', month = 'long', timeZone } = options;
 
     const displayDate = fromDate(date, timeZone ?? getLocalTimeZone());
     const displayCurrentDate = fromDate(currentDate, timeZone ?? getLocalTimeZone());
@@ -87,8 +87,8 @@ export function formatDateLabel(date: Date, currentDate: Date = new Date(), opti
 
     const timeOpts: Intl.DateTimeFormatOptions = {
         hour: 'numeric',
-        hour12,
-        ...(min > 0 || sec > 0 ? { minute: '2-digit' } : {}),
+        ...(hour12 === undefined ? {} : { hour12 }),
+        ...(min > 0 || sec > 0 || !(hour12 ?? usesTwelveHourClock()) ? { minute: '2-digit' } : {}),
         ...(sec > 0 ? { second: '2-digit' } : {}),
         ...(timeZone ? { timeZone } : {})
     };
@@ -196,6 +196,15 @@ export function isSameUtcMonth(date: Date, other: Date = new Date()): boolean {
     return date.getUTCFullYear() === other.getUTCFullYear() && date.getUTCMonth() === other.getUTCMonth();
 }
 
+/**
+ * Whether the user's locale writes times on a 12-hour clock ("2 PM") rather than a 24-hour one ("14:00").
+ * A bare hour reads well on a 12-hour clock, but a 24-hour time always needs its minutes.
+ */
+export function usesTwelveHourClock(locale?: string): boolean {
+    const hourCycle = new Intl.DateTimeFormat(locale, { hour: 'numeric' }).resolvedOptions().hourCycle;
+    return hourCycle === 'h11' || hourCycle === 'h12';
+}
+
 function formatCompactDateTimeLabel(date: Date, currentDate: Date): string {
     const datePart = formatDatePart(date, currentDate);
     const timePart = formatTimePart(date, true);
@@ -230,8 +239,7 @@ function formatTimePart(date: Date, omitSeconds: boolean): string {
 
     const opts: Intl.DateTimeFormatOptions = {
         hour: 'numeric',
-        hour12: true,
-        ...(min > 0 || (!omitSeconds && sec > 0) ? { minute: '2-digit' } : {}),
+        ...(min > 0 || (!omitSeconds && sec > 0) || !usesTwelveHourClock() ? { minute: '2-digit' } : {}),
         ...(!omitSeconds && sec > 0 ? { second: '2-digit' } : {})
     };
 
