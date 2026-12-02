@@ -34,7 +34,7 @@
     import TagList from '#features/shared/components/tag-list.svelte';
     import { fillDateSeries } from '#features/shared/utils/charts.ts';
     import { getStackQuery } from '#features/stacks/api.svelte.ts';
-    import { DEFAULT_OFFSET } from '#shared/api/api.svelte.ts';
+    import { getDateHistogramTerm } from '#shared/api/api.svelte.ts';
 
     import StackLogLevel from './stack-log-level.svelte';
     import StackOptionsDropdownMenu from './stack-options-dropdown-menu.svelte';
@@ -91,7 +91,7 @@
     // TODO: Add stack charts for Occurrences, Average Value, Value Sum
     const stackCountQuery = getStackCountQuery({
         params: {
-            aggregations: `date:(date${DEFAULT_OFFSET ? '^' + DEFAULT_OFFSET : ''} cardinality:user sum:count~1) min:date max:date cardinality:user sum:count~1`,
+            aggregations: `date:(${getDateHistogramTerm()} cardinality:user sum:count~1) min:date max:date cardinality:user sum:count~1`,
             time: METRICS_TIME_RANGE
         },
         route: {
@@ -248,12 +248,21 @@
                             >
                                 <Info aria-hidden="true" class="size-3.5" />
                             </Tooltip.Trigger>
-                            <Tooltip.Content sideOffset={6}><Number value={userCount} /> of <Number value={totalUserCount} /> Users Affected</Tooltip.Content>
+                            <Tooltip.Content sideOffset={6}>
+                                {#if totalUserCount > 0}
+                                    <Number value={userCount} /> of <Number value={totalUserCount} /> users (<Percentage
+                                        percent={(userCount / totalUserCount) * 100.0}
+                                    />)
+                                {:else}
+                                    No users were identified on these events.
+                                {/if}
+                            </Tooltip.Content>
                         </Tooltip.Root>
                     </Card.Header>
                     <Card.Content class="px-3">
                         <div class={metricValueClass}>
-                            <Percentage percent={(userCount / totalUserCount) * 100.0} />
+                            <!-- A count reads well for any project size; a share of a large user base rounds to 0%. The tooltip keeps the share. -->
+                            <Number value={userCount} />
                         </div>
                     </Card.Content>
                 </Card.Root>

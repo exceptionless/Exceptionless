@@ -3,9 +3,11 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using Exceptionless.Tests.Extensions;
+using Exceptionless.Web.Extensions;
 using Foundatio.Xunit;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
 using Xunit;
 
@@ -44,6 +46,7 @@ public sealed class SpaHostingTests : TestWithLoggingBase, IClassFixture<AppWebH
     [InlineData("/docs/missing/nested")]
     [InlineData("/health/missing")]
     [InlineData("/ready/missing")]
+    [InlineData("/csp-reports")]
     [InlineData("/.well-known/missing")]
     [InlineData("/_app/missing")]
     [InlineData("/_app/missing.js")]
@@ -106,6 +109,7 @@ public sealed class SpaHostingTests : TestWithLoggingBase, IClassFixture<AppWebH
         // Assert
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         string policy = Assert.Single(response.Headers.GetValues("Content-Security-Policy"));
+        Assert.Contains("report-uri /csp-reports", policy.Split(';', StringSplitOptions.TrimEntries));
         Assert.Equal(enableSsl, policy.Split(';', StringSplitOptions.TrimEntries).Contains("upgrade-insecure-requests"));
         string connections = Assert.Single(policy.Split(';'), directive => directive.StartsWith("connect-src ", StringComparison.Ordinal));
         string[] sources = connections.Split(' ', StringSplitOptions.RemoveEmptyEntries);

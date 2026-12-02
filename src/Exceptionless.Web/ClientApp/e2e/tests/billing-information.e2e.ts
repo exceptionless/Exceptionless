@@ -97,8 +97,25 @@ for (const width of [1440, 390]) {
         await expect(page.getByText(/Error saving billing information/).first()).toBeVisible();
         await expect(name).toHaveValue('Retry name');
         expect(data.billing_name).toBe('Acme, Inc.');
-        await name.fill('Retried name');
-        await expect.poll(() => data.billing_name).toBe('Retried name');
+        // Act
+        const retry = page.getByRole('button', { exact: true, name: 'Retry save' });
+        await expect(retry).toBeVisible();
+        await retry.click();
+
+        // Assert
+        await expect.poll(() => data.billing_name).toBe('Retry name');
+
+        // Arrange
+        rejectNextWrite = true;
+
+        // Act
+        await name.fill('Discard this name');
+        const discard = page.getByRole('button', { exact: true, name: 'Discard changes' });
+        await discard.click();
+
+        // Assert
+        await expect(name).toHaveValue('Retry name');
+        expect(data.billing_name).toBe('Retry name');
         await name.fill('   ');
         await expect.poll(() => data.billing_name).toBeUndefined();
         expect(writes).toContain('DELETE:billing_name');

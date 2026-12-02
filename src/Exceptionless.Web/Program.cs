@@ -203,7 +203,7 @@ public partial class Program
             builder.Services.AddMcpServer(options =>
                 options.ServerInstructions = "Exceptionless MCP tools are stateless. Direct get and stack-update tools accept a globally unique eventId or stackId without projectId; an explicitly supplied projectId is validated against that resource. Search and other scoped tools may omit scope only when the current OAuth grant exposes exactly one matching organization or project; otherwise use list_organizations, list_projects, or resolve_project and pass the required id explicitly. Previous tool calls never change the scope of later calls.")
                 .WithHttpTransport()
-                .WithTools<ExceptionlessMcpTools>()
+                .WithTools<ExceptionlessMcpTools>(McpJsonSerializerOptions.Default)
                 .WithRequestFilters(filters => filters.AddCallToolFilter(next => async (context, cancellationToken) =>
                 {
                     if (context.MatchedPrimitive is McpServerTool tool
@@ -268,10 +268,9 @@ public partial class Program
                 await next();
             });
 
-            var serverAddressesFeature = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>();
-            bool ssl = options.AppMode != AppMode.Development && serverAddressesFeature is not null && serverAddressesFeature.Addresses.Any(a => a.StartsWith("https://"));
-
-            if (ssl)
+            // Resolves the HTTPS port lazily on the first request (HTTPS_PORT or the bound https addresses)
+            // and does nothing when there is no HTTPS endpoint. Server addresses are not known until startup.
+            if (options.AppMode != AppMode.Development)
                 app.UseHttpsRedirection();
 
             var frontendOptions = app.Services.GetRequiredService<AppOptions>();
@@ -330,6 +329,7 @@ public partial class Program
             app.MapOpenApi("/docs/v2/openapi.json");
             app.MapScalarApiReference("/docs", ConfigureScalar);
             app.MapApiEndpoints();
+            SpaCspReportEndpoint.Map(app);
             app.MapGet("/mcp", () => Results.StatusCode(StatusCodes.Status405MethodNotAllowed))
                 .RequireAuthorization(AuthorizationRoles.McpPolicy)
                 .ExcludeFromDescription();
@@ -407,7 +407,7 @@ public partial class Program
     private static RequestDelegate CreateRequestDelegate(IEndpointRouteBuilder endpoints, string filePath)
     {
         var app = endpoints.CreateApplicationBuilder();
-        string[] reservedPrefixes = ["/api", "/docs", "/health", "/ready", "/mcp", "/.well-known", "/_app"];
+        string[] reservedPrefixes = ["/api", "/docs", "/health", "/ready", "/mcp", "/.well-known", "/_app", SpaCspReportEndpoint.Path];
         app.Use(next => context =>
         {
             if ((!HttpMethods.IsGet(context.Request.Method) && !HttpMethods.IsHead(context.Request.Method)) ||

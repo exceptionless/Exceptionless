@@ -13,6 +13,7 @@
 
     import ErrorMessage from '#comp/error-message.svelte';
     import { A, Muted } from '#comp/typography/index.ts';
+    import { Button } from '#comp/ui/button/index.ts';
     import * as DropdownMenu from '#comp/ui/dropdown-menu/index.ts';
     import * as Field from '#comp/ui/field/index.ts';
     import { Input } from '#comp/ui/input/index.ts';
@@ -73,61 +74,53 @@
     let changePlanDialogOpen = $state(!!params.changePlan);
     let initializedOrganizationId = $state<string>();
     let toastId = $state<number | string>();
+    let saveError = $state<string>();
 
     const form = createForm(() => ({
         defaultValues: {
             ...billingInformation
         } as OrganizationBillingInformationFormData,
-        validators: {
-            onSubmit: OrganizationBillingInformationSchema,
-            onSubmitAsync: async ({ value }) => {
-                const targetOrganizationId = organizationId;
-                if (!targetOrganizationId) {
-                    return {
-                        form: 'Organization ID is required.'
-                    };
+        onSubmit: async ({ value }) => {
+            const targetOrganizationId = organizationId;
+            if (!targetOrganizationId) {
+                return;
+            }
+
+            const changes = getOrganizationBillingInformationChanges(getOrganizationBillingInformation(organizationQuery.data), value);
+            if (changes.length === 0) {
+                return;
+            }
+
+            saveError = undefined;
+            toast.dismiss(toastId);
+
+            try {
+                await saveOrganizationBillingInformationChanges(changes, {
+                    remove: (key) =>
+                        removeOrganizationData.mutateAsync({
+                            key,
+                            organizationId: targetOrganizationId
+                        }),
+                    set: (key, value) =>
+                        updateOrganizationData.mutateAsync({
+                            key,
+                            organizationId: targetOrganizationId,
+                            value
+                        })
+                });
+
+                if (targetOrganizationId === organizationId) {
+                    toastId = toast.success('Successfully updated billing information.');
                 }
-
-                const changes = getOrganizationBillingInformationChanges(getOrganizationBillingInformation(organizationQuery.data), value);
-                if (changes.length === 0) {
-                    return null;
-                }
-
-                toast.dismiss(toastId);
-
-                try {
-                    await saveOrganizationBillingInformationChanges(changes, {
-                        remove: (key) =>
-                            removeOrganizationData.mutateAsync({
-                                key,
-                                organizationId: targetOrganizationId
-                            }),
-                        set: (key, value) =>
-                            updateOrganizationData.mutateAsync({
-                                key,
-                                organizationId: targetOrganizationId,
-                                value
-                            })
-                    });
-
-                    if (targetOrganizationId === organizationId) {
-                        toastId = toast.success('Successfully updated billing information.');
-                    }
-
-                    return null;
-                } catch (error: unknown) {
-                    const message = getProblemMessage(error, 'Please try again.');
-                    if (targetOrganizationId === organizationId) {
-                        toastId = toast.error(`Error saving billing information. ${message}`);
-                    }
-
-                    return targetOrganizationId === organizationId
-                        ? {
-                              form: `Error saving billing information. ${message}`
-                          }
-                        : null;
+            } catch (error: unknown) {
+                if (targetOrganizationId === organizationId) {
+                    saveError = `Error saving billing information. ${getProblemMessage(error, 'Please try again.')}`;
+                    toastId = toast.error(saveError);
                 }
             }
+        },
+        validators: {
+            onSubmit: OrganizationBillingInformationSchema
         }
     }));
 
@@ -142,6 +135,22 @@
         void submitBillingInformationForm(targetOrganizationId);
     });
 
+    function discardBillingInformationChanges() {
+        debouncedFormSubmit.cancel({
+            upcomingOnly: true
+        });
+        toast.dismiss(toastId);
+        saveError = undefined;
+        form.reset(billingInformation);
+    }
+
+    function retryBillingInformationSave() {
+        debouncedFormSubmit.cancel({
+            upcomingOnly: true
+        });
+        void submitBillingInformationForm(organizationId);
+    }
+
     beforeNavigate(({ cancel, willUnload }) => {
         const hasChanges = getOrganizationBillingInformationChanges(getOrganizationBillingInformation(organizationQuery.data), form.state.values).length > 0;
         if (!hasChanges && !form.state.isSubmitting) {
@@ -151,11 +160,13 @@
         cancel();
         if (!willUnload) {
             toast.dismiss(toastId);
+            if ((saveError || form.state.errors.length > 0) && !form.state.isSubmitting) {
+                toastId = toast.info('Retry or discard your billing changes before leaving.');
+                return;
+            }
+
             toastId = toast.info('Please wait for billing information to finish saving, then try navigating again.');
-            debouncedFormSubmit.cancel({
-                upcomingOnly: true
-            });
-            void submitBillingInformationForm(organizationId);
+            retryBillingInformationSave();
         }
     });
 
@@ -164,6 +175,7 @@
             debouncedFormSubmit.cancel({
                 upcomingOnly: true
             });
+            saveError = undefined;
             form.reset(getOrganizationBillingInformation(organizationQuery.data));
             initializedOrganizationId = organizationId;
         }
@@ -226,9 +238,24 @@
                     void submitBillingInformationForm(organizationId);
                 }}
             >
-                <form.Subscribe selector={(state) => state.errors}>
-                    {#snippet children(errors)}
-                        <ErrorMessage message={getFormErrorMessages(errors)}></ErrorMessage>
+                <Muted>These details are stored with this organization. Invoice details come from your billing provider.</Muted>
+                <form.Subscribe
+                    selector={(state) => ({
+                        errors: state.errors,
+                        isSubmitting: state.isSubmitting,
+                        values: state.values
+                    })}
+                >
+                    {#snippet children({ errors, isSubmitting, values })}
+                        <ErrorMessage message={saveError ?? getFormErrorMessages(errors)} />
+                        {#if (saveError || errors.length > 0) && getOrganizationBillingInformationChanges(billingInformation, values).length > 0}
+                            <div class="mb-4 flex flex-wrap gap-2">
+                                <Button type="button" onclick={retryBillingInformationSave} disabled={isSubmitting}>Retry save</Button>
+                                <Button type="button" variant="outline" onclick={discardBillingInformationChanges} disabled={isSubmitting}
+                                    >Discard changes</Button
+                                >
+                            </div>
+                        {/if}
                     {/snippet}
                 </form.Subscribe>
 
