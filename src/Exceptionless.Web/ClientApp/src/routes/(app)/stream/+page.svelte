@@ -263,7 +263,7 @@
     );
 
     let loadDataRequestId = 0;
-    let refreshOnResume = false;
+    let refreshPending = false;
     let paused = $state(false);
     function handleToggle() {
         paused = !paused;
@@ -285,9 +285,9 @@
             return;
         }
 
+        refreshPending ||= filterChanged;
         const requestId = ++loadDataRequestId;
         if (paused) {
-            refreshOnResume ||= filterChanged;
             return;
         }
 
@@ -295,7 +295,7 @@
             return;
         }
 
-        const replaceStream = filterChanged || refreshOnResume;
+        const replaceStream = refreshPending;
         const response = await client.getJSON<EventSummaryModel<SummaryTemplateKeys>[]>(`organizations/${organization.current}/events`, {
             expectedStatusCodes: [426],
             params: {
@@ -315,7 +315,7 @@
 
         if (clientResponse.ok) {
             if (replaceStream) {
-                refreshOnResume = false;
+                refreshPending = false;
             }
             before = clientResponse.meta.links.previous?.before ?? (replaceStream ? undefined : before);
 
