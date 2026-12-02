@@ -876,6 +876,12 @@ public sealed class SavedViewEndpointTests : IntegrationTestsBase
     {
         // Arrange
         const string email = "concurrent-saved-view-invite@exceptionless.test";
+        var original = await _organizationRepository.GetByIdAsync(SampleDataService.TEST_ORG_ID);
+        Assert.NotNull(original);
+        original.Data ??= new DataDictionary();
+        original.Data["billing_name"] = "Acme Billing";
+        await _organizationRepository.SaveAsync(original, o => o.Cache().ImmediateConsistency());
+
         var initializing = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var continueInitialization = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         using var handler = _savedViewRepository.DocumentsChanging.AddHandler(async (_, args) =>
@@ -910,8 +916,10 @@ public sealed class SavedViewEndpointTests : IntegrationTestsBase
         // Assert
         Assert.NotNull(views);
         Assert.Contains(views, IsPredefinedSavedView);
-        var organization = await _organizationRepository.GetByIdAsync(SampleDataService.TEST_ORG_ID);
-        Assert.NotNull(organization);
+        var organization = await _organizationRepository.GetByIdAsync(SampleDataService.TEST_ORG_ID, o => o.Cache(false));
+        Assert.NotNull(organization?.Data);
+        Assert.Equal("Acme Billing", organization.Data["billing_name"]?.ToString());
+        Assert.False(String.IsNullOrWhiteSpace(organization.Data[PredefinedSavedViewsDataSeed.PredefinedSavedViewsContentHashDataKey]?.ToString()));
         var invite = Assert.Single(organization.Invites, invite => invite.EmailAddress == email);
         Assert.NotNull(await _organizationRepository.GetByInviteTokenAsync(invite.Token));
     }
