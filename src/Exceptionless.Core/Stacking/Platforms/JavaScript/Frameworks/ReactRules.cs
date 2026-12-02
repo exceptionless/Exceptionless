@@ -25,12 +25,13 @@ public sealed partial class ReactRules : StackingRuleSet
 
     // "at Button (https://app/Button.tsx:10:5)" (React 18+) or "in Button (at Button.js:10)". Host elements like "div"
     // are lowercase and skipped.
-    [GeneratedRegex(@"^\s*(?:at|in)\s+(?<component>[A-Z][\w$]*)(?:\s|$)", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 250)]
+    // Firefox and Safari print "CartSummary@https://app/assets/index.js:1:2".
+    [GeneratedRegex(@"^\s*(?:(?:at|in)\s+(?<component>[A-Z][\w$]*)(?:\s|$)|(?<component>[A-Z][\w$]*)@)", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, matchTimeoutMilliseconds: 250)]
     private static partial Regex ComponentRegex();
 
-    [GeneratedRegex(@"Minified React error #(?<code>\d+)", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 250)]
+    [GeneratedRegex(@"Minified React error #(?<code>\d+)", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, matchTimeoutMilliseconds: 250)]
     private static partial Regex MinifiedErrorRegex();
 
-    [GeneratedRegex(@"^.*?Minified React error #(?<code>\d+).*$", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 250)]
+    [GeneratedRegex(@"^.*?Minified React error #(?<code>\d+).*$", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, matchTimeoutMilliseconds: 250)]
     private static partial Regex MinifiedErrorMessageRegex();
 }

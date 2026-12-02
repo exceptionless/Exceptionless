@@ -1,0 +1,12 @@
+{
+  "description": "App code under a folder whose name starts with 'vendor-' is still app code; only vendor bundle files are library code.",
+  "error": {
+    "type": "TypeError",
+    "message": "Cannot read properties of undefined (reading 'id')",
+    "raw_stack_trace": "TypeError: Cannot read properties of undefined (reading 'id')\n    at loadSupplier (https://portal.example.com/src/vendor-portal/suppliers.ts:27:19)\n    at https://portal.example.com/assets/vendor-Dq81xK.js:1:9921"
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "vendor-portal-suppliers"
+  }
+}

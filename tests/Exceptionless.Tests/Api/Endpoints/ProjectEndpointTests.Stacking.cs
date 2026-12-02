@@ -31,13 +31,13 @@ public sealed partial class ProjectEndpointTests
         Assert.NotNull(settings);
         Assert.Equal(StackingVersions.Latest, settings.Version);
         Assert.Equal(StackingVersions.Latest, settings.LatestVersion);
-        Assert.Null(settings.PreviousVersion);
-        Assert.Null(settings.TransitionEndsUtc);
+        Assert.Null(settings.VersionChangedUtc);
+        Assert.Null(settings.NotificationsHeldUntilUtc);
         Assert.Equal(StackingVersions.All, settings.Versions.Select(v => v.Version));
     }
 
     [Fact]
-    public async Task ChangeStackingSettingsAsync_ToAnotherVersion_StartsTheTransitionPeriod()
+    public async Task ChangeStackingSettingsAsync_ToAnotherVersion_HoldsNewStackNotificationsForADay()
     {
         // Act
         var settings = await SendRequestAsAsync<ProjectStackingSettings>(r => r
@@ -51,12 +51,13 @@ public sealed partial class ProjectEndpointTests
         // Assert
         Assert.NotNull(settings);
         Assert.Equal(StackingVersions.Legacy, settings.Version);
-        Assert.Equal(StackingVersions.Platform, settings.PreviousVersion);
-        Assert.Equal(TimeProvider.GetUtcNow().UtcDateTime + StackingVersions.TransitionPeriod, settings.TransitionEndsUtc!.Value, TimeSpan.FromMinutes(1));
+        var now = TimeProvider.GetUtcNow().UtcDateTime;
+        Assert.Equal(now, settings.VersionChangedUtc!.Value, TimeSpan.FromMinutes(1));
+        Assert.Equal(now + StackingVersions.NotificationHoldPeriod, settings.NotificationsHeldUntilUtc!.Value, TimeSpan.FromMinutes(1));
 
         var project = await _projectRepository.GetByIdAsync(SampleDataService.TEST_PROJECT_ID);
         Assert.Equal(StackingVersions.Legacy, project!.StackingVersion);
-        Assert.Equal(StackingVersions.Platform, project.PreviousStackingVersion);
+        Assert.Equal(now, project.StackingVersionChangedUtc!.Value, TimeSpan.FromMinutes(1));
     }
 
     [Theory]

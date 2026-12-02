@@ -624,34 +624,21 @@ public class ProjectHandler(
         if (project is null)
             return Result.NotFound("Project not found.");
 
-        return await stackingPreviewService.PreviewAsync(project, version);
+        var organization = await organizationRepository.GetByIdAsync(project.OrganizationId, o => o.Cache());
+        return await stackingPreviewService.PreviewAsync(project, organization, version);
     }
 
     private ProjectStackingSettings MapStackingSettings(Project project)
     {
-        int? previousVersion = project.GetStackingTransitionVersion(timeProvider.GetUtcNow().UtcDateTime);
+        bool isHeld = project.IsInNotificationHold(timeProvider.GetUtcNow().UtcDateTime);
         return new ProjectStackingSettings
         {
             Version = project.GetStackingVersion(),
             LatestVersion = StackingVersions.Latest,
-            PreviousVersion = previousVersion,
-            TransitionEndsUtc = previousVersion is null ? null : project.StackingVersionChangedUtc + StackingVersions.TransitionPeriod,
+            VersionChangedUtc = project.StackingVersionChangedUtc,
+            NotificationsHeldUntilUtc = isHeld ? project.StackingVersionChangedUtc + StackingVersions.NotificationHoldPeriod : null,
             Rules = project.StackingRules,
-            Versions =
-            [
-                new StackingVersionInfo
-                {
-                    Version = StackingVersions.Legacy,
-                    Name = "Legacy",
-                    Description = "Stacks errors by the first frame in a user namespace, and simple errors by their whole stack trace."
-                },
-                new StackingVersionInfo
-                {
-                    Version = StackingVersions.Platform,
-                    Name = "Platform-aware",
-                    Description = "Parses .NET, JavaScript, Python, Go, PHP and Ruby stack traces on the server and stacks errors by the app code they happened in, with framework rules, so stacks survive builds and deploys."
-                }
-            ]
+            Versions = StackingVersions.Descriptions.Select(v => new StackingVersionInfo { Version = v.Version, Name = v.Name, Description = v.Description }).ToList()
         };
     }
 

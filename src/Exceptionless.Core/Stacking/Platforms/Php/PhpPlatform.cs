@@ -23,13 +23,15 @@ public sealed partial class PhpPlatform : StackingPlatform
         {
             Kind = FrameKind.Library,
             Prefixes = ["Illuminate\\", "Symfony\\", "Laravel\\", "Laminas\\", "Doctrine\\", "GuzzleHttp\\", "Monolog\\", "Composer\\", "PHPUnit\\"],
-            Paths = ["/vendor/", "\\vendor\\", "[internal function]"]
+            Paths = ["/vendor/", "\\vendor\\", "[internal function]"],
+            // Composer's directory is lowercase; app namespaces like App\\Models\\Vendor are not.
+            PathComparison = StringComparison.Ordinal
         },
         new ErrorCodeRule { Key = "SqlState", Types = ["PDOException", "Doctrine\\DBAL\\Exception\\DriverException", "Illuminate\\Database\\QueryException"], Properties = ["code", "errorInfo"], ValuePattern = SqlStateRegex() },
         new WrapperErrorRule { Types = ["Illuminate\\View\\ViewException", "Twig\\Error\\RuntimeError"] }
     ];
 
-    public override int CountFrameLines(string rawStackTrace)
+    public override int CountFrameLines(string rawStackTrace, int version)
     {
         int count = 0;
         int lines = 0;
@@ -45,10 +47,10 @@ public sealed partial class PhpPlatform : StackingPlatform
         return count;
     }
 
-    public override int ScoreFrames(IReadOnlyList<StackFrame> frames)
+    public override int ScoreFrames(IReadOnlyList<StackFrame> frames, int version)
         => frames.Count(f => f.FileName?.EndsWith(".php", StringComparison.OrdinalIgnoreCase) == true);
 
-    public override ParsedStackTrace Parse(string rawStackTrace)
+    public override ParsedStackTrace Parse(string rawStackTrace, int version)
     {
         var result = new ParsedStackTrace();
         foreach (string line in EnumerateLines(rawStackTrace))
@@ -95,7 +97,7 @@ public sealed partial class PhpPlatform : StackingPlatform
         return result;
     }
 
-    public override FrameDescription Describe(Method method)
+    public override FrameDescription Describe(Method method, int version)
     {
         if (String.IsNullOrEmpty(method.Name))
             return new FrameDescription(null, (method as StackFrame)?.FileName);
@@ -107,7 +109,7 @@ public sealed partial class PhpPlatform : StackingPlatform
         return new FrameDescription(qualifiedName, (method as StackFrame)?.FileName);
     }
 
-    public override FrameKey GetKey(Method method, in FrameDescription description)
+    public override FrameKey GetKey(Method method, in FrameDescription description, int version)
     {
         if (description.QualifiedName is null)
             return new FrameKey(SourcePaths.LastSegments(description.FileName) ?? String.Empty, false);
@@ -122,7 +124,7 @@ public sealed partial class PhpPlatform : StackingPlatform
 
     // "#0 /var/www/app/src/Service/OrderService.php(42): App\Service\OrderService->place(Object(App\Entity\Order))"
     // "#1 [internal function]: App\Http\Controller->__invoke()"
-    [GeneratedRegex(@"^#\d+\s+(?:(?<file>[^(\[]+?)\((?<line>\d+)\)|\[internal function\]):\s+(?<function>[^\s(]+)", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 250)]
+    [GeneratedRegex(@"^#\d+\s+(?:(?<file>[^(\[]+?)\((?<line>\d+)\)|\[internal function\]):\s+(?<function>[^\s(]+)", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, matchTimeoutMilliseconds: 250)]
     private static partial Regex FrameRegex();
 
     [GeneratedRegex(@"\{closure[^}]*\}", RegexOptions.CultureInvariant)]

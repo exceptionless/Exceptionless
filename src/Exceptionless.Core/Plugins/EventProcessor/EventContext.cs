@@ -35,11 +35,6 @@ public class EventContext : ExtensibleObject, IPipelineContext
     /// </summary>
     public string? SignatureHash { get; set; }
 
-    /// <summary>
-    /// The hash the project's previous stacking version computes, set during an upgrade's transition period so the
-    /// event can join the stack its previous signature finds.
-    /// </summary>
-    public string? PreviousSignatureHash { get; set; }
     public IDictionary<string, string> StackSignatureData { get; private set; }
 
     public bool IsCancelled { get; set; }

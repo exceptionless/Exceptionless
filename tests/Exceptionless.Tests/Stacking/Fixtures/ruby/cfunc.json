@@ -1,0 +1,13 @@
+{
+  "description": "Ruby 3.4 prints a C method with its caller's file and line; the caller is where the error happened.",
+  "platform": "ruby",
+  "error": {
+    "type": "ZeroDivisionError",
+    "message": "divided by 0",
+    "raw_stack_trace": "/app/app/models/order.rb:12:in 'Integer#/'\n/app/app/models/order.rb:12:in 'Order#average_line_total'\n/app/app/controllers/orders_controller.rb:9:in 'OrdersController#show'"
+  },
+  "expected": {
+    "platform": "ruby",
+    "group": "order-average"
+  }
+}

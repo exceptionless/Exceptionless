@@ -17,6 +17,6 @@ public sealed partial class HttpClientRules : StackingRuleSet
         new ErrorCodeRule { Key = "Code", Types = ["AxiosError", "FetchError", "RequestError", "TimeoutError"], Properties = ["code"], ValuePattern = ClientErrorCodeRegex() }
     ];
 
-    [GeneratedRegex(@"^[A-Z][A-Z0-9_]{2,}$", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 250)]
+    [GeneratedRegex(@"^[A-Z][A-Z0-9_]{2,}$", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, matchTimeoutMilliseconds: 250)]
     private static partial Regex ClientErrorCodeRegex();
 }

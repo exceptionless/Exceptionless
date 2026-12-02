@@ -614,6 +614,33 @@ export interface ProjectEnvironmentSettings {
   notify_other_environments: boolean;
 }
 
+export interface ProjectStackingSettings {
+  /**
+   * The stacking version the project groups events with.
+   * @format int32
+   */
+  version: number;
+  /**
+   * The newest stacking version.
+   * @format int32
+   */
+  latest_version: number;
+  /**
+   * When the stacking version last changed, if it ever did.
+   * @format date-time
+   */
+  version_changed_utc?: null | string;
+  /**
+   * Until when new stacks don't send new-error notifications, after a recent version change. Null otherwise.
+   * @format date-time
+   */
+  notifications_held_until_utc?: null | string;
+  /** The project's own stacking rules, one per line. They apply to platform-aware stacking. */
+  rules?: null | string;
+  /** The stacking versions a project can use. */
+  versions: StackingVersionInfo[];
+}
+
 export interface RecordProductTourResult {
   /** @format date-time */
   recorded_utc: string;
@@ -754,6 +781,61 @@ export interface Stack {
   allow_notifications: boolean;
 }
 
+export interface StackingPreview {
+  /**
+   * The stacking version the preview restacked with.
+   * @format int32
+   */
+  version: number;
+  /**
+   * How many recent errors were restacked.
+   * @format int32
+   */
+  events_sampled: number;
+  /**
+   * How many stacks the sampled errors are in now.
+   * @format int32
+   */
+  stacks_before: number;
+  /**
+   * How many stacks the sampled errors would be in.
+   * @format int32
+   */
+  stacks_after: number;
+  /**
+   * How many current stacks would be combined with another stack.
+   * @format int32
+   */
+  merged_stacks: number;
+  /**
+   * How many current stacks would be divided into more than one stack.
+   * @format int32
+   */
+  split_stacks: number;
+  /** Examples of current stacks that would be combined, one list per combined stack. */
+  merges: StackingPreviewStack[][];
+  /** Examples of current stacks that would be divided. */
+  splits: StackingPreviewSplit[];
+}
+
+export interface StackingPreviewSplit {
+  stack: StackingPreviewStack;
+  /** @format int32 */
+  new_stack_count: number;
+}
+
+export interface StackingPreviewStack {
+  id: string;
+  title?: null | string;
+}
+
+export interface StackingVersionInfo {
+  /** @format int32 */
+  version: number;
+  name: string;
+  description: string;
+}
+
 export interface StringValueFromBody {
   value?: null | string;
 }
@@ -818,6 +900,16 @@ export interface UpdateProjectEnvironmentSettings {
   discard_events_without_environment?: null | boolean;
   /** If true, events from environments that are not listed and events without an environment can send notifications. */
   notify_other_environments?: null | boolean;
+}
+
+export interface UpdateProjectStackingSettings {
+  /**
+   * The stacking version to use. Omit to keep the current version.
+   * @format int32
+   */
+  version?: null | number;
+  /** The project's stacking rules, one per line. Omit to keep the current rules; send an empty string to remove them. */
+  rules?: null | string;
 }
 
 /** A class the tracks changes (i.e. the Delta) for a particular TEntityType. */

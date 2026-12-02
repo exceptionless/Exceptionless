@@ -16,11 +16,12 @@ public sealed partial class AngularRules : StackingRuleSet
         new FrameRule
         {
             Kind = FrameKind.Library,
-            Paths = ["/@angular/", "zone.js", "/zone-evergreen", "/zone.min.js", "/rxjs/", "/rxjs@", "/polyfills.", "/polyfills-"]
+            Paths = ["/@angular/", "/zone.js/", "/rxjs/", "/rxjs@"],
+            FileNamePrefixes = ["zone.js", "zone.min.js", "zone-evergreen", "zone-node", "polyfills.", "polyfills-"]
         },
         new ErrorCodeRule { Key = "AngularError", MessagePattern = ErrorCodeRegex() }
     ];
 
-    [GeneratedRegex(@"\b(?<code>NG0\d{3,4})\b", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 250)]
+    [GeneratedRegex(@"\b(?<code>NG0\d{3,4})\b", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, matchTimeoutMilliseconds: 250)]
     private static partial Regex ErrorCodeRegex();
 }

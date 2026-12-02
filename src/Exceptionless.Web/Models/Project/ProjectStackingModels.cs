@@ -13,15 +13,14 @@ public record ProjectStackingSettings
     public int LatestVersion { get; set; }
 
     /// <summary>
-    /// The version the project used before its last change, while the transition period is running. During the
-    /// transition, an error whose new signature has no stack joins the stack it used to join.
+    /// When the stacking version last changed, if it ever did.
     /// </summary>
-    public int? PreviousVersion { get; set; }
+    public DateTime? VersionChangedUtc { get; set; }
 
     /// <summary>
-    /// When the transition period ends, if one is running.
+    /// Until when new stacks don't send new-error notifications, after a recent version change. Null otherwise.
     /// </summary>
-    public DateTime? TransitionEndsUtc { get; set; }
+    public DateTime? NotificationsHeldUntilUtc { get; set; }
 
     /// <summary>
     /// The project's own stacking rules, one per line. They apply to platform-aware stacking.

@@ -17,6 +17,6 @@ public sealed partial class NodeRules : StackingRuleSet
         new ErrorCodeRule { Key = "Code", Properties = ["code"], ValuePattern = SystemErrorCodeRegex() }
     ];
 
-    [GeneratedRegex(@"^(?:E[A-Z0-9]{2,}|ERR_[A-Z0-9_]+)$", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 250)]
+    [GeneratedRegex(@"^(?:E[A-Z0-9]{2,}|ERR_[A-Z0-9_]+)$", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, matchTimeoutMilliseconds: 250)]
     private static partial Regex SystemErrorCodeRegex();
 }

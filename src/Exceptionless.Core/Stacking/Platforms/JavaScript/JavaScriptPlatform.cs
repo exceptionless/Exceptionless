@@ -28,7 +28,7 @@ public sealed partial class JavaScriptPlatform : StackingPlatform
         }
     ];
 
-    public override int CountFrameLines(string rawStackTrace)
+    public override int CountFrameLines(string rawStackTrace, int version)
     {
         int count = 0;
         int lines = 0;
@@ -37,21 +37,14 @@ public sealed partial class JavaScriptPlatform : StackingPlatform
             if (++lines > 20)
                 break;
 
-            try
-            {
-                if (DetectV8FrameRegex().IsMatch(line) || DetectGeckoFrameRegex().IsMatch(line))
-                    count++;
-            }
-            catch (RegexMatchTimeoutException)
-            {
-                // Not a frame.
-            }
+            if (TrySplitFrame(line.AsSpan().Trim(), out _, out var location) && IsFrameLocation(location))
+                count++;
         }
 
         return count;
     }
 
-    public override int ScoreFrames(IReadOnlyList<StackFrame> frames)
+    public override int ScoreFrames(IReadOnlyList<StackFrame> frames, int version)
     {
         int score = 0;
         foreach (var frame in frames)
@@ -69,7 +62,7 @@ public sealed partial class JavaScriptPlatform : StackingPlatform
         return score;
     }
 
-    public override ParsedStackTrace Parse(string rawStackTrace)
+    public override ParsedStackTrace Parse(string rawStackTrace, int version)
     {
         var result = new ParsedStackTrace();
         foreach (string line in EnumerateLines(rawStackTrace))
@@ -84,7 +77,7 @@ public sealed partial class JavaScriptPlatform : StackingPlatform
         return result;
     }
 
-    public override FrameDescription Describe(Method method)
+    public override FrameDescription Describe(Method method, int version)
     {
         bool isSourceMapped = method.Data?.ContainsKey(StackFrame.KnownDataKeys.SourceMap) == true;
         string? function = NormalizeFunctionName(method.Name);
@@ -95,22 +88,24 @@ public sealed partial class JavaScriptPlatform : StackingPlatform
         return new FrameDescription(qualifiedName, (method as StackFrame)?.FileName);
     }
 
-    public override FrameKey GetKey(Method method, in FrameDescription description)
+    public override FrameKey GetKey(Method method, in FrameDescription description, int version)
     {
-        string? qualifiedName = description.QualifiedName;
+        // The key leaves out the receiver: only V8 prints it ("at CheckoutForm.submitOrder" vs Firefox and Safari's
+        // "submitOrder@"), and older clients sent it as part of the name ("Object.submitOrder").
+        string? function = GetFunctionKey(method.Name);
         string? path = NormalizePath(description.FileName);
         bool isSourceMapped = method.Data?.ContainsKey(StackFrame.KnownDataKeys.SourceMap) == true;
         bool isMinified = !isSourceMapped && method is StackFrame frame && IsMinified(frame);
-        bool isReliable = qualifiedName is not null && !isMinified && !IsMangledName(qualifiedName);
+        bool isReliable = function is not null && !isMinified && !IsMangledName(function);
 
         string key = isReliable
-            ? path is null ? qualifiedName! : String.Concat(path, ":", qualifiedName)
-            : path ?? qualifiedName ?? description.FileName ?? String.Empty;
+            ? path is null ? function! : String.Concat(path, ":", function)
+            : path ?? function ?? description.FileName ?? String.Empty;
 
         return new FrameKey(key, isReliable);
     }
 
-    public override FrameKind GetDefaultFrameKind(Method method, in FrameDescription description)
+    public override FrameKind GetDefaultFrameKind(Method method, in FrameDescription description, int version)
         => String.IsNullOrEmpty(description.FileName) ? FrameKind.Library : FrameKind.App;
 
     /// <summary>
@@ -340,6 +335,16 @@ public sealed partial class JavaScriptPlatform : StackingPlatform
             : normalized;
     }
 
+    private static string? GetFunctionKey(string? name)
+    {
+        string? function = NormalizeFunctionName(name);
+        if (function is null)
+            return null;
+
+        int dot = function.LastIndexOf('.');
+        return dot >= 0 && dot < function.Length - 1 ? function[(dot + 1)..] : function;
+    }
+
     private static string? NormalizeReceiver(string? receiver)
     {
         if (String.IsNullOrWhiteSpace(receiver))
@@ -374,31 +379,82 @@ public sealed partial class JavaScriptPlatform : StackingPlatform
     private static bool TryMatchFrame(string line, out StackFrame frame)
     {
         frame = null!;
-        var span = line.AsSpan().TrimStart();
-        if (span.Length < 3)
+        if (!TrySplitFrame(line.AsSpan().Trim(), out var function, out var location))
             return false;
 
-        if (span.StartsWith("at ", StringComparison.Ordinal))
+        frame = CreateFrame(function.IsEmpty ? null : function.ToString(), location.ToString())!;
+        return frame is not null;
+    }
+
+    /// <summary>
+    /// Splits a V8 frame ("at fn (location)", "at location") or a Firefox/Safari frame ("fn@location") without regular
+    /// expressions, so hostile input costs linear time.
+    /// </summary>
+    private static bool TrySplitFrame(ReadOnlySpan<char> line, out ReadOnlySpan<char> function, out ReadOnlySpan<char> location)
+    {
+        function = default;
+        location = default;
+        if (line.Length < 3)
+            return false;
+
+        if (line.StartsWith("at ", StringComparison.Ordinal) || line.StartsWith("at\t", StringComparison.Ordinal))
         {
-            var match = SafeMatch(V8FrameRegex(), line);
-            if (!match.Success)
+            var rest = line[3..].Trim();
+            if (rest.IsEmpty)
                 return false;
 
-            string? function = match.Groups["function"].Success ? match.Groups["function"].Value : null;
-            string location = match.Groups["location"].Value;
-            frame = CreateFrame(function, location)!;
-            return frame is not null;
+            // The function ends at the first " (" when the line ends with ")"; the location is everything inside.
+            int paren = rest.IndexOf(" (", StringComparison.Ordinal);
+            if (paren > 0 && rest[^1] == ')')
+            {
+                function = rest[..paren].TrimEnd();
+                location = rest[(paren + 2)..^1].Trim();
+                return !function.IsEmpty;
+            }
+
+            location = rest;
+            return true;
         }
 
-        if (!span.Contains('@') && !span.EndsWith("[native code]", StringComparison.Ordinal))
+        int at = line.IndexOf('@');
+        if (at < 0)
             return false;
 
-        var gecko = SafeMatch(GeckoFrameRegex(), line);
-        if (!gecko.Success)
+        function = line[..at].TrimEnd();
+        location = line[(at + 1)..].Trim();
+        if (location.IsEmpty || location.ContainsAny(' ', '\t'))
             return false;
 
-        frame = CreateFrame(gecko.Groups["function"].Value, gecko.Groups["location"].Value)!;
-        return frame is not null;
+        return location is "[native code]" || TryParsePosition(location, out _, out _, out _);
+    }
+
+    private static bool IsFrameLocation(ReadOnlySpan<char> location)
+        => location is "native" or "<anonymous>" or "[native code]" || TryParsePosition(location, out _, out _, out _);
+
+    /// <summary>Splits "file:line:column" or "file:line" from the end.</summary>
+    private static bool TryParsePosition(ReadOnlySpan<char> location, out ReadOnlySpan<char> file, out int line, out int? column)
+    {
+        file = default;
+        line = 0;
+        column = null;
+
+        int last = location.LastIndexOf(':');
+        if (last <= 0 || !Int32.TryParse(location[(last + 1)..], System.Globalization.NumberStyles.None, null, out int lastNumber))
+            return false;
+
+        var beforeLast = location[..last];
+        int previous = beforeLast.LastIndexOf(':');
+        if (previous > 0 && Int32.TryParse(beforeLast[(previous + 1)..], System.Globalization.NumberStyles.None, null, out int lineNumber))
+        {
+            file = beforeLast[..previous];
+            line = lineNumber;
+            column = lastNumber;
+            return true;
+        }
+
+        file = beforeLast;
+        line = lastNumber;
+        return true;
     }
 
     private static StackFrame? CreateFrame(string? function, string location)
@@ -428,9 +484,12 @@ public sealed partial class JavaScriptPlatform : StackingPlatform
         string loc = location.Trim();
 
         // "eval at render (https://app/main.js:1:2), <anonymous>:1:1": report the script that called eval.
-        var evalOrigin = SafeMatch(EvalOriginRegex(), loc);
-        if (evalOrigin.Success)
-            loc = evalOrigin.Groups["location"].Value;
+        if (loc.StartsWith("eval at ", StringComparison.Ordinal))
+        {
+            var evalOrigin = SafeMatch(EvalOriginRegex(), loc);
+            if (evalOrigin.Success)
+                loc = evalOrigin.Groups["location"].Value;
+        }
 
         if (loc.StartsWith("address at ", StringComparison.Ordinal))
             loc = loc[11..];
@@ -441,38 +500,17 @@ public sealed partial class JavaScriptPlatform : StackingPlatform
             return frame;
         }
 
-        var position = SafeMatch(PositionRegex(), loc);
-        if (!position.Success)
+        if (!TryParsePosition(loc, out var file, out int lineNumber, out int? column))
             return null;
 
-        frame.FileName = position.Groups["file"].Value;
-        if (Int32.TryParse(position.Groups["line"].ValueSpan, out int lineNumber))
-            frame.LineNumber = lineNumber;
-        if (position.Groups["column"].Success && Int32.TryParse(position.Groups["column"].ValueSpan, out int column))
-            frame.Column = column;
-
+        frame.FileName = file.ToString();
+        frame.LineNumber = lineNumber;
+        frame.Column = column;
         return frame;
     }
 
-    // Detection: a V8 frame ending in a position or a native location, or a Firefox/Safari frame ending in a position.
-    [GeneratedRegex(@"^\s*at\s.*(?::\d+(?::\d+)?\)?|\((?:native|<anonymous>)\))\s*$", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 250)]
-    private static partial Regex DetectV8FrameRegex();
-
-    [GeneratedRegex(@"^\s*[^@\s]*@\S+:\d+(?::\d+)?\s*$", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 250)]
-    private static partial Regex DetectGeckoFrameRegex();
-
-    // V8 (Chrome, Edge, Node.js, Deno, Bun) and Hermes: "    at fn (location)", "    at location", "    at async fn (location)"
-    [GeneratedRegex(@"^\s*at\s+(?:(?<function>.+?)\s+\((?<location>.*)\)|(?<location>\S.*?))\s*$", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 250)]
-    private static partial Regex V8FrameRegex();
-
-    // Firefox and Safari: "fn@location", "@location", "fn/<@location", "global code@location", "fn@[native code]"
-    [GeneratedRegex(@"^\s*(?<function>[^@\s][^@]*?|)@(?<location>(?:\S+?:\d+(?::\d+)?)|\[native code\])\s*$", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 250)]
-    private static partial Regex GeckoFrameRegex();
-
-    [GeneratedRegex(@"^(?<file>.+?):(?<line>\d+)(?::(?<column>\d+))?$", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 250)]
-    private static partial Regex PositionRegex();
-
-    [GeneratedRegex(@"^eval at [^(]*\((?<location>[^()]*)\)", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 250)]
+    // "eval at render (https://app/main.js:1:2), <anonymous>:1:1"
+    [GeneratedRegex(@"^eval at [^(]*\((?<location>[^()]*)\)", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, matchTimeoutMilliseconds: 250)]
     private static partial Regex EvalOriginRegex();
 
     [GeneratedRegex(@"^\?anon_\d+_(?<name>.*)$", RegexOptions.CultureInvariant)]

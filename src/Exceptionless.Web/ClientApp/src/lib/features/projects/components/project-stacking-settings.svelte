@@ -10,6 +10,7 @@
     import { Button } from '#comp/ui/button/index.ts';
     import * as Dialog from '#comp/ui/dialog/index.ts';
     import * as Field from '#comp/ui/field/index.ts';
+    import { Skeleton } from '#comp/ui/skeleton/index.ts';
     import { Textarea } from '#comp/ui/textarea/index.ts';
     import { getProjectStacking, getProjectStackingPreview, updateProjectStacking } from '#features/projects/api.svelte.ts';
     import { formatLongDate } from '#features/shared/dates.ts';
@@ -61,10 +62,11 @@
     const current = $derived(stacking?.versions.find((v) => v.version === stacking.version));
     const target = $derived(stacking?.versions.find((v) => v.version === targetVersion));
     const canUpgrade = $derived(!!stacking && stacking.version < stacking.latest_version);
-    // Switching back to the latest version is the same action as upgrading, so only one button offers it.
-    const canRevert = $derived(!!stacking && stacking.previous_version !== undefined && !(canUpgrade && stacking.previous_version === stacking.latest_version));
-    const inTransition = $derived(!!stacking && stacking.previous_version !== undefined);
-    const transitionEnds = $derived(stacking?.transition_ends_utc ? formatLongDate(new Date(stacking.transition_ends_utc)) : undefined);
+    // Upgrading to the latest version has its own button; every other version can be switched to.
+    const otherVersions = $derived(stacking?.versions.filter((v) => v.version !== stacking.version && v.version !== stacking.latest_version) ?? []);
+    const notificationsHeldUntil = $derived(
+        stacking?.notifications_held_until_utc ? formatLongDate(new Date(stacking.notifications_held_until_utc)) : undefined
+    );
     const preview = $derived(previewQuery.data);
     const merges = $derived((preview?.merges ?? []).slice(0, MAX_EXAMPLES));
     const splits = $derived((preview?.splits ?? []).slice(0, MAX_EXAMPLES));
@@ -127,7 +129,17 @@
 <div class="space-y-2" data-slot="project-stacking-settings">
     <Large>Stacking Version</Large>
     {#if stackingQuery.isError}
-        <Muted>Could not load the stacking version.</Muted>
+        <div class="flex items-center gap-2">
+            <Muted>Could not load the stacking version.</Muted>
+            <Button onclick={() => stackingQuery.refetch()} size="sm" variant="outline">Retry</Button>
+        </div>
+    {:else if stackingQuery.isPending}
+        <div class="space-y-2" data-slot="stacking-loading">
+            <Skeleton class="h-5 w-full max-w-2xl" />
+            <Skeleton class="h-8 w-36" />
+            <Large class="block pt-4">Stacking Rules</Large>
+            <Skeleton class="h-36 w-full" />
+        </div>
     {:else if stacking}
         <Muted>
             <span class="text-foreground font-medium">{current?.name ?? `Version ${stacking.version}`}</span
@@ -140,9 +152,9 @@
             </Muted>
         {/if}
 
-        {#if inTransition}
-            <Muted data-slot="stacking-transition">
-                {`Stacking changed recently. ${transitionEnds ? `Until ${transitionEnds}, an error with no matching stack joins the stack it used to join. ` : ''}You can switch back and keep your existing stacks.`}
+        {#if notificationsHeldUntil}
+            <Muted data-slot="stacking-notification-hold">
+                {`Stacking changed recently, so errors you already had are starting new stacks. Until ${notificationsHeldUntil}, new stacks don't send new error notifications.`}
             </Muted>
         {/if}
 
@@ -150,16 +162,17 @@
             {#if canUpgrade}
                 <Button onclick={() => review(stacking.latest_version)} variant="outline">Upgrade stacking</Button>
             {/if}
-            {#if canRevert}
-                <Button onclick={() => review(stacking.previous_version)} variant="outline">Switch back</Button>
-            {/if}
+            {#each otherVersions as other (other.version)}
+                <Button onclick={() => review(other.version)} variant="outline">Switch to {other.name}</Button>
+            {/each}
         </div>
 
         <Field.Field class="pt-4" data-invalid={ruleErrors.length > 0 ? true : undefined} data-slot="stacking-rules">
-            <Field.Label for="stacking-rules">Stacking rules</Field.Label>
+            <Field.Label class="text-lg font-semibold" for="stacking-rules">Stacking Rules</Field.Label>
             <Textarea
                 id="stacking-rules"
-                class="font-mono"
+                class="overflow-x-auto font-mono"
+                wrap="off"
                 aria-invalid={ruleErrors.length > 0}
                 oninput={(e) => {
                     rulesDraft = e.currentTarget.value;
@@ -179,7 +192,7 @@
                     message
                 }))}
             />
-            {#if stacking.version !== PLATFORM_AWARE_VERSION}
+            {#if stacking.version < PLATFORM_AWARE_VERSION}
                 <Muted data-slot="stacking-rules-note">Rules only apply to Platform-aware stacking. Upgrade stacking for them to take effect.</Muted>
             {/if}
             <div>
@@ -190,11 +203,13 @@
 </div>
 
 <Dialog.Root bind:open>
-    <Dialog.Content class="sm:max-w-xl">
+    <Dialog.Content class="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-xl">
         <Dialog.Header>
             <Dialog.Title>Change to {target?.name ?? `version ${targetVersion}`} stacking</Dialog.Title>
             <Dialog.Description>
-                This restacks your 1,000 most recent errors with the new version to show what would change. Nothing changes until you confirm.
+                This restacks your 1,000 most recent errors with the new version to show what would change. Nothing changes until you confirm. After the change,
+                new errors go into new stacks; existing stacks keep their events and status. New stacks don't send new error notifications for a day. If you're
+                also updating your Exceptionless clients, change the stacking version first.
             </Dialog.Description>
         </Dialog.Header>
 

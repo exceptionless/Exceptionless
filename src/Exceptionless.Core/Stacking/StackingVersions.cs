@@ -21,28 +21,29 @@ public static class StackingVersions
     public const int Latest = Platform;
 
     /// <summary>
-    /// After an upgrade, an event whose new signature has no stack joins the stack its previous signature finds, so
-    /// stacks keep their status, history and links. The stack takes the new signature at that point.
+    /// After a version change, errors the project already knows about start new stacks. New stacks created during this
+    /// period don't send new-error notifications.
     /// </summary>
-    public static readonly TimeSpan TransitionPeriod = TimeSpan.FromDays(30);
+    public static readonly TimeSpan NotificationHoldPeriod = TimeSpan.FromDays(1);
 
     public static readonly IReadOnlyList<int> All = [Legacy, Platform];
+
+    /// <summary>Each version's display name and description, in version order. A new version adds its entry here.</summary>
+    public static readonly IReadOnlyList<StackingVersionDescription> Descriptions =
+    [
+        new(Legacy, "Legacy", "Stacks errors by the first frame in a user namespace, and simple errors by their whole stack trace."),
+        new(Platform, "Platform-aware", "Parses .NET, JavaScript, Java, Python, Go, PHP and Ruby stack traces on the server and stacks errors by the app code they happened in, with framework rules, so stacks survive builds and deploys.")
+    ];
 
     public static bool IsValid(int version) => version is >= Legacy and <= Latest;
 
     public static int GetStackingVersion(this Project project) => project.StackingVersion is { } version && IsValid(version) ? version : Legacy;
 
     /// <summary>
-    /// The version the project upgraded from, while the transition period is still running.
+    /// Whether the stacking version changed recently enough that new stacks shouldn't send new-error notifications.
     /// </summary>
-    public static int? GetStackingTransitionVersion(this Project project, DateTime utcNow)
-    {
-        if (project.PreviousStackingVersion is not { } previous || !IsValid(previous) || previous == project.GetStackingVersion())
-            return null;
-
-        if (project.StackingVersionChangedUtc is not { } changed || utcNow - changed > TransitionPeriod)
-            return null;
-
-        return previous;
-    }
+    public static bool IsInNotificationHold(this Project project, DateTime utcNow)
+        => project.StackingVersionChangedUtc is { } changed && utcNow - changed < NotificationHoldPeriod;
 }
+
+public sealed record StackingVersionDescription(int Version, string Name, string Description);

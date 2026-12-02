@@ -17,6 +17,6 @@ public sealed partial class GrpcRules : StackingRuleSet
         new ErrorCodeRule { Key = "StatusCode", Types = ["Grpc.Core.RpcException"], MessagePattern = StatusCodeRegex() }
     ];
 
-    [GeneratedRegex(@"StatusCode=""(?<code>\w+)""", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 250)]
+    [GeneratedRegex(@"StatusCode=""(?<code>\w+)""", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, matchTimeoutMilliseconds: 250)]
     private static partial Regex StatusCodeRegex();
 }

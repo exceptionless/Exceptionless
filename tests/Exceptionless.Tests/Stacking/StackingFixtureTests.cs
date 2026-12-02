@@ -99,6 +99,39 @@ public sealed class StackingFixtureTests : TestWithLoggingBase
             Assert.Fail($"Different problems stacked together: {String.Join(", ", collision.Select(c => c.Name))}");
     }
 
+    public static TheoryData<int> PlatformVersions => new(StackingVersions.All.Where(v => v >= StackingVersions.Platform));
+
+    /// <summary>
+    /// A released stacking version must keep every signature it produces, or a server update re-stacks every project on
+    /// it. This pins each fixture's hash for every platform-aware version. A change that is meant to alter signatures
+    /// belongs in a new stacking version; set UPDATE_SNAPSHOTS=true only to add fixtures or a new version's file.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(PlatformVersions))]
+    public void GetSignature_AllFixtures_MatchTheReleasedSignatures(int version)
+    {
+        // Arrange
+        string snapshotPath = Path.Combine(FixtureDirectory, "..", "Data", $"signatures-v{version}.txt");
+        var fixtures = Fixtures.Select(row => (string)row.Data).ToList();
+
+        // Act
+        string actual = String.Join('\n', fixtures.Select(name => $"{name} {Run(LoadFixture(name), version).Result?.Hash ?? "none"}")) + '\n';
+
+        // Assert
+        if (String.Equals(Environment.GetEnvironmentVariable("UPDATE_SNAPSHOTS"), "true", StringComparison.OrdinalIgnoreCase))
+            File.WriteAllText(snapshotPath, actual);
+
+        var expected = File.ReadAllLines(snapshotPath).Where(line => line.Length > 0).Select(line => line.Split(' ')).ToDictionary(parts => parts[0], parts => parts[1]);
+        foreach (string line in actual.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        {
+            string[] parts = line.Split(' ');
+            if (!expected.TryGetValue(parts[0], out string? expectedHash))
+                Assert.Fail($"{parts[0]} has no released signature for version {version}. Run with UPDATE_SNAPSHOTS=true to add it.");
+
+            Assert.True(expectedHash == parts[1], $"{parts[0]} signature for version {version} changed from {expectedHash} to {parts[1]}. A released stacking version must keep its signatures.");
+        }
+    }
+
     [Fact]
     public void GetSignature_SameFixtureTwice_IsDeterministic()
     {
@@ -115,16 +148,17 @@ public sealed class StackingFixtureTests : TestWithLoggingBase
         Assert.Equal(firstHash, secondHash);
     }
 
-    private (StackingResult? Result, string Platform) Run(StackingFixture fixture)
+    private (StackingResult? Result, string Platform) Run(StackingFixture fixture, int version = StackingVersions.Latest)
     {
         var error = fixture.Error;
         if (fixture.Platform is not null)
             error.Platform ??= fixture.Platform;
 
-        var platform = _engine.DetectPlatform(error);
-        _engine.ParseRawStackTraces(error, platform);
+        var platform = _engine.DetectPlatform(error, version);
+        _engine.ParseRawStackTraces(error, platform, version);
         var result = _engine.GetSignature(error, new StackingOptions
         {
+            Version = version,
             Platform = platform.Name,
             SubmissionMethod = fixture.SubmissionMethod,
             EventMessage = fixture.Message

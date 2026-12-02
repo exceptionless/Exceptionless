@@ -11,7 +11,21 @@ public static partial class MessageParameterizer
 {
     public const int MaximumLength = 256;
 
-    public static string? Parameterize(string? message)
+    /// <summary>The first line of a message, at most four times <see cref="MaximumLength"/> long.</summary>
+    public static string FirstLine(string message)
+    {
+        var span = message.AsSpan().Trim();
+        int newLine = span.IndexOfAny('\r', '\n');
+        if (newLine > 0)
+            span = span[..newLine].TrimEnd();
+
+        if (span.Length > MaximumLength * 4)
+            span = span[..(MaximumLength * 4)];
+
+        return span.Length == message.Length ? message : span.ToString();
+    }
+
+    public static string? Parameterize(string? message, int version)
     {
         if (String.IsNullOrWhiteSpace(message))
             return null;

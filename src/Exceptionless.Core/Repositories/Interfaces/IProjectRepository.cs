@@ -20,7 +20,7 @@ public interface IProjectRepository : IRepositoryOwnedByOrganization<Project>
     Task<bool> SetEnvironmentSettingsAsync(Project project, bool? discardUnlistedEnvironments, bool? discardEventsWithoutEnvironment, bool? notifyOtherEnvironments);
 
     /// <summary>
-    /// Changes the project's stacking version and starts the transition period from the version it used before.
+    /// Changes the project's stacking version. New events stack with it; existing stacks and events don't change.
     /// </summary>
     Task<bool> SetStackingVersionAsync(Project project, int version);
 

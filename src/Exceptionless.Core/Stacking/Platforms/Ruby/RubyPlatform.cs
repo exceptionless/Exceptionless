@@ -27,7 +27,7 @@ public sealed partial class RubyPlatform : StackingPlatform
         new WrapperErrorRule { Types = ["ActionView::Template::Error"] }
     ];
 
-    public override int CountFrameLines(string rawStackTrace)
+    public override int CountFrameLines(string rawStackTrace, int version)
     {
         int count = 0;
         int lines = 0;
@@ -43,10 +43,10 @@ public sealed partial class RubyPlatform : StackingPlatform
         return count;
     }
 
-    public override int ScoreFrames(IReadOnlyList<StackFrame> frames)
+    public override int ScoreFrames(IReadOnlyList<StackFrame> frames, int version)
         => frames.Count(f => f.FileName?.EndsWith(".rb", StringComparison.OrdinalIgnoreCase) == true);
 
-    public override ParsedStackTrace Parse(string rawStackTrace)
+    public override ParsedStackTrace Parse(string rawStackTrace, int version)
     {
         var result = new ParsedStackTrace();
         foreach (string line in EnumerateLines(rawStackTrace))
@@ -80,10 +80,22 @@ public sealed partial class RubyPlatform : StackingPlatform
             result.Frames.Add(frame);
         }
 
+        // Methods written in C (Hash#fetch, Integer#/) are reported at their caller's file and line; the caller is the frame to stack by.
+        for (int index = 0; index < result.Frames.Count - 1; index++)
+        {
+            var frame = result.Frames[index];
+            var caller = result.Frames[index + 1];
+            if (frame.LineNumber is not null && frame.LineNumber == caller.LineNumber && String.Equals(frame.FileName, caller.FileName, StringComparison.Ordinal))
+            {
+                frame.Data ??= [];
+                frame.Data[SkipFrameDataKey] = true;
+            }
+        }
+
         return result;
     }
 
-    public override FrameDescription Describe(Method method)
+    public override FrameDescription Describe(Method method, int version)
     {
         if (String.IsNullOrEmpty(method.Name))
             return new FrameDescription(null, (method as StackFrame)?.FileName);
@@ -92,7 +104,7 @@ public sealed partial class RubyPlatform : StackingPlatform
         return new FrameDescription(qualifiedName, (method as StackFrame)?.FileName);
     }
 
-    public override FrameKey GetKey(Method method, in FrameDescription description)
+    public override FrameKey GetKey(Method method, in FrameDescription description, int version)
     {
         string? path = SourcePaths.LastSegments(description.FileName);
         if (description.QualifiedName is null)
@@ -104,7 +116,7 @@ public sealed partial class RubyPlatform : StackingPlatform
     }
 
     // "/app/app/models/order.rb:42:in 'Order#place'" (Ruby 3.4) or "app/models/order.rb:42:in `place'"
-    [GeneratedRegex(@"^\s*(?:from\s+)?(?<file>[^\s:][^:]*?):(?<line>\d+)(?::in\s+[`'](?<label>[^`']+)')?\s*$", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 250)]
+    [GeneratedRegex(@"^\s*(?:from\s+)?(?<file>(?:[A-Za-z]:)?[^\s:][^:]*?):(?<line>\d+)(?::in\s+[`'](?<label>[^`']+)')?\s*$", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, matchTimeoutMilliseconds: 250)]
     private static partial Regex FrameRegex();
 
     // "block (2 levels) in ", "rescue in ", "ensure in "

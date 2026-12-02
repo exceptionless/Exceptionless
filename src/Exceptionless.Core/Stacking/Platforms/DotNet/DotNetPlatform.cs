@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using System.Text;
 using System.Text.RegularExpressions;
 using Exceptionless.Core.Models;
@@ -40,7 +41,7 @@ public sealed partial class DotNetPlatform : StackingPlatform
         new ErrorCodeRule { Key = "StatusCode", Properties = ["StatusCode"] }
     ];
 
-    public override int CountFrameLines(string rawStackTrace)
+    public override int CountFrameLines(string rawStackTrace, int version)
     {
         int count = 0;
         int lines = 0;
@@ -56,7 +57,7 @@ public sealed partial class DotNetPlatform : StackingPlatform
         return count;
     }
 
-    public override int ScoreFrames(IReadOnlyList<StackFrame> frames)
+    public override int ScoreFrames(IReadOnlyList<StackFrame> frames, int version)
     {
         int score = 0;
         foreach (var frame in frames)
@@ -68,12 +69,13 @@ public sealed partial class DotNetPlatform : StackingPlatform
         return score;
     }
 
-    public override ParsedStackTrace Parse(string rawStackTrace)
+    public override ParsedStackTrace Parse(string rawStackTrace, int version)
     {
         var result = new ParsedStackTrace();
         var sections = new List<List<StackFrame>> { new() };
         var innerHeaders = new List<ParsedError>();
         ParsedError? aggregateChild = null;
+        bool hasFirstAggregateChild = false;
         bool seenFrame = false;
         int frameCount = 0;
 
@@ -102,20 +104,21 @@ public sealed partial class DotNetPlatform : StackingPlatform
             var aggregateMatch = SafeMatch(AggregateHeaderRegex(), line);
             if (aggregateMatch.Success)
             {
-                aggregateChild = new ParsedError { Type = aggregateMatch.Groups["type"].Value, Message = NullIfEmpty(aggregateMatch.Groups["message"].Value) };
-                result.AggregateErrors.Add(aggregateChild);
+                // A child that was never thrown has no frames, so its header line already ends with "<---".
+                string message = aggregateMatch.Groups["message"].Value.TrimEnd();
+                bool closed = message.EndsWith("<---", StringComparison.Ordinal);
+                if (closed)
+                    message = message[..^4].TrimEnd();
+
+                var child = new ParsedError { Type = aggregateMatch.Groups["type"].Value, Message = NullIfEmpty(message) };
+                result.AggregateErrors.Add(child);
+                hasFirstAggregateChild |= aggregateMatch.Groups["index"].ValueSpan is "0";
+                aggregateChild = closed ? null : child;
                 continue;
             }
 
-            if (!seenFrame)
-            {
-                var innerMatch = SafeMatch(InnerHeaderRegex(), line);
-                if (innerMatch.Success)
-                {
-                    innerHeaders.Add(new ParsedError { Type = innerMatch.Groups["type"].Value, Message = NullIfEmpty(innerMatch.Groups["message"].Value) });
-                    continue;
-                }
-            }
+            if (!seenFrame && TryAddInnerHeaders(line, innerHeaders))
+                continue;
 
             if (IsInnerExceptionEndMarker(line))
             {
@@ -142,20 +145,56 @@ public sealed partial class DotNetPlatform : StackingPlatform
             result.InnerErrors.Add(header);
         }
 
+        // AggregateException.ToString() on .NET prints child #0 as the inner exception and the others as
+        // "(Inner Exception #n)" sections; .NET Framework prints every child, #0 included, after the inner exception.
+        if (result.AggregateErrors.Count > 0 && result.InnerErrors.Count > 0)
+        {
+            if (!hasFirstAggregateChild)
+                result.AggregateErrors.Insert(0, result.InnerErrors[0]);
+
+            result.InnerErrors.Clear();
+        }
+
         return result;
     }
 
-    public override FrameDescription Describe(Method method)
+    /// <summary>
+    /// Inner exception headers: " ---&gt; Type: message" on its own line (.NET), or appended to the outer header's line
+    /// (.NET Framework: "Outer: message ---&gt; Inner: message").
+    /// </summary>
+    private static bool TryAddInnerHeaders(string line, List<ParsedError> headers)
+    {
+        if (!line.Contains("--->", StringComparison.Ordinal))
+            return false;
+
+        bool added = false;
+        string[] segments = line.Split("--->");
+        for (int index = 1; index < segments.Length; index++)
+        {
+            var header = SafeMatch(HeaderRegex(), segments[index].Trim());
+            if (!header.Success)
+                continue;
+
+            headers.Add(new ParsedError { Type = header.Groups["type"].Value, Message = NullIfEmpty(header.Groups["message"].Value) });
+            added = true;
+        }
+
+        return added;
+    }
+
+    public override FrameDescription Describe(Method method, int version)
     {
         // A .NET frame without a method name has nothing to stack by.
         string? qualifiedName = GetQualifiedName(method);
         return new FrameDescription(qualifiedName, qualifiedName is null ? null : (method as StackFrame)?.FileName);
     }
 
-    public override FrameKey GetKey(Method method, in FrameDescription description)
+    public override FrameKey GetKey(Method method, in FrameDescription description, int version)
         => new(NormalizeMethodName(description.QualifiedName!), true);
 
-    public override string? NormalizeErrorType(string? type)
+    public override string NormalizeQualifiedName(string qualifiedName, int version) => NormalizeMethodName(qualifiedName);
+
+    public override string? NormalizeErrorType(string? type, int version)
     {
         if (String.IsNullOrWhiteSpace(type))
             return null;
@@ -167,8 +206,17 @@ public sealed partial class DotNetPlatform : StackingPlatform
         if (index > 0)
             normalized = normalized[..index];
 
-        return GenericArityRegex().Replace(normalized, String.Empty).Replace('+', '.');
+        normalized = GenericArityRegex().Replace(normalized, String.Empty).Replace('+', '.');
+
+        // The .NET client sends exceptions in the System namespace without it ("InvalidOperationException"), while
+        // Exception.ToString() prints the full name. Use the full name, so both stack together and type rules match.
+        return _systemExceptionNames.Contains(normalized) ? String.Concat("System.", normalized) : normalized;
     }
+
+    private static readonly FrozenSet<string> _systemExceptionNames = typeof(Exception).Assembly.GetExportedTypes()
+        .Where(t => t.Namespace == "System" && typeof(Exception).IsAssignableFrom(t))
+        .Select(t => t.Name)
+        .ToFrozenSet(StringComparer.Ordinal);
 
     /// <summary>
     /// Folds compiler-generated names back into the method the developer wrote, so a stack survives recompiling:
@@ -212,32 +260,145 @@ public sealed partial class DotNetPlatform : StackingPlatform
     private static bool TryParseFrame(string line, out StackFrame frame)
     {
         frame = null!;
-        if (!IsFrameCandidate(line))
+        if (!TrySplitFrame(line, out var parts))
             return false;
 
-        var match = SafeMatch(FrameRegex(), line);
-        if (!match.Success)
-        {
-            match = SafeMatch(MonoFrameRegex(), line);
-            if (!match.Success)
-                return false;
-        }
-
         frame = new StackFrame();
-        SetMethod(frame, match.Groups["method"].Value, match.Groups["generic"].Value, match.Groups["params"]);
+        SetMethod(frame, parts.Method.ToString(), parts.Generic, parts.Parameters);
 
-        var file = match.Groups["file"];
-        if (file.Success && file.Length > 0 && file.Value[0] != '<')
+        if (!parts.File.IsEmpty && parts.File[0] != '<')
         {
-            frame.FileName = file.Value.Trim();
-            if (Int32.TryParse(match.Groups["line"].ValueSpan, out int lineNumber) && lineNumber > 0)
-                frame.LineNumber = lineNumber;
+            frame.FileName = parts.File.ToString();
+            if (parts.Line > 0)
+                frame.LineNumber = parts.Line;
         }
 
         return true;
     }
 
-    private static void SetMethod(StackFrame frame, string fullName, string genericArguments, Group parameters)
+    private ref struct FrameParts
+    {
+        public ReadOnlySpan<char> Method;
+        public ReadOnlySpan<char> Generic;
+        public ReadOnlySpan<char> Parameters;
+        public ReadOnlySpan<char> File;
+        public int Line;
+        public bool StartsWithAt;
+    }
+
+    /// <summary>
+    /// Splits a frame line without regular expressions, so hostile input costs linear time. Handles
+    /// "   at Namespace.Type.Method[T](String name) in C:\src\File.cs:line 42" in any language, the Native AOT form
+    /// "   at Namespace.Type.Method() + 0x2a", and Mono's "  at Namespace.Type.Method (String name) [0x00012] in /src/File.cs:42".
+    /// </summary>
+    private static bool TrySplitFrame(ReadOnlySpan<char> line, out FrameParts parts)
+    {
+        parts = default;
+        var text = line.Trim();
+        if (text.EndsWith("<---", StringComparison.Ordinal))
+            text = text[..^4].TrimEnd();
+
+        int space = text.IndexOfAny(' ', '\t');
+        if (space <= 0 || !Char.IsLetter(text[0]))
+            return false;
+
+        parts.StartsWithAt = text[..space] is "at";
+        var rest = text[(space + 1)..];
+        int methodEnd = rest.IndexOfAny('(', '[', ' ');
+        if (methodEnd <= 0 || rest[..methodEnd].Contains('\t'))
+            return false;
+
+        parts.Method = rest[..methodEnd];
+        int position = methodEnd;
+        if (rest[position] == '[')
+        {
+            int close = rest[position..].IndexOf(']');
+            if (close < 0)
+                return false;
+
+            parts.Generic = rest[(position + 1)..(position + close)];
+            position += close + 1;
+        }
+
+        bool isMono = position < rest.Length && rest[position] == ' ';
+        if (isMono)
+            position++;
+
+        if (position >= rest.Length || rest[position] != '(')
+            return false;
+
+        int closeParen = rest[position..].IndexOf(')');
+        if (closeParen < 0)
+            return false;
+
+        parts.Parameters = rest[(position + 1)..(position + closeParen)];
+        var tail = rest[(position + closeParen + 1)..].Trim();
+        return isMono ? parts.StartsWithAt && TrySplitMonoLocation(tail, ref parts) : TrySplitLocation(tail, ref parts);
+    }
+
+    /// <summary>" in C:\src\File.cs:line 42" (localized), optionally followed by a Native AOT " + 0x2a".</summary>
+    private static bool TrySplitLocation(ReadOnlySpan<char> tail, ref FrameParts parts)
+    {
+        int offset = tail.LastIndexOf("+ 0x", StringComparison.Ordinal);
+        if (offset >= 0 && IsHex(tail[(offset + 4)..]))
+            tail = tail[..offset].TrimEnd();
+
+        if (tail.IsEmpty)
+            return true;
+
+        int wordEnd = tail.IndexOf(' ');
+        if (wordEnd <= 0)
+            return false;
+
+        var location = tail[(wordEnd + 1)..];
+        int numberStart = location.LastIndexOf(' ');
+        if (numberStart <= 0 || !Int32.TryParse(location[(numberStart + 1)..].TrimEnd('.'), System.Globalization.NumberStyles.None, null, out int lineNumber))
+            return false;
+
+        var fileAndWord = location[..numberStart];
+        int colon = fileAndWord.LastIndexOf(':');
+        if (colon <= 0 || colon == fileAndWord.Length - 1 || fileAndWord[(colon + 1)..].ContainsAny(' ', '\t'))
+            return false;
+
+        parts.File = fileAndWord[..colon].Trim();
+        parts.Line = lineNumber;
+        return !parts.File.IsEmpty;
+    }
+
+    /// <summary>" [0x00012] in /src/File.cs:42" or " &lt;0x00012 + 0x0001a&gt; in &lt;filename unknown&gt;:0".</summary>
+    private static bool TrySplitMonoLocation(ReadOnlySpan<char> tail, ref FrameParts parts)
+    {
+        int close;
+        if (tail.StartsWith("[0x", StringComparison.Ordinal))
+            close = tail.IndexOf(']');
+        else if (tail.StartsWith("<0x", StringComparison.Ordinal))
+            close = tail.IndexOf('>');
+        else
+            return false;
+
+        if (close < 0)
+            return false;
+
+        var after = tail[(close + 1)..].Trim();
+        if (after.IsEmpty)
+            return true;
+
+        if (!after.StartsWith("in ", StringComparison.Ordinal))
+            return false;
+
+        var location = after[3..].Trim();
+        int colon = location.LastIndexOf(':');
+        if (colon <= 0 || !Int32.TryParse(location[(colon + 1)..], System.Globalization.NumberStyles.None, null, out int lineNumber))
+            return false;
+
+        parts.File = location[..colon];
+        parts.Line = lineNumber;
+        return true;
+    }
+
+    private static bool IsHex(ReadOnlySpan<char> value) => !value.IsEmpty && !value.ContainsAnyExcept("0123456789abcdefABCDEF");
+
+    private static void SetMethod(StackFrame frame, string fullName, ReadOnlySpan<char> genericArguments, ReadOnlySpan<char> parameters)
     {
         var segments = SplitQualifiedName(fullName);
         frame.Name = segments[^1];
@@ -254,17 +415,17 @@ public sealed partial class DotNetPlatform : StackingPlatform
                 frame.DeclaringNamespace = String.Join('.', segments.Take(typeStart));
         }
 
-        if (genericArguments.Length > 0)
+        if (!genericArguments.IsEmpty)
         {
             frame.GenericArguments ??= [];
-            foreach (string argument in genericArguments.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+            foreach (string argument in genericArguments.ToString().Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
                 frame.GenericArguments.Add(argument);
         }
 
-        if (parameters.Success && parameters.Length > 0)
+        if (!parameters.IsEmpty)
         {
             frame.Parameters ??= [];
-            foreach (string parameter in parameters.Value.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+            foreach (string parameter in parameters.ToString().Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
             {
                 int space = parameter.LastIndexOf(' ');
                 frame.Parameters.Add(space > 0
@@ -311,58 +472,38 @@ public sealed partial class DotNetPlatform : StackingPlatform
     /// lines from other languages ("return handler(event)") don't look like frames.
     /// </summary>
     private static bool IsDetectableFrame(string line)
-    {
-        if (!IsFrameCandidate(line))
-            return false;
+        => TrySplitFrame(line, out var parts) && !IsJvmFrame(parts) && (!parts.File.IsEmpty || parts.StartsWithAt && parts.Method.Contains('.'));
 
-        try
-        {
-            if (line.AsSpan().TrimStart().StartsWith("at ", StringComparison.Ordinal))
-                return DetectFrameRegex().IsMatch(line) || MonoFrameRegex().IsMatch(line);
+    /// <summary>Java, Kotlin and Scala frames look like .NET frames: "at com.acme.Orders.place(Orders.java:42)".</summary>
+    private static bool IsJvmFrame(in FrameParts parts)
+        => parts.Parameters.EndsWith("Native Method", StringComparison.Ordinal) || parts.Parameters.EndsWith("Unknown Source", StringComparison.Ordinal)
+            || parts.Parameters.Contains(".java:", StringComparison.Ordinal) || parts.Parameters.Contains(".kt:", StringComparison.Ordinal)
+            || parts.Parameters.Contains(".scala:", StringComparison.Ordinal) || parts.Parameters.Contains(".groovy:", StringComparison.Ordinal)
+            || parts.Method.StartsWith("java.base/", StringComparison.Ordinal);
 
-            return DetectFrameWithFileRegex().IsMatch(line);
-        }
-        catch (RegexMatchTimeoutException)
-        {
-            return false;
-        }
-    }
-
+    /// <summary>
+    /// "--- End of inner exception stack trace ---" in any language .NET translates it to: the marker says "inner"
+    /// ("intern" in German, French, Spanish, Italian and Portuguese). Other markers, such as "--- End of stack trace from
+    /// previous location ---", don't.
+    /// </summary>
     private static bool IsInnerExceptionEndMarker(string line)
     {
         var span = line.AsSpan().Trim();
-        return span.StartsWith("---", StringComparison.Ordinal) && span.EndsWith("---", StringComparison.Ordinal)
-            && span.Contains("inner exception", StringComparison.OrdinalIgnoreCase);
-    }
+        if (!span.StartsWith("---", StringComparison.Ordinal) || !span.EndsWith("---", StringComparison.Ordinal))
+            return false;
 
-    private static bool IsFrameCandidate(string line)
-    {
-        var span = line.AsSpan().TrimStart();
-        return span.Length > 4 && Char.IsLetter(span[0]) && span.Contains('(') && span.Contains(')');
+        return span.Contains("inner", StringComparison.OrdinalIgnoreCase) || span.Contains("intern", StringComparison.OrdinalIgnoreCase)
+            || span.Contains("внутрен", StringComparison.OrdinalIgnoreCase) || span.Contains("内部", StringComparison.Ordinal)
+            || span.Contains("내부", StringComparison.Ordinal) || span.Contains("wewnętrz", StringComparison.OrdinalIgnoreCase);
     }
 
     private static string? NullIfEmpty(string value) => String.IsNullOrWhiteSpace(value) ? null : value;
 
-    // "   at Namespace.Type.Method[T](String name, Int32 count) in C:\src\File.cs:line 42" in any language, plus the
-    // Native AOT form "   at Namespace.Type.Method() + 0x2a".
-    [GeneratedRegex(@"^\s*\S+\s(?<method>[^\s(\[]+)(?:\[(?<generic>[^\]]*)\])?\((?<params>[^)]*)\)(?:\s\S+\s(?<file>.+):\S+\s(?<line>\d+)\.?)?(?:\s\+\s0x[0-9a-fA-F]+)?\s*$", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 250)]
-    private static partial Regex FrameRegex();
+    // "System.FormatException: The input string was not in a correct format."
+    [GeneratedRegex(@"^(?<type>[^\s:(]+)(?::\s?(?<message>.*))?$", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, matchTimeoutMilliseconds: 250)]
+    private static partial Regex HeaderRegex();
 
-    // Mono and Unity: "  at Namespace.Type.Method (System.String name) [0x00012] in /src/File.cs:42"
-    [GeneratedRegex(@"^\s*at\s(?<method>[^\s(\[]+)(?:\[(?<generic>[^\]]*)\])?\s?\((?<params>[^)]*)\)\s*(?:\[0x[0-9a-fA-F]+\]|<0x[0-9a-fA-F]+(?:\s\+\s0x[0-9a-fA-F]+)?>)(?:\sin\s(?<file>.+):(?<line>\d+))?\s*$", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 250)]
-    private static partial Regex MonoFrameRegex();
-
-    // Detection: "at" followed by a qualified method, or any localized word followed by a method with a file and line.
-    [GeneratedRegex(@"^\s*at\s[^\s(\[]*\.[^\s(\[]+(?:\[[^\]]*\])?\([^)]*\)", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 250)]
-    private static partial Regex DetectFrameRegex();
-
-    [GeneratedRegex(@"^\s*\S+\s[^\s(\[]+(?:\[[^\]]*\])?\([^)]*\)\s\S+\s.+:\S+\s\d+\.?\s*(?:<---)?$", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 250)]
-    private static partial Regex DetectFrameWithFileRegex();
-
-    [GeneratedRegex(@"^\s*--->\s(?<type>[^\s:(]+)(?::\s?(?<message>.*))?$", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 250)]
-    private static partial Regex InnerHeaderRegex();
-
-    [GeneratedRegex(@"^\s*--->\s\(Inner Exception #\d+\)\s(?<type>[^\s:]+)(?::\s?(?<message>.*))?$", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 250)]
+    [GeneratedRegex(@"^\s*--->\s\(Inner Exception #(?<index>\d+)\)\s(?<type>[^\s:]+)(?::\s?(?<message>.*))?$", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, matchTimeoutMilliseconds: 250)]
     private static partial Regex AggregateHeaderRegex();
 
     [GeneratedRegex(@"`\d+", RegexOptions.CultureInvariant)]

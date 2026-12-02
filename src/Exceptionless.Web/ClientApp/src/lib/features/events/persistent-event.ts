@@ -107,7 +107,11 @@ export function getErrorInfoStackTrace(error: ErrorInfo): string {
     }
 
     const errors = getErrors(error);
-    const aggregate = (error.inner_errors ?? []).map((child) => `\r\n--- Inner error ---\r\n${getErrorInfoStackTrace(child as ErrorInfo)}`).join('');
+    // Any error in the chain can carry inner_errors, not just the outermost one.
+    const aggregate = errors
+        .flatMap((current) => current.inner_errors ?? [])
+        .map((child) => `\r\n--- Inner error ---\r\n${getErrorInfoStackTrace(child as ErrorInfo)}`)
+        .join('');
     return getStackTraceHeader(errors) + buildStackFrames(errors.reverse()) + aggregate;
 }
 

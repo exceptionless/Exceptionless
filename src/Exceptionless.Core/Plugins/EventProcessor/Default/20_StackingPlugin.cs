@@ -16,16 +16,12 @@ namespace Exceptionless.Core.Plugins.EventProcessor.Default;
 public sealed class StackingPlugin : EventProcessorPluginBase
 {
     private readonly StackingEngine _engine;
-    private readonly StackSignatureCalculator _calculator;
     private readonly ITextSerializer _serializer;
-    private readonly TimeProvider _timeProvider;
 
-    public StackingPlugin(StackingEngine engine, StackSignatureCalculator calculator, ITextSerializer serializer, TimeProvider timeProvider, AppOptions options, ILoggerFactory loggerFactory) : base(options, loggerFactory)
+    public StackingPlugin(StackingEngine engine, ITextSerializer serializer, AppOptions options, ILoggerFactory loggerFactory) : base(options, loggerFactory)
     {
         _engine = engine;
-        _calculator = calculator;
         _serializer = serializer;
-        _timeProvider = timeProvider;
     }
 
     public override Task EventProcessingAsync(EventContext context)
@@ -34,17 +30,10 @@ public sealed class StackingPlugin : EventProcessorPluginBase
             return Task.CompletedTask;
 
         var settings = new StackingSettings(GetStringProperty(context, StackSignatureCalculator.UserNamespacesKey), GetStringProperty(context, StackSignatureCalculator.CommonMethodsKey), context.Project.StackingRules);
-        bool stackedByError = context.Project.GetStackingVersion() >= StackingVersions.Platform
-            ? ApplyPlatformStacking(context, settings)
-            : ApplyLegacyStacking(context, settings);
-
-        // After a version change, also compute the signature the previous version used, so the event can find (and
-        // move) the stack it used to join.
-        if (stackedByError && context.Project.GetStackingTransitionVersion(_timeProvider.GetUtcNow().UtcDateTime) is { } previousVersion)
-        {
-            var originalSimpleError = context.GetProperty(ErrorParsingPlugin.ConvertedSimpleErrorPropertyName) as SimpleError;
-            context.PreviousSignatureHash = _calculator.GetErrorSignatureHash(context.Event, previousVersion, settings, originalSimpleError);
-        }
+        if (context.Project.GetStackingVersion() >= StackingVersions.Platform)
+            ApplyPlatformStacking(context, settings);
+        else
+            ApplyLegacyStacking(context, settings);
 
         return Task.CompletedTask;
     }
@@ -79,7 +68,7 @@ public sealed class StackingPlugin : EventProcessorPluginBase
         // A wrapper's message ("An error occurred while saving the entity changes") says nothing about the problem, so the
         // stack is titled with the message of the error the stack is grouped by.
         if (!ReferenceEquals(result.TypeError, error) && !String.IsNullOrWhiteSpace(result.TypeError.Message))
-            targetInfo["Title"] = result.TypeError.Message;
+            targetInfo[StackingResult.TitleKey] = result.TypeError.Message;
 
         // Write the mutated error back so @target and the flagged frame persist: GetError deserializes a disconnected copy.
         error.SetTargetInfo(targetInfo);

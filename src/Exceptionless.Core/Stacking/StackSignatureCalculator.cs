@@ -1,7 +1,6 @@
 using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Models.Data;
-using Exceptionless.Core.Plugins.EventProcessor.Default;
 using Exceptionless.Core.Stacking.Rules;
 using Foundatio.Serializer;
 using Microsoft.Extensions.Logging;
@@ -10,7 +9,7 @@ namespace Exceptionless.Core.Stacking;
 
 /// <summary>
 /// Computes the error signature hash an event would get with any stacking version, without changing the event. Used to
-/// find a stack by its previous signature after a version change, and to preview what an upgrade would do.
+/// preview what changing a project's stacking version would do.
 /// </summary>
 public sealed class StackSignatureCalculator
 {
@@ -34,11 +33,10 @@ public sealed class StackSignatureCalculator
     /// <param name="ev">The event. Not modified.</param>
     /// <param name="version">The stacking version.</param>
     /// <param name="settings">The project's stacking settings.</param>
-    /// <param name="originalSimpleError">The <c>@simple_error</c> the event arrived with, when it was converted to <c>@error</c>.</param>
-    public string? GetErrorSignatureHash(PersistentEvent ev, int version, StackingSettings settings, SimpleError? originalSimpleError = null)
+    public string? GetErrorSignatureHash(PersistentEvent ev, int version, StackingSettings settings)
     {
-        var simpleError = originalSimpleError ?? ev.GetSimpleError(_serializer, _logger);
-        var error = originalSimpleError is null ? ev.GetError(_serializer, _logger) : null;
+        var simpleError = ev.GetSimpleError(_serializer, _logger);
+        var error = ev.GetError(_serializer, _logger);
 
         if (version < StackingVersions.Platform)
         {
@@ -46,29 +44,40 @@ public sealed class StackSignatureCalculator
                 ? LegacyStackSignature.GetErrorSignature(error, _serializer, settings.UserNamespaces, settings.CommonMethods, flagSignatureTarget: false)
                 : simpleError is not null ? LegacyStackSignature.GetSimpleErrorSignature(simpleError) : null;
 
+            if (signature is not null && error is not null)
+                LegacyStackSignature.ApplyAngularUnhandledRejection(signature, error, ev.GetSubmissionMethod(), ev.Message ?? error.Message);
+
             if (signature is null || signature.Count == 0 || signature.ContainsKey("NoStackingInformation"))
                 return null;
 
             return LegacyStackSignature.ComputeHash(signature);
         }
 
-        error ??= ev.GetError(_serializer, _logger);
         if (error is null && simpleError is not null)
-            error = ErrorParsingPlugin.ToError(simpleError);
+            error = simpleError.ToError();
 
         if (error is null)
             return null;
 
-        var platform = _engine.DetectPlatform(error, ev.GetSubmissionClient(_serializer, _logger)?.UserAgent);
-        _engine.ParseRawStackTraces(error, platform);
+        var platform = _engine.DetectPlatform(error, version, ev.GetSubmissionClient(_serializer, _logger)?.UserAgent);
+        _engine.ParseRawStackTraces(error, platform, version);
         return _engine.GetSignature(error, settings.ToOptions(version, platform.Name, ev.GetSubmissionMethod(), ev.Message, flagSignatureTarget: false))?.Hash;
     }
 
-    public static StackingSettings GetSettings(Project project)
+    /// <summary>
+    /// The settings ingestion uses: organization data, overridden by project data, as <c>EventPipeline</c> loads them.
+    /// </summary>
+    public static StackingSettings GetSettings(Organization? organization, Project project)
     {
-        return new StackingSettings(GetString(project.Data, UserNamespacesKey), GetString(project.Data, CommonMethodsKey), project.StackingRules);
+        return new StackingSettings(GetString(UserNamespacesKey), GetString(CommonMethodsKey), project.StackingRules);
 
-        static string? GetString(DataDictionary? data, string key) => data is not null && data.TryGetValue(key, out object? value) ? value?.ToString() : null;
+        string? GetString(string key)
+        {
+            if (project.Data is not null && project.Data.TryGetValue(key, out object? value))
+                return value?.ToString();
+
+            return organization?.Data is not null && organization.Data.TryGetValue(key, out value) ? value?.ToString() : null;
+        }
     }
 }
 

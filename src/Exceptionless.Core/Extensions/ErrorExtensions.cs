@@ -66,6 +66,31 @@ public static class ErrorExtensions
         return error?.GetStackingTarget();
     }
 
+    /// <summary>
+    /// Converts a <c>@simple_error</c> into an <c>@error</c> whose raw stack traces the server can parse.
+    /// </summary>
+    public static Error ToError(this SimpleError simpleError)
+    {
+        var error = new Error();
+        CopyTo(simpleError, error);
+        return error;
+
+        static void CopyTo(SimpleError source, InnerError target)
+        {
+            target.Type = source.Type;
+            target.Message = source.Message;
+            target.RawStackTrace = source.StackTrace;
+            target.Data = source.Data;
+            target.StackTrace = [];
+
+            if (source.Inner is not null)
+            {
+                target.Inner = new InnerError();
+                CopyTo(source.Inner, target.Inner);
+            }
+        }
+    }
+
     public static InnerError GetInnermostError(this InnerError error)
     {
         ArgumentNullException.ThrowIfNull(error);

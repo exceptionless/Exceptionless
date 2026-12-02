@@ -1,0 +1,16 @@
+{
+  "description": "A NullPointerException in another method is another stack.",
+  "error": {
+    "type": "java.lang.NullPointerException",
+    "message": null,
+    "raw_stack_trace": "java.lang.NullPointerException\n\tat com.acme.orders.OrderService.cancel(OrderService.java:90)\n\tat com.acme.orders.OrderController.cancel(OrderController.java:44)"
+  },
+  "expected": {
+    "platform": "java",
+    "group": "npe-order-cancel",
+    "signature": {
+      "ExceptionType": "java.lang.NullPointerException",
+      "Method": "com.acme.orders.OrderService.cancel"
+    }
+  }
+}

@@ -37,12 +37,6 @@ public interface IStackRepository : IRepositoryOwnedByOrganizationAndProject<Sta
     Task UpdateTagsAsync(Stack stack);
 
     /// <summary>
-    /// Moves a stack to a new signature, keeping its status, history and links. Used when a project's stacking version
-    /// changes and an event's new signature finds the stack its previous signature belonged to.
-    /// </summary>
-    Task ChangeSignatureAsync(Stack stack, string signatureHash, SettingsDictionary signatureInfo);
-
-    /// <summary>
     /// Writes the status, snooze, fix and pending notification state of the stacks without touching any other field, so counters that
     /// ingestion incremented since the stacks were read survive.
     /// </summary>

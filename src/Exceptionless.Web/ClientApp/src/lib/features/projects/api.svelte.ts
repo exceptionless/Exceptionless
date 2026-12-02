@@ -8,12 +8,13 @@ import type {
     NotificationSettings,
     ProjectDiscardedEnvironments,
     ProjectEnvironmentSettings,
-    ProjectStacking,
+    ProjectStackingSettings,
     SourceMapArtifact,
     StackingPreview,
     UpdateProject,
     UpdateProjectEnvironment,
     UpdateProjectEnvironmentSettings,
+    UpdateProjectStackingSettings,
     ViewProject
 } from '#features/projects/models.ts';
 import type { StringValueFromBody, WorkInProgressResult } from '#features/shared/models/index.ts';
@@ -285,12 +286,6 @@ export interface UpdateProjectRequest {
     route: {
         id: string;
     };
-}
-
-export interface UpdateProjectStackingParams {
-    /** Omitted fields are unchanged; an empty string removes the rules. */
-    rules?: string;
-    version?: number;
 }
 
 export function deleteProject(request: DeleteProjectRequest) {
@@ -632,11 +627,11 @@ export function getProjectsQuery(request: GetProjectsRequest) {
 }
 
 export function getProjectStacking(request: ProjectStackingRequest) {
-    return createQuery<ProjectStacking, ProblemDetails>(() => ({
+    return createQuery<ProjectStackingSettings, ProblemDetails>(() => ({
         enabled: () => !!accessToken.current && !!request.route.id,
         queryFn: async ({ signal }: { signal: AbortSignal }) => {
             const client = useFetchClient();
-            const response = await client.getJSON<ProjectStacking>(`projects/${request.route.id}/stacking`, {
+            const response = await client.getJSON<ProjectStackingSettings>(`projects/${request.route.id}/stacking`, {
                 signal
             });
 
@@ -1018,19 +1013,21 @@ export function updateProject(request: UpdateProjectRequest) {
 export function updateProjectStacking(request: ProjectStackingRequest) {
     const queryClient = useQueryClient();
 
-    return createMutation<ProjectStacking, ProblemDetails, UpdateProjectStackingParams>(() => ({
+    return createMutation<ProjectStackingSettings, ProblemDetails, UpdateProjectStackingSettings>(() => ({
         enabled: () => !!accessToken.current && !!request.route.id,
-        mutationFn: async (params: UpdateProjectStackingParams) => {
+        mutationFn: async (params: UpdateProjectStackingSettings) => {
             const client = useFetchClient();
-            const response = await client.putJSON<ProjectStacking>(`projects/${request.route.id}/stacking`, params);
+            const response = await client.putJSON<ProjectStackingSettings>(`projects/${request.route.id}/stacking`, params);
 
             return response.data!;
         },
         mutationKey: queryKeys.updateStacking(request.route.id),
-        onSuccess: async (stacking: ProjectStacking) => {
+        onSuccess: async (stacking: ProjectStackingSettings) => {
             queryClient.setQueryData(queryKeys.stacking(request.route.id), stacking);
             await Promise.all([
+                // Exact, so the stacking settings just written aren't fetched again.
                 queryClient.invalidateQueries({
+                    exact: true,
                     queryKey: queryKeys.id(request.route.id)
                 }),
                 queryClient.invalidateQueries({

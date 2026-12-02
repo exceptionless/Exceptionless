@@ -8,7 +8,7 @@ namespace Exceptionless.Core.Stacking;
 
 /// <summary>
 /// Stacking version 1: the algorithm every project used before stacking versions existed. Kept unchanged so projects
-/// that haven't upgraded keep their stacks, and to find a project's old stacks during an upgrade's transition period.
+/// that haven't upgraded keep their stacks.
 /// </summary>
 public static class LegacyStackSignature
 {
@@ -23,7 +23,29 @@ public static class LegacyStackSignature
         string[]? namespaces = userNamespaces?.SplitAndTrim([',']);
 
         var signature = new ErrorSignature(error, serializer, namespaces, userCommonMethods, shouldFlagSignatureTarget: flagSignatureTarget);
-        return signature.SignatureInfo.Count > 0 ? signature.SignatureInfo : null;
+        var info = signature.SignatureInfo;
+
+        // A raw stack trace no parser understood stacks like a simple error, by type and a hash of the whole trace,
+        // instead of by type alone.
+        if (!HasFrames(error) && !String.IsNullOrWhiteSpace(error.RawStackTrace))
+        {
+            info.Remove("NoStackingInformation");
+            info.AddItemIfNotEmpty("ExceptionType", error.Type);
+            info["StackTrace"] = error.RawStackTrace.ToSHA1();
+        }
+
+        return info.Count > 0 ? info : null;
+    }
+
+    private static bool HasFrames(InnerError error)
+    {
+        for (InnerError? current = error; current is not null; current = current.Inner)
+        {
+            if (current.StackTrace is { Count: > 0 } || current.TargetMethod is not null)
+                return true;
+        }
+
+        return false;
     }
 
     /// <summary>

@@ -18,9 +18,11 @@ public sealed partial class AngularJsRules : StackingRuleSet
         new MessageRule { Pattern = UnhandledRejectionRegex(), Replacement = "Possibly unhandled rejection", SubmissionMethods = ["$exceptionHandler"] }
     ];
 
-    [GeneratedRegex(@"^\[(?<code>\$?\w+:\w+)\]", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 250)]
+    // minErr messages: "[$injector:modulerr] Failed to instantiate module app ... http://errors.angularjs.org/1.8.2/$injector/modulerr?p0=...".
+    // The errors.angularjs.org link keeps other bracketed messages ("[vite:css] ...") from matching.
+    [GeneratedRegex(@"^\[(?<code>\$?\w+:\w+)\][\s\S]*errors\.angularjs\.org", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, matchTimeoutMilliseconds: 250)]
     private static partial Regex ErrorCodeRegex();
 
-    [GeneratedRegex(@"^Possibly unhandled rejection\b.*$", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 250)]
+    [GeneratedRegex(@"^Possibly unhandled rejection\b.*$", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, matchTimeoutMilliseconds: 250)]
     private static partial Regex UnhandledRejectionRegex();
 }

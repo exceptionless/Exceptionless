@@ -744,6 +744,18 @@ export type ProjectEnvironmentSettingsFormData = Infer<
   typeof ProjectEnvironmentSettingsSchema
 >;
 
+export const ProjectStackingSettingsSchema = object({
+  version: int32(),
+  latest_version: int32(),
+  version_changed_utc: iso.datetime().nullable().optional(),
+  notifications_held_until_utc: iso.datetime().nullable().optional(),
+  rules: string().min(1, "Rules is required").nullable().optional(),
+  versions: array(lazy(() => StackingVersionInfoSchema)),
+});
+export type ProjectStackingSettingsFormData = Infer<
+  typeof ProjectStackingSettingsSchema
+>;
+
 export const RecordProductTourResultSchema = object({
   recorded_utc: iso.datetime(),
 });
@@ -845,6 +857,43 @@ export const StackSchema = object({
 });
 export type StackFormData = Infer<typeof StackSchema>;
 
+export const StackingPreviewSchema = object({
+  version: int32(),
+  events_sampled: int32(),
+  stacks_before: int32(),
+  stacks_after: int32(),
+  merged_stacks: int32(),
+  split_stacks: int32(),
+  merges: array(array(lazy(() => StackingPreviewStackSchema))),
+  splits: array(lazy(() => StackingPreviewSplitSchema)),
+});
+export type StackingPreviewFormData = Infer<typeof StackingPreviewSchema>;
+
+export const StackingPreviewSplitSchema = object({
+  stack: lazy(() => StackingPreviewStackSchema),
+  new_stack_count: int32(),
+});
+export type StackingPreviewSplitFormData = Infer<
+  typeof StackingPreviewSplitSchema
+>;
+
+export const StackingPreviewStackSchema = object({
+  id: string().min(1, "Id is required"),
+  title: string().min(1, "Title is required").nullable(),
+});
+export type StackingPreviewStackFormData = Infer<
+  typeof StackingPreviewStackSchema
+>;
+
+export const StackingVersionInfoSchema = object({
+  version: int32(),
+  name: string().min(1, "Name is required"),
+  description: string().min(1, "Description is required"),
+});
+export type StackingVersionInfoFormData = Infer<
+  typeof StackingVersionInfoSchema
+>;
+
 export const StringValueFromBodySchema = object({
   value: string().min(1, "Value is required").nullable(),
 });
@@ -937,6 +986,14 @@ export const UpdateProjectEnvironmentSettingsSchema = object({
 });
 export type UpdateProjectEnvironmentSettingsFormData = Infer<
   typeof UpdateProjectEnvironmentSettingsSchema
+>;
+
+export const UpdateProjectStackingSettingsSchema = object({
+  version: int32().nullable().optional(),
+  rules: string().min(1, "Rules is required").nullable().optional(),
+});
+export type UpdateProjectStackingSettingsFormData = Infer<
+  typeof UpdateProjectStackingSettingsSchema
 >;
 
 export const UpdateSavedViewSchema = object({

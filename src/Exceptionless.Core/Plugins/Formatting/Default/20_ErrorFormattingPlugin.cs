@@ -1,6 +1,8 @@
 ﻿using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Models;
+using Exceptionless.Core.Models.Data;
 using Exceptionless.Core.Pipeline;
+using Exceptionless.Core.Stacking;
 using Foundatio.Serializer;
 using Microsoft.Extensions.Logging;
 
@@ -22,8 +24,8 @@ public sealed class ErrorFormattingPlugin : FormattingPluginBase
             return null;
 
         var error = ev.GetError(_serializer, _logger);
-        if (error?.Data?.ContainsKey(Exceptionless.Core.Models.Data.Error.KnownDataKeys.TargetInfo) == true
-            && error.Data.GetValue<SettingsDictionary>(Exceptionless.Core.Models.Data.Error.KnownDataKeys.TargetInfo, _serializer)?.GetString("Title", null) is { Length: > 0 } title)
+        if (error?.Data?.ContainsKey(Error.KnownDataKeys.TargetInfo) == true
+            && error.Data.GetValue<SettingsDictionary>(Error.KnownDataKeys.TargetInfo, _serializer)?.GetString(StackingResult.TitleKey, null) is { Length: > 0 } title)
             return title;
 
         return error?.Message;
@@ -73,10 +75,11 @@ public sealed class ErrorFormattingPlugin : FormattingPluginBase
                 colon = location.LastIndexOf(':');
             }
 
-            if (colon >= 0 && colon < location.Length - 1)
+            // A colon before the last slash is a scheme ("webpack://", "https://"), not the function separator.
+            int slash = location.LastIndexOf('/');
+            if (colon > slash && colon < location.Length - 1)
                 return location[(colon + 1)..];
 
-            int slash = location.LastIndexOf('/');
             return slash >= 0 && slash < location.Length - 1 ? location[(slash + 1)..] : location;
         }
 

@@ -16,7 +16,8 @@ public sealed class BundlerRules : StackingRuleSet
         new FrameRule
         {
             Kind = FrameKind.Library,
-            Paths = ["/webpack/bootstrap", "webpack/runtime/", "/@vite/client", "/.vite/deps/", "/@react-refresh", "/__vite", "/turbopack", "/@parcel/", "/parcel-runtime", "/@hmr", "/vendor.js", "/vendor.", "/vendor-", "/vendors~", "/vendors-", "/vendors.", "/vendors_"]
+            Paths = ["/webpack/bootstrap", "webpack/runtime/", "/@vite/client", "/.vite/deps/", "/@react-refresh", "/__vite", "/turbopack", "/@parcel/", "/parcel-runtime", "/@hmr"],
+            FileNamePrefixes = ["vendor.", "vendor-", "vendors~", "vendors-", "vendors.", "vendors_"]
         }
     ];
 }

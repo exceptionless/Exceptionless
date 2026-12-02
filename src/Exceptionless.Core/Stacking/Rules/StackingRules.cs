@@ -31,10 +31,11 @@ public enum FrameKind
 /// <remarks>
 /// A frame matches when any matcher matches. <see cref="Prefixes"/> match the start of the frame's qualified name
 /// (.NET: <c>Namespace.Type.Method</c>; JavaScript: the function name). <see cref="Paths"/> match anywhere in the file
-/// name and <see cref="FilePrefixes"/> match its start, both ignoring case.
-/// <see cref="Contains"/> matches anywhere in the qualified name and is checked before the project's user namespaces,
-/// like the project's common methods setting, which replaces these defaults when set: use it for methods every caller
-/// goes through, such as a DbContext's <c>SaveChanges</c> override.
+/// name, <see cref="FilePrefixes"/> match its start and <see cref="FileNamePrefixes"/> match the start of its last
+/// segment, all ignoring case unless <see cref="PathComparison"/> says otherwise.
+/// <see cref="Contains"/> and <see cref="Suffixes"/> match the qualified name and are checked before the project's user
+/// namespaces, like the project's common methods setting, which replaces these defaults when set: use them for methods
+/// every caller goes through, such as a DbContext's <c>SaveChanges</c> override.
 /// </remarks>
 public sealed record FrameRule : StackingRule
 {
@@ -42,7 +43,20 @@ public sealed record FrameRule : StackingRule
     public string[] Prefixes { get; init; } = [];
     public string[] Paths { get; init; } = [];
     public string[] FilePrefixes { get; init; } = [];
+
+    /// <summary>Matches the start of the file's last path segment, such as <c>vendor-</c> for <c>/assets/vendor-3f9a.js</c>.</summary>
+    public string[] FileNamePrefixes { get; init; } = [];
+
+    public StringComparison PathComparison { get; init; } = StringComparison.OrdinalIgnoreCase;
     public string[] Contains { get; init; } = [];
+
+    /// <summary>
+    /// Matches the end of the qualified name, such as <c>.SaveChangesAsync</c>. Like <see cref="Contains"/>, checked
+    /// before the project's user namespaces and replaced by the project's Common Methods setting.
+    /// </summary>
+    public string[] Suffixes { get; init; } = [];
+
+    public bool IsCommonMethodRule => Contains.Length > 0 || Suffixes.Length > 0;
 
     public bool Matches(string? qualifiedName, string? fileName)
     {
@@ -51,6 +65,12 @@ public sealed record FrameRule : StackingRule
             foreach (string value in Contains)
             {
                 if (qualifiedName.Contains(value, StringComparison.Ordinal))
+                    return true;
+            }
+
+            foreach (string value in Suffixes)
+            {
+                if (qualifiedName.EndsWith(value, StringComparison.Ordinal))
                     return true;
             }
         }
@@ -68,14 +88,32 @@ public sealed record FrameRule : StackingRule
         {
             foreach (string path in Paths)
             {
-                if (fileName.Contains(path, StringComparison.OrdinalIgnoreCase))
+                if (fileName.Contains(path, PathComparison))
                     return true;
             }
 
             foreach (string prefix in FilePrefixes)
             {
-                if (fileName.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                if (fileName.StartsWith(prefix, PathComparison))
                     return true;
+            }
+
+            if (FileNamePrefixes.Length > 0)
+            {
+                var name = fileName.AsSpan();
+                int query = name.IndexOfAny('?', '#');
+                if (query >= 0)
+                    name = name[..query];
+
+                int slash = name.LastIndexOfAny('/', '\\');
+                if (slash >= 0)
+                    name = name[(slash + 1)..];
+
+                foreach (string prefix in FileNamePrefixes)
+                {
+                    if (name.StartsWith(prefix, PathComparison))
+                        return true;
+                }
             }
         }
 
@@ -88,6 +126,15 @@ public sealed record FrameRule : StackingRule
 /// <c>DbUpdateException</c>. The stack takes its type from the error inside it.
 /// </summary>
 public sealed record WrapperErrorRule : StackingRule
+{
+    public required string[] Types { get; init; }
+}
+
+/// <summary>
+/// An error type that says nothing beyond its message, such as Go's <c>errors.New</c>. Errors of these types also stack
+/// by their parameterized message, so different failures in one function don't share a stack.
+/// </summary>
+public sealed record GenericErrorTypeRule : StackingRule
 {
     public required string[] Types { get; init; }
 }

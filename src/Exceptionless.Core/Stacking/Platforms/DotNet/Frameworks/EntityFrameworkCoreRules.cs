@@ -15,6 +15,6 @@ public sealed class EntityFrameworkCoreRules : StackingRuleSet
     public override IReadOnlyList<StackingRule> Rules { get; } =
     [
         new WrapperErrorRule { Types = ["Microsoft.EntityFrameworkCore.DbUpdateException"] },
-        new FrameRule { Kind = FrameKind.Library, Contains = [".SaveChanges", "DataContext.SubmitChanges"] }
+        new FrameRule { Kind = FrameKind.Library, Suffixes = [".SaveChanges", ".SaveChangesAsync", "DataContext.SubmitChanges"] }
     ];
 }

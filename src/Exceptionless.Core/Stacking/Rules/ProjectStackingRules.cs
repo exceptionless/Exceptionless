@@ -29,7 +29,7 @@ public sealed partial class ProjectStackingRules
     public const int MaximumRules = 200;
     private const int MaximumCachedRules = 1_000;
 
-    private static readonly ConcurrentDictionary<string, ProjectStackingRules> _cache = new(StringComparer.Ordinal);
+    private static readonly ConcurrentDictionary<string, Lazy<ProjectStackingRules>> _cache = new(StringComparer.Ordinal);
 
     public static readonly ProjectStackingRules Empty = new([], [], []);
 
@@ -55,15 +55,21 @@ public sealed partial class ProjectStackingRules
         if (String.IsNullOrWhiteSpace(text))
             return Empty;
 
-        if (_cache.TryGetValue(text, out var rules))
-            return rules;
+        if (_cache.TryGetValue(text, out var cached))
+            return cached.Value;
 
-        rules = Parse(text, out _);
+        // Evict one entry at a time, so a full cache doesn't make every project parse its rules again at once.
         if (_cache.Count >= MaximumCachedRules)
-            _cache.Clear();
+        {
+            foreach (string key in _cache.Keys)
+            {
+                _cache.TryRemove(key, out _);
+                break;
+            }
+        }
 
-        _cache[text] = rules;
-        return rules;
+        // Lazy, so events arriving together for a project parse its rules once.
+        return _cache.GetOrAdd(text, static t => new Lazy<ProjectStackingRules>(() => Parse(t, out _))).Value;
     }
 
     /// <summary>

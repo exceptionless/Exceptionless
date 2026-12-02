@@ -1,0 +1,12 @@
+{
+  "description": "Safari prints no receiver either.",
+  "error": {
+    "type": "TypeError",
+    "message": "Cannot read properties of undefined (reading 'total')",
+    "raw_stack_trace": "submitOrder@https://shop.example.com/src/checkout/form.ts:42:17\nonClick@https://shop.example.com/src/checkout/form.ts:12:9\nglobal code@https://shop.example.com/src/main.ts:3:1"
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "receiver-submit-order"
+  }
+}

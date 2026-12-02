@@ -24,10 +24,10 @@ public sealed class StackingPreviewService
         _calculator = calculator;
     }
 
-    public async Task<StackingPreview> PreviewAsync(Project project, int version)
+    public async Task<StackingPreview> PreviewAsync(Project project, Organization? organization, int version)
     {
         var events = await _eventRepository.GetRecentErrorsAsync(project.Id, SampleSize);
-        var settings = StackSignatureCalculator.GetSettings(project);
+        var settings = StackSignatureCalculator.GetSettings(organization, project);
 
         // Events whose stack doesn't come from the error signature (manual stacking) keep their stack.
         var newStackByEvent = new List<(string StackId, string NewStack)>(events.Count);

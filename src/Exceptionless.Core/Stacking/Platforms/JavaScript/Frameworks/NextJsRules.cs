@@ -22,9 +22,9 @@ public sealed partial class NextJsRules : StackingRuleSet
         new MessageRule { Pattern = NextErrorMessageRegex(), Replacement = "${code}" }
     ];
 
-    [GeneratedRegex(@"^(?<code>NEXT_[A-Z_]+|DYNAMIC_SERVER_USAGE|BAILOUT_TO_CLIENT_SIDE_RENDERING)", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 250)]
+    [GeneratedRegex(@"^(?<code>NEXT_[A-Z_]+|DYNAMIC_SERVER_USAGE|BAILOUT_TO_CLIENT_SIDE_RENDERING)", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, matchTimeoutMilliseconds: 250)]
     private static partial Regex NextErrorRegex();
 
-    [GeneratedRegex(@"^(?<code>NEXT_[A-Z_]+|DYNAMIC_SERVER_USAGE|BAILOUT_TO_CLIENT_SIDE_RENDERING).*$", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 250)]
+    [GeneratedRegex(@"^(?<code>NEXT_[A-Z_]+|DYNAMIC_SERVER_USAGE|BAILOUT_TO_CLIENT_SIDE_RENDERING).*$", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, matchTimeoutMilliseconds: 250)]
     private static partial Regex NextErrorMessageRegex();
 }

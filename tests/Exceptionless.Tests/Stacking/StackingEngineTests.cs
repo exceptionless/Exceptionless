@@ -102,7 +102,7 @@ public sealed class StackingEngineTests : TestWithLoggingBase
     public void Parameterize_Messages_ReplaceTheVariableParts(string message, string? expected)
     {
         // Act
-        string? parameterized = MessageParameterizer.Parameterize(message);
+        string? parameterized = MessageParameterizer.Parameterize(message, StackingVersions.Latest);
 
         // Assert
         Assert.Equal(expected, parameterized);
@@ -116,6 +116,10 @@ public sealed class StackingEngineTests : TestWithLoggingBase
     [InlineData("assets/index.js", "index.js")]
     [InlineData("src/app.ts:1:1", "app.ts")]
     [InlineData("submitOrder()", "submitOrder")]
+    [InlineData("webpack://app/src/cart/checkout.ts", "checkout.ts")]
+    [InlineData("webpack://app/src/cart/checkout.ts:submitOrder", "submitOrder")]
+    [InlineData("https://cdn.example.com/assets/app.js", "app.js")]
+    [InlineData("https://cdn.example.com:8443/assets/app.js:12:5", "app.js")]
     public void GetMethodDisplayName_SignatureMethods_ShowTheShortName(string method, string expected)
     {
         // Act
@@ -148,14 +152,21 @@ public sealed class StackingEngineTests : TestWithLoggingBase
                 switch (rule)
                 {
                     case FrameRule frameRule:
-                        Assert.True(frameRule.Prefixes.Length + frameRule.Paths.Length + frameRule.FilePrefixes.Length + frameRule.Contains.Length > 0, $"Rule set {ruleSet.Name} has a frame rule that matches nothing.");
+                        Assert.True(frameRule.Prefixes.Length + frameRule.Suffixes.Length + frameRule.Paths.Length + frameRule.FilePrefixes.Length + frameRule.FileNamePrefixes.Length > 0, $"Rule set {ruleSet.Name} has a frame rule that matches nothing.");
+                        // A substring of a method name also matches app code ("SaveChangesCommand"); frameworks anchor theirs.
+                        Assert.True(frameRule.Contains.Length == 0, $"Rule set {ruleSet.Name} matches frames by substring; use prefixes or suffixes.");
                         Assert.True(frameRule.Kind == FrameKind.Library, $"Rule set {ruleSet.Name} marks frames as app code; only projects decide what is app code.");
                         break;
                     case ErrorCodeRule codeRule:
                         Assert.True(codeRule.Properties.Length > 0 || codeRule.MessagePattern is not null, $"Rule set {ruleSet.Name} has a code rule with no source.");
+                        // An unscoped code rule would add a code to every platform error with that property or message shape.
+                        Assert.True(codeRule.Types.Length > 0 || codeRule.MessagePattern is not null || codeRule.ValuePattern is not null, $"Rule set {ruleSet.Name} has a code rule scoped by neither type nor pattern.");
                         break;
                     case WrapperErrorRule wrapperRule:
                         Assert.NotEmpty(wrapperRule.Types);
+                        break;
+                    case GenericErrorTypeRule genericRule:
+                        Assert.NotEmpty(genericRule.Types);
                         break;
                 }
             }
@@ -182,7 +193,7 @@ public sealed class StackingEngineTests : TestWithLoggingBase
             Type = "System.InvalidOperationException",
             RawStackTrace = "   at Acme.Shared.Guard.NotNull(Object value) in /src/Acme.Shared/Guard.cs:line 10\n   at Acme.Orders.OrderService.Save(Order order) in /src/Acme.Orders/OrderService.cs:line 20"
         };
-        _engine.ParseRawStackTraces(error, _engine.GetPlatform(DotNetPlatform.PlatformName)!);
+        _engine.ParseRawStackTraces(error, _engine.GetPlatform(DotNetPlatform.PlatformName)!, StackingVersions.Latest);
 
         // Act
         var withoutSetting = _engine.GetSignature(error, new StackingOptions { Platform = DotNetPlatform.PlatformName });
@@ -201,7 +212,7 @@ public sealed class StackingEngineTests : TestWithLoggingBase
         // Arrange
         var engine = new StackingEngine(Serializer, StackingEngine.DiscoverPlatforms(), StackingEngine.DiscoverRuleSets().Append(new FutureRules()));
         var error = new Error { Type = "System.Exception", RawStackTrace = "   at Acme.Future.Thing.Run() in /src/Thing.cs:line 1\n   at Acme.App.Program.Main() in /src/Program.cs:line 2" };
-        engine.ParseRawStackTraces(error, engine.GetPlatform(DotNetPlatform.PlatformName)!);
+        engine.ParseRawStackTraces(error, engine.GetPlatform(DotNetPlatform.PlatformName)!, StackingVersions.Latest);
 
         // Act
         var current = engine.GetSignature(error, new StackingOptions { Platform = DotNetPlatform.PlatformName, Version = StackingVersions.Platform });
@@ -220,7 +231,7 @@ public sealed class StackingEngineTests : TestWithLoggingBase
         var error = new Error { Type = "System.Exception", RawStackTrace = "   at Other.Place.Method()", StackTrace = [frame] };
 
         // Act
-        bool modified = _engine.ParseRawStackTraces(error, _engine.GetPlatform(DotNetPlatform.PlatformName)!);
+        bool modified = _engine.ParseRawStackTraces(error, _engine.GetPlatform(DotNetPlatform.PlatformName)!, StackingVersions.Latest);
 
         // Assert
         Assert.False(modified);
@@ -240,15 +251,45 @@ public sealed class StackingEngineTests : TestWithLoggingBase
         var stopwatch = System.Diagnostics.Stopwatch.StartNew();
 
         // Act
-        _engine.ParseRawStackTraces(manyFrames, javaScript);
-        _engine.ParseRawStackTraces(oneLongLine, javaScript);
-        _engine.ParseRawStackTraces(new Error { Type = "Error", RawStackTrace = oneLongLine.RawStackTrace }, _engine.GetPlatform(DotNetPlatform.PlatformName)!);
+        _engine.ParseRawStackTraces(manyFrames, javaScript, StackingVersions.Latest);
+        _engine.ParseRawStackTraces(oneLongLine, javaScript, StackingVersions.Latest);
+        _engine.ParseRawStackTraces(new Error { Type = "Error", RawStackTrace = oneLongLine.RawStackTrace }, _engine.GetPlatform(DotNetPlatform.PlatformName)!, StackingVersions.Latest);
         stopwatch.Stop();
 
         // Assert
         Assert.Equal(StackingPlatform.MaximumFrames, manyFrames.StackTrace!.Count);
         Assert.Empty(oneLongLine.StackTrace!);
         Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(2), $"Parsing took {stopwatch.Elapsed}.");
+    }
+
+    [Theory]
+    [InlineData("go", "panic(", "a)", " !")]
+    [InlineData("go", "", "a(", " !")]
+    [InlineData("javascript", "    at a", " (b", "")]
+    [InlineData("javascript", "    at ", "a (", "\u0001")]
+    [InlineData("dotnet", "   at A.B(x) in ", "a:", " zz")]
+    [InlineData("dotnet", "   at A.B(x) ", "a ", "!")]
+    [InlineData("python", "  File \"", "a\" ", "\", line 1")]
+    [InlineData("php", "#0 ", "a(", "")]
+    [InlineData("ruby", "", "a:1:in ", "")]
+    [InlineData("java", "\tat ", "a$", "(A.java:1)")]
+    [InlineData("java", "\tat a.b(", "/0x", ")")]
+    public void ParseRawStackTraces_LinesBuiltToForceBacktracking_StayFast(string platformName, string prefix, string repeated, string suffix)
+    {
+        // Arrange: 64 KB of 4 KB lines, a shape that made backtracking frame patterns time out on every line.
+        string line = prefix + String.Concat(Enumerable.Repeat(repeated, (StackingPlatform.MaximumLineLength - prefix.Length - suffix.Length) / repeated.Length)) + suffix;
+        string raw = String.Join("\n", Enumerable.Repeat(line, StackingPlatform.MaximumRawLength / (line.Length + 1)));
+        var error = new Error { Type = "Error", Platform = platformName, RawStackTrace = raw, InnerErrors = [new InnerError { Type = "Error", RawStackTrace = raw }, new InnerError { Type = "Error", RawStackTrace = raw }] };
+        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+
+        // Act
+        var platform = _engine.DetectPlatform(error, StackingVersions.Latest);
+        _engine.ParseRawStackTraces(error, platform, StackingVersions.Latest);
+        _engine.GetSignature(error, new StackingOptions { Platform = platform.Name });
+        stopwatch.Stop();
+
+        // Assert
+        Assert.True(stopwatch.Elapsed < TimeSpan.FromMilliseconds(500), $"{platformName} took {stopwatch.Elapsed} for {raw.Length * 3:N0} characters.");
     }
 
     [Fact]
@@ -273,9 +314,9 @@ public sealed class StackingEngineTests : TestWithLoggingBase
         var fromTrace = new Error { RawStackTrace = "TypeError: x\n    at run (https://app.example.com/app.js:1:2)" };
 
         // Act
-        var hintedPlatform = _engine.DetectPlatform(hinted);
-        var userAgentPlatform = _engine.DetectPlatform(fromUserAgent, "exceptionless-js");
-        var tracePlatform = _engine.DetectPlatform(fromTrace);
+        var hintedPlatform = _engine.DetectPlatform(hinted, StackingVersions.Latest);
+        var userAgentPlatform = _engine.DetectPlatform(fromUserAgent, StackingVersions.Latest, "exceptionless-js");
+        var tracePlatform = _engine.DetectPlatform(fromTrace, StackingVersions.Latest);
 
         // Assert
         Assert.Equal(JavaScriptPlatform.PlatformName, hintedPlatform.Name);
@@ -328,7 +369,7 @@ public sealed class StackingEngineTests : TestWithLoggingBase
         var first = new Error { Type = "Acme.QuotaException", Message = "Quota exceeded for tenant acme-west" };
         var second = new Error { Type = "Acme.QuotaException", Message = "Quota exceeded for tenant contoso" };
         foreach (var error in new[] { withFrameRule, grouped, extended })
-            _engine.ParseRawStackTraces(error, dotnet);
+            _engine.ParseRawStackTraces(error, dotnet, StackingVersions.Latest);
 
         // Act
         var frameResult = _engine.GetSignature(withFrameRule, Options("namespace:Acme.Shared -app"));

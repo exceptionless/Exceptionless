@@ -18,7 +18,18 @@ public class ProjectRepository : RepositoryOwnedByOrganization<Project>, IProjec
         : base(configuration.Projects, validator, options)
     {
         _timeProvider = configuration.TimeProvider;
+        DocumentsAdding.AddSyncHandler(OnDocumentsAdding);
         DocumentsChanging.AddSyncHandler(OnDocumentsChanging);
+    }
+
+    /// <summary>
+    /// New projects start on the latest stacking version, however they are created. Only projects created before
+    /// stacking versions existed have none, and they use the legacy version.
+    /// </summary>
+    private static void OnDocumentsAdding(object sender, DocumentsEventArgs<Project> args)
+    {
+        foreach (var project in args.Documents)
+            project.StackingVersion ??= StackingVersions.Latest;
     }
 
     private void OnDocumentsChanging(object sender, DocumentsChangeEventArgs<Project> args)
@@ -135,7 +146,7 @@ if (ctx._source.environments.size() >= params.maximumCount) {
 ctx._source.environments.add(params.environment);
 ctx._source.updated_utc = params.updatedUtc;";
 
-        return PatchEnvironmentsAsync(project, new ScriptPatch(script.TrimScript())
+        return PatchSettingsAsync(project, new ScriptPatch(script.TrimScript())
         {
             Params = new Dictionary<string, object>(4)
             {
@@ -168,7 +179,7 @@ if (changed) {
   ctx.op = 'noop';
 }";
 
-        return PatchEnvironmentsAsync(project, new ScriptPatch(script.TrimScript())
+        return PatchSettingsAsync(project, new ScriptPatch(script.TrimScript())
         {
             Params = new Dictionary<string, object>(3)
             {
@@ -190,7 +201,7 @@ if (ctx._source.environments != null && ctx._source.environments.removeIf(enviro
   ctx.op = 'noop';
 }";
 
-        return PatchEnvironmentsAsync(project, new ScriptPatch(script.TrimScript())
+        return PatchSettingsAsync(project, new ScriptPatch(script.TrimScript())
         {
             Params = new Dictionary<string, object>(2)
             {
@@ -216,7 +227,7 @@ if (ctx._source.environments != null && ctx._source.environments.removeIf(enviro
             return Task.FromResult(false);
 
         changes["updated_utc"] = _timeProvider.GetUtcNow().UtcDateTime;
-        return PatchEnvironmentsAsync(project, new PartialPatch(changes));
+        return PatchSettingsAsync(project, new PartialPatch(changes));
     }
 
     public Task<bool> SetStackingVersionAsync(Project project, int version)
@@ -229,13 +240,11 @@ if (ctx._source.environments != null && ctx._source.environments.removeIf(enviro
 
         var now = _timeProvider.GetUtcNow().UtcDateTime;
         project.StackingVersion = version;
-        project.PreviousStackingVersion = previousVersion;
         project.StackingVersionChangedUtc = now;
 
-        return PatchEnvironmentsAsync(project, new PartialPatch(new Dictionary<string, object>
+        return PatchSettingsAsync(project, new PartialPatch(new Dictionary<string, object>
         {
             ["stacking_version"] = version,
-            ["previous_stacking_version"] = previousVersion,
             ["stacking_version_changed_utc"] = now,
             ["updated_utc"] = now
         }));
@@ -251,14 +260,14 @@ if (ctx._source.environments != null && ctx._source.environments.removeIf(enviro
 
         var now = _timeProvider.GetUtcNow().UtcDateTime;
         project.StackingRules = normalized;
-        return PatchEnvironmentsAsync(project, new PartialPatch(new Dictionary<string, object?>
+        return PatchSettingsAsync(project, new PartialPatch(new Dictionary<string, object?>
         {
             ["stacking_rules"] = normalized,
             ["updated_utc"] = now
         }));
     }
 
-    private async Task<bool> PatchEnvironmentsAsync(Project project, IPatchOperation operation)
+    private async Task<bool> PatchSettingsAsync(Project project, IPatchOperation operation)
     {
         // Like SetIsConfiguredAsync: an id-only patch notification has no organization id, so publish with the project's ownership.
         bool modified = await PatchAsync(project.Id, operation, o => o.ImmediateConsistency().Notifications(false));

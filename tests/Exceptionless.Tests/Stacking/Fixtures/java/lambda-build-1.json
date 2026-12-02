@@ -1,0 +1,16 @@
+{
+  "description": "A lambda body: the stack uses the method that declares it, not the lambda's number or the hidden class.",
+  "error": {
+    "type": "java.lang.IllegalArgumentException",
+    "message": "Invalid SKU: AB-1",
+    "raw_stack_trace": "java.lang.IllegalArgumentException: Invalid SKU: AB-1\n\tat com.acme.batch.Importer.lambda$processAll$0(Importer.java:77)\n\tat com.acme.batch.Importer$$Lambda/0x000001f0010c8a38.accept(Unknown Source)\n\tat java.base/java.util.ArrayList.forEach(ArrayList.java:1596)\n\tat com.acme.batch.Importer.processAll(Importer.java:75)"
+  },
+  "expected": {
+    "platform": "java",
+    "group": "importer-process-all",
+    "signature": {
+      "ExceptionType": "java.lang.IllegalArgumentException",
+      "Method": "com.acme.batch.Importer.processAll.lambda"
+    }
+  }
+}

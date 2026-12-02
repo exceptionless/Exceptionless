@@ -24,10 +24,14 @@ public sealed partial class GoPlatform : StackingPlatform
             Kind = FrameKind.Library,
             Prefixes = ["runtime.", "runtime/", "testing."],
             Paths = ["/go/src/", "/pkg/mod/", "/vendor/", "@v", "/libexec/src/", "/golang/src/"]
-        }
+        },
+        // fmt.Errorf("...: %w", err) and github.com/pkg/errors wrap the error that happened; the stack uses its type.
+        new WrapperErrorRule { Types = ["fmt.wrapError", "fmt.wrapErrors", "errors.withStack", "errors.withMessage"] },
+        // errors.New, fmt.Errorf without %w, errors.Join and pkg/errors' errors.New carry nothing but their message.
+        new GenericErrorTypeRule { Types = ["errors.errorString", "errors.joinError", "errors.fundamental"] }
     ];
 
-    public override int CountFrameLines(string rawStackTrace)
+    public override int CountFrameLines(string rawStackTrace, int version)
     {
         int count = 0;
         int lines = 0;
@@ -43,13 +47,14 @@ public sealed partial class GoPlatform : StackingPlatform
         return count;
     }
 
-    public override int ScoreFrames(IReadOnlyList<StackFrame> frames)
+    public override int ScoreFrames(IReadOnlyList<StackFrame> frames, int version)
         => frames.Count(f => f.FileName?.EndsWith(".go", StringComparison.OrdinalIgnoreCase) == true);
 
-    public override ParsedStackTrace Parse(string rawStackTrace)
+    public override ParsedStackTrace Parse(string rawStackTrace, int version)
     {
         var result = new ParsedStackTrace();
         string? pendingFunction = null;
+        int panicIndex = -1;
         foreach (string line in EnumerateLines(rawStackTrace))
         {
             if (result.Frames.Count >= MaximumFrames)
@@ -66,6 +71,8 @@ public sealed partial class GoPlatform : StackingPlatform
 
                     SetFunction(frame, pendingFunction);
                     result.Frames.Add(frame);
+                    if (pendingFunction is "panic" or "runtime.gopanic")
+                        panicIndex = result.Frames.Count - 1;
                 }
 
                 pendingFunction = null;
@@ -80,16 +87,24 @@ public sealed partial class GoPlatform : StackingPlatform
             pendingFunction = function.Success ? function.Groups["function"].Value : null;
         }
 
+        // debug.Stack() called from a recover handler lists the handler first, then panic, then the code that panicked.
+        // The handler and panic itself are never the cause.
+        for (int index = 0; index <= panicIndex; index++)
+        {
+            result.Frames[index].Data ??= [];
+            result.Frames[index].Data![SkipFrameDataKey] = true;
+        }
+
         return result;
     }
 
-    public override FrameDescription Describe(Method method)
+    public override FrameDescription Describe(Method method, int version)
     {
         string? qualifiedName = String.IsNullOrEmpty(method.Name) ? null : DotNet.DotNetPlatform.GetQualifiedName(method);
         return new FrameDescription(qualifiedName, (method as StackFrame)?.FileName);
     }
 
-    public override FrameKey GetKey(Method method, in FrameDescription description)
+    public override FrameKey GetKey(Method method, in FrameDescription description, int version)
         => description.QualifiedName is null
             ? new FrameKey(SourcePaths.LastSegments(description.FileName) ?? String.Empty, false)
             : new FrameKey(NormalizeFunction(description.QualifiedName), true);
@@ -106,7 +121,7 @@ public sealed partial class GoPlatform : StackingPlatform
     /// Standard library packages (<c>net/http</c>, <c>encoding/json</c>) are library code; everything else, including
     /// <c>main</c> and module paths, is the app's own code unless a rule says otherwise.
     /// </summary>
-    public override FrameKind GetDefaultFrameKind(Method method, in FrameDescription description)
+    public override FrameKind GetDefaultFrameKind(Method method, in FrameDescription description, int version)
     {
         string? package = method.DeclaringNamespace;
         if (String.IsNullOrEmpty(package))
@@ -117,7 +132,9 @@ public sealed partial class GoPlatform : StackingPlatform
         return StandardLibraryRoots.Contains(first) ? FrameKind.Library : FrameKind.App;
     }
 
-    public override string? NormalizeErrorType(string? type) => String.IsNullOrWhiteSpace(type) ? null : type.Trim().TrimStart('*');
+    public override string NormalizeQualifiedName(string qualifiedName, int version) => NormalizeFunction(qualifiedName);
+
+    public override string? NormalizeErrorType(string? type, int version) => String.IsNullOrWhiteSpace(type) ? null : type.Trim().TrimStart('*');
 
     /// <summary>
     /// <c>github.com/acme/shop/orders.(*Service).Place.func2.1</c> becomes <c>github.com/acme/shop/orders.Service.Place.func</c>.
@@ -136,6 +153,8 @@ public sealed partial class GoPlatform : StackingPlatform
         int dot = function.IndexOf('.', slash + 1);
         if (dot <= 0)
         {
+            // The builtin panic is printed without its package.
+            frame.DeclaringNamespace = function == "panic" ? "runtime" : null;
             frame.Name = function;
             return;
         }
@@ -145,11 +164,11 @@ public sealed partial class GoPlatform : StackingPlatform
     }
 
     // "github.com/acme/shop/orders.(*Service).Place(0xc000012345, {0x1234, 0x5})" or "main.main()"
-    [GeneratedRegex(@"^(?:panic\(.*?\)\s*)?(?<function>[\w./*()\[\]~-]+?)(?:\((?:[^()]*)\))?(?:\s+\.\.\.)?\s*$", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 250)]
+    [GeneratedRegex(@"^(?:panic\(.*?\)\s*)?(?<function>[\w./*()\[\]~-]+?)(?:\((?:[^()]*)\))?(?:\s+\.\.\.)?\s*$", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, matchTimeoutMilliseconds: 250)]
     private static partial Regex FunctionRegex();
 
     // "\t/app/orders/service.go:42 +0x1d"
-    [GeneratedRegex(@"^\s+(?<file>\S+?\.go):(?<line>\d+)(?:\s+\+0x[0-9a-fA-F]+)?\s*$", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 250)]
+    [GeneratedRegex(@"^\s+(?<file>\S+?\.go):(?<line>\d+)(?:\s+\+0x[0-9a-fA-F]+)?\s*$", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, matchTimeoutMilliseconds: 250)]
     private static partial Regex LocationRegex();
 
     [GeneratedRegex(@"\(\*?(?<type>\w+)(?:\[[^\]]*\])?\)", RegexOptions.CultureInvariant)]

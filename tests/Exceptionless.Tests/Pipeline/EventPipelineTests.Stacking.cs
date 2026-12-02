@@ -1,7 +1,10 @@
 using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Models.Data;
+using Exceptionless.Core.Queues.Models;
 using Exceptionless.Core.Stacking;
+using Exceptionless.Tests.Utility;
+using Foundatio.Queues;
 using Foundatio.Repositories;
 using Xunit;
 using DataDictionary = Exceptionless.Core.Models.DataDictionary;
@@ -125,7 +128,7 @@ public sealed partial class EventPipelineTests
     }
 
     [Fact]
-    public async Task RunAsync_DuringUpgradeTransition_MovesTheLegacyStackToTheNewSignature()
+    public async Task RunAsync_AfterVersionChange_StartsNewStacksAndLeavesTheOldStackAsItWas()
     {
         // Arrange
         var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
@@ -136,55 +139,47 @@ public sealed partial class EventPipelineTests
         var legacyStack = await _stackRepository.GetByIdAsync(legacyEvent.StackId);
         Assert.NotNull(legacyStack);
         legacyStack.Status = StackStatus.Ignored;
-        legacyStack.References.Add("https://github.com/acme/shop/issues/42");
         await _stackRepository.SaveAsync(legacyStack, o => o.ImmediateConsistency());
         string legacyHash = legacyStack.SignatureHash;
 
         project.StackingVersion = StackingVersions.Platform;
-        project.PreviousStackingVersion = StackingVersions.Legacy;
         project.StackingVersionChangedUtc = TimeProvider.GetUtcNow().UtcDateTime;
         var upgradedEvent = CreateRawError("System.NullReferenceException", "Object reference not set to an instance of an object.", PlaceOrderBuild1);
-        var laterBuildEvent = CreateRawError("System.NullReferenceException", "Object reference not set to an instance of an object.", PlaceOrderBuild2);
 
         // Act
-        await _pipeline.RunAsync(upgradedEvent, organization, project);
-        await RefreshDataAsync();
-        await _pipeline.RunAsync(laterBuildEvent, organization, project);
-        await RefreshDataAsync();
+        var context = await _pipeline.RunAsync(upgradedEvent, organization, project);
 
         // Assert
-        Assert.Equal(legacyStack.Id, upgradedEvent.StackId);
-        Assert.Equal(legacyStack.Id, laterBuildEvent.StackId);
-        var movedStack = await _stackRepository.GetByIdAsync(legacyStack.Id);
-        Assert.NotNull(movedStack);
-        Assert.NotEqual(legacyHash, movedStack.SignatureHash);
-        Assert.Equal("Acme.Orders.OrderService.PlaceOrderAsync", movedStack.SignatureInfo["Method"]);
-        Assert.Equal($"{project.Id}:{movedStack.SignatureHash}", movedStack.DuplicateSignature);
-        Assert.Equal(StackStatus.Ignored, movedStack.Status);
-        Assert.Contains("https://github.com/acme/shop/issues/42", movedStack.References);
-        Assert.Null(await _stackRepository.GetStackBySignatureHashAsync(project.Id, legacyHash));
+        Assert.True(context.IsNew);
+        Assert.NotEqual(legacyStack.Id, upgradedEvent.StackId);
+        var unchanged = await _stackRepository.GetByIdAsync(legacyStack.Id);
+        Assert.NotNull(unchanged);
+        Assert.Equal(legacyHash, unchanged.SignatureHash);
+        Assert.Equal(StackStatus.Ignored, unchanged.Status);
     }
 
-    [Fact]
-    public async Task RunAsync_AfterUpgradeTransitionEnds_CreatesNewStacks()
+    [Theory]
+    [InlineData(1, false)]
+    [InlineData(25, true)]
+    public async Task RunAsync_NewStackAfterVersionChange_NotifiesOnlyAfterTheHold(int hoursSinceChange, bool expectNotification)
     {
         // Arrange
         var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
-        var project = CreateProject(stackingVersion: null);
-        var legacyEvent = CreateRawError("System.NullReferenceException", "Object reference not set to an instance of an object.", CancelOrder);
-        await _pipeline.RunAsync(legacyEvent, organization, project);
-        await RefreshDataAsync();
-
-        project.StackingVersion = StackingVersions.Platform;
-        project.PreviousStackingVersion = StackingVersions.Legacy;
-        project.StackingVersionChangedUtc = TimeProvider.GetUtcNow().UtcDateTime - StackingVersions.TransitionPeriod - TimeSpan.FromDays(1);
-        var upgradedEvent = CreateRawError("System.NullReferenceException", "Object reference not set to an instance of an object.", CancelOrder);
+        Assert.True(organization.HasPremiumFeatures);
+        var project = CreateProject(StackingVersions.Platform);
+        project.StackingVersionChangedUtc = TimeProvider.GetUtcNow().UtcDateTime - TimeSpan.FromHours(hoursSinceChange);
+        project.NotificationSettings[TestConstants.UserId] = new NotificationSettings { ReportNewErrors = true };
+        var queue = GetService<IQueue<EventNotification>>();
+        long before = (await queue.GetQueueStatsAsync()).Enqueued;
+        var ev = CreateRawError("System.NullReferenceException", "Object reference not set to an instance of an object.", CancelOrder);
 
         // Act
-        await _pipeline.RunAsync(upgradedEvent, organization, project);
+        var context = await _pipeline.RunAsync(ev, organization, project);
 
         // Assert
-        Assert.NotEqual(legacyEvent.StackId, upgradedEvent.StackId);
+        Assert.True(context.IsNew);
+        long enqueued = (await queue.GetQueueStatsAsync()).Enqueued - before;
+        Assert.Equal(expectNotification ? 1 : 0, enqueued);
     }
 
     [Fact]

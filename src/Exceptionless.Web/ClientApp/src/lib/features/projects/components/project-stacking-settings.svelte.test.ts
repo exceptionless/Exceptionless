@@ -53,7 +53,7 @@ describe('ProjectStackingSettings', () => {
         vi.resetAllMocks();
     });
 
-    it('shows the current version and offers no change when already on the latest', () => {
+    it('shows the current version and only offers older versions when already on the latest', () => {
         // Arrange
         arrange({ latest_version: 2, version: 2, versions });
 
@@ -63,7 +63,8 @@ describe('ProjectStackingSettings', () => {
         // Assert
         expect(screen.getByText('Platform-aware')).toBeVisible();
         expect(screen.queryByRole('button', { name: 'Upgrade stacking' })).toBeNull();
-        expect(screen.queryByRole('button', { name: 'Switch back' })).toBeNull();
+        expect(screen.getByRole('button', { name: 'Switch to Legacy' })).toBeVisible();
+        expect(screen.queryByText(/new stacks don't send new error notifications/)).toBeNull();
     });
 
     it('previews the change with example stacks and confirms it', async () => {
@@ -107,19 +108,20 @@ describe('ProjectStackingSettings', () => {
         expect(screen.getAllByRole('link', { name: /Group/ })).toHaveLength(5);
     });
 
-    it('explains a running transition and switches back to the previous version', async () => {
+    it('explains the notification hold after a change and switches to another version', async () => {
         // Arrange
-        arrange({ latest_version: 2, previous_version: 1, transition_ends_utc: '2027-01-15T00:00:00Z', version: 2, versions });
+        arrange({ latest_version: 2, notifications_held_until_utc: '2027-01-15T00:00:00Z', version: 2, version_changed_utc: '2027-01-14T00:00:00Z', versions });
         const user = userEvent.setup();
         render(ProjectStackingSettings, { projectId: 'project-id' });
 
         // Act
-        await user.click(screen.getByRole('button', { name: 'Switch back' }));
+        await user.click(screen.getByRole('button', { name: 'Switch to Legacy' }));
         await screen.findByRole('dialog');
         await user.click(screen.getByRole('button', { name: 'Change stacking' }));
 
         // Assert
-        expect(screen.getByText(/Stacking changed recently/)).toBeVisible();
+        expect(screen.getByText(/new stacks don't send new error notifications/)).toBeVisible();
+        expect(screen.queryByRole('button', { name: 'Upgrade stacking' })).toBeNull();
         await waitFor(() => expect(mocks.mutateAsync).toHaveBeenCalledExactlyOnceWith({ version: 1 }));
     });
 
@@ -129,7 +131,7 @@ describe('ProjectStackingSettings', () => {
         const user = userEvent.setup();
         render(ProjectStackingSettings, { projectId: 'project-id' });
         const save = screen.getByRole('button', { name: 'Save rules' });
-        const textarea = screen.getByLabelText('Stacking rules');
+        const textarea = screen.getByLabelText('Stacking Rules');
 
         // Assert
         expect(save).toBeDisabled();
@@ -168,7 +170,7 @@ describe('ProjectStackingSettings', () => {
         render(ProjectStackingSettings, { projectId: 'project-id' });
 
         // Act
-        await user.type(screen.getByLabelText('Stacking rules'), 'bad');
+        await user.type(screen.getByLabelText('Stacking Rules'), 'bad');
         await user.click(screen.getByRole('button', { name: 'Save rules' }));
 
         // Assert

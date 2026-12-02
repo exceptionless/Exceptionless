@@ -5,8 +5,8 @@ using Exceptionless.Core.Stacking.Rules;
 namespace Exceptionless.Core.Stacking.Platforms.Python;
 
 /// <summary>
-/// Python: parses <c>traceback</c> output (most recent call last), including the cause and context chains that
-/// <c>traceback.format_exception</c> prints, and stacks by function and source file.
+/// Python: parses <c>traceback</c> output (most recent call last), including the explicit cause chain
+/// (<c>raise ... from</c>) that <c>traceback.format_exception</c> prints, and stacks by function and source file.
 /// </summary>
 public sealed partial class PythonPlatform : StackingPlatform
 {
@@ -30,7 +30,7 @@ public sealed partial class PythonPlatform : StackingPlatform
         new ErrorCodeRule { Key = "HttpStatus", Properties = ["status_code", "status"] }
     ];
 
-    public override int CountFrameLines(string rawStackTrace)
+    public override int CountFrameLines(string rawStackTrace, int version)
     {
         int count = 0;
         int lines = 0;
@@ -46,10 +46,10 @@ public sealed partial class PythonPlatform : StackingPlatform
         return count;
     }
 
-    public override int ScoreFrames(IReadOnlyList<StackFrame> frames)
+    public override int ScoreFrames(IReadOnlyList<StackFrame> frames, int version)
         => frames.Count(f => f.FileName?.EndsWith(".py", StringComparison.OrdinalIgnoreCase) == true);
 
-    public override ParsedStackTrace Parse(string rawStackTrace)
+    public override ParsedStackTrace Parse(string rawStackTrace, int version)
     {
         // Each section is one exception's traceback; with chained exceptions the cause comes first and the exception
         // itself last. Frames are printed oldest first.
@@ -57,10 +57,17 @@ public sealed partial class PythonPlatform : StackingPlatform
         int frameCount = 0;
         foreach (string line in EnumerateLines(rawStackTrace))
         {
-            if (IsChainSeparator(line))
+            switch (GetChainSeparator(line))
             {
-                sections.Add(new ParsedError());
-                continue;
+                case ChainSeparator.Cause:
+                    sections.Add(new ParsedError());
+                    continue;
+                case ChainSeparator.Context:
+                    // An exception raised while handling another one (__context__) is a new problem, not a consequence
+                    // of the one being handled: only explicit causes (raise ... from) stay in the chain.
+                    sections.Clear();
+                    sections.Add(new ParsedError());
+                    continue;
             }
 
             var match = line.AsSpan().TrimStart().StartsWith("File \"", StringComparison.Ordinal) ? SafeMatch(FrameRegex(), line) : Match.Empty;
@@ -99,13 +106,13 @@ public sealed partial class PythonPlatform : StackingPlatform
         return result;
     }
 
-    public override FrameDescription Describe(Method method)
+    public override FrameDescription Describe(Method method, int version)
     {
         string? name = String.IsNullOrWhiteSpace(method.Name) ? null : method.Name;
         return new FrameDescription(name, (method as StackFrame)?.FileName);
     }
 
-    public override FrameKey GetKey(Method method, in FrameDescription description)
+    public override FrameKey GetKey(Method method, in FrameDescription description, int version)
     {
         string? path = SourcePaths.LastSegments(description.FileName);
         string? function = description.QualifiedName switch
@@ -123,18 +130,22 @@ public sealed partial class PythonPlatform : StackingPlatform
         return new FrameKey(path is null ? function : String.Concat(path, ":", function), true);
     }
 
-    private static bool IsChainSeparator(string line)
+    private enum ChainSeparator { None, Cause, Context }
+
+    private static ChainSeparator GetChainSeparator(string line)
     {
         var span = line.AsSpan().Trim();
-        return span.StartsWith("During handling of the above exception", StringComparison.Ordinal)
-            || span.StartsWith("The above exception was the direct cause", StringComparison.Ordinal);
+        if (span.StartsWith("The above exception was the direct cause", StringComparison.Ordinal))
+            return ChainSeparator.Cause;
+
+        return span.StartsWith("During handling of the above exception", StringComparison.Ordinal) ? ChainSeparator.Context : ChainSeparator.None;
     }
 
     // '  File "/app/users.py", line 40, in load_user'
-    [GeneratedRegex(@"^\s*File ""(?<file>[^""]+)"", line (?<line>\d+)(?:, in (?<function>.+))?\s*$", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 250)]
+    [GeneratedRegex(@"^\s*File ""(?<file>[^""]+)"", line (?<line>\d+)(?:, in (?<function>.+))?\s*$", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, matchTimeoutMilliseconds: 250)]
     private static partial Regex FrameRegex();
 
     // "KeyError: 'user_id'" or "requests.exceptions.HTTPError: 500 Server Error"
-    [GeneratedRegex(@"^(?<type>[A-Za-z_][\w.]*)(?::\s?(?<message>.*))?$", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 250)]
+    [GeneratedRegex(@"^(?<type>[A-Za-z_][\w.]*)(?::\s?(?<message>.*))?$", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, matchTimeoutMilliseconds: 250)]
     private static partial Regex ExceptionLineRegex();
 }

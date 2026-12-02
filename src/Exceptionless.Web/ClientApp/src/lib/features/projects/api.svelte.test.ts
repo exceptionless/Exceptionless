@@ -247,7 +247,7 @@ describe('project stacking', () => {
 
     it('puts the version, stores the result and refreshes the project', async () => {
         // Arrange
-        const stacking = { latest_version: 2, previous_version: 1, version: 2, versions: [] };
+        const stacking = { latest_version: 2, version: 2, versions: [] };
         mocks.putJSON.mockResolvedValue({ data: stacking });
         client.setQueryData(queryKeys.id('project-id'), {});
         updateProjectStacking({ route: { id: 'project-id' } });

@@ -39,37 +39,49 @@ public abstract class StackingPlatform
     /// How many of the first lines of a raw stack trace are frames in this platform's format. The platform with the
     /// most matching lines parses the trace.
     /// </summary>
-    public abstract int CountFrameLines(string rawStackTrace);
+    public abstract int CountFrameLines(string rawStackTrace, int version);
 
     /// <summary>
     /// How strongly already-parsed frames look like this platform's, from 0 (not at all) up. Used for errors that
     /// arrive with frames but no platform.
     /// </summary>
-    public abstract int ScoreFrames(IReadOnlyList<StackFrame> frames);
+    public abstract int ScoreFrames(IReadOnlyList<StackFrame> frames, int version);
 
-    public abstract ParsedStackTrace Parse(string rawStackTrace);
+    public abstract ParsedStackTrace Parse(string rawStackTrace, int version);
 
     /// <summary>Describes a frame (or an error's target method) for rule matching. Called for every frame, so keep it cheap.</summary>
-    public abstract FrameDescription Describe(Method method);
+    public abstract FrameDescription Describe(Method method, int version);
 
     /// <summary>
     /// The normalized location the signature uses for the frame it picked. Called once per error.
     /// </summary>
-    public abstract FrameKey GetKey(Method method, in FrameDescription description);
+    public abstract FrameKey GetKey(Method method, in FrameDescription description, int version);
 
-    public virtual string? NormalizeErrorType(string? type) => String.IsNullOrWhiteSpace(type) ? null : type.Trim();
+    public virtual string? NormalizeErrorType(string? type, int version) => String.IsNullOrWhiteSpace(type) ? null : type.Trim();
 
     /// <summary>
     /// The kind of a frame that no rule matched.
     /// </summary>
-    public virtual FrameKind GetDefaultFrameKind(Method method, in FrameDescription description) => FrameKind.App;
+    public virtual FrameKind GetDefaultFrameKind(Method method, in FrameDescription description, int version) => FrameKind.App;
+
+    /// <summary>
+    /// The data key a platform sets on frames that can't be the cause of an error, such as the recover handler above a Go
+    /// panic. Such frames are treated as library code.
+    /// </summary>
+    public const string SkipFrameDataKey = "@stacking_skip";
+
+    /// <summary>
+    /// The qualified name with compiler-generated parts folded away, so rules written against the name a developer sees
+    /// also match. Defaults to the name unchanged.
+    /// </summary>
+    public virtual string NormalizeQualifiedName(string qualifiedName, int version) => qualifiedName;
 
     /// <summary>Matches a pattern, treating a timeout on pathological input as no match.</summary>
-    protected static Match SafeMatch(Regex regex, string input)
+    internal static Match SafeMatch(Regex regex, string input, int maximumLength = Int32.MaxValue)
     {
         try
         {
-            return regex.Match(input);
+            return regex.Match(input.Length > maximumLength ? input[..maximumLength] : input);
         }
         catch (RegexMatchTimeoutException)
         {

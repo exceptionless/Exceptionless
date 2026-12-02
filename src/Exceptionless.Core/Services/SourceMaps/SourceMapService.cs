@@ -189,11 +189,15 @@ public sealed class SourceMapService : IDisposable
         processingCancellationTokenSource.CancelAfter(_options.MaximumProcessingTime);
         try
         {
-            while (error is not null && !processingTruncated)
+            // Inner errors and aggregate children, so every frame the signature can use is symbolicated.
+            foreach (var current in Stacking.StackingEngine.EnumerateErrors(rootError))
             {
-                if (error.StackTrace is not null)
+                if (processingTruncated)
+                    break;
+
+                if (current.StackTrace is not null)
                 {
-                    foreach (var frame in error.StackTrace)
+                    foreach (var frame in current.StackTrace)
                     {
                         if (++framesProcessed > _options.MaximumFramesPerError)
                         {
@@ -221,8 +225,6 @@ public sealed class SourceMapService : IDisposable
                         activeGeneratedFileUrl = null;
                     }
                 }
-
-                error = error.Inner;
             }
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)

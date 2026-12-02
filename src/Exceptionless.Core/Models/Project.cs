@@ -91,13 +91,8 @@ public class Project : IOwnedByOrganizationWithIdentity, IData, IHaveDates, ISup
     public int? StackingVersion { get; set; }
 
     /// <summary>
-    /// The stacking version the project used before its last upgrade. During the transition period, events whose new
-    /// signature has no stack join the stack their previous signature found.
-    /// </summary>
-    public int? PreviousStackingVersion { get; set; }
-
-    /// <summary>
-    /// When the stacking version last changed.
+    /// When the stacking version last changed. New stacks don't send new-error notifications for a day after a change,
+    /// because errors the project already knows about start new stacks.
     /// </summary>
     public DateTime? StackingVersionChangedUtc { get; set; }
 

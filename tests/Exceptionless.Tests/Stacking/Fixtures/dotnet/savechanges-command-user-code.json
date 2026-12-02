@@ -1,0 +1,12 @@
+{
+  "description": "A user class named SaveChangesCommand is app code, not EF Core's SaveChanges.",
+  "error": {
+    "type": "System.InvalidOperationException",
+    "message": "The order has no lines.",
+    "raw_stack_trace": "System.InvalidOperationException: The order has no lines.\n   at Acme.Orders.SaveChangesCommand.Execute(Order order) in /src/Acme.Orders/SaveChangesCommand.cs:line 18\n   at Acme.Orders.OrderService.Place(Order order) in /src/Acme.Orders/OrderService.cs:line 77\n"
+  },
+  "expected": {
+    "platform": "dotnet",
+    "group": "savechanges-command"
+  }
+}
