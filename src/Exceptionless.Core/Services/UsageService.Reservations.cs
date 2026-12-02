@@ -492,7 +492,9 @@ public partial class UsageService
     {
         // Older reservation records have no pending retry indexes.
         public int[] RetryIndexes { get; init; } = [];
+        [System.Text.Json.Serialization.JsonIgnore]
         public int ReservedCount => AcceptedIndexes.Length;
+        [System.Text.Json.Serialization.JsonIgnore]
         public int BlockedCount => SubmittedCount - ReservedCount;
 
         public EventIngestReservation ToReservation() => new(
