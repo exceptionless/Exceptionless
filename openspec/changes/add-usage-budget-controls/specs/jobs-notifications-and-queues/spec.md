@@ -165,6 +165,18 @@ Organization budget alerts and project smart throttling notifications MUST be di
 - **WHEN** notification processing runs
 - **THEN** eligible organization users must receive a project throttling notification email.
 
+#### Scenario: A cold batch triggers sampling
+
+- **GIVEN** the first noisy batch in a five-minute window activates project sampling
+- **WHEN** the work item runs while that activation and its allowance are current
+- **THEN** eligible users receive the notice even if the accepted sample alone is below the activation threshold.
+
+#### Scenario: A queued activation expires
+
+- **GIVEN** a project activation expires before its notice can be delivered
+- **WHEN** a later batch activates sampling again in the same usage period
+- **THEN** eligible users can receive the later notice.
+
 #### Scenario: Project remains smart-throttled
 
 - **GIVEN** a project is already smart-throttled

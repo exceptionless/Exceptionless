@@ -254,11 +254,14 @@ public partial class UsageService
         }
 
         string notificationKey = GetSmartThrottleNotificationKey(utcNow, organization.Id, project.Id);
+        var bucketStart = utcNow.Floor(_bucketSize);
+        int claim = bucketStart.ToEpoch();
         bool notificationClaimed = false;
         try
         {
-            var notificationTtl = utcNow.EndOfMonth() - utcNow + TimeSpan.FromDays(1);
-            notificationClaimed = await _cache.AddAsync(notificationKey, true, notificationTtl);
+            // Reserve publication for this bucket. The delivery handler extends it after processing.
+            var notificationTtl = bucketStart.Add(_bucketSize) - utcNow;
+            notificationClaimed = await _cache.AddAsync(notificationKey, claim, notificationTtl);
             if (!notificationClaimed)
                 return;
 
@@ -278,7 +281,7 @@ public partial class UsageService
             {
                 try
                 {
-                    await _cache.RemoveAsync(notificationKey);
+                    await _cache.RemoveIfEqualAsync(notificationKey, claim);
                 }
                 catch (Exception cleanupException)
                 {
@@ -306,13 +309,40 @@ public partial class UsageService
             .ToDictionary(pair => pair.Key, pair => values[pair.Value].Value);
     }
 
-    public async Task<bool> IsProjectSmartThrottledAsync(string organizationId, string projectId)
+    internal async Task<SmartThrottleResult> GetActiveProjectSmartThrottleAsync(Organization organization, Project project)
     {
-        if (!_appOptions.EnableSmartProjectThrottling)
-            return false;
+        if (!_appOptions.EnableSmartProjectThrottling || project.OrganizationId != organization.Id)
+            return SmartThrottleResult.NoThrottle;
 
-        var state = await _cache.GetAsync<SmartThrottleResult>(GetProjectSmartThrottleKey(_timeProvider.GetUtcNow().UtcDateTime, organizationId, projectId));
-        return state is { HasValue: true, Value.IsThrottled: true };
+        var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
+        var state = await _cache.GetAsync<SmartThrottleResult>(GetProjectSmartThrottleKey(utcNow, organization.Id, project.Id));
+        int maxEvents = organization.GetMaxEventsPerMonthWithBonus(_timeProvider);
+        if (state is not { HasValue: true, Value.IsThrottled: true } || maxEvents <= 0)
+            return SmartThrottleResult.NoThrottle;
+
+        long projectCount = (await _projectRepository.GetCountByOrganizationIdAsync(organization.Id)).Total;
+        if (projectCount <= 1)
+            return SmartThrottleResult.NoThrottle;
+
+        // The accepted sample alone cannot reproduce the spike that activated this bucket.
+        if (state.Value.FairShareLimit == maxEvents / projectCount)
+            return state.Value;
+
+        // A changed plan or project count may have removed the need to sample.
+        int projectLimit = GetEffectiveProjectLimit(project, maxEvents);
+        var totals = await GetAcceptedUsageTotalsAsync(utcNow, organization, project);
+        var allowance = await CalculateEventIngestAllowanceAsync(utcNow, organization, project, maxEvents, projectLimit, totals, 0, false);
+        return allowance.SmartThrottle;
+    }
+
+    internal Task CompleteSmartThrottleNotificationAsync(string organizationId, string projectId, int usagePeriod)
+    {
+        var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
+        if (GetTotalBucket(utcNow) != usagePeriod)
+            return Task.CompletedTask;
+
+        var remaining = utcNow.EndOfMonth() - utcNow + TimeSpan.FromDays(1);
+        return _cache.SetAsync(GetSmartThrottleNotificationKey(utcNow, organizationId, projectId), 0, remaining);
     }
 
     public async Task EvaluateBudgetAlertsAfterSettingsChangeAsync(Organization organization, IReadOnlyCollection<int> thresholds)

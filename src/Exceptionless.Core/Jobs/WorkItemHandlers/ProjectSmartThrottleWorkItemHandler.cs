@@ -105,15 +105,8 @@ public class ProjectSmartThrottleWorkItemHandler : WorkItemHandlerBase
             return;
         }
 
-        if (!String.Equals(project.OrganizationId, organization.Id, StringComparison.Ordinal) ||
-            !await _usageService.IsProjectSmartThrottledAsync(organization.Id, project.Id))
-        {
-            Log.LogInformation("Project {ProjectId} is no longer smart throttled, skipping notification", wi.ProjectId);
-            return;
-        }
-
-        var allowance = await _usageService.GetEventIngestAllowanceAsync(organization, project);
-        if (!allowance.SmartThrottle.IsThrottled)
+        var throttle = await _usageService.GetActiveProjectSmartThrottleAsync(organization, project);
+        if (!throttle.IsThrottled)
         {
             Log.LogInformation("Project {ProjectId} is no longer smart throttled, skipping notification", wi.ProjectId);
             return;
@@ -149,15 +142,16 @@ public class ProjectSmartThrottleWorkItemHandler : WorkItemHandlerBase
 
                 Log.LogTrace("Sending smart throttle email to {EmailAddress}...", user.EmailAddress);
                 await _mailer.SendProjectThrottledNoticeAsync(user, organization, project,
-                    allowance.SmartThrottle.SampleRate,
-                    allowance.SmartThrottle.CurrentProjectUsage,
-                    allowance.SmartThrottle.FairShareLimit);
+                    throttle.SampleRate,
+                    throttle.CurrentProjectUsage,
+                    throttle.FairShareLimit);
                 await _notificationService.MarkUsageNotificationRecipientSentAsync(notificationIdentifier, user.Id, usagePeriod);
             }
         } while (!context.CancellationToken.IsCancellationRequested && await results.NextPageAsync());
 
         context.CancellationToken.ThrowIfCancellationRequested();
 
+        await _usageService.CompleteSmartThrottleNotificationAsync(organization.Id, project.Id, usagePeriod);
         Log.LogTrace("Done sending smart throttle emails");
     }
 }

@@ -10,9 +10,12 @@ using Exceptionless.Core.Services;
 using Exceptionless.DateTimeExtensions;
 using Exceptionless.Tests.Mail;
 using Foundatio.Jobs;
+using Foundatio.Messaging;
+using Foundatio.Queues;
 using Foundatio.Repositories;
 using Foundatio.Repositories.Models;
 using Foundatio.Repositories.Options;
+using Foundatio.Serializer;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Xunit;
@@ -91,7 +94,7 @@ public sealed class UsageBudgetNotificationTests : TestWithServices
         await UsageService.IncrementTotalAsync(organization, project.Id, spike);
         var allowance = await UsageService.GetEventIngestAllowanceAsync(organization, project);
         Assert.True(allowance.SmartThrottle.IsThrottled);
-        Assert.True(await UsageService.IsProjectSmartThrottledAsync(OrganizationId, ProjectId));
+        Assert.True((await UsageService.GetActiveProjectSmartThrottleAsync(organization, project)).IsThrottled);
 
         organization.MaxEventsPerMonth = maxEventsPerMonth;
         Assert.Equal(expectedEmailCount == 1, (await UsageService.GetSmartThrottleRateAsync(OrganizationId, ProjectId)).IsThrottled);
@@ -114,6 +117,53 @@ public sealed class UsageBudgetNotificationTests : TestWithServices
             Assert.Equal(allowance.SmartThrottle.CurrentProjectUsage, call.CurrentEventCount);
             Assert.Equal(allowance.SmartThrottle.FairShareLimit, call.EventLimit);
         }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ProjectHandler_FirstBatchSampling_SendsOneNoticePerEligibleRecipient(bool expireFirstActivation)
+    {
+        // Arrange
+        var (organization, project, eligibleRecipients) = SetUpPagedRecipients();
+        organization.MaxEventsPerMonth = 15_000;
+        var candidates = Enumerable.Range(0, 100).Select(index => new EventIngestCandidate(index, (ulong)(index * 100))).ToArray();
+        var queue = GetService<IQueue<WorkItemData>>();
+        var subscriber = new EnqueueProjectSmartThrottleOnThrottleApplied(queue, GetService<IMessageBus>(), TimeProvider, GetService<ILoggerFactory>());
+        await subscriber.RunAsync(TestCancellationToken);
+        var handler = GetService<ProjectSmartThrottleWorkItemHandler>();
+
+        async Task<ProjectSmartThrottleWorkItem> SubmitBatchAsync(string postId)
+        {
+            var reservation = await UsageService.ReserveEventIngestAsync(organization, project, postId, candidates, TestCancellationToken);
+            await UsageService.CompleteEventIngestReservationAsync(reservation, organization, reservation.ReservedCount);
+            var entry = await queue.DequeueAsync(TimeSpan.FromSeconds(3));
+            Assert.NotNull(entry);
+            var item = GetService<ISerializer>().Deserialize<ProjectSmartThrottleWorkItem>(entry.Value.Data)!;
+            await entry.CompleteAsync();
+            return item;
+        }
+
+        // Act
+        var workItem = await SubmitBatchAsync("first-burst");
+        if (expireFirstActivation)
+        {
+            TimeProvider.Advance(TimeSpan.FromMinutes(6));
+            await HandleAsync(handler, workItem);
+
+            // Assert
+            Assert.Empty(Mailer.ProjectThrottleCalls);
+
+            // Act
+            workItem = await SubmitBatchAsync("next-burst");
+        }
+
+        await HandleAsync(handler, workItem);
+        await HandleAsync(handler, workItem);
+
+        // Assert
+        Assert.Equal(eligibleRecipients, Mailer.ProjectThrottleCalls.Select(call => call.UserId));
+        Assert.All(Mailer.ProjectThrottleCalls, call => Assert.Equal(expireFirstActivation ? 10 : 5, call.CurrentEventCount));
     }
 
     [Fact]

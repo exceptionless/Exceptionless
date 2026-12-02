@@ -868,7 +868,7 @@ public sealed partial class UsageServiceTests
 
         await _usageService.ReserveEventIngestAsync(organization, project, "throttle-replay", candidates, TestCancellationToken);
 
-        Assert.True(await _usageService.IsProjectSmartThrottledAsync(organization.Id, project.Id));
+        Assert.True((await _usageService.GetActiveProjectSmartThrottleAsync(organization, project)).IsThrottled);
         await _usageService.ReleaseEventIngestReservationAsync(reservation);
     }
 
