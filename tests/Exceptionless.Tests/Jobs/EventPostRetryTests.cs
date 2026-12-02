@@ -195,13 +195,13 @@ public sealed class EventPostRetryTests : TestWithServices
         var project = ((ProjectRepositoryProxy)(object)GetService<IProjectRepository>()).Project;
         organization.MaxEventsPerMonth = -1;
         project.IngestLimit = new ProjectIngestLimit { Type = ProjectIngestLimitType.Fixed, FixedLimit = 2 };
-        const int submittedCount = 3;
-        var reservation = await _usageService.ReserveEventIngestAsync(organization, project, "cap-cleared", submittedCount, TestContext.Current.CancellationToken);
+        EventIngestCandidate[] candidates = [new(0, 0), new(1, 1), new(2, 2)];
+        var reservation = await _usageService.ReserveEventIngestAsync(organization, project, "cap-cleared", candidates, TestContext.Current.CancellationToken);
         if (releaseReservation)
             await _usageService.ReleaseEventIngestReservationAsync(reservation);
 
         project.IngestLimit = null;
-        var retry = await _usageService.ReserveEventIngestAsync(organization, project, "cap-cleared", submittedCount, TestContext.Current.CancellationToken, isRedelivery: true);
+        var retry = await _usageService.ReserveEventIngestAsync(organization, project, "cap-cleared", candidates, TestContext.Current.CancellationToken, isRedelivery: true);
 
         Assert.True(retry.IsTracked);
         Assert.Equal([0, 1], retry.AcceptedIndexes);
@@ -271,7 +271,7 @@ public sealed class EventPostRetryTests : TestWithServices
         var organization = ((OrganizationRepositoryProxy)(object)GetService<IOrganizationRepository>()).Organization;
         var project = ((ProjectRepositoryProxy)(object)GetService<IProjectRepository>()).Project;
         var reservation = await _usageService.ReserveEventIngestAsync(organization, project, id,
-            3);
+            [new(0, 0), new(1, 1), new(2, 2)]);
         await _usageService.CompleteEventIngestReservationAsync(reservation, organization, 1, retryIndexes);
         return reservation;
     }

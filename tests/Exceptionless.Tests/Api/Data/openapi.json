@@ -16082,6 +16082,7 @@
           "event_count",
           "has_premium_features",
           "has_slack_integration",
+          "is_smart_throttled",
           "usage_hours",
           "usage"
         ],
@@ -16177,6 +16178,16 @@
               "integer"
             ],
             "format": "int32"
+          },
+          "is_smart_throttled": {
+            "type": "boolean"
+          },
+          "smart_throttle_sample_rate": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
           },
           "usage_hours": {
             "type": "array",

@@ -15,7 +15,7 @@ public partial class UsageService
     private static readonly TimeSpan IngestReservationRetention = TimeSpan.FromDays(35);
 
     internal async Task<EventIngestReservation> ReserveEventIngestAsync(Organization organization, Project project, string reservationId,
-        int submittedCount, CancellationToken cancellationToken = default, bool isRedelivery = false)
+        IReadOnlyCollection<EventIngestCandidate> candidates, CancellationToken cancellationToken = default, bool isRedelivery = false)
     {
         using var reservationTimer = AppDiagnostics.IngestReservationReserveTime.StartTimer();
         ArgumentNullException.ThrowIfNull(organization);
@@ -32,10 +32,12 @@ public partial class UsageService
         // tracked reservation created before the plan or project cap changed.
         if (maxEventsPerMonth < 0 && effectiveProjectLimit < 0 &&
             (!isRedelivery || !await _cache.ExistsAsync(GetIngestReservationKey(organization.Id, reservationId))))
-            return EventIngestReservation.Unlimited(reservationId, organization.Id, project.Id, GetTotalBucket(utcNow), utcNow.Floor(_bucketSize), submittedCount);
+            return EventIngestReservation.Unlimited(reservationId, organization.Id, project.Id, GetTotalBucket(utcNow), utcNow.Floor(_bucketSize), candidates);
 
+        SmartThrottleResult? smartThrottleToActivate = null;
         EventIngestReservation reservation;
         int newlyBlockedCount = 0;
+        int newlySmartThrottleBlockedCount = 0;
         var lockWait = Stopwatch.StartNew();
         await using (await _lockProvider.AcquireAsync(GetIngestReservationLockKey(organization.Id), IngestReservationLockLifetime, cancellationToken))
         {
@@ -43,14 +45,16 @@ public partial class UsageService
             string reservationKey = GetIngestReservationKey(organization.Id, reservationId);
             var existingValue = await _cache.GetAsync<string>(reservationKey);
             EventIngestReservationRecord? existing = existingValue.HasValue
-                ? DeserializeReservation(existingValue.Value, submittedCount)
+                ? DeserializeReservation(existingValue.Value, candidates.Count)
                 : null;
-            if (existing is not null && existing.SubmittedCount != submittedCount)
+            if (existing is not null && existing.SubmittedCount != candidates.Count)
                 throw new UsageServiceException($"Ingest reservation '{reservationId}' was retried with a different event count.");
 
             if (existing?.State is EventIngestReservationState.Active or EventIngestReservationState.Completed)
             {
                 reservation = existing.ToReservation();
+                if (existing.State is EventIngestReservationState.Active && existing.SmartThrottle.IsThrottled)
+                    smartThrottleToActivate = existing.SmartThrottle;
             }
             else
             {
@@ -59,7 +63,7 @@ public partial class UsageService
                     organization,
                     project,
                     reservationId,
-                    submittedCount,
+                    candidates,
                     maxEventsPerMonth,
                     effectiveProjectLimit,
                     reservationKey,
@@ -67,11 +71,18 @@ public partial class UsageService
                     existing);
                 reservation = creation.Record.ToReservation();
                 newlyBlockedCount = creation.NewlyBlockedCount;
+                newlySmartThrottleBlockedCount = creation.NewlySmartThrottleBlockedCount;
+                if (creation.Record.SmartThrottle.IsThrottled)
+                    smartThrottleToActivate = creation.Record.SmartThrottle;
             }
         }
 
         if (newlyBlockedCount > 0)
             AppDiagnostics.EventsBlocked.Add(newlyBlockedCount);
+        if (newlySmartThrottleBlockedCount > 0)
+            AppDiagnostics.EventsSmartThrottled.Add(newlySmartThrottleBlockedCount);
+        if (smartThrottleToActivate is not null)
+            await ActivateSmartThrottleAsync(utcNow, organization, project, smartThrottleToActivate);
 
         return reservation;
     }
@@ -81,23 +92,24 @@ public partial class UsageService
         Organization organization,
         Project project,
         string reservationId,
-        int submittedCount,
+        IReadOnlyCollection<EventIngestCandidate> candidates,
         int maxEventsPerMonth,
         int effectiveProjectLimit,
         string reservationKey,
         string? existingReservationValue,
         EventIngestReservationRecord? previous)
     {
-        IEnumerable<int> eligibleIndexes = Enumerable.Range(0, submittedCount);
+        IReadOnlyCollection<EventIngestCandidate> eligibleCandidates = candidates;
         int previousBlockedCount = 0;
         if (previous is not null)
         {
             if (previous.State is not EventIngestReservationState.Released)
                 throw new UsageServiceException($"Ingest reservation '{reservationId}' has an invalid state.");
-            if (previous.SubmittedCount != submittedCount)
+            if (previous.SubmittedCount != candidates.Count)
                 throw new UsageServiceException($"Ingest reservation '{reservationId}' was retried with a different event count.");
 
-            eligibleIndexes = previous.AcceptedIndexes;
+            var previouslyAcceptedIndexes = previous.AcceptedIndexes.ToHashSet();
+            eligibleCandidates = candidates.Where(candidate => previouslyAcceptedIndexes.Contains(candidate.Index)).ToArray();
             previousBlockedCount = previous.BlockedCount;
         }
 
@@ -125,11 +137,36 @@ public partial class UsageService
             ProjectTotal = checked(totals.ProjectTotal + projectReserved),
             // Every outstanding reservation counts against the active bucket. This is deliberately
             // conservative and closes both five-minute and monthly rollover races.
-            OrganizationCurrentBucket = checked(totals.OrganizationCurrentBucket + organizationReserved)
+            OrganizationCurrentBucket = checked(totals.OrganizationCurrentBucket + organizationReserved),
+            ProjectCurrentBucket = checked(totals.ProjectCurrentBucket + projectReserved)
         };
 
-        var allowance = CalculateEventIngestAllowance(maxEventsPerMonth, effectiveProjectLimit, totals);
-        int[] acceptedIndexes = eligibleIndexes.Take(allowance.EventsLeft).ToArray();
+        var allowance = await CalculateEventIngestAllowanceAsync(utcNow, organization, project, maxEventsPerMonth,
+            effectiveProjectLimit, totals, eligibleCandidates.Count, false);
+        var selectedCandidates = eligibleCandidates;
+        int smartThrottleBlockedCount = 0;
+        if (allowance.SmartThrottle.IsThrottled)
+        {
+            int sampleThreshold = (int)(allowance.SmartThrottle.SampleRate * 10_000);
+            selectedCandidates = eligibleCandidates.Where(candidate => candidate.Hash % 10_000 < (ulong)sampleThreshold).ToArray();
+            smartThrottleBlockedCount = eligibleCandidates.Count - selectedCandidates.Count;
+        }
+
+        if (selectedCandidates.Count > allowance.EventsLeft)
+            selectedCandidates = selectedCandidates.Take(allowance.EventsLeft).ToArray();
+
+        int[] acceptedIndexes = selectedCandidates.OrderBy(candidate => candidate.Index).Select(candidate => candidate.Index).ToArray();
+        var smartThrottle = allowance.SmartThrottle.IsThrottled
+            ? new SmartThrottleResult
+            {
+                IsThrottled = true,
+                SampleRate = allowance.SmartThrottle.SampleRate,
+                ProjectShare = (double)(totals.ProjectTotal + acceptedIndexes.Length) / Math.Max(1, totals.OrganizationTotal + acceptedIndexes.Length),
+                FairShareRatio = allowance.SmartThrottle.FairShareRatio,
+                CurrentProjectUsage = totals.ProjectTotal + acceptedIndexes.Length,
+                FairShareLimit = allowance.SmartThrottle.FairShareLimit
+            }
+            : SmartThrottleResult.NoThrottle;
 
         var record = new EventIngestReservationRecord(
             reservationId,
@@ -138,12 +175,12 @@ public partial class UsageService
             project.Id,
             GetTotalBucket(utcNow),
             utcNow.Floor(_bucketSize),
-            submittedCount,
+            candidates.Count,
             acceptedIndexes,
             EventIngestReservationState.Active,
             0,
             null,
-            0);
+            0) { SmartThrottle = smartThrottle };
         int newlyBlockedCount = checked(record.BlockedCount - previousBlockedCount);
         if (newlyBlockedCount < 0)
             throw new UsageServiceException($"Ingest reservation '{reservationId}' cannot accept events that were previously blocked.");
@@ -186,7 +223,7 @@ public partial class UsageService
             throw new UsageServiceException($"Ingest reservation '{reservationId}' changed while it was being reserved; retry the queue entry.");
         }
 
-        return new ReservationCreationResult(record, newlyBlockedCount);
+        return new ReservationCreationResult(record, newlyBlockedCount, smartThrottleBlockedCount);
     }
 
     internal async Task CompleteEventIngestReservationAsync(EventIngestReservation reservation, Organization organization, int processedCount,
@@ -405,7 +442,7 @@ public partial class UsageService
     private static EventIngestReservationRecord DeserializeReservation(string value, int? submittedCount = null)
     {
         var record = JsonSerializer.Deserialize<EventIngestReservationRecord>(value) ?? throw new UsageServiceException("Invalid ingest reservation state.");
-        if (record.AcceptedIndexes is null || record.RetryIndexes is null)
+        if (record.AcceptedIndexes is null || record.SmartThrottle is null || record.RetryIndexes is null)
             throw new UsageServiceException($"Ingest reservation '{record.Id}' contains invalid state.");
 
         int normalizedSubmittedCount = record.SubmittedCount;
@@ -490,6 +527,9 @@ public partial class UsageService
         DateTime? CompletionBucketUtc,
         long CompletionOrganizationBucketTotal)
     {
+        // Quota-only workers write records without sampling state.
+        public SmartThrottleResult SmartThrottle { get; init; } = SmartThrottleResult.NoThrottle;
+
         // Older reservation records have no pending retry indexes.
         public int[] RetryIndexes { get; init; } = [];
         public int ReservedCount => AcceptedIndexes.Length;
@@ -503,13 +543,14 @@ public partial class UsageService
             UsagePeriod,
             BucketUtc,
             AcceptedIndexes.ToImmutableArray(),
+            SmartThrottle,
             true,
             State is EventIngestReservationState.Completed,
             ProcessedCount,
             CompletionBucketUtc);
     }
 
-    private sealed record ReservationCreationResult(EventIngestReservationRecord Record, int NewlyBlockedCount);
+    private sealed record ReservationCreationResult(EventIngestReservationRecord Record, int NewlyBlockedCount, int NewlySmartThrottleBlockedCount);
 
     private enum EventIngestReservationState
     {
@@ -519,6 +560,8 @@ public partial class UsageService
     }
 }
 
+internal readonly record struct EventIngestCandidate(int Index, ulong Hash);
+
 internal sealed record EventIngestReservation(
     string Id,
     Guid GenerationId,
@@ -527,6 +570,7 @@ internal sealed record EventIngestReservation(
     int UsagePeriod,
     DateTime BucketUtc,
     ImmutableArray<int> AcceptedIndexes,
+    SmartThrottleResult SmartThrottle,
     bool IsTracked,
     bool IsCompleted,
     int ProcessedCount,
@@ -535,14 +579,15 @@ internal sealed record EventIngestReservation(
     public int ReservedCount => AcceptedIndexes.Length;
 
     public static EventIngestReservation Unlimited(string id, string organizationId, string projectId, int usagePeriod, DateTime bucketUtc,
-        int submittedCount) => new(
+        IReadOnlyCollection<EventIngestCandidate> candidates) => new(
         id,
         Guid.Empty,
         organizationId,
         projectId,
         usagePeriod,
         bucketUtc,
-        Enumerable.Range(0, submittedCount).ToImmutableArray(),
+        candidates.OrderBy(candidate => candidate.Index).Select(candidate => candidate.Index).ToImmutableArray(),
+        SmartThrottleResult.NoThrottle,
         false,
         false,
         0,
