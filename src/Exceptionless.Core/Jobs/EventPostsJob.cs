@@ -168,7 +168,8 @@ public class EventPostsJob : QueueJobBase<EventPost>
         int submittedEventCount = events.Count;
         bool isSingleEvent = submittedEventCount == 1;
         var candidates = events
-            .Select((persistentEvent, index) => new EventIngestCandidate(index, GetStableEventHash(entry.Id, persistentEvent, index)))
+            .Select((persistentEvent, index) => new EventIngestCandidate(index,
+                _appOptions.EnableSmartProjectThrottling ? GetStableEventHash(entry.Id, persistentEvent, index) : 0))
             .ToArray();
         var reservation = await _usageService.ReserveEventIngestAsync(
             organization,
