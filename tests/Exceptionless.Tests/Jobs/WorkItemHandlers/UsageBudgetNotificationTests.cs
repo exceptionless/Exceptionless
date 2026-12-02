@@ -56,6 +56,7 @@ public sealed class UsageBudgetNotificationTests : TestWithServices
     [InlineData(100_000_000, 0)]
     public async Task ProjectHandler_PlanChangedBeforeHandling_UsesLiveThrottleState(int maxEventsPerMonth, int expectedEmailCount)
     {
+        // Arrange
         TimeProvider.SetUtcNow(new DateTimeOffset(2026, 8, 2, 12, 0, 0, TimeSpan.Zero));
 
         var organization = new Organization
@@ -99,6 +100,7 @@ public sealed class UsageBudgetNotificationTests : TestWithServices
         organization.MaxEventsPerMonth = maxEventsPerMonth;
         Assert.Equal(expectedEmailCount == 1, (await UsageService.GetSmartThrottleRateAsync(OrganizationId, ProjectId)).IsThrottled);
 
+        // Act
         await HandleAsync(GetService<ProjectSmartThrottleWorkItemHandler>(), new ProjectSmartThrottleWorkItem
         {
             OrganizationId = OrganizationId,
@@ -109,6 +111,7 @@ public sealed class UsageBudgetNotificationTests : TestWithServices
             UsagePeriod = TimeProvider.GetUtcNow().UtcDateTime.StartOfMonth().ToEpoch()
         });
 
+        // Assert
         Assert.Equal(expectedEmailCount, Mailer.ProjectThrottleCalls.Count);
         if (expectedEmailCount == 1)
         {
@@ -158,12 +161,14 @@ public sealed class UsageBudgetNotificationTests : TestWithServices
             workItem = await SubmitBatchAsync("next-burst");
         }
 
+        // Simulate accepted events arriving while the notice waits for delivery.
+        await UsageService.IncrementTotalAsync(organization, project.Id, 3);
         await HandleAsync(handler, workItem);
         await HandleAsync(handler, workItem);
 
         // Assert
         Assert.Equal(eligibleRecipients, Mailer.ProjectThrottleCalls.Select(call => call.UserId));
-        Assert.All(Mailer.ProjectThrottleCalls, call => Assert.Equal(expireFirstActivation ? 10 : 5, call.CurrentEventCount));
+        Assert.All(Mailer.ProjectThrottleCalls, call => Assert.Equal(expireFirstActivation ? 13 : 8, call.CurrentEventCount));
     }
 
     [Fact]
@@ -197,6 +202,7 @@ public sealed class UsageBudgetNotificationTests : TestWithServices
     [Fact]
     public async Task ProjectHandler_MultiplePagesAndDuplicateDelivery_SendsAllEligibleRecipientsOnce()
     {
+        // Arrange
         var (organization, project, expectedUserIds) = SetUpPagedRecipients();
         await UsageService.IncrementTotalAsync(organization, project.Id, GetCurrentWindowSpike(organization.MaxEventsPerMonth));
         Assert.True((await UsageService.GetEventIngestAllowanceAsync(organization, project)).SmartThrottle.IsThrottled);
@@ -210,9 +216,11 @@ public sealed class UsageBudgetNotificationTests : TestWithServices
             UsagePeriod = TimeProvider.GetUtcNow().UtcDateTime.StartOfMonth().ToEpoch()
         };
 
+        // Act
         await HandleAsync(GetService<ProjectSmartThrottleWorkItemHandler>(), workItem);
         await HandleAsync(GetService<ProjectSmartThrottleWorkItemHandler>(), workItem);
 
+        // Assert
         Assert.Equal(expectedUserIds, Mailer.ProjectThrottleCalls.Select(call => call.UserId));
     }
 

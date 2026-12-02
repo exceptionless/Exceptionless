@@ -375,6 +375,7 @@ public class EventPostJobTests : IntegrationTestsBase
     [Fact]
     public async Task CanRunJob_WhenSmartThrottleApplied_BlocksEventsOnce()
     {
+        // Arrange
         var organization = await _organizationRepository.GetByIdAsync(TestConstants.OrganizationId);
         Assert.NotNull(organization);
         organization.MaxEventsPerMonth = 1_000_000;
@@ -390,32 +391,42 @@ public class EventPostJobTests : IntegrationTestsBase
         int currentWindowSpike = (int)Math.Floor(organization.MaxEventsPerMonth / windowsLeft * 10 * 0.9);
         await _usageService.IncrementTotalAsync(organization, project.Id, currentWindowSpike);
 
-        var throttleResult = await _usageService.GetSmartThrottleRateAsync(TestConstants.OrganizationId, TestConstants.ProjectId);
-        Assert.True(throttleResult.IsThrottled);
-        Assert.Equal(0.05, throttleResult.SampleRate);
-
         var events = Enumerable.Range(0, 100).Select(index => GenerateEvent(source: $"source-{index}")).ToList();
-        Assert.NotNull(await EnqueueEventPostAsync(events));
+        var post = new EventPost(false)
+        {
+            OrganizationId = organization.Id,
+            ProjectId = project.Id,
+            ApiVersion = 2,
+            MediaType = "application/json",
+            FilePath = "q/noisy-batch.json"
+        };
+        using var payload = new MemoryStream(_serializer.SerializeToBytes(events));
+        await _storage.SaveFileAsync(Path.ChangeExtension(post.FilePath, ".payload"), payload, TestCancellationToken);
+        await _eventQueue.EnqueueAsync(post, new QueueEntryOptions { UniqueId = "noisy-batch" });
 
+        // Act
         var result = await _job.RunAsync(TestCancellationToken);
-        Assert.True(result.IsSuccess);
-
-        var usage = await _usageService.GetUsageAsync(TestConstants.OrganizationId, TestConstants.ProjectId);
-        Assert.True(usage.CurrentUsage.Blocked > 0);
-        Assert.Equal(0, usage.CurrentUsage.Discarded);
-
         await RefreshDataAsync();
-        Assert.InRange(await _eventRepository.CountAsync(), 1, 20);
+        var usage = await _usageService.GetUsageAsync(organization.Id, project.Id);
+
+        // Assert
+        Assert.True(result.IsSuccess);
+        Assert.Equal(7, await _eventRepository.CountAsync());
+        Assert.Equal(93, usage.CurrentUsage.Blocked);
+        Assert.Equal(0, usage.CurrentUsage.Discarded);
     }
 
     [Fact]
     public void SmartThrottleSelection_SingleEventPosts_UsesStableFivePercentSample()
     {
-        var persistentEvent = GenerateEvent();
+        // Arrange
+        var persistentEvent = new PersistentEvent();
 
+        // Act
         int accepted = Enumerable.Range(0, 1_000)
             .Count(index => EventPostsJob.IsSelectedForSmartThrottle($"post-{index}", persistentEvent, 0));
 
-        Assert.InRange(accepted, 30, 70);
+        // Assert
+        Assert.Equal(33, accepted);
     }
 }

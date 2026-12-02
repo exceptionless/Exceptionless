@@ -285,7 +285,7 @@ public partial class UsageService
                 }
                 catch (Exception cleanupException)
                 {
-                    _logger.LogWarning(cleanupException, "Failed to release smart throttle notification claim for project {ProjectId}", project.Id);
+                    _logger.LogWarning(cleanupException, "Failed to release smart throttle notification claim for project {ProjectId}: {Message}", project.Id, cleanupException.Message);
                 }
             }
 
@@ -324,13 +324,24 @@ public partial class UsageService
         if (projectCount <= 1)
             return SmartThrottleResult.NoThrottle;
 
-        // The accepted sample alone cannot reproduce the spike that activated this bucket.
+        var totals = await GetAcceptedUsageTotalsAsync(utcNow, organization, project);
+
+        // Keep the recorded sampling decision, but report accepted usage at delivery time.
         if (state.Value.FairShareLimit == maxEvents / projectCount)
-            return state.Value;
+        {
+            return new SmartThrottleResult
+            {
+                IsThrottled = true,
+                SampleRate = state.Value.SampleRate,
+                ProjectShare = state.Value.ProjectShare,
+                FairShareRatio = state.Value.FairShareRatio,
+                FairShareLimit = state.Value.FairShareLimit,
+                CurrentProjectUsage = totals.ProjectTotal
+            };
+        }
 
         // A changed plan or project count may have removed the need to sample.
         int projectLimit = GetEffectiveProjectLimit(project, maxEvents);
-        var totals = await GetAcceptedUsageTotalsAsync(utcNow, organization, project);
         var allowance = await CalculateEventIngestAllowanceAsync(utcNow, organization, project, maxEvents, projectLimit, totals, 0, false);
         return allowance.SmartThrottle;
     }

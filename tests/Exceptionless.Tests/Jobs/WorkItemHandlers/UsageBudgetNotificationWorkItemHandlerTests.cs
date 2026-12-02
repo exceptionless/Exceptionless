@@ -124,6 +124,7 @@ public class UsageBudgetNotificationWorkItemHandlerTests : IntegrationTestsBase
     [Fact]
     public async Task ProjectHandler_CurrentThrottle_SendsProjectUsageAndFairShare()
     {
+        // Arrange
         var organization = await OrganizationRepository.GetByIdAsync(OrganizationId);
         var project = await ProjectRepository.GetByIdAsync(ProjectId);
         Assert.NotNull(organization);
@@ -133,6 +134,7 @@ public class UsageBudgetNotificationWorkItemHandlerTests : IntegrationTestsBase
         await UsageService.IncrementTotalAsync(organization, project.Id, spike);
         Assert.True((await UsageService.GetEventIngestAllowanceAsync(organization, project)).SmartThrottle.IsThrottled);
 
+        // Act
         await HandleAsync(GetService<ProjectSmartThrottleWorkItemHandler>(), new ProjectSmartThrottleWorkItem
         {
             OrganizationId = OrganizationId,
@@ -143,6 +145,7 @@ public class UsageBudgetNotificationWorkItemHandlerTests : IntegrationTestsBase
             UsagePeriod = TimeProvider.GetUtcNow().UtcDateTime.StartOfMonth().ToEpoch()
         });
 
+        // Assert
         var call = Assert.Single(Mailer.ProjectThrottleCalls);
         Assert.Equal(spike, call.CurrentEventCount);
         Assert.Equal(333_333, call.EventLimit);
@@ -152,7 +155,8 @@ public class UsageBudgetNotificationWorkItemHandlerTests : IntegrationTestsBase
     [Fact]
     public async Task ProjectHandler_ThrottleExpiredBeforeHandling_SuppressesStaleEmail()
     {
-        await HandleAsync(GetService<ProjectSmartThrottleWorkItemHandler>(), new ProjectSmartThrottleWorkItem
+        // Arrange
+        var workItem = new ProjectSmartThrottleWorkItem
         {
             OrganizationId = OrganizationId,
             ProjectId = ProjectId,
@@ -160,8 +164,12 @@ public class UsageBudgetNotificationWorkItemHandlerTests : IntegrationTestsBase
             CurrentEventCount = 1,
             EventLimit = 1,
             UsagePeriod = TimeProvider.GetUtcNow().UtcDateTime.StartOfMonth().ToEpoch()
-        });
+        };
 
+        // Act
+        await HandleAsync(GetService<ProjectSmartThrottleWorkItemHandler>(), workItem);
+
+        // Assert
         Assert.Empty(Mailer.ProjectThrottleCalls);
     }
 
@@ -200,6 +208,7 @@ public class UsageBudgetNotificationWorkItemHandlerTests : IntegrationTestsBase
     [Fact]
     public async Task ProjectHandler_DuplicateDelivery_SendsRecipientOnce()
     {
+        // Arrange
         var organization = await OrganizationRepository.GetByIdAsync(OrganizationId);
         var project = await ProjectRepository.GetByIdAsync(ProjectId);
         Assert.NotNull(organization);
@@ -218,9 +227,11 @@ public class UsageBudgetNotificationWorkItemHandlerTests : IntegrationTestsBase
             UsagePeriod = TimeProvider.GetUtcNow().UtcDateTime.StartOfMonth().ToEpoch()
         };
 
+        // Act
         await HandleAsync(GetService<ProjectSmartThrottleWorkItemHandler>(), workItem);
         await HandleAsync(GetService<ProjectSmartThrottleWorkItemHandler>(), workItem);
 
+        // Assert
         Assert.Single(Mailer.ProjectThrottleCalls);
     }
 

@@ -25,15 +25,16 @@ public sealed partial class UsageServiceTests
     [Fact]
     public async Task GetSmartThrottleRateAsync_OrganizationNotFound_ReturnsNoThrottle()
     {
+        // Arrange
         // Regression test: When the organization does not exist, GetMaxEventsPerMonthAsync
         // returns 0 (default). GetSmartThrottleRateAsync must not divide by zero.
         string nonExistentOrganizationId = "000000000000000000000099";
         string nonExistentProjectId = "000000000000000000000098";
 
-        // Act - this would divide by zero before the fix (maxEventsPerMonth=0 returned for missing organization)
+        // Act
         var result = await _usageService.GetSmartThrottleRateAsync(nonExistentOrganizationId, nonExistentProjectId);
 
-        // Assert - should return NoThrottle since maxEventsPerMonth <= 0 means unlimited/invalid
+        // Assert
         Assert.False(result.IsThrottled);
         Assert.Equal(1.0, result.SampleRate);
     }
@@ -198,6 +199,7 @@ public sealed partial class UsageServiceTests
     [Fact]
     public async Task GetSmartThrottleRateAsync_BelowThreshold_ReturnsNoThrottle()
     {
+        // Arrange
         var organization = new Organization { Name = "Test", MaxEventsPerMonth = 1000, PlanId = _plans.SmallPlan.Id };
         organization.GetCurrentUsage(TimeProvider).Total = 600;
         organization = await _organizationRepository.AddAsync(organization, o => o.ImmediateConsistency().Cache());
@@ -206,8 +208,10 @@ public sealed partial class UsageServiceTests
         project1.GetCurrentUsage(TimeProvider).Total = 600;
         await _projectRepository.SaveAsync(project1, o => o.ImmediateConsistency().Cache());
 
+        // Act
         var result = await _usageService.GetSmartThrottleRateAsync(organization.Id, project1.Id);
 
+        // Assert
         Assert.False(result.IsThrottled);
         Assert.Equal(1.0, result.SampleRate);
         _ = project2;
@@ -216,6 +220,7 @@ public sealed partial class UsageServiceTests
     [Fact]
     public async Task GetSmartThrottleRateAsync_SingleProjectInOrganization_ReturnsNoThrottle()
     {
+        // Arrange
         var organization = new Organization { Name = "Test", MaxEventsPerMonth = 1000, PlanId = _plans.SmallPlan.Id };
         organization.GetCurrentUsage(TimeProvider).Total = 900;
         organization = await _organizationRepository.AddAsync(organization, o => o.ImmediateConsistency().Cache());
@@ -223,8 +228,10 @@ public sealed partial class UsageServiceTests
         project.GetCurrentUsage(TimeProvider).Total = 900;
         await _projectRepository.SaveAsync(project, o => o.ImmediateConsistency().Cache());
 
+        // Act
         var result = await _usageService.GetSmartThrottleRateAsync(organization.Id, project.Id);
 
+        // Assert
         Assert.False(result.IsThrottled);
         Assert.Equal(1.0, result.SampleRate);
     }
@@ -232,12 +239,15 @@ public sealed partial class UsageServiceTests
     [Fact]
     public async Task GetSmartThrottleRateAsync_NoOrganizationUsage_ReturnsNoThrottle()
     {
+        // Arrange
         var organization = await _organizationRepository.AddAsync(new Organization { Name = "Test", MaxEventsPerMonth = 1000, PlanId = _plans.SmallPlan.Id }, o => o.ImmediateConsistency().Cache());
         var project1 = await _projectRepository.AddAsync(new Project { Name = "P1", OrganizationId = organization.Id, NextSummaryEndOfDayTicks = TimeProvider.GetUtcNow().UtcDateTime.Ticks }, o => o.ImmediateConsistency().Cache());
         var project2 = await _projectRepository.AddAsync(new Project { Name = "P2", OrganizationId = organization.Id, NextSummaryEndOfDayTicks = TimeProvider.GetUtcNow().UtcDateTime.Ticks }, o => o.ImmediateConsistency().Cache());
 
+        // Act
         var result = await _usageService.GetSmartThrottleRateAsync(organization.Id, project1.Id);
 
+        // Assert
         Assert.False(result.IsThrottled);
         Assert.Equal(1.0, result.SampleRate);
         _ = project2;
@@ -246,14 +256,17 @@ public sealed partial class UsageServiceTests
     [Fact]
     public async Task GetSmartThrottleRateAsync_NoProjectUsage_ReturnsNoThrottle()
     {
+        // Arrange
         var organization = new Organization { Name = "Test", MaxEventsPerMonth = 1000, PlanId = _plans.SmallPlan.Id };
         organization.GetCurrentUsage(TimeProvider).Total = 900;
         organization = await _organizationRepository.AddAsync(organization, o => o.ImmediateConsistency().Cache());
         var project1 = await _projectRepository.AddAsync(new Project { Name = "P1", OrganizationId = organization.Id, NextSummaryEndOfDayTicks = TimeProvider.GetUtcNow().UtcDateTime.Ticks }, o => o.ImmediateConsistency().Cache());
         var project2 = await _projectRepository.AddAsync(new Project { Name = "P2", OrganizationId = organization.Id, NextSummaryEndOfDayTicks = TimeProvider.GetUtcNow().UtcDateTime.Ticks }, o => o.ImmediateConsistency().Cache());
 
+        // Act
         var result = await _usageService.GetSmartThrottleRateAsync(organization.Id, project1.Id);
 
+        // Assert
         Assert.False(result.IsThrottled);
         Assert.Equal(1.0, result.SampleRate);
         _ = project2;
@@ -262,6 +275,7 @@ public sealed partial class UsageServiceTests
     [Fact]
     public async Task GetSmartThrottleRateAsync_AboveThreshold_FairShare_ReturnsNoThrottle()
     {
+        // Arrange
         var organization = new Organization { Name = "Test", MaxEventsPerMonth = 1000, PlanId = _plans.SmallPlan.Id };
         organization.GetCurrentUsage(TimeProvider).Total = 900;
         organization = await _organizationRepository.AddAsync(organization, o => o.ImmediateConsistency().Cache());
@@ -271,8 +285,10 @@ public sealed partial class UsageServiceTests
         project1.GetCurrentUsage(TimeProvider).Total = 900;
         await _projectRepository.SaveAsync(project1, o => o.ImmediateConsistency().Cache());
 
+        // Act
         var result = await _usageService.GetSmartThrottleRateAsync(organization.Id, project1.Id);
 
+        // Assert
         Assert.False(result.IsThrottled);
         Assert.Equal(1.0, result.SampleRate);
         _ = project2;
@@ -281,6 +297,7 @@ public sealed partial class UsageServiceTests
     [Fact]
     public async Task GetSmartThrottleRateAsync_CurrentWindowSpike_UsesFixedFivePercentSample()
     {
+        // Arrange
         var organization = await _organizationRepository.AddAsync(new Organization
         {
             Name = "Test",
@@ -293,8 +310,10 @@ public sealed partial class UsageServiceTests
 
         await _usageService.IncrementTotalAsync(organization, project1.Id, 1_900);
 
+        // Act
         var result = await _usageService.GetSmartThrottleRateAsync(organization.Id, project1.Id);
 
+        // Assert
         Assert.True(result.IsThrottled);
         Assert.Equal(0.05, result.SampleRate);
         Assert.Equal(1_900, result.CurrentProjectUsage);
@@ -304,6 +323,7 @@ public sealed partial class UsageServiceTests
     [Fact]
     public async Task GetSmartThrottleRateAsync_HighMonthlyUsageWithoutCurrentSpike_ReturnsNoThrottle()
     {
+        // Arrange
         var organization = new Organization { Name = "Test", MaxEventsPerMonth = 1_000_000, PlanId = _plans.ExtraLargePlan.Id };
         organization.GetCurrentUsage(TimeProvider).Total = 900_000;
         organization = await _organizationRepository.AddAsync(organization, o => o.ImmediateConsistency().Cache());
@@ -312,8 +332,10 @@ public sealed partial class UsageServiceTests
         project1 = await _projectRepository.AddAsync(project1, o => o.ImmediateConsistency().Cache());
         await _projectRepository.AddAsync(new Project { Name = "P2", OrganizationId = organization.Id, NextSummaryEndOfDayTicks = TimeProvider.GetUtcNow().UtcDateTime.Ticks }, o => o.ImmediateConsistency().Cache());
 
+        // Act
         var result = await _usageService.GetSmartThrottleRateAsync(organization.Id, project1.Id);
 
+        // Assert
         Assert.False(result.IsThrottled);
         Assert.Equal(1.0, result.SampleRate);
     }
@@ -321,11 +343,14 @@ public sealed partial class UsageServiceTests
     [Fact]
     public async Task GetSmartThrottleRateAsync_UnlimitedOrganization_ReturnsNoThrottle()
     {
+        // Arrange
         var organization = await _organizationRepository.AddAsync(new Organization { Name = "Test", MaxEventsPerMonth = _plans.UnlimitedPlan.MaxEventsPerMonth, PlanId = _plans.UnlimitedPlan.Id }, o => o.ImmediateConsistency().Cache());
         var project = await _projectRepository.AddAsync(new Project { Name = "P1", OrganizationId = organization.Id, NextSummaryEndOfDayTicks = TimeProvider.GetUtcNow().UtcDateTime.Ticks }, o => o.ImmediateConsistency().Cache());
 
+        // Act
         var result = await _usageService.GetSmartThrottleRateAsync(organization.Id, project.Id);
 
+        // Assert
         Assert.False(result.IsThrottled);
         Assert.Equal(1.0, result.SampleRate);
     }
@@ -657,6 +682,7 @@ public sealed partial class UsageServiceTests
     [Fact]
     public async Task ReserveEventIngestAsync_ColdBucketNoisyBatch_IsSampledImmediately()
     {
+        // Arrange
         var organization = await _organizationRepository.AddAsync(new Organization { Name = "Test", MaxEventsPerMonth = 1_000_000, PlanId = _plans.ExtraLargePlan.Id }, o => o.ImmediateConsistency().Cache());
         var project = await _projectRepository.AddAsync(new Project { Name = "Noisy", OrganizationId = organization.Id, NextSummaryEndOfDayTicks = TimeProvider.GetUtcNow().UtcDateTime.Ticks }, o => o.ImmediateConsistency().Cache());
         await _projectRepository.AddAsync(new Project { Name = "Quiet", OrganizationId = organization.Id, NextSummaryEndOfDayTicks = TimeProvider.GetUtcNow().UtcDateTime.Ticks }, o => o.ImmediateConsistency().Cache());
@@ -666,8 +692,10 @@ public sealed partial class UsageServiceTests
             .Select(index => new EventIngestCandidate(index, (ulong)index * 7919UL))
             .ToArray();
 
+        // Act
         var reservation = await _usageService.ReserveEventIngestAsync(organization, project, "cold-bucket", candidates, TestCancellationToken);
 
+        // Assert
         Assert.True(reservation.SmartThrottle.IsThrottled);
         Assert.InRange(reservation.ReservedCount, 60, 140);
         await _usageService.ReleaseEventIngestReservationAsync(reservation);
@@ -857,6 +885,7 @@ public sealed partial class UsageServiceTests
     [Fact]
     public async Task ReserveEventIngestAsync_ActiveSmartThrottleReplay_RestoresState()
     {
+        // Arrange
         var organization = await _organizationRepository.AddAsync(new Organization { Name = "Throttle Replay", MaxEventsPerMonth = 1_000_000, PlanId = _plans.ExtraLargePlan.Id }, o => o.ImmediateConsistency().Cache());
         var project = await _projectRepository.AddAsync(new Project { Name = "Noisy", OrganizationId = organization.Id, NextSummaryEndOfDayTicks = TimeProvider.GetUtcNow().UtcDateTime.Ticks }, o => o.ImmediateConsistency().Cache());
         await _projectRepository.AddAsync(new Project { Name = "Quiet", OrganizationId = organization.Id, NextSummaryEndOfDayTicks = TimeProvider.GetUtcNow().UtcDateTime.Ticks }, o => o.ImmediateConsistency().Cache());
@@ -866,8 +895,10 @@ public sealed partial class UsageServiceTests
         int bucket = TimeProvider.GetUtcNow().UtcDateTime.Floor(TimeSpan.FromMinutes(5)).ToEpoch();
         await GetService<ICacheClient>().RemoveAsync($"usage:{bucket}:{organization.Id}:{project.Id}:smart-throttle");
 
+        // Act
         await _usageService.ReserveEventIngestAsync(organization, project, "throttle-replay", candidates, TestCancellationToken);
 
+        // Assert
         Assert.True((await _usageService.GetActiveProjectSmartThrottleAsync(organization, project)).IsThrottled);
         await _usageService.ReleaseEventIngestReservationAsync(reservation);
     }
