@@ -1,10 +1,11 @@
 using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Models;
+using Foundatio.Xunit;
 using Xunit;
 
 namespace Exceptionless.Tests.Extensions;
 
-public class UsageExtensionsTests
+public sealed class UsageExtensionsTests(ITestOutputHelper output) : TestWithLoggingBase(output)
 {
     [Fact]
     public void MaterializeMonthlyUsage_ReturnsNewHistoryWithoutMutatingSource()

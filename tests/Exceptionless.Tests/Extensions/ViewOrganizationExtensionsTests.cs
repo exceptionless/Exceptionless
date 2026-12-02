@@ -1,11 +1,12 @@
 using Exceptionless.Core.Models;
 using Exceptionless.Tests.Utility;
 using Exceptionless.Web.Models;
+using Foundatio.Xunit;
 using Xunit;
 
 namespace Exceptionless.Tests.Extensions;
 
-public class ViewOrganizationExtensionsTests
+public sealed class ViewOrganizationExtensionsTests(ITestOutputHelper output) : TestWithLoggingBase(output)
 {
     private readonly ProxyTimeProvider _timeProvider = new();
 
