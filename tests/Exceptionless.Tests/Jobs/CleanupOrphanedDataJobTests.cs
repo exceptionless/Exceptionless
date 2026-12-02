@@ -832,23 +832,40 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
         typeof(CleanupOrphanedDataJob).GetField("_lastRunProgressUtc", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(job, utcNow.UtcDateTime);
         typeof(CleanupOrphanedDataJob).GetField("_isRunning", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(job, true);
 
-        // Act / Assert
+        // Act
         var health = await job.CheckHealthAsync(new HealthCheckContext(), TestCancellationToken);
+
+        // Assert
         Assert.Equal(HealthStatus.Healthy, health.Status);
         Assert.Equal("Job is running and has reported progress in the last 3 hours.", health.Description);
 
+        // Arrange
         TimeProvider.Advance(TimeSpan.FromHours(3) + TimeSpan.FromMilliseconds(1));
+
+        // Act
         health = await job.CheckHealthAsync(new HealthCheckContext(), TestCancellationToken);
+
+        // Assert
         Assert.Equal(HealthStatus.Unhealthy, health.Status);
         Assert.Equal("Job is running but has not reported progress in the last 3 hours.", health.Description);
 
+        // Arrange
         typeof(CleanupOrphanedDataJob).GetField("_lastRunProgressUtc", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(job, null);
+
+        // Act
         health = await job.CheckHealthAsync(new HealthCheckContext(), TestCancellationToken);
+
+        // Assert
         Assert.Equal(HealthStatus.Unhealthy, health.Status);
         Assert.Equal("Job is running but has not reported progress in the last 3 hours.", health.Description);
 
+        // Arrange
         typeof(CleanupOrphanedDataJob).GetField("_isRunning", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(job, false);
+
+        // Act
         health = await job.CheckHealthAsync(new HealthCheckContext(), TestCancellationToken);
+
+        // Assert
         Assert.Equal(HealthStatus.Unhealthy, health.Status);
         Assert.Equal("Job has not completed successfully in the last 9 hours.", health.Description);
     }
