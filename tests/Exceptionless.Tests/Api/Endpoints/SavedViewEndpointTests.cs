@@ -872,6 +872,51 @@ public sealed class SavedViewEndpointTests : IntegrationTestsBase
     }
 
     [Fact]
+    public async Task GetByOrganizationAsync_ConcurrentInvite_PreservesTheInvitation()
+    {
+        // Arrange
+        const string email = "concurrent-saved-view-invite@exceptionless.test";
+        var initializing = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var continueInitialization = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var handler = _savedViewRepository.DocumentsChanging.AddHandler(async (_, args) =>
+        {
+            if (!args.Documents.Any(document => document.Value.OrganizationId == SampleDataService.TEST_ORG_ID))
+                return;
+
+            initializing.TrySetResult();
+            await continueInitialization.Task.WaitAsync(TimeSpan.FromSeconds(10), TestCancellationToken);
+        });
+
+        // Act
+        var loadingViews = SendRequestAsAsync<List<ViewSavedView>>(r => r
+            .AsTestOrganizationUser()
+            .AppendPaths("organizations", SampleDataService.TEST_ORG_ID, "saved-views")
+            .StatusCodeShouldBeOk());
+        try
+        {
+            await initializing.Task.WaitAsync(TimeSpan.FromSeconds(10), TestCancellationToken);
+            await SendRequestAsAsync<User>(r => r.Post()
+                .AsGlobalAdminUser()
+                .AppendPaths("organizations", SampleDataService.TEST_ORG_ID, "users", email)
+                .StatusCodeShouldBeOk());
+        }
+        finally
+        {
+            continueInitialization.TrySetResult();
+        }
+
+        var views = await loadingViews;
+
+        // Assert
+        Assert.NotNull(views);
+        Assert.Contains(views, IsPredefinedSavedView);
+        var organization = await _organizationRepository.GetByIdAsync(SampleDataService.TEST_ORG_ID);
+        Assert.NotNull(organization);
+        var invite = Assert.Single(organization.Invites, invite => invite.EmailAddress == email);
+        Assert.NotNull(await _organizationRepository.GetByInviteTokenAsync(invite.Token));
+    }
+
+    [Fact]
     public async Task PostPredefinedAsync_AfterDelete_RecreatesPredefinedSavedViews()
     {
         // Arrange
