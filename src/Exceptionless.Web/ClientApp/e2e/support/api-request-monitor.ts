@@ -4,13 +4,9 @@ import { isPushStreamRequest, isSseCancellation } from './web-socket';
 
 const pushStreamsBeforeNavigation = new WeakSet<Request>();
 
-export function isApplicationApiRequestFailure(request: Request): boolean {
-    return isApplicationApiRequest(request) && !(pushStreamsBeforeNavigation.has(request) && isSseCancellation(request));
-}
-
 // The browser SDK reports its own events during navigation. These requests are
 // unrelated to the application queries that the navigation tests monitor.
-function isApplicationApiRequest(request: Request): boolean {
+export function isApplicationApiRequest(request: Request): boolean {
     const path = new URL(request.url()).pathname;
     if (!path.startsWith('/api/v2/')) {
         return false;
@@ -21,6 +17,10 @@ function isApplicationApiRequest(request: Request): boolean {
         (request.method() === 'GET' && path === '/api/v2/events/session/heartbeat') ||
         (request.method() === 'GET' && path === '/api/v2/projects/config')
     );
+}
+
+export function isApplicationApiRequestFailure(request: Request): boolean {
+    return isApplicationApiRequest(request) && !(pushStreamsBeforeNavigation.has(request) && isSseCancellation(request));
 }
 
 export async function openStackDetail(page: Page, path: string, projectId: string): Promise<void> {
