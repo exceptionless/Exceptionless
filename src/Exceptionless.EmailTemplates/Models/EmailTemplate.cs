@@ -95,17 +95,6 @@ public sealed record ProjectDailySummaryEmail(
         Subject,
         HasSubmittedEvents ? new EmailAction("View Timeline", TimelineUrl) : new EmailAction("Configure Project", ConfigureUrl));
 
-public sealed record ProjectSmartThrottleEmail(
-    string Subject,
-    string OrganizationName,
-    string ProjectName,
-    int SamplePercent,
-    int CurrentEventCount,
-    int EventLimit,
-    string UsageUrl,
-    string NotificationSettingsUrl)
-    : EmailTemplate(Subject, new EmailAction("View Project Usage", UsageUrl));
-
 public sealed record StackSummary(string Title, string? TypeName, bool IsRegressed, string Url);
 
 public sealed record UserEmailVerifyEmail(string Subject, string UserFullName, bool IsNewAccount, string AppUrl, EmailAction Action)

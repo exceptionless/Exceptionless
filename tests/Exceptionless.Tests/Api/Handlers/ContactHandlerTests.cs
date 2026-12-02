@@ -122,11 +122,6 @@ public sealed class ContactHandlerTests : TestWithServices
             return Task.CompletedTask;
         }
 
-        public Task SendProjectThrottledNoticeAsync(User user, Organization organization, Project project, double sampleRate, int currentEventCount, int eventLimit)
-        {
-            return Task.CompletedTask;
-        }
-
         public Task SendOrganizationPaymentFailedAsync(User owner, Organization organization)
         {
             return Task.CompletedTask;

@@ -45,7 +45,5 @@ public class Bootstrapper
         services.AddSingleton<EnqueueOrganizationBudgetAlertOnUsageThreshold>();
         services.AddStartupAction<EnqueueOrganizationBudgetAlertOnUsageThreshold>();
 
-        services.AddSingleton<EnqueueProjectSmartThrottleOnThrottleApplied>();
-        services.AddStartupAction<EnqueueProjectSmartThrottleOnThrottleApplied>();
     }
 }

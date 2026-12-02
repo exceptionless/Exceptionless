@@ -40,11 +40,6 @@ public class NullMailer : IMailer
         return Task.CompletedTask;
     }
 
-    public Task SendProjectThrottledNoticeAsync(User user, Organization organization, Project project, double sampleRate, int currentEventCount, int eventLimit)
-    {
-        return Task.CompletedTask;
-    }
-
     public Task SendOrganizationTrialEndingAsync(User user, Organization organization)
     {
         return Task.CompletedTask;

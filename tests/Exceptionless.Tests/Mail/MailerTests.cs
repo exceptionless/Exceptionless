@@ -659,36 +659,6 @@ public sealed class MailerTests : TestWithServices
     }
 
     [Fact]
-    public async Task SendProjectThrottledNoticeAsync_WithHtmlNames_RendersCountsAndSafeUsageLinks()
-    {
-        // Arrange
-        var user = _userData.GenerateSampleUser();
-        var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
-        organization.Id = "organization-throttle";
-        organization.Name = "<Organization & \"Team\">";
-        var project = _projectData.GenerateSampleProject();
-        project.Id = "project-throttle";
-        project.Name = "<Checkout & API>";
-
-        // Act
-        await _mailer.SendProjectThrottledNoticeAsync(user, organization, project, 0.05, 123, 100);
-        var body = await RunMailJobAsync();
-
-        // Assert
-        Assert.Contains(WebUtility.HtmlEncode(organization.Name), body, StringComparison.Ordinal);
-        Assert.Contains(WebUtility.HtmlEncode(project.Name), body, StringComparison.Ordinal);
-        Assert.Contains("View Project Usage", body, StringComparison.Ordinal);
-        Assert.Contains("accepted 123 events this month", body, StringComparison.Ordinal);
-        Assert.Contains("monthly fair-share allowance is 100 events", body, StringComparison.Ordinal);
-        Assert.Contains("stable 5% sample", body, StringComparison.Ordinal);
-        string baseUrl = _options.BaseURL.TrimEnd('/');
-        Assert.Contains($"{baseUrl}/project/project-throttle/usage", body, StringComparison.Ordinal);
-        Assert.Contains($"{baseUrl}/account/notifications", body, StringComparison.Ordinal);
-        Assert.DoesNotContain("<Organization & \"Team\">", body, StringComparison.Ordinal);
-        Assert.DoesNotContain("<Checkout & API>", body, StringComparison.Ordinal);
-    }
-
-    [Fact]
     public async Task SendProjectDailySummaryAsync_WithSubmittedEvents_RendersTimelineLinks()
     {
         // Arrange

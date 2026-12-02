@@ -37,7 +37,6 @@ public sealed class RazorEmailTemplateRenderer : IEmailTemplateRenderer
             OrganizationBudgetAlertEmail value => RenderComponentAsync<OrganizationBudgetAlert, OrganizationBudgetAlertEmail>(value),
             OrganizationTrialEndingEmail value => RenderComponentAsync<OrganizationTrialEnding, OrganizationTrialEndingEmail>(value),
             ProjectDailySummaryEmail value => RenderComponentAsync<ProjectDailySummary, ProjectDailySummaryEmail>(value),
-            ProjectSmartThrottleEmail value => RenderComponentAsync<ProjectSmartThrottle, ProjectSmartThrottleEmail>(value),
             UserEmailVerifyEmail value => RenderComponentAsync<UserEmailVerify, UserEmailVerifyEmail>(value),
             UserPasswordResetEmail value => RenderComponentAsync<UserPasswordReset, UserPasswordResetEmail>(value),
             _ => throw new NotSupportedException($"No Razor component is registered for {template.GetType().Name}.")
