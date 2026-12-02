@@ -9,6 +9,50 @@ namespace Exceptionless.Tests;
 public class BootstrapperTests
 {
     [Fact]
+    public void ReadFromConfiguration_ExplicitRedisSelectors_PreservesNamedNativeConnectionString()
+    {
+        // Arrange
+        const string native = "localhost:6379,password=synthetic,abortConnect=false";
+
+        // Act
+        var options = CreateOptions(
+        [
+            new("BaseURL", "http://localhost"),
+            new("ConnectionStrings:Redis", native),
+            new("ConnectionStrings:Cache", "provider=redis;server=ignored:6380"),
+            new("ConnectionStrings:MessageBus", "provider=redis"),
+            new("ConnectionStrings:Queue", "provider=redis")
+        ]);
+
+        // Assert
+        Assert.Equal(native, options.CacheOptions.ConnectionString);
+        Assert.Equal(native, options.MessageBusOptions.ConnectionString);
+        Assert.Equal(native, options.QueueOptions.ConnectionString);
+    }
+
+    [Theory]
+    [InlineData("provider=rabbitmq", "amqp://local-user:synthetic%21@localhost:5672/local%2Ftest")]
+    [InlineData("provider=rabbitmq;server=amqp://local-user:synthetic%21@localhost:5672/local%2Ftest", null)]
+    public void ReadFromConfiguration_ExplicitRabbitMqSelector_PreservesNativeUri(string selector, string? namedConnection)
+    {
+        // Arrange
+        const string native = "amqp://local-user:synthetic%21@localhost:5672/local%2Ftest";
+
+        // Act
+        var options = CreateOptions(
+        [
+            new("BaseURL", "http://localhost"),
+            new("ConnectionStrings:MessageBus", selector),
+            new("ConnectionStrings:RabbitMQ", namedConnection),
+            new("ConnectionStrings:Redis", "localhost:6379")
+        ]);
+
+        // Assert
+        Assert.Equal("rabbitmq", options.MessageBusOptions.Provider);
+        Assert.Equal(native, options.MessageBusOptions.ConnectionString);
+    }
+
+    [Fact]
     public void LogConfiguration_ConfiguredServices_LogsCuratedSafeSummary()
     {
         var options = CreateConfiguredOptions();
