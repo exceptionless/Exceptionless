@@ -99,6 +99,31 @@ describe('redirect-to-events', () => {
         expect(url.searchParams.has('filters')).toBe(false);
     });
 
+    it("searches from the start of the stack's first day for drilldowns from a details page", async () => {
+        // Arrange
+        const { buildListPageHref, deserializeTimeQueryParam, getDetailsNavigationOptions } = await import('./redirect-to-events.svelte');
+        const firstOccurrence = new Date(2026, 8, 26, 14, 30, 15);
+
+        // Act
+        const href = buildListPageHref('events', 'org-1', [new StringFilter('error.code', '500')], getDetailsNavigationOptions(firstOccurrence));
+        const url = new URL(href, 'https://example.test');
+
+        // Assert
+        expect(deserializeTimeQueryParam(url.searchParams.get('time')!)).toBe(`[${new Date(2026, 8, 26).toISOString()} TO now]`);
+    });
+
+    it('searches all time for drilldowns from a details page when the first occurrence is unknown', async () => {
+        // Arrange
+        const { ALL_TIME_QUERY_VALUE, buildListPageHref, getDetailsNavigationOptions } = await import('./redirect-to-events.svelte');
+
+        // Act
+        const href = buildListPageHref('events', 'org-1', [new StringFilter('error.code', '500')], getDetailsNavigationOptions());
+        const url = new URL(href, 'https://example.test');
+
+        // Assert
+        expect(url.searchParams.get('time')).toBe(ALL_TIME_QUERY_VALUE);
+    });
+
     it('uses relative duration shortcuts for time query parameters', async () => {
         // Arrange
         const { buildListPageHref, deserializeTimeQueryParam } = await import('./redirect-to-events.svelte');

@@ -3,6 +3,7 @@ using Elastic.Clients.Elasticsearch.Aggregations;
 using Elastic.Clients.Elasticsearch.Core.ReindexRethrottle;
 using Elastic.Clients.Elasticsearch.QueryDsl;
 using Elastic.Transport.Products.Elasticsearch;
+using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Repositories;
 using Exceptionless.Core.Repositories.Configuration;
@@ -103,6 +104,7 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
             .Size(0)
             .Query(q => RecentEventQuery(q, orphanedEventCutoffUtc))
             .AddAggregation("cardinality_stack_id", a => a.Cardinality(c => c.Field(f => f.StackId).PrecisionThreshold(40000))));
+        _logger.LogRequest(stackCardinality);
         EnsureValidSearchResponse(stackCardinality, "getting stack cardinality");
 
         double? uniqueStackIdCount = stackCardinality.Aggregations?.GetCardinality("cardinality_stack_id")?.Value;
@@ -125,6 +127,7 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
                 .Size(0)
                 .Query(q => RecentEventQuery(q, orphanedEventCutoffUtc))
                 .AddAggregation("terms_stack_id", a => a.Terms(c => c.Field(f => f.StackId).Include(new TermsInclude(batchNumber, buckets)).Size(batchSize * 2))));
+            _logger.LogRequest(stackIdTerms);
             EnsureValidSearchResponse(stackIdTerms, "getting stack ids");
 
             string[] stackIds = stackIdTerms.Aggregations?.GetStringTerms("terms_stack_id")?.Buckets.Select(b => b.Key.ToString()!).ToArray() ?? [];
@@ -150,6 +153,7 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
                 .Query(q => q.Bool(b => b.Filter(
                     f => f.Terms(t => t.Field(e => e.StackId).Terms(new TermsQueryField(missingStackIds.Select(id => FieldValueHelper.ToFieldValue(id)).ToList()))),
                     f => RecentEventQuery(f, orphanedEventCutoffUtc)))));
+            _logger.LogRequest(deleteResponse);
             EnsureValidDeleteResponse(deleteResponse, "deleting events with missing stacks");
             totalDeletedEventCount += deleteResponse.Deleted ?? 0;
         }
@@ -170,6 +174,7 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
             .Size(0)
             .Query(q => RecentEventQuery(q, orphanedEventCutoffUtc))
             .AddAggregation("cardinality_project_id", a => a.Cardinality(c => c.Field(f => f.ProjectId).PrecisionThreshold(40000))));
+        _logger.LogRequest(projectCardinality);
         EnsureValidSearchResponse(projectCardinality, "getting project cardinality");
 
         double? uniqueProjectIdCount = projectCardinality.Aggregations?.GetCardinality("cardinality_project_id")?.Value;
@@ -192,6 +197,7 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
                 .Size(0)
                 .Query(q => RecentEventQuery(q, orphanedEventCutoffUtc))
                 .AddAggregation("terms_project_id", a => a.Terms(c => c.Field(f => f.ProjectId).Include(new TermsInclude(batchNumber, buckets)).Size(batchSize * 2))));
+            _logger.LogRequest(projectIdTerms);
             EnsureValidSearchResponse(projectIdTerms, "getting project ids");
 
             string[] projectIds = projectIdTerms.Aggregations?.GetStringTerms("terms_project_id")?.Buckets.Select(b => b.Key.ToString()!).ToArray() ?? [];
@@ -217,6 +223,7 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
                 .Query(q => q.Bool(b => b.Filter(
                     f => f.Terms(t => t.Field(e => e.ProjectId).Terms(new TermsQueryField(missingProjectIds.Select(id => FieldValueHelper.ToFieldValue(id)).ToList()))),
                     f => RecentEventQuery(f, orphanedEventCutoffUtc)))));
+            _logger.LogRequest(deleteResponse);
             EnsureValidDeleteResponse(deleteResponse, "deleting events with missing projects");
             totalDeletedEventCount += deleteResponse.Deleted ?? 0;
         }
@@ -237,6 +244,7 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
             .Size(0)
             .Query(q => RecentEventQuery(q, orphanedEventCutoffUtc))
             .AddAggregation("cardinality_organization_id", a => a.Cardinality(c => c.Field(f => f.OrganizationId).PrecisionThreshold(40000))));
+        _logger.LogRequest(organizationCardinality);
         EnsureValidSearchResponse(organizationCardinality, "getting organization cardinality");
 
         double? uniqueOrganizationIdCount = organizationCardinality.Aggregations?.GetCardinality("cardinality_organization_id")?.Value;
@@ -259,6 +267,7 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
                 .Size(0)
                 .Query(q => RecentEventQuery(q, orphanedEventCutoffUtc))
                 .AddAggregation("terms_organization_id", a => a.Terms(c => c.Field(f => f.OrganizationId).Include(new TermsInclude(batchNumber, buckets)).Size(batchSize * 2))));
+            _logger.LogRequest(organizationIdTerms);
             EnsureValidSearchResponse(organizationIdTerms, "getting organization ids");
 
             string[] organizationIds = organizationIdTerms.Aggregations?.GetStringTerms("terms_organization_id")?.Buckets.Select(b => b.Key.ToString()!).ToArray() ?? [];
@@ -284,6 +293,7 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
                 .Query(q => q.Bool(b => b.Filter(
                     f => f.Terms(t => t.Field(e => e.OrganizationId).Terms(new TermsQueryField(missingOrganizationIds.Select(id => FieldValueHelper.ToFieldValue(id)).ToList()))),
                     f => RecentEventQuery(f, orphanedEventCutoffUtc)))));
+            _logger.LogRequest(deleteResponse);
             EnsureValidDeleteResponse(deleteResponse, "deleting events with missing organizations");
             totalDeletedEventCount += deleteResponse.Deleted ?? 0;
         }
@@ -328,6 +338,7 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
                         _logger.LogError("Error parsing duplicate signature {DuplicateSignature}", duplicateSignature.Key.ToString());
                         continue;
                     }
+
                     projectId = parts[0];
                     signature = parts[1];
 
@@ -357,10 +368,10 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
                     }
 
                     targetStack.CreatedUtc = stacks.Documents.Min(d => d.CreatedUtc);
-                    targetStack.Status = stacks.Documents.FirstOrDefault(d => d.Status != StackStatus.Open)?.Status ?? StackStatus.Open;
+                    targetStack.SetStatus(stacks.Documents.FirstOrDefault(d => d.Status is not StackStatus.Open)?.Status ?? StackStatus.Open);
                     targetStack.LastOccurrence = stacks.Documents.Max(d => d.LastOccurrence);
                     targetStack.SnoozeUntilUtc = stacks.Documents.Max(d => d.SnoozeUntilUtc);
-                    targetStack.DateFixed = stacks.Documents.Max(d => d.DateFixed); ;
+                    targetStack.DateFixed = stacks.Documents.Max(d => d.DateFixed);
                     targetStack.TotalOccurrences += duplicateStacks.Sum(d => d.TotalOccurrences);
                     targetStack.Tags.AddRange(duplicateStacks.SelectMany(d => d.Tags));
                     targetStack.References = stacks.Documents.SelectMany(d => d.References).Distinct().ToList();
