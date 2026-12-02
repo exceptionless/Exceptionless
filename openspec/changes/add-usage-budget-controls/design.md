@@ -193,7 +193,7 @@ TTL: short window, aligned with usage bucket/window duration.
 
 If cached throttle state expires, the system can re-evaluate based on current usage counters.
 
-`EnableSmartProjectThrottling` defaults to enabled and acts only as an operational kill switch for automatic smart throttling. Project-list status enrichment bulk-reads these short-lived keys once.
+Automatic smart throttling requires setting `EnableSmartProjectThrottling` to `true`. An unset flag preserves the existing admission behavior. Project-list status enrichment bulk-reads these short-lived keys once.
 
 ### Smart throttling notification
 

@@ -80,6 +80,16 @@
     <Card.Header>
         <Card.Title>Project event budget</Card.Title>
         <Card.Description>Optionally cap accepted events for this project without changing the organization allowance.</Card.Description>
+        <dl class="text-muted-foreground flex flex-wrap gap-x-2 text-sm">
+            <dt>Current project limit</dt>
+            <dd>
+                {#if project.effective_ingest_limit == null}
+                    Organization allowance
+                {:else}
+                    <NumberFormatter value={project.effective_ingest_limit} /> events per month
+                {/if}
+            </dd>
+        </dl>
     </Card.Header>
     <form
         onsubmit={(event) => {
@@ -163,14 +173,18 @@
                     {#snippet children(values)}
                         {@const draftLimit = createProjectIngestLimit(values.type, values.value)}
                         {@const effectiveLimit = getEffectiveProjectLimit(organizationLimit, draftLimit)}
-                        <p class="text-muted-foreground text-sm" aria-live="polite">
-                            Effective project limit:
-                            {#if effectiveLimit == null}
-                                organization allowance
-                            {:else}
-                                <NumberFormatter value={effectiveLimit} /> events per month
+                        <div aria-live="polite">
+                            {#if effectiveLimit !== (project.effective_ingest_limit ?? null)}
+                                <p class="text-muted-foreground text-sm">
+                                    Limit after saving:
+                                    {#if effectiveLimit == null}
+                                        organization allowance
+                                    {:else}
+                                        <NumberFormatter value={effectiveLimit} /> events per month
+                                    {/if}
+                                </p>
                             {/if}
-                        </p>
+                        </div>
                         {#if values.type === 'fixed' && organizationLimit >= 0 && (draftLimit?.fixed_limit ?? 0) > organizationLimit}
                             <Alert.Root role="status">
                                 <Alert.Title>Fixed limit will be clamped</Alert.Title>

@@ -153,7 +153,7 @@ public partial class UsageService
         }
 
         if (selectedCandidates.Count > allowance.EventsLeft)
-            selectedCandidates = selectedCandidates.OrderBy(candidate => candidate.Hash).Take(allowance.EventsLeft).ToArray();
+            selectedCandidates = selectedCandidates.Take(allowance.EventsLeft).ToArray();
 
         int[] acceptedIndexes = selectedCandidates.OrderBy(candidate => candidate.Index).Select(candidate => candidate.Index).ToArray();
         var smartThrottle = allowance.SmartThrottle.IsThrottled

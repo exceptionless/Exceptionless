@@ -354,9 +354,9 @@ Given an organization has unlimited allowance and the project has no explicit ca
 When ingestion evaluates the already-loaded organization and project
 Then it must not reload either model or query the organization project count.
 
-#### Scenario: Kill switch is disabled
+#### Scenario: Automatic sampling is not enabled
 
-Given EnableSmartProjectThrottling is false
+Given EnableSmartProjectThrottling is unset or false
 When a noisy project submits events
 Then automatic sampling must be bypassed
 And explicit project and organization limits must remain enforced.

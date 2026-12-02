@@ -14,6 +14,10 @@ public class CountingMailer : IMailer
     public List<OrganizationBudgetAlertCall> OrganizationBudgetAlertCalls { get; } = [];
     public List<ProjectThrottleCall> ProjectThrottleCalls { get; } = [];
 
+    public List<OrganizationTrialEndingCall> OrganizationTrialEndingCalls { get; } = [];
+
+    public List<UserEmailVerifyCall> UserEmailVerifyCalls { get; } = [];
+
     /// <summary>
     /// When true, <see cref="SendOrganizationNoticeAsync"/> throws instead of recording a call.
     /// Reset by <see cref="Reset"/>.
@@ -21,13 +25,25 @@ public class CountingMailer : IMailer
     public bool ShouldThrow { get; set; }
     public int? ThrowOnOrganizationBudgetAlertAttempt { get; set; }
 
+    /// <summary>
+    /// Runs after each recorded <see cref="SendOrganizationTrialEndingAsync"/> call. Reset by <see cref="Reset"/>.
+    /// </summary>
+    public Action? OnOrganizationTrialEnding { get; set; }
+
     public Task<bool> SendContactRequestAsync(string name, string emailAddress, string? company, string? subject, string message, string? clientIpAddress, string? userAgent, string? referrer)
     {
         return Task.FromResult(true);
     }
 
+    public List<EventNoticeCall> EventNoticeCalls { get; } = [];
+
     public Task<bool> SendEventNoticeAsync(User user, PersistentEvent ev, Project project, bool isNew, bool isRegression, int totalOccurrences)
     {
+        lock (EventNoticeCalls)
+        {
+            EventNoticeCalls.Add(new EventNoticeCall(user.Id, ev.Id, isNew, isRegression));
+        }
+
         return Task.FromResult(true);
     }
 
@@ -81,13 +97,29 @@ public class CountingMailer : IMailer
         return Task.CompletedTask;
     }
 
+    public Task SendOrganizationTrialEndingAsync(User user, Organization organization)
+    {
+        lock (OrganizationTrialEndingCalls)
+        {
+            OrganizationTrialEndingCalls.Add(new OrganizationTrialEndingCall(user.Id, organization.Id));
+        }
+
+        OnOrganizationTrialEnding?.Invoke();
+        return Task.CompletedTask;
+    }
+
     public Task SendProjectDailySummaryAsync(User user, Project project, IEnumerable<Stack>? mostFrequent, IEnumerable<Stack>? newest, DateTime startDate, bool hasSubmittedEvents, double count, double uniqueCount, double newCount, double fixedCount, int blockedCount, int tooBigCount, bool isFreePlan)
     {
         return Task.CompletedTask;
     }
 
-    public Task SendUserEmailVerifyAsync(User user)
+    public Task SendUserEmailVerifyAsync(User user, bool isNewAccount = false)
     {
+        lock (UserEmailVerifyCalls)
+        {
+            UserEmailVerifyCalls.Add(new UserEmailVerifyCall(user.EmailAddress, isNewAccount));
+        }
+
         return Task.CompletedTask;
     }
 
@@ -104,6 +136,7 @@ public class CountingMailer : IMailer
         {
             OrganizationNoticeCalls.Clear();
         }
+
         lock (OrganizationBudgetAlertCalls)
         {
             OrganizationBudgetAlertCalls.Clear();
@@ -112,11 +145,35 @@ public class CountingMailer : IMailer
         {
             ProjectThrottleCalls.Clear();
         }
-        ShouldThrow = false;
         ThrowOnOrganizationBudgetAlertAttempt = null;
+
+        lock (EventNoticeCalls)
+        {
+            EventNoticeCalls.Clear();
+        }
+
+        lock (OrganizationTrialEndingCalls)
+        {
+            OrganizationTrialEndingCalls.Clear();
+        }
+
+        lock (UserEmailVerifyCalls)
+        {
+            UserEmailVerifyCalls.Clear();
+        }
+
+        ShouldThrow = false;
+        OnOrganizationTrialEnding = null;
     }
 }
 
 public record OrganizationNoticeCall(string UserId, string OrganizationId, bool IsOverMonthlyLimit, bool IsOverHourlyLimit);
+
 public record OrganizationBudgetAlertCall(string UserId, string OrganizationId, int Threshold, int ThresholdEventCount, int CurrentEventCount, int EventLimit);
 public record ProjectThrottleCall(string UserId, string OrganizationId, string ProjectId, double SampleRate, int CurrentEventCount, int EventLimit);
+
+public record EventNoticeCall(string UserId, string EventId, bool IsNew, bool IsRegression);
+
+public record OrganizationTrialEndingCall(string UserId, string OrganizationId);
+
+public record UserEmailVerifyCall(string EmailAddress, bool IsNewAccount);

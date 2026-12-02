@@ -563,6 +563,36 @@ public sealed partial class UsageServiceTests
     }
 
     [Fact]
+    public async Task ReserveEventIngestAsync_PartialBatchWithProjectCap_PreservesInputOrder()
+    {
+        // Arrange
+        var organization = await _organizationRepository.AddAsync(new Organization
+        {
+            Name = "Test",
+            MaxEventsPerMonth = 1000,
+            PlanId = _plans.SmallPlan.Id
+        }, o => o.ImmediateConsistency().Cache());
+        var project = await _projectRepository.AddAsync(new Project
+        {
+            Name = "Test",
+            OrganizationId = organization.Id,
+            NextSummaryEndOfDayTicks = TimeProvider.GetUtcNow().UtcDateTime.Ticks,
+            IngestLimit = new ProjectIngestLimit { Type = ProjectIngestLimitType.Fixed, FixedLimit = 1 }
+        }, o => o.ImmediateConsistency().Cache());
+        EventIngestCandidate[] candidates = [new(0, 2), new(1, 1)];
+
+        // Act
+        var reservation = await _usageService.ReserveEventIngestAsync(organization, project, "partial-batch", candidates, TestCancellationToken);
+        await _usageService.CompleteEventIngestReservationAsync(reservation, organization, 1);
+
+        // Assert
+        Assert.Equal(0, Assert.Single(reservation.AcceptedIndexes));
+        var usage = await _usageService.GetUsageAsync(organization.Id, project.Id);
+        Assert.Equal(1, usage.CurrentUsage.Total);
+        Assert.Equal(1, usage.CurrentUsage.Blocked);
+    }
+
+    [Fact]
     public async Task CompleteEventIngestReservationAsync_ReleasesUnprocessedCapacity()
     {
         var organization = await _organizationRepository.AddAsync(new Organization { Name = "Test", MaxEventsPerMonth = 1000, PlanId = _plans.SmallPlan.Id }, o => o.ImmediateConsistency().Cache());

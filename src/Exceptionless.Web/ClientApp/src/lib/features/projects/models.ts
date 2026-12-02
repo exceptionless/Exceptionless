@@ -1,7 +1,21 @@
 import type { UpdateProject as GeneratedUpdateProject } from '#generated/api.ts';
 
+export type {
+    ClientConfiguration,
+    DiscardedEnvironment,
+    NewProject,
+    NewProjectEnvironment,
+    NotificationSettings,
+    ProjectDiscardedEnvironments,
+    ProjectEnvironment,
+    ProjectEnvironmentSettings,
+    ProjectIngestLimit,
+    UpdateProjectEnvironment,
+    UpdateProjectEnvironmentSettings,
+    ViewProject
+} from '#generated/api.ts';
+
 export { ProjectIngestLimitType } from '#generated/api.ts';
-export type { ClientConfiguration, NewProject, NotificationSettings, ProjectIngestLimit, ViewProject } from '#generated/api.ts';
 export interface ClientConfigurationSetting {
     key: string;
     value: string;

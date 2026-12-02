@@ -35,6 +35,7 @@ public sealed class RazorEmailTemplateRenderer : IEmailTemplateRenderer
             OrganizationNoticeEmail value => RenderComponentAsync<OrganizationNotice, OrganizationNoticeEmail>(value),
             OrganizationPaymentFailedEmail value => RenderComponentAsync<OrganizationPaymentFailed, OrganizationPaymentFailedEmail>(value),
             OrganizationBudgetAlertEmail value => RenderComponentAsync<OrganizationBudgetAlert, OrganizationBudgetAlertEmail>(value),
+            OrganizationTrialEndingEmail value => RenderComponentAsync<OrganizationTrialEnding, OrganizationTrialEndingEmail>(value),
             ProjectDailySummaryEmail value => RenderComponentAsync<ProjectDailySummary, ProjectDailySummaryEmail>(value),
             ProjectSmartThrottleEmail value => RenderComponentAsync<ProjectSmartThrottle, ProjectSmartThrottleEmail>(value),
             UserEmailVerifyEmail value => RenderComponentAsync<UserEmailVerify, UserEmailVerifyEmail>(value),

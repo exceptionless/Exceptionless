@@ -94,7 +94,9 @@ for (const width of [1280, 390]) {
                 const id = resource === 'project' ? PROJECT_ID : ORGANIZATION_ID;
                 await page.goto(`/${resource}/${id}/usage`);
                 if (resource === 'project') {
-                    await expect(page.getByText('Current project limit', { exact: true })).toBeVisible({ timeout: 2000 });
+                    const budget = page.locator('[data-slot="card"]').filter({ hasText: 'Project event budget' });
+                    await expect(budget.getByText('Current project limit', { exact: true })).toBeVisible();
+                    await expect(budget.getByText('100 events per month', { exact: true })).toBeVisible();
                 }
                 const input = page.getByRole('textbox', { name: resource === 'project' ? 'Monthly event count' : 'Threshold percentages' });
                 const save = page.getByRole('button', { name: resource === 'project' ? 'Save project budget' : 'Save budget alerts' });

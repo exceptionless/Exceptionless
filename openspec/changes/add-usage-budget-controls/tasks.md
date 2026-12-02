@@ -117,7 +117,7 @@
     * Detect projects contributing to usage spikes.
     * Apply smart throttling to noisy projects where possible instead of organization-wide full blocking.
     * Use the canonically invalidated repository project-count cache only after spike criteria require fair-share evaluation.
-    * Add `EnableSmartProjectThrottling`, default enabled, as an operational kill switch.
+    * Add `EnableSmartProjectThrottling`, default disabled, to opt in to automatic sampling.
     * Verification:
         * Tests where Project A spikes and Project B remains unaffected.
         * Tests where multiple projects are evaluated independently.

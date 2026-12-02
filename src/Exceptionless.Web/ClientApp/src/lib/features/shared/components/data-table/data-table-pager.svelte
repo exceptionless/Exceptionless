@@ -18,12 +18,13 @@
     import { scrollTableToFirstRow } from './data-table-scroll';
 
     interface Props {
+        class?: string;
         table: Table<StockFeatures, TData>;
         value: number;
         variant?: 'floating' | 'simple';
     }
 
-    let { table, value = $bindable(), variant = 'simple' }: Props = $props();
+    let { class: className, table, value = $bindable(), variant = 'simple' }: Props = $props();
     let pagerElement = $state<HTMLElement>();
 
     const currentPage = $derived((table.options.state?.pagination?.pageIndex ?? table.store.state.pagination.pageIndex) + 1);
@@ -69,7 +70,7 @@
     }
 </script>
 
-<nav aria-label="Table pagination" bind:this={pagerElement} class="ml-auto shrink-0" data-variant={variant}>
+<nav aria-label="Table pagination" bind:this={pagerElement} class={cn('ml-auto shrink-0', className)} data-variant={variant}>
     <ButtonGroup.Root aria-label="Pagination controls">
         <DataTablePageSize bind:value joined={variant === 'floating'} {onBeforePageSizeChange} size="default" {table} />
         <ButtonGroup.Text

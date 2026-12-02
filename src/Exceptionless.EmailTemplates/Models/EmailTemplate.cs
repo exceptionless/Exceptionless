@@ -65,6 +65,13 @@ public sealed record OrganizationBudgetAlertEmail(
     string NotificationSettingsUrl)
     : EmailTemplate(Subject, new EmailAction("View Usage", UsageUrl));
 
+public sealed record OrganizationTrialEndingEmail(
+    string Subject,
+    string OrganizationName,
+    string TrialEndsDate,
+    string UpgradeUrl)
+    : EmailTemplate(Subject, new EmailAction("Upgrade Plan", UpgradeUrl));
+
 public sealed record ProjectDailySummaryEmail(
     string Subject,
     string ProjectName,
@@ -101,7 +108,7 @@ public sealed record ProjectSmartThrottleEmail(
 
 public sealed record StackSummary(string Title, string? TypeName, bool IsRegressed, string Url);
 
-public sealed record UserEmailVerifyEmail(string Subject, string UserFullName, EmailAction Action)
+public sealed record UserEmailVerifyEmail(string Subject, string UserFullName, bool IsNewAccount, string AppUrl, EmailAction Action)
     : EmailTemplate(Subject, Action);
 
 public sealed record UserPasswordResetEmail(string Subject, string UserFullName, string CancelUrl, EmailAction Action)
