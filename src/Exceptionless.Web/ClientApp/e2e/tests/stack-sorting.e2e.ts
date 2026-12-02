@@ -40,7 +40,10 @@ test('stack sort survives reload and resets pagination and selection without sen
     expect(requests.every((url) => !url.searchParams.has('sort'))).toBe(true);
 });
 
-test('legacy stack view aliases survive reset and save', async ({ e2eScenario, page, request }) => {
+test('legacy stack view aliases survive reset and save', async ({ e2eApi, e2eScenario, page, request }) => {
+    // Arrange
+    await ExceptionlessE2EJourney.fromScenario(page, e2eApi, e2eScenario).submitRepresentativeEvent();
+
     for (const [sort, label, mode, explicitSort] of [
         ['-events', 'Events', 'stack_frequent', false],
         ['-last', 'Last', 'stack_recent', false],

@@ -344,6 +344,21 @@ export function toDateMathRange(start: Date, end: Date): string {
 }
 
 /**
+ * A date math range from the start of the local day of `since` until now, e.g. `[2026-07-01T22:00:00.000Z TO now]` for
+ * July 2 in Amsterdam. The start is written in UTC: the list sends today's UTC offset, which differs from the start's across
+ * a daylight saving change and would move a local start by an hour. Returns undefined when `since` is missing or invalid.
+ */
+export function toDateMathRangeSinceStartOfDay(since?: Date | null | string): string | undefined {
+    const start = since ? new Date(since) : undefined;
+    if (!start || Number.isNaN(start.getTime())) {
+        return undefined;
+    }
+
+    start.setHours(0, 0, 0, 0);
+    return `[${start.toISOString()} TO now]`;
+}
+
+/**
  * Validate and resolve a time expression to an actual date
  * Returns null if the expression is invalid, otherwise returns the resolved Date
  */
