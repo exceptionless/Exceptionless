@@ -1,5 +1,6 @@
 @import 'tailwindcss';
 @import 'tw-animate-css';
+@import 'shadcn-svelte/tailwind.css';
 @import './ai-elements.css';
 @source '../node_modules/streamdown-svelte/dist/**/*.{js,svelte,ts}';
 

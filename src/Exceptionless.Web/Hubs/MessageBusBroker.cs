@@ -36,12 +36,13 @@ public sealed class MessageBusBroker : IStartupAction
 
         _logger.LogDebug("Subscribing to message bus notifications");
         await Task.WhenAll(
+            _subscriber.SubscribeAsync<BackgroundTaskUpdated>(OnBackgroundTaskUpdatedAsync, shutdownToken),
             _subscriber.SubscribeAsync<EntityChanged>(OnEntityChangedAsync, shutdownToken),
             _subscriber.SubscribeAsync<PlanChanged>(OnPlanChangedAsync, shutdownToken),
             _subscriber.SubscribeAsync<PlanOverage>(OnPlanOverageAsync, shutdownToken),
-            _subscriber.SubscribeAsync<UserMembershipChanged>(OnUserMembershipChangedAsync, shutdownToken),
             _subscriber.SubscribeAsync<ReleaseNotification>(OnReleaseNotificationAsync, shutdownToken),
-            _subscriber.SubscribeAsync<SystemNotification>(OnSystemNotificationAsync, shutdownToken)
+            _subscriber.SubscribeAsync<SystemNotification>(OnSystemNotificationAsync, shutdownToken),
+            _subscriber.SubscribeAsync<UserMembershipChanged>(OnUserMembershipChangedAsync, shutdownToken)
         );
         _logger.LogDebug("Subscribed to message bus notifications");
     }
@@ -57,8 +58,6 @@ public sealed class MessageBusBroker : IStartupAction
         // manage user organization group membership
         var userConnectionIds = _connectionRegistry.GetUserConnections(userMembershipChanged.UserId);
         _logger.LogTrace("Attempting to update user {User} active groups for {UserConnectionCount} connections", userMembershipChanged.UserId, userConnectionIds.Count);
-        if (userMembershipChanged.ChangeType is ChangeType.Removed && userConnectionIds.Count > 0)
-            TypedSend(userConnectionIds.Where(connectionId => _connectionRegistry.GetGroups(connectionId).Contains(userMembershipChanged.OrganizationId)), userMembershipChanged);
 
         foreach (string connectionId in userConnectionIds)
         {
@@ -73,6 +72,11 @@ public sealed class MessageBusBroker : IStartupAction
         }
 
         await GroupSendAsync(userMembershipChanged.OrganizationId, userMembershipChanged);
+
+        // The removed user's connections just left the group, so the group send above skipped them. Tell them directly
+        // so their organization list and current organization update.
+        if (userMembershipChanged.ChangeType is ChangeType.Removed && userConnectionIds.Count > 0)
+            TypedSend(userConnectionIds, userMembershipChanged);
     }
 
     internal async Task OnEntityChangedAsync(EntityChanged ec, CancellationToken cancellationToken = default)
@@ -195,6 +199,17 @@ public sealed class MessageBusBroker : IStartupAction
         {
             _logger.LogTrace("Sending plan overage message to organization: {Organization}", planOverage.OrganizationId);
             return GroupSendAsync(planOverage.OrganizationId, planOverage);
+        }
+
+        return Task.CompletedTask;
+    }
+
+    internal Task OnBackgroundTaskUpdatedAsync(BackgroundTaskUpdated backgroundTaskUpdated, CancellationToken cancellationToken = default)
+    {
+        if (backgroundTaskUpdated is not null)
+        {
+            _logger.LogTrace("Sending background task {TaskId} update to organization: {Organization}", backgroundTaskUpdated.Id, backgroundTaskUpdated.OrganizationId);
+            return GroupSendAsync(backgroundTaskUpdated.OrganizationId, backgroundTaskUpdated);
         }
 
         return Task.CompletedTask;

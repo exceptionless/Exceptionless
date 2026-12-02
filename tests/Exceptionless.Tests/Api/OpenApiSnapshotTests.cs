@@ -47,6 +47,7 @@ public sealed class OpenApiSnapshotTests : IClassFixture<AppWebHostFactory>
         var paths = document.RootElement.GetProperty("paths");
 
         // Assert
+        Assert.Equal("3.2.0", document.RootElement.GetProperty("openapi").GetString());
         Assert.True(paths.TryGetProperty("/api/v2/push", out var pushPath));
         var pushGet = pushPath.GetProperty("get");
         AssertResponseCodes(pushGet, "200", "401", "404", "429", "503");
@@ -75,6 +76,9 @@ public sealed class OpenApiSnapshotTests : IClassFixture<AppWebHostFactory>
         Assert.True(paths.TryGetProperty("/api/v2/assistant/chat", out var assistantChatPath));
         Assert.True(assistantChatPath.TryGetProperty("post", out var assistantChatPost));
         AssertResponseCodes(assistantChatPost, "200", "400", "401", "403", "404", "426", "429", "503");
+
+        var addUserPost = paths.GetProperty("/api/v2/organizations/{id}/users/{email}").GetProperty("post");
+        AssertResponseCodes(addUserPost, "200", "403", "404", "426", "429");
 
         Assert.True(paths.TryGetProperty("/api/v2/events/by-ref/{referenceId}/user-description", out var userDescriptionPath));
         Assert.True(userDescriptionPath.TryGetProperty("post", out var userDescriptionPost));

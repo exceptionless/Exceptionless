@@ -10,12 +10,14 @@
     import { getProblemMessage } from '#shared/validation.ts';
 
     import type { Stack } from '../models';
+    import type { SnoozePeriod } from './stack-bulk-actions.svelte.ts';
 
     import { postChangeStatus, postMarkFixed, postMarkSnoozed } from '../api.svelte';
     import { StackStatus } from '../models';
     import { stackStatuses } from '../options';
     import MarkStackDiscardedDialog from './dialogs/mark-stack-discarded-dialog.svelte';
     import MarkStackFixedInVersionDialog from './dialogs/mark-stack-fixed-in-version-dialog.svelte';
+    import StackStatusMenuItems from './stack-status-menu-items.svelte';
 
     interface Props {
         stack: Stack;
@@ -89,8 +91,8 @@
         }
     }
 
-    async function markSnoozed(timePeriod?: '6hours' | 'day' | 'month' | 'week') {
-        let snoozeUntilUtc = new SvelteDate();
+    async function markSnoozed(timePeriod: SnoozePeriod) {
+        const snoozeUntilUtc = new SvelteDate();
         switch (timePeriod) {
             case '6hours':
                 snoozeUntilUtc.setHours(snoozeUntilUtc.getHours() + 6);
@@ -98,12 +100,11 @@
             case 'day':
                 snoozeUntilUtc.setDate(snoozeUntilUtc.getDate() + 1);
                 break;
+            case 'month':
+                snoozeUntilUtc.setMonth(snoozeUntilUtc.getMonth() + 1);
+                break;
             case 'week':
                 snoozeUntilUtc.setDate(snoozeUntilUtc.getDate() + 7);
-                break;
-            case 'month':
-            default:
-                snoozeUntilUtc.setMonth(snoozeUntilUtc.getMonth() + 1);
                 break;
         }
 
@@ -126,26 +127,14 @@
     </DropdownMenu.Trigger>
     <DropdownMenu.Content>
         <DropdownMenu.Group>
-            <DropdownMenu.GroupHeading>Update Status</DropdownMenu.GroupHeading>
-            <DropdownMenu.Separator />
-            <DropdownMenu.Item title="Mark this stack as open" onclick={() => markOpen()}>Open</DropdownMenu.Item>
-            <DropdownMenu.Item title="Mark this stack as fixed" onclick={() => (openMarkStackFixedInVersionDialog = true)}>Fixed</DropdownMenu.Item>
-            <DropdownMenu.Sub>
-                <DropdownMenu.SubTrigger title="Hide this stack from reports and mutes occurrence notifications" onclick={() => markSnoozed()}
-                    >Snoozed</DropdownMenu.SubTrigger
-                >
-                <DropdownMenu.SubContent>
-                    <DropdownMenu.Item onclick={() => markSnoozed('6hours')}>6 Hours</DropdownMenu.Item>
-                    <DropdownMenu.Item onclick={() => markSnoozed('day')}>1 Day</DropdownMenu.Item>
-                    <DropdownMenu.Item onclick={() => markSnoozed('week')}>1 Week</DropdownMenu.Item>
-                    <DropdownMenu.Item onclick={() => markSnoozed('month')}>1 Month</DropdownMenu.Item>
-                </DropdownMenu.SubContent>
-            </DropdownMenu.Sub>
-            <DropdownMenu.Item title="Stop sending occurrence notifications for this stack" onclick={() => markIgnored()}>Ignored</DropdownMenu.Item>
-            <DropdownMenu.Item
-                title="All future occurrences will be discarded and will not count against your event limit"
-                onclick={() => (openMarkStackDiscardedDialog = true)}>Discarded</DropdownMenu.Item
-            >
+            <DropdownMenu.GroupHeading class="text-muted-foreground px-1.5 py-1 text-xs font-medium">Change status</DropdownMenu.GroupHeading>
+            <StackStatusMenuItems
+                onDiscarded={() => (openMarkStackDiscardedDialog = true)}
+                onFixed={() => (openMarkStackFixedInVersionDialog = true)}
+                onIgnored={() => markIgnored()}
+                onOpen={() => markOpen()}
+                onSnoozed={(period) => markSnoozed(period)}
+            />
         </DropdownMenu.Group>
     </DropdownMenu.Content>
 </DropdownMenu.Root>

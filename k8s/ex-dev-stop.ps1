@@ -10,6 +10,7 @@ kubectl scale deployment/ex-$ENV-jobs-event-posts --replicas=0 --namespace ex-$E
 kubectl scale deployment/ex-$ENV-jobs-event-user-descriptions --replicas=0 --namespace ex-$ENV
 kubectl scale deployment/ex-$ENV-jobs-mail-message --replicas=0 --namespace ex-$ENV
 kubectl scale deployment/ex-$ENV-jobs-stack-event-count --replicas=0 --namespace ex-$ENV
+kubectl scale deployment/ex-$ENV-jobs-stack-status --replicas=0 --namespace ex-$ENV
 kubectl scale deployment/ex-$ENV-jobs-web-hooks --replicas=0 --namespace ex-$ENV
 kubectl scale deployment/ex-$ENV-jobs-work-item --replicas=0 --namespace ex-$ENV
 

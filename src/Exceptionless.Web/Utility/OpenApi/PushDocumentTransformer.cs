@@ -27,7 +27,7 @@ public sealed class PushDocumentTransformer : IOpenApiDocumentTransformer
                         ["200"] = new OpenApiResponse
                         {
                             Description = "Server-sent event stream.",
-                            Content = new Dictionary<string, OpenApiMediaType>
+                            Content = new Dictionary<string, IOpenApiMediaType>
                             {
                                 ["text/event-stream"] = new OpenApiMediaType
                                 {

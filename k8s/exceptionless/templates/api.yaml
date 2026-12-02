@@ -92,7 +92,7 @@ spec:
                 fieldRef:
                   fieldPath: metadata.uid
 {{- include "exceptionless.otel-env" . | indent 12 }}
-            - name: RunJobsInProcess
+            - name: EX_RunJobsInProcess
               value: 'false'
             # SSE rollout prerequisite: Azure Application Gateway for Containers Ingress API
             # does not support the routeTimeout=0s override required for long-lived SSE streams.
