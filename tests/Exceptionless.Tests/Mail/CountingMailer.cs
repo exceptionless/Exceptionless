@@ -12,6 +12,7 @@ public class CountingMailer : IMailer
 
     public List<OrganizationNoticeCall> OrganizationNoticeCalls { get; } = [];
     public List<OrganizationBudgetAlertCall> OrganizationBudgetAlertCalls { get; } = [];
+    public List<ProjectThrottleCall> ProjectThrottleCalls { get; } = [];
 
     public List<OrganizationTrialEndingCall> OrganizationTrialEndingCalls { get; } = [];
 
@@ -87,6 +88,15 @@ public class CountingMailer : IMailer
         return Task.CompletedTask;
     }
 
+    public Task SendProjectThrottledNoticeAsync(User user, Organization organization, Project project, double sampleRate, int currentEventCount, int eventLimit)
+    {
+        lock (ProjectThrottleCalls)
+        {
+            ProjectThrottleCalls.Add(new ProjectThrottleCall(user.Id, organization.Id, project.Id, sampleRate, currentEventCount, eventLimit));
+        }
+        return Task.CompletedTask;
+    }
+
     public Task SendOrganizationTrialEndingAsync(User user, Organization organization)
     {
         lock (OrganizationTrialEndingCalls)
@@ -131,6 +141,10 @@ public class CountingMailer : IMailer
         {
             OrganizationBudgetAlertCalls.Clear();
         }
+        lock (ProjectThrottleCalls)
+        {
+            ProjectThrottleCalls.Clear();
+        }
         ThrowOnOrganizationBudgetAlertAttempt = null;
 
         lock (EventNoticeCalls)
@@ -156,6 +170,7 @@ public class CountingMailer : IMailer
 public record OrganizationNoticeCall(string UserId, string OrganizationId, bool IsOverMonthlyLimit, bool IsOverHourlyLimit);
 
 public record OrganizationBudgetAlertCall(string UserId, string OrganizationId, int Threshold, int ThresholdEventCount, int CurrentEventCount, int EventLimit);
+public record ProjectThrottleCall(string UserId, string OrganizationId, string ProjectId, double SampleRate, int CurrentEventCount, int EventLimit);
 
 public record EventNoticeCall(string UserId, string EventId, bool IsNew, bool IsRegression);
 

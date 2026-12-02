@@ -48,6 +48,74 @@ public sealed class UsageBudgetNotificationTests : TestWithServices
         services.Replace(ServiceDescriptor.Singleton<IMailer>(serviceProvider => serviceProvider.GetRequiredService<CountingMailer>()));
     }
 
+    [Theory]
+    [InlineData(1_000_000, 1)]
+    [InlineData(100_000_000, 0)]
+    public async Task ProjectHandler_PlanChangedBeforeHandling_UsesLiveThrottleState(int maxEventsPerMonth, int expectedEmailCount)
+    {
+        TimeProvider.SetUtcNow(new DateTimeOffset(2026, 8, 2, 12, 0, 0, TimeSpan.Zero));
+
+        var organization = new Organization
+        {
+            Id = OrganizationId,
+            Name = "Budget Organization",
+            PlanId = "EX_XL",
+            MaxEventsPerMonth = 1_000_000
+        };
+        var project = new Project
+        {
+            Id = ProjectId,
+            OrganizationId = OrganizationId,
+            Name = "Noisy Project"
+        };
+        var user = new User
+        {
+            Id = UserId,
+            FullName = "Budget Owner",
+            EmailAddress = "budget-owner@example.org",
+            IsEmailAddressVerified = true,
+            EmailNotificationsEnabled = true
+        };
+
+        OrganizationRepository.Organization = organization;
+        ProjectRepository.Project = project;
+        ProjectRepository.ProjectCount = 3;
+        UserRepository.Users = new FindResults<User>(
+            [new FindHit<User>(UserId, user, 0, null, null, null)],
+            1,
+            null,
+            null,
+            null);
+
+        int spike = GetCurrentWindowSpike(organization.MaxEventsPerMonth);
+        await UsageService.IncrementTotalAsync(organization, project.Id, spike);
+        var allowance = await UsageService.GetEventIngestAllowanceAsync(organization, project);
+        Assert.True(allowance.SmartThrottle.IsThrottled);
+        Assert.True(await UsageService.IsProjectSmartThrottledAsync(OrganizationId, ProjectId));
+
+        organization.MaxEventsPerMonth = maxEventsPerMonth;
+        Assert.Equal(expectedEmailCount == 1, (await UsageService.GetSmartThrottleRateAsync(OrganizationId, ProjectId)).IsThrottled);
+
+        await HandleAsync(GetService<ProjectSmartThrottleWorkItemHandler>(), new ProjectSmartThrottleWorkItem
+        {
+            OrganizationId = OrganizationId,
+            ProjectId = ProjectId,
+            SampleRate = 0.99,
+            CurrentEventCount = 1,
+            EventLimit = 2,
+            UsagePeriod = TimeProvider.GetUtcNow().UtcDateTime.StartOfMonth().ToEpoch()
+        });
+
+        Assert.Equal(expectedEmailCount, Mailer.ProjectThrottleCalls.Count);
+        if (expectedEmailCount == 1)
+        {
+            var call = Assert.Single(Mailer.ProjectThrottleCalls);
+            Assert.Equal(allowance.SmartThrottle.SampleRate, call.SampleRate);
+            Assert.Equal(allowance.SmartThrottle.CurrentProjectUsage, call.CurrentEventCount);
+            Assert.Equal(allowance.SmartThrottle.FairShareLimit, call.EventLimit);
+        }
+    }
+
     [Fact]
     public async Task OrganizationHandler_LaterPageFailureRetry_SendsAllEligibleRecipientsOnce()
     {
@@ -76,6 +144,28 @@ public sealed class UsageBudgetNotificationTests : TestWithServices
         Assert.Equal(expectedUserIds, Mailer.OrganizationBudgetAlertCalls.Select(call => call.UserId));
     }
 
+    [Fact]
+    public async Task ProjectHandler_MultiplePagesAndDuplicateDelivery_SendsAllEligibleRecipientsOnce()
+    {
+        var (organization, project, expectedUserIds) = SetUpPagedRecipients();
+        await UsageService.IncrementTotalAsync(organization, project.Id, GetCurrentWindowSpike(organization.MaxEventsPerMonth));
+        Assert.True((await UsageService.GetEventIngestAllowanceAsync(organization, project)).SmartThrottle.IsThrottled);
+        var workItem = new ProjectSmartThrottleWorkItem
+        {
+            OrganizationId = OrganizationId,
+            ProjectId = ProjectId,
+            SampleRate = 0.99,
+            CurrentEventCount = 1,
+            EventLimit = 2,
+            UsagePeriod = TimeProvider.GetUtcNow().UtcDateTime.StartOfMonth().ToEpoch()
+        };
+
+        await HandleAsync(GetService<ProjectSmartThrottleWorkItemHandler>(), workItem);
+        await HandleAsync(GetService<ProjectSmartThrottleWorkItemHandler>(), workItem);
+
+        Assert.Equal(expectedUserIds, Mailer.ProjectThrottleCalls.Select(call => call.UserId));
+    }
+
     private (Organization Organization, Project Project, string[] ExpectedUserIds) SetUpPagedRecipients()
     {
         TimeProvider.SetUtcNow(new DateTimeOffset(2026, 8, 2, 12, 0, 0, TimeSpan.Zero));
@@ -102,6 +192,14 @@ public sealed class UsageBudgetNotificationTests : TestWithServices
         UserRepository.PagedUsers = users;
 
         return (organization, project, users.Skip(2).Select(user => user.Id).ToArray());
+    }
+
+    private int GetCurrentWindowSpike(int maxEventsPerMonth)
+    {
+        var utcNow = TimeProvider.GetUtcNow().UtcDateTime;
+        var endOfMonth = new DateTime(utcNow.Year, utcNow.Month, 1, 0, 0, 0, DateTimeKind.Utc).AddMonths(1);
+        double windowsLeft = Math.Max(1, Math.Ceiling((endOfMonth - utcNow).TotalMinutes / 5));
+        return (int)Math.Floor(maxEventsPerMonth / windowsLeft * 10 * 0.9);
     }
 
     private static async Task HandleAsync(WorkItemHandlerBase handler, object workItem)

@@ -97,6 +97,7 @@ public class UsageBudgetNotificationWorkItemHandlerTests : IntegrationTestsBase
         Assert.Equal(0, JsonSerializer.Deserialize<OrganizationBudgetAlert>(organizationPayload)!.UsagePeriod);
         Assert.Equal(0, JsonSerializer.Deserialize<OrganizationBudgetAlertWorkItem>(organizationPayload)!.UsagePeriod);
         Assert.Equal(0, JsonSerializer.Deserialize<ProjectSmartThrottleApplied>(projectPayload)!.UsagePeriod);
+        Assert.Equal(0, JsonSerializer.Deserialize<ProjectSmartThrottleWorkItem>(projectPayload)!.UsagePeriod);
     }
 
     [Fact]
@@ -118,6 +119,50 @@ public class UsageBudgetNotificationWorkItemHandlerTests : IntegrationTestsBase
         });
 
         Assert.Empty(Mailer.OrganizationBudgetAlertCalls);
+    }
+
+    [Fact]
+    public async Task ProjectHandler_CurrentThrottle_SendsProjectUsageAndFairShare()
+    {
+        var organization = await OrganizationRepository.GetByIdAsync(OrganizationId);
+        var project = await ProjectRepository.GetByIdAsync(ProjectId);
+        Assert.NotNull(organization);
+        Assert.NotNull(project);
+
+        int spike = GetCurrentWindowSpike(organization.MaxEventsPerMonth);
+        await UsageService.IncrementTotalAsync(organization, project.Id, spike);
+        Assert.True((await UsageService.GetEventIngestAllowanceAsync(organization, project)).SmartThrottle.IsThrottled);
+
+        await HandleAsync(GetService<ProjectSmartThrottleWorkItemHandler>(), new ProjectSmartThrottleWorkItem
+        {
+            OrganizationId = OrganizationId,
+            ProjectId = ProjectId,
+            SampleRate = 0.05,
+            CurrentEventCount = 1,
+            EventLimit = 1,
+            UsagePeriod = TimeProvider.GetUtcNow().UtcDateTime.StartOfMonth().ToEpoch()
+        });
+
+        var call = Assert.Single(Mailer.ProjectThrottleCalls);
+        Assert.Equal(spike, call.CurrentEventCount);
+        Assert.Equal(333_333, call.EventLimit);
+        Assert.Equal(0.05, call.SampleRate);
+    }
+
+    [Fact]
+    public async Task ProjectHandler_ThrottleExpiredBeforeHandling_SuppressesStaleEmail()
+    {
+        await HandleAsync(GetService<ProjectSmartThrottleWorkItemHandler>(), new ProjectSmartThrottleWorkItem
+        {
+            OrganizationId = OrganizationId,
+            ProjectId = ProjectId,
+            SampleRate = 0.05,
+            CurrentEventCount = 1,
+            EventLimit = 1,
+            UsagePeriod = TimeProvider.GetUtcNow().UtcDateTime.StartOfMonth().ToEpoch()
+        });
+
+        Assert.Empty(Mailer.ProjectThrottleCalls);
     }
 
     [Fact]
@@ -150,6 +195,41 @@ public class UsageBudgetNotificationWorkItemHandlerTests : IntegrationTestsBase
 
         Assert.Equal(2, Mailer.OrganizationBudgetAlertCalls.Count);
         Assert.Equal(2, Mailer.OrganizationBudgetAlertCalls.Select(call => call.UserId).Distinct().Count());
+    }
+
+    [Fact]
+    public async Task ProjectHandler_DuplicateDelivery_SendsRecipientOnce()
+    {
+        var organization = await OrganizationRepository.GetByIdAsync(OrganizationId);
+        var project = await ProjectRepository.GetByIdAsync(ProjectId);
+        Assert.NotNull(organization);
+        Assert.NotNull(project);
+        int spike = GetCurrentWindowSpike(organization.MaxEventsPerMonth);
+        await UsageService.IncrementTotalAsync(organization, project.Id, spike);
+        Assert.True((await UsageService.GetEventIngestAllowanceAsync(organization, project)).SmartThrottle.IsThrottled);
+
+        var workItem = new ProjectSmartThrottleWorkItem
+        {
+            OrganizationId = OrganizationId,
+            ProjectId = ProjectId,
+            SampleRate = 0.05,
+            CurrentEventCount = spike,
+            EventLimit = 333_333,
+            UsagePeriod = TimeProvider.GetUtcNow().UtcDateTime.StartOfMonth().ToEpoch()
+        };
+
+        await HandleAsync(GetService<ProjectSmartThrottleWorkItemHandler>(), workItem);
+        await HandleAsync(GetService<ProjectSmartThrottleWorkItemHandler>(), workItem);
+
+        Assert.Single(Mailer.ProjectThrottleCalls);
+    }
+
+    private int GetCurrentWindowSpike(int maxEventsPerMonth)
+    {
+        var utcNow = TimeProvider.GetUtcNow().UtcDateTime;
+        var endOfMonth = new DateTime(utcNow.Year, utcNow.Month, 1, 0, 0, 0, DateTimeKind.Utc).AddMonths(1);
+        double windowsLeft = Math.Max(1, Math.Ceiling((endOfMonth - utcNow).TotalMinutes / 5));
+        return (int)Math.Floor(maxEventsPerMonth / windowsLeft * 10 * 0.9);
     }
 
     private static async Task HandleAsync(WorkItemHandlerBase handler, object workItem)
