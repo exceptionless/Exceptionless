@@ -1,7 +1,7 @@
 import type { ConsoleMessage, Page, Request, Response } from '@playwright/test';
 
 import { expect, test } from '../fixtures/e2e-test';
-import { isApplicationApiRequest, openStackDetail, trackPendingApiRequests, waitForEventDetailResponses } from '../support/api-request-monitor';
+import { isApplicationApiRequestFailure, openStackDetail, trackPendingApiRequests, waitForEventDetailResponses } from '../support/api-request-monitor';
 import { ExceptionlessE2EJourney } from '../support/exceptionless-journey';
 import { createRepresentativeEvent } from '../support/synthetic-event';
 import {
@@ -80,7 +80,7 @@ test('stack effects stay bounded through background, paging, and navigation chao
     await test.step('open a stack route without aborting detail requests', async () => {
         const failedDetailRequests: { failure: null | string; pageUrl: string; requestUrl: string }[] = [];
         const recordFailedDetailRequest = (request: Request) => {
-            if (isApplicationApiRequest(request) && !isSseCancellation(request)) {
+            if (isApplicationApiRequestFailure(request) && !isSseCancellation(request)) {
                 failedDetailRequests.push({
                     failure: request.failure()?.errorText ?? null,
                     pageUrl: page.url(),
@@ -367,7 +367,7 @@ function recordRequest(diagnostics: RuntimeDiagnostics, request: Request, organi
 }
 
 function recordRequestFailure(diagnostics: RuntimeDiagnostics, request: Request): void {
-    if (!isApplicationApiRequest(request)) {
+    if (!isApplicationApiRequestFailure(request)) {
         return;
     }
 

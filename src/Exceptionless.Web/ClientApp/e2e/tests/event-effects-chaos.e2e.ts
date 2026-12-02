@@ -1,7 +1,7 @@
 import type { ConsoleMessage, Page, Request, Response } from '@playwright/test';
 
 import { expect, test } from '../fixtures/e2e-test';
-import { isApplicationApiRequest, openStackDetail, trackPendingApiRequests, waitForEventDetailResponses } from '../support/api-request-monitor';
+import { isApplicationApiRequestFailure, openStackDetail, trackPendingApiRequests, waitForEventDetailResponses } from '../support/api-request-monitor';
 import { ExceptionlessE2EJourney } from '../support/exceptionless-journey';
 import { createRepresentativeEvent } from '../support/synthetic-event';
 import {
@@ -387,7 +387,7 @@ function recordRequest(diagnostics: RuntimeDiagnostics, request: Request, organi
 }
 
 function recordRequestFailure(diagnostics: RuntimeDiagnostics, request: Request): void {
-    if (!isApplicationApiRequest(request)) {
+    if (!isApplicationApiRequestFailure(request)) {
         return;
     }
 

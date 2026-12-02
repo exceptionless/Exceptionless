@@ -188,8 +188,12 @@ export async function installWebSocketTestHarness(page: Page, options: { ignoreS
     }, options);
 }
 
+export function isPushStreamRequest(request: Pick<Request, 'method' | 'url'>): boolean {
+    return request.method() === 'GET' && new URL(request.url()).pathname === '/api/v2/push';
+}
+
 export function isSseCancellation(request: Pick<Request, 'failure' | 'method' | 'url'>): boolean {
-    return request.method() === 'GET' && new URL(request.url()).pathname === '/api/v2/push' && request.failure()?.errorText === 'net::ERR_ABORTED';
+    return isPushStreamRequest(request) && request.failure()?.errorText === 'net::ERR_ABORTED';
 }
 
 export async function setDocumentHidden(page: Page, hidden: boolean): Promise<void> {

@@ -1,8 +1,16 @@
 import { expect, type Page, type Request, type Response } from '@playwright/test';
 
+import { isPushStreamRequest, isSseCancellation } from './web-socket';
+
+const pushStreamsBeforeNavigation = new WeakSet<Request>();
+
+export function isApplicationApiRequestFailure(request: Request): boolean {
+    return isApplicationApiRequest(request) && !(pushStreamsBeforeNavigation.has(request) && isSseCancellation(request));
+}
+
 // The browser SDK reports its own events during navigation. These requests are
 // unrelated to the application queries that the navigation tests monitor.
-export function isApplicationApiRequest(request: Request): boolean {
+function isApplicationApiRequest(request: Request): boolean {
     const path = new URL(request.url()).pathname;
     if (!path.startsWith('/api/v2/')) {
         return false;
@@ -35,11 +43,24 @@ export function trackPendingApiRequests(page: Page): { waitForPendingRequests: (
     return {
         waitForPendingRequests: async () => {
             await expect
-                .poll(() => Array.from(pendingRequests, (request) => `${request.method()} ${request.url()}`), {
-                    message: 'Application API requests should finish before the next full-page navigation',
-                    timeout: 30_000
-                })
+                .poll(
+                    () =>
+                        Array.from(pendingRequests)
+                            .filter((request) => !isPushStreamRequest(request))
+                            .map((request) => `${request.method()} ${request.url()}`),
+                    {
+                        message: 'Application API requests should finish before the next full-page navigation',
+                        timeout: 30_000
+                    }
+                )
                 .toEqual([]);
+
+            // Full-page navigation disconnects the current document's open push stream.
+            for (const request of pendingRequests) {
+                if (isPushStreamRequest(request)) {
+                    pushStreamsBeforeNavigation.add(request);
+                }
+            }
         }
     };
 }

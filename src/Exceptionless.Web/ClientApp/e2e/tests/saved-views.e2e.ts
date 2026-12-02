@@ -1,7 +1,7 @@
 import type { Locator, Page, Request } from '@playwright/test';
 
 import { expect, test } from '../fixtures/e2e-test';
-import { isApplicationApiRequest, trackPendingApiRequests } from '../support/api-request-monitor';
+import { isApplicationApiRequestFailure, trackPendingApiRequests } from '../support/api-request-monitor';
 import { seedRepresentativeEvent } from '../support/event-data';
 import { ExceptionlessE2EJourney } from '../support/exceptionless-journey';
 import { getHistoryPageState, getVisibleText } from '../support/page-helpers';
@@ -1265,7 +1265,7 @@ test('saved view loads server state and protects drafts when the current-user lo
 function captureFailedApiRequests(page: Page): { error: null | string; method: string; url: string }[] {
     const failures: { error: null | string; method: string; url: string }[] = [];
     page.on('requestfailed', (request: Request) => {
-        if (isApplicationApiRequest(request)) {
+        if (isApplicationApiRequestFailure(request)) {
             failures.push({
                 error: request.failure()?.errorText ?? null,
                 method: request.method(),
