@@ -80,7 +80,7 @@ Budget alerts and project smart throttling notifications should follow this patt
 
 ### Overview
 
-Automatic smart project throttling is the default guardrail for sudden event spikes.
+Automatic smart project throttling handles sudden event spikes when the deployment enables `EnableSmartProjectThrottling`. Once enabled, it needs no per-project or per-stack configuration.
 
 It addresses historical feedback that:
 

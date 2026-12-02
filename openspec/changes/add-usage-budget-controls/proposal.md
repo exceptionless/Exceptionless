@@ -10,7 +10,7 @@ This change includes three related capabilities:
 2. **Automatic smart project throttling** — when a project/environment starts sending enough events to threaten the organization's budget, Exceptionless should automatically isolate throttling to the noisy project where possible, instead of stopping ingestion for the entire organization.
 3. **Optional project event budgets** — project-level budget caps that allow customers to explicitly limit how many accepted events a project can consume in the monthly usage period.
 
-Budget alerts are warning controls. Smart project throttling is the default automatic guardrail. Project event budgets are optional prevention controls for customers who want explicit per-project limits.
+Budget alerts are warning controls. Deployments can opt in to automatic smart project throttling with `EnableSmartProjectThrottling`. Project event budgets are optional prevention controls for customers who want explicit per-project limits.
 
 This change addresses customer feedback asking for budget alerts before plan overage:
 
