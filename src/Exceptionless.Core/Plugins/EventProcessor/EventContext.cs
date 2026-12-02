@@ -29,7 +29,17 @@ public class EventContext : ExtensibleObject, IPipelineContext
     public bool IsRegression { get; set; }
     public bool IncludePrivateInformation { get; set; }
     public bool AllowExtendedEventDateRange { get; set; }
+    /// <summary>
+    /// The stack signature hash. Set by the stacking plugin for platform stacking, otherwise computed from
+    /// <see cref="StackSignatureData"/> when the event is assigned to a stack.
+    /// </summary>
     public string? SignatureHash { get; set; }
+
+    /// <summary>
+    /// The hash the project's previous stacking version computes, set during an upgrade's transition period so the
+    /// event can join the stack its previous signature finds.
+    /// </summary>
+    public string? PreviousSignatureHash { get; set; }
     public IDictionary<string, string> StackSignatureData { get; private set; }
 
     public bool IsCancelled { get; set; }

@@ -229,6 +229,25 @@ if (ctx._source.{field} == true) {{
         }
     }
 
+    public async Task ChangeSignatureAsync(Stack stack, string signatureHash, SettingsDictionary signatureInfo)
+    {
+        var previous = new Stack { Id = stack.Id, OrganizationId = stack.OrganizationId, ProjectId = stack.ProjectId, SignatureHash = stack.SignatureHash };
+        stack.SignatureHash = signatureHash;
+        stack.SignatureInfo = signatureInfo;
+        stack.DuplicateSignature = String.Concat(stack.ProjectId, ":", signatureHash);
+
+        // Patch only the signature so a stale copy can't overwrite fields other events changed. Wait for the refresh so
+        // the next lookup by either signature sees the move.
+        await PatchAsync(stack.Id, new PartialPatch(new
+        {
+            signature_hash = stack.SignatureHash,
+            signature_info = stack.SignatureInfo,
+            duplicate_signature = stack.DuplicateSignature
+        }), o => o.Notifications(false).ImmediateConsistency());
+
+        await InvalidateCacheAsync([new ModifiedDocument<Stack>(stack, previous)]);
+    }
+
     public async Task<Stack?> GetStackBySignatureHashAsync(string projectId, string signatureHash)
     {
         string key = GetStackSignatureCacheKey(projectId, signatureHash);

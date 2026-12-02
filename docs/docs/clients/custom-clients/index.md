@@ -7,7 +7,8 @@ sources:
   - src/Exceptionless.Web/Api/Endpoints/EventEndpoints.cs
   - src/Exceptionless.Web/Api/Handlers/EventHandler.cs
   - src/Exceptionless.Core/Plugins/EventProcessor/Default/07_SubmissionClientPlugin.cs
-  - src/Exceptionless.Core/Plugins/EventProcessor/Default/30_SimpleErrorPlugin.cs
+  - src/Exceptionless.Core/Plugins/EventProcessor/Default/12_ErrorParsingPlugin.cs
+  - src/Exceptionless.Core/Stacking/StackingEngine.cs
 ---
 
 # Other languages and custom clients
@@ -118,7 +119,7 @@ Extra query parameters, like `host` in the Bash script, are saved as custom data
 Any language that can make an HTTPS request can send events:
 
 1. Build the event as JSON. [Event format](/docs/reference/event-format/) lists every field and the reserved data keys,
-   such as `@simple_error` for errors and `@user` for the user.
+   such as `@error` for errors and `@user` for the user.
 2. `POST` an array of events to the events URL with these headers:
    - `Authorization: Bearer YOUR_API_KEY`
    - `Content-Type: application/json`
@@ -162,10 +163,11 @@ def report_exception(error):
             "type": "error",
             "date": datetime.now(timezone.utc).isoformat(),
             "data": {
-                "@simple_error": {
+                "@error": {
                     "message": str(error),
                     "type": type(error).__name__,
-                    "stack_trace": "".join(traceback.format_tb(error.__traceback__)),
+                    "platform": "python",
+                    "raw_stack_trace": "".join(traceback.format_tb(error.__traceback__)),
                 },
             },
         }])
@@ -250,10 +252,11 @@ func reportError(err error) (int, error) {
 		Type: "error",
 		Date: time.Now(),
 		Data: map[string]any{
-			"@simple_error": map[string]string{
-				"message":     err.Error(),
-				"type":        fmt.Sprintf("%T", err),
-				"stack_trace": stackTrace(),
+			"@error": map[string]string{
+				"message":         err.Error(),
+				"type":            fmt.Sprintf("%T", err),
+				"platform":        "go",
+				"raw_stack_trace": stackTrace(),
 			},
 		},
 	}})
@@ -272,12 +275,13 @@ func chargeCard() error {
 }
 ```
 
-Exceptionless groups `@simple_error` events into stacks by the error `type` and the exact `stack_trace` text, so the
-same error from the same place lands in one stack. Keep values that change between occurrences, such as the error
-message, IDs, or memory addresses, out of `stack_trace`. That's why the Python example uses `format_tb`, which leaves
-out the message line that `format_exception` adds. The Go example records the stack where `reportError` is called,
-because Go errors don't carry one. To report where an error was created, capture the stack there, for example in your
-own error type, and send that instead.
+Send the stack trace in `raw_stack_trace` as the runtime prints it, and the server [stacks the
+error](/docs/concepts/stacking/#how-errors-are-stacked). For .NET, JavaScript, Python, Go, PHP and Ruby traces it finds
+the frame in your code; for other languages it uses the error `type`, the message, and the shape of the trace, with line
+numbers, IDs and addresses removed, so the same error from the same place lands in one stack after you edit the file. Send each cause as
+an `inner` error with its own trace. The Go example records the stack where `reportError` is called, because Go errors
+don't carry one. To report where an error was created, capture the stack there, for example in your own error type, and
+send that instead.
 
 ## Build a client library {#build-a-client}
 
@@ -302,5 +306,5 @@ Where do I find the setup steps for sending events to the Billing project?
 With the [MCP server](/docs/ai/mcp-server/) connected, your coding agent can wire it up:
 
 ```prompt agent
-Add Exceptionless error reporting to this service using the REST API at https://api.exceptionless.io/api/v2/events, following https://exceptionless.com/docs/clients/custom-clients/. Read the API key from the EXCEPTIONLESS_API_KEY environment variable, send errors as @simple_error, and never let a failed report crash the app. Then check with Exceptionless that the test error arrived.
+Add Exceptionless error reporting to this service using the REST API at https://api.exceptionless.io/api/v2/events, following https://exceptionless.com/docs/clients/custom-clients/. Read the API key from the EXCEPTIONLESS_API_KEY environment variable, send errors in @error with the stack trace as text in raw_stack_trace, and never let a failed report crash the app. Then check with Exceptionless that the test error arrived.
 ```

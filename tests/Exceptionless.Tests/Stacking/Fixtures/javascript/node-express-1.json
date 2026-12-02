@@ -1,0 +1,29 @@
+{
+  "description": "Node.js and Express: the route handler is the app frame; Express and Node internals are skipped.",
+  "error": {
+    "type": "TypeError",
+    "message": "Cannot destructure property 'email' of 'req.body' as it is undefined.",
+    "raw_stack_trace": "TypeError: Cannot destructure property 'email' of 'req.body' as it is undefined.\n    at createUser (/app/src/routes/users.js:42:11)\n    at Layer.handle [as handle_request] (/app/node_modules/express/lib/router/layer.js:95:5)\n    at next (/app/node_modules/express/lib/router/route.js:149:13)\n    at Route.dispatch (/app/node_modules/express/lib/router/route.js:119:3)\n    at process.processTicksAndRejections (node:internal/process/task_queues:95:5)"
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "node-create-user",
+    "signature": {
+      "ExceptionType": "TypeError",
+      "Method": "src/routes/users.js:createUser"
+    },
+    "frames": [
+      {
+        "name": "createUser",
+        "file_name": "/app/src/routes/users.js",
+        "line_number": 42,
+        "column": 11
+      },
+      {
+        "declaring_type": "Layer",
+        "name": "handle",
+        "file_name": "/app/node_modules/express/lib/router/layer.js"
+      }
+    ]
+  }
+}

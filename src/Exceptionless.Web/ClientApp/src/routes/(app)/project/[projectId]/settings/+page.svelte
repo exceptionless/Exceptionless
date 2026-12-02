@@ -21,6 +21,7 @@
         updateProject
     } from '#features/projects/api.svelte.ts';
     import ProjectLogLevel from '#features/projects/components/project-log-level.svelte';
+    import ProjectStackingSettings from '#features/projects/components/project-stacking-settings.svelte';
 
     let toastId = $state<number | string>();
     const projectId = $derived(page.params.projectId || '');
@@ -254,6 +255,8 @@
     <section class="space-y-2" id="error-stacking">
         <H4>Error Stacking</H4>
         <div class="space-y-4">
+            <ProjectStackingSettings {projectId} />
+
             <div class="space-y-2">
                 <Large>User Namespaces</Large>
                 <Muted

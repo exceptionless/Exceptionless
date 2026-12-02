@@ -701,7 +701,7 @@ export const appConfig: ApplicationConfig = {
   --request POST \\
   --header "Authorization: Bearer ${apiKey}" \\
   --header "Content-Type: application/json" \\
-  --data-binary '{"type":"error","environment":"production","@simple_error":{"message":"${TEST_ERROR_MESSAGE}","type":"System.Exception","stack_trace":"   at Setup.SendTestError()"}}'`,
+  --data-binary '{"type":"error","environment":"production","@error":{"message":"${TEST_ERROR_MESSAGE}","type":"System.Exception","platform":"dotnet","raw_stack_trace":"   at Setup.SendTestError()"}}'`,
                         language: 'shellscript'
                     }
                 ],
@@ -728,10 +728,11 @@ export const appConfig: ApplicationConfig = {
                         code: `$body = @{
   type = "error"
   environment = "production"
-  "@simple_error" = @{
+  "@error" = @{
     message = "${TEST_ERROR_MESSAGE}"
     type = "System.Exception"
-    stack_trace = "   at Setup.SendTestError()"
+    platform = "dotnet"
+    raw_stack_trace = "   at Setup.SendTestError()"
   }
 } | ConvertTo-Json -Depth 5
 

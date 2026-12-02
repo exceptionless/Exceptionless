@@ -3,7 +3,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { ViewProject } from './models';
 
-import { deleteProject, deleteProjectData, getProjectQuery, getProjectsQuery, postProjectData, queryKeys } from './api.svelte';
+import {
+    deleteProject,
+    deleteProjectData,
+    getProjectQuery,
+    getProjectsQuery,
+    getProjectStacking,
+    getProjectStackingPreview,
+    postProjectData,
+    queryKeys,
+    updateProjectStacking
+} from './api.svelte';
 
 const mocks = vi.hoisted(() => ({
     createMutation: vi.fn<(options: () => MutationObserverOptions<unknown, Error, void>) => void>(),
@@ -11,12 +21,13 @@ const mocks = vi.hoisted(() => ({
     delete: vi.fn(),
     getJSON: vi.fn(),
     post: vi.fn(),
+    putJSON: vi.fn(),
     queryClient: undefined as QueryClient | undefined
 }));
 vi.mock('#features/auth/index.svelte.ts', () => ({ accessToken: { current: 'test-token' } }));
 vi.mock('@foundatiofx/fetchclient', async (importOriginal) => ({
     ...(await importOriginal<typeof import('@foundatiofx/fetchclient')>()),
-    useFetchClient: () => ({ delete: mocks.delete, getJSON: mocks.getJSON, post: mocks.post })
+    useFetchClient: () => ({ delete: mocks.delete, getJSON: mocks.getJSON, post: mocks.post, putJSON: mocks.putJSON })
 }));
 vi.mock('@tanstack/svelte-query', async (importOriginal) => ({
     ...(await importOriginal<typeof import('@tanstack/svelte-query')>()),
@@ -182,5 +193,87 @@ describe('project data mutations', () => {
         expect(result).toBe(true);
         expect(mocks.delete).toHaveBeenCalledExactlyOnceWith('projects/project-id/data', { params: { key: 'CommonMethods' } });
         expect(client.getQueryState(queryKeys.id('project-id'))?.isInvalidated).toBe(true);
+    });
+});
+
+describe('project stacking', () => {
+    let client: QueryClient;
+
+    beforeEach(() => {
+        vi.resetAllMocks();
+        client = new QueryClient();
+        mocks.queryClient = client;
+    });
+
+    afterEach(() => client.clear());
+
+    it('reads the stacking settings of the project', async () => {
+        // Arrange
+        const stacking = { latest_version: 2, version: 1, versions: [] };
+        mocks.getJSON.mockResolvedValue({ data: stacking });
+        getProjectStacking({ route: { id: 'project-id' } });
+        const options = mocks.createQuery.mock.calls[0]![0]();
+
+        // Act
+        const result = await (options.queryFn as (context: unknown) => Promise<unknown>)({ signal: new AbortController().signal });
+
+        // Assert
+        expect(result).toBe(stacking);
+        expect(mocks.getJSON).toHaveBeenCalledExactlyOnceWith('projects/project-id/stacking', { signal: expect.any(AbortSignal) });
+        expect(options.queryKey).toEqual(queryKeys.stacking('project-id'));
+    });
+
+    it('stays idle until a version is chosen, then previews that version', async () => {
+        // Arrange
+        const chosen: { version?: number } = {};
+        mocks.getJSON.mockResolvedValue({ data: { version: 2 } });
+        getProjectStackingPreview({ route: { id: 'project-id' }, version: () => chosen.version });
+        const idle = mocks.createQuery.mock.calls[0]![0]();
+        chosen.version = 2;
+        const options = mocks.createQuery.mock.calls[0]![0]();
+
+        // Act
+        await (options.queryFn as (context: unknown) => Promise<unknown>)({ signal: new AbortController().signal });
+
+        // Assert
+        expect((idle.enabled as () => boolean)()).toBe(false);
+        expect((options.enabled as () => boolean)()).toBe(true);
+        expect(mocks.getJSON).toHaveBeenCalledExactlyOnceWith('projects/project-id/stacking/preview', {
+            params: { version: 2 },
+            signal: expect.any(AbortSignal)
+        });
+        expect(options.queryKey).toEqual(queryKeys.stackingPreview('project-id', 2));
+    });
+
+    it('puts the version, stores the result and refreshes the project', async () => {
+        // Arrange
+        const stacking = { latest_version: 2, previous_version: 1, version: 2, versions: [] };
+        mocks.putJSON.mockResolvedValue({ data: stacking });
+        client.setQueryData(queryKeys.id('project-id'), {});
+        updateProjectStacking({ route: { id: 'project-id' } });
+        const options = mocks.createMutation.mock.calls[0]![0]();
+
+        // Act
+        const result = await options.mutationFn!({ version: 2 } as never, undefined as never);
+        await options.onSuccess!(result as never, { version: 2 } as never, undefined as never, undefined as never);
+
+        // Assert
+        expect(mocks.putJSON).toHaveBeenCalledExactlyOnceWith('projects/project-id/stacking', { version: 2 });
+        expect(options.mutationKey).toEqual(queryKeys.updateStacking('project-id'));
+        expect(client.getQueryData(queryKeys.stacking('project-id'))).toBe(stacking);
+        expect(client.getQueryState(queryKeys.id('project-id'))?.isInvalidated).toBe(true);
+    });
+
+    it('puts only the rules when saving rules, including an empty string to remove them', async () => {
+        // Arrange
+        mocks.putJSON.mockResolvedValue({ data: { latest_version: 2, rules: '', version: 2, versions: [] } });
+        updateProjectStacking({ route: { id: 'project-id' } });
+        const options = mocks.createMutation.mock.calls[0]![0]();
+
+        // Act
+        await options.mutationFn!({ rules: '' } as never, undefined as never);
+
+        // Assert
+        expect(mocks.putJSON).toHaveBeenCalledExactlyOnceWith('projects/project-id/stacking', { rules: '' });
     });
 });

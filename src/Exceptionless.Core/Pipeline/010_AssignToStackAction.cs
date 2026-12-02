@@ -41,15 +41,24 @@ public class AssignToStackAction : EventPipelineActionBase
         {
             if (String.IsNullOrEmpty(ctx.Event.StackId))
             {
-                // only add default signature info if no other signature info has been added
-                if (ctx.StackSignatureData.Count == 0)
+                // Platform stacking computes its own hash; everything else hashes the signature values.
+                string signatureHash;
+                if (!String.IsNullOrEmpty(ctx.SignatureHash))
                 {
-                    ctx.StackSignatureData.AddItemIfNotEmpty("Type", ctx.Event.Type);
-                    ctx.StackSignatureData.AddItemIfNotEmpty("Source", ctx.Event.Source);
+                    signatureHash = ctx.SignatureHash;
                 }
+                else
+                {
+                    // only add default signature info if no other signature info has been added
+                    if (ctx.StackSignatureData.Count == 0)
+                    {
+                        ctx.StackSignatureData.AddItemIfNotEmpty("Type", ctx.Event.Type);
+                        ctx.StackSignatureData.AddItemIfNotEmpty("Source", ctx.Event.Source);
+                    }
 
-                string signatureHash = ctx.StackSignatureData.Values.ToSHA1();
-                ctx.SignatureHash = signatureHash;
+                    signatureHash = ctx.StackSignatureData.Values.ToSHA1();
+                    ctx.SignatureHash = signatureHash;
+                }
 
                 if (stacksBySignatureHash.TryGetValue(signatureHash, out var value))
                 {
@@ -59,6 +68,10 @@ public class AssignToStackAction : EventPipelineActionBase
                 {
                     ctx.Stack = await _stackRepository.GetStackBySignatureHashAsync(ctx.Event.ProjectId, signatureHash);
                 }
+
+                // After a stacking upgrade, keep using the stack the previous signature found, under the new signature.
+                if (ctx.Stack is null && !String.IsNullOrEmpty(ctx.PreviousSignatureHash) && ctx.PreviousSignatureHash != signatureHash)
+                    ctx.Stack = await MoveStackToNewSignatureAsync(ctx, signatureHash, ctx.PreviousSignatureHash);
 
                 // create new stack in distributed lock
                 if (ctx.Stack is null)
@@ -183,6 +196,31 @@ public class AssignToStackAction : EventPipelineActionBase
     public override Task ProcessAsync(EventContext ctx)
     {
         return Task.CompletedTask;
+    }
+
+    private async Task<Stack?> MoveStackToNewSignatureAsync(EventContext ctx, string signatureHash, string previousSignatureHash)
+    {
+        Stack? stack = null;
+        bool success = await _lockProvider.TryUsingAsync($"move-stack:{ctx.Event.ProjectId}:{previousSignatureHash}", async () =>
+        {
+            // Another event may have moved it already.
+            stack = await _stackRepository.GetStackBySignatureHashAsync(ctx.Event.ProjectId, signatureHash);
+            if (stack is not null)
+                return;
+
+            var previous = await _stackRepository.GetStackBySignatureHashAsync(ctx.Event.ProjectId, previousSignatureHash);
+            if (previous is null)
+                return;
+
+            _logger.LogInformation("Moving stack {StackId} to signature {SignatureHash} from {PreviousSignatureHash}", previous.Id, signatureHash, previousSignatureHash);
+            await _stackRepository.ChangeSignatureAsync(previous, signatureHash, new SettingsDictionary(ctx.StackSignatureData));
+            stack = previous;
+        }, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(10));
+
+        if (!success)
+            _logger.LogWarning("Unable to acquire the lock to move stack signature {PreviousSignatureHash} to {SignatureHash}", previousSignatureHash, signatureHash);
+
+        return stack;
     }
 
     private sealed class StackInfo

@@ -559,6 +559,62 @@ public static class ProjectEndpoints
             }
         });
 
+        group.MapGet("projects/{id:objectid}/stacking", async (string id, HttpContext httpContext, IMediator mediator, IMediatorResultMapper<HttpIResult> resultMapper)
+            => (await mediator.InvokeAsync<Result<ProjectStackingSettings>>(new ProjectMessages.GetProjectStackingSettings(id, httpContext))).ToHttpResult(resultMapper))
+        .RequireAuthorization(AuthorizationRoles.UserPolicy)
+        .Produces<ProjectStackingSettings>()
+        .ProducesProblem(StatusCodes.Status404NotFound)
+        .WithSummary("Get stacking settings")
+        .WithDescription("Gets the stacking version the project groups events into stacks with, and the versions it can use.")
+        .WithMetadata(new EndpointDocumentation {
+            ParameterDescriptions = new() {
+                ["id"] = "The identifier of the project.",
+            },
+            ResponseDescriptions = new() {
+                ["404"] = "The project could not be found.",
+            }
+        });
+
+        group.MapPut("projects/{id:objectid}/stacking", async (string id, HttpContext httpContext, IMediator mediator, IMediatorResultMapper<HttpIResult> resultMapper, [FromBody] UpdateProjectStackingSettings? settings)
+            => settings is null ? ApiValidation.MissingRequestBody() : (await mediator.InvokeAsync<Result<ProjectStackingSettings>>(new ProjectMessages.ChangeProjectStackingSettings(id, settings, httpContext))).ToHttpResult(resultMapper))
+        .RequireAuthorization(AuthorizationRoles.UserPolicy)
+        .Accepts<UpdateProjectStackingSettings>("application/json", "application/*+json")
+        .Produces<ProjectStackingSettings>()
+        .ProducesProblem(StatusCodes.Status404NotFound)
+        .ProducesValidationProblem(StatusCodes.Status422UnprocessableEntity)
+        .WithSummary("Change stacking settings")
+        .WithDescription("Changes the stacking version, the project's stacking rules, or both. After a version change, for 30 days an error whose new signature has no stack joins the stack it used to join, so stacks keep their status, history and links. Rules apply to new events.")
+        .WithMetadata(new EndpointDocumentation {
+            RequestBodyRequired = true,
+            RequestBodyDescription = "The stacking version and rules to use. Omitted settings are unchanged.",
+            ParameterDescriptions = new() {
+                ["id"] = "The identifier of the project.",
+            },
+            ResponseDescriptions = new() {
+                ["404"] = "The project could not be found.",
+                ["422"] = "The stacking version or a stacking rule is not valid.",
+            }
+        });
+
+        group.MapGet("projects/{id:objectid}/stacking/preview", async (string id, HttpContext httpContext, IMediator mediator, IMediatorResultMapper<HttpIResult> resultMapper, int? version = null)
+            => (await mediator.InvokeAsync<Result<Exceptionless.Core.Stacking.StackingPreview>>(new ProjectMessages.PreviewProjectStackingVersion(id, version, httpContext))).ToHttpResult(resultMapper))
+        .RequireAuthorization(AuthorizationRoles.UserPolicy)
+        .Produces<Exceptionless.Core.Stacking.StackingPreview>()
+        .ProducesProblem(StatusCodes.Status404NotFound)
+        .ProducesValidationProblem(StatusCodes.Status422UnprocessableEntity)
+        .WithSummary("Preview a stacking version")
+        .WithDescription("Restacks the project's most recent errors with a stacking version and reports how many stacks would be combined or divided, without changing anything.")
+        .WithMetadata(new EndpointDocumentation {
+            ParameterDescriptions = new() {
+                ["id"] = "The identifier of the project.",
+                ["version"] = "The stacking version to preview. Defaults to the newest version.",
+            },
+            ResponseDescriptions = new() {
+                ["404"] = "The project could not be found.",
+                ["422"] = "The stacking version is not valid.",
+            }
+        });
+
         group.MapGet("projects/{id:objectid}/environments/discarded", async (string id, HttpContext httpContext, IMediator mediator, IMediatorResultMapper<HttpIResult> resultMapper)
             => (await mediator.InvokeAsync<Result<ProjectDiscardedEnvironments>>(new ProjectMessages.GetDiscardedProjectEnvironments(id, httpContext))).ToHttpResult(resultMapper))
         .RequireAuthorization(AuthorizationRoles.UserPolicy)

@@ -1,0 +1,12 @@
+{
+  "description": "The same bug after more code was added: a new state machine number, new line numbers, a different build path, and a different dynamic method id.",
+  "error": {
+    "type": "System.NullReferenceException",
+    "message": "Object reference not set to an instance of an object.",
+    "raw_stack_trace": "   at Acme.Orders.OrderService.<PlaceOrderAsync>d__9.MoveNext() in C:\\agent\\_work\\12\\s\\src\\Acme.Orders\\OrderService.cs:line 57\n--- End of stack trace from previous location ---\n   at Acme.Web.Controllers.OrdersController.Create(CreateOrderRequest request) in C:\\agent\\_work\\12\\s\\src\\Acme.Web\\Controllers\\OrdersController.cs:line 36\n   at lambda_method98(Closure, Object)\n   at Microsoft.AspNetCore.Mvc.Infrastructure.ActionMethodExecutor.AwaitableObjectResultExecutor.Execute(ActionContext actionContext, IActionResultTypeMapper mapper, ObjectMethodExecutor executor, Object controller, Object[] arguments)\n   at Microsoft.AspNetCore.Mvc.Infrastructure.ControllerActionInvoker.<InvokeActionMethodAsync>g__Awaited|12_0(ControllerActionInvoker invoker, ValueTask`1 actionResultValueTask)\n   at Microsoft.AspNetCore.Routing.EndpointMiddleware.<Invoke>g__AwaitRequestTask|7_0(Endpoint endpoint, Task requestTask, ILogger logger)\n   at Microsoft.AspNetCore.Authorization.AuthorizationMiddleware.Invoke(HttpContext context)"
+  },
+  "expected": {
+    "platform": "dotnet",
+    "group": "nullref-placeorder"
+  }
+}

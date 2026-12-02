@@ -8,7 +8,9 @@ import type {
     NotificationSettings,
     ProjectDiscardedEnvironments,
     ProjectEnvironmentSettings,
+    ProjectStacking,
     SourceMapArtifact,
+    StackingPreview,
     UpdateProject,
     UpdateProjectEnvironment,
     UpdateProjectEnvironmentSettings,
@@ -88,9 +90,12 @@ export const queryKeys = {
     removeEnvironment: (id: string | undefined) => [...queryKeys.id(id), 'remove-environment'] as const,
     resetData: (id: string | undefined) => [...queryKeys.id(id), 'reset-data'] as const,
     sourceMaps: (id: string | undefined) => [...queryKeys.id(id), 'source-maps'] as const,
+    stacking: (id: string | undefined) => [...queryKeys.id(id), 'stacking'] as const,
+    stackingPreview: (id: string | undefined, version: number | undefined) => [...queryKeys.stacking(id), 'preview', version] as const,
     type: ['Project'] as const,
     updateEnvironment: (id: string | undefined) => [...queryKeys.id(id), 'update-environment'] as const,
     updateEnvironmentSettings: (id: string | undefined) => [...queryKeys.id(id), 'update-environment-settings'] as const,
+    updateStacking: (id: string | undefined) => [...queryKeys.stacking(id), 'update'] as const,
     userNotificationSettings: (id: string | undefined, userId: string | undefined) => [...queryKeys.id(id), userId, 'notification-settings'] as const
 };
 export interface DeleteConfigParams {
@@ -192,6 +197,14 @@ export interface GetProjectsRequest {
     refetchInterval?: false | number;
 }
 
+export interface GetProjectStackingPreviewRequest {
+    route: {
+        id: string | undefined;
+    };
+    /** The version to preview; the query stays idle until it is set. */
+    version: () => number | undefined;
+}
+
 export interface GetProjectUserNotificationSettingsRequest {
     route: {
         id: string | undefined;
@@ -238,6 +251,12 @@ export interface PostSlackRequest {
     };
 }
 
+export interface ProjectStackingRequest {
+    route: {
+        id: string | undefined;
+    };
+}
+
 export interface PutProjectIntegrationNotificationSettingsRequest {
     route: {
         id: string | undefined;
@@ -266,6 +285,12 @@ export interface UpdateProjectRequest {
     route: {
         id: string;
     };
+}
+
+export interface UpdateProjectStackingParams {
+    /** Omitted fields are unchanged; an empty string removes the rules. */
+    rules?: string;
+    version?: number;
 }
 
 export function deleteProject(request: DeleteProjectRequest) {
@@ -606,6 +631,46 @@ export function getProjectsQuery(request: GetProjectsRequest) {
     }));
 }
 
+export function getProjectStacking(request: ProjectStackingRequest) {
+    return createQuery<ProjectStacking, ProblemDetails>(() => ({
+        enabled: () => !!accessToken.current && !!request.route.id,
+        queryFn: async ({ signal }: { signal: AbortSignal }) => {
+            const client = useFetchClient();
+            const response = await client.getJSON<ProjectStacking>(`projects/${request.route.id}/stacking`, {
+                signal
+            });
+
+            return response.data!;
+        },
+        queryKey: queryKeys.stacking(request.route.id)
+    }));
+}
+
+export function getProjectStackingPreview(request: GetProjectStackingPreviewRequest) {
+    return createQuery<StackingPreview, ProblemDetails>(() => {
+        const version = request.version();
+
+        return {
+            enabled: () => !!accessToken.current && !!request.route.id && version !== undefined,
+            // A preview is a sample of live data and the project may change under it, so never reuse it.
+            gcTime: 0,
+            queryFn: async ({ signal }: { signal: AbortSignal }) => {
+                const client = useFetchClient();
+                const response = await client.getJSON<StackingPreview>(`projects/${request.route.id}/stacking/preview`, {
+                    params: {
+                        version
+                    },
+                    signal
+                });
+
+                return response.data!;
+            },
+            queryKey: queryKeys.stackingPreview(request.route.id, version),
+            staleTime: 0
+        };
+    });
+}
+
 export function getProjectUserNotificationSettings(request: GetProjectUserNotificationSettingsRequest) {
     return createQuery<NotificationSettings, ProblemDetails>(() => ({
         enabled: () => !!accessToken.current && !!request.route.id && !!request.route.userId,
@@ -943,6 +1008,33 @@ export function updateProject(request: UpdateProjectRequest) {
                 }),
                 queryClient.invalidateQueries({
                     queryKey: queryKeys.projects()
+                }),
+                invalidateProjectSummaryQueries(queryClient)
+            ]);
+        }
+    }));
+}
+
+export function updateProjectStacking(request: ProjectStackingRequest) {
+    const queryClient = useQueryClient();
+
+    return createMutation<ProjectStacking, ProblemDetails, UpdateProjectStackingParams>(() => ({
+        enabled: () => !!accessToken.current && !!request.route.id,
+        mutationFn: async (params: UpdateProjectStackingParams) => {
+            const client = useFetchClient();
+            const response = await client.putJSON<ProjectStacking>(`projects/${request.route.id}/stacking`, params);
+
+            return response.data!;
+        },
+        mutationKey: queryKeys.updateStacking(request.route.id),
+        onSuccess: async (stacking: ProjectStacking) => {
+            queryClient.setQueryData(queryKeys.stacking(request.route.id), stacking);
+            await Promise.all([
+                queryClient.invalidateQueries({
+                    queryKey: queryKeys.id(request.route.id)
+                }),
+                queryClient.invalidateQueries({
+                    queryKey: [...queryKeys.stacking(request.route.id), 'preview']
                 }),
                 invalidateProjectSummaryQueries(queryClient)
             ]);

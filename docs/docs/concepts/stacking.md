@@ -1,6 +1,6 @@
 ---
 title: "Stacking"
-description: "How Exceptionless groups events into stacks: the signature for each event type, the project's stacking settings, and manual stacking keys."
+description: "How Exceptionless groups events into stacks: platform-aware error signatures, stacking versions, the project's stacking settings, and manual stacking keys."
 redirectFrom:
   - from: /docs/manual-stacking/
     anchor: manual-stacking
@@ -10,8 +10,19 @@ sources:
   - src/Exceptionless.Core/Plugins/EventProcessor/Default/03_ManualStackingPlugin.cs
   - src/Exceptionless.Core/Plugins/EventProcessor/Default/10_NotFoundPlugin.cs
   - src/Exceptionless.Core/Plugins/EventProcessor/Default/15_SourceMapPlugin.cs
-  - src/Exceptionless.Core/Plugins/EventProcessor/Default/20_ErrorPlugin.cs
-  - src/Exceptionless.Core/Plugins/EventProcessor/Default/30_SimpleErrorPlugin.cs
+  - src/Exceptionless.Core/Plugins/EventProcessor/Default/12_ErrorParsingPlugin.cs
+  - src/Exceptionless.Core/Plugins/EventProcessor/Default/20_StackingPlugin.cs
+  - src/Exceptionless.Core/Stacking/StackingEngine.cs
+  - src/Exceptionless.Core/Stacking/StackingVersions.cs
+  - src/Exceptionless.Core/Stacking/MessageParameterizer.cs
+  - src/Exceptionless.Core/Stacking/LegacyStackSignature.cs
+  - src/Exceptionless.Core/Stacking/Platforms/DotNet/DotNetPlatform.cs
+  - src/Exceptionless.Core/Stacking/Platforms/JavaScript/JavaScriptPlatform.cs
+  - src/Exceptionless.Core/Stacking/Platforms/Python/PythonPlatform.cs
+  - src/Exceptionless.Core/Stacking/Platforms/Go/GoPlatform.cs
+  - src/Exceptionless.Core/Stacking/Platforms/Php/PhpPlatform.cs
+  - src/Exceptionless.Core/Stacking/Platforms/Ruby/RubyPlatform.cs
+  - src/Exceptionless.Core/Stacking/Rules/ProjectStackingRules.cs
   - src/Exceptionless.Core/Plugins/Formatting/Default/05_ManualStackingFormattingPlugin.cs
   - src/Exceptionless.Core/Extensions/MethodExtensions.cs
   - src/Exceptionless.Core/Models/Data/ManualStackingInfo.cs
@@ -45,21 +56,108 @@ A few things follow from this:
 
 ## Signatures by event type
 
-| Event type                    | Signature values                                                                                                                                                                       |
-| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Error with a stack trace      | `ExceptionType` and `Method`: the exception type and the method where it was thrown in your code. Also `Number` or `ErrorCode` when the error carries one, such as a SQL error number. |
-| Simple error                  | `ExceptionType`, and `StackTrace` (a hash of the stack trace text). Custom clients send these as `@simple_error`.                                                                      |
-| Log (`log`)                   | `Type` and `Source`. The message is not included, so every message from one source, such as a logger category, goes to the same stack.                                                 |
-| Feature usage (`usage`)       | `Type` and `Source`, where the source is the feature name.                                                                                                                             |
-| Not found (`404`)             | `Type` and `Source`, where the source is the resource or request path, such as `GET /missing-page`.                                                                                    |
-| Any other type                | `Type` and `Source`.                                                                                                                                                                   |
-| Any event with a stacking key | Only the [manual stacking](#manual-stacking) values. Nothing else is used, not even the type.                                                                                          |
+| Event type                    | Signature values                                                                                                                  |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| Error (`error`)               | Depends on the project's [stacking version](#stacking-versions). See [How errors are stacked](#how-errors-are-stacked).           |
+| Log (`log`)                   | `Type` and `Source`. The message is not included, so every message from one source, such as a logger category, goes to one stack. |
+| Feature usage (`usage`)       | `Type` and `Source`, where the source is the feature name.                                                                        |
+| Not found (`404`)             | `Type` and `Source`, where the source is the resource or request path, such as `GET /missing-page`.                               |
+| Any other type                | `Type` and `Source`.                                                                                                              |
+| Any event with a stacking key | Only the [manual stacking](#manual-stacking) values. Nothing else is used, not even the type.                                     |
 
-### How the method of an error is found
+## How errors are stacked {#how-errors-are-stacked}
 
-For errors, Exceptionless looks for the method in your code that threw. It starts at the innermost exception and walks
-out through the inner exceptions, reading each stack trace from the top. The first frame that counts as your code is the
-stacking target:
+Clients send each error's stack trace as text, exactly as the runtime printed it, in `raw_stack_trace`. The server
+works out the platform from the trace (or from the client's `platform` value or user agent), parses it into frames, and
+builds the signature. Because all of this happens on the server, improvements reach every client version at once.
+
+The server parses .NET, JavaScript, Python, Go, PHP and Ruby stack traces. Traces from other languages stack by the
+error type, the message and the trace's shape, with line numbers and IDs removed.
+
+The signature is the error type plus the place in your code where the error happened:
+
+1. **Find your code.** Exceptionless walks from the innermost error out and takes the first frame in your app's own
+   code. Frames from the runtime, frameworks, libraries and third-party scripts don't count. Each platform knows its
+   own: `System.*` and `Microsoft.*`, Entity Framework, Hangfire, Polly and other common .NET libraries; `node_modules`,
+   Node.js internals, React, Angular, Vue, Svelte, Next.js, bundler runtimes, vendor bundles, browser extensions and
+   analytics scripts in JavaScript.
+2. **Name the location in a way that survives a new build.** Line and column numbers are never used.
+   - .NET: the namespace, type and method, with compiler-generated names folded back into the method you wrote, so
+     `OrderService.<PlaceOrderAsync>d__5.MoveNext` and the same method after a rebuild are both
+     `OrderService.PlaceOrderAsync`. Lambdas and local functions stack under the method that declares them.
+   - JavaScript: the function name and the script path, without the origin, query string, content hash
+     (`index-BdSh3kQ9.js` becomes `index.js`) or deployment directory. A frame from a source-mapped script uses the
+     original file and function.
+   - Python, PHP and Ruby: the function or method and the last two parts of its file path. Go: the package and
+     function, with pointer receivers and closure numbers removed.
+3. **Use the error type the developer cares about.** Wrapper exceptions such as `TargetInvocationException`,
+   `AggregateException` with one child, and Entity Framework's `DbUpdateException` take their type from the error they
+   wrap, so a duplicate key and a deadlock behind the same save are separate stacks.
+4. **Add codes that tell errors of one type apart:** a SQL error number or SQL state, an HTTP status code, a socket
+   error, a Node.js error code like `ENOENT`, an Axios error code, or a React or Angular error code.
+5. **Add the component** when a React error has no frame in your code: the first component in its component stack.
+6. **Add the message when the location can't tell problems apart:** when the error has no stack trace, no frame in your
+   code, or only minified frames without a source map. Ids, numbers, GUIDs, URLs, emails, IP addresses and dates are
+   replaced with placeholders first, so `Order 1234 not found` and `Order 5678 not found` stack together.
+
+An aggregate error with several children stacks with the child whose signature sorts first, so the order of the children
+doesn't matter.
+
+To see the values that grouped a stack, use [View Stacking Information](#see-why-events-were-grouped).
+
+## Stacking rules {#stacking-rules}
+
+Stacking rules let you change how your project's errors are stacked when the built-in rules don't fit. Add them on the
+project's **Settings** page under **Error Stacking**, one rule per line. Lines starting with `#` are comments. Rules
+apply to [platform-aware stacking](#stacking-versions) and affect new events only.
+
+```text
+# Frames: mark code as yours (+app) or as library code (-app). Every matcher on a line must match.
+path:**/legacy-vendor/** -app
+function:Acme.Shared.Guard.* -app
+namespace:Acme.Plugins +app
+
+# Grouping: errors that match go into one stack per key.
+type:System.TimeoutException message:"*upstream*" -> upstream-timeout
+# {{ default }} keeps the usual signature and adds the key, splitting matches into their own stacks.
+type:*HttpRequestException -> {{ default }} http
+
+# Messages: extra variable parts to remove before a message is used in a signature.
+parameterize: tenant [a-z0-9-]+
+```
+
+| Matcher      | Matches                                                                                                |
+| ------------ | ------------------------------------------------------------------------------------------------------ |
+| `path:`      | The frame's file or script URL. `**` matches anything, `*` anything but a `/`, `?` one character.      |
+| `function:`  | The frame's full name, such as `Acme.Orders.OrderService.Save` or `submitOrder`. `*` matches anything. |
+| `namespace:` | The start of the frame's full name: `namespace:Acme.Plugins` matches `Acme.Plugins.Loader.Run`.        |
+| `type:`      | The error type of any error in the chain, such as `System.TimeoutException`. `*` matches anything.     |
+| `message:`   | That error's message, ignoring case. Quote values with spaces.                                         |
+
+Frame rules win over every built-in rule and over **User Namespaces** and **Common Methods**. The first grouping rule
+that matches is used. `parameterize:` takes a regular expression; each match is replaced with `<param>`.
+
+## Stacking versions {#stacking-versions}
+
+How errors are stacked is versioned, so an improvement never regroups a project's errors without warning. A project
+stays on its version until someone changes it.
+
+| Version | Name           | What it does                                                                                                                                   |
+| ------- | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2       | Platform-aware | [How errors are stacked](#how-errors-are-stacked). New projects use this version.                                                              |
+| 1       | Legacy         | The type and the first frame in a user namespace (including parameter names), or a hash of the whole stack trace text for errors sent as text. |
+
+To change the version, open the project's **Settings** page and find **Error Stacking**. The app shows a preview first:
+it restacks your 1,000 most recent errors with the new version and lists the stacks that would be combined or divided.
+
+For 30 days after a change, an error whose new signature has no stack joins the stack its previous signature found,
+and that stack takes the new signature. Your stacks keep their status, history, references and notification settings.
+You can change back during that time the same way.
+
+### Legacy stacking {#legacy-stacking}
+
+On the legacy version, Exceptionless starts at the innermost exception and walks out through the inner exceptions,
+reading each stack trace from the top. The first frame that counts as your code is the stacking target:
 
 - A frame with no namespace, as in most JavaScript stack traces, always counts as your code, even when the project has
   **User Namespaces** set.
@@ -68,29 +166,22 @@ stacking target:
 - Frames whose method signature contains one of the project's **Common Methods** are skipped, in either case.
 
 When no frame qualifies, Exceptionless uses the innermost exception's target method, then its top stack frame, and
-finally the exception type alone.
-
-The method value is the full method signature: namespace, type, method name, generic arguments, and parameter types. It
-has no line numbers, so editing the body of a method keeps its errors in the same stack. Renaming the method or changing
-its parameters starts a new one. The error message isn't part of the signature, so one exception type thrown from one
-method with different messages is a single stack.
-
-For JavaScript errors, [source maps](/docs/clients/javascript/source-maps/) are applied before the signature is built,
-so stacks use your original function names or, for anonymous functions, the original file, line, and column. A new build
-with different minified names doesn't start new stacks.
+finally the exception type alone. The method value is the full method signature, including generic arguments and
+parameters, so compiler-generated names (async methods, lambdas) can change between builds and start new stacks.
 
 ## Stacking settings
 
-Each project has two settings that change how errors are stacked. Open the project's **Settings** page under **Project
-Settings** and find **Error Stacking**:
+Besides the [stacking version](#stacking-versions), each project has two settings that change how errors are stacked.
+Open the project's **Settings** page under **Project Settings** and find **Error Stacking**:
 
 - **User Namespaces**: a comma-delimited list of the namespaces your code belongs to, such as `Contoso`. When set, only
-  methods in these namespaces can be stacking targets. Set it when library or framework frames, which would otherwise
-  count as your code, are becoming the stacking target.
+  methods in these namespaces (and frames with no namespace) count as your code. Set it when library frames are
+  becoming the stacking target. It applies to .NET errors.
 - **Common Methods**: a comma-delimited list of method names that should never be stacking targets, such as `Assert` or
   `ThrowIfInvalid`. Use it for shared helpers that throw on behalf of their callers, so errors stack by the code that
-  called the helper instead of all landing in one stack. When the setting is empty, `DataContext.SubmitChanges` and
-  `Entities.SaveChanges` are skipped; setting a value replaces those defaults.
+  called the helper instead of all landing in one stack. When the setting is empty, `SaveChanges` overrides (platform
+  stacking) or `DataContext.SubmitChanges` and `Entities.SaveChanges` (legacy stacking) are skipped; setting a value
+  replaces those defaults.
 
 See [Projects](/docs/project-settings/) for the rest of the project settings.
 
@@ -148,10 +239,10 @@ curl -X POST https://api.exceptionless.io/api/v2/events \
   -d '{
     "type": "error",
     "message": "Unable to create order from quote.",
-    "@simple_error": {
+    "@error": {
       "message": "Unable to create order from quote.",
       "type": "System.ApplicationException",
-      "stack_trace": "   at Orders.QuoteService.CreateOrder()"
+      "raw_stack_trace": "   at Orders.QuoteService.CreateOrder()"
     },
     "@stack": {
       "title": "Order creation",
@@ -174,4 +265,4 @@ Manual stacking replaces the automatic signature, so the stacking settings above
 
 - [Stacks](/docs/managing-stacks/): fix, snooze, ignore, discard, and delete stacks.
 - [Releases and regressions](/docs/versioning/): what happens when a fixed stack gets a new event.
-- [Event format](/docs/reference/event-format/): the `@error`, `@simple_error`, and `@stack` data keys.
+- [Event format](/docs/reference/event-format/): the `@error` and `@stack` data keys.

@@ -9,6 +9,8 @@ using Exceptionless.Core.Repositories;
 using Exceptionless.Core.Repositories.Queries;
 using Exceptionless.Core.Services;
 using Exceptionless.Core.Services.BackgroundTasks;
+using Exceptionless.Core.Stacking;
+using Exceptionless.Core.Stacking.Rules;
 using Exceptionless.Core.Utility;
 using Exceptionless.Web.Api.Infrastructure;
 using Exceptionless.Web.Api.Messages;
@@ -45,6 +47,7 @@ public class ProjectHandler(
     AppOptions options,
     UsageService usageService,
     DiscardedEnvironmentService discardedEnvironmentService,
+    StackingPreviewService stackingPreviewService,
     TimeProvider timeProvider,
     LinkGenerator linkGenerator,
     ILoggerFactory loggerFactory)
@@ -576,6 +579,82 @@ public class ProjectHandler(
         };
     }
 
+    public async Task<Result<ProjectStackingSettings>> Handle(GetProjectStackingSettings message)
+    {
+        var project = await GetModelAsync(message.Id, message.Context);
+        return project is null ? Result.NotFound("Project not found.") : MapStackingSettings(project);
+    }
+
+    public async Task<Result<ProjectStackingSettings>> Handle(ChangeProjectStackingSettings message)
+    {
+        var settings = message.Settings;
+        if (settings.Version is null && settings.Rules is null)
+            return Result.Invalid(ValidationError.Create("version", "Send a stacking version, stacking rules, or both."));
+
+        if (settings.Version is { } requested && !StackingVersions.IsValid(requested))
+            return Result.Invalid(ValidationError.Create("version", $"The stacking version must be between {StackingVersions.Legacy} and {StackingVersions.Latest}."));
+
+        if (settings.Rules is not null)
+        {
+            ProjectStackingRules.Parse(settings.Rules, out var errors);
+            if (errors.Count > 0)
+                return Result.Invalid(errors.Select(error => ValidationError.Create("rules", error)));
+        }
+
+        var project = await GetModelAsync(message.Id, message.Context, useCache: false);
+        if (project is null)
+            return Result.NotFound("Project not found.");
+
+        if (settings.Version is { } version)
+            await repository.SetStackingVersionAsync(project, version);
+
+        if (settings.Rules is not null)
+            await repository.SetStackingRulesAsync(project, settings.Rules);
+
+        return MapStackingSettings(project);
+    }
+
+    public async Task<Result<Exceptionless.Core.Stacking.StackingPreview>> Handle(PreviewProjectStackingVersion message)
+    {
+        int version = message.Version ?? StackingVersions.Latest;
+        if (!StackingVersions.IsValid(version))
+            return Result.Invalid(ValidationError.Create("version", $"The stacking version must be between {StackingVersions.Legacy} and {StackingVersions.Latest}."));
+
+        var project = await GetModelAsync(message.Id, message.Context);
+        if (project is null)
+            return Result.NotFound("Project not found.");
+
+        return await stackingPreviewService.PreviewAsync(project, version);
+    }
+
+    private ProjectStackingSettings MapStackingSettings(Project project)
+    {
+        int? previousVersion = project.GetStackingTransitionVersion(timeProvider.GetUtcNow().UtcDateTime);
+        return new ProjectStackingSettings
+        {
+            Version = project.GetStackingVersion(),
+            LatestVersion = StackingVersions.Latest,
+            PreviousVersion = previousVersion,
+            TransitionEndsUtc = previousVersion is null ? null : project.StackingVersionChangedUtc + StackingVersions.TransitionPeriod,
+            Rules = project.StackingRules,
+            Versions =
+            [
+                new StackingVersionInfo
+                {
+                    Version = StackingVersions.Legacy,
+                    Name = "Legacy",
+                    Description = "Stacks errors by the first frame in a user namespace, and simple errors by their whole stack trace."
+                },
+                new StackingVersionInfo
+                {
+                    Version = StackingVersions.Platform,
+                    Name = "Platform-aware",
+                    Description = "Parses .NET, JavaScript, Python, Go, PHP and Ruby stack traces on the server and stacks errors by the app code they happened in, with framework rules, so stacks survive builds and deploys."
+                }
+            ]
+        };
+    }
+
     private async Task<Result<ProjectEnvironmentSettings>> GetEnvironmentSettingsAsync(string id, HttpContext context)
     {
         // Read the saved project so the response includes concurrent edits, not just this one.
@@ -684,6 +763,7 @@ public class ProjectHandler(
     {
         value.PromotedTabs = NormalizePromotedTabs(value.PromotedTabs);
         value.IsConfigured = false;
+        value.StackingVersion = StackingVersions.Latest;
         value.NextSummaryEndOfDayTicks = timeProvider.GetUtcNow().UtcDateTime.Date.AddDays(1).AddHours(1).Ticks;
         value.AddDefaultNotificationSettings(GetCurrentUserId(httpContext));
         value.SetDefaultUserAgentBotPatterns();

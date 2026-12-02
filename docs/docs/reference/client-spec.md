@@ -259,6 +259,25 @@ in a user description, the IP addresses, machine name, cookies, post data, and q
 server can infer IP addresses independently of the client flags, so use the project setting to keep those out of stored
 events. See [Security and privacy](/docs/security/#remove-private-information-on-the-server).
 
+## Errors {#errors}
+
+The server parses stack traces and decides how errors are [stacked](/docs/concepts/stacking/#how-errors-are-stacked), so
+a client reports what the runtime gives it and decides nothing about grouping. A client should:
+
+- Send errors in `@error` with the stack trace in `raw_stack_trace`, exactly as the runtime printed it: `error.stack`,
+  `Exception.StackTrace`, and so on. Don't trim, reorder, filter, or rename frames, and don't apply source maps; upload
+  [source maps](/docs/clients/javascript/source-maps/) instead.
+- Send the error type as the runtime names it, fully qualified where the language has namespaces.
+- Send each cause as `inner`, outermost first, with its own `type`, `message`, and `raw_stack_trace`, and the children
+  of an aggregate error as `inner_errors`. Send one event per error, not one per child.
+- Put the error's own properties, such as an error code, SQL error number, or HTTP status, in `data["@ext"]`.
+- Set `platform` (`dotnet`, `javascript`, or the language name) and `@submission_method`.
+- Leave `stack_trace` frames and `is_signature_target` to the server. Older clients that send parsed frames still work;
+  the server applies its own rules to them.
+
+Apps choose a stack themselves with [manual stacking](/docs/concepts/stacking/#manual-stacking): clients offer
+`setManualStackingKey(key, title?)` and `setManualStackingInfo(signatureData, title?)`, which set `@stack`.
+
 ## Deduplication {#deduplication}
 
 A client should merge repeated events instead of sending each one, so a loop that throws the same error doesn't use up

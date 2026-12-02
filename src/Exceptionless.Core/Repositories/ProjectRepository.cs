@@ -2,6 +2,7 @@
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Repositories.Configuration;
 using Exceptionless.Core.Repositories.Queries;
+using Exceptionless.Core.Stacking;
 using Exceptionless.Core.Validation;
 using Foundatio.Repositories;
 using Foundatio.Repositories.Models;
@@ -216,6 +217,45 @@ if (ctx._source.environments != null && ctx._source.environments.removeIf(enviro
 
         changes["updated_utc"] = _timeProvider.GetUtcNow().UtcDateTime;
         return PatchEnvironmentsAsync(project, new PartialPatch(changes));
+    }
+
+    public Task<bool> SetStackingVersionAsync(Project project, int version)
+    {
+        ArgumentNullException.ThrowIfNull(project);
+
+        int previousVersion = project.GetStackingVersion();
+        if (previousVersion == version)
+            return Task.FromResult(false);
+
+        var now = _timeProvider.GetUtcNow().UtcDateTime;
+        project.StackingVersion = version;
+        project.PreviousStackingVersion = previousVersion;
+        project.StackingVersionChangedUtc = now;
+
+        return PatchEnvironmentsAsync(project, new PartialPatch(new Dictionary<string, object>
+        {
+            ["stacking_version"] = version,
+            ["previous_stacking_version"] = previousVersion,
+            ["stacking_version_changed_utc"] = now,
+            ["updated_utc"] = now
+        }));
+    }
+
+    public Task<bool> SetStackingRulesAsync(Project project, string? rules)
+    {
+        ArgumentNullException.ThrowIfNull(project);
+
+        string? normalized = String.IsNullOrWhiteSpace(rules) ? null : rules.Replace("\r\n", "\n").Trim();
+        if (String.Equals(project.StackingRules, normalized, StringComparison.Ordinal))
+            return Task.FromResult(false);
+
+        var now = _timeProvider.GetUtcNow().UtcDateTime;
+        project.StackingRules = normalized;
+        return PatchEnvironmentsAsync(project, new PartialPatch(new Dictionary<string, object?>
+        {
+            ["stacking_rules"] = normalized,
+            ["updated_utc"] = now
+        }));
     }
 
     private async Task<bool> PatchEnvironmentsAsync(Project project, IPatchOperation operation)

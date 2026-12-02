@@ -5,7 +5,7 @@ import { isJSONString, isObject } from '#shared/typing.ts';
 import { buildUrl } from '#shared/url.ts';
 
 import type { PersistentEvent } from './models';
-import type { ErrorInfo, ParameterInfo, SimpleErrorInfo, StackFrameInfo } from './models/event-data';
+import type { ErrorInfo, InnerErrorInfo, ParameterInfo, SimpleErrorInfo, StackFrameInfo } from './models/event-data';
 
 export type ErrorData = {
     data: Record<string, unknown>;
@@ -18,6 +18,19 @@ export type ExtendedDataItem = {
     promoted?: boolean;
     title: string;
 };
+
+/** Returns the error, its inner chain, and every aggregate child (depth first). */
+export function getAllErrors<T extends ErrorInfo | InnerErrorInfo>(error: T | undefined): T[] {
+    const errors: T[] = [];
+    for (const current of getErrors(error)) {
+        errors.push(current);
+        for (const child of current.inner_errors ?? []) {
+            errors.push(...getAllErrors(child as T));
+        }
+    }
+
+    return errors;
+}
 
 export function getErrorData(event: PersistentEvent): ErrorData[] {
     const exceptions = getErrorsFromEvent(event);
@@ -68,15 +81,21 @@ export function getErrorData(event: PersistentEvent): ErrorData[] {
         .filter((errorData) => !!errorData) as ErrorData[];
 }
 
-export function getErrorInfoStackTrace(error: ErrorInfo) {
+export function getErrorInfoStackTrace(error: ErrorInfo): string {
     function buildStackFrames(errors: ErrorInfo[]) {
         let frames = '';
         errors.forEach((error, index) => {
             const stackTrace = error.stack_trace;
-            if (stackTrace) {
+            if (stackTrace?.length) {
                 stackTrace.forEach((trace) => {
                     frames += `${getStackFrame(trace)}\r\n`;
                 });
+
+                if (index < errors.length - 1) {
+                    frames += '--- End of inner exception stack trace ---';
+                }
+            } else if (error.raw_stack_trace) {
+                frames += `${error.raw_stack_trace}\r\n`;
 
                 if (index < errors.length - 1) {
                     frames += '--- End of inner exception stack trace ---';
@@ -88,7 +107,8 @@ export function getErrorInfoStackTrace(error: ErrorInfo) {
     }
 
     const errors = getErrors(error);
-    return getStackTraceHeader(errors) + buildStackFrames(errors.reverse());
+    const aggregate = (error.inner_errors ?? []).map((child) => `\r\n--- Inner error ---\r\n${getErrorInfoStackTrace(child as ErrorInfo)}`).join('');
+    return getStackTraceHeader(errors) + buildStackFrames(errors.reverse()) + aggregate;
 }
 
 export function getErrors<T extends ErrorInfo | SimpleErrorInfo>(error: T | undefined): T[] {
@@ -275,7 +295,7 @@ export function hasErrorOrSimpleError(event: null | PersistentEvent): boolean {
 function getErrorsFromEvent(event: PersistentEvent): ErrorInfo[] | SimpleErrorInfo[] {
     const error = event.data?.['@error'];
     if (error) {
-        return getErrors(error);
+        return getAllErrors(error);
     }
 
     const simpleError = event.data?.['@simple_error'];

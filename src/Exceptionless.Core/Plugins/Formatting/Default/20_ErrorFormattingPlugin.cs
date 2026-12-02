@@ -22,6 +22,10 @@ public sealed class ErrorFormattingPlugin : FormattingPluginBase
             return null;
 
         var error = ev.GetError(_serializer, _logger);
+        if (error?.Data?.ContainsKey(Exceptionless.Core.Models.Data.Error.KnownDataKeys.TargetInfo) == true
+            && error.Data.GetValue<SettingsDictionary>(Exceptionless.Core.Models.Data.Error.KnownDataKeys.TargetInfo, _serializer)?.GetString("Title", null) is { Length: > 0 } title)
+            return title;
+
         return error?.Message;
     }
 
@@ -39,9 +43,7 @@ public sealed class ErrorFormattingPlugin : FormattingPluginBase
 
         if (stack.SignatureInfo.TryGetValue("Method", out value) && !String.IsNullOrEmpty(value))
         {
-            string? method = value.TypeName();
-            int index = method.IndexOf('(');
-            data.Add("Method", index > 0 ? method.Substring(0, index) : method);
+            data.Add("Method", GetMethodDisplayName(value));
             data.Add("MethodFullName", value);
         }
 
@@ -52,6 +54,35 @@ public sealed class ErrorFormattingPlugin : FormattingPluginBase
             data.Add("Path", value);
 
         return new SummaryData { Id = stack.Id, TemplateKey = "stack-error-summary", Data = data };
+    }
+
+    /// <summary>
+    /// The short name of a signature's method: <c>PlaceOrderAsync</c> for .NET's <c>Acme.Orders.OrderService.PlaceOrderAsync</c>,
+    /// and <c>submitOrder</c> for JavaScript's <c>src/cart/checkout.ts:submitOrder</c> (or the file name when there is no function).
+    /// </summary>
+    internal static string GetMethodDisplayName(string method)
+    {
+        if (method.Contains('/') || method.Contains(':'))
+        {
+            // Legacy source-mapped locations end with ":line:column".
+            string location = method;
+            int colon = location.LastIndexOf(':');
+            while (colon > 0 && colon < location.Length - 1 && location.AsSpan(colon + 1).IndexOfAnyExceptInRange('0', '9') < 0)
+            {
+                location = location[..colon];
+                colon = location.LastIndexOf(':');
+            }
+
+            if (colon >= 0 && colon < location.Length - 1)
+                return location[(colon + 1)..];
+
+            int slash = location.LastIndexOf('/');
+            return slash >= 0 && slash < location.Length - 1 ? location[(slash + 1)..] : location;
+        }
+
+        string name = method.TypeName();
+        int index = name.IndexOf('(');
+        return index > 0 ? name[..index] : name;
     }
 
     public override SummaryData? GetEventSummaryData(PersistentEvent ev)

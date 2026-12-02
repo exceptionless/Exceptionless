@@ -6770,6 +6770,178 @@
         }
       }
     },
+    "/api/v2/projects/{id}/stacking": {
+      "get": {
+        "tags": [
+          "Project"
+        ],
+        "summary": "Get stacking settings",
+        "description": "Gets the stacking version the project groups events into stacks with, and the versions it can use.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The identifier of the project.",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-zA-Z\\d]{24,36}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectStackingSettings"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The project could not be found.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Project"
+        ],
+        "summary": "Change stacking settings",
+        "description": "Changes the stacking version, the project\u0027s stacking rules, or both. After a version change, for 30 days an error whose new signature has no stack joins the stack it used to join, so stacks keep their status, history and links. Rules apply to new events.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The identifier of the project.",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-zA-Z\\d]{24,36}$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "The stacking version and rules to use. Omitted settings are unchanged.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateProjectStackingSettings"
+              }
+            },
+            "application/*\u002Bjson": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateProjectStackingSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectStackingSettings"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The project could not be found.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The stacking version or a stacking rule is not valid.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/projects/{id}/stacking/preview": {
+      "get": {
+        "tags": [
+          "Project"
+        ],
+        "summary": "Preview a stacking version",
+        "description": "Restacks the project\u0027s most recent errors with a stacking version and reports how many stacks would be combined or divided, without changing anything.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The identifier of the project.",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-zA-Z\\d]{24,36}$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "description": "The stacking version to preview. Defaults to the newest version.",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StackingPreview"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The project could not be found.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The stacking version is not valid.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v2/projects/{id}/environments/discarded": {
       "get": {
         "tags": [
@@ -14380,6 +14552,56 @@
           }
         }
       },
+      "ProjectStackingSettings": {
+        "required": [
+          "version",
+          "latest_version",
+          "versions"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "description": "The stacking version the project groups events with.",
+            "format": "int32"
+          },
+          "latest_version": {
+            "type": "integer",
+            "description": "The newest stacking version.",
+            "format": "int32"
+          },
+          "previous_version": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "The version the project used before its last change, while the transition period is running. During the\ntransition, an error whose new signature has no stack joins the stack it used to join.",
+            "format": "int32"
+          },
+          "transition_ends_utc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "When the transition period ends, if one is running.",
+            "format": "date-time"
+          },
+          "rules": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The project\u0027s own stacking rules, one per line. They apply to platform-aware stacking."
+          },
+          "versions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StackingVersionInfo"
+            },
+            "description": "The stacking versions a project can use."
+          }
+        }
+      },
       "RecordProductTourResult": {
         "required": [
           "recorded_utc"
@@ -14703,6 +14925,122 @@
           }
         }
       },
+      "StackingPreview": {
+        "required": [
+          "version",
+          "events_sampled",
+          "stacks_before",
+          "stacks_after",
+          "merged_stacks",
+          "split_stacks",
+          "merges",
+          "splits"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "description": "The stacking version the preview restacked with.",
+            "format": "int32"
+          },
+          "events_sampled": {
+            "type": "integer",
+            "description": "How many recent errors were restacked.",
+            "format": "int32"
+          },
+          "stacks_before": {
+            "type": "integer",
+            "description": "How many stacks the sampled errors are in now.",
+            "format": "int32"
+          },
+          "stacks_after": {
+            "type": "integer",
+            "description": "How many stacks the sampled errors would be in.",
+            "format": "int32"
+          },
+          "merged_stacks": {
+            "type": "integer",
+            "description": "How many current stacks would be combined with another stack.",
+            "format": "int32"
+          },
+          "split_stacks": {
+            "type": "integer",
+            "description": "How many current stacks would be divided into more than one stack.",
+            "format": "int32"
+          },
+          "merges": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/StackingPreviewStack"
+              }
+            },
+            "description": "Examples of current stacks that would be combined, one list per combined stack."
+          },
+          "splits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StackingPreviewSplit"
+            },
+            "description": "Examples of current stacks that would be divided."
+          }
+        }
+      },
+      "StackingPreviewSplit": {
+        "required": [
+          "stack",
+          "new_stack_count"
+        ],
+        "type": "object",
+        "properties": {
+          "stack": {
+            "$ref": "#/components/schemas/StackingPreviewStack"
+          },
+          "new_stack_count": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "StackingPreviewStack": {
+        "required": [
+          "id",
+          "title"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "StackingVersionInfo": {
+        "required": [
+          "version",
+          "name",
+          "description"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          }
+        }
+      },
       "StackStatus": {
         "enum": [
           "open",
@@ -14919,6 +15257,26 @@
               "boolean"
             ],
             "description": "If true, events from environments that are not listed and events without an environment can send notifications."
+          }
+        }
+      },
+      "UpdateProjectStackingSettings": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "The stacking version to use. Omit to keep the current version.",
+            "format": "int32"
+          },
+          "rules": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The project\u0027s stacking rules, one per line. Omit to keep the current rules; send an empty string to remove them."
           }
         }
       },

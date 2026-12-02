@@ -109,6 +109,12 @@ public class EventRepository : RepositoryOwnedByOrganizationAndProject<Persisten
         return FindAsync(q => q.Project(projectId).FieldEquals(e => e.ReferenceId, referenceId).SortDescending(e => e.Date), o => o.PageLimit(10));
     }
 
+    public async Task<IReadOnlyCollection<PersistentEvent>> GetRecentErrorsAsync(string projectId, int limit)
+    {
+        var results = await FindAsync(q => q.Project(projectId).FieldEquals(e => e.Type, Event.KnownTypes.Error).SortDescending(e => e.Date), o => o.PageLimit(limit));
+        return results.Documents;
+    }
+
     public async Task<PreviousAndNextEventIdResult> GetPreviousAndNextEventIdsAsync(PersistentEvent ev, AppFilter? systemFilter = null, DateTime? utcStart = null, DateTime? utcEnd = null)
     {
         var previous = GetPreviousEventIdAsync(ev, systemFilter, utcStart, utcEnd);

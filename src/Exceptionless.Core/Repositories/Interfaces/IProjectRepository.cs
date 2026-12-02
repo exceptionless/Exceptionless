@@ -18,4 +18,14 @@ public interface IProjectRepository : IRepositoryOwnedByOrganization<Project>
     Task<bool> SetEnvironmentNotifyAsync(Project project, string name, bool notify);
     Task<bool> RemoveEnvironmentAsync(Project project, string name);
     Task<bool> SetEnvironmentSettingsAsync(Project project, bool? discardUnlistedEnvironments, bool? discardEventsWithoutEnvironment, bool? notifyOtherEnvironments);
+
+    /// <summary>
+    /// Changes the project's stacking version and starts the transition period from the version it used before.
+    /// </summary>
+    Task<bool> SetStackingVersionAsync(Project project, int version);
+
+    /// <summary>
+    /// Replaces the project's stacking rules. Null or whitespace removes them.
+    /// </summary>
+    Task<bool> SetStackingRulesAsync(Project project, string? rules);
 }

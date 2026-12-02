@@ -1,0 +1,29 @@
+{
+  "description": "Python traceback: frames are printed oldest first; the server reverses them and stacks by the innermost app function.",
+  "error": {
+    "type": "KeyError",
+    "message": "'user_id'",
+    "platform": "python",
+    "raw_stack_trace": "Traceback (most recent call last):\n  File \"/app/handlers.py\", line 12, in handle\n    return load_user(event)\n  File \"/app/users.py\", line 40, in load_user\n    uid = event[\"user_id\"]\nKeyError: 'user_id'"
+  },
+  "expected": {
+    "platform": "python",
+    "group": "python-load-user",
+    "signature": {
+      "ExceptionType": "KeyError",
+      "Method": "app/users.py:load_user"
+    },
+    "frames": [
+      {
+        "name": "load_user",
+        "file_name": "/app/users.py",
+        "line_number": 40
+      },
+      {
+        "name": "handle",
+        "file_name": "/app/handlers.py",
+        "line_number": 12
+      }
+    ]
+  }
+}

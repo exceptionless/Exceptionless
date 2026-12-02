@@ -1,0 +1,16 @@
+{
+  "description": "The same error in another function is a different problem.",
+  "error": {
+    "type": "TypeError",
+    "message": "Cannot read properties of undefined (reading 'id')",
+    "raw_stack_trace": "TypeError: Cannot read properties of undefined (reading 'id')\n    at applyCoupon (http://localhost:5173/src/cart/checkout.ts?t=1700000000123:70:18)\n    at HTMLFormElement.onSubmit (http://localhost:5173/src/cart/CartPage.tsx?t=1700000000123:120:5)"
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "checkout-apply-coupon",
+    "signature": {
+      "ExceptionType": "TypeError",
+      "Method": "src/cart/checkout.ts:applyCoupon"
+    }
+  }
+}

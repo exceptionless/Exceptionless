@@ -68,7 +68,7 @@ The response is an array of events, newest first. This example shows one event, 
     "reference_id": "a1b2c3d4e5",
     "tags": ["checkout"],
     "data": {
-      "@simple_error": { "message": "Payment provider timed out", "type": "TimeoutError" },
+      "@error": { "message": "Payment provider timed out", "type": "TimeoutError", "platform": "javascript" },
       "@version": "2.4.1"
     }
   }

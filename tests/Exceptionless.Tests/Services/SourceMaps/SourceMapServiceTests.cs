@@ -9,6 +9,7 @@ using Exceptionless.Core.Models.Data;
 using Exceptionless.Core.Plugins.EventProcessor;
 using Exceptionless.Core.Plugins.EventProcessor.Default;
 using Exceptionless.Core.Services.SourceMaps;
+using Exceptionless.Core.Stacking;
 using Foundatio.Caching;
 using Foundatio.Lock;
 using Foundatio.Serializer;
@@ -841,7 +842,7 @@ public sealed class SourceMapServiceTests : TestWithServices
         var serializer = GetService<ITextSerializer>();
         var options = GetService<AppOptions>();
         var sourceMapPlugin = new SourceMapPlugin(service, serializer, GetService<BillingPlans>(), options, GetService<ILoggerFactory>());
-        var errorPlugin = new ErrorPlugin(serializer, options, GetService<ILoggerFactory>());
+        var errorPlugin = new StackingPlugin(GetService<StackingEngine>(), GetService<StackSignatureCalculator>(), serializer, GetService<TimeProvider>(), options, GetService<ILoggerFactory>());
         var persistentEvent = new PersistentEvent { Type = Event.KnownTypes.Error };
         persistentEvent.SetError(CreateError());
         var context = new EventContext(
@@ -1623,7 +1624,7 @@ public sealed class SourceMapServiceTests : TestWithServices
         var options = GetService<AppOptions>();
         var loggerFactory = GetService<ILoggerFactory>();
         var sourceMapPlugin = new SourceMapPlugin(service, serializer, GetService<BillingPlans>(), options, loggerFactory);
-        var errorPlugin = new ErrorPlugin(serializer, options, loggerFactory);
+        var errorPlugin = new StackingPlugin(GetService<StackingEngine>(), GetService<StackSignatureCalculator>(), serializer, GetService<TimeProvider>(), options, loggerFactory);
         var persistentEvent = new PersistentEvent { Type = Event.KnownTypes.Error };
         persistentEvent.SetError(CreateError());
         var context = new EventContext(
@@ -1648,7 +1649,7 @@ public sealed class SourceMapServiceTests : TestWithServices
         var options = GetService<AppOptions>();
         var loggerFactory = GetService<ILoggerFactory>();
         var sourceMapPlugin = new SourceMapPlugin(service, serializer, GetService<BillingPlans>(), options, loggerFactory);
-        var errorPlugin = new ErrorPlugin(serializer, options, loggerFactory);
+        var errorPlugin = new StackingPlugin(GetService<StackingEngine>(), GetService<StackSignatureCalculator>(), serializer, GetService<TimeProvider>(), options, loggerFactory);
         var persistentEvent = new PersistentEvent { Type = Event.KnownTypes.Error };
         persistentEvent.SetError(CreateError());
         var context = new EventContext(

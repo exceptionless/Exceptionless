@@ -1,0 +1,26 @@
+{
+  "description": "Another duplicate with a different key value and connection.",
+  "error": {
+    "type": "Microsoft.EntityFrameworkCore.DbUpdateException",
+    "message": "An error occurred while saving the entity changes. See the inner exception for details.",
+    "raw_stack_trace": "   at Microsoft.EntityFrameworkCore.Update.ReaderModificationCommandBatch.ExecuteAsync(IRelationalConnection connection, CancellationToken cancellationToken)\n   at Microsoft.EntityFrameworkCore.Storage.RelationalDatabase.SaveChangesAsync(IList`1 entries, CancellationToken cancellationToken)\n   at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)\n   at Acme.Data.AppDbContext.SaveChangesAsync(CancellationToken cancellationToken) in /src/Acme.Data/AppDbContext.cs:line 30\n   at Acme.Users.UserService.RegisterAsync(RegisterRequest request) in /src/Acme.Users/UserService.cs:line 61\n   at Acme.Web.Controllers.AccountController.Register(RegisterRequest request) in /src/Acme.Web/Controllers/AccountController.cs:line 22",
+    "inner": {
+      "type": "Microsoft.Data.SqlClient.SqlException",
+      "message": "Violation of UNIQUE KEY constraint 'UQ_Users_Email'. Cannot insert duplicate key in object 'dbo.Users'. The duplicate key value is (b@example.org).",
+      "data": {
+        "@ext": {
+          "Number": 2627,
+          "State": 1,
+          "Class": 14,
+          "ClientConnectionId": "6f1a8a10-3a1c-4b52-9f8e-2a5f6d1c9a01",
+          "ErrorCode": -2146232060
+        }
+      },
+      "raw_stack_trace": "   at Microsoft.Data.SqlClient.SqlCommand.<>c.<ExecuteDbDataReaderAsync>b__211_0(Task`1 result)\n   at System.Threading.Tasks.ContinuationResultTaskFromResultTask`2.InnerInvoke()\n   at Microsoft.EntityFrameworkCore.Update.ReaderModificationCommandBatch.ExecuteAsync(IRelationalConnection connection, CancellationToken cancellationToken)"
+    }
+  },
+  "expected": {
+    "platform": "dotnet",
+    "group": "efcore-register-duplicate"
+  }
+}

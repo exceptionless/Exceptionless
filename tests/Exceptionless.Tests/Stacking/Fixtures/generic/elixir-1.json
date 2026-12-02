@@ -1,0 +1,13 @@
+{
+  "description": "A platform the server can't parse yet stacks by type, message and the trace's shape without line numbers.",
+  "platform": "elixir",
+  "error": {
+    "type": "ArithmeticError",
+    "message": "bad argument in arithmetic expression",
+    "raw_stack_trace": "** (ArithmeticError) bad argument in arithmetic expression\n    (shop 0.1.0) lib/shop/cart.ex:40: Shop.Cart.total/1\n    (shop 0.1.0) lib/shop_web/controllers/cart_controller.ex:12: ShopWeb.CartController.show/2"
+  },
+  "expected": {
+    "platform": "generic",
+    "group": "elixir-cart-total"
+  }
+}

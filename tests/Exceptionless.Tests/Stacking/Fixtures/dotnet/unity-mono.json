@@ -1,0 +1,31 @@
+{
+  "description": "Unity and Mono print IL offsets and a space before the parameter list.",
+  "error": {
+    "type": "System.NullReferenceException",
+    "message": "Object reference not set to an instance of an object",
+    "platform": "unity",
+    "raw_stack_trace": "  at Acme.Game.PlayerController.Update () [0x0001a] in /Users/dev/Game/Assets/Scripts/PlayerController.cs:42 \n  at UnityEngine.Events.InvokableCall.Invoke () [0x00010] in <4a31731933e0419ca5a995305014ad37>:0 "
+  },
+  "expected": {
+    "platform": "dotnet",
+    "group": "unity-update",
+    "signature": {
+      "ExceptionType": "System.NullReferenceException",
+      "Method": "Acme.Game.PlayerController.Update"
+    },
+    "frames": [
+      {
+        "declaring_namespace": "Acme.Game",
+        "declaring_type": "PlayerController",
+        "name": "Update",
+        "file_name": "/Users/dev/Game/Assets/Scripts/PlayerController.cs",
+        "line_number": 42
+      },
+      {
+        "declaring_namespace": "UnityEngine.Events",
+        "declaring_type": "InvokableCall",
+        "name": "Invoke"
+      }
+    ]
+  }
+}
