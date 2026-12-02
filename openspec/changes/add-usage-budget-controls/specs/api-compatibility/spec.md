@@ -4,13 +4,19 @@
 
 ### Requirement: Event submission MUST preserve existing organization overage behavior
 
-Exceptionless event submission MUST preserve existing organization overage and API authentication behavior while adding optional project event budgets.
+Exceptionless event submission MUST preserve existing organization overage and API authentication behavior while adding automatic smart project throttling and optional project event budgets.
 
 #### Scenario: Organization overage status remains unchanged
 
 - **GIVEN** an organization has no remaining event allowance
 - **WHEN** an event is submitted for a project in that organization
 - **THEN** the response status code must remain the existing organization overage status code.
+
+#### Scenario: Project smart throttling preserves queued event post compatibility
+
+- **GIVEN** an organization has remaining event allowance and a project is under smart throttling
+- **WHEN** an event post is submitted through the normal queued event submission path
+- **THEN** the HTTP response should not be changed solely to report project throttling.
 
 #### Scenario: Generic API throttle behavior is unchanged
 
@@ -26,7 +32,7 @@ Exceptionless event submission MUST preserve existing organization overage and A
 
 ### Requirement: Rate-limit headers MUST NOT be repurposed for project monthly controls
 
-Existing generic API throttle response headers MUST NOT be redefined to mean project monthly event budgets.
+Existing generic API throttle response headers MUST NOT be redefined to mean project monthly event budgets or smart project throttling.
 
 #### Scenario: Generic API throttle headers remain request-rate headers
 
@@ -112,9 +118,9 @@ The project update API SHALL accept an optional project event budget configurati
 - **WHEN** the user patches the project with a percentage event budget less than or equal to 0 or greater than 100
 - **THEN** the API must reject the request with a validation error.
 
-### Requirement: Project response MUST include budget settings and effective limit
+### Requirement: Project response MUST include budget and throttling state
 
-Project responses used by the UI MUST expose the configured project event budget and currently effective cap.
+Project responses used by the UI MUST expose the configured project event budget, currently effective cap, and smart throttling state where available.
 
 #### Scenario: Project has no event budget
 
@@ -127,6 +133,12 @@ Project responses used by the UI MUST expose the configured project event budget
 - **GIVEN** a project has a fixed event budget
 - **WHEN** the project is returned from the API
 - **THEN** effective_ingest_limit must contain the currently effective cap.
+
+#### Scenario: Project is smart-throttled
+
+- **GIVEN** a project is currently under smart throttling
+- **WHEN** the project is returned from the API
+- **THEN** the response should indicate smart throttling state where feasible.
 
 ### Requirement: Nullable complex PATCH contracts MUST be generated canonically
 

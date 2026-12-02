@@ -64,13 +64,19 @@ A project event budget belongs to a project and is scoped by the project's ownin
 
 ### Requirement: Budget controls preserve existing token and auth behavior
 
-Budget alert settings and project event budget configuration MUST not change API key authentication, token scopes, or user authorization roles.
+Budget alert settings, smart project throttling, and project event budget configuration MUST not change API key authentication, token scopes, or user authorization roles.
 
 #### Scenario: Existing project token behavior is preserved
 
 - **GIVEN** an existing project API key has client scope and the project has no configured event budget
 - **WHEN** the key is used for event submission
 - **THEN** token authentication and scope behavior must match existing behavior.
+
+#### Scenario: Project smart throttling does not disable API key
+
+- **GIVEN** a project is under smart throttling
+- **WHEN** a project API key is used for a non-ingest API route it is authorized to access
+- **THEN** the API key must not be considered disabled solely because the project is smart-throttled.
 
 #### Scenario: Project budget does not disable API key
 
@@ -86,12 +92,12 @@ Budget alert settings and project event budget configuration MUST not change API
 
 ### Requirement: Project event budget MUST NOT preclude future token-level caps
 
-Project event budget behavior MUST NOT preclude future API-key/token-level ingest caps.
+Project event budget and smart throttling behavior MUST NOT preclude future API-key/token-level ingest caps.
 
 #### Scenario: Future token cap is absent
 
 - **GIVEN** token-level ingest caps are not implemented
-- **WHEN** a project event budget is evaluated
+- **WHEN** a project event budget or smart throttling is evaluated
 - **THEN** enforcement must consider organization and project scopes only.
 
 #### Scenario: Project budget remains independent of token count

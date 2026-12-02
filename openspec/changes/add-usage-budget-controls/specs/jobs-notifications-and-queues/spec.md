@@ -145,6 +145,50 @@ Budget alerts MUST not replace or suppress existing monthly/hourly overage notif
 - **WHEN** existing monthly overage notification behavior is triggered
 - **THEN** the existing monthly overage email must still be sent.
 
+### Requirement: Budget alert emails are separate from smart throttling emails
+
+Organization budget alerts and project smart throttling notifications MUST be distinct notifications.
+
+#### Scenario: Project throttling below budget threshold
+
+- **GIVEN** organization budget alerts are enabled and accepted usage has not crossed a threshold
+- **WHEN** a project enters smart-throttled state
+- **THEN** no organization budget threshold email must be sent solely because smart throttling was applied.
+
+### Requirement: Smart throttling MUST send project throttling notification email
+
+- **WHEN** smart throttling is applied to a project, Exceptionless MUST send an email notification to eligible organization users.
+
+#### Scenario: Project enters smart-throttled state
+
+- **GIVEN** a project was not previously smart-throttled and smart throttling is applied
+- **WHEN** notification processing runs
+- **THEN** eligible organization users must receive a project throttling notification email.
+
+#### Scenario: A cold batch triggers sampling
+
+- **GIVEN** the first noisy batch in a five-minute window activates project sampling
+- **WHEN** the work item runs while that activation and its allowance are current
+- **THEN** eligible users receive the notice even if the accepted sample alone is below the activation threshold.
+
+#### Scenario: A queued activation expires
+
+- **GIVEN** a project activation expires before its notice can be delivered
+- **WHEN** a later batch activates sampling again in the same usage period
+- **THEN** eligible users can receive the later notice.
+
+#### Scenario: Project remains smart-throttled
+
+- **GIVEN** a project is already smart-throttled
+- **WHEN** additional event posts are processed
+- **THEN** Exceptionless must not send duplicate throttling emails for every post.
+
+#### Scenario: User is not email-eligible
+
+- **GIVEN** a user belongs to the organization and does not have a verified email or has notifications disabled
+- **WHEN** a project throttling notification is sent
+- **THEN** that user must not receive the email.
+
 ### Requirement: Budget alert crossings MUST be current and atomically deduplicated
 
 Budget alert publication MUST compare bucket-inclusive previous/current accepted totals and atomically claim each organization-threshold-period key.
@@ -175,4 +219,10 @@ Notification handlers MUST re-check current persisted settings, plan, bucket-inc
 
 - **GIVEN** a budget alert work item is queued
 - **WHEN** the threshold is removed, alerts are disabled, usage is below the current threshold count, or the plan becomes unlimited before handling
+- **THEN** the handler must not send the email.
+
+#### Scenario: Smart throttle becomes stale
+
+- **GIVEN** a smart-throttle work item is queued
+- **WHEN** the operational kill switch is disabled or the project's current throttle state expires before handling
 - **THEN** the handler must not send the email.

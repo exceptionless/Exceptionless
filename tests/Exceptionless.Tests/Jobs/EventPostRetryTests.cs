@@ -73,6 +73,61 @@ public sealed class EventPostRetryTests : TestWithServices
     }
 
     [Theory]
+    [InlineData(false, false, 2)]
+    [InlineData(true, false, 1)]
+    [InlineData(false, true, 1)]
+    public async Task SampledBatch_TransientFailure_RetryRetainsSelectionAndChecksCurrentQuotas(bool exhaustProject, bool exhaustOrganization, int expectedSaved)
+    {
+        // Arrange
+        var organizationRepository = (OrganizationRepositoryProxy)(object)GetService<IOrganizationRepository>();
+        var projectRepository = (ProjectRepositoryProxy)(object)GetService<IProjectRepository>();
+        var organization = organizationRepository.Organization;
+        organization.MaxEventsPerMonth = 1000;
+        projectRepository.ProjectCount = 3;
+        await _usageService.IncrementTotalAsync(organization, ProjectId, 20);
+        _pipeline.ProcessFirstEvent = true;
+
+        // The parent selects the first two events. The child queue ID hashes outside the sample.
+        await EnqueueEventPostAsync(new[] { "event-21", "event-34", "event-1" }.Select(referenceId =>
+            new PersistentEvent { Type = Event.KnownTypes.Log, ReferenceId = referenceId, Date = TimeProvider.GetUtcNow() }).ToArray());
+        var queue = GetService<IQueue<EventPost>>();
+
+        async Task SetNextEntryIdAsync(string id)
+        {
+            var entry = await queue.DequeueAsync(TestCancellationToken);
+            Assert.NotNull(entry);
+            await entry.CompleteAsync();
+            await queue.EnqueueAsync(entry.Value, new QueueEntryOptions { UniqueId = id });
+        }
+
+        await SetNextEntryIdAsync("retry-batch");
+
+        // Act
+        var original = await _job.RunAsync(TestCancellationToken);
+
+        // Assert
+        Assert.True(original.IsSuccess);
+        Assert.Equal(["event-21"], _eventRepository.SavedEvents.Select(ev => ev.ReferenceId));
+
+        // Arrange
+        await SetNextEntryIdAsync("retry-child");
+        if (exhaustProject)
+            projectRepository.Project.IngestLimit = new ProjectIngestLimit { Type = ProjectIngestLimitType.Fixed, FixedLimit = 21 };
+        if (exhaustOrganization)
+            organization.MaxEventsPerMonth = 21;
+
+        // Act
+        var retry = await _job.RunAsync(TestCancellationToken);
+        var usage = (await _usageService.GetUsageAsync(OrganizationId, ProjectId)).CurrentUsage;
+
+        // Assert
+        Assert.True(retry.IsSuccess);
+        Assert.Equal(expectedSaved == 2 ? ["event-21", "event-34"] : new[] { "event-21" }, _eventRepository.SavedEvents.Select(ev => ev.ReferenceId));
+        Assert.Equal(20 + expectedSaved, usage.Total);
+        Assert.Equal(3 - expectedSaved, usage.Blocked);
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task MixedBatch_CompletionSideEffectFails_PreservesRetriesAndUsage(bool failNotificationRead)
@@ -195,13 +250,13 @@ public sealed class EventPostRetryTests : TestWithServices
         var project = ((ProjectRepositoryProxy)(object)GetService<IProjectRepository>()).Project;
         organization.MaxEventsPerMonth = -1;
         project.IngestLimit = new ProjectIngestLimit { Type = ProjectIngestLimitType.Fixed, FixedLimit = 2 };
-        const int submittedCount = 3;
-        var reservation = await _usageService.ReserveEventIngestAsync(organization, project, "cap-cleared", submittedCount, TestContext.Current.CancellationToken);
+        EventIngestCandidate[] candidates = [new(0, 0), new(1, 1), new(2, 2)];
+        var reservation = await _usageService.ReserveEventIngestAsync(organization, project, "cap-cleared", candidates, TestContext.Current.CancellationToken);
         if (releaseReservation)
             await _usageService.ReleaseEventIngestReservationAsync(reservation);
 
         project.IngestLimit = null;
-        var retry = await _usageService.ReserveEventIngestAsync(organization, project, "cap-cleared", submittedCount, TestContext.Current.CancellationToken, isRedelivery: true);
+        var retry = await _usageService.ReserveEventIngestAsync(organization, project, "cap-cleared", candidates, TestContext.Current.CancellationToken, isRedelivery: true);
 
         Assert.True(retry.IsTracked);
         Assert.Equal([0, 1], retry.AcceptedIndexes);
@@ -271,7 +326,7 @@ public sealed class EventPostRetryTests : TestWithServices
         var organization = ((OrganizationRepositoryProxy)(object)GetService<IOrganizationRepository>()).Organization;
         var project = ((ProjectRepositoryProxy)(object)GetService<IProjectRepository>()).Project;
         var reservation = await _usageService.ReserveEventIngestAsync(organization, project, id,
-            3);
+            [new(0, 0), new(1, 1), new(2, 2)]);
         await _usageService.CompleteEventIngestReservationAsync(reservation, organization, 1, retryIndexes);
         return reservation;
     }
@@ -448,6 +503,7 @@ public sealed class EventPostRetryTests : TestWithServices
     private class ProjectRepositoryProxy : DispatchProxy
     {
         public Project Project { get; set; } = null!;
+        public int ProjectCount { get; set; } = 1;
 
         protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
         {
@@ -455,7 +511,7 @@ public sealed class EventPostRetryTests : TestWithServices
             return targetMethod.Name switch
             {
                 "GetByIdAsync" => Task.FromResult<Project?>(Project.DeepClone()),
-                "GetCountByOrganizationIdAsync" => Task.FromResult(new CountResult(1)),
+                "GetCountByOrganizationIdAsync" => Task.FromResult(new CountResult(ProjectCount)),
                 _ => throw new NotSupportedException(targetMethod.Name)
             };
         }

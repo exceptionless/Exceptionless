@@ -2,22 +2,23 @@
 
 ## Overview
 
-Add two complementary usage budget controls:
+Add three complementary usage budget controls:
 
 1. **Organization budget alert emails** — warnings sent when organization accepted event usage crosses configured percentage thresholds.
-2. **Optional project event budgets** — user-configured project-level accepted event caps.
+2. **Automatic smart project throttling** — automatic project-isolated throttling/sampling when a project spikes enough to threaten organization usage.
+3. **Optional project event budgets** — user-configured project-level accepted event caps.
 
 These are event-usage controls, not generic API request throttling controls.
 
 The implementation should extend existing usage and notification paths:
 
-- `UsageService` remains responsible for usage totals, budget threshold detection and limit calculations.
+- `UsageService` remains responsible for usage totals, budget threshold detection, smart throughput calculations, and limit calculations.
 - Existing organization overage notification behavior remains unchanged.
 - `OverageMiddleware` remains the event-post gate for coarse request-level enforcement.
-- `EventPostsJob` / event post processing is where explicit project limits should happen after events are parsed.
+- `EventPostsJob` / event post processing is where project-level sampled acceptance should happen after events are parsed.
 - Existing organization usage enforcement remains the outer hard limit.
 - Existing `ThrottlingMiddleware` remains unchanged for this feature.
-- Budget alert emails are asynchronous side effects and must not block event ingestion.
+- Budget alert and smart throttling emails are asynchronous side effects and must not block event ingestion.
 
 ## Existing code paths
 
@@ -44,7 +45,7 @@ This change keeps that coarse gate but does not rely on it as the only project-l
 
 Existing cache key helpers accept an optional `projectId`.
 
-Use these existing counters for organization budget alerts and project event budgets. Do not introduce a parallel accepted-event counter.
+Use these existing counters for organization budget alerts, smart project throttling, and project event budgets. Do not introduce a parallel accepted-event counter.
 
 ### Event post processing
 
@@ -58,7 +59,7 @@ Use these existing counters for organization budget alerts and project event bud
 - increments accepted total usage for processed events
 - increments discarded usage for discarded events
 
-Extend this path for partial acceptance under an explicit project limit.
+Extend this path for sampled project-level acceptance.
 
 ### Existing organization notice email path
 
@@ -71,7 +72,201 @@ Existing flow for monthly/hourly overage notices:
 5. The handler sends organization emails only to users with verified email addresses and email notifications enabled.
 6. `Mailer.SendOrganizationNoticeAsync` renders the organization notice email.
 
-Budget alerts should follow this pattern with new message/work item/mailer/template types.
+Budget alerts and project smart throttling notifications should follow this pattern with new message/work item/mailer/template types.
+
+---
+
+## Automatic Smart Project Throttling
+
+### Overview
+
+Automatic smart project throttling handles sudden event spikes when the deployment enables `EnableSmartProjectThrottling`. Once enabled, it needs no per-project or per-stack configuration.
+
+It addresses historical feedback that:
+
+- organization-level throttling can punish all projects when one project is noisy
+- throttling should notify users when applied
+- throttling should still allow a small percentage of events through for troubleshooting
+- users should not need to configure many options before this protection works
+
+This is separate from optional project event budgets:
+
+- Smart throttling is automatic and adaptive.
+- Project event budgets are explicit user-configured caps.
+
+### Design principle: minimal configuration
+
+Smart project throttling should not require users to configure project percentages, per-project caps, or per-stack settings.
+
+The UI may expose status and explanation, but not a large set of tuning options.
+
+### Throughput calculation
+
+Smart throttling should use remaining monthly allowance and remaining time in the monthly usage period.
+
+Preferred formula shape:
+
+```text
+maxThroughput(window) = eventsLeftInMonth / windowsLeftInMonth * burstMultiplier
+```
+
+Where:
+
+* `eventsLeftInMonth` is the organization's current effective monthly allowance minus accepted usage.
+* `windowsLeftInMonth` is the number of five-minute usage buckets remaining in the period.
+* `burstMultiplier` is 10 to preserve existing Exceptionless burst tolerance.
+* Accepted totals include the current and previous unsaved buckets.
+
+This is intentionally different from a static `monthlyPlanLimit / timeInMonth` calculation. Customers should not be throttled harshly late in the month when they still have substantial allowance remaining.
+
+### Project isolation
+
+When organization-level smart throttling would apply, the system should identify the project or projects contributing to the spike and throttle those projects first.
+
+Observable behavior:
+
+* One noisy project should not cause all other projects in the organization to stop ingesting events.
+* Other projects should continue under organization-level usage enforcement unless they also exceed smart-throttling criteria.
+* If the organization hard monthly limit is exhausted, all projects remain subject to existing organization overage behavior.
+
+### Sampling while throttled
+
+When a project is smart-throttled and the organization still has remaining monthly allowance, Exceptionless should accept a small sample of events from that project.
+
+Recommended v1 behavior:
+
+```text
+sampleRate = 5%
+```
+
+V1 uses stable hash selection across the whole post. Sampling is a long-run probability, so a single-event post is genuinely accepted about 5% of the time rather than being forced through.
+
+Sampling goals:
+
+* Preserve visibility into whether the problem is still occurring.
+* Preserve visibility into whether a deployed fix reduced occurrences.
+* Preserve a representative long-run sample without a per-post minimum that biases single-event traffic.
+* Avoid allowing a noisy project to consume the entire organization allowance.
+
+### Event processing location
+
+Smart throttling and sampled acceptance should be implemented in the event processing path after event posts are parsed, not solely in `OverageMiddleware`.
+
+Reason:
+
+* `OverageMiddleware` can reject the entire request before the event count is known.
+* It cannot preserve a 1–5% sample of events from a batch.
+* `EventPostsJob` already parses the post, calculates `eventsToProcess`, processes only allowed events, and increments blocked usage for the rest.
+* Extending this job/path allows project-level partial acceptance while preserving existing usage accounting.
+
+### Event selection
+
+When only part of a batch can be accepted, the implementation should avoid always taking only the first events if doing so would bias troubleshooting data.
+
+Acceptable v1 approaches:
+
+* deterministic sampling by event id/hash
+* random sampling with stable seed per post
+* first-N selection only if no safe sampling utility exists, but this should be documented as a known limitation
+
+### Smart throttling state
+
+The system may store project throttling state in cache to avoid recalculating expensive decisions on every event.
+
+Suggested key shape:
+
+```text
+usage:{fiveMinuteBucket}:{organizationId}:{projectId}:smart-throttle
+```
+
+Suggested value:
+
+```json
+{
+  "is_throttled": true,
+  "sample_rate": 0.05,
+  "effective_until_utc": "..."
+}
+```
+
+TTL: short window, aligned with usage bucket/window duration.
+
+If cached throttle state expires, the system can re-evaluate based on current usage counters.
+
+Automatic smart throttling requires setting `EnableSmartProjectThrottling` to `true`. An unset flag preserves the existing admission behavior. Project-list status enrichment bulk-reads these short-lived keys once.
+
+### Smart throttling notification
+
+When a project enters smart-throttled state, eligible organization users should receive an email notification.
+
+Notification behavior:
+
+* Send at most once per project per throttling period or cooldown window.
+* Reuse the existing organization notification eligibility rules.
+* Do not send repeated emails for every event post while the project remains throttled.
+* Include project name, organization name, current project accepted usage, current fair-share limit, and a link to project usage.
+* Re-check current plan, usage, kill-switch, and throttle state in the delayed handler before sending.
+* Emit the dedicated throttled-event metric for sampled-out events and structured logs only when state transitions to active.
+
+Suggested message/work item:
+
+```csharp
+public record ProjectSmartThrottleApplied
+{
+    public required string OrganizationId { get; init; }
+    public required string ProjectId { get; init; }
+    public required double SampleRate { get; init; }
+    public required int CurrentEventCount { get; init; }
+    public required int EventLimit { get; init; }
+}
+```
+
+Suggested mailer method:
+
+```csharp
+Task SendProjectThrottledNoticeAsync(
+    User user,
+    Organization organization,
+    Project project,
+    double sampleRate,
+    int currentEventCount,
+    int eventLimit);
+```
+
+### Relationship to organization overage
+
+Smart project throttling is not a substitute for organization hard overage enforcement.
+
+Behavior:
+
+* If organization monthly allowance remains, smart-throttled projects may still have sampled events accepted.
+* If organization monthly allowance is exhausted, existing organization overage behavior applies.
+* Project sampling must not allow accepted event totals to exceed the organization hard monthly allowance.
+
+### Relationship to optional project event budgets
+
+If a project has an explicit project event budget, that budget participates in the same allowed-event calculation.
+
+Recommended order:
+
+```text
+organization hard allowance
+↓
+explicit project budget, if configured
+↓
+automatic smart throttling sample allowance, if active
+```
+
+The final number of events accepted from a batch should be the minimum allowed by all applicable controls.
+
+### Relationship to budget alert emails
+
+Smart throttling email notification is distinct from organization budget alert emails.
+
+* Budget alerts notify when organization accepted usage crosses configured percentages.
+* Smart throttling notifications notify when the system starts sampling/throttling a noisy project.
+* A project can be smart-throttled before any budget alert threshold is crossed.
+* A budget alert can fire without any project being smart-throttled.
 
 ---
 
@@ -81,7 +276,7 @@ Budget alerts should follow this pattern with new message/work item/mailer/templ
 
 Add configurable organization-level event budget alert emails. These alerts warn users before monthly plan overage, based on accepted event usage crossing configured percentage thresholds.
 
-Budget alerts are informational only. They do not block ingestion and do not replace organization overage enforcement or project event budgets.
+Budget alerts are informational only. They do not block ingestion and do not replace organization overage enforcement, smart throttling, or project event budgets.
 
 ### Domain model
 
@@ -397,6 +592,8 @@ public class ViewProject
     // existing properties...
     public ProjectIngestLimit? IngestLimit { get; set; }
     public int? EffectiveIngestLimit { get; set; }
+    public bool IsSmartThrottled { get; set; }
+    public double? SmartThrottleSampleRate { get; set; }
 }
 ```
 
@@ -491,6 +688,7 @@ The final event count accepted from a parsed batch should be the minimum allowed
 
 1. organization hard allowance
 2. explicit project event budget, if configured
+3. automatic smart throttling sampled allowance, if active
 
 Avoid a design that returns only a Boolean. The event processing path needs a count.
 
@@ -503,6 +701,8 @@ public record EventIngestAllowanceResult
     public int OrganizationEventsLeft { get; init; }
     public int? ProjectEventsLeft { get; init; }
     public int? EffectiveProjectLimit { get; init; }
+    public bool IsSmartThrottled { get; init; }
+    public double? SmartThrottleSampleRate { get; init; }
     public string? Reason { get; init; }
 }
 ```
@@ -520,6 +720,7 @@ Behavior:
 * Compute organization and project totals from one bulk read of persisted-total/current-bucket/previous-bucket cache keys.
 * If organization events left is <= 0, allow 0 events.
 * Compute explicit project budget events left if configured.
+* Compute smart throttling state/sample allowance if project is noisy.
 * Return the minimum allowed count.
 * Never return an allowed count greater than submitted event count.
 * Never return an allowed count greater than organization events left.
@@ -534,7 +735,7 @@ public Task<EventIngestAllowanceResult> GetEventIngestAllowanceAsync(
     Project project)
 ```
 
-Use existing total and bucket cache keys with optional project id.
+Use existing total and bucket cache keys with optional project id. Query the repository's canonically invalidated organization project-count cache only when spike and remaining-allowance checks require fair-share evaluation.
 
 ### OverageMiddleware behavior
 
@@ -547,6 +748,8 @@ Use existing total and bucket cache keys with optional project id.
 * oversized posts are rejected
 * organization hard overage can still be rejected early when there are no events left
 
+Project-level smart throttling and sampled project-budget behavior should not be implemented solely as early middleware rejection because early rejection drops the entire post and cannot preserve a sample.
+
 If `OverageMiddleware` detects that the organization has no remaining monthly allowance, it may preserve the existing organization overage rejection behavior.
 
 If the organization has remaining allowance, project-level controls should be evaluated later in `EventPostsJob` / `UsageService` after events are parsed.
@@ -558,10 +761,12 @@ If the organization has remaining allowance, project-level controls should be ev
 * Missing content length continues to return `411 LengthRequired`.
 * Missing organization context continues to return `401 Unauthorized`.
 * Disabled event submission continues to return `503 ServiceUnavailable`.
+* Project smart throttling should not require changing the HTTP response for accepted queued posts; the job may accept a sample and block/discard the rest asynchronously.
+* Project hard rejection may return `429 TooManyRequests` only in code paths where the server can make an immediate project-level decision without sacrificing sampled acceptance. For the normal queued event-post path, project throttling should be represented by partial processing and blocked/discarded usage accounting rather than a full-request 429.
 
 ### Headers
 
-Do not repurpose existing generic API throttle headers for project monthly ingest caps in this change.
+Do not repurpose existing generic API throttle headers for project monthly ingest caps or smart project throttling in this change.
 
 ### API throttling middleware
 
@@ -608,7 +813,7 @@ Alerts are sent once per threshold per monthly usage period to organization user
 
 ### Project Usage UI
 
-Add project event budget to:
+Add project event budget and smart throttling status to:
 
 ```text
 src/Exceptionless.Web/ClientApp/src/routes/(app)/project/[projectId]/usage/+page.svelte
@@ -622,6 +827,12 @@ Protect your organization's monthly event allowance by limiting how many accepte
 This is a cap, not a reservation. Other projects are not guaranteed unused capacity.
 ```
 
+Smart throttling status copy when active:
+
+```text
+Smart throttling is currently active for this project. Exceptionless is accepting a small sample of events so you can continue troubleshooting while protecting your organization's monthly event allowance.
+```
+
 Do not expose many tuning knobs.
 
 ### Project usage chart behavior
@@ -629,6 +840,8 @@ Do not expose many tuning knobs.
 If `effective_ingest_limit` is not null, display the dashed limit line as the project limit.
 
 If `effective_ingest_limit` is null, keep showing the organization limit.
+
+Show smart throttling status as text or badge if active.
 
 ### Accessibility
 
@@ -642,21 +855,26 @@ If `effective_ingest_limit` is null, keep showing the organization limit.
 
 * Only users authorized to update the organization may update budget alert settings.
 * Only users authorized to update the project may update project event budgets.
-* Budget alert emails are sent only to verified users with email notifications enabled.
+* Budget alert and smart throttling emails are sent only to verified users with email notifications enabled.
 * Project budgets do not grant additional access.
 * Users cannot increase organization allowance through project budgets.
+* Smart throttling must not allow accepted usage beyond organization hard allowance.
 
 ### Privacy
 
 No new personal event data is collected.
 
-Budget alert emails include organization/project names and aggregate usage numbers only. They must not include event payload data, stack data, user-identifying event details, or project-specific event contents.
+Budget alert and smart throttling emails include organization/project names and aggregate usage numbers only. They must not include event payload data, stack data, user-identifying event details, or project-specific event contents.
 
 ### Failure modes
 
 **Budget alert email queue failure**
 
 If mail queue enqueue fails, do not block event ingestion.
+
+**Smart throttling email queue failure**
+
+If smart throttling notification enqueue fails, do not block event ingestion.
 
 **Dedupe cache failure**
 

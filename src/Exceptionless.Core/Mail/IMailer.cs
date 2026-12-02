@@ -13,6 +13,7 @@ public interface IMailer
     Task SendOrganizationTrialEndingAsync(User user, Organization organization);
     Task SendProjectDailySummaryAsync(User user, Project project, IEnumerable<Stack>? mostFrequent, IEnumerable<Stack>? newest, DateTime startDate, bool hasSubmittedEvents, double count, double uniqueCount, double newCount, double fixedCount, int blockedCount, int tooBigCount, bool isFreePlan);
     Task SendOrganizationBudgetAlertAsync(User user, Organization organization, int threshold, int thresholdEventCount, int currentEventCount, int eventLimit);
+    Task SendProjectThrottledNoticeAsync(User user, Organization organization, Project project, double sampleRate, int currentEventCount, int eventLimit);
     Task SendUserEmailVerifyAsync(User user, bool isNewAccount = false);
     Task SendUserPasswordResetAsync(User user);
 }

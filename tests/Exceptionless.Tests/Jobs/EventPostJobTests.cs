@@ -372,5 +372,61 @@ public class EventPostJobTests : IntegrationTestsBase
         Assert.Equal(1, usage.CurrentUsage.Blocked);
     }
 
+    [Fact]
+    public async Task CanRunJob_WhenSmartThrottleApplied_BlocksEventsOnce()
+    {
+        // Arrange
+        var organization = await _organizationRepository.GetByIdAsync(TestConstants.OrganizationId);
+        Assert.NotNull(organization);
+        organization.MaxEventsPerMonth = 1_000_000;
+        await _organizationRepository.SaveAsync(organization, o => o.ImmediateConsistency().Cache());
 
+        var project = await _projectRepository.GetByIdAsync(TestConstants.ProjectId);
+        Assert.NotNull(project);
+        await _projectRepository.AddAsync(_projectData.GenerateProject(generateId: true, organizationId: organization.Id), o => o.ImmediateConsistency().Cache());
+        await _projectRepository.AddAsync(_projectData.GenerateProject(generateId: true, organizationId: organization.Id), o => o.ImmediateConsistency().Cache());
+        var utcNow = TimeProvider.GetUtcNow().UtcDateTime;
+        var endOfMonth = new DateTime(utcNow.Year, utcNow.Month, 1, 0, 0, 0, DateTimeKind.Utc).AddMonths(1);
+        double windowsLeft = Math.Max(1, Math.Ceiling((endOfMonth - utcNow).TotalMinutes / 5));
+        int currentWindowSpike = (int)Math.Floor(organization.MaxEventsPerMonth / windowsLeft * 10 * 0.9);
+        await _usageService.IncrementTotalAsync(organization, project.Id, currentWindowSpike);
+
+        var events = Enumerable.Range(0, 100).Select(index => GenerateEvent(source: $"source-{index}")).ToList();
+        var post = new EventPost(false)
+        {
+            OrganizationId = organization.Id,
+            ProjectId = project.Id,
+            ApiVersion = 2,
+            MediaType = "application/json",
+            FilePath = "q/noisy-batch.json"
+        };
+        using var payload = new MemoryStream(_serializer.SerializeToBytes(events));
+        await _storage.SaveFileAsync(Path.ChangeExtension(post.FilePath, ".payload"), payload, TestCancellationToken);
+        await _eventQueue.EnqueueAsync(post, new QueueEntryOptions { UniqueId = "noisy-batch" });
+
+        // Act
+        var result = await _job.RunAsync(TestCancellationToken);
+        await RefreshDataAsync();
+        var usage = await _usageService.GetUsageAsync(organization.Id, project.Id);
+
+        // Assert
+        Assert.True(result.IsSuccess);
+        Assert.Equal(7, await _eventRepository.CountAsync());
+        Assert.Equal(93, usage.CurrentUsage.Blocked);
+        Assert.Equal(0, usage.CurrentUsage.Discarded);
+    }
+
+    [Fact]
+    public void SmartThrottleSelection_SingleEventPosts_UsesStableFivePercentSample()
+    {
+        // Arrange
+        var persistentEvent = new PersistentEvent();
+
+        // Act
+        int accepted = Enumerable.Range(0, 1_000)
+            .Count(index => EventPostsJob.IsSelectedForSmartThrottle($"post-{index}", persistentEvent, 0));
+
+        // Assert
+        Assert.Equal(33, accepted);
+    }
 }

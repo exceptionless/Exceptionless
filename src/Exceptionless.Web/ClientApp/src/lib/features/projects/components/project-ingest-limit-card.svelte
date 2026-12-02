@@ -6,6 +6,7 @@
     import ErrorMessage from '#comp/error-message.svelte';
     import NumberFormatter from '#comp/formatters/number.svelte';
     import * as Alert from '#comp/ui/alert/index.ts';
+    import { Badge } from '#comp/ui/badge/index.ts';
     import { Button } from '#comp/ui/button/index.ts';
     import * as Card from '#comp/ui/card/index.ts';
     import * as Field from '#comp/ui/field/index.ts';
@@ -192,6 +193,13 @@
                         {/if}
                     {/snippet}
                 </form.Subscribe>
+
+                {#if project.is_smart_throttled}
+                    <Alert.Root role="status">
+                        <Alert.Title class="flex items-center gap-2">Smart throttling active <Badge variant="secondary">5% sample</Badge></Alert.Title>
+                        <Alert.Description>This project is being sampled independently; other projects remain unaffected.</Alert.Description>
+                    </Alert.Root>
+                {/if}
             </Field.Group>
         </Card.Content>
         <Card.Footer class="justify-end">
