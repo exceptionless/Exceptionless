@@ -74,6 +74,20 @@ public sealed class MailerTests : TestWithServices
     }
 
     [Theory]
+    [InlineData("smtp://smtp.test.com", 25, false)]
+    [InlineData("smtps://smtp.test.com", 465, true)]
+    [InlineData("smtps://smtp.test.com:587", 587, true)]
+    public void Constructor_WithOrWithoutPort_UsesSchemeDefaultPort(string value, int expectedPort, bool expectedSecure)
+    {
+        // Arrange & Act
+        var uri = new SmtpUri(value);
+
+        // Assert
+        Assert.Equal(expectedPort, uri.Port);
+        Assert.Equal(expectedSecure, uri.IsSecure);
+    }
+
+    [Theory]
     [InlineData("http://localhost:9001", "http://localhost:9001/organization/organization-1/billing")]
     [InlineData("http://localhost:9001/#!", "http://localhost:9001/organization/organization-1/billing")]
     public void OrganizationBilling_BaseUrlVariant_MatchesExistingTemplate(string baseUrl, string expected)
@@ -113,6 +127,7 @@ public sealed class MailerTests : TestWithServices
         // Act
         (string Path, string Url)[] routes =
         [
+            ("", appUrls.Home()),
             ("event/event-1", appUrls.Event("event-1")),
             ("stack/stack-1", appUrls.Stack("stack-1")),
             ("stack/stack-1/mark-fixed", appUrls.MarkStackFixed("stack-1")),
@@ -205,7 +220,9 @@ public sealed class MailerTests : TestWithServices
             new UserEmailVerifyEmail(
                 $"Verify account {index}",
                 $"User {index}",
-                new EmailAction("Verify Address", $"https://example.com/verify/{index}"))));
+                false,
+                "https://example.com/",
+                new EmailAction("Confirm Email Address", $"https://example.com/verify/{index}"))));
 
         string[] bodies = await Task.WhenAll(renderTasks);
 
@@ -242,6 +259,37 @@ public sealed class MailerTests : TestWithServices
 
         // Assert
         Assert.Contains(exception.Message, body, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task SendEventNoticeAsync_WithHostileEnvironment_EncodesItInTheBody()
+    {
+        // Arrange
+        var ev = new PersistentEvent
+        {
+            Type = Event.KnownTypes.Error,
+            Environment = "<!channel> <b>login</b>",
+            Data = new Core.Models.DataDictionary {
+                    { Event.KnownDataKeys.SimpleError, new SimpleError { Message = "Boom" } }
+                }
+        };
+
+        ev.Id = TestConstants.EventId;
+        ev.OrganizationId = TestConstants.OrganizationId;
+        ev.ProjectId = TestConstants.ProjectId;
+        ev.StackId = TestConstants.StackId;
+        var project = _projectData.GenerateSampleProject();
+        project.Name = "<script>alert(1)</script>";
+
+        // Act
+        await _mailer.SendEventNoticeAsync(_userData.GenerateSampleUser(), ev, project, true, false, 1);
+        string body = await RunMailJobAsync();
+
+        // Assert
+        Assert.DoesNotContain("<b>login</b>", body, StringComparison.Ordinal);
+        Assert.DoesNotContain("<!channel>", body, StringComparison.Ordinal);
+        Assert.DoesNotContain("<script>alert(1)</script>", body, StringComparison.Ordinal);
+        Assert.Contains("&lt;script&gt;alert(1)&lt;/script&gt;", body, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -581,6 +629,24 @@ public sealed class MailerTests : TestWithServices
     }
 
     [Fact]
+    public async Task SendOrganizationTrialEndingAsync_WithTrialOrganization_RendersUpgradeLink()
+    {
+        // Arrange
+        var user = _userData.GenerateSampleUser();
+        var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
+        _billingManager.ApplyTrialPlan(organization);
+
+        // Act
+        await _mailer.SendOrganizationTrialEndingAsync(user, organization);
+        var body = await RunMailJobAsync();
+
+        // Assert
+        Assert.Contains("Your trial ends soon", body, StringComparison.Ordinal);
+        Assert.Contains($"organization/{organization.Id}/upgrade", body, StringComparison.Ordinal);
+        Assert.Contains("Events older than 3 days will be deleted", body, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task SendProjectDailySummaryAsync_WithSubmittedEvents_RendersTimelineLinks()
     {
         // Arrange
@@ -836,19 +902,31 @@ public sealed class MailerTests : TestWithServices
         Assert.Contains("click here to cancel the password reset request", body, StringComparison.OrdinalIgnoreCase);
     }
 
-    [Fact]
-    public async Task SendUserEmailVerifyAsync_WithVerificationToken_RendersVerificationLink()
+    [Theory]
+    [InlineData(true, "Welcome to Exceptionless — confirm your email")]
+    [InlineData(false, "Confirm your Exceptionless email address")]
+    public async Task SendUserEmailVerifyAsync_WithVerificationToken_RendersVerificationLink(bool isNewAccount, string expectedSubject)
     {
         // Arrange
         var user = _userData.GenerateSampleUser();
         user.ResetVerifyEmailAddressTokenAndExpiration(TimeProvider);
+        string appUrl = $"{_options.BaseURL.GetOrigin()}/";
 
         // Act
-        await _mailer.SendUserEmailVerifyAsync(user);
+        await _mailer.SendUserEmailVerifyAsync(user, isNewAccount);
         var body = await RunMailJobAsync();
 
         // Assert
-        Assert.Contains("Verify Address", body, StringComparison.Ordinal);
+        var sender = Assert.IsType<InMemoryMailSender>(GetService<IMailSender>());
+        // Non-production mail goes to the test address with the original recipient prefixed to the subject.
+        Assert.EndsWith($"] {expectedSubject}", sender.LastMessage?.Subject);
+        var hrefs = GetHrefs(body);
+        Assert.Contains($"{_options.BaseURL.GetOrigin()}/account/verify?token={user.VerifyEmailAddressToken}", hrefs);
+        Assert.Contains("Confirm Email Address", body, StringComparison.Ordinal);
+        Assert.Contains("This link expires in 24 hours.", body, StringComparison.Ordinal);
+        Assert.Contains("turn on email notifications", body, StringComparison.Ordinal);
+        Assert.Equal(isNewAccount, hrefs.Contains(appUrl));
+        Assert.Equal(isNewAccount, body.Contains("connect your app", StringComparison.Ordinal));
     }
 
     private async Task<string> RunMailJobAsync(bool requireUrls = true)
@@ -916,7 +994,7 @@ public sealed class MailerTests : TestWithServices
     private static void AssertValidInternalUrl(Uri uri)
     {
         Assert.Empty(uri.Fragment);
-        Assert.Matches(@"^/(?:event/[^/]+|stack/[^/]+(?:/(?:mark-fixed|ignored|discarded))?|project/[^/]+/(?:configure|dashboard)|account/(?:notifications|verify)|organization/[^/]+/(?:dashboard|usage|billing|upgrade)|signup|reset-password/[^/]+)$", uri.AbsolutePath);
+        Assert.Matches(@"^/(?:$|event/[^/]+|stack/[^/]+(?:/(?:mark-fixed|ignored|discarded))?|project/[^/]+/(?:configure|dashboard)|account/(?:notifications|verify)|organization/[^/]+/(?:dashboard|usage|billing|upgrade)|signup|reset-password/[^/]+)$", uri.AbsolutePath);
 
         if (uri.AbsolutePath is "/account/verify" or "/signup")
         {

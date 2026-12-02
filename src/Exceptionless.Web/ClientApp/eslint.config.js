@@ -1,5 +1,6 @@
 import { includeIgnoreFile } from '@eslint/compat';
 import js from '@eslint/js';
+import { plugin as shadcn } from '@shadcn/lint';
 import stylistic from '@stylistic/eslint-plugin';
 import pluginQuery from '@tanstack/eslint-plugin-query';
 import prettier from 'eslint-config-prettier';
@@ -34,7 +35,8 @@ export default ts.config(
             parserOptions: {
                 parser: ts.parser
             }
-        }
+        },
+        plugins: { shadcn }
     },
     {
         ignores: ['.agents/', 'build/', '.svelte-kit/', 'dist/', 'src/lib/generated/', 'src/lib/features/shared/components/ui/']

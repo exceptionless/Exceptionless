@@ -35,12 +35,20 @@ export const RateNotificationSignalSchema = zodEnum([
   "NewErrors",
   "Regressions",
 ]);
+export const BulkOperationSelectionKindSchema = zodEnum(["Ids", "Filter"]);
 export const BillingStatusSchema = union([
   literal(0),
   literal(1),
   literal(2),
   literal(3),
   literal(4),
+]);
+export const BackgroundTaskStatusSchema = zodEnum([
+  "Queued",
+  "Running",
+  "Completed",
+  "Failed",
+  "Cancelled",
 ]);
 
 export const AdminAssistantOrganizationUsageSchema = object({
@@ -92,6 +100,7 @@ export const AssistantAccessResponseSchema = object({
     .min(1, "Minimum plan id is required")
     .nullable()
     .optional(),
+  email_verification_required: boolean(),
 });
 export type AssistantAccessResponseFormData = Infer<
   typeof AssistantAccessResponseSchema
@@ -166,6 +175,7 @@ export const BillingPlanSchema = object({
   max_events_per_month: int32(),
   has_premium_features: boolean(),
   is_hidden: boolean(),
+  has_assistant: boolean(),
 });
 export type BillingPlanFormData = Infer<typeof BillingPlanSchema>;
 
@@ -215,6 +225,16 @@ export const CountResultSchema = object({
   data: record(string(), unknown()).nullable(),
 });
 export type CountResultFormData = Infer<typeof CountResultSchema>;
+
+export const DiscardedEnvironmentSchema = object({
+  key: string().min(1, "Key is required").nullable().optional(),
+  name: string().min(1, "Name is required").nullable().optional(),
+  count: int(),
+  last_seen_utc: iso.datetime(),
+});
+export type DiscardedEnvironmentFormData = Infer<
+  typeof DiscardedEnvironmentSchema
+>;
 
 export const EventSubmissionSettingsSchema = object({
   enabled: boolean(),
@@ -302,6 +322,46 @@ export const LoginSchema = object({
 });
 export type LoginFormData = Infer<typeof LoginSchema>;
 
+export const NewBulkOperationSchema = object({
+  type: string()
+    .min(1, "Type is required")
+    .max(100, "Type must be at most 100 characters"),
+  organization_id: string()
+    .length(24, "Organization id must be exactly 24 characters")
+    .regex(/^[a-fA-F0-9]{24}$/, "Organization id has invalid format"),
+  project_id: string()
+    .length(24, "Project id must be exactly 24 characters")
+    .regex(/^[a-fA-F0-9]{24}$/, "Project id has invalid format")
+    .nullable()
+    .optional(),
+  selection: lazy(() => NewBulkOperationSelectionSchema),
+  parameters: record(string(), string()).nullable().optional(),
+});
+export type NewBulkOperationFormData = Infer<typeof NewBulkOperationSchema>;
+
+export const NewBulkOperationSelectionSchema = object({
+  kind: BulkOperationSelectionKindSchema,
+  ids: array(string()).nullable().optional(),
+  filter: string()
+    .min(1, "Filter is required")
+    .max(2000, "Filter must be at most 2000 characters")
+    .nullable()
+    .optional(),
+  time: string()
+    .min(1, "Time is required")
+    .max(100, "Time must be at most 100 characters")
+    .nullable()
+    .optional(),
+  offset: string()
+    .min(1, "Offset is required")
+    .max(20, "Offset must be at most 20 characters")
+    .nullable()
+    .optional(),
+});
+export type NewBulkOperationSelectionFormData = Infer<
+  typeof NewBulkOperationSelectionSchema
+>;
+
 export const NewOrganizationSchema = object({
   name: string().min(1, "Name is required"),
 });
@@ -316,6 +376,14 @@ export const NewProjectSchema = object({
   promoted_tabs: array(string()).nullable().optional(),
 });
 export type NewProjectFormData = Infer<typeof NewProjectSchema>;
+
+export const NewProjectEnvironmentSchema = object({
+  name: string().min(1, "Name is required"),
+  notify: boolean(),
+});
+export type NewProjectEnvironmentFormData = Infer<
+  typeof NewProjectEnvironmentSchema
+>;
 
 export const NewRateNotificationRuleSchema = object({
   name: string()
@@ -622,6 +690,10 @@ export const PersistentEventSchema = object({
   environment: string()
     .min(1, "Environment is required")
     .max(64, "Environment must be at most 64 characters")
+    .regex(
+      /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/,
+      "Environment has invalid format",
+    )
     .nullable()
     .optional(),
   type: string()
@@ -681,6 +753,36 @@ export const ProblemDetailsSchema = object({
   instance: string().min(1, "Instance is required").nullable().optional(),
 });
 export type ProblemDetailsFormData = Infer<typeof ProblemDetailsSchema>;
+
+export const ProjectDiscardedEnvironmentsSchema = object({
+  retention_days: int32(),
+  environments: array(lazy(() => DiscardedEnvironmentSchema)),
+  other_events: int(),
+  other_names: int32(),
+  other_names_capped: boolean(),
+});
+export type ProjectDiscardedEnvironmentsFormData = Infer<
+  typeof ProjectDiscardedEnvironmentsSchema
+>;
+
+export const ProjectEnvironmentSchema = object({
+  name: string()
+    .min(1, "Name is required")
+    .max(64, "Name must be at most 64 characters"),
+  notify: boolean(),
+  created_utc: iso.datetime(),
+});
+export type ProjectEnvironmentFormData = Infer<typeof ProjectEnvironmentSchema>;
+
+export const ProjectEnvironmentSettingsSchema = object({
+  environments: array(lazy(() => ProjectEnvironmentSchema)),
+  discard_unlisted_environments: boolean(),
+  discard_events_without_environment: boolean(),
+  notify_other_environments: boolean(),
+});
+export type ProjectEnvironmentSettingsFormData = Infer<
+  typeof ProjectEnvironmentSettingsSchema
+>;
 
 export const RecordProductTourResultSchema = object({
   recorded_utc: iso.datetime(),
@@ -783,6 +885,8 @@ export const StackSchema = object({
   last_occurrence: iso.datetime(),
   description: string().min(1, "Description is required").nullable().optional(),
   occurrences_are_critical: boolean(),
+  is_new_notification_pending: boolean(),
+  is_regression_notification_pending: boolean(),
   references: array(string()),
   tags: array(string()),
   duplicate_signature: string().min(1, "Duplicate signature is required"),
@@ -804,6 +908,13 @@ export const TokenResultSchema = object({
   token: string().min(1, "Token is required"),
 });
 export type TokenResultFormData = Infer<typeof TokenResultSchema>;
+
+export const TrialSettingsSchema = object({
+  blocked_email_domains: array(string()),
+  default_blocked_email_domains: array(string()),
+  is_default: boolean(),
+});
+export type TrialSettingsFormData = Infer<typeof TrialSettingsSchema>;
 
 export const UpdateAssistantConversationSharingSchema = object({
   enabled: boolean().nullable(),
@@ -863,6 +974,22 @@ export const UpdateProjectSchema = object({
   promoted_tabs: array(string()).nullable().optional(),
 });
 export type UpdateProjectFormData = Infer<typeof UpdateProjectSchema>;
+
+export const UpdateProjectEnvironmentSchema = object({
+  notify: boolean().nullable(),
+});
+export type UpdateProjectEnvironmentFormData = Infer<
+  typeof UpdateProjectEnvironmentSchema
+>;
+
+export const UpdateProjectEnvironmentSettingsSchema = object({
+  discard_unlisted_environments: boolean().nullable().optional(),
+  discard_events_without_environment: boolean().nullable().optional(),
+  notify_other_environments: boolean().nullable().optional(),
+});
+export type UpdateProjectEnvironmentSettingsFormData = Infer<
+  typeof UpdateProjectEnvironmentSettingsSchema
+>;
 
 export const UpdateRateNotificationRuleSchema = object({
   name: string()
@@ -949,6 +1076,13 @@ export const UpdateTokenSchema = object({
 });
 export type UpdateTokenFormData = Infer<typeof UpdateTokenSchema>;
 
+export const UpdateTrialSettingsSchema = object({
+  blocked_email_domains: array(string()).nullable().optional(),
+});
+export type UpdateTrialSettingsFormData = Infer<
+  typeof UpdateTrialSettingsSchema
+>;
+
 export const UpdateUserSchema = object({
   full_name: string().min(1, "Full name is required").optional(),
   email_notifications_enabled: boolean().optional(),
@@ -981,6 +1115,7 @@ export const UserSchema = object({
     .length(24, "Id must be exactly 24 characters")
     .regex(/^[a-fA-F0-9]{24}$/, "Id has invalid format"),
   organization_ids: array(string()),
+  authentication_version: string().nullable().optional(),
   password: string().min(1, "Password is required").nullable().optional(),
   salt: string().min(1, "Salt is required").nullable().optional(),
   password_reset_token: string()
@@ -1007,6 +1142,7 @@ export const UserSchema = object({
     .nullable()
     .optional(),
   verify_email_address_token_expiration: iso.datetime(),
+  trial_started_utc: iso.datetime().nullable().optional(),
   is_active: boolean(),
   roles: array(string()),
   created_utc: iso.datetime(),
@@ -1042,6 +1178,60 @@ export const UserSavedViewOrderPreferenceSchema = object({
 });
 export type UserSavedViewOrderPreferenceFormData = Infer<
   typeof UserSavedViewOrderPreferenceSchema
+>;
+
+export const VerifyEmailAddressResultSchema = object({
+  email_address: email(),
+});
+export type VerifyEmailAddressResultFormData = Infer<
+  typeof VerifyEmailAddressResultSchema
+>;
+
+export const ViewBackgroundTaskSchema = object({
+  id: string()
+    .length(24, "Id must be exactly 24 characters")
+    .regex(/^[a-fA-F0-9]{24}$/, "Id has invalid format"),
+  organization_id: string()
+    .length(24, "Organization id must be exactly 24 characters")
+    .regex(/^[a-fA-F0-9]{24}$/, "Organization id has invalid format"),
+  project_id: string()
+    .length(24, "Project id must be exactly 24 characters")
+    .regex(/^[a-fA-F0-9]{24}$/, "Project id has invalid format")
+    .nullable()
+    .optional(),
+  type: string().min(1, "Type is required"),
+  description: string().min(1, "Description is required"),
+  status: BackgroundTaskStatusSchema,
+  progress: int32(),
+  total: int(),
+  processed: int(),
+  succeeded: int(),
+  failed: int(),
+  can_cancel: boolean(),
+  selection: lazy(() => ViewBulkOperationSelectionSchema)
+    .nullable()
+    .optional(),
+  created_by_user_id: string()
+    .length(24, "Created by user id must be exactly 24 characters")
+    .regex(/^[a-fA-F0-9]{24}$/, "Created by user id has invalid format"),
+  created_utc: iso.datetime(),
+  started_utc: iso.datetime().nullable().optional(),
+  completed_utc: iso.datetime().nullable().optional(),
+  updated_utc: iso.datetime(),
+  message: string().min(1, "Message is required").nullable().optional(),
+});
+export type ViewBackgroundTaskFormData = Infer<typeof ViewBackgroundTaskSchema>;
+
+export const ViewBulkOperationSelectionSchema = object({
+  kind: BulkOperationSelectionKindSchema,
+  id_count: int32().nullable().optional(),
+  filter: string().min(1, "Filter is required").nullable().optional(),
+  time: string().min(1, "Time is required").nullable().optional(),
+  utc_start: iso.datetime().nullable().optional(),
+  utc_end: iso.datetime().nullable().optional(),
+});
+export type ViewBulkOperationSelectionFormData = Infer<
+  typeof ViewBulkOperationSelectionSchema
 >;
 
 export const ViewCurrentUserSchema = object({
@@ -1116,6 +1306,7 @@ export const ViewOrganizationSchema = object({
     .optional(),
   billing_status: BillingStatusSchema,
   billing_price: number(),
+  trial_ends_utc: iso.datetime().nullable().optional(),
   max_events_per_month: int32(),
   bonus_events_per_month: int32(),
   bonus_expiration: iso.datetime().nullable().optional(),
@@ -1158,6 +1349,10 @@ export const ViewProjectSchema = object({
   organization_name: string().min(1, "Organization name is required"),
   name: string().min(1, "Name is required"),
   delete_bot_data_enabled: boolean(),
+  environments: array(lazy(() => ProjectEnvironmentSchema)),
+  discard_unlisted_environments: boolean(),
+  discard_events_without_environment: boolean(),
+  notify_other_environments: boolean(),
   data: record(string(), unknown()).nullable().optional(),
   promoted_tabs: array(string()),
   is_configured: boolean().nullable().optional(),

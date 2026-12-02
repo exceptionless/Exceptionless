@@ -48,6 +48,9 @@ public class UpdateRateCountersAction : EventPipelineActionBase
         if (ctx.Stack is null || !ctx.Stack.AllowNotifications)
             return false;
 
+        if (!ctx.Project.ShouldNotifyForEnvironment(ctx.Event.Environment))
+            return false;
+
         // RequestInfoPlugin already performs the user-agent work earlier in the pipeline.
         return ctx.Event.Data?.GetValueOrDefault(Event.KnownDataKeys.RequestInfo) is not RequestInfo request ||
             request.Data?.GetValueOrDefault(RequestInfo.KnownDataKeys.IsBot) is not true;

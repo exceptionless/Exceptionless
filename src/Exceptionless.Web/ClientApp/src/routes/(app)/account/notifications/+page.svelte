@@ -239,19 +239,13 @@
             hasPremiumFeatures={selectedProject.has_premium_features}
         />
 
-        {#if rateNotificationsEnabled}
-            <div class="space-y-2">
-                <H3>Rate Notifications</H3>
-                <Muted>Catch error storms early so you can fix noisy failures before they consume your event quota.</Muted>
-            </div>
-
-            <RateNotificationRuleList
-                projectId={selectedProject.id}
-                userId={meQuery.data?.id}
-                onCreateClick={openCreateRateRule}
-                onEditClick={openEditRateRule}
-            />
-        {/if}
+        <RateNotificationRuleList
+            canUseRateNotifications={rateNotificationsEnabled}
+            projectId={selectedProject.id}
+            userId={meQuery.data?.id}
+            onCreateClick={openCreateRateRule}
+            onEditClick={openEditRateRule}
+        />
     {/if}
 </div>
 

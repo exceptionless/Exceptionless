@@ -30,7 +30,7 @@ test('personal rate notification rule can be created and managed', async ({ e2eA
         await expect(page.getByText('Cooldown 30 minutes')).toBeVisible();
     });
 
-    await test.step('edit, snooze, resume, and disable the rule', async () => {
+    await test.step('edit, snooze, and resume the rule', async () => {
         await page.getByRole('button', { name: ruleName }).click();
 
         const dialog = page.getByRole('dialog', { name: 'Edit Rate Notification Rule' });
@@ -44,18 +44,36 @@ test('personal rate notification rule can be created and managed', async ({ e2eA
         await expect(page.getByText('Snoozed', { exact: true })).toBeVisible();
         await page.getByRole('button', { name: 'Resume rule' }).click();
         await expect(page.getByText('Snoozed', { exact: true })).toHaveCount(0);
-
-        await page.getByRole('switch', { name: 'Disable rule' }).click();
-        await expect(page.getByRole('switch', { name: 'Enable rule' })).toBeVisible();
     });
 
-    await test.step('delete the rule', async () => {
+    await test.step('disable and delete a retained rule after downgrading', async () => {
+        // Arrange
+        const { organizationId, projectId, userToken } = e2eScenario;
+        await e2eApi.changeOrganizationPlan(userToken, organizationId, 'EX_FREE');
+        await expect.poll(async () => (await e2eApi.getProject(userToken, projectId))?.has_rate_notifications).toBe(false);
+
+        // Act
+        await page.reload();
+
+        // Assert
+        await expect(page.getByText(ruleName, { exact: true })).toBeVisible();
+        await expect(page.getByRole('button', { name: 'Add rule' })).toBeHidden();
+
+        // Act
+        await page.getByRole('switch', { name: 'Disable rule' }).click();
+
+        // Assert
+        await expect(page.getByRole('switch', { name: 'Enable rule' })).toBeDisabled();
+
+        // Act
         await page.getByRole('button', { name: 'Delete rule' }).click();
 
         const dialog = page.getByRole('alertdialog', { name: 'Delete rule?' });
         await expect(dialog).toBeVisible();
         await dialog.getByRole('button', { name: 'Delete' }).click();
+
+        // Assert
         await expect(dialog).toBeHidden();
-        await expect(page.getByText('No rate notification rules yet.')).toBeVisible();
+        await expect(page.getByText(ruleName, { exact: true })).toBeHidden();
     });
 });

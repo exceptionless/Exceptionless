@@ -150,6 +150,29 @@ public class UpdateRateCountersActionTests
         Assert.True(UpdateRateCountersAction.ShouldIncrement(context));
     }
 
+    [Theory]
+    [InlineData("staging", false)]
+    [InlineData("PRODUCTION", true)]
+    [InlineData("preview", false)]
+    [InlineData(null, false)]
+    public void ShouldIncrement_EnvironmentPreferences_OnlyCountsNotifyingEvents(string? environment, bool shouldCount)
+    {
+        // Arrange
+        var context = CreateContext();
+        context.Project.Environments = [
+            new ProjectEnvironment { Name = "staging", Notify = false },
+            new ProjectEnvironment { Name = "production", Notify = true }
+        ];
+        context.Project.NotifyOtherEnvironments = false;
+        context.Event.Environment = environment;
+
+        // Act
+        bool result = UpdateRateCountersAction.ShouldIncrement(context);
+
+        // Assert
+        Assert.Equal(shouldCount, result);
+    }
+
     [Fact]
     public void ShouldIncrement_MissingPremiumOrFeature_ReturnsFalse()
     {

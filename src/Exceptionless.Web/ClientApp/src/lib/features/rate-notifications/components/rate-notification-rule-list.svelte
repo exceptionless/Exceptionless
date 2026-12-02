@@ -8,7 +8,7 @@
 
     import ErrorMessage from '#comp/error-message.svelte';
     import TimeAgo from '#comp/formatters/time-ago.svelte';
-    import { Muted } from '#comp/typography/index.ts';
+    import { H3, Muted } from '#comp/typography/index.ts';
     import * as AlertDialog from '#comp/ui/alert-dialog/index.ts';
     import { Badge } from '#comp/ui/badge/index.ts';
     import { Button, buttonVariants } from '#comp/ui/button/index.ts';
@@ -24,13 +24,14 @@
     import { COOLDOWN_OPTIONS, MAX_RULES_PER_PROJECT, RateNotificationSubject, SIGNAL_LABELS, WINDOW_OPTIONS } from '#features/rate-notifications/types.ts';
 
     interface Props {
+        canUseRateNotifications: boolean;
         onCreateClick?: () => void;
         onEditClick?: (rule: ViewRateNotificationRule) => void;
         projectId: string | undefined;
         userId: string | undefined;
     }
 
-    let { onCreateClick, onEditClick, projectId, userId }: Props = $props();
+    let { canUseRateNotifications, onCreateClick, onEditClick, projectId, userId }: Props = $props();
 
     const route = {
         get projectId() {
@@ -139,89 +140,105 @@
     }
 </script>
 
-<div class="flex flex-col gap-4">
-    <ErrorMessage message={errorMessage} />
+{#if canUseRateNotifications || rules.length > 0}
+    <div class="flex flex-col gap-4">
+        <div class="space-y-2">
+            <H3>Rate Notifications</H3>
+            {#if canUseRateNotifications}
+                <Muted>Catch error storms early so you can fix noisy failures before they consume your event quota.</Muted>
+            {:else}
+                <Muted>Rate notifications are unavailable for this project. You can disable or delete existing rules.</Muted>
+            {/if}
+        </div>
+        <ErrorMessage message={errorMessage} />
 
-    {#if listQuery.isLoading}
-        <div class="flex flex-col gap-2" aria-label="Loading rate notification rules">
-            {#each [0, 1] as index (index)}
-                <Skeleton class="h-16 rounded-lg" />
-            {/each}
-        </div>
-    {:else if listQuery.isError}
-        <ErrorMessage message="Failed to load rate notification rules." />
-    {:else if rules.length === 0}
-        <div class="flex flex-col items-center gap-3 rounded-lg border border-dashed p-8 text-center">
-            <BellOffIcon class="text-muted-foreground size-8" aria-hidden="true" />
-            <Muted class="text-sm">No rate notification rules yet.</Muted>
-            <Button variant="outline" size="sm" onclick={onCreateClick}>
-                <PlusIcon data-icon="inline-start" aria-hidden="true" />
-                Create your first rule
-            </Button>
-        </div>
-    {:else}
-        <div class="flex flex-col gap-2">
-            {#each rules as rule (rule.id)}
-                <div class="rounded-lg border p-4">
-                    <div class="flex items-start justify-between gap-3">
-                        <div class="min-w-0 flex-1">
-                            <Button variant="link" onclick={() => onEditClick?.(rule)}>{rule.name}</Button>
-                            <div class="mt-1 flex flex-wrap items-center gap-2">
-                                <Badge variant="secondary">{SIGNAL_LABELS[rule.signal]}</Badge>
-                                <Muted class="text-xs">≥{rule.threshold} in {windowLabel(rule.window)}</Muted>
-                                <Muted class="text-xs">Cooldown {cooldownLabel(rule.cooldown)}</Muted>
-                                {#if rule.is_snoozed}
-                                    <Badge variant="outline"><BellOffIcon aria-hidden="true" />Snoozed</Badge>
+        {#if listQuery.isLoading}
+            <div class="flex flex-col gap-2" aria-label="Loading rate notification rules">
+                {#each [0, 1] as index (index)}
+                    <Skeleton class="h-16 rounded-lg" />
+                {/each}
+            </div>
+        {:else if listQuery.isError}
+            <ErrorMessage message="Failed to load rate notification rules." />
+        {:else if rules.length === 0}
+            <div class="flex flex-col items-center gap-3 rounded-lg border border-dashed p-8 text-center">
+                <BellOffIcon class="text-muted-foreground size-8" aria-hidden="true" />
+                <Muted class="text-sm">No rate notification rules yet.</Muted>
+                <Button variant="outline" size="sm" onclick={onCreateClick}>
+                    <PlusIcon data-icon="inline-start" aria-hidden="true" />
+                    Create your first rule
+                </Button>
+            </div>
+        {:else}
+            <div class="flex flex-col gap-2">
+                {#each rules as rule (rule.id)}
+                    <div class="rounded-lg border p-4">
+                        <div class="flex items-start justify-between gap-3">
+                            <div class="min-w-0 flex-1">
+                                {#if canUseRateNotifications}
+                                    <Button variant="link" onclick={() => onEditClick?.(rule)}>{rule.name}</Button>
+                                {:else}
+                                    <span class="text-sm font-medium">{rule.name}</span>
                                 {/if}
-                                {#if rule.subject === RateNotificationSubject.Stack && rule.stack_id}
-                                    <Muted class="text-xs">Stack-scoped</Muted>
+                                <div class="mt-1 flex flex-wrap items-center gap-2">
+                                    <Badge variant="secondary">{SIGNAL_LABELS[rule.signal]}</Badge>
+                                    <Muted class="text-xs">≥{rule.threshold} in {windowLabel(rule.window)}</Muted>
+                                    <Muted class="text-xs">Cooldown {cooldownLabel(rule.cooldown)}</Muted>
+                                    {#if rule.is_snoozed}
+                                        <Badge variant="outline"><BellOffIcon aria-hidden="true" />Snoozed</Badge>
+                                    {/if}
+                                    {#if rule.subject === RateNotificationSubject.Stack && rule.stack_id}
+                                        <Muted class="text-xs">Stack-scoped</Muted>
+                                    {/if}
+                                    {#if rule.last_fired_utc}
+                                        <Muted class="text-xs">Last triggered <TimeAgo value={rule.last_fired_utc} /></Muted>
+                                    {/if}
+                                </div>
+                            </div>
+                            <div class="flex shrink-0 items-center gap-2">
+                                {#if canUseRateNotifications}
+                                    <Button
+                                        variant="ghost"
+                                        size="icon"
+                                        aria-label={rule.is_snoozed ? 'Resume rule' : 'Snooze rule for 1 hour'}
+                                        title={rule.is_snoozed ? 'Resume rule' : 'Snooze for 1 hour'}
+                                        disabled={snoozeMutation.isPending || unsnoozeMutation.isPending}
+                                        onclick={() => handleSnooze(rule)}
+                                    >
+                                        <BellOffIcon aria-hidden="true" />
+                                    </Button>
                                 {/if}
-                                {#if rule.last_fired_utc}
-                                    <Muted class="text-xs">Last triggered <TimeAgo value={rule.last_fired_utc} /></Muted>
-                                {/if}
+                                <Switch
+                                    id={`rule-enabled-${rule.id}`}
+                                    checked={rule.is_enabled}
+                                    disabled={updateMutation.isPending || (!canUseRateNotifications && !rule.is_enabled)}
+                                    onCheckedChange={(checked) => toggleEnabled(rule, checked)}
+                                    aria-label={rule.is_enabled ? 'Disable rule' : 'Enable rule'}
+                                />
+                                <Button
+                                    variant="ghost"
+                                    size="icon"
+                                    aria-label="Delete rule"
+                                    disabled={deleteMutation.isPending}
+                                    onclick={() => (confirmDeleteRuleId = rule.id)}
+                                >
+                                    <Trash2Icon aria-hidden="true" />
+                                </Button>
                             </div>
                         </div>
-                        <div class="flex shrink-0 items-center gap-2">
-                            <Button
-                                variant="ghost"
-                                size="icon"
-                                aria-label={rule.is_snoozed ? 'Resume rule' : 'Snooze rule for 1 hour'}
-                                title={rule.is_snoozed ? 'Resume rule' : 'Snooze for 1 hour'}
-                                disabled={snoozeMutation.isPending || unsnoozeMutation.isPending}
-                                onclick={() => handleSnooze(rule)}
-                            >
-                                <BellOffIcon aria-hidden="true" />
-                            </Button>
-                            <Switch
-                                id={`rule-enabled-${rule.id}`}
-                                checked={rule.is_enabled}
-                                disabled={updateMutation.isPending}
-                                onCheckedChange={(checked) => toggleEnabled(rule, checked)}
-                                aria-label={rule.is_enabled ? 'Disable rule' : 'Enable rule'}
-                            />
-                            <Button
-                                variant="ghost"
-                                size="icon"
-                                aria-label="Delete rule"
-                                disabled={deleteMutation.isPending}
-                                onclick={() => (confirmDeleteRuleId = rule.id)}
-                            >
-                                <Trash2Icon aria-hidden="true" />
-                            </Button>
-                        </div>
                     </div>
-                </div>
-            {/each}
-        </div>
+                {/each}
+            </div>
 
-        {#if rules.length < MAX_RULES_PER_PROJECT}
-            <Button variant="outline" size="sm" onclick={onCreateClick}>
-                <PlusIcon data-icon="inline-start" aria-hidden="true" />
-                Add rule
-            </Button>
+            {#if canUseRateNotifications && rules.length < MAX_RULES_PER_PROJECT}
+                <Button variant="outline" size="sm" onclick={onCreateClick}>
+                    <PlusIcon data-icon="inline-start" aria-hidden="true" />
+                    Add rule
+                </Button>
+            {/if}
         {/if}
-    {/if}
-</div>
+    </div>
+{/if}
 
 <AlertDialog.Root open={!!confirmDeleteRuleId} onOpenChange={(open) => !open && (confirmDeleteRuleId = undefined)}>
     <AlertDialog.Content>

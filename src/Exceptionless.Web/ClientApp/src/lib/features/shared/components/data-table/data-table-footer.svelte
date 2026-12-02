@@ -93,7 +93,7 @@
 <style>
     .floating-glow {
         box-shadow:
-            0 0 0 1px color-mix(in oklab, var(--foreground) 32%, transparent),
+            0 0 1px 1px color-mix(in oklab, var(--foreground) 32%, transparent),
             0 0 14px 2px color-mix(in oklab, var(--foreground) 18%, transparent);
     }
 </style>

@@ -199,6 +199,7 @@ project:{projectId}:stack:{stackId}:signal:AllEvents
 - Loads the cached compiled counter plan for the project
 - Exits fast if no enabled rules
 - Skips events on stacks where `!ctx.Stack.AllowNotifications`
+- Uses the project's existing notification preference for the event's environment
 - Skips canceled/discarded events that would not produce occurrence notifications
 - Skips requests already marked as bots by request-info enrichment
 - Matches event against compiled counter definitions
