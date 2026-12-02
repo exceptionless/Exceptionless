@@ -44,6 +44,9 @@ public interface IStackRepository : IRepositoryOwnedByOrganizationAndProject<Sta
 
     /// <summary>Soft deletes the stacks, changing only the deleted flag.</summary>
     Task SoftDeleteAsync(IReadOnlyCollection<Stack> stacks);
+
+    /// <summary>Writes whether future occurrences of the stacks are critical, changing only that flag.</summary>
+    Task UpdateCriticalAsync(IReadOnlyCollection<Stack> stacks);
     Task<bool> IncrementEventCounterAsync(string organizationId, string projectId, string stackId, DateTime minOccurrenceDateUtc, DateTime maxOccurrenceDateUtc, int count, bool sendNotifications = true);
     Task<bool> SetEventCounterAsync(string stackId, DateTime firstOccurrenceUtc, DateTime lastOccurrenceUtc, long totalOccurrences, bool sendNotifications = true);
     Task<FindResults<Stack>> GetStacksForCleanupAsync(string organizationId, DateTime cutoff);

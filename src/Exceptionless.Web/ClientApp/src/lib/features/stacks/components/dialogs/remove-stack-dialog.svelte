@@ -36,7 +36,7 @@
             </AlertDialog.Title>
             <AlertDialog.Description>
                 {#if matchingFilter}
-                    About <Number value={count} />
+                    ~<Number value={count} />
                     {count === 1 ? 'stack matches' : 'stacks match'} this filter. The final count may differ. This will delete them and all related events and can't
                     be undone.
                 {:else}

@@ -93,6 +93,19 @@ public class StackActionService
         await _stackRepository.UpdateStateAsync(changed);
     }
 
+    /// <summary>Marks whether future occurrences of the stacks are critical. Stacks already in that state are left alone.</summary>
+    public async Task SetCriticalAsync(IReadOnlyCollection<Stack> stacks, bool critical)
+    {
+        var changed = stacks.Where(s => s.OccurrencesAreCritical != critical).ToList();
+        if (changed.Count is 0)
+            return;
+
+        foreach (var stack in changed)
+            stack.OccurrencesAreCritical = critical;
+
+        await _stackRepository.UpdateCriticalAsync(changed);
+    }
+
     /// <summary>
     /// Soft deletes the stacks. Their events are removed by the cleanup job, the same way as for a stack removed from the API.
     /// </summary>

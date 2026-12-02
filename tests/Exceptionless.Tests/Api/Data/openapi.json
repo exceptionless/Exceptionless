@@ -1848,6 +1848,16 @@
               }
             }
           },
+          "409": {
+            "description": "The external account is the only sign-in method for another user",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Validation error",
             "content": {
@@ -1903,6 +1913,16 @@
               }
             }
           },
+          "409": {
+            "description": "The external account is the only sign-in method for another user",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Validation error",
             "content": {
@@ -1950,6 +1970,16 @@
           },
           "403": {
             "description": "Account Creation is currently disabled, or the email belongs to an existing account that must sign in and link Microsoft first",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The external account is the only sign-in method for another user",
             "content": {
               "application/problem\u002Bjson": {
                 "schema": {

@@ -65,7 +65,6 @@
     import { isSavedViewHydrationPending, isSavedViewUnavailable, useSavedViews } from '#features/saved-views/use-saved-views.svelte.ts';
     import { createAllMatchingSelection, getAllMatchingIdentity } from '#features/shared/all-matching-selection.svelte.ts';
     import * as agg from '#features/shared/api/aggregations.ts';
-    import SelectAllBanner from '#features/shared/components/select-all-banner.svelte';
     import { showInvalidQueryProblem } from '#features/shared/query-problems.ts';
     import { createPageSizePreference, getSharedTableOptions, removeTableData, removeTableSelection } from '#features/shared/table.svelte.ts';
     import { fillDateSeries } from '#features/shared/utils/charts.ts';
@@ -73,7 +72,7 @@
     import { parseDateMathRange } from '#features/shared/utils/datemath.ts';
     import { StackStatus } from '#features/stacks/models.ts';
     import { ChangeType, type WebSocketMessageValue } from '#features/websockets/models.ts';
-    import { DEFAULT_OFFSET } from '#shared/api/api.svelte.ts';
+    import { DEFAULT_OFFSET, getDateHistogramTerm } from '#shared/api/api.svelte.ts';
     import { createQueryParameters } from '#shared/query-params/index.ts';
 
     import {
@@ -775,16 +774,22 @@
 
     // Gmail-style "select everything matching the filter". It belongs to the query it was made for, so a different
     // filter, time range, project or saved view drops it.
-    const allMatching = createAllMatchingSelection(() =>
-        getAllMatchingIdentity({
-            filter: eventsQueryParameters.filter,
-            organizationId: organization.current,
-            savedViewId: savedViewsState.activeSavedView?.id,
-            time: eventsQueryParameters.time
-        })
+    const allMatching = createAllMatchingSelection(
+        () =>
+            getAllMatchingIdentity({
+                filter: eventsQueryParameters.filter,
+                organizationId: organization.current,
+                savedViewId: savedViewsState.activeSavedView?.id,
+                time: eventsQueryParameters.time
+            }),
+        async () => {
+            const result = await matchingTotalQuery.refetch();
+            return result.data?.meta.total as number | undefined;
+        }
     );
     const pageRowCount = $derived(table.getRowModel().rows.length);
     const isPageSelected = $derived(pageRowCount > 0 && table.getIsAllRowsSelected());
+    const selectedRowCount = $derived(table.getSelectedRowModel().rows.length);
 
     // The same request the list makes, asking only for the total, so the count always agrees with the list.
     const matchingTotalQuery = getOrganizationEventsQuery({
@@ -882,15 +887,12 @@
         table.setPageIndex(0);
     }
 
-    async function selectAllMatching() {
-        // Count again right now, so the number the user confirms is current. If the filter changes while the count is
-        // loading, the count belongs to the old filter and must not be bound to the new one.
-        const identity = allMatching.identity;
-        const result = await matchingTotalQuery.refetch();
-        const count = (result.data?.meta.total ?? totalMatching) as number | undefined;
-        if (count !== undefined) {
-            allMatching.select(count, identity);
+    function selectAllMatching() {
+        if (totalMatching === undefined) {
+            return;
         }
+
+        allMatching.select(totalMatching);
     }
 
     let reconcileTotalRequested = false;
@@ -983,7 +985,7 @@
         enabled: () => !isSavedViewRoutePending,
         params: {
             get aggregations() {
-                return `date:(date${DEFAULT_OFFSET ? `^${DEFAULT_OFFSET}` : ''} cardinality:stack sum:count~1) cardinality:stack terms:(first @include:true) sum:count~1`;
+                return `date:(${getDateHistogramTerm()} cardinality:stack sum:count~1) cardinality:stack terms:(first @include:true) sum:count~1`;
             },
             get filter() {
                 return eventsQueryParameters.filter;
@@ -1127,19 +1129,6 @@
                 />
             {/if}
 
-            <SelectAllBanner
-                allMatchingCount={allMatching.active?.count}
-                {isPageSelected}
-                noun="event"
-                onClear={() => {
-                    allMatching.clear();
-                    table.resetRowSelection();
-                }}
-                onSelectAllMatching={selectAllMatching}
-                pageCount={pageRowCount}
-                {totalMatching}
-            />
-
             <div data-tour="event-list">
                 <EventsDataTable
                     autoFillColumnId={savedViewsState.autoFillColumnId}
@@ -1152,12 +1141,35 @@
                     wrappedColumnIds={savedViewsState.wrappedColumnIds}
                 >
                     {#snippet footerChildren()}
-                        <div class="flex min-w-0 items-center gap-3">
-                            <EventsBulkActionsDropdownMenu allMatching={allMatchingTarget} onAllMatchingStarted={() => allMatching.clear()} {table} />
-                            <DataTable.Selection {table} />
+                        <div class="flex min-w-0 flex-1 items-center gap-3">
+                            <EventsBulkActionsDropdownMenu
+                                allMatching={allMatchingTarget}
+                                allMatchingStackCount={stats.totalStacks || undefined}
+                                onAllMatchingStarted={() => allMatching.clear()}
+                                {table}
+                            />
+                            <DataTable.BulkSelection
+                                allMatchingCount={allMatching.active?.count}
+                                {isPageSelected}
+                                noun="event"
+                                onClear={() => {
+                                    allMatching.clear();
+                                    table.resetRowSelection();
+                                }}
+                                onSelectAllMatching={selectAllMatching}
+                                pageCount={pageRowCount}
+                                selectedCount={selectedRowCount}
+                                {totalMatching}
+                            />
                         </div>
 
-                        <DataTable.Pager bind:value={eventsQueryParameters.limit!} {table} variant="floating" />
+                        <!-- On narrow screens the toolbar switches to the selection while anything is selected, so it fits on one line. -->
+                        <DataTable.Pager
+                            bind:value={eventsQueryParameters.limit!}
+                            class={selectedRowCount > 0 || allMatching.active ? 'max-sm:hidden' : undefined}
+                            {table}
+                            variant="floating"
+                        />
                     {/snippet}
                 </EventsDataTable>
             </div>

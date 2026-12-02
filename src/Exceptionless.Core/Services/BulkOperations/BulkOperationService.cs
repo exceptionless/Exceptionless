@@ -85,7 +85,7 @@ public class BulkOperationService
         if (createLock is null)
             return BulkOperationCreateResult.Busy();
 
-        if (handler.IsDestructive)
+        if (handler.IsDestructive && IsFilterSelection(task))
         {
             var conflict = await FindConflictingTaskAsync(task);
             if (conflict is not null)
@@ -125,6 +125,12 @@ public class BulkOperationService
         });
     }
 
+    /// <summary>
+    /// Only destructive tasks that select by filter are limited to one at a time. Explicitly selected ids are a bounded set
+    /// the user picked, like the single item endpoints, so they neither wait for a running filter task nor block one.
+    /// </summary>
+    private static bool IsFilterSelection(BackgroundTask task) => task.Bulk?.Selection.Kind is BulkOperationSelectionKind.Filter;
+
     private async Task<BackgroundTask?> FindConflictingTaskAsync(BackgroundTask candidate)
     {
         // Only active tasks can conflict, and every one of them is in the active index no matter how much history
@@ -142,7 +148,7 @@ public class BulkOperationService
                 continue;
             }
 
-            if (GetHandler(existing.Type) is not { IsDestructive: true })
+            if (GetHandler(existing.Type) is not { IsDestructive: true } || !IsFilterSelection(existing))
                 continue;
 
             // An organization wide task can touch every project, so it conflicts with any project's task.

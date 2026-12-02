@@ -773,6 +773,7 @@ public class EventHandler(
                             Date = e.Date,
                             ProjectId = e.ProjectId,
                             ProjectName = projectNames.GetValueOrDefault(e.ProjectId),
+                            StackId = e.StackId,
                             Tags = e.Tags?.OfType<string>().Order(StringComparer.OrdinalIgnoreCase).ToArray() ?? [],
                             Type = e.Type,
                             Environment = e.Environment,

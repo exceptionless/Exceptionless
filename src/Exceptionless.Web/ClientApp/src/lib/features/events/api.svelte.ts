@@ -493,7 +493,7 @@ export function getOrganizationEventsQuery(request: GetOrganizationEventsRequest
 
 /**
  * Get session count with aggregations for stats and chart data.
- * Uses aggregation: avg:value cardinality:user date:(date^offset cardinality:user)
+ * Uses aggregation: avg:value cardinality:user date:(date^timezone cardinality:user)
  */
 export function getOrganizationSessionsCountQuery(request: GetOrganizationSessionsCountRequest) {
     const queryClient = useQueryClient();

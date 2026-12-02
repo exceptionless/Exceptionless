@@ -3,17 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const startBulk = vi.hoisted(() => vi.fn());
 const toast = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn() }));
-const mutations = vi.hoisted(() => ({ changeStatus: vi.fn(), delete: vi.fn(), markFixed: vi.fn(), snooze: vi.fn() }));
 
 vi.mock('svelte-sonner', () => ({ toast }));
 vi.mock('#features/tasks/api.svelte.ts', () => ({ postBulkOperation: () => ({ mutateAsync: startBulk }) }));
-
-vi.mock('../api.svelte', () => ({
-    deleteStack: vi.fn(() => ({ mutateAsync: mutations.delete })),
-    postChangeStatus: vi.fn(() => ({ mutateAsync: mutations.changeStatus })),
-    postMarkFixed: vi.fn(() => ({ mutateAsync: mutations.markFixed })),
-    postMarkSnoozed: vi.fn(() => ({ mutateAsync: mutations.snooze }))
-}));
+vi.mock('#features/organizations/context.svelte.ts', () => ({ organization: { current: 'current-organization-id' } }));
 
 import { BulkOperationSelectionKind } from '#features/tasks/models.ts';
 
@@ -40,7 +33,6 @@ describe('StacksBulkActionsDropdownMenu', () => {
         startBulk.mockResolvedValue(undefined);
         toast.error.mockClear();
         toast.success.mockClear();
-        Object.values(mutations).forEach((m) => m.mockReset());
     });
 
     afterEach(async () => {
@@ -65,7 +57,7 @@ describe('StacksBulkActionsDropdownMenu', () => {
         trigger.focus();
         expect(document.activeElement).toBe(trigger);
         await fireEvent.click(trigger);
-        expect(screen.queryByRole('menuitem', { name: 'Mark Open' })).toBeNull();
+        expect(screen.queryByRole('menuitem', { name: 'Open' })).toBeNull();
     });
 
     it('enables bulk actions when a stack is selected', () => {
@@ -81,22 +73,35 @@ describe('StacksBulkActionsDropdownMenu', () => {
         expect(trigger.title).toBe('Actions');
     });
 
-    it('changes the selected stacks through the per-id endpoint when all matching is not active', async () => {
+    it('starts a background task for the selected stack ids without confirming', async () => {
         // Arrange
-        const table = { getSelectedRowModel: () => ({ flatRows: [{ id: 'a' }] }), resetRowSelection: vi.fn() } as never;
-        render(StacksBulkActionsDropdownMenu, { props: { table } });
+        const ids = Array.from({ length: 12 }, (_, index) => `stack-${index}`);
+        const resetRowSelection = vi.fn();
+        const onAllMatchingStarted = vi.fn();
+        const table = { getSelectedRowModel: () => ({ flatRows: ids.map((id) => ({ id })) }), resetRowSelection } as never;
+        render(StacksBulkActionsDropdownMenu, { props: { onAllMatchingStarted, table } });
 
         // Act
-        await choose('Mark Open');
+        await choose('Ignored');
 
         // Assert
-        await waitFor(() => expect(mutations.changeStatus).toHaveBeenCalledWith('open'));
-        expect(startBulk).not.toHaveBeenCalled();
+        await waitFor(() =>
+            expect(startBulk).toHaveBeenCalledWith({
+                organization_id: 'current-organization-id',
+                parameters: { status: 'ignored' },
+                selection: { ids, kind: BulkOperationSelectionKind.Ids },
+                type: 'stacks.change-status'
+            })
+        );
+        expect(screen.queryByRole('alertdialog')).toBeNull();
+        expect(resetRowSelection).toHaveBeenCalledOnce();
+        expect(onAllMatchingStarted).not.toHaveBeenCalled();
+        expect(toast.success).not.toHaveBeenCalled();
     });
 
     it.each([
-        ['Mark Open', 'Mark Matching Stacks Open', 'stacks.change-status', { status: 'open' }],
-        ['Mark Ignored', 'Mark Matching Stacks Ignored', 'stacks.change-status', { status: 'ignored' }]
+        ['Open', 'Mark Matching Stacks Open', 'stacks.change-status', { status: 'open' }],
+        ['Ignored', 'Mark Matching Stacks Ignored', 'stacks.change-status', { status: 'ignored' }]
     ])('confirms the estimated count and then starts %s on everything matching', async (item, button, type, parameters) => {
         // Arrange
         const { onAllMatchingStarted, resetRowSelection } = renderMatching();
@@ -107,18 +112,17 @@ describe('StacksBulkActionsDropdownMenu', () => {
         await fireEvent.click(screen.getByRole('button', { name: button }));
 
         // Assert
-        expect(dialogText).toContain('About 1,234 stacks match this filter. The final count may differ.');
+        expect(dialogText).toContain('~1,234 stacks match this filter. The final count may differ.');
         await waitFor(() => expect(startBulk).toHaveBeenCalledWith({ organization_id: 'organization-id', parameters, selection, type }));
         expect(onAllMatchingStarted).toHaveBeenCalledOnce();
         expect(resetRowSelection).toHaveBeenCalledOnce();
-        expect(mutations.changeStatus).not.toHaveBeenCalled();
     });
 
     it('only opens the snooze durations when the submenu is opened with the keyboard', async () => {
         // Arrange
         renderMatching();
         await fireEvent.click(screen.getByRole('button', { name: 'Actions' }));
-        const trigger = screen.getByRole('menuitem', { name: 'Mark Snoozed' });
+        const trigger = screen.getByRole('menuitem', { name: 'Snoozed' });
         trigger.focus();
 
         // Act
@@ -134,7 +138,7 @@ describe('StacksBulkActionsDropdownMenu', () => {
         // Arrange
         renderMatching();
         await fireEvent.click(screen.getByRole('button', { name: 'Actions' }));
-        const trigger = screen.getByRole('menuitem', { name: 'Mark Snoozed' });
+        const trigger = screen.getByRole('menuitem', { name: 'Snoozed' });
         trigger.focus();
         await fireEvent.keyDown(trigger, { key: 'ArrowRight' });
 
@@ -158,7 +162,7 @@ describe('StacksBulkActionsDropdownMenu', () => {
         renderMatching();
 
         // Act
-        await choose('Mark Fixed');
+        await choose('Fixed');
         await fireEvent.input(screen.getByLabelText('Version'), { target: { value: '1.2.3' } });
         await fireEvent.click(screen.getByRole('button', { name: 'Mark Matching Stacks Fixed' }));
 
@@ -196,7 +200,7 @@ describe('StacksBulkActionsDropdownMenu', () => {
         renderMatching();
 
         // Act
-        await choose('Mark Discarded');
+        await choose('Discarded');
         await fireEvent.click(screen.getByRole('button', { name: 'Discard Matching Stacks' }));
 
         // Assert

@@ -16,7 +16,7 @@ public interface IBulkOperationHandler
     /// <summary>The kind of item the action targets. Selects the <see cref="IBulkSelectionResolver"/> that pages ids.</summary>
     BulkOperationEntity Entity { get; }
 
-    /// <summary>Destructive actions are limited to one active task per project.</summary>
+    /// <summary>Destructive actions on everything matching a filter are limited to one active task per project.</summary>
     bool IsDestructive { get; }
 
     /// <summary>Checks that the actor may run this action against the organization and project.</summary>
