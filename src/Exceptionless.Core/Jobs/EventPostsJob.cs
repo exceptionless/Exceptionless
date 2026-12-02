@@ -169,7 +169,7 @@ public class EventPostsJob : QueueJobBase<EventPost>
         bool isSingleEvent = submittedEventCount == 1;
         var candidates = events
             .Select((persistentEvent, index) => new EventIngestCandidate(index,
-                _appOptions.EnableSmartProjectThrottling ? GetStableEventHash(entry.Id, persistentEvent, index) : 0))
+                _appOptions.EnableSmartProjectThrottling ? GetStableEventHash(entry.Id, persistentEvent, index) : 0, ep.WasSelectedForSmartThrottle))
             .ToArray();
         var reservation = await _usageService.ReserveEventIngestAsync(
             organization,
@@ -295,7 +295,7 @@ public class EventPostsJob : QueueJobBase<EventPost>
             }
         }
         else if (eventsToRetry.Count > 0)
-            await AppDiagnostics.PostsRetryTime.TimeAsync(() => RetryEventsAsync(eventsToRetry, ep, entry, project, isInternalProject));
+            await AppDiagnostics.PostsRetryTime.TimeAsync(() => RetryEventsAsync(eventsToRetry, ep, entry, project, isInternalProject, reservation.SmartThrottle.IsThrottled));
 
         if (isSingleEvent && errorCount > 0)
             await AbandonEntryAsync(entry);
@@ -384,10 +384,10 @@ public class EventPostsJob : QueueJobBase<EventPost>
         IQueueEntry<EventPost> queueEntry, Project project, bool isInternalProject)
     {
         return _usageService.RetryPendingEventIngestAsync(reservation,
-            index => RetryEventsAsync([events[index]], ep, queueEntry, project, isInternalProject));
+            index => RetryEventsAsync([events[index]], ep, queueEntry, project, isInternalProject, reservation.SmartThrottle.IsThrottled));
     }
 
-    private async Task<bool> RetryEventsAsync(List<PersistentEvent> eventsToRetry, EventPostInfo ep, IQueueEntry<EventPost> queueEntry, Project project, bool isInternalProject)
+    private async Task<bool> RetryEventsAsync(List<PersistentEvent> eventsToRetry, EventPostInfo ep, IQueueEntry<EventPost> queueEntry, Project project, bool isInternalProject, bool wasSelectedForSmartThrottle)
     {
         bool succeeded = true;
         AppDiagnostics.EventsRetryCount.Add(eventsToRetry.Count);
@@ -400,6 +400,7 @@ public class EventPostsJob : QueueJobBase<EventPost>
                 // Put this single event back into the queue so we can retry it separately.
                 string? retryId = await _eventPostService.EnqueueAsync(new EventPost(false)
                 {
+                    WasSelectedForSmartThrottle = wasSelectedForSmartThrottle,
                     ApiVersion = ep.ApiVersion,
                     CharSet = ep.CharSet,
                     ClientKeyHash = ep.ClientKeyHash,

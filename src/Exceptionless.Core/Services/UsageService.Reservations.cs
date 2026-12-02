@@ -148,7 +148,7 @@ public partial class UsageService
         if (allowance.SmartThrottle.IsThrottled)
         {
             int sampleThreshold = (int)(allowance.SmartThrottle.SampleRate * 10_000);
-            selectedCandidates = eligibleCandidates.Where(candidate => candidate.Hash % 10_000 < (ulong)sampleThreshold).ToArray();
+            selectedCandidates = eligibleCandidates.Where(candidate => candidate.WasSelectedForSmartThrottle || candidate.Hash % 10_000 < (ulong)sampleThreshold).ToArray();
             smartThrottleBlockedCount = eligibleCandidates.Count - selectedCandidates.Count;
         }
 
@@ -568,7 +568,7 @@ public partial class UsageService
     }
 }
 
-internal readonly record struct EventIngestCandidate(int Index, ulong Hash);
+internal readonly record struct EventIngestCandidate(int Index, ulong Hash, bool WasSelectedForSmartThrottle = false);
 
 internal sealed record EventIngestReservation(
     string Id,
