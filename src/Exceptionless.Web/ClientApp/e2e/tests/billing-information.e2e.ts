@@ -5,6 +5,7 @@ const USER_ID = '000000000000000000000002';
 
 for (const width of [1440, 390]) {
     test(`billing information autosaves and clears at ${width}px`, async ({ page }, testInfo) => {
+        // Arrange
         await page.setViewportSize({ height: 1000, width });
         const data: Record<string, string> = { unrelated_key: 'preserved' };
         const organization = { data, features: [], id: ORGANIZATION_ID, name: 'Billing Test', plan_id: 'EX_FREE', plan_name: 'Free' };
@@ -71,13 +72,20 @@ for (const width of [1440, 390]) {
             }
         });
 
+        // Act
         await page.goto(`/organization/${ORGANIZATION_ID}/billing`);
         const name = page.getByRole('textbox', { exact: true, name: 'Billing name' });
+
+        // Assert
         await expect(name).toHaveValue('');
+
+        // Act
         await name.fill('  Acme, Inc.  ');
         await page.getByRole('textbox', { exact: true, name: 'Billing address' }).fill('123 Main Street\nAnytown');
         await page.getByRole('textbox', { exact: true, name: 'VAT ID' }).fill('DE123456789');
         await page.getByRole('textbox', { exact: true, name: 'VAT number' }).fill('123456789');
+
+        // Assert
         await expect.poll(() => writes.length).toBe(4);
         expect(data).toEqual({
             billing_address: '123 Main Street\nAnytown',
@@ -86,20 +94,30 @@ for (const width of [1440, 390]) {
             billing_vat_number: '123456789',
             unrelated_key: 'preserved'
         });
+
+        // Act
         await page.reload();
+
+        // Assert
         await expect(name).toHaveValue('Acme, Inc.');
         await expect(page.getByRole('columnheader', { exact: true, name: 'Amount' })).toBeVisible();
         await expect(page.getByRole('cell', { exact: true, name: 'Paid' })).toBeVisible();
         await testInfo.attach(`billing-${width}`, { body: await page.screenshot({ fullPage: true }), contentType: 'image/png' });
 
+        // Arrange
         rejectNextWrite = true;
+
+        // Act
         await name.fill('Retry name');
+
+        // Assert
         await expect(page.getByText(/Error saving billing information/).first()).toBeVisible();
         await expect(name).toHaveValue('Retry name');
         expect(data.billing_name).toBe('Acme, Inc.');
-        // Act
         const retry = page.getByRole('button', { exact: true, name: 'Retry save' });
         await expect(retry).toBeVisible();
+
+        // Act
         await retry.click();
 
         // Assert
@@ -116,30 +134,54 @@ for (const width of [1440, 390]) {
         // Assert
         await expect(name).toHaveValue('Retry name');
         expect(data.billing_name).toBe('Retry name');
+
+        // Act
         await name.fill('   ');
+
+        // Assert
         await expect.poll(() => data.billing_name).toBeUndefined();
         expect(writes).toContain('DELETE:billing_name');
         expect(data.unrelated_key).toBe('preserved');
+
+        // Act
         await page.reload();
+
+        // Assert
         await expect(name).toHaveValue('');
 
+        // Act
         await name.fill('Saved before leaving');
         await page.getByRole('link', { exact: true, name: 'General' }).click();
+
+        // Assert
         await expect(page).toHaveURL(new RegExp(`/organization/${ORGANIZATION_ID}/billing$`));
         await expect.poll(() => data.billing_name).toBe('Saved before leaving');
 
+        // Arrange
         const releaseWrite = Promise.withResolvers<void>();
         writeGate.pending = releaseWrite.promise;
         const pendingRequest = page.waitForRequest((request) => request.method() === 'POST' && request.url().endsWith('/data/billing_name'));
+
+        // Act
         await name.fill('Save in flight');
         await pendingRequest;
         await page.getByRole('link', { exact: true, name: 'General' }).click();
+
+        // Assert
         await expect(page.getByText('Please wait for billing information to finish saving, then try navigating again.')).toBeVisible();
         await expect(page).toHaveURL(new RegExp(`/organization/${ORGANIZATION_ID}/billing$`));
+
+        // Act
         releaseWrite.resolve();
+
+        // Assert
         await expect.poll(() => data.billing_name).toBe('Save in flight');
         await expect(page.getByText('Successfully updated billing information.').last()).toBeVisible();
+
+        // Act
         await page.getByRole('link', { exact: true, name: 'General' }).click();
+
+        // Assert
         await expect(page).toHaveURL(new RegExp(`/organization/${ORGANIZATION_ID}/manage$`));
     });
 }

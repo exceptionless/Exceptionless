@@ -54,6 +54,7 @@ describe('organization data mutations', () => {
         ['save', postOrganizationDataMutation],
         ['clear', deleteOrganizationDataMutation]
     ] as const)('keeps pending invoices and plans while cancelling stale organization reads on %s', async (_, createDataMutation) => {
+        // Arrange
         const organizationId = 'organization-id';
         createDataMutation();
         const mutation = mutationOptions[0]!;
@@ -83,17 +84,23 @@ describe('organization data mutations', () => {
             });
 
             try {
+                // Act
                 if (readTiming === 'before') {
                     await mutation.onMutate({ organizationId });
                 }
                 await mutation.onSuccess(true, { key: 'billing_name', organizationId, value: 'Saved name' });
                 await mutation.onSettled();
 
+                // Assert
                 for (const read of reads) {
                     expect(read.aborted).toHaveBeenCalledTimes(read.cancelled ? 1 : 0);
                     if (!read.cancelled) {
                         expect(read.observer.getCurrentResult().isFetching).toBe(true);
+
+                        // Act
                         read.pendingRead.resolve(read.response);
+
+                        // Assert
                         await vi.waitFor(() => expect(read.observer.getCurrentResult().status).toBe('success'));
                         expect(read.observer.getCurrentResult().data).toEqual(read.response);
                         expect(read.queryFn).toHaveBeenCalledOnce();
@@ -110,6 +117,7 @@ describe('organization data mutations', () => {
     });
 
     it.each(['before', 'during'])('prevents a list read started %s a write from replacing saved billing data', async (readTiming) => {
+        // Arrange
         const organizationId = 'organization-id';
         const organization = { data: { billing_name: 'Old name', unrelated_key: 'preserved' }, id: organizationId };
         const listKey = queryKeys.list(undefined);
@@ -119,6 +127,8 @@ describe('organization data mutations', () => {
         const pendingRead = Promise.withResolvers<typeof oldResponse>();
         postOrganizationDataMutation();
         const mutation = mutationOptions[0]!;
+
+        // Act
         if (readTiming === 'during') {
             await mutation.onMutate({ organizationId });
         }
@@ -130,6 +140,7 @@ describe('organization data mutations', () => {
         pendingRead.resolve(oldResponse);
         await read;
 
+        // Assert
         expect(queryClient.getQueryData(listKey)).toEqual({ data: [{ ...organization, data: { billing_name: 'New name', unrelated_key: 'preserved' } }] });
         expect(queryClient.getQueryData(queryKeys.id(organizationId, undefined))).toEqual({
             ...organization,
@@ -138,6 +149,7 @@ describe('organization data mutations', () => {
     });
 
     it.each([true, false])('restarts an initial list read after a billing mutation settles (success: %s)', async (success) => {
+        // Arrange
         const organizationId = 'organization-id';
         const response = { data: [{ data: { billing_name: 'Saved name' }, id: organizationId }] };
         const initialRead = Promise.withResolvers<typeof response>();
@@ -146,7 +158,10 @@ describe('organization data mutations', () => {
         const unsubscribe = observer.subscribe(() => {});
 
         try {
+            // Assert
             expect(queryFn).toHaveBeenCalledTimes(1);
+
+            // Act
             postOrganizationDataMutation();
             const mutation = mutationOptions[0]!;
             await mutation.onMutate({ organizationId });
@@ -155,6 +170,7 @@ describe('organization data mutations', () => {
             }
             await mutation.onSettled();
 
+            // Assert
             expect(queryFn).toHaveBeenCalledTimes(2);
             expect(observer.getCurrentResult().status).toBe('success');
             expect(observer.getCurrentResult().data).toEqual(response);

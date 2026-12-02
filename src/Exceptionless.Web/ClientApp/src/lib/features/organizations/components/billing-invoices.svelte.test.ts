@@ -23,38 +23,60 @@ const invoices = [
 
 describe('BillingInvoices', () => {
     it('renders invoice amounts and statuses and opens a selected invoice', async () => {
+        // Arrange
         const onopeninvoice = vi.fn();
 
+        // Act
         render(BillingInvoices, { invoices, onopeninvoice });
 
+        // Assert
         expect(screen.getByText('Paid')).toBeTruthy();
         expect(screen.getByText('Payment due')).toBeTruthy();
 
+        // Act
         await fireEvent.click(screen.getByText(paidInvoiceId));
 
+        // Assert
         expect(onopeninvoice).toHaveBeenCalledWith(paidInvoiceId);
 
+        // Act
         await fireEvent.click(screen.getAllByRole('button', { name: 'Actions' })[0]!);
         await fireEvent.click(await screen.findByText('View Payment'));
 
+        // Assert
         expect(onopeninvoice).toHaveBeenNthCalledWith(2, paidInvoiceId);
     });
 
     it('renders the empty state', () => {
-        render(BillingInvoices);
+        // Arrange
+        const props = {};
 
+        // Act
+        render(BillingInvoices, props);
+
+        // Assert
         expect(screen.getByText('No invoices were found.')).toBeTruthy();
     });
 
     it('renders the loading state', () => {
-        render(BillingInvoices, { isLoading: true });
+        // Arrange
+        const props = { isLoading: true };
 
+        // Act
+        render(BillingInvoices, props);
+
+        // Assert
         expect(screen.getByRole('status', { name: 'Loading invoices' })).toBeTruthy();
     });
 
     it('renders the error state', () => {
-        render(BillingInvoices, { hasError: true });
+        // Arrange
+        const props = { hasError: true };
 
+        // Act
+        render(BillingInvoices, props);
+
+        // Assert
         expect(screen.getByText('Unable to load invoice data.')).toBeTruthy();
     });
 });

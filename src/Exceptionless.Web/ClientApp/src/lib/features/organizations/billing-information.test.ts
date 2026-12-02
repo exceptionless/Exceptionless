@@ -75,6 +75,7 @@ describe('normalizeOrganizationBillingInformationValue', () => {
 
 describe('getOrganizationBillingInformationChanges', () => {
     it('returns only normalized values that changed', () => {
+        // Arrange
         const current = {
             address: '123 Main Street',
             name: 'Acme, Inc.',
@@ -82,6 +83,7 @@ describe('getOrganizationBillingInformationChanges', () => {
             vatNumber: ''
         };
 
+        // Act
         const changes = getOrganizationBillingInformationChanges(current, {
             ...current,
             name: '  Acme, Inc.  ',
@@ -89,6 +91,7 @@ describe('getOrganizationBillingInformationChanges', () => {
             vatNumber: '  123456789  '
         });
 
+        // Assert
         expect(changes).toEqual([
             { key: organizationBillingInformationDataKeys.vatId, value: null },
             { key: organizationBillingInformationDataKeys.vatNumber, value: '123456789' }
@@ -98,6 +101,7 @@ describe('getOrganizationBillingInformationChanges', () => {
 
 describe('saveOrganizationBillingInformationChanges', () => {
     it('waits for each organization write before starting the next one', async () => {
+        // Arrange
         const firstWrite = Promise.withResolvers<void>();
         const calls: string[] = [];
         const writer = {
@@ -110,6 +114,7 @@ describe('saveOrganizationBillingInformationChanges', () => {
             })
         };
 
+        // Act
         const save = saveOrganizationBillingInformationChanges(
             [
                 { key: organizationBillingInformationDataKeys.name, value: 'Acme, Inc.' },
@@ -118,18 +123,22 @@ describe('saveOrganizationBillingInformationChanges', () => {
             writer
         );
 
+        // Assert
         expect(calls).toEqual([`set:${organizationBillingInformationDataKeys.name}:Acme, Inc.`]);
         expect(writer.remove).not.toHaveBeenCalled();
 
+        // Act
         firstWrite.resolve();
         await save;
 
+        // Assert
         expect(calls).toEqual([`set:${organizationBillingInformationDataKeys.name}:Acme, Inc.`, `remove:${organizationBillingInformationDataKeys.vatId}`]);
     });
 });
 
 describe('createSerializedBillingInformationSave', () => {
     it('serializes overlapping autosaves and continues after a rejected save', async () => {
+        // Arrange
         const firstSave = Promise.withResolvers<void>();
         const calls: string[] = [];
         let activeSaves = 0;
@@ -150,14 +159,23 @@ describe('createSerializedBillingInformationSave', () => {
         });
         const serializedSave = createSerializedBillingInformationSave(save);
 
+        // Act
         const first = serializedSave('first');
         const second = serializedSave('second');
 
+        // Assert
         await vi.waitFor(() => expect(calls).toEqual(['first']));
+
+        // Act
         firstSave.resolve();
+
+        // Assert
         await expect(first).rejects.toThrow('save failed');
+
+        // Act
         await second;
 
+        // Assert
         expect(calls).toEqual(['first', 'second']);
         expect(maximumActiveSaves).toBe(1);
     });

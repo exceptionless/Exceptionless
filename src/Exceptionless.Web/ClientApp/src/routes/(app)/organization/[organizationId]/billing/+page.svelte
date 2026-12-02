@@ -5,7 +5,7 @@
     import { page } from '$app/state';
     import CreditCard from '@lucide/svelte/icons/credit-card';
     import { createForm } from '@tanstack/svelte-form';
-    import { onDestroy } from 'svelte';
+    import { onDestroy, untrack } from 'svelte';
     import { toast } from 'svelte-sonner';
     import { debounce } from 'throttle-debounce';
 
@@ -30,6 +30,8 @@
         createSerializedBillingInformationSave,
         getOrganizationBillingInformation,
         getOrganizationBillingInformationChanges,
+        normalizeOrganizationBillingInformationValue,
+        organizationBillingInformationDataKeys,
         saveOrganizationBillingInformationChanges
     } from '#features/organizations/billing-information.ts';
     import BillingInvoices from '#features/organizations/components/billing-invoices.svelte';
@@ -72,14 +74,14 @@
     });
 
     let changePlanDialogOpen = $state(!!params.changePlan);
-    let initializedOrganizationId = $state<string>();
+    let initializedOrganizationId: string | undefined;
+    let previousBillingInformation = getOrganizationBillingInformation();
+    let submittingValues: OrganizationBillingInformationFormData | undefined;
     let toastId = $state<number | string>();
     let saveError = $state<string>();
 
     const form = createForm(() => ({
-        defaultValues: {
-            ...billingInformation
-        } as OrganizationBillingInformationFormData,
+        defaultValues: getOrganizationBillingInformation(),
         onSubmit: async ({ value }) => {
             const targetOrganizationId = organizationId;
             if (!targetOrganizationId) {
@@ -94,6 +96,7 @@
             saveError = undefined;
             toast.dismiss(toastId);
 
+            submittingValues = value;
             try {
                 await saveOrganizationBillingInformationChanges(changes, {
                     remove: (key) =>
@@ -117,6 +120,8 @@
                     saveError = `Error saving billing information. ${getProblemMessage(error, 'Please try again.')}`;
                     toastId = toast.error(saveError);
                 }
+            } finally {
+                submittingValues = undefined;
             }
         },
         validators: {
@@ -171,14 +176,44 @@
     });
 
     $effect(() => {
-        if (organizationQuery.isSuccess && initializedOrganizationId !== organizationId) {
-            debouncedFormSubmit.cancel({
-                upcomingOnly: true
-            });
-            saveError = undefined;
-            form.reset(getOrganizationBillingInformation(organizationQuery.data));
-            initializedOrganizationId = organizationId;
+        if (!organizationQuery.isSuccess) {
+            return;
         }
+
+        const current = billingInformation;
+        const currentOrganizationId = organizationId;
+        untrack(() => {
+            if (initializedOrganizationId !== currentOrganizationId) {
+                debouncedFormSubmit.cancel({
+                    upcomingOnly: true
+                });
+                saveError = undefined;
+                form.reset(current);
+                initializedOrganizationId = currentOrganizationId;
+            } else {
+                for (const field of Object.keys(organizationBillingInformationDataKeys) as (keyof OrganizationBillingInformationFormData)[]) {
+                    const previous = previousBillingInformation[field];
+                    if (current[field] === previous) {
+                        continue;
+                    }
+
+                    // Acknowledging an in-flight write must preserve edits made after submission.
+                    const saveAcknowledged =
+                        submittingValues &&
+                        normalizeOrganizationBillingInformationValue(submittingValues[field]) === normalizeOrganizationBillingInformationValue(current[field]);
+                    if (
+                        !saveAcknowledged &&
+                        normalizeOrganizationBillingInformationValue(form.state.values[field]) === normalizeOrganizationBillingInformationValue(previous)
+                    ) {
+                        form.setFieldValue(field, current[field], {
+                            dontUpdateMeta: true
+                        });
+                    }
+                }
+            }
+
+            previousBillingInformation = current;
+        });
     });
 
     onDestroy(() => {
