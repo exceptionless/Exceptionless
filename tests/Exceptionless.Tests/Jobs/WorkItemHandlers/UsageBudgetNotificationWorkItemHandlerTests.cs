@@ -92,11 +92,9 @@ public class UsageBudgetNotificationWorkItemHandlerTests : IntegrationTestsBase
     public void UsageNotificationContracts_LegacyPayloadWithoutPeriod_Deserializes()
     {
         const string organizationPayload = """{"OrganizationId":"organization","Threshold":50,"ThresholdEventCount":500,"CurrentEventCount":600,"EventLimit":1000}""";
-        const string projectPayload = """{"OrganizationId":"organization","ProjectId":"project","SampleRate":0.05,"CurrentEventCount":600,"EventLimit":1000}""";
 
         Assert.Equal(0, JsonSerializer.Deserialize<OrganizationBudgetAlert>(organizationPayload)!.UsagePeriod);
         Assert.Equal(0, JsonSerializer.Deserialize<OrganizationBudgetAlertWorkItem>(organizationPayload)!.UsagePeriod);
-        Assert.Equal(0, JsonSerializer.Deserialize<ProjectSmartThrottleApplied>(projectPayload)!.UsagePeriod);
     }
 
     [Fact]

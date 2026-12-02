@@ -21,22 +21,6 @@ namespace Exceptionless.Tests.Services;
 
 public sealed partial class UsageServiceTests
 {
-    [Fact]
-    public async Task GetSmartThrottleRateAsync_OrganizationNotFound_ReturnsNoThrottle()
-    {
-        // Regression test: When the organization does not exist, GetMaxEventsPerMonthAsync
-        // returns 0 (default). GetSmartThrottleRateAsync must not divide by zero.
-        string nonExistentOrganizationId = "000000000000000000000099";
-        string nonExistentProjectId = "000000000000000000000098";
-
-        // Act - this would divide by zero before the fix (maxEventsPerMonth=0 returned for missing organization)
-        var result = await _usageService.GetSmartThrottleRateAsync(nonExistentOrganizationId, nonExistentProjectId);
-
-        // Assert - should return NoThrottle since maxEventsPerMonth <= 0 means unlimited/invalid
-        Assert.False(result.IsThrottled);
-        Assert.Equal(1.0, result.SampleRate);
-    }
-
     // ── GetEventIngestAllowanceAsync ────────────────────────────────────────
 
     [Fact]
@@ -48,7 +32,6 @@ public sealed partial class UsageServiceTests
         var result = await _usageService.GetEventIngestAllowanceAsync(organization.Id, project.Id);
 
         Assert.True(result.EventsLeft > 0);
-        Assert.Equal(1.0, result.SampleRate);
         Assert.False(result.IsOverOrganizationLimit);
         Assert.False(result.IsOverProjectLimit);
     }
@@ -192,142 +175,6 @@ public sealed partial class UsageServiceTests
         Assert.False(result.IsOverProjectLimit);
     }
 
-    // ── GetSmartThrottleRateAsync ────────────────────────────────────────────
-
-    [Fact]
-    public async Task GetSmartThrottleRateAsync_BelowThreshold_ReturnsNoThrottle()
-    {
-        var organization = new Organization { Name = "Test", MaxEventsPerMonth = 1000, PlanId = _plans.SmallPlan.Id };
-        organization.GetCurrentUsage(TimeProvider).Total = 600;
-        organization = await _organizationRepository.AddAsync(organization, o => o.ImmediateConsistency().Cache());
-        var project1 = await _projectRepository.AddAsync(new Project { Name = "P1", OrganizationId = organization.Id, NextSummaryEndOfDayTicks = TimeProvider.GetUtcNow().UtcDateTime.Ticks }, o => o.ImmediateConsistency().Cache());
-        var project2 = await _projectRepository.AddAsync(new Project { Name = "P2", OrganizationId = organization.Id, NextSummaryEndOfDayTicks = TimeProvider.GetUtcNow().UtcDateTime.Ticks }, o => o.ImmediateConsistency().Cache());
-        project1.GetCurrentUsage(TimeProvider).Total = 600;
-        await _projectRepository.SaveAsync(project1, o => o.ImmediateConsistency().Cache());
-
-        var result = await _usageService.GetSmartThrottleRateAsync(organization.Id, project1.Id);
-
-        Assert.False(result.IsThrottled);
-        Assert.Equal(1.0, result.SampleRate);
-        _ = project2;
-    }
-
-    [Fact]
-    public async Task GetSmartThrottleRateAsync_SingleProjectInOrganization_ReturnsNoThrottle()
-    {
-        var organization = new Organization { Name = "Test", MaxEventsPerMonth = 1000, PlanId = _plans.SmallPlan.Id };
-        organization.GetCurrentUsage(TimeProvider).Total = 900;
-        organization = await _organizationRepository.AddAsync(organization, o => o.ImmediateConsistency().Cache());
-        var project = await _projectRepository.AddAsync(new Project { Name = "P1", OrganizationId = organization.Id, NextSummaryEndOfDayTicks = TimeProvider.GetUtcNow().UtcDateTime.Ticks }, o => o.ImmediateConsistency().Cache());
-        project.GetCurrentUsage(TimeProvider).Total = 900;
-        await _projectRepository.SaveAsync(project, o => o.ImmediateConsistency().Cache());
-
-        var result = await _usageService.GetSmartThrottleRateAsync(organization.Id, project.Id);
-
-        Assert.False(result.IsThrottled);
-        Assert.Equal(1.0, result.SampleRate);
-    }
-
-    [Fact]
-    public async Task GetSmartThrottleRateAsync_NoOrganizationUsage_ReturnsNoThrottle()
-    {
-        var organization = await _organizationRepository.AddAsync(new Organization { Name = "Test", MaxEventsPerMonth = 1000, PlanId = _plans.SmallPlan.Id }, o => o.ImmediateConsistency().Cache());
-        var project1 = await _projectRepository.AddAsync(new Project { Name = "P1", OrganizationId = organization.Id, NextSummaryEndOfDayTicks = TimeProvider.GetUtcNow().UtcDateTime.Ticks }, o => o.ImmediateConsistency().Cache());
-        var project2 = await _projectRepository.AddAsync(new Project { Name = "P2", OrganizationId = organization.Id, NextSummaryEndOfDayTicks = TimeProvider.GetUtcNow().UtcDateTime.Ticks }, o => o.ImmediateConsistency().Cache());
-
-        var result = await _usageService.GetSmartThrottleRateAsync(organization.Id, project1.Id);
-
-        Assert.False(result.IsThrottled);
-        Assert.Equal(1.0, result.SampleRate);
-        _ = project2;
-    }
-
-    [Fact]
-    public async Task GetSmartThrottleRateAsync_NoProjectUsage_ReturnsNoThrottle()
-    {
-        var organization = new Organization { Name = "Test", MaxEventsPerMonth = 1000, PlanId = _plans.SmallPlan.Id };
-        organization.GetCurrentUsage(TimeProvider).Total = 900;
-        organization = await _organizationRepository.AddAsync(organization, o => o.ImmediateConsistency().Cache());
-        var project1 = await _projectRepository.AddAsync(new Project { Name = "P1", OrganizationId = organization.Id, NextSummaryEndOfDayTicks = TimeProvider.GetUtcNow().UtcDateTime.Ticks }, o => o.ImmediateConsistency().Cache());
-        var project2 = await _projectRepository.AddAsync(new Project { Name = "P2", OrganizationId = organization.Id, NextSummaryEndOfDayTicks = TimeProvider.GetUtcNow().UtcDateTime.Ticks }, o => o.ImmediateConsistency().Cache());
-
-        var result = await _usageService.GetSmartThrottleRateAsync(organization.Id, project1.Id);
-
-        Assert.False(result.IsThrottled);
-        Assert.Equal(1.0, result.SampleRate);
-        _ = project2;
-    }
-
-    [Fact]
-    public async Task GetSmartThrottleRateAsync_AboveThreshold_FairShare_ReturnsNoThrottle()
-    {
-        var organization = new Organization { Name = "Test", MaxEventsPerMonth = 1000, PlanId = _plans.SmallPlan.Id };
-        organization.GetCurrentUsage(TimeProvider).Total = 900;
-        organization = await _organizationRepository.AddAsync(organization, o => o.ImmediateConsistency().Cache());
-        var project1 = await _projectRepository.AddAsync(new Project { Name = "P1", OrganizationId = organization.Id, NextSummaryEndOfDayTicks = TimeProvider.GetUtcNow().UtcDateTime.Ticks }, o => o.ImmediateConsistency().Cache());
-        var project2 = await _projectRepository.AddAsync(new Project { Name = "P2", OrganizationId = organization.Id, NextSummaryEndOfDayTicks = TimeProvider.GetUtcNow().UtcDateTime.Ticks }, o => o.ImmediateConsistency().Cache());
-        // fairShare = 1000/2 = 500; projectTotal = 900 → fairShareRatio = 1.8 ≤ 2.0
-        project1.GetCurrentUsage(TimeProvider).Total = 900;
-        await _projectRepository.SaveAsync(project1, o => o.ImmediateConsistency().Cache());
-
-        var result = await _usageService.GetSmartThrottleRateAsync(organization.Id, project1.Id);
-
-        Assert.False(result.IsThrottled);
-        Assert.Equal(1.0, result.SampleRate);
-        _ = project2;
-    }
-
-    [Fact]
-    public async Task GetSmartThrottleRateAsync_CurrentWindowSpike_UsesFixedFivePercentSample()
-    {
-        var organization = await _organizationRepository.AddAsync(new Organization
-        {
-            Name = "Test",
-            MaxEventsPerMonth = 1_000_000,
-            PlanId = _plans.ExtraLargePlan.Id
-        }, o => o.ImmediateConsistency().Cache());
-        var project1 = await _projectRepository.AddAsync(new Project { Name = "P1", OrganizationId = organization.Id, NextSummaryEndOfDayTicks = TimeProvider.GetUtcNow().UtcDateTime.Ticks }, o => o.ImmediateConsistency().Cache());
-        await _projectRepository.AddAsync(new Project { Name = "P2", OrganizationId = organization.Id, NextSummaryEndOfDayTicks = TimeProvider.GetUtcNow().UtcDateTime.Ticks }, o => o.ImmediateConsistency().Cache());
-        await _projectRepository.AddAsync(new Project { Name = "P3", OrganizationId = organization.Id, NextSummaryEndOfDayTicks = TimeProvider.GetUtcNow().UtcDateTime.Ticks }, o => o.ImmediateConsistency().Cache());
-
-        await _usageService.IncrementTotalAsync(organization, project1.Id, 1_900);
-
-        var result = await _usageService.GetSmartThrottleRateAsync(organization.Id, project1.Id);
-
-        Assert.True(result.IsThrottled);
-        Assert.Equal(0.05, result.SampleRate);
-        Assert.Equal(1_900, result.CurrentProjectUsage);
-        Assert.Equal(333_333, result.FairShareLimit);
-    }
-
-    [Fact]
-    public async Task GetSmartThrottleRateAsync_HighMonthlyUsageWithoutCurrentSpike_ReturnsNoThrottle()
-    {
-        var organization = new Organization { Name = "Test", MaxEventsPerMonth = 1_000_000, PlanId = _plans.ExtraLargePlan.Id };
-        organization.GetCurrentUsage(TimeProvider).Total = 900_000;
-        organization = await _organizationRepository.AddAsync(organization, o => o.ImmediateConsistency().Cache());
-        var project1 = new Project { Name = "P1", OrganizationId = organization.Id, NextSummaryEndOfDayTicks = TimeProvider.GetUtcNow().UtcDateTime.Ticks };
-        project1.GetCurrentUsage(TimeProvider).Total = 900_000;
-        project1 = await _projectRepository.AddAsync(project1, o => o.ImmediateConsistency().Cache());
-        await _projectRepository.AddAsync(new Project { Name = "P2", OrganizationId = organization.Id, NextSummaryEndOfDayTicks = TimeProvider.GetUtcNow().UtcDateTime.Ticks }, o => o.ImmediateConsistency().Cache());
-
-        var result = await _usageService.GetSmartThrottleRateAsync(organization.Id, project1.Id);
-
-        Assert.False(result.IsThrottled);
-        Assert.Equal(1.0, result.SampleRate);
-    }
-
-    [Fact]
-    public async Task GetSmartThrottleRateAsync_UnlimitedOrganization_ReturnsNoThrottle()
-    {
-        var organization = await _organizationRepository.AddAsync(new Organization { Name = "Test", MaxEventsPerMonth = _plans.UnlimitedPlan.MaxEventsPerMonth, PlanId = _plans.UnlimitedPlan.Id }, o => o.ImmediateConsistency().Cache());
-        var project = await _projectRepository.AddAsync(new Project { Name = "P1", OrganizationId = organization.Id, NextSummaryEndOfDayTicks = TimeProvider.GetUtcNow().UtcDateTime.Ticks }, o => o.ImmediateConsistency().Cache());
-
-        var result = await _usageService.GetSmartThrottleRateAsync(organization.Id, project.Id);
-
-        Assert.False(result.IsThrottled);
-        Assert.Equal(1.0, result.SampleRate);
-    }
 
     // ── Budget Alert Threshold tests ─────────────────────────────────────────
 
@@ -553,9 +400,9 @@ public sealed partial class UsageServiceTests
         }, o => o.ImmediateConsistency().Cache());
         await _usageService.IncrementTotalAsync(organization, project.Id, 90);
 
-        var candidates = Enumerable.Range(0, 10).Select(index => new EventIngestCandidate(index, (ulong)index)).ToArray();
+        const int submittedCount = 10;
         var reservations = await Task.WhenAll(Enumerable.Range(0, 10).Select(index =>
-            _usageService.ReserveEventIngestAsync(organization, project, $"reservation-{index}", candidates, TestCancellationToken)));
+            _usageService.ReserveEventIngestAsync(organization, project, $"reservation-{index}", submittedCount, TestCancellationToken)));
 
         Assert.Equal(10, reservations.Sum(reservation => reservation.ReservedCount));
 
@@ -579,10 +426,10 @@ public sealed partial class UsageServiceTests
             NextSummaryEndOfDayTicks = TimeProvider.GetUtcNow().UtcDateTime.Ticks,
             IngestLimit = new ProjectIngestLimit { Type = ProjectIngestLimitType.Fixed, FixedLimit = 1 }
         }, o => o.ImmediateConsistency().Cache());
-        EventIngestCandidate[] candidates = [new(0, 2), new(1, 1)];
+        const int submittedCount = 2;
 
         // Act
-        var reservation = await _usageService.ReserveEventIngestAsync(organization, project, "partial-batch", candidates, TestCancellationToken);
+        var reservation = await _usageService.ReserveEventIngestAsync(organization, project, "partial-batch", submittedCount, TestCancellationToken);
         await _usageService.CompleteEventIngestReservationAsync(reservation, organization, 1);
 
         // Assert
@@ -604,11 +451,11 @@ public sealed partial class UsageServiceTests
             IngestLimit = new ProjectIngestLimit { Type = ProjectIngestLimitType.Fixed, FixedLimit = 100 }
         }, o => o.ImmediateConsistency().Cache());
         await _usageService.IncrementTotalAsync(organization, project.Id, 90);
-        var candidates = Enumerable.Range(0, 10).Select(index => new EventIngestCandidate(index, (ulong)index)).ToArray();
-        var first = await _usageService.ReserveEventIngestAsync(organization, project, "first", candidates, TestCancellationToken);
+        const int submittedCount = 10;
+        var first = await _usageService.ReserveEventIngestAsync(organization, project, "first", submittedCount, TestCancellationToken);
 
         await _usageService.CompleteEventIngestReservationAsync(first, organization, 4);
-        var second = await _usageService.ReserveEventIngestAsync(organization, project, "second", candidates, TestCancellationToken);
+        var second = await _usageService.ReserveEventIngestAsync(organization, project, "second", submittedCount, TestCancellationToken);
 
         Assert.Equal(6, second.ReservedCount);
         await _usageService.ReleaseEventIngestReservationAsync(second);
@@ -625,12 +472,12 @@ public sealed partial class UsageServiceTests
             NextSummaryEndOfDayTicks = TimeProvider.GetUtcNow().UtcDateTime.Ticks,
             IngestLimit = new ProjectIngestLimit { Type = ProjectIngestLimitType.Fixed, FixedLimit = 10 }
         }, o => o.ImmediateConsistency().Cache());
-        var candidates = Enumerable.Range(0, 10).Select(index => new EventIngestCandidate(index, (ulong)index)).ToArray();
-        var first = await _usageService.ReserveEventIngestAsync(organization, project, "retry", candidates, TestCancellationToken);
+        const int submittedCount = 10;
+        var first = await _usageService.ReserveEventIngestAsync(organization, project, "retry", submittedCount, TestCancellationToken);
         await _usageService.ReleaseEventIngestReservationAsync(first);
 
-        var retried = await _usageService.ReserveEventIngestAsync(organization, project, "retry", candidates, TestCancellationToken);
-        var competing = await _usageService.ReserveEventIngestAsync(organization, project, "competing", candidates, TestCancellationToken);
+        var retried = await _usageService.ReserveEventIngestAsync(organization, project, "retry", submittedCount, TestCancellationToken);
+        var competing = await _usageService.ReserveEventIngestAsync(organization, project, "competing", submittedCount, TestCancellationToken);
 
         Assert.Equal(10, retried.ReservedCount);
         Assert.Equal(0, competing.ReservedCount);
@@ -643,33 +490,14 @@ public sealed partial class UsageServiceTests
     {
         var organization = await _organizationRepository.AddAsync(new Organization { Name = "Completed", MaxEventsPerMonth = 100, PlanId = _plans.SmallPlan.Id }, o => o.ImmediateConsistency().Cache());
         var project = await _projectRepository.AddAsync(new Project { Name = "Completed", OrganizationId = organization.Id, NextSummaryEndOfDayTicks = TimeProvider.GetUtcNow().UtcDateTime.Ticks }, o => o.ImmediateConsistency().Cache());
-        var candidates = Enumerable.Range(0, 2).Select(index => new EventIngestCandidate(index, (ulong)index)).ToArray();
-        var reservation = await _usageService.ReserveEventIngestAsync(organization, project, "completed", candidates, TestCancellationToken);
+        const int submittedCount = 2;
+        var reservation = await _usageService.ReserveEventIngestAsync(organization, project, "completed", submittedCount, TestCancellationToken);
         await _usageService.CompleteEventIngestReservationAsync(reservation, organization, 2);
 
-        var retry = await _usageService.ReserveEventIngestAsync(organization, project, "completed", candidates, TestCancellationToken);
+        var retry = await _usageService.ReserveEventIngestAsync(organization, project, "completed", submittedCount, TestCancellationToken);
 
         Assert.True(retry.IsCompleted);
         Assert.Equal(2, retry.ProcessedCount);
-    }
-
-    [Fact]
-    public async Task ReserveEventIngestAsync_ColdBucketNoisyBatch_IsSampledImmediately()
-    {
-        var organization = await _organizationRepository.AddAsync(new Organization { Name = "Test", MaxEventsPerMonth = 1_000_000, PlanId = _plans.ExtraLargePlan.Id }, o => o.ImmediateConsistency().Cache());
-        var project = await _projectRepository.AddAsync(new Project { Name = "Noisy", OrganizationId = organization.Id, NextSummaryEndOfDayTicks = TimeProvider.GetUtcNow().UtcDateTime.Ticks }, o => o.ImmediateConsistency().Cache());
-        await _projectRepository.AddAsync(new Project { Name = "Quiet", OrganizationId = organization.Id, NextSummaryEndOfDayTicks = TimeProvider.GetUtcNow().UtcDateTime.Ticks }, o => o.ImmediateConsistency().Cache());
-        await _projectRepository.AddAsync(new Project { Name = "Other", OrganizationId = organization.Id, NextSummaryEndOfDayTicks = TimeProvider.GetUtcNow().UtcDateTime.Ticks }, o => o.ImmediateConsistency().Cache());
-        int spike = 2000;
-        var candidates = Enumerable.Range(0, spike)
-            .Select(index => new EventIngestCandidate(index, (ulong)index * 7919UL))
-            .ToArray();
-
-        var reservation = await _usageService.ReserveEventIngestAsync(organization, project, "cold-bucket", candidates, TestCancellationToken);
-
-        Assert.True(reservation.SmartThrottle.IsThrottled);
-        Assert.InRange(reservation.ReservedCount, 60, 140);
-        await _usageService.ReleaseEventIngestReservationAsync(reservation);
     }
 
     [Fact]
@@ -692,8 +520,8 @@ public sealed partial class UsageServiceTests
         TimeProvider.SetUtcNow(new DateTimeOffset(2026, 7, 31, 23, 59, 0, TimeSpan.Zero));
         var organization = await _organizationRepository.AddAsync(new Organization { Name = "Boundary", MaxEventsPerMonth = 100, PlanId = _plans.SmallPlan.Id }, o => o.ImmediateConsistency().Cache());
         var project = await _projectRepository.AddAsync(new Project { Name = "Boundary", OrganizationId = organization.Id, NextSummaryEndOfDayTicks = TimeProvider.GetUtcNow().UtcDateTime.Ticks }, o => o.ImmediateConsistency().Cache());
-        var candidates = Enumerable.Range(0, 10).Select(index => new EventIngestCandidate(index, (ulong)index)).ToArray();
-        var reservation = await _usageService.ReserveEventIngestAsync(organization, project, "month-boundary", candidates, TestCancellationToken);
+        const int submittedCount = 10;
+        var reservation = await _usageService.ReserveEventIngestAsync(organization, project, "month-boundary", submittedCount, TestCancellationToken);
 
         TimeProvider.Advance(TimeSpan.FromMinutes(2));
         await _usageService.CompleteEventIngestReservationAsync(reservation, organization, 10);
@@ -706,7 +534,7 @@ public sealed partial class UsageServiceTests
     {
         var organization = await _organizationRepository.AddAsync(new Organization { Name = "Missing", MaxEventsPerMonth = 100, PlanId = _plans.SmallPlan.Id }, o => o.ImmediateConsistency().Cache());
         var project = await _projectRepository.AddAsync(new Project { Name = "Missing", OrganizationId = organization.Id, NextSummaryEndOfDayTicks = TimeProvider.GetUtcNow().UtcDateTime.Ticks }, o => o.ImmediateConsistency().Cache());
-        var reservation = await _usageService.ReserveEventIngestAsync(organization, project, "missing-state", [new EventIngestCandidate(0, 0)], TestCancellationToken);
+        var reservation = await _usageService.ReserveEventIngestAsync(organization, project, "missing-state", 1, TestCancellationToken);
         await GetService<ICacheClient>().RemoveAsync($"usage:ingest-reservation:{{{organization.Id}}}:missing-state");
 
         await Assert.ThrowsAsync<UsageServiceException>(() => _usageService.CompleteEventIngestReservationAsync(reservation, organization, 1));
@@ -723,15 +551,15 @@ public sealed partial class UsageServiceTests
             NextSummaryEndOfDayTicks = TimeProvider.GetUtcNow().UtcDateTime.Ticks,
             IngestLimit = new ProjectIngestLimit { Type = ProjectIngestLimitType.Fixed, FixedLimit = 5 }
         }, o => o.ImmediateConsistency().Cache());
-        var candidates = Enumerable.Range(0, 10).Select(index => new EventIngestCandidate(index, (ulong)index)).ToArray();
+        const int submittedCount = 10;
 
-        var first = await _usageService.ReserveEventIngestAsync(organization, project, "active-replay", candidates, TestCancellationToken);
-        var replay = await _usageService.ReserveEventIngestAsync(organization, project, "active-replay", candidates, TestCancellationToken);
+        var first = await _usageService.ReserveEventIngestAsync(organization, project, "active-replay", submittedCount, TestCancellationToken);
+        var replay = await _usageService.ReserveEventIngestAsync(organization, project, "active-replay", submittedCount, TestCancellationToken);
 
         Assert.Equal(first.GenerationId, replay.GenerationId);
         Assert.Equal(first.AcceptedIndexes, replay.AcceptedIndexes);
         Assert.Equal(5, (await _usageService.GetUsageAsync(organization.Id, project.Id)).CurrentUsage.Blocked);
-        var competing = await _usageService.ReserveEventIngestAsync(organization, project, "active-replay-competing", candidates, TestCancellationToken);
+        var competing = await _usageService.ReserveEventIngestAsync(organization, project, "active-replay-competing", submittedCount, TestCancellationToken);
         Assert.Equal(0, competing.ReservedCount);
         await _usageService.CompleteEventIngestReservationAsync(competing, organization, 0);
         await _usageService.ReleaseEventIngestReservationAsync(replay);
@@ -742,11 +570,11 @@ public sealed partial class UsageServiceTests
     {
         var organization = await _organizationRepository.AddAsync(new Organization { Name = "Generation", MaxEventsPerMonth = 100, PlanId = _plans.SmallPlan.Id }, o => o.ImmediateConsistency().Cache());
         var project = await _projectRepository.AddAsync(new Project { Name = "Generation", OrganizationId = organization.Id, NextSummaryEndOfDayTicks = TimeProvider.GetUtcNow().UtcDateTime.Ticks }, o => o.ImmediateConsistency().Cache());
-        var candidates = Enumerable.Range(0, 2).Select(index => new EventIngestCandidate(index, (ulong)index)).ToArray();
-        var first = await _usageService.ReserveEventIngestAsync(organization, project, "generation", candidates, TestCancellationToken);
+        const int submittedCount = 2;
+        var first = await _usageService.ReserveEventIngestAsync(organization, project, "generation", submittedCount, TestCancellationToken);
         await _usageService.ReleaseEventIngestReservationAsync(first);
 
-        var retried = await _usageService.ReserveEventIngestAsync(organization, project, "generation", candidates, TestCancellationToken);
+        var retried = await _usageService.ReserveEventIngestAsync(organization, project, "generation", submittedCount, TestCancellationToken);
 
         Assert.NotEqual(first.GenerationId, retried.GenerationId);
         await Assert.ThrowsAsync<UsageServiceException>(() => _usageService.CompleteEventIngestReservationAsync(first, organization, 2));
@@ -765,13 +593,13 @@ public sealed partial class UsageServiceTests
             NextSummaryEndOfDayTicks = TimeProvider.GetUtcNow().UtcDateTime.Ticks,
             IngestLimit = new ProjectIngestLimit { Type = ProjectIngestLimitType.Fixed, FixedLimit = 5 }
         }, o => o.ImmediateConsistency().Cache());
-        var candidates = Enumerable.Range(0, 10).Select(index => new EventIngestCandidate(index, (ulong)index)).ToArray();
-        var first = await _usageService.ReserveEventIngestAsync(organization, project, "narrow", candidates, TestCancellationToken);
+        const int submittedCount = 10;
+        var first = await _usageService.ReserveEventIngestAsync(organization, project, "narrow", submittedCount, TestCancellationToken);
         await _usageService.ReleaseEventIngestReservationAsync(first);
         await _usageService.IncrementTotalAsync(organization, project.Id, 3);
 
-        var retried = await _usageService.ReserveEventIngestAsync(organization, project, "narrow", candidates, TestCancellationToken);
-        var replay = await _usageService.ReserveEventIngestAsync(organization, project, "narrow", candidates, TestCancellationToken);
+        var retried = await _usageService.ReserveEventIngestAsync(organization, project, "narrow", submittedCount, TestCancellationToken);
+        var replay = await _usageService.ReserveEventIngestAsync(organization, project, "narrow", submittedCount, TestCancellationToken);
 
         Assert.Equal(2, retried.ReservedCount);
         Assert.All(retried.AcceptedIndexes, index => Assert.Contains(index, first.AcceptedIndexes));
@@ -790,7 +618,7 @@ public sealed partial class UsageServiceTests
             organization,
             project,
             "duplicate-complete",
-            [new EventIngestCandidate(0, 0), new EventIngestCandidate(1, 1)],
+            2,
             TestCancellationToken);
 
         await _usageService.CompleteEventIngestReservationAsync(reservation, organization, 2);
@@ -804,7 +632,7 @@ public sealed partial class UsageServiceTests
     {
         var organization = await _organizationRepository.AddAsync(new Organization { Name = "Identity", MaxEventsPerMonth = 100, PlanId = _plans.SmallPlan.Id }, o => o.ImmediateConsistency().Cache());
         var project = await _projectRepository.AddAsync(new Project { Name = "Identity", OrganizationId = organization.Id, NextSummaryEndOfDayTicks = TimeProvider.GetUtcNow().UtcDateTime.Ticks }, o => o.ImmediateConsistency().Cache());
-        var reservation = await _usageService.ReserveEventIngestAsync(organization, project, "identity", [new EventIngestCandidate(0, 0)], TestCancellationToken);
+        var reservation = await _usageService.ReserveEventIngestAsync(organization, project, "identity", 1, TestCancellationToken);
         var tampered = reservation with { ProjectId = "000000000000000000000099" };
 
         await Assert.ThrowsAsync<UsageServiceException>(() => _usageService.CompleteEventIngestReservationAsync(tampered, organization, 1));
@@ -816,7 +644,7 @@ public sealed partial class UsageServiceTests
     {
         var organization = await _organizationRepository.AddAsync(new Organization { Name = "Corrupt", MaxEventsPerMonth = 100, PlanId = _plans.SmallPlan.Id }, o => o.ImmediateConsistency().Cache());
         var project = await _projectRepository.AddAsync(new Project { Name = "Corrupt", OrganizationId = organization.Id, NextSummaryEndOfDayTicks = TimeProvider.GetUtcNow().UtcDateTime.Ticks }, o => o.ImmediateConsistency().Cache());
-        var reservation = await _usageService.ReserveEventIngestAsync(organization, project, "corrupt", [new EventIngestCandidate(0, 0)], TestCancellationToken);
+        var reservation = await _usageService.ReserveEventIngestAsync(organization, project, "corrupt", 1, TestCancellationToken);
         await GetService<ICacheClient>().SetAsync($"usage:reserved:{{{organization.Id}}}:{reservation.UsagePeriod}:total", "invalid", TimeSpan.FromDays(1));
 
         await Assert.ThrowsAsync<UsageServiceException>(() => _usageService.CompleteEventIngestReservationAsync(reservation, organization, 1));
@@ -828,32 +656,14 @@ public sealed partial class UsageServiceTests
         var organization = await _organizationRepository.AddAsync(new Organization { Name = "Shared", MaxEventsPerMonth = 10, PlanId = _plans.SmallPlan.Id }, o => o.ImmediateConsistency().Cache());
         var firstProject = await _projectRepository.AddAsync(new Project { Name = "First", OrganizationId = organization.Id, NextSummaryEndOfDayTicks = TimeProvider.GetUtcNow().UtcDateTime.Ticks }, o => o.ImmediateConsistency().Cache());
         var secondProject = await _projectRepository.AddAsync(new Project { Name = "Second", OrganizationId = organization.Id, NextSummaryEndOfDayTicks = TimeProvider.GetUtcNow().UtcDateTime.Ticks }, o => o.ImmediateConsistency().Cache());
-        var candidates = Enumerable.Range(0, 10).Select(index => new EventIngestCandidate(index, (ulong)index)).ToArray();
+        const int submittedCount = 10;
 
         var reservations = await Task.WhenAll(
-            _usageService.ReserveEventIngestAsync(organization, firstProject, "shared-first", candidates, TestCancellationToken),
-            _usageService.ReserveEventIngestAsync(organization, secondProject, "shared-second", candidates, TestCancellationToken));
+            _usageService.ReserveEventIngestAsync(organization, firstProject, "shared-first", submittedCount, TestCancellationToken),
+            _usageService.ReserveEventIngestAsync(organization, secondProject, "shared-second", submittedCount, TestCancellationToken));
 
         Assert.Equal(10, reservations.Sum(reservation => reservation.ReservedCount));
         await Task.WhenAll(reservations.Select(_usageService.ReleaseEventIngestReservationAsync));
-    }
-
-    [Fact]
-    public async Task ReserveEventIngestAsync_ActiveSmartThrottleReplay_RestoresState()
-    {
-        var organization = await _organizationRepository.AddAsync(new Organization { Name = "Throttle Replay", MaxEventsPerMonth = 1_000_000, PlanId = _plans.ExtraLargePlan.Id }, o => o.ImmediateConsistency().Cache());
-        var project = await _projectRepository.AddAsync(new Project { Name = "Noisy", OrganizationId = organization.Id, NextSummaryEndOfDayTicks = TimeProvider.GetUtcNow().UtcDateTime.Ticks }, o => o.ImmediateConsistency().Cache());
-        await _projectRepository.AddAsync(new Project { Name = "Quiet", OrganizationId = organization.Id, NextSummaryEndOfDayTicks = TimeProvider.GetUtcNow().UtcDateTime.Ticks }, o => o.ImmediateConsistency().Cache());
-        await _projectRepository.AddAsync(new Project { Name = "Other", OrganizationId = organization.Id, NextSummaryEndOfDayTicks = TimeProvider.GetUtcNow().UtcDateTime.Ticks }, o => o.ImmediateConsistency().Cache());
-        var candidates = Enumerable.Range(0, 2000).Select(index => new EventIngestCandidate(index, (ulong)index * 7919UL)).ToArray();
-        var reservation = await _usageService.ReserveEventIngestAsync(organization, project, "throttle-replay", candidates, TestCancellationToken);
-        int bucket = TimeProvider.GetUtcNow().UtcDateTime.Floor(TimeSpan.FromMinutes(5)).ToEpoch();
-        await GetService<ICacheClient>().RemoveAsync($"usage:{bucket}:{organization.Id}:{project.Id}:smart-throttle");
-
-        await _usageService.ReserveEventIngestAsync(organization, project, "throttle-replay", candidates, TestCancellationToken);
-
-        Assert.True(await _usageService.IsProjectSmartThrottledAsync(organization.Id, project.Id));
-        await _usageService.ReleaseEventIngestReservationAsync(reservation);
     }
 
     [Fact]
@@ -869,7 +679,7 @@ public sealed partial class UsageServiceTests
             organization,
             project,
             "reserve-cas",
-            [new EventIngestCandidate(0, 0)],
+            1,
             TestCancellationToken));
 
         Assert.False((await cache.GetAsync<string>($"usage:ingest-reservation:{{{organization.Id}}}:reserve-cas")).HasValue);
@@ -889,12 +699,12 @@ public sealed partial class UsageServiceTests
         }, o => o.ImmediateConsistency().Cache());
         var atomicBatch = new ControllableAtomicCacheBatch(GetService<ICacheClient>());
         var usageService = CreateUsageService(atomicBatch);
-        var reservation = await usageService.ReserveEventIngestAsync(organization, project, "complete-cas", [new EventIngestCandidate(0, 0)], TestCancellationToken);
+        var reservation = await usageService.ReserveEventIngestAsync(organization, project, "complete-cas", 1, TestCancellationToken);
         atomicBatch.FailNext = true;
 
         await Assert.ThrowsAsync<UsageServiceException>(() => usageService.CompleteEventIngestReservationAsync(reservation, organization, 1));
 
-        var competing = await usageService.ReserveEventIngestAsync(organization, project, "complete-cas-competing", [new EventIngestCandidate(0, 0)], TestCancellationToken);
+        var competing = await usageService.ReserveEventIngestAsync(organization, project, "complete-cas-competing", 1, TestCancellationToken);
         Assert.Equal(0, competing.ReservedCount);
         await usageService.CompleteEventIngestReservationAsync(competing, organization, 0);
         await usageService.ReleaseEventIngestReservationAsync(reservation);
@@ -913,12 +723,12 @@ public sealed partial class UsageServiceTests
         }, o => o.ImmediateConsistency().Cache());
         var atomicBatch = new ControllableAtomicCacheBatch(GetService<ICacheClient>());
         var usageService = CreateUsageService(atomicBatch);
-        var reservation = await usageService.ReserveEventIngestAsync(organization, project, "release-cas", [new EventIngestCandidate(0, 0)], TestCancellationToken);
+        var reservation = await usageService.ReserveEventIngestAsync(organization, project, "release-cas", 1, TestCancellationToken);
         atomicBatch.FailNext = true;
 
         await Assert.ThrowsAsync<UsageServiceException>(() => usageService.ReleaseEventIngestReservationAsync(reservation));
 
-        var competing = await usageService.ReserveEventIngestAsync(organization, project, "release-cas-competing", [new EventIngestCandidate(0, 0)], TestCancellationToken);
+        var competing = await usageService.ReserveEventIngestAsync(organization, project, "release-cas-competing", 1, TestCancellationToken);
         Assert.Equal(0, competing.ReservedCount);
         await usageService.CompleteEventIngestReservationAsync(competing, organization, 0);
         await usageService.ReleaseEventIngestReservationAsync(reservation);
@@ -932,7 +742,6 @@ public sealed partial class UsageServiceTests
         atomicCacheBatch,
         GetService<IMessagePublisher>(),
         _notificationService,
-        GetService<AppOptions>(),
         TimeProvider,
         Log);
 

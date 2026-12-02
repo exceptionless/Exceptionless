@@ -11,10 +11,9 @@ namespace Exceptionless.Core.Services;
 
 public partial class UsageService
 {
-    private const int MinimumColdBucketSmartThrottleBatchSize = 100;
 
     /// <summary>
-    /// Calculates the complete organization, explicit project, and automatic smart-throttle allowance
+    /// Calculates the complete organization and explicit project allowance
     /// from the models already loaded by the ingestion job.
     /// </summary>
     public async Task<EventIngestAllowance> GetEventIngestAllowanceAsync(Organization organization, Project project)
@@ -34,13 +33,11 @@ public partial class UsageService
         var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
         var totals = await GetAcceptedUsageTotalsAsync(utcNow, organization, project);
 
-        return await CalculateEventIngestAllowanceAsync(utcNow, organization, project, maxEventsPerMonth, effectiveProjectLimit, totals, 0, true);
+        return CalculateEventIngestAllowance(maxEventsPerMonth, effectiveProjectLimit, totals);
     }
 
-    private async Task<EventIngestAllowance> CalculateEventIngestAllowanceAsync(DateTime utcNow, Organization organization, Project project,
-        int maxEventsPerMonth, int effectiveProjectLimit, AcceptedUsageTotals totals, int submittedEventCount, bool activateSmartThrottle)
+    private EventIngestAllowance CalculateEventIngestAllowance(int maxEventsPerMonth, int effectiveProjectLimit, AcceptedUsageTotals totals)
     {
-
         int organizationEventsLeft = GetOrganizationEventsLeft(maxEventsPerMonth, totals.OrganizationTotal, totals.OrganizationCurrentBucket);
         if (organizationEventsLeft <= 0)
         {
@@ -65,15 +62,10 @@ public partial class UsageService
             };
         }
 
-        var smartThrottle = await GetSmartThrottleResultAsync(utcNow, organization, maxEventsPerMonth, totals, submittedEventCount);
-        if (activateSmartThrottle && smartThrottle.IsThrottled)
-            await ActivateSmartThrottleAsync(utcNow, organization, project, smartThrottle);
-
         return new EventIngestAllowance
         {
             EventsLeft = Math.Min(organizationEventsLeft, projectEventsLeft),
-            EffectiveProjectLimit = effectiveProjectLimit,
-            SmartThrottle = smartThrottle
+            EffectiveProjectLimit = effectiveProjectLimit
         };
     }
 
@@ -86,20 +78,6 @@ public partial class UsageService
         var organization = await organizationTask ?? throw new UsageServiceException($"Organization '{organizationId}' not found.");
         var project = await projectTask ?? throw new UsageServiceException($"Project '{projectId}' not found.");
         return await GetEventIngestAllowanceAsync(organization, project);
-    }
-
-    public async Task<SmartThrottleResult> GetSmartThrottleRateAsync(string organizationId, string projectId)
-    {
-        var organizationTask = _organizationRepository.GetByIdAsync(organizationId, o => o.Cache());
-        var projectTask = _projectRepository.GetByIdAsync(projectId, o => o.Cache());
-        await Task.WhenAll(organizationTask, projectTask);
-
-        var organization = await organizationTask;
-        var project = await projectTask;
-        if (organization is null || project is null)
-            return SmartThrottleResult.NoThrottle;
-
-        return (await GetEventIngestAllowanceAsync(organization, project)).SmartThrottle;
     }
 
     public int GetEffectiveProjectLimit(Project project, Organization organization)
@@ -171,7 +149,7 @@ public partial class UsageService
             + projectCurrent
             + (includePreviousBucket ? GetCachedValue(values, projectPreviousKey) : 0);
 
-        return new AcceptedUsageTotals(organizationTotal, projectTotal, organizationCurrent, projectCurrent);
+        return new AcceptedUsageTotals(organizationTotal, projectTotal, organizationCurrent);
     }
 
     private static int GetCachedValue(IDictionary<string, CacheValue<int>> values, string key, int defaultValue = 0)
@@ -187,132 +165,6 @@ public partial class UsageService
         int monthlyEventsLeft = Math.Max(0, maxEventsPerMonth - currentTotal);
         int bucketEventsLeft = Math.Max(0, GetBucketEventLimit(maxEventsPerMonth) - currentBucketTotal);
         return Math.Min(monthlyEventsLeft, bucketEventsLeft);
-    }
-
-    private async Task<SmartThrottleResult> GetSmartThrottleResultAsync(DateTime utcNow, Organization organization, int maxEventsPerMonth, AcceptedUsageTotals totals, int submittedEventCount)
-    {
-        if (!_appOptions.EnableSmartProjectThrottling || maxEventsPerMonth <= 0)
-            return SmartThrottleResult.NoThrottle;
-
-        int remainingAllowance = Math.Max(0, maxEventsPerMonth - totals.OrganizationTotal);
-        if (remainingAllowance <= 0)
-            return SmartThrottleResult.NoThrottle;
-
-        double windowsLeft = Math.Max(1, Math.Ceiling((utcNow.EndOfMonth() - utcNow).TotalMinutes / _bucketSize.TotalMinutes));
-        double sustainableWindowAllowance = remainingAllowance / windowsLeft * 10;
-        bool isColdBucket = totals.OrganizationCurrentBucket == 0 && totals.ProjectCurrentBucket == 0;
-        // Do not turn a normal small first post into a 5% sample merely because it belongs to one
-        // project. The explicit organization/project allowance still caps it; smart throttling is
-        // reserved for meaningfully noisy cold-bucket batches.
-        if (isColdBucket && submittedEventCount < MinimumColdBucketSmartThrottleBatchSize)
-            return SmartThrottleResult.NoThrottle;
-
-        int projectedOrganizationCurrentBucket = checked(totals.OrganizationCurrentBucket + submittedEventCount);
-        int projectedProjectCurrentBucket = checked(totals.ProjectCurrentBucket + submittedEventCount);
-        if (projectedOrganizationCurrentBucket < sustainableWindowAllowance * 0.8 || projectedProjectCurrentBucket <= 0)
-            return SmartThrottleResult.NoThrottle;
-
-        int projectCount = (int)Math.Max(1, (await _projectRepository.GetCountByOrganizationIdAsync(organization.Id)).Total);
-        if (projectCount <= 1)
-            return SmartThrottleResult.NoThrottle;
-
-        double fairShareWindowAllowance = sustainableWindowAllowance / projectCount;
-        double fairShareRatio = fairShareWindowAllowance > 0 ? projectedProjectCurrentBucket / fairShareWindowAllowance : Double.PositiveInfinity;
-        if (fairShareRatio <= 2)
-            return SmartThrottleResult.NoThrottle;
-
-        var result = new SmartThrottleResult
-        {
-            IsThrottled = true,
-            SampleRate = SmartThrottleResult.DefaultSampleRate,
-            ProjectShare = (double)(totals.ProjectTotal + submittedEventCount) / Math.Max(1, totals.OrganizationTotal + submittedEventCount),
-            FairShareRatio = fairShareRatio,
-            CurrentProjectUsage = totals.ProjectTotal + submittedEventCount,
-            FairShareLimit = maxEventsPerMonth / projectCount
-        };
-        return result;
-    }
-
-    private async Task ActivateSmartThrottleAsync(DateTime utcNow, Organization organization, Project project, SmartThrottleResult result)
-    {
-        string stateKey = GetProjectSmartThrottleKey(utcNow, organization.Id, project.Id);
-        bool isNewTransition;
-        try
-        {
-            isNewTransition = await _cache.AddAsync(stateKey, result, _bucketSize + TimeSpan.FromMinutes(1));
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Failed to record smart throttle state for project {ProjectId}: {Message}", project.Id, ex.Message);
-            return;
-        }
-
-        if (isNewTransition)
-        {
-            _logger.LogInformation("Smart project throttling activated for {OrganizationId}/{ProjectId} at {SampleRate:P0}; project usage {ProjectUsage}, fair-share limit {FairShareLimit}",
-                organization.Id, project.Id, result.SampleRate, result.CurrentProjectUsage, result.FairShareLimit);
-        }
-
-        string notificationKey = GetSmartThrottleNotificationKey(utcNow, organization.Id, project.Id);
-        bool notificationClaimed = false;
-        try
-        {
-            var notificationTtl = utcNow.EndOfMonth() - utcNow + TimeSpan.FromDays(1);
-            notificationClaimed = await _cache.AddAsync(notificationKey, true, notificationTtl);
-            if (!notificationClaimed)
-                return;
-
-            await _messagePublisher.PublishAsync(new ProjectSmartThrottleApplied
-            {
-                OrganizationId = organization.Id,
-                ProjectId = project.Id,
-                SampleRate = result.SampleRate,
-                CurrentEventCount = result.CurrentProjectUsage,
-                EventLimit = result.FairShareLimit,
-                UsagePeriod = GetTotalBucket(utcNow)
-            });
-        }
-        catch (Exception ex)
-        {
-            if (notificationClaimed)
-            {
-                try
-                {
-                    await _cache.RemoveAsync(notificationKey);
-                }
-                catch (Exception cleanupException)
-                {
-                    _logger.LogWarning(cleanupException, "Failed to release smart throttle notification claim for project {ProjectId}", project.Id);
-                }
-            }
-
-            _logger.LogError(ex, "Failed to publish smart throttle notification for project {ProjectId}: {Message}", project.Id, ex.Message);
-        }
-    }
-
-    public async Task<IReadOnlyDictionary<string, SmartThrottleResult>> GetProjectSmartThrottleStatesAsync(IReadOnlyCollection<(string OrganizationId, string ProjectId)> projects)
-    {
-        if (!_appOptions.EnableSmartProjectThrottling || projects.Count == 0)
-            return new Dictionary<string, SmartThrottleResult>();
-
-        var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
-        var keysByProjectId = projects.ToDictionary(
-            project => project.ProjectId,
-            project => GetProjectSmartThrottleKey(utcNow, project.OrganizationId, project.ProjectId));
-        var values = await _cache.GetAllAsync<SmartThrottleResult>(keysByProjectId.Values);
-
-        return keysByProjectId
-            .Where(pair => values.TryGetValue(pair.Value, out var value) && value.HasValue && value.Value.IsThrottled)
-            .ToDictionary(pair => pair.Key, pair => values[pair.Value].Value);
-    }
-
-    public async Task<bool> IsProjectSmartThrottledAsync(string organizationId, string projectId)
-    {
-        if (!_appOptions.EnableSmartProjectThrottling)
-            return false;
-
-        var state = await _cache.GetAsync<SmartThrottleResult>(GetProjectSmartThrottleKey(_timeProvider.GetUtcNow().UtcDateTime, organizationId, projectId));
-        return state is { HasValue: true, Value.IsThrottled: true };
     }
 
     public async Task EvaluateBudgetAlertsAfterSettingsChangeAsync(Organization organization, IReadOnlyCollection<int> thresholds)
@@ -396,5 +248,5 @@ public partial class UsageService
         return checked((int)((threshold * (long)eventLimit + 99) / 100));
     }
 
-    private sealed record AcceptedUsageTotals(int OrganizationTotal, int ProjectTotal, int OrganizationCurrentBucket, int ProjectCurrentBucket);
+    private sealed record AcceptedUsageTotals(int OrganizationTotal, int ProjectTotal, int OrganizationCurrentBucket);
 }

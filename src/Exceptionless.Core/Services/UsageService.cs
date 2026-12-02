@@ -55,14 +55,12 @@ public partial class UsageService : IAssistantUsageRecorder
     private readonly IAtomicCacheBatch _atomicCacheBatch;
     private readonly IMessagePublisher _messagePublisher;
     private readonly NotificationService _notificationService;
-    private readonly AppOptions _appOptions;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger _logger;
     private readonly TimeSpan _bucketSize = TimeSpan.FromMinutes(5);
 
     public UsageService(IOrganizationRepository organizationRepository, IProjectRepository projectRepository, ICacheClient cache, ILockProvider lockProvider, IAtomicCacheBatch atomicCacheBatch, IMessagePublisher messagePublisher,
         NotificationService notificationService,
-        AppOptions appOptions,
         TimeProvider timeProvider,
         ILoggerFactory loggerFactory)
     {
@@ -73,7 +71,6 @@ public partial class UsageService : IAssistantUsageRecorder
         _atomicCacheBatch = atomicCacheBatch;
         _messagePublisher = messagePublisher;
         _notificationService = notificationService;
-        _appOptions = appOptions;
         _timeProvider = timeProvider;
         _logger = loggerFactory.CreateLogger<UsageService>();
     }
@@ -938,18 +935,6 @@ public partial class UsageService : IAssistantUsageRecorder
         return $"usage:budget-alert:{monthBucket}:{organizationId}:{threshold}";
     }
 
-    private string GetProjectSmartThrottleKey(DateTime utcTime, string organizationId, string projectId)
-    {
-        int bucket = GetCurrentBucket(utcTime);
-        return $"usage:{bucket}:{organizationId}:{projectId}:smart-throttle";
-    }
-
-    private string GetSmartThrottleNotificationKey(DateTime utcTime, string organizationId, string projectId)
-    {
-        int monthBucket = GetTotalBucket(utcTime);
-        return $"usage:smart-throttle-notified:{monthBucket}:{organizationId}:{projectId}";
-    }
-
     private int GetCurrentBucket(DateTime utcTime) => utcTime.Floor(_bucketSize).ToEpoch();
     private int GetTotalBucket(DateTime utcTime) => utcTime.StartOfMonth().ToEpoch();
 }
@@ -962,19 +947,4 @@ public class EventIngestAllowance
     public bool IsOverOrganizationLimit { get; init; }
     public bool IsOverProjectLimit { get; init; }
     public int EffectiveProjectLimit { get; init; } = -1;
-    public SmartThrottleResult SmartThrottle { get; init; } = SmartThrottleResult.NoThrottle;
-    public double SampleRate => SmartThrottle.SampleRate;
-}
-
-public class SmartThrottleResult
-{
-    public const double DefaultSampleRate = 0.05;
-    public static readonly SmartThrottleResult NoThrottle = new() { SampleRate = 1.0 };
-
-    public double SampleRate { get; init; } = 1.0;
-    public bool IsThrottled { get; init; }
-    public double ProjectShare { get; init; }
-    public double FairShareRatio { get; init; }
-    public int CurrentProjectUsage { get; init; }
-    public int FairShareLimit { get; init; }
 }

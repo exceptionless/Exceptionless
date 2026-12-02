@@ -37,7 +37,6 @@ describe('project read lifecycle', () => {
         has_premium_features: false,
         has_slack_integration: false,
         id: 'project-id',
-        is_smart_throttled: false,
         name: 'Example',
         notify_other_environments: true,
         organization_id: 'organization-id',

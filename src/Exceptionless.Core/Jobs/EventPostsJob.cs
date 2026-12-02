@@ -167,15 +167,11 @@ public class EventPostsJob : QueueJobBase<EventPost>
 
         int submittedEventCount = events.Count;
         bool isSingleEvent = submittedEventCount == 1;
-        var candidates = events
-            .Select((persistentEvent, index) => new EventIngestCandidate(index,
-                _appOptions.EnableSmartProjectThrottling ? GetStableEventHash(entry.Id, persistentEvent, index) : 0))
-            .ToArray();
         var reservation = await _usageService.ReserveEventIngestAsync(
             organization,
             project,
             entry.Id,
-            candidates,
+            submittedEventCount,
             context.CancellationToken,
             isRedelivery: entry.Attempts > 1);
         if (reservation.IsCompleted)
@@ -303,32 +299,6 @@ public class EventPostsJob : QueueJobBase<EventPost>
             await CompleteEntryAsync(entry, ep, createdUtc);
 
         return JobResult.Success;
-    }
-
-    private static ulong GetStableEventHash(string queueEntryId, PersistentEvent persistentEvent, int index)
-    {
-        string value = $"{queueEntryId}:{index}:{persistentEvent.ReferenceId}";
-        const ulong offsetBasis = 14695981039346656037;
-        const ulong prime = 1099511628211;
-        ulong hash = offsetBasis;
-        foreach (char character in value)
-        {
-            hash ^= character;
-            hash *= prime;
-        }
-
-        return hash;
-    }
-
-    internal static bool IsSelectedForSmartThrottle(string queueEntryId, PersistentEvent persistentEvent, int index, double sampleRate = SmartThrottleResult.DefaultSampleRate)
-    {
-        int sampleThreshold = (int)(sampleRate * 10_000);
-        return IsHashSelected(GetStableEventHash(queueEntryId, persistentEvent, index), sampleThreshold);
-    }
-
-    private static bool IsHashSelected(ulong hash, int sampleThreshold)
-    {
-        return hash % 10_000 < (ulong)sampleThreshold;
     }
 
     private List<PersistentEvent>? ParseEventPost(EventPostInfo ep, DateTime createdUtc, byte[] uncompressedData, string queueEntryId, bool isInternalProject)

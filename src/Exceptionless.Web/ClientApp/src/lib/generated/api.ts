@@ -1195,9 +1195,6 @@ export interface ViewProject {
   ingest_limit?: null | ProjectIngestLimit;
   /** @format int32 */
   effective_ingest_limit?: null | number;
-  is_smart_throttled: boolean;
-  /** @format double */
-  smart_throttle_sample_rate?: null | number;
   usage_hours: UsageHourInfo[];
   usage: UsageInfo[];
 }

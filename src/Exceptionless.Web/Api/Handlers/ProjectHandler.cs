@@ -648,13 +648,7 @@ public class ProjectHandler(
         if (viewProjects.Count == 0)
             return;
 
-        var organizationsTask = organizationRepository.GetByIdsAsync(viewProjects.Select(p => p.OrganizationId).Distinct().ToArray(), o => o.Cache());
-        var throttleStatesTask = usageService.GetProjectSmartThrottleStatesAsync(
-            viewProjects.Select(project => (project.OrganizationId, project.Id)).ToArray());
-        await Task.WhenAll(organizationsTask, throttleStatesTask);
-
-        var organizations = await organizationsTask;
-        var throttleStates = await throttleStatesTask;
+        var organizations = await organizationRepository.GetByIdsAsync(viewProjects.Select(p => p.OrganizationId).Distinct().ToArray(), o => o.Cache());
         foreach (var viewProject in viewProjects)
         {
             if (!viewProject.IsConfigured.HasValue)
@@ -695,11 +689,6 @@ public class ProjectHandler(
                 viewProject.EffectiveIngestLimit = effectiveLimit > 0 ? effectiveLimit : null;
             }
 
-            if (throttleStates.TryGetValue(viewProject.Id, out var throttleState))
-            {
-                viewProject.IsSmartThrottled = true;
-                viewProject.SmartThrottleSampleRate = throttleState.SampleRate;
-            }
         }
     }
 

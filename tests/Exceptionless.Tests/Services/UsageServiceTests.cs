@@ -379,7 +379,6 @@ public sealed partial class UsageServiceTests : IntegrationTestsBase
             GetService<IAtomicCacheBatch>(),
             GetService<IMessagePublisher>(),
             _notificationService,
-            GetService<Exceptionless.Core.AppOptions>(),
             TimeProvider,
             GetService<ILoggerFactory>());
         await usageService.RecordAssistantUsageAsync(organization.Id, new AssistantUsageIncrement
@@ -595,7 +594,6 @@ public sealed partial class UsageServiceTests : IntegrationTestsBase
             GetService<IAtomicCacheBatch>(),
             publisher,
             _notificationService,
-            GetService<Exceptionless.Core.AppOptions>(),
             TimeProvider,
             GetService<ILoggerFactory>());
         var published = new AsyncCountdownEvent(1);

@@ -48,7 +48,6 @@ public class AppOptions
     /// <summary>
     /// Operational kill switch for automatic project-level sampling. Explicit project limits are unaffected.
     /// </summary>
-    public bool EnableSmartProjectThrottling { get; internal set; }
 
     internal List<string> DisabledPipelineActions { get; set; } = null!;
     internal List<string> DisabledPlugins { get; set; } = null!;
@@ -112,7 +111,6 @@ public class AppOptions
         options.EnableArchive = config.GetValue(nameof(options.EnableArchive), false);
         options.EnableSampleData = config.GetValue(nameof(options.EnableSampleData), options.AppMode == AppMode.Development);
         options.EventSubmissionDisabled = config.GetValue(nameof(options.EventSubmissionDisabled), false);
-        options.EnableSmartProjectThrottling = config.GetValue(nameof(options.EnableSmartProjectThrottling), false);
         options.DisabledPipelineActions = config.GetValueList(nameof(options.DisabledPipelineActions));
         options.DisabledPlugins = config.GetValueList(nameof(options.DisabledPlugins));
         options.MaximumEventPostSize = config.GetValue(nameof(options.MaximumEventPostSize), 200000).NormalizeValue();

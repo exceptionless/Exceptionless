@@ -5,7 +5,6 @@
 - [x] 1. Create OpenSpec change
     * Create proposal, design, tasks, and spec deltas for:
         * organization budget alerts
-        * automatic smart project throttling
         * project event budgets
         * API compatibility
         * organization/project auth behavior
@@ -41,9 +40,6 @@
     * Add ProjectIngestLimit? IngestLimit to UpdateProject.
     * Add ProjectIngestLimit? IngestLimit to ViewProject.
     * Add int? EffectiveIngestLimit to ViewProject.
-    * Add smart throttling state fields to ViewProject if feasible:
-        * bool IsSmartThrottled
-        * double? SmartThrottleSampleRate
     * Ensure Mapperly maps the new fields or add explicit mapping if required.
     * Verification:
         * dotnet build
@@ -104,53 +100,6 @@
         * Mailer/template rendering test if existing template tests exist.
         * dotnet build
 
-## Automatic Smart Project Throttling
-
-- [x] 12. Add smart throughput calculation
-    * Calculate allowed throughput from events left in the monthly period and time/windows left in the period.
-    * Use five-minute windows and preserve the existing 10x burst tolerance.
-    * Avoid static plan-size-only calculations.
-    * Verification:
-        * Tests for early-month, late-month, high-remaining, and low-remaining allowance cases.
-        * dotnet test -- --filter-class UsageServiceTests
-- [x] 13. Add project-level smart throttling decision
-    * Detect projects contributing to usage spikes.
-    * Apply smart throttling to noisy projects where possible instead of organization-wide full blocking.
-    * Use the canonically invalidated repository project-count cache only after spike criteria require fair-share evaluation.
-    * Add `EnableSmartProjectThrottling`, default disabled, to opt in to automatic sampling.
-    * Verification:
-        * Tests where Project A spikes and Project B remains unaffected.
-        * Tests where multiple projects are evaluated independently.
-        * dotnet test -- --filter-class UsageServiceTests
-- [x] 14. Add sampled acceptance for smart-throttled projects
-    * Implement fixed 5% stable hash sampling across the whole batch, including true sampling of single-event posts.
-    * Count every nonaccepted event exactly once as blocked, never again as discarded.
-    * Verification:
-        * Tests for sampled acceptance count.
-        * Tests that blocked usage increments for non-sampled events.
-        * Tests that accepted usage increments only for sampled events.
-        * dotnet test -- --filter-class EventPostsJobTests
-- [x] 15. Move project-level sampled enforcement into event post processing
-    * Extend EventPostsJob / UsageService after event post parsing to calculate allowed events.
-    * Avoid using only OverageMiddleware for project-level sampled enforcement.
-    * Preserve existing organization hard overage middleware behavior.
-    * Verification:
-        * Tests for batch event posts where only a sample is processed.
-        * Tests for organization hard overage still blocking.
-        * dotnet test -- --filter-class EventPostsJobTests
-        * dotnet test -- --filter-class OverageMiddlewareTests
-- [x] 16. Add smart throttling notification message/work item/email
-    * Add project throttling notification message.
-    * Add work item and handler.
-    * Add mailer method and template.
-    * Send to verified users with email notifications enabled.
-    * Deduplicate notifications during a throttling cooldown window.
-    * Re-check current plan, usage, and throttle state before sending; email fields describe project usage and fair-share limits.
-    * Add a dedicated smart-throttled event metric and transition-only structured logging.
-    * Verification:
-        * dotnet test -- --filter-class ProjectSmartThrottleNotificationWorkItemHandlerTests
-        * dotnet build
-
 ## Optional project event budgets
 
 - [x] 17. Refactor UsageService events-left calculation
@@ -170,28 +119,25 @@
 - [x] 19. Add parsed-event ingest allowance result
     * Add EventIngestAllowanceResult.
     * Add UsageService.GetEventIngestAllowanceAsync(Organization organization, Project project) or equivalent without repository reloads.
-    * Return event count allowed, organization remaining, project remaining, effective project budget, and smart throttling state.
+    * Return event count allowed, organization remaining, project remaining, and effective project budget.
     * Verification:
         * Tests:
             * no project id or missing project falls back safely
-            * no project budget uses organization + smart throttling
+            * no project budget uses the organization allowance
             * fixed budget limits allowed event count
             * percentage budget computes effective cap from organization allowance
             * organization overage takes precedence over project controls
-            * smart throttling sample and project budget combine by taking the minimum allowed count
         * dotnet test -- --filter-class UsageServiceTests
 
 ## Middleware and event processing
 
 - [x] 20. Keep OverageMiddleware as coarse gate
     * Preserve existing status codes for organization overage, disabled submission, missing content length, oversized posts, and unauthorized organization context.
-    * Do not implement sampled project enforcement only in middleware.
     * Verification:
         * dotnet test -- --filter-class OverageMiddlewareTests
-- [x] 21. Update EventPostsJob for sampled/project-budget allowance
+- [x] 21. Update EventPostsJob for project-budget allowance
     * After parsing events, ask UsageService for allowed event count.
     * Process only allowed events.
-    * Use deterministic sampling/selection when allowed count is lower than submitted count due to smart throttling.
     * Increment blocked usage for non-accepted events.
     * Increment blocked usage once after all applicable controls have selected the final accepted set.
     * Increment accepted usage only for processed events.
@@ -218,7 +164,6 @@
     * Verification:
         * dotnet test -- --filter-class ProjectControllerTests
 - [x] 24. Add event submission integration tests
-    * Verify event submission processing accepts samples under smart throttling.
     * Verify organization overage behavior remains unchanged.
     * Verify uncapped projects continue under the organization limit.
     * Verify crossing budget alert thresholds does not change accepted event response.
@@ -257,15 +202,6 @@
     * Verification:
         * cd src/Exceptionless.Web/ClientApp && npm ci && npm run check
         * cd src/Exceptionless.Web/ClientApp && npm run lint
-- [x] 28. Add smart throttling UI status
-    * Surface project smart-throttled status on Project Usage where feasible.
-    * Explain that a sample of events is still accepted.
-    * Link to organization/project usage.
-    * Avoid exposing many tuning options.
-    * Verification:
-        * cd src/Exceptionless.Web/ClientApp && npm run check
-        * cd src/Exceptionless.Web/ClientApp && npm run lint
-        * Manual localhost QA with a smart-throttled project.
 - [x] 29. Integrate project card into Project Usage page
     * Add the card to src/Exceptionless.Web/ClientApp/src/routes/(app)/project/[projectId]/usage/+page.svelte.
     * Use existing getProjectQuery, getOrganizationQuery, and updateProject mutation.
@@ -277,13 +213,11 @@
     * Use effective_ingest_limit as the chart limit when present.
     * Otherwise preserve existing organization limit behavior.
     * Label the limit line as Project Limit or Organization Limit.
-    * Show smart throttling status text/badge when active.
     * Verification:
         * Manual localhost QA with:
             * no project budget
             * fixed project budget
             * percentage project budget
-            * smart-throttled project
         * Confirm chart remains readable and accessible.
 - [x] 31. Add frontend tests for budget control helpers
     * Test organization budget alert threshold normalization.
@@ -303,10 +237,9 @@
         * dotnet test -- --filter-class ThrottlingMiddlewareTests
 - [x] 33. Verify existing overage notification remains unchanged
     * Confirm existing PlanOverage monthly/hourly paths continue to enqueue and send existing organization notices.
-    * Confirm budget alerts and smart throttling use separate message/work item/template.
     * Verification:
         * Existing organization notification tests if present.
-        * New budget alert and smart throttling work item tests.
+        * New budget alert work item tests.
 - [x] 34. Verify no Elasticsearch mapping/reindex is required
     * Confirm budget alert settings and project event budget are not used for organization/project search/filter/sort.
     * Confirm no organization/project index version bump is required.
@@ -322,19 +255,16 @@
     * Confirm disabling alerts prevents future sends.
     * Verification:
         * Manual QA notes in PR.
-- [x] 36. Local dogfood project budgets and smart throttling
+- [x] 36. Local dogfood project budgets
     * Run local stack with aspire run or Exceptionless.AppHost.
     * Use local QA URL only: http://localhost:7110.
     * Configure a low fixed budget on a project.
     * Submit events until budget is reached.
     * Confirm:
-        * project is limited/sampled
+        * project is limited
         * blocked usage increases
         * another project can still ingest events
         * clearing the budget restores behavior
-    * Create or simulate a noisy project.
-    * Confirm smart throttling applies without manual configuration.
-    * Confirm a sample is still accepted.
     * Verification:
         * Manual QA notes in PR.
 
@@ -349,7 +279,6 @@
         * dotnet test -- --filter-class OrganizationControllerTests
         * dotnet test -- --filter-class ProjectControllerTests
         * dotnet test -- --filter-class OrganizationBudgetAlertWorkItemHandlerTests
-        * dotnet test -- --filter-class ProjectSmartThrottleNotificationWorkItemHandlerTests
         * dotnet test -- --filter-class EventControllerTests
         * dotnet test -- --filter-class EventPostsJobTests
         * dotnet test -- --filter-class ThrottlingMiddlewareTests

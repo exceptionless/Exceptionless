@@ -1308,8 +1308,6 @@ export const ViewProjectSchema = object({
     .nullable()
     .optional(),
   effective_ingest_limit: int32().nullable().optional(),
-  is_smart_throttled: boolean(),
-  smart_throttle_sample_rate: number().nullable().optional(),
   usage_hours: array(lazy(() => UsageHourInfoSchema)),
   usage: array(lazy(() => UsageInfoSchema)),
 });

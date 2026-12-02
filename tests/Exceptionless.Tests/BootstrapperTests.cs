@@ -8,26 +8,6 @@ namespace Exceptionless.Tests;
 
 public class BootstrapperTests
 {
-    [Theory]
-    [InlineData(null, false)]
-    [InlineData("true", true)]
-    [InlineData("false", false)]
-    public void ReadFromConfiguration_SmartProjectThrottling_RequiresOptIn(string? configuredValue, bool expected)
-    {
-        // Arrange
-        KeyValuePair<string, string?>[] settings =
-        [
-            new(nameof(AppOptions.BaseURL), "http://localhost:5000"),
-            new(nameof(AppOptions.EnableSmartProjectThrottling), configuredValue)
-        ];
-
-        // Act
-        var options = CreateOptions(settings);
-
-        // Assert
-        Assert.Equal(expected, options.EnableSmartProjectThrottling);
-    }
-
     [Fact]
     public void LogConfiguration_ConfiguredServices_LogsCuratedSafeSummary()
     {
