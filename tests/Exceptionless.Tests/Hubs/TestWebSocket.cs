@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Net.WebSockets;
 using System.Text;
 
@@ -11,6 +12,7 @@ internal sealed class TestWebSocket : WebSocket
     private readonly TaskCompletionSource _receiving = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TaskCompletionSource _sending = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TaskCompletionSource _releaseSend = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly ConcurrentQueue<string> _sentMessages = new();
     private WebSocketState _state;
     private int _closeCount;
     private int _closeOutputCount;
@@ -27,7 +29,7 @@ internal sealed class TestWebSocket : WebSocket
     public int CloseOutputCount => _closeOutputCount;
     public WebSocketCloseStatus? RequestedCloseStatus { get; private set; }
     public string? RequestedCloseStatusDescription { get; private set; }
-    public List<string> SentMessages { get; } = [];
+    public IReadOnlyList<string> SentMessages => _sentMessages.ToArray();
     public override WebSocketCloseStatus? CloseStatus { get; } = WebSocketCloseStatus.NormalClosure;
     public override string? CloseStatusDescription { get; } = "Closed";
     public override string? SubProtocol { get; } = null;
@@ -74,7 +76,7 @@ internal sealed class TestWebSocket : WebSocket
         if (_blockSend)
             await _releaseSend.Task.WaitAsync(cancellationToken);
 
-        SentMessages.Add(Encoding.UTF8.GetString(buffer.Array!, buffer.Offset, buffer.Count));
+        _sentMessages.Enqueue(Encoding.UTF8.GetString(buffer.Array!, buffer.Offset, buffer.Count));
     }
 
     public Task WaitUntilReceivingAsync() => _receiving.Task;
