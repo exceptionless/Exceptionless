@@ -36,6 +36,7 @@ public sealed class SseIntegrationTests : IntegrationTestsBase
     [Fact]
     public async Task ConnectWithValidToken_ReturnsEventStream()
     {
+        // Arrange
         var token = await CreateTokenAsync();
 
         using var client = _server.CreateClient();
@@ -45,8 +46,11 @@ public sealed class SseIntegrationTests : IntegrationTestsBase
 
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         cts.CancelAfter(TimeSpan.FromSeconds(5));
+
+        // Act
         using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cts.Token);
 
+        // Assert
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("text/event-stream", response.Content.Headers.ContentType?.MediaType);
     }
@@ -54,6 +58,7 @@ public sealed class SseIntegrationTests : IntegrationTestsBase
     [Fact]
     public async Task ConnectWithProjectToken_PreservesOrganizationOnlyCompatibility()
     {
+        // Arrange
         using var client = _server.CreateClient();
         using var request = new HttpRequestMessage(HttpMethod.Get, "/api/v2/push");
         request.Headers.Add("Accept", "text/event-stream");
@@ -61,8 +66,11 @@ public sealed class SseIntegrationTests : IntegrationTestsBase
 
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         cts.CancelAfter(TimeSpan.FromSeconds(5));
+
+        // Act
         using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cts.Token);
 
+        // Assert
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("text/event-stream", response.Content.Headers.ContentType?.MediaType);
     }
@@ -70,20 +78,25 @@ public sealed class SseIntegrationTests : IntegrationTestsBase
     [Fact]
     public async Task ConnectWithoutAuth_Returns401()
     {
+        // Arrange
         using var client = _server.CreateClient();
         using var request = new HttpRequestMessage(HttpMethod.Get, "/api/v2/push");
         request.Headers.Add("Accept", "text/event-stream");
 
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         cts.CancelAfter(TimeSpan.FromSeconds(5));
+
+        // Act
         using var response = await client.SendAsync(request, cts.Token);
 
+        // Assert
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
     [Fact]
     public async Task ConnectWithInvalidToken_Returns401()
     {
+        // Arrange
         using var client = _server.CreateClient();
         using var request = new HttpRequestMessage(HttpMethod.Get, "/api/v2/push");
         request.Headers.Add("Accept", "text/event-stream");
@@ -91,14 +104,18 @@ public sealed class SseIntegrationTests : IntegrationTestsBase
 
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         cts.CancelAfter(TimeSpan.FromSeconds(5));
+
+        // Act
         using var response = await client.SendAsync(request, cts.Token);
 
+        // Assert
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
     [Fact]
     public async Task ConnectWithAccessTokenQueryParam_Succeeds()
     {
+        // Arrange
         var token = await CreateTokenAsync();
 
         using var client = _server.CreateClient();
@@ -107,14 +124,18 @@ public sealed class SseIntegrationTests : IntegrationTestsBase
 
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         cts.CancelAfter(TimeSpan.FromSeconds(5));
+
+        // Act
         using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cts.Token);
 
+        // Assert
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
     [Fact]
     public async Task ConnectedClient_ReceivesEntityChangedMessage()
     {
+        // Arrange
         var token = await CreateTokenAsync();
         var organizationId = SampleDataService.TEST_ORG_ID;
 
@@ -125,18 +146,26 @@ public sealed class SseIntegrationTests : IntegrationTestsBase
 
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         cts.CancelAfter(TimeSpan.FromSeconds(10));
+
+        // Act
         using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cts.Token);
 
+        // Assert
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
 
+        // Arrange
         var stream = await response.Content.ReadAsStreamAsync(cts.Token);
         using var reader = new StreamReader(stream, Encoding.UTF8);
 
+        // Act
         // Read the initial "Connected" event
         string? connectedEvent = await ReadSseEventAsync(reader, cts.Token);
+
+        // Assert
         Assert.NotNull(connectedEvent);
         Assert.Contains("Connected", connectedEvent);
 
+        // Arrange
         // Publish an EntityChanged message to the organization
         var entityChanged = new EntityChanged
         {
@@ -146,11 +175,15 @@ public sealed class SseIntegrationTests : IntegrationTestsBase
         };
         entityChanged.Data[ExtendedEntityChanged.KnownKeys.OrganizationId] = organizationId;
 #pragma warning disable xUnit1051
+
+        // Act
         await _messagePublisher.PublishAsync(entityChanged);
 #pragma warning restore xUnit1051
 
         // Wait for and read the message
         string? receivedEvent = await ReadSseEventAsync(reader, cts.Token);
+
+        // Assert
         Assert.NotNull(receivedEvent);
         Assert.Contains("StackChanged", receivedEvent);
         Assert.Contains("stack-123", receivedEvent);
@@ -159,6 +192,7 @@ public sealed class SseIntegrationTests : IntegrationTestsBase
     [Fact]
     public async Task SseEndpoint_IsExemptFromThrottling()
     {
+        // Arrange
         var token = await CreateTokenAsync();
 
         using var client = _server.CreateClient();
@@ -172,8 +206,11 @@ public sealed class SseIntegrationTests : IntegrationTestsBase
 
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
             cts.CancelAfter(TimeSpan.FromSeconds(3));
+
+            // Act
             using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cts.Token);
 
+            // Assert
             // Should never be 429
             Assert.NotEqual(HttpStatusCode.TooManyRequests, response.StatusCode);
         }

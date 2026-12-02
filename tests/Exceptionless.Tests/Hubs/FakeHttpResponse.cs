@@ -1,4 +1,3 @@
-using System.IO.Pipelines;
 using System.Text;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
@@ -13,7 +12,7 @@ namespace Exceptionless.Tests.Hubs;
 /// </summary>
 internal sealed class FakeHttpResponse : HttpResponse, IDisposable
 {
-    private readonly MemoryStream _body = new();
+    private readonly FrameStream _body = new();
     private readonly HeaderDictionary _headers = new();
 
     public override HttpContext HttpContext => null!;
@@ -34,6 +33,9 @@ internal sealed class FakeHttpResponse : HttpResponse, IDisposable
     /// </summary>
     public string WrittenData => Encoding.UTF8.GetString(_body.ToArray());
 
+    public Task WaitForFlushesAsync(int count, CancellationToken cancellationToken) =>
+        _body.WaitForFlushesAsync(count, cancellationToken);
+
     public override void OnCompleted(Func<object, Task> callback, object state) { }
     public override void OnStarting(Func<object, Task> callback, object state) { }
     public override void Redirect(string location, bool permanent) { }
@@ -41,5 +43,33 @@ internal sealed class FakeHttpResponse : HttpResponse, IDisposable
     public void Dispose()
     {
         _body.Dispose();
+    }
+
+    private sealed class FrameStream : MemoryStream
+    {
+        private readonly SemaphoreSlim _flushes = new(0);
+
+        public override Task FlushAsync(CancellationToken cancellationToken)
+        {
+            _flushes.Release();
+            return Task.CompletedTask;
+        }
+
+        public async Task WaitForFlushesAsync(int count, CancellationToken cancellationToken)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                if (!await _flushes.WaitAsync(TimeSpan.FromSeconds(5), cancellationToken))
+                    throw new TimeoutException("Expected an SSE frame to flush.");
+            }
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+                _flushes.Dispose();
+
+            base.Dispose(disposing);
+        }
     }
 }

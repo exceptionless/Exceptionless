@@ -18,6 +18,7 @@ public sealed class SseLifecycleTests : TestWithServices
     [Fact]
     public async Task Invoke_MessageDuringRegistration_WritesOnlyAfterSseHeadersAreSet()
     {
+        // Arrange
         using var manager = CreateManager();
         using var requestAborted = new CancellationTokenSource();
         var context = new DefaultHttpContext
@@ -50,10 +51,13 @@ public sealed class SseLifecycleTests : TestWithServices
         var middleware = new SseMiddleware(_ => Task.CompletedTask, manager, new RecordingLeaseStore(),
             new PushConnectionRegistry(TimeProvider), TimeProvider, new TestHostApplicationLifetime(), GetService<ILogger<SseMiddleware>>());
 
+        // Act
         Task invokeTask = middleware.Invoke(context);
         try
         {
             var headers = await body.FirstHeaders.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+
+            // Assert
             Assert.Equal(("text/event-stream", "no"), headers);
             Assert.Equal(1, sent);
         }
@@ -67,6 +71,7 @@ public sealed class SseLifecycleTests : TestWithServices
     [Fact]
     public async Task Invoke_ReleasesLeaseBeforeBlockedResponseCleanup()
     {
+        // Arrange
         using var requestAborted = new CancellationTokenSource();
         using var responseBody = new BlockingResponseStream();
         var leaseStore = new RecordingLeaseStore();
@@ -92,6 +97,7 @@ public sealed class SseLifecycleTests : TestWithServices
             new TestHostApplicationLifetime(),
             GetService<ILogger<SseMiddleware>>());
 
+        // Act
         Task invokeTask = middleware.Invoke(context);
         await responseBody.WriteStarted.Task.WaitAsync(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken);
 
@@ -106,6 +112,7 @@ public sealed class SseLifecycleTests : TestWithServices
             await invokeTask.WaitAsync(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken);
         }
 
+        // Assert
         Assert.True(leaseStore.ReleaseCalled.Task.IsCompletedSuccessfully);
     }
 
@@ -190,12 +197,15 @@ public sealed class WebSocketLifecycleTests : TestWithServices
     [Fact]
     public async Task RemoveConnectionAsync_UnresponsiveClose_AbortsWithinDeadline()
     {
+        // Arrange
         using var manager = CreateManager();
         using var socket = new TestWebSocket(blockClose: true);
         string connectionId = manager.AddConnection(socket);
 
+        // Act
         await manager.RemoveConnectionAsync(connectionId).WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
 
+        // Assert
         Assert.Equal(WebSocketState.Aborted, socket.State);
         Assert.Null(manager.GetConnectionById(connectionId));
     }
@@ -203,6 +213,7 @@ public sealed class WebSocketLifecycleTests : TestWithServices
     [Fact]
     public async Task RemoveConnectionAsync_CancelsBlockedSendAndCompletes()
     {
+        // Arrange
         using var manager = CreateManager();
         var socket = new TestWebSocket(blockSend: true);
         string connectionId = manager.AddConnection(socket);
@@ -210,6 +221,7 @@ public sealed class WebSocketLifecycleTests : TestWithServices
         Assert.True(manager.SendMessage(connectionId, new { type = "blocked" }));
         await socket.WaitUntilSendingAsync().WaitAsync(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken);
 
+        // Act
         Task removeTask = manager.RemoveConnectionAsync(connectionId);
         bool completed = false;
         try
@@ -223,6 +235,7 @@ public sealed class WebSocketLifecycleTests : TestWithServices
             await removeTask;
         }
 
+        // Assert
         Assert.True(completed, "Removing a connection must not wait indefinitely for an outstanding send.");
         Assert.Null(manager.GetConnectionById(connectionId));
         Assert.Equal(1, socket.CloseCount);

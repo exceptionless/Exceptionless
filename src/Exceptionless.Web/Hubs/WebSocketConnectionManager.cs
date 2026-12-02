@@ -55,11 +55,6 @@ public class WebSocketConnectionManager : IDisposable
         return _connections.TryGetValue(connectionId, out var connection) ? connection.Socket : null;
     }
 
-    public WebSocket? GetWebSocketById(string connectionId)
-    {
-        return GetConnectionById(connectionId);
-    }
-
     public ICollection<WebSocket> GetAll()
     {
         return _connections.Values.Select(connection => connection.Socket).ToArray();
@@ -84,11 +79,6 @@ public class WebSocketConnectionManager : IDisposable
         AppDiagnostics.PushWebSocketConnectionsOpened.Add(1);
         AppDiagnostics.Gauge("push.connections.websocket.active", _connections.Count);
         return connectionId;
-    }
-
-    public string AddWebSocket(WebSocket socket)
-    {
-        return AddConnection(socket);
     }
 
     public async Task RemoveConnectionAsync(string connectionId)
@@ -151,11 +141,6 @@ public class WebSocketConnectionManager : IDisposable
         }
     }
 
-    public Task RemoveWebSocketAsync(string connectionId)
-    {
-        return RemoveConnectionAsync(connectionId);
-    }
-
     public bool SendMessage(string connectionId, object message)
     {
         if (!_connections.TryGetValue(connectionId, out var connection))
@@ -171,22 +156,10 @@ public class WebSocketConnectionManager : IDisposable
         return true;
     }
 
-    public Task SendMessageAsync(string connectionId, object message)
-    {
-        SendMessage(connectionId, message);
-        return Task.CompletedTask;
-    }
-
     public void SendMessage(IEnumerable<string> connectionIds, object message)
     {
         foreach (var connectionId in connectionIds)
             SendMessage(connectionId, message);
-    }
-
-    public Task SendMessageAsync(IEnumerable<string> connectionIds, object message)
-    {
-        SendMessage(connectionIds, message);
-        return Task.CompletedTask;
     }
 
     public void SendMessageToAll(object message)
@@ -201,22 +174,6 @@ public class WebSocketConnectionManager : IDisposable
 
             _ = SendMessageAsync(connectionId, connection, message);
         }
-    }
-
-    public Task SendMessageToAllAsync(object message, bool throwOnError = true)
-    {
-        foreach (string connectionId in _connections.Keys)
-        {
-            try
-            {
-                SendMessage(connectionId, message);
-            }
-            catch when (!throwOnError)
-            {
-            }
-        }
-
-        return Task.CompletedTask;
     }
 
     public void Dispose()

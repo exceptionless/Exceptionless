@@ -229,8 +229,8 @@ public class BackgroundTaskEndpointTests : IntegrationTestsBase
         var connectionManager = GetService<WebSocketConnectionManager>();
         var ownSocket = new TestWebSocket();
         var otherSocket = new TestWebSocket();
-        string ownConnection = connectionManager.AddWebSocket(ownSocket);
-        string otherConnection = connectionManager.AddWebSocket(otherSocket);
+        string ownConnection = connectionManager.AddConnection(ownSocket);
+        string otherConnection = connectionManager.AddConnection(otherSocket);
         try
         {
             Assert.True(connectionRegistry.TryRegister(ownConnection, null, null, [SampleDataService.TEST_ORG_ID]));
@@ -261,8 +261,8 @@ public class BackgroundTaskEndpointTests : IntegrationTestsBase
         {
             connectionRegistry.Unregister(ownConnection);
             connectionRegistry.Unregister(otherConnection);
-            await connectionManager.RemoveWebSocketAsync(ownConnection);
-            await connectionManager.RemoveWebSocketAsync(otherConnection);
+            await connectionManager.RemoveConnectionAsync(ownConnection);
+            await connectionManager.RemoveConnectionAsync(otherConnection);
         }
     }
 

@@ -12,6 +12,7 @@ public sealed class PushLeaseRegistrationTests
     [Fact]
     public void RedisMessageBusWithoutDistributedCache_UsesDistributedPushLeases()
     {
+        // Arrange
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["BaseURL"] = "http://localhost:7110",
@@ -22,8 +23,10 @@ public sealed class PushLeaseRegistrationTests
         var services = new ServiceCollection();
         services.AddSingleton<IConnectionLeaseStore, ConnectionLeaseStore>();
 
+        // Act
         Insulation.Bootstrapper.RegisterServices(services, options, runMaintenanceTasks: false);
 
+        // Assert
         Assert.Equal(typeof(RedisConnectionLeaseStore), Assert.Single(services, service => service.ServiceType == typeof(IConnectionLeaseStore)).ImplementationType);
     }
 }

@@ -16,11 +16,14 @@ public sealed class WebSocketConnectionCompatibilityTests : TestWithServices
     [Fact]
     public void AddConnection_NewSocket_CanLookupAndEnumerateConnection()
     {
+        // Arrange
         using var manager = CreateManager();
         var socket = new TestWebSocket();
 
+        // Act
         string connectionId = manager.AddConnection(socket);
 
+        // Assert
         Assert.False(String.IsNullOrEmpty(connectionId));
         Assert.Same(socket, manager.GetConnectionById(connectionId));
         Assert.Same(socket, Assert.Single(manager.GetAll()));
@@ -29,12 +32,15 @@ public sealed class WebSocketConnectionCompatibilityTests : TestWithServices
     [Fact]
     public async Task RemoveConnectionAsync_ExistingConnection_RemovesAndClosesSocket()
     {
+        // Arrange
         using var manager = CreateManager();
         var socket = new TestWebSocket();
         string connectionId = manager.AddConnection(socket);
 
+        // Act
         await manager.RemoveConnectionAsync(connectionId);
 
+        // Assert
         Assert.Null(manager.GetConnectionById(connectionId));
         Assert.Empty(manager.GetAll());
         Assert.Equal(1, socket.CloseCount);
@@ -44,12 +50,15 @@ public sealed class WebSocketConnectionCompatibilityTests : TestWithServices
     [Fact]
     public void SendMessage_ClosedSocket_ReturnsFalseAndRemovesConnection()
     {
+        // Arrange
         using var manager = CreateManager();
         var socket = new TestWebSocket(WebSocketState.Closed);
         string connectionId = manager.AddConnection(socket);
 
+        // Act
         bool sent = manager.SendMessage(connectionId, new { type = "test" });
 
+        // Assert
         Assert.False(sent);
         Assert.Null(manager.GetConnectionById(connectionId));
     }
@@ -79,6 +88,7 @@ public sealed class PushCompatibilityBrokerTests : TestWithServices
     [Fact]
     public async Task OnEntityChangedAsync_FansOutToSseAndWebSocketConnections()
     {
+        // Arrange
         const string organizationId = "compat-org";
         using var response = new FakeHttpResponse();
         using var cts = new CancellationTokenSource();
@@ -100,9 +110,11 @@ public sealed class PushCompatibilityBrokerTests : TestWithServices
             };
             entityChanged.Data[ExtendedEntityChanged.KnownKeys.OrganizationId] = organizationId;
 
+            // Act
             await _broker.OnEntityChangedAsync(entityChanged, CancellationToken.None);
-            await Task.Delay(200, TestContext.Current.CancellationToken);
+            await response.WaitForFlushesAsync(1, TestCancellationToken);
 
+            // Assert
             Assert.Contains("StackChanged", response.WrittenData);
             Assert.Single(socket.SentMessages);
             Assert.Contains("StackChanged", socket.SentMessages[0]);
@@ -119,6 +131,7 @@ public sealed class PushCompatibilityBrokerTests : TestWithServices
     [Fact]
     public async Task OnEntityChangedAsync_AuthTokenRemoved_ClosesWebSocketConnectionsAndClearsLocalRegistration()
     {
+        // Arrange
         const string userId = "compat-user";
         const string organizationId = "compat-org";
         var socket = new TestWebSocket();
@@ -137,8 +150,10 @@ public sealed class PushCompatibilityBrokerTests : TestWithServices
             entityChanged.Data[ExtendedEntityChanged.KnownKeys.UserId] = userId;
             entityChanged.Data[ExtendedEntityChanged.KnownKeys.IsAuthenticationToken] = true;
 
+            // Act
             await _broker.OnEntityChangedAsync(entityChanged, CancellationToken.None);
 
+            // Assert
             Assert.Null(_webSocketConnectionManager.GetConnectionById(connectionId));
             Assert.Equal(1, socket.CloseCount);
             Assert.Empty(_connectionRegistry.GetUserConnections(userId));
@@ -152,6 +167,7 @@ public sealed class PushCompatibilityBrokerTests : TestWithServices
     [Fact]
     public async Task OnEntityChangedAsync_ProjectTokenRemoved_ClosesOrganizationOnlyConnection()
     {
+        // Arrange
         const string organizationId = "project-token-organization";
         const string removedTokenId = "removed-project-token";
         var removedSocket = new TestWebSocket();
@@ -171,8 +187,10 @@ public sealed class PushCompatibilityBrokerTests : TestWithServices
             };
             entityChanged.Data[ExtendedEntityChanged.KnownKeys.OrganizationId] = organizationId;
 
+            // Act
             await _broker.OnEntityChangedAsync(entityChanged, CancellationToken.None);
 
+            // Assert
             Assert.Null(_webSocketConnectionManager.GetConnectionById(removedConnectionId));
             Assert.Same(activeSocket, _webSocketConnectionManager.GetConnectionById(activeConnectionId));
             Assert.Equal(1, removedSocket.CloseCount);

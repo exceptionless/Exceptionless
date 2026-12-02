@@ -18,13 +18,17 @@ public sealed class SseConnectionManagerTests : TestWithServices
     [Fact]
     public void AddConnection_NewConnection_CanLookupAndEnumerate()
     {
+        // Arrange
         using var manager = CreateManager();
         using var response = new FakeHttpResponse();
         using var cts = new CancellationTokenSource();
 
         string connectionId = "test-conn-1";
+
+        // Act
         var connection = manager.AddConnection(connectionId, response, cts.Token);
 
+        // Assert
         Assert.NotNull(connection);
         Assert.Same(connection, manager.GetConnectionById(connectionId));
         Assert.Equal(1, manager.ConnectionCount);
@@ -34,6 +38,7 @@ public sealed class SseConnectionManagerTests : TestWithServices
     [Fact]
     public async Task RemoveConnectionAsync_ExistingConnection_RemovesAndAborts()
     {
+        // Arrange
         using var manager = CreateManager();
         using var response = new FakeHttpResponse();
         using var cts = new CancellationTokenSource();
@@ -41,8 +46,10 @@ public sealed class SseConnectionManagerTests : TestWithServices
         string connectionId = "test-conn-2";
         var connection = manager.AddConnection(connectionId, response, cts.Token);
 
+        // Act
         await manager.RemoveConnectionAsync(connectionId);
 
+        // Assert
         Assert.Null(manager.GetConnectionById(connectionId));
         Assert.Equal(0, manager.ConnectionCount);
         Assert.True(connection.ConnectionAborted.IsCancellationRequested);
@@ -51,16 +58,20 @@ public sealed class SseConnectionManagerTests : TestWithServices
     [Fact]
     public async Task RemoveConnectionAsync_UnknownConnection_DoesNothing()
     {
+        // Arrange
         using var manager = CreateManager();
 
+        // Act
         await manager.RemoveConnectionAsync("nonexistent");
 
+        // Assert
         Assert.Equal(0, manager.ConnectionCount);
     }
 
     [Fact]
     public void SendMessage_ValidConnection_EnqueuesMessage()
     {
+        // Arrange
         using var manager = CreateManager();
         using var response = new FakeHttpResponse();
         using var cts = new CancellationTokenSource();
@@ -68,24 +79,30 @@ public sealed class SseConnectionManagerTests : TestWithServices
         string connectionId = "test-conn-3";
         manager.AddConnection(connectionId, response, cts.Token);
 
+        // Act
         bool sent = manager.SendMessage(connectionId, new { type = "test", message = "hello" });
 
+        // Assert
         Assert.True(sent);
     }
 
     [Fact]
     public void SendMessage_UnknownConnection_ReturnsFalse()
     {
+        // Arrange
         using var manager = CreateManager();
 
+        // Act
         bool sent = manager.SendMessage("missing", new { type = "test" });
 
+        // Assert
         Assert.False(sent);
     }
 
     [Fact]
     public async Task SendMessage_AbortedConnection_ReturnsFalseAndRemoves()
     {
+        // Arrange
         using var manager = CreateManager();
         using var response = new FakeHttpResponse();
         using var cts = new CancellationTokenSource();
@@ -95,8 +112,10 @@ public sealed class SseConnectionManagerTests : TestWithServices
 
         await cts.CancelAsync();
 
+        // Act
         bool sent = manager.SendMessage(connectionId, new { type = "test" });
 
+        // Assert
         Assert.False(sent);
         // Connection should be cleaned up
         Assert.Null(manager.GetConnectionById(connectionId));
@@ -105,6 +124,7 @@ public sealed class SseConnectionManagerTests : TestWithServices
     [Fact]
     public void SendMessageToAll_MultipleConnections_SendsToAll()
     {
+        // Arrange
         using var manager = CreateManager();
         using var response1 = new FakeHttpResponse();
         using var response2 = new FakeHttpResponse();
@@ -114,9 +134,12 @@ public sealed class SseConnectionManagerTests : TestWithServices
         manager.AddConnection("conn-1", response1, cts1.Token);
         manager.AddConnection("conn-2", response2, cts2.Token);
 
+        // Act
         manager.SendMessageToAll(new { type = "broadcast" });
 
         // Both connections should have received the message (enqueued)
+
+        // Assert
         Assert.Equal(2, manager.ConnectionCount);
     }
 
@@ -164,6 +187,7 @@ public sealed class SseBrokerTests : TestWithServices
     [Fact]
     public async Task OnEntityChangedAsync_AuthTokenRemoved_ClosesConnectionsAndClearsMapping()
     {
+        // Arrange
         const string userId = "test-user-id";
         const string organizationId = "test-org-id";
         using var response1 = new FakeHttpResponse();
@@ -196,9 +220,12 @@ public sealed class SseBrokerTests : TestWithServices
             entityChanged.Data[ExtendedEntityChanged.KnownKeys.UserId] = userId;
             entityChanged.Data[ExtendedEntityChanged.KnownKeys.IsAuthenticationToken] = true;
 
+            // Act
             await _broker.OnEntityChangedAsync(entityChanged, CancellationToken.None);
 
             // Connections should be removed
+
+            // Assert
             Assert.Null(_connectionManager.GetConnectionById(connId1));
             Assert.Null(_connectionManager.GetConnectionById(connId2));
             Assert.NotNull(_connectionManager.GetConnectionById(unrelatedConnId));
@@ -217,6 +244,7 @@ public sealed class SseBrokerTests : TestWithServices
     [Fact]
     public async Task OnEntityChangedAsync_NonAuthTokenRemoved_DoesNotCloseConnections()
     {
+        // Arrange
         const string userId = "test-user-id-2";
         using var response = new FakeHttpResponse();
         using var cts = new CancellationTokenSource();
@@ -236,9 +264,12 @@ public sealed class SseBrokerTests : TestWithServices
             entityChanged.Data[ExtendedEntityChanged.KnownKeys.UserId] = userId;
             // IsAuthenticationToken intentionally omitted (defaults false)
 
+            // Act
             await _broker.OnEntityChangedAsync(entityChanged, CancellationToken.None);
 
             // Connection should NOT be closed
+
+            // Assert
             Assert.NotNull(_connectionManager.GetConnectionById(connectionId));
         }
         finally
@@ -251,6 +282,7 @@ public sealed class SseBrokerTests : TestWithServices
     [Fact]
     public async Task OnEntityChangedAsync_OrganizationMessage_SentToGroupOnly()
     {
+        // Arrange
         const string organizationId = "org-1";
         const string otherOrganizationId = "org-2";
         using var responseInOrganization = new FakeHttpResponse();
@@ -276,14 +308,19 @@ public sealed class SseBrokerTests : TestWithServices
             };
             entityChanged.Data[ExtendedEntityChanged.KnownKeys.OrganizationId] = organizationId;
 
+            // Act
             await _broker.OnEntityChangedAsync(entityChanged, CancellationToken.None);
 
-            // Give write loop a moment to process
-            await Task.Delay(200, TestContext.Current.CancellationToken);
+            _connectionManager.SendMessage(otherOrganizationConnectionId, new { type = "DeliveryMarker" });
+            await responseInOrganization.WaitForFlushesAsync(1, TestCancellationToken);
+            await responseOutsideOrganization.WaitForFlushesAsync(1, TestCancellationToken);
 
             // Only the connection belonging to the organization should receive the message
+
+            // Assert
             Assert.True(responseInOrganization.WrittenData.Length > 0, "The organization connection should receive the message");
-            Assert.Equal(0, responseOutsideOrganization.WrittenData.Length);
+            Assert.Contains("DeliveryMarker", responseOutsideOrganization.WrittenData);
+            Assert.DoesNotContain("StackChanged", responseOutsideOrganization.WrittenData);
         }
         finally
         {
@@ -297,6 +334,7 @@ public sealed class SseBrokerTests : TestWithServices
     [Fact]
     public async Task OnEntityChangedAsync_UserMessage_SentToUserOnly()
     {
+        // Arrange
         const string userId = "user-target";
         const string otherUserId = "user-other";
         using var responseTarget = new FakeHttpResponse();
@@ -321,12 +359,17 @@ public sealed class SseBrokerTests : TestWithServices
                 ChangeType = ChangeType.Saved
             };
 
+            // Act
             await _broker.OnEntityChangedAsync(entityChanged, CancellationToken.None);
 
-            await Task.Delay(200, TestContext.Current.CancellationToken);
+            _connectionManager.SendMessage(otherConn, new { type = "DeliveryMarker" });
+            await responseTarget.WaitForFlushesAsync(1, TestCancellationToken);
+            await responseOther.WaitForFlushesAsync(1, TestCancellationToken);
 
+            // Assert
             Assert.True(responseTarget.WrittenData.Length > 0, "Target user should receive message");
-            Assert.Equal(0, responseOther.WrittenData.Length);
+            Assert.Contains("DeliveryMarker", responseOther.WrittenData);
+            Assert.DoesNotContain("UserChanged", responseOther.WrittenData);
         }
         finally
         {
@@ -340,6 +383,7 @@ public sealed class SseBrokerTests : TestWithServices
     [Fact]
     public async Task OnUserMembershipChangedAsync_AddedAndRemoved_UpdatesForwardAndReverseMappings()
     {
+        // Arrange
         const string userId = "membership-user";
         const string organizationId = "membership-org";
         using var response1 = new FakeHttpResponse();
@@ -363,8 +407,10 @@ public sealed class SseBrokerTests : TestWithServices
                 ChangeType = ChangeType.Added
             };
 
+            // Act
             await _broker.OnUserMembershipChangedAsync(addMessage, TestContext.Current.CancellationToken);
 
+            // Assert
             var organizationConnections = _connectionRegistry.GetGroupConnections(organizationId);
             Assert.Contains(connectionId1, organizationConnections);
             Assert.Contains(connectionId2, organizationConnections);
@@ -390,6 +436,7 @@ public sealed class SseBrokerTests : TestWithServices
     [Fact]
     public async Task OnUserMembershipChangedAsync_Removed_SendsRefreshToRemovedUserAndRemainingOrganizationMembers()
     {
+        // Arrange
         const string removedUserId = "removed-user";
         const string remainingUserId = "remaining-user";
         const string organizationId = "shared-org";
@@ -414,9 +461,12 @@ public sealed class SseBrokerTests : TestWithServices
                 ChangeType = ChangeType.Removed
             };
 
+            // Act
             await _broker.OnUserMembershipChangedAsync(message, TestContext.Current.CancellationToken);
-            await Task.Delay(200, TestContext.Current.CancellationToken);
+            await removedResponse.WaitForFlushesAsync(1, TestCancellationToken);
+            await remainingResponse.WaitForFlushesAsync(1, TestCancellationToken);
 
+            // Assert
             Assert.Contains(nameof(UserMembershipChanged), removedResponse.WrittenData);
             Assert.Contains(nameof(UserMembershipChanged), remainingResponse.WrittenData);
             Assert.DoesNotContain(removedConnectionId, _connectionRegistry.GetGroupConnections(organizationId));
@@ -434,6 +484,7 @@ public sealed class SseBrokerTests : TestWithServices
     [Fact]
     public async Task OnEntityChangedAsync_AuthTokenRemoved_ClearsAllLocalOrganizationRegistrations()
     {
+        // Arrange
         const string userId = "tracked-user";
         const string firstOrganizationId = "tracked-org-1";
         const string secondOrganizationId = "tracked-org-2";
@@ -456,8 +507,10 @@ public sealed class SseBrokerTests : TestWithServices
             entityChanged.Data[ExtendedEntityChanged.KnownKeys.UserId] = userId;
             entityChanged.Data[ExtendedEntityChanged.KnownKeys.IsAuthenticationToken] = true;
 
+            // Act
             await _broker.OnEntityChangedAsync(entityChanged, CancellationToken.None);
 
+            // Assert
             Assert.Null(_connectionManager.GetConnectionById(connectionId));
             Assert.Empty(_connectionRegistry.GetUserConnections(userId));
         }
@@ -470,6 +523,7 @@ public sealed class SseBrokerTests : TestWithServices
     [Fact]
     public async Task OnEntityChangedAsync_AuthTokenRemoved_NonOwnerCannotConsumeOwnerRevocation()
     {
+        // Arrange
         const string userId = "replicated-user";
         const string tokenId = "replicated-token";
         const string connectionId = "owner-connection";
@@ -492,7 +546,10 @@ public sealed class SseBrokerTests : TestWithServices
         message.Data[ExtendedEntityChanged.KnownKeys.UserId] = userId;
         message.Data[ExtendedEntityChanged.KnownKeys.IsAuthenticationToken] = true;
 
+        // Act
         await nonOwnerBroker.OnEntityChangedAsync(message, TestContext.Current.CancellationToken);
+
+        // Assert
         Assert.NotNull(ownerSse.GetConnectionById(connectionId));
 
         await ownerBroker.OnEntityChangedAsync(message, TestContext.Current.CancellationToken);
@@ -502,6 +559,7 @@ public sealed class SseBrokerTests : TestWithServices
     [Fact]
     public async Task RunAsync_TwoReplicasShareBusFanoutAndRevokeOnlyOwnedTokenConnection()
     {
+        // Arrange
         const string organizationId = "replicated-organization";
         const string ownerConnectionId = "owner-connection";
         const string ownerTokenId = "owner-token";
@@ -541,9 +599,12 @@ public sealed class SseBrokerTests : TestWithServices
             };
             entityChanged.Data[ExtendedEntityChanged.KnownKeys.OrganizationId] = organizationId;
 
+            // Act
             await messageBus.PublishAsync(entityChanged, cancellationToken: TestContext.Current.CancellationToken);
-            await Task.Delay(200, TestContext.Current.CancellationToken);
+            await ownerResponse.WaitForFlushesAsync(1, TestCancellationToken);
+            await nonOwnerResponse.WaitForFlushesAsync(1, TestCancellationToken);
 
+            // Assert
             Assert.Contains("StackChanged", ownerResponse.WrittenData);
             Assert.Contains("StackChanged", nonOwnerResponse.WrittenData);
 
@@ -586,6 +647,7 @@ public sealed class SseDeduplicationTests : TestWithServices
     [InlineData(false)]
     public async Task TryWrite_BlockedDrain_PreservesCriticalOrClosesWithinGracePeriod(bool releaseResponse)
     {
+        // Arrange
         using var body = new GatedResponseStream();
         var context = new DefaultHttpContext();
         context.Response.Body = body;
@@ -594,7 +656,11 @@ public sealed class SseDeduplicationTests : TestWithServices
         await body.WriteStarted.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
         Assert.True(connection.TryWrite(new { type = "StackChanged", id = "lost-invalidation" }));
 
-        Assert.True(connection.TryWrite(new { type = "SystemNotification", message = "retained-critical" }, canDrop: false));
+        // Act
+        bool retained = connection.TryWrite(new { type = "SystemNotification", message = "retained-critical" }, canDrop: false);
+
+        // Assert
+        Assert.True(retained);
         Assert.False(connection.ConnectionAborted.IsCancellationRequested);
         var lateWrites = await Task.WhenAll(Enumerable.Range(0, 8).Select(index => Task.Run(() => connection.TryWrite(new { type = "StackChanged", id = $"late-{index}" }), TestContext.Current.CancellationToken)));
         Assert.All(lateWrites, Assert.True);
@@ -630,15 +696,20 @@ public sealed class SseDeduplicationTests : TestWithServices
     [Fact]
     public async Task TryWrite_CriticalEventEvictsInvalidation_DeliversCriticalThenReconnects()
     {
+        // Arrange
         using var response = new FakeHttpResponse();
         await using var connection = new SseConnection("backpressure", response, GetService<ITextSerializer>(), TestContext.Current.CancellationToken, Log.CreateLogger<SseConnection>(), capacity: 2, startImmediately: false);
         Assert.True(connection.TryWrite(new { type = "StackChanged", id = "invalidated-stack" }));
         Assert.True(connection.TryWrite(new { type = "SystemNotification", message = "first-critical" }, canDrop: false));
 
-        Assert.True(connection.TryWrite(new { type = "SystemNotification", message = "replacement-critical" }, canDrop: false));
-        Assert.True(connection.TryWrite(new { type = "StackChanged", id = "late-invalidation" }));
+        // Act
+        bool replacement = connection.TryWrite(new { type = "SystemNotification", message = "replacement-critical" }, canDrop: false);
+        bool lateInvalidation = connection.TryWrite(new { type = "StackChanged", id = "late-invalidation" });
         connection.Start();
 
+        // Assert
+        Assert.True(replacement);
+        Assert.True(lateInvalidation);
         Assert.Contains("first-critical", response.WrittenData);
         Assert.Contains("replacement-critical", response.WrittenData);
         Assert.DoesNotContain("invalidated-stack", response.WrittenData);
@@ -650,16 +721,22 @@ public sealed class SseDeduplicationTests : TestWithServices
     [Fact]
     public async Task TryWrite_CriticalEventsDuringDrain_ReplaceRemainingInvalidationsBeforeReconnect()
     {
+        // Arrange
         using var response = new FakeHttpResponse();
         await using var connection = new SseConnection("multiple-critical", response, GetService<ITextSerializer>(), TestContext.Current.CancellationToken, Log.CreateLogger<SseConnection>(), capacity: 2, startImmediately: false);
         Assert.True(connection.TryWrite(new { type = "StackChanged", id = "first-invalidation" }));
         Assert.True(connection.TryWrite(new { type = "StackChanged", id = "second-invalidation" }));
 
-        Assert.True(connection.TryWrite(new { type = "SystemNotification", message = "first-critical" }, canDrop: false));
-        Assert.True(connection.TryWrite(new { type = "SystemNotification", message = "second-critical" }, canDrop: false));
-        Assert.True(connection.TryWrite(new { type = "SystemNotification", message = "overflow-critical" }, canDrop: false));
+        // Act
+        bool firstCritical = connection.TryWrite(new { type = "SystemNotification", message = "first-critical" }, canDrop: false);
+        bool secondCritical = connection.TryWrite(new { type = "SystemNotification", message = "second-critical" }, canDrop: false);
+        bool overflowCritical = connection.TryWrite(new { type = "SystemNotification", message = "overflow-critical" }, canDrop: false);
         connection.Start();
 
+        // Assert
+        Assert.True(firstCritical);
+        Assert.True(secondCritical);
+        Assert.True(overflowCritical);
         Assert.Contains("first-critical", response.WrittenData);
         Assert.Contains("second-critical", response.WrittenData);
         Assert.DoesNotContain("overflow-critical", response.WrittenData);
@@ -671,26 +748,34 @@ public sealed class SseDeduplicationTests : TestWithServices
     [Fact]
     public async Task TryEnqueue_CompletedDrain_RejectsCriticalProducerAfterDisposal()
     {
+        // Arrange
         var queue = new SseConnection.DedupQueue(1);
         queue.TryEnqueue(new SseConnection.SseEvent { Data = "invalidation", CanDrop = true });
         Assert.Equal(SseConnection.EnqueueResult.ReplacedDroppable, queue.TryEnqueue(new SseConnection.SseEvent { Data = "critical" }));
         await queue.DequeueAsync(TestContext.Current.CancellationToken);
 
+        // Act
         queue.Complete();
         queue.Dispose();
 
+        // Assert
         Assert.Equal(SseConnection.EnqueueResult.Closed, queue.TryEnqueue(new SseConnection.SseEvent { Data = "late-critical" }));
     }
 
     [Fact]
     public async Task TryWrite_FullQueue_DeduplicatesOrAbortsOnNewInvalidation()
     {
+        // Arrange
         using var response = new FakeHttpResponse();
         await using var connection = new SseConnection("full-queue", response, GetService<ITextSerializer>(), TestContext.Current.CancellationToken, Log.CreateLogger<SseConnection>(), capacity: 1, startImmediately: false);
         var message = new { type = "StackChanged", id = "stack" };
         Assert.True(connection.TryWrite(message));
 
-        Assert.True(connection.TryWrite(message));
+        // Act
+        bool duplicate = connection.TryWrite(message);
+
+        // Assert
+        Assert.True(duplicate);
         Assert.False(connection.ConnectionAborted.IsCancellationRequested);
         Assert.Equal(1, connection.DedupedMessages);
         Assert.Equal(0, connection.DroppedMessages);
@@ -703,13 +788,17 @@ public sealed class SseDeduplicationTests : TestWithServices
     [Fact]
     public async Task TryWrite_CriticalEventEvictsKeepAlive_DoesNotRequireReconnect()
     {
+        // Arrange
         using var response = new FakeHttpResponse();
         await using var connection = new SseConnection("keepalive-backpressure", response, GetService<ITextSerializer>(), TestContext.Current.CancellationToken, Log.CreateLogger<SseConnection>(), capacity: 1, startImmediately: false);
         Assert.True(connection.TryWriteKeepAlive());
 
-        Assert.True(connection.TryWrite(new { type = "SystemNotification", message = "critical" }, canDrop: false));
+        // Act
+        bool critical = connection.TryWrite(new { type = "SystemNotification", message = "critical" }, canDrop: false);
         connection.Start();
 
+        // Assert
+        Assert.True(critical);
         Assert.Contains("critical", response.WrittenData);
         Assert.False(connection.ConnectionAborted.IsCancellationRequested);
         Assert.Equal(0, connection.DroppedMessages);
@@ -718,10 +807,12 @@ public sealed class SseDeduplicationTests : TestWithServices
     [Fact]
     public async Task DuplicateMessages_AreDeduped_OnlyOneQueued()
     {
+        // Arrange
         var queue = new SseConnection.DedupQueue(8);
         var evt = new SseConnection.SseEvent { Data = "{\"type\":\"StackChanged\",\"id\":\"stack-123\",\"change_type\":1}", DedupeKey = "stack-123" };
         int dedupedCount = 0;
 
+        // Act
         for (int i = 0; i < 5; i++)
         {
             if (queue.TryEnqueue(evt) == SseConnection.EnqueueResult.Deduped)
@@ -731,6 +822,7 @@ public sealed class SseDeduplicationTests : TestWithServices
         using var cts = new CancellationTokenSource();
         var queued = await queue.DequeueAsync(cts.Token);
 
+        // Assert
         Assert.NotNull(queued);
         Assert.Equal(evt.Data, queued!.Value.Data);
         Assert.Equal(4, dedupedCount);
@@ -739,21 +831,21 @@ public sealed class SseDeduplicationTests : TestWithServices
     [Fact]
     public async Task DifferentMessages_AreNotDeduped()
     {
+        // Arrange
         using var response = new FakeHttpResponse();
         using var cts = new CancellationTokenSource();
         var serializer = GetService<ITextSerializer>();
 
         await using var connection = new SseConnection("dedup-test-2", response, serializer, cts.Token, Log.CreateLogger<SseConnection>());
 
-        // Send 3 different messages
+        // Act
         connection.TryWrite(new { type = "StackChanged", id = "stack-1" });
         connection.TryWrite(new { type = "StackChanged", id = "stack-2" });
         connection.TryWrite(new { type = "ProjectChanged", id = "proj-1" });
 
-        await Task.Delay(200, TestContext.Current.CancellationToken);
-        connection.Abort();
-        await Task.Delay(50, TestContext.Current.CancellationToken);
+        await response.WaitForFlushesAsync(3, TestCancellationToken);
 
+        // Assert
         string output = response.WrittenData;
         int dataLineCount = output.Split("data: ").Length - 1;
         Assert.Equal(3, dataLineCount);
@@ -763,6 +855,7 @@ public sealed class SseDeduplicationTests : TestWithServices
     [Fact]
     public async Task SameMessage_AfterFirstIsConsumed_IsNotDeduped()
     {
+        // Arrange
         using var response = new FakeHttpResponse();
         using var cts = new CancellationTokenSource();
         var serializer = GetService<ITextSerializer>();
@@ -771,17 +864,15 @@ public sealed class SseDeduplicationTests : TestWithServices
 
         var message = new { type = "StackChanged", id = "stack-repeat" };
 
-        // Send first message and wait for it to be consumed
+        // Act
         connection.TryWrite(message);
-        await Task.Delay(200, TestContext.Current.CancellationToken);
+        await response.WaitForFlushesAsync(1, TestCancellationToken);
 
         // Send same message again — should NOT be deduped because first was already consumed
         connection.TryWrite(message);
-        await Task.Delay(200, TestContext.Current.CancellationToken);
+        await response.WaitForFlushesAsync(1, TestCancellationToken);
 
-        connection.Abort();
-        await Task.Delay(50, TestContext.Current.CancellationToken);
-
+        // Assert
         string output = response.WrittenData;
         int dataLineCount = output.Split("data: ").Length - 1;
         Assert.Equal(2, dataLineCount);
@@ -791,21 +882,21 @@ public sealed class SseDeduplicationTests : TestWithServices
     [Fact]
     public async Task KeepAlive_IsNeverDeduped()
     {
+        // Arrange
         using var response = new FakeHttpResponse();
         using var cts = new CancellationTokenSource();
         var serializer = GetService<ITextSerializer>();
 
         await using var connection = new SseConnection("dedup-test-4", response, serializer, cts.Token, Log.CreateLogger<SseConnection>());
 
-        // Send multiple keep-alives — none should be deduped
+        // Act
         connection.TryWriteKeepAlive();
         connection.TryWriteKeepAlive();
         connection.TryWriteKeepAlive();
 
-        await Task.Delay(200, TestContext.Current.CancellationToken);
-        connection.Abort();
-        await Task.Delay(50, TestContext.Current.CancellationToken);
+        await response.WaitForFlushesAsync(3, TestCancellationToken);
 
+        // Assert
         string output = response.WrittenData;
         int keepAliveCount = output.Split(": keepalive").Length - 1;
         Assert.Equal(3, keepAliveCount);
@@ -833,23 +924,28 @@ public sealed class SseDeduplicationTests : TestWithServices
         Assert.Equal("msg-2", item3!.Value.Data);
 
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-        cts.CancelAfter(TimeSpan.FromMilliseconds(50));
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => queue.DequeueAsync(cts.Token));
+        var pending = queue.DequeueAsync(cts.Token);
+        Assert.False(pending.IsCompleted);
+        await cts.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await pending);
     }
 
     [Fact]
     public async Task CriticalMessage_WhenQueueContainsDroppableMessage_ReplacesDroppableMessage()
     {
+        // Arrange
         var queue = new SseConnection.DedupQueue(2);
         queue.TryEnqueue(new SseConnection.SseEvent { Data = "lossy-1", DedupeKey = "lossy-1", CanDrop = true });
         queue.TryEnqueue(new SseConnection.SseEvent { Data = "critical-1" });
 
+        // Act
         var result = queue.TryEnqueue(new SseConnection.SseEvent { Data = "critical-2" });
 
         using var cts = new CancellationTokenSource();
         var item1 = await queue.DequeueAsync(cts.Token);
         var item2 = await queue.DequeueAsync(cts.Token);
 
+        // Assert
         Assert.Equal(SseConnection.EnqueueResult.ReplacedDroppable, result);
         Assert.Equal("critical-1", item1!.Value.Data);
         Assert.Equal("critical-2", item2!.Value.Data);
@@ -877,12 +973,15 @@ public sealed class SseDeduplicationTests : TestWithServices
     [Fact]
     public async Task CriticalMessage_WhenQueueFullOfCriticalMessages_ReturnsFullWithoutEviction()
     {
+        // Arrange
         using var queue = new SseConnection.DedupQueue(1);
         queue.TryEnqueue(new SseConnection.SseEvent { Data = "critical-1" });
 
+        // Act
         var result = queue.TryEnqueue(new SseConnection.SseEvent { Data = "critical-2" });
         var item = await queue.DequeueAsync(TestContext.Current.CancellationToken);
 
+        // Assert
         Assert.Equal(SseConnection.EnqueueResult.Full, result);
         Assert.Equal("critical-1", item!.Value.Data);
     }
@@ -890,14 +989,17 @@ public sealed class SseDeduplicationTests : TestWithServices
     [Fact]
     public async Task KeepAlive_WhenQueueFull_DoesNotEvictCriticalMessage()
     {
+        // Arrange
         var queue = new SseConnection.DedupQueue(1);
         queue.TryEnqueue(new SseConnection.SseEvent { Data = "critical-1" });
 
+        // Act
         var result = queue.TryEnqueue(SseConnection.SseEvent.KeepAlive);
 
         using var cts = new CancellationTokenSource();
         var item = await queue.DequeueAsync(cts.Token);
 
+        // Assert
         Assert.Equal(SseConnection.EnqueueResult.Full, result);
         Assert.True(item.HasValue);
         var dequeued = item.GetValueOrDefault();

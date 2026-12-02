@@ -21,6 +21,7 @@ public sealed class PushAccessTests(ITestOutputHelper output) : TestWithServices
     [InlineData(false, ChangeType.Added)]
     public async Task OnEntityChangedAsync_TokenCredentials_OnlyNormalSessionsReceiveCanary(bool authenticationToken, ChangeType changeType)
     {
+        // Arrange
         var user = new User { Id = "user", EmailAddress = "user@example.test", OrganizationIds = new HashSet<string> { "allowed" } };
         var oauth = new OAuthToken { Id = "oauth", UserId = user.Id, ClientId = "client", Resource = "https://localhost/api/v2", OrganizationIds = ["allowed"] };
         var access = new Token { Id = "access", Type = TokenType.Access, OrganizationId = "allowed" };
@@ -50,10 +51,15 @@ public sealed class PushAccessTests(ITestOutputHelper output) : TestWithServices
             var logout = new EntityChanged { Type = nameof(Token), Id = "previous-session", ChangeType = ChangeType.Removed };
             logout.Data[ExtendedEntityChanged.KnownKeys.UserId] = user.Id;
             logout.Data[ExtendedEntityChanged.KnownKeys.IsAuthenticationToken] = true;
+
+            // Act
             await broker.OnEntityChangedAsync(logout, TestContext.Current.CancellationToken);
+
+            // Assert
             Assert.NotNull(sse.GetConnectionById("sse-0"));
             Assert.NotNull(webSockets.GetConnectionById("websocket-0"));
 
+            // Arrange
             var message = new EntityChanged { Type = nameof(Token), Id = canary, ChangeType = changeType };
             message.Data[ExtendedEntityChanged.KnownKeys.IsAuthenticationToken] = authenticationToken;
             if (authenticationToken)
@@ -61,6 +67,7 @@ public sealed class PushAccessTests(ITestOutputHelper output) : TestWithServices
             else
                 message.Data[ExtendedEntityChanged.KnownKeys.OrganizationId] = "allowed";
 
+            // Act
             await broker.OnEntityChangedAsync(message, TestContext.Current.CancellationToken);
             for (int index = 0; index < identities.Length; index++)
             {
@@ -70,6 +77,7 @@ public sealed class PushAccessTests(ITestOutputHelper output) : TestWithServices
                 await sse.RemoveConnectionAsync($"sse-{index}");
             }
 
+            // Assert
             Assert.Contains(canary, responses[3].WrittenData);
             Assert.Contains(canary, String.Join("", sockets[3].SentMessages));
             for (int index = 0; index < 3; index++)
@@ -98,6 +106,7 @@ public sealed class PushAccessTests(ITestOutputHelper output) : TestWithServices
     [InlineData(ChangeType.Saved, true)]
     public async Task OAuthTokenRevoked_ClosesBothTransportsWithoutClosingOtherTokens(ChangeType changeType, bool revoked)
     {
+        // Arrange
         var sse = GetService<SseConnectionManager>();
         var webSockets = GetService<WebSocketConnectionManager>();
         var registry = GetService<PushConnectionRegistry>();
@@ -115,8 +124,10 @@ public sealed class PushAccessTests(ITestOutputHelper output) : TestWithServices
 
         try
         {
+            // Act
             await GetService<MessageBusBroker>().OnEntityChangedAsync(message, TestContext.Current.CancellationToken);
 
+            // Assert
             Assert.Null(sse.GetConnectionById("sse"));
             Assert.Null(webSockets.GetConnectionById("websocket"));
             Assert.Same(otherSocket, webSockets.GetConnectionById("other"));
@@ -134,11 +145,16 @@ public sealed class PushAccessTests(ITestOutputHelper output) : TestWithServices
     [Fact]
     public void OAuthPrincipal_TracksUserForMembershipRemoval()
     {
+        // Arrange
         var user = new User { Id = "user", EmailAddress = "user@example.test", OrganizationIds = new HashSet<string> { "allowed", "other" } };
         var token = new OAuthToken { Id = "token", UserId = user.Id, ClientId = "client", Resource = "https://localhost/api/v2", OrganizationIds = ["allowed"] };
 
-        Assert.True(PushPrincipal.TryCreate(new ClaimsPrincipal(user.ToIdentity(token)), out var principal));
+        // Act
+        bool created = PushPrincipal.TryCreate(new ClaimsPrincipal(user.ToIdentity(token)), out var principal);
 
+        // Assert
+        Assert.True(created);
+        Assert.NotNull(principal);
         Assert.Equal(user.Id, principal.UserId);
         Assert.Equal(["allowed"], principal.OrganizationIds);
         Assert.False(principal.FollowMembershipAdditions);
@@ -147,16 +163,23 @@ public sealed class PushAccessTests(ITestOutputHelper output) : TestWithServices
     [Fact]
     public async Task ScopedMembership_RemovesAccessWithoutExpandingGrantedOrganizations()
     {
+        // Arrange
         var registry = GetService<PushConnectionRegistry>();
         Assert.True(registry.TryRegister("scoped", "user", "token", ["allowed"], followMembershipAdditions: false));
         Assert.True(registry.TryRegister("session", "user", "session-token", ["allowed"]));
         var broker = GetService<MessageBusBroker>();
 
+        // Act
         await broker.OnUserMembershipChangedAsync(new UserMembershipChanged { UserId = "user", OrganizationId = "other", ChangeType = ChangeType.Added }, TestContext.Current.CancellationToken);
+
+        // Assert
         Assert.Equal(["allowed"], registry.GetGroups("scoped"));
         Assert.Contains("other", registry.GetGroups("session"));
 
+        // Act
         await broker.OnUserMembershipChangedAsync(new UserMembershipChanged { UserId = "user", OrganizationId = "allowed", ChangeType = ChangeType.Removed }, TestContext.Current.CancellationToken);
+
+        // Assert
         Assert.Empty(registry.GetGroups("scoped"));
         Assert.Equal(["other"], registry.GetGroups("session"));
     }
@@ -167,13 +190,16 @@ public sealed class PushAccessTests(ITestOutputHelper output) : TestWithServices
     [InlineData(false, true, true)]
     public async Task OAuthTokenSaved_PublishesRevocationState(bool disabled, bool suspended, bool expectedRevoked)
     {
+        // Arrange
         var received = new TaskCompletionSource<EntityChanged>(TaskCreationOptions.RunContinuationsAsynchronously);
         await GetService<IMessageSubscriber>().SubscribeAsync<EntityChanged>(message => received.TrySetResult(message), TestContext.Current.CancellationToken);
         var repository = new PublishingOAuthTokenRepository(GetService<ExceptionlessElasticConfiguration>(), GetService<MiniValidationValidator>(), GetService<AppOptions>());
 
+        // Act
         await repository.PublishAsync(new OAuthToken { Id = "token", IsDisabled = disabled, IsSuspended = suspended });
         var message = await received.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
 
+        // Assert
         Assert.Equal(nameof(OAuthToken), message.Type);
         Assert.Equal("token", message.Id);
         Assert.Equal(expectedRevoked, message.Data[ExtendedEntityChanged.KnownKeys.IsTokenRevoked]);
