@@ -134,6 +134,15 @@
       "launchBrowser": false,
       "applicationUrl": "http://localhost:5003"
     },
+    "StackStatusJob": {
+      "commandName": "Project",
+      "commandLineArgs": "StackStatus",
+      "environmentVariables": {
+        "EX_AppMode": "Development"
+      },
+      "launchBrowser": false,
+      "applicationUrl": "http://localhost:5003"
+    },
     "EventSnapshotJob": {
       "commandName": "Project",
       "commandLineArgs": "EventSnapshot",

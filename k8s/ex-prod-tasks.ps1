@@ -154,6 +154,7 @@ kubectl scale deployment/ex-prod-jobs-event-posts --replicas=0 --namespace ex-pr
 kubectl scale deployment/ex-prod-jobs-event-user-descriptions --replicas=0 --namespace ex-prod
 kubectl scale deployment/ex-prod-jobs-mail-message --replicas=0 --namespace ex-prod
 kubectl scale deployment/ex-prod-jobs-stack-event-count --replicas=0 --namespace ex-prod
+kubectl scale deployment/ex-prod-jobs-stack-status --replicas=0 --namespace ex-prod
 kubectl scale deployment/ex-prod-jobs-web-hooks --replicas=0 --namespace ex-prod
 kubectl scale deployment/ex-prod-jobs-work-item --replicas=0 --namespace ex-prod
 
@@ -175,6 +176,7 @@ kubectl scale deployment/ex-prod-jobs-event-posts --replicas=6 --namespace ex-pr
 kubectl scale deployment/ex-prod-jobs-event-user-descriptions --replicas=2 --namespace ex-prod
 kubectl scale deployment/ex-prod-jobs-mail-message --replicas=2 --namespace ex-prod
 kubectl scale deployment/ex-prod-jobs-stack-event-count --replicas=1 --namespace ex-prod
+kubectl scale deployment/ex-prod-jobs-stack-status --replicas=1 --namespace ex-prod
 kubectl scale deployment/ex-prod-jobs-web-hooks --replicas=4 --namespace ex-prod
 kubectl scale deployment/ex-prod-jobs-work-item --replicas=5 --namespace ex-prod
 
