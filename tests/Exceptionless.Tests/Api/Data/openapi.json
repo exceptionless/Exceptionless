@@ -16,7 +16,7 @@
   },
   "servers": [
     {
-      "url": "http://localhost:58615"
+      "url": "http://localhost"
     }
   ],
   "paths": {
