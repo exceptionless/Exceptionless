@@ -1,25 +1,27 @@
+using Aspire.Hosting;
+using Aspire.Hosting.Testing;
 using Exceptionless.Core.Configuration;
 using Exceptionless.Core.Services;
 using Exceptionless.Insulation.Redis;
+using Foundatio.Xunit;
 using StackExchange.Redis;
 using Xunit;
 
 namespace Exceptionless.Tests.Services;
 
-public sealed class RedisAtomicCacheBatchTests(AppWebHostFactory factory) : IAsyncLifetime, IClassFixture<AppWebHostFactory>
+public sealed class RedisAtomicCacheBatchTests : TestWithLoggingBase, IClassFixture<RedisAtomicCacheBatchFixture>
 {
     private readonly string _scope = $"atomic-batch-{Guid.NewGuid():N}";
-    private IConnectionMultiplexer _connection = null!;
-    private RedisAtomicCacheBatch _batch = null!;
+    private readonly IConnectionMultiplexer _connection;
+    private readonly RedisAtomicCacheBatch _batch;
 
-    public async ValueTask InitializeAsync()
+    public RedisAtomicCacheBatchTests(ITestOutputHelper output, RedisAtomicCacheBatchFixture fixture) : base(output)
     {
-        _ = factory;
-        _connection = await ConnectionMultiplexer.ConnectAsync(await AppWebHostFactory.GetConnectionStringAsync("Redis"));
+        _connection = fixture.Connection;
         _batch = new RedisAtomicCacheBatch(_connection, new CacheOptions { Scope = _scope }, TimeProvider.System);
     }
 
-    public async ValueTask DisposeAsync()
+    public override async ValueTask DisposeAsync()
     {
         await _connection.GetDatabase().KeyDeleteAsync([
             Key("record"),
@@ -31,8 +33,7 @@ public sealed class RedisAtomicCacheBatchTests(AppWebHostFactory factory) : IAsy
             Key("wrong-type-scalar"),
             Key("wrong-type-list")
         ]);
-        await _connection.CloseAsync();
-        _connection.Dispose();
+        await base.DisposeAsync();
     }
 
     [Fact]
@@ -129,4 +130,32 @@ public sealed class RedisAtomicCacheBatchTests(AppWebHostFactory factory) : IAsy
     }
 
     private RedisKey Key(string key) => $"{_scope}:{key}";
+}
+
+public sealed class RedisAtomicCacheBatchFixture : IAsyncLifetime
+{
+    private DistributedApplication? _app;
+
+    public IConnectionMultiplexer Connection { get; private set; } = null!;
+
+    public async ValueTask InitializeAsync()
+    {
+        using var startup = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        startup.CancelAfter(TimeSpan.FromMinutes(3));
+        var appHost = await DistributedApplicationTestingBuilder.CreateAsync<Projects.Exceptionless_AppHost>(
+            ["--test-redis", "--Logging:LogLevel:Default=Warning"], startup.Token);
+        _app = await appHost.BuildAsync(startup.Token);
+        await _app.StartAsync(startup.Token);
+        await _app.ResourceNotifications.WaitForResourceHealthyAsync("Redis", startup.Token);
+        string connectionString = await _app.GetConnectionStringAsync("Redis", startup.Token)
+            ?? throw new InvalidOperationException("Unable to resolve the Redis connection string.");
+        Connection = await ConnectionMultiplexer.ConnectAsync(connectionString);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        Connection?.Dispose();
+        if (_app is not null)
+            await _app.DisposeAsync();
+    }
 }
