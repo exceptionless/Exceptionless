@@ -61,10 +61,10 @@ export const AdminAssistantOrganizationUsageSchema = object({
   blocked_by_rate_limit: int(),
   blocked_by_token_limit: int(),
   blocked_by_cost_limit: int(),
-  monthly_token_limit: int().nullable(),
-  monthly_cost_limit_usd: number().nullable(),
-  token_utilization: number().nullable(),
-  cost_utilization: number().nullable(),
+  monthly_token_limit: int().nullable().optional(),
+  monthly_cost_limit_usd: number().nullable().optional(),
+  token_utilization: number().nullable().optional(),
+  cost_utilization: number().nullable().optional(),
 });
 export type AdminAssistantOrganizationUsageFormData = Infer<
   typeof AdminAssistantOrganizationUsageSchema
@@ -213,8 +213,10 @@ export const CountResultSchema = object({
   aggregations: record(
     string(),
     lazy(() => IAggregateSchema),
-  ),
-  data: record(string(), unknown()).nullable(),
+  )
+    .nullable()
+    .optional(),
+  data: record(string(), unknown()).nullable().optional(),
 });
 export type CountResultFormData = Infer<typeof CountResultSchema>;
 
@@ -631,6 +633,14 @@ export const OAuthTokenResponseSchema = object({
 });
 export type OAuthTokenResponseFormData = Infer<typeof OAuthTokenResponseSchema>;
 
+export const OrganizationBudgetAlertSettingsSchema = object({
+  enabled: boolean(),
+  thresholds: array(number()),
+});
+export type OrganizationBudgetAlertSettingsFormData = Infer<
+  typeof OrganizationBudgetAlertSettingsSchema
+>;
+
 export const PersistentEventSchema = object({
   id: string()
     .length(24, "Id must be exactly 24 characters")
@@ -659,7 +669,8 @@ export const PersistentEventSchema = object({
   type: string()
     .min(1, "Type is required")
     .max(100, "Type must be at most 100 characters")
-    .nullable(),
+    .nullable()
+    .optional(),
   source: string()
     .min(1, "Source is required")
     .max(2000, "Source must be at most 2000 characters")
@@ -691,7 +702,7 @@ export const PredefinedSavedViewDefinitionSchema = object({
   filter: string().min(1, "Filter is required").nullable().optional(),
   time: string().min(1, "Time is required").nullable().optional(),
   sort: string().min(1, "Sort is required").nullable().optional(),
-  filterDefinitions: unknown().optional(),
+  filterDefinitions: unknown().nullable().optional(),
   columns: record(
     string(),
     lazy(() => SavedViewColumnSettingsSchema),
@@ -846,7 +857,7 @@ export const StackSchema = object({
 export type StackFormData = Infer<typeof StackSchema>;
 
 export const StringValueFromBodySchema = object({
-  value: string().min(1, "Value is required").nullable(),
+  value: string().min(1, "Value is required").nullable().optional(),
 });
 export type StringValueFromBodyFormData = Infer<
   typeof StringValueFromBodySchema
@@ -865,7 +876,7 @@ export const TrialSettingsSchema = object({
 export type TrialSettingsFormData = Infer<typeof TrialSettingsSchema>;
 
 export const UpdateAssistantConversationSharingSchema = object({
-  enabled: boolean().nullable(),
+  enabled: boolean().nullable().optional(),
 });
 export type UpdateAssistantConversationSharingFormData = Infer<
   typeof UpdateAssistantConversationSharingSchema
@@ -916,6 +927,14 @@ export type UpdateEventSubmissionSettingsFormData = Infer<
   typeof UpdateEventSubmissionSettingsSchema
 >;
 
+export const UpdateOrganizationSchema = object({
+  name: string().min(1, "Name is required").optional(),
+  budget_alert_settings: lazy(() => OrganizationBudgetAlertSettingsSchema)
+    .nullable()
+    .optional(),
+});
+export type UpdateOrganizationFormData = Infer<typeof UpdateOrganizationSchema>;
+
 export const UpdateProjectSchema = object({
   name: string().min(1, "Name is required").optional(),
   delete_bot_data_enabled: boolean().optional(),
@@ -924,7 +943,7 @@ export const UpdateProjectSchema = object({
 export type UpdateProjectFormData = Infer<typeof UpdateProjectSchema>;
 
 export const UpdateProjectEnvironmentSchema = object({
-  notify: boolean().nullable(),
+  notify: boolean().nullable().optional(),
 });
 export type UpdateProjectEnvironmentFormData = Infer<
   typeof UpdateProjectEnvironmentSchema
@@ -1116,7 +1135,9 @@ export const ViewBackgroundTaskSchema = object({
   succeeded: int(),
   failed: int(),
   can_cancel: boolean(),
-  selection: lazy(() => ViewBulkOperationSelectionSchema).optional(),
+  selection: lazy(() => ViewBulkOperationSelectionSchema)
+    .nullable()
+    .optional(),
   created_by_user_id: string()
     .length(24, "Created by user id must be exactly 24 characters")
     .regex(/^[a-fA-F0-9]{24}$/, "Created by user id has invalid format"),
@@ -1241,6 +1262,9 @@ export const ViewOrganizationSchema = object({
   is_throttled: boolean(),
   is_over_monthly_limit: boolean(),
   is_over_request_limit: boolean(),
+  budget_alert_settings: lazy(() => OrganizationBudgetAlertSettingsSchema)
+    .nullable()
+    .optional(),
 });
 export type ViewOrganizationFormData = Infer<typeof ViewOrganizationSchema>;
 
