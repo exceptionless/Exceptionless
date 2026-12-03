@@ -22,6 +22,8 @@ using LogLevel = Microsoft.Extensions.Logging.LogLevel;
 
 namespace Exceptionless.Core.Jobs;
 
+public sealed record CleanupOrphanedDataJobOptions(bool IncludeAllHistory);
+
 [Job(Description = "Deletes orphaned data.", IsContinuous = false)]
 public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
 {
@@ -32,6 +34,7 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
     private static readonly TimeSpan SuccessfulRunHealthWindow = ScheduledInterval + HealthCheckGracePeriod;
     private static readonly TimeSpan ActiveRunProgressHealthWindow = LockLeaseDuration + HealthCheckGracePeriod;
     private static readonly TimeSpan OrphanedEventLookback = TimeSpan.FromDays(3);
+    private readonly bool _includeAllHistory;
     private readonly object _healthStateLock = new();
     private readonly ExceptionlessElasticConfiguration _config;
     private readonly ElasticsearchClient _elasticClient;
@@ -51,9 +54,11 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
         IEventRepository eventRepository, ICacheClient cacheClient, ILockProvider lockProvider,
         TimeProvider timeProvider,
         IResiliencePolicyProvider resiliencePolicyProvider,
-        ILoggerFactory loggerFactory
+        ILoggerFactory loggerFactory,
+        CleanupOrphanedDataJobOptions? options = null
     ) : base(timeProvider, resiliencePolicyProvider, loggerFactory)
     {
+        _includeAllHistory = options?.IncludeAllHistory == true;
         _config = config;
         _elasticClient = config.Client;
         _stackRepository = stackRepository;
@@ -96,13 +101,13 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
         return DeleteOrphanedEventsByStackAsync(context, GetOrphanedEventCutoffUtc());
     }
 
-    private async Task DeleteOrphanedEventsByStackAsync(JobContext context, DateTime orphanedEventCutoffUtc)
+    private async Task DeleteOrphanedEventsByStackAsync(JobContext context, DateTime? orphanedEventCutoffUtc)
     {
         // get approximate number of unique stack ids
         var stackCardinality = await _elasticClient.SearchAsync<PersistentEvent>(s => s
             .Indices(GetEventIndexPattern())
             .Size(0)
-            .Query(q => RecentEventQuery(q, orphanedEventCutoffUtc))
+            .Query(q => OrphanedEventQuery(q, orphanedEventCutoffUtc))
             .AddAggregation("cardinality_stack_id", a => a.Cardinality(c => c.Field(f => f.StackId).PrecisionThreshold(40000))));
         _logger.LogRequest(stackCardinality);
         EnsureValidSearchResponse(stackCardinality, "getting stack cardinality");
@@ -125,7 +130,7 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
             var stackIdTerms = await _elasticClient.SearchAsync<PersistentEvent>(s => s
                 .Indices(GetEventIndexPattern())
                 .Size(0)
-                .Query(q => RecentEventQuery(q, orphanedEventCutoffUtc))
+                .Query(q => OrphanedEventQuery(q, orphanedEventCutoffUtc))
                 .AddAggregation("terms_stack_id", a => a.Terms(c => c.Field(f => f.StackId).Include(new TermsInclude(batchNumber, buckets)).Size(batchSize * 2))));
             _logger.LogRequest(stackIdTerms);
             EnsureValidSearchResponse(stackIdTerms, "getting stack ids");
@@ -152,13 +157,13 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
                 .Conflicts(Conflicts.Proceed)
                 .Query(q => q.Bool(b => b.Filter(
                     f => f.Terms(t => t.Field(e => e.StackId).Terms(new TermsQueryField(missingStackIds.Select(id => FieldValueHelper.ToFieldValue(id)).ToList()))),
-                    f => RecentEventQuery(f, orphanedEventCutoffUtc)))));
+                    f => OrphanedEventQuery(f, orphanedEventCutoffUtc)))));
             _logger.LogRequest(deleteResponse);
             EnsureValidDeleteResponse(deleteResponse, "deleting events with missing stacks");
             totalDeletedEventCount += deleteResponse.Deleted ?? 0;
         }
 
-        _logger.LogInformation("Deleted {DeletedEventCount} recent events referencing missing stacks out of {StackIdCount} distinct stack IDs since {OrphanedEventCutoffUtc}", totalDeletedEventCount, totalStackIds, orphanedEventCutoffUtc);
+        _logger.LogInformation("Deleted {DeletedEventCount} events referencing missing stacks out of {StackIdCount} distinct stack IDs (ingest cutoff {OrphanedEventCutoffUtc})", totalDeletedEventCount, totalStackIds, orphanedEventCutoffUtc);
     }
 
     public Task DeleteOrphanedEventsByProjectAsync(JobContext context)
@@ -166,13 +171,13 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
         return DeleteOrphanedEventsByProjectAsync(context, GetOrphanedEventCutoffUtc());
     }
 
-    private async Task DeleteOrphanedEventsByProjectAsync(JobContext context, DateTime orphanedEventCutoffUtc)
+    private async Task DeleteOrphanedEventsByProjectAsync(JobContext context, DateTime? orphanedEventCutoffUtc)
     {
         // get approximate number of unique project ids
         var projectCardinality = await _elasticClient.SearchAsync<PersistentEvent>(s => s
             .Indices(GetEventIndexPattern())
             .Size(0)
-            .Query(q => RecentEventQuery(q, orphanedEventCutoffUtc))
+            .Query(q => OrphanedEventQuery(q, orphanedEventCutoffUtc))
             .AddAggregation("cardinality_project_id", a => a.Cardinality(c => c.Field(f => f.ProjectId).PrecisionThreshold(40000))));
         _logger.LogRequest(projectCardinality);
         EnsureValidSearchResponse(projectCardinality, "getting project cardinality");
@@ -195,7 +200,7 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
             var projectIdTerms = await _elasticClient.SearchAsync<PersistentEvent>(s => s
                 .Indices(GetEventIndexPattern())
                 .Size(0)
-                .Query(q => RecentEventQuery(q, orphanedEventCutoffUtc))
+                .Query(q => OrphanedEventQuery(q, orphanedEventCutoffUtc))
                 .AddAggregation("terms_project_id", a => a.Terms(c => c.Field(f => f.ProjectId).Include(new TermsInclude(batchNumber, buckets)).Size(batchSize * 2))));
             _logger.LogRequest(projectIdTerms);
             EnsureValidSearchResponse(projectIdTerms, "getting project ids");
@@ -222,13 +227,13 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
                 .Conflicts(Conflicts.Proceed)
                 .Query(q => q.Bool(b => b.Filter(
                     f => f.Terms(t => t.Field(e => e.ProjectId).Terms(new TermsQueryField(missingProjectIds.Select(id => FieldValueHelper.ToFieldValue(id)).ToList()))),
-                    f => RecentEventQuery(f, orphanedEventCutoffUtc)))));
+                    f => OrphanedEventQuery(f, orphanedEventCutoffUtc)))));
             _logger.LogRequest(deleteResponse);
             EnsureValidDeleteResponse(deleteResponse, "deleting events with missing projects");
             totalDeletedEventCount += deleteResponse.Deleted ?? 0;
         }
 
-        _logger.LogInformation("Deleted {DeletedEventCount} recent events referencing missing projects out of {ProjectIdCount} distinct project IDs since {OrphanedEventCutoffUtc}", totalDeletedEventCount, totalProjectIds, orphanedEventCutoffUtc);
+        _logger.LogInformation("Deleted {DeletedEventCount} events referencing missing projects out of {ProjectIdCount} distinct project IDs (ingest cutoff {OrphanedEventCutoffUtc})", totalDeletedEventCount, totalProjectIds, orphanedEventCutoffUtc);
     }
 
     public Task DeleteOrphanedEventsByOrganizationAsync(JobContext context)
@@ -236,13 +241,13 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
         return DeleteOrphanedEventsByOrganizationAsync(context, GetOrphanedEventCutoffUtc());
     }
 
-    private async Task DeleteOrphanedEventsByOrganizationAsync(JobContext context, DateTime orphanedEventCutoffUtc)
+    private async Task DeleteOrphanedEventsByOrganizationAsync(JobContext context, DateTime? orphanedEventCutoffUtc)
     {
         // get approximate number of unique organization ids
         var organizationCardinality = await _elasticClient.SearchAsync<PersistentEvent>(s => s
             .Indices(GetEventIndexPattern())
             .Size(0)
-            .Query(q => RecentEventQuery(q, orphanedEventCutoffUtc))
+            .Query(q => OrphanedEventQuery(q, orphanedEventCutoffUtc))
             .AddAggregation("cardinality_organization_id", a => a.Cardinality(c => c.Field(f => f.OrganizationId).PrecisionThreshold(40000))));
         _logger.LogRequest(organizationCardinality);
         EnsureValidSearchResponse(organizationCardinality, "getting organization cardinality");
@@ -265,7 +270,7 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
             var organizationIdTerms = await _elasticClient.SearchAsync<PersistentEvent>(s => s
                 .Indices(GetEventIndexPattern())
                 .Size(0)
-                .Query(q => RecentEventQuery(q, orphanedEventCutoffUtc))
+                .Query(q => OrphanedEventQuery(q, orphanedEventCutoffUtc))
                 .AddAggregation("terms_organization_id", a => a.Terms(c => c.Field(f => f.OrganizationId).Include(new TermsInclude(batchNumber, buckets)).Size(batchSize * 2))));
             _logger.LogRequest(organizationIdTerms);
             EnsureValidSearchResponse(organizationIdTerms, "getting organization ids");
@@ -292,13 +297,13 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
                 .Conflicts(Conflicts.Proceed)
                 .Query(q => q.Bool(b => b.Filter(
                     f => f.Terms(t => t.Field(e => e.OrganizationId).Terms(new TermsQueryField(missingOrganizationIds.Select(id => FieldValueHelper.ToFieldValue(id)).ToList()))),
-                    f => RecentEventQuery(f, orphanedEventCutoffUtc)))));
+                    f => OrphanedEventQuery(f, orphanedEventCutoffUtc)))));
             _logger.LogRequest(deleteResponse);
             EnsureValidDeleteResponse(deleteResponse, "deleting events with missing organizations");
             totalDeletedEventCount += deleteResponse.Deleted ?? 0;
         }
 
-        _logger.LogInformation("Deleted {DeletedEventCount} recent events referencing missing organizations out of {OrganizationIdCount} distinct organization IDs since {OrphanedEventCutoffUtc}", totalDeletedEventCount, totalOrganizationIds, orphanedEventCutoffUtc);
+        _logger.LogInformation("Deleted {DeletedEventCount} events referencing missing organizations out of {OrganizationIdCount} distinct organization IDs (ingest cutoff {OrphanedEventCutoffUtc})", totalDeletedEventCount, totalOrganizationIds, orphanedEventCutoffUtc);
     }
 
     public async Task FixDuplicateStacks(JobContext context)
@@ -511,14 +516,16 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
         EnsureValidResponse(response, operation);
     }
 
-    private DateTime GetOrphanedEventCutoffUtc()
+    private DateTime? GetOrphanedEventCutoffUtc()
     {
-        return _timeProvider.GetUtcNow().UtcDateTime.Subtract(OrphanedEventLookback);
+        return _includeAllHistory ? null : _timeProvider.GetUtcNow().UtcDateTime.Subtract(OrphanedEventLookback);
     }
 
-    private static QueryDescriptor<PersistentEvent> RecentEventQuery(QueryDescriptor<PersistentEvent> query, DateTime orphanedEventCutoffUtc)
+    private static QueryDescriptor<PersistentEvent> OrphanedEventQuery(QueryDescriptor<PersistentEvent> query, DateTime? orphanedEventCutoffUtc)
     {
-        return query.Range(r => r.Date(d => d.Field(e => e.CreatedUtc).Gte(orphanedEventCutoffUtc)));
+        return orphanedEventCutoffUtc.HasValue
+            ? query.Range(r => r.Date(d => d.Field(e => e.CreatedUtc).Gte(orphanedEventCutoffUtc.Value)))
+            : query.MatchAll();
     }
 
     private string GetEventIndexPattern()

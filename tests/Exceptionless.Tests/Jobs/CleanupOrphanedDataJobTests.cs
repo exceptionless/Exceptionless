@@ -49,7 +49,7 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
         _plans = GetService<BillingPlans>();
     }
 
-    private CleanupOrphanedDataJob CreateJob()
+    private CleanupOrphanedDataJob CreateJob(CleanupOrphanedDataJobOptions? options = null)
     {
         return new CleanupOrphanedDataJob(
             GetService<ExceptionlessElasticConfiguration>(),
@@ -61,7 +61,7 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
             GetService<ILockProvider>(),
             TimeProvider,
             GetService<IResiliencePolicyProvider>(),
-            Log);
+            Log, options);
     }
 
     private async Task AssertOnlyEventsRemainAsync(IReadOnlyCollection<PersistentEvent> retainedEvents, IReadOnlyCollection<PersistentEvent> deletedEvents)
@@ -146,7 +146,7 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
             validEvents1.Concat(validEvents2).ToList(),
             orphanedEvents1.Concat(orphanedEvents2).ToList());
         Assert.Contains(Log.LogEntries, entry =>
-            entry.Message.StartsWith("Deleted 50 recent events referencing missing stacks out of 4 distinct stack IDs since", StringComparison.Ordinal));
+            entry.Message.StartsWith("Deleted 50 events referencing missing stacks out of 4 distinct stack IDs (ingest cutoff", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -310,7 +310,7 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
         Assert.Equal(75, totalAfter);
         await AssertOnlyEventsRemainAsync(validEvents, orphanedEvents);
         Assert.Contains(Log.LogEntries, entry =>
-            entry.Message.StartsWith("Deleted 50 recent events referencing missing projects out of 2 distinct project IDs since", StringComparison.Ordinal));
+            entry.Message.StartsWith("Deleted 50 events referencing missing projects out of 2 distinct project IDs (ingest cutoff", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -407,7 +407,7 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
         Assert.Equal(100, totalAfter);
         await AssertOnlyEventsRemainAsync(validEvents, orphanedEvents);
         Assert.Contains(Log.LogEntries, entry =>
-            entry.Message.StartsWith("Deleted 50 recent events referencing missing organizations out of 2 distinct organization IDs since", StringComparison.Ordinal));
+            entry.Message.StartsWith("Deleted 50 events referencing missing organizations out of 2 distinct organization IDs (ingest cutoff", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -443,7 +443,7 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
     }
 
     [Fact]
-    public async Task RunAsync_OrphanedEventsAcrossOccurrenceDates_DeletesOnlyEventsWithinCreatedUtcLookback()
+    public async Task RunAsync_OrphanedEventsAcrossOccurrenceDates_RespectsLookbackUntilFullRepair()
     {
         // Arrange
         var utcNow = DateTimeOffset.UtcNow;
@@ -514,6 +514,14 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
         Assert.DoesNotContain(remainingEvents.Documents, e => e.Id == stackOrphanWithOldOccurrence.Id);
         Assert.DoesNotContain(remainingEvents.Documents, e => e.Id == projectOrphanAtCutoff.Id);
         Assert.DoesNotContain(remainingEvents.Documents, e => e.Id == organizationOrphanAtCutoff.Id);
+
+        // Act
+        var repairJob = CreateJob(new CleanupOrphanedDataJobOptions(IncludeAllHistory: true));
+        await repairJob.RunAsync(TestCancellationToken);
+
+        // Assert
+        var repairedEvents = await _eventRepository.GetAllAsync(o => o.PageLimit(10).ImmediateConsistency());
+        Assert.Equal(validEvent.Id, Assert.Single(repairedEvents.Documents).Id);
     }
 
     [Fact]
@@ -568,15 +576,15 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
         Assert.Contains(cleanupLogs, entry =>
             entry.Message.StartsWith("0/1: Did not find any missing stacks out of 1", StringComparison.Ordinal));
         Assert.Contains(cleanupLogs, entry =>
-            entry.Message.StartsWith("Deleted 0 recent events referencing missing stacks out of 1 distinct stack IDs since", StringComparison.Ordinal));
+            entry.Message.StartsWith("Deleted 0 events referencing missing stacks out of 1 distinct stack IDs (ingest cutoff", StringComparison.Ordinal));
         Assert.Contains(cleanupLogs, entry =>
             entry.Message.StartsWith("0/1: Did not find any missing projects out of 1", StringComparison.Ordinal));
         Assert.Contains(cleanupLogs, entry =>
-            entry.Message.StartsWith("Deleted 0 recent events referencing missing projects out of 1 distinct project IDs since", StringComparison.Ordinal));
+            entry.Message.StartsWith("Deleted 0 events referencing missing projects out of 1 distinct project IDs (ingest cutoff", StringComparison.Ordinal));
         Assert.Contains(cleanupLogs, entry =>
             entry.Message.StartsWith("0/1: Did not find any missing organizations out of 1", StringComparison.Ordinal));
         Assert.Contains(cleanupLogs, entry =>
-            entry.Message.StartsWith("Deleted 0 recent events referencing missing organizations out of 1 distinct organization IDs since", StringComparison.Ordinal));
+            entry.Message.StartsWith("Deleted 0 events referencing missing organizations out of 1 distinct organization IDs (ingest cutoff", StringComparison.Ordinal));
         Assert.Equal(1000, await _eventRepository.CountAsync(o => o.IncludeSoftDeletes().ImmediateConsistency()));
     }
 
