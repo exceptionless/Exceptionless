@@ -452,15 +452,15 @@ public partial class UsageService : IAssistantUsageRecorder
     {
         var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
 
-        // Include the same initial organization window as the usage flush.
-        var lastUsageSave = utcNow.Subtract(_bucketSize * (projectId is null ? 5 : 1)).Floor(_bucketSize);
+        // default to checking just the previous bucket
+        var lastUsageSave = utcNow.Subtract(_bucketSize).Floor(_bucketSize);
 
         // last usage save is the last time we processed usage
         var lastUsageSaveCache = await _cache.GetAsync<DateTime>(projectId is null ? "usage:last-organization-save" : "usage:last-project-save");
         if (lastUsageSaveCache.HasValue)
             lastUsageSave = lastUsageSaveCache.Value.Add(_bucketSize);
 
-        var bucketUtc = lastUsageSave < utcNow.StartOfMonth() ? utcNow.StartOfMonth() : lastUsageSave;
+        var bucketUtc = lastUsageSave;
         var currentBucketUtc = utcNow.Floor(_bucketSize);
         var isThrottled = await _cache.GetAsync<bool>(GetThrottledKey(currentBucketUtc, organizationId));
 
@@ -624,7 +624,7 @@ public partial class UsageService : IAssistantUsageRecorder
             {
                 organization ??= await _organizationRepository.GetByIdAsync(organizationId, o => o.Cache());
                 if (organization?.BudgetAlertSettings is { Enabled: true })
-                    await EvaluateBudgetAlertsAsync(organization, utcNow, maxEventsPerMonth, eventCount, checked((int)bucketTotal));
+                    await EvaluateBudgetAlertsAsync(organization, utcNow, maxEventsPerMonth, checked((int)bucketTotal));
             }
             catch (Exception ex)
             {

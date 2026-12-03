@@ -25,11 +25,17 @@ public partial class UsageService
         if (maxEventsPerMonth <= 0)
             return;
 
-        await EvaluateBudgetAlertsAsync(organization, _timeProvider.GetUtcNow().UtcDateTime, maxEventsPerMonth, 0, null, thresholds);
+        await EvaluateBudgetAlertsAsync(organization, _timeProvider.GetUtcNow().UtcDateTime, maxEventsPerMonth, null, thresholds);
     }
 
     private async Task EvaluateBudgetAlertsAsync(Organization organization, DateTime utcNow, int maxEventsPerMonth,
-        int eventCount, int? incrementedBucketTotal, IReadOnlyCollection<int>? thresholds = null)
+        int? incrementedBucketTotal, IReadOnlyCollection<int>? thresholds = null)
+    {
+        int currentTotal = await GetBudgetUsageTotalAsync(organization, utcNow, incrementedBucketTotal);
+        await PublishCrossedBudgetAlertsAsync(organization, utcNow, currentTotal, maxEventsPerMonth, thresholds);
+    }
+
+    internal async Task<int> GetBudgetUsageTotalAsync(Organization organization, DateTime utcNow, int? incrementedBucketTotal = null)
     {
         string totalKey = GetTotalCacheKey(utcNow, organization.Id);
         string currentKey = GetBucketTotalCacheKey(utcNow, organization.Id);
@@ -43,14 +49,12 @@ public partial class UsageService
             pendingKeys.Add(GetBucketTotalCacheKey(bucket, organization.Id));
 
         var values = await _cache.GetAllAsync<int>([totalKey, currentKey, ..pendingKeys]);
-        int currentTotal = checked(GetCachedValue(values, totalKey, organization.GetUsage(utcNow, _timeProvider).Total)
+        return checked(GetCachedValue(values, totalKey, organization.GetUsage(utcNow, _timeProvider).Total)
             + (incrementedBucketTotal ?? GetCachedValue(values, currentKey))
             + pendingKeys.Sum(key => GetCachedValue(values, key)));
-        int previousTotal = incrementedBucketTotal.HasValue ? Math.Max(0, currentTotal - eventCount) : 0;
-        await PublishCrossedBudgetAlertsAsync(organization, utcNow, previousTotal, currentTotal, maxEventsPerMonth, thresholds);
     }
 
-    private async Task PublishCrossedBudgetAlertsAsync(Organization organization, DateTime utcNow, int previousTotal, int currentTotal, int maxEventsPerMonth, IReadOnlyCollection<int>? thresholds = null)
+    private async Task PublishCrossedBudgetAlertsAsync(Organization organization, DateTime utcNow, int currentTotal, int maxEventsPerMonth, IReadOnlyCollection<int>? thresholds = null)
     {
         if (organization.BudgetAlertSettings is not { Enabled: true, Thresholds: not null } || maxEventsPerMonth <= 0)
             return;
@@ -62,7 +66,7 @@ public partial class UsageService
                 continue;
 
             int thresholdEventCount = GetBudgetThresholdEventCount(maxEventsPerMonth, threshold);
-            if (previousTotal >= thresholdEventCount || currentTotal < thresholdEventCount)
+            if (currentTotal < thresholdEventCount)
                 continue;
 
             string alertSentKey = GetBudgetAlertSentKey(utcNow, organization.Id, threshold);

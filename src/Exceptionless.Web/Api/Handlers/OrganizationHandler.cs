@@ -145,7 +145,7 @@ public class OrganizationHandler(
         if (!message.Changes.GetChangedPropertyNames().Any())
             return await MapToViewAsync(original);
 
-        var error = await CanUpdateAsync(original, message.Changes, message.Context);
+        var error = CanUpdate(original, message.Changes);
         if (error is not null)
             return error;
 
@@ -182,7 +182,7 @@ public class OrganizationHandler(
                 }
                 catch (Exception ex)
                 {
-                    _logger.LogError(ex, "Failed to evaluate newly enabled budget alerts for organization {OrganizationId}", saved.Id);
+                    _logger.LogError(ex, "Failed to evaluate newly enabled budget alerts for organization {OrganizationId}: {Message}", saved.Id, ex.Message);
                 }
             }
         }
@@ -967,14 +967,11 @@ public class OrganizationHandler(
         return organization;
     }
 
-    private async Task<Result<ViewOrganization>?> CanUpdateAsync(Organization original, Delta<UpdateOrganization> changes, HttpContext httpContext)
+    private Result<ViewOrganization>? CanUpdate(Organization original, Delta<UpdateOrganization> changes)
     {
         var changed = changes.GetEntity();
         if (changes.ContainsChangedProperty(p => p.Name) && String.IsNullOrEmpty(changed.Name))
             return Result.BadRequest("Organization name is required.");
-
-        if (changes.ContainsChangedProperty(p => p.Name) && !await IsOrganizationNameAvailableInternalAsync(changed.Name, httpContext, original.Id))
-            return Result.BadRequest("A organization with this name already exists.");
 
         if (changes.ContainsChangedProperty(p => p.BudgetAlertSettings!) &&
             changed.BudgetAlertSettings is { Enabled: true } &&
@@ -1145,16 +1142,6 @@ public class OrganizationHandler(
         }
 
         return viewOrganizations;
-    }
-
-    private async Task<bool> IsOrganizationNameAvailableInternalAsync(string? name, HttpContext httpContext, string? excludeOrganizationId = null)
-    {
-        if (String.IsNullOrWhiteSpace(name))
-            return false;
-
-        string decodedName = Uri.UnescapeDataString(name).Trim().ToLowerInvariant();
-        var results = await repository.GetByIdsAsync(httpContext.Request.GetAssociatedOrganizationIds().ToArray(), o => o.Cache());
-        return !results.Any(o => o.Id != excludeOrganizationId && String.Equals(o.Name.Trim().ToLowerInvariant(), decodedName, StringComparison.OrdinalIgnoreCase));
     }
 
     private static Result PermissionToResult(PermissionResult permission)

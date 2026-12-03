@@ -111,7 +111,7 @@ public class OrganizationBudgetAlertWorkItemHandler : WorkItemHandlerBase
         }
 
         int thresholdEventCount = UsageService.GetBudgetThresholdEventCount(eventLimit, wi.Threshold);
-        int currentEventCount = (await _usageService.GetUsageAsync(organization.Id)).CurrentUsage.Total;
+        int currentEventCount = await _usageService.GetBudgetUsageTotalAsync(organization, _timeProvider.GetUtcNow().UtcDateTime);
         if (currentEventCount < thresholdEventCount)
         {
             Log.LogInformation("Organization {OrganizationId} usage is now below budget threshold {Threshold}%, skipping", wi.OrganizationId, wi.Threshold);

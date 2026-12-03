@@ -818,7 +818,7 @@ export interface UpdateOrganization {
 export interface UpdateProject {
   name: string;
   delete_bot_data_enabled: boolean;
-  promoted_tabs?: null | string[];
+  promoted_tabs?: string[] | null;
 }
 
 export interface UpdateProjectEnvironment {

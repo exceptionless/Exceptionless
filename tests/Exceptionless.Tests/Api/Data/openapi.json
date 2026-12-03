@@ -14910,17 +14910,13 @@
             "type": "boolean"
           },
           "promoted_tabs": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              }
-            ]
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
           }
         },
         "description": "A class the tracks changes (i.e. the Delta) for a particular TEntityType."

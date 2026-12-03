@@ -61,39 +61,48 @@ public sealed partial class UsageServiceTests
     }
 
     [Fact]
-    public async Task IncrementTotalAsync_Threshold_NotDuplicated_WhenCrossedTwice()
+    public async Task IncrementTotalAsync_PublicationFails_RetriesReachedThresholdOnce()
     {
         // Arrange
-        var messageBus = GetService<IMessageBus>();
-        int alertCount = 0;
-        var firstAlert = new AsyncCountdownEvent(1);
-        await messageBus.SubscribeAsync<OrganizationBudgetAlert>(a =>
+        var publisher = new RetryBudgetPublisher();
+        var service = new UsageService(_organizationRepository, _projectRepository, GetService<ICacheClient>(),
+            publisher, _notificationService, TimeProvider, GetService<Microsoft.Extensions.Logging.ILoggerFactory>());
+        var organization = await _organizationRepository.AddAsync(new Organization
         {
-            int count = Interlocked.Increment(ref alertCount);
-            if (count == 1) firstAlert.Signal();
-        }, TestCancellationToken);
-
-        var organization = new Organization
-        {
-            Name = "Test",
+            Name = "Retry",
             MaxEventsPerMonth = 1000,
             PlanId = _plans.SmallPlan.Id,
-            BudgetAlertSettings = new OrganizationBudgetAlertSettings { Enabled = true, Thresholds = new SortedSet<int> { 50 } }
-        };
-        organization.GetCurrentUsage(TimeProvider).Total = 490;
-        organization = await _organizationRepository.AddAsync(organization, o => o.ImmediateConsistency().Cache());
-        var project = await _projectRepository.AddAsync(new Project { Name = "Test", OrganizationId = organization.Id, NextSummaryEndOfDayTicks = TimeProvider.GetUtcNow().UtcDateTime.Ticks }, o => o.ImmediateConsistency().Cache());
+            BudgetAlertSettings = new OrganizationBudgetAlertSettings { Enabled = true, Thresholds = [50] }
+        }, options => options.ImmediateConsistency().Cache());
+        var project = await _projectRepository.AddAsync(new Project { Name = "Budget", OrganizationId = organization.Id, NextSummaryEndOfDayTicks = TimeProvider.GetUtcNow().UtcDateTime.Ticks });
 
         // Act
-        await _usageService.GetEventsLeftAsync(organization.Id);
-        await _usageService.IncrementTotalAsync(organization.Id, project.Id, 15);
-        await firstAlert.WaitAsync(TimeSpan.FromSeconds(5));
-
-        await _usageService.IncrementTotalAsync(organization.Id, project.Id, 20);
-        await Task.Delay(200, TestCancellationToken);
+        await service.IncrementTotalAsync(organization, project.Id, 500);
+        await service.IncrementTotalAsync(organization, project.Id, 1);
+        await service.IncrementTotalAsync(organization, project.Id, 1);
 
         // Assert
-        Assert.Equal(1, alertCount);
+        Assert.Equal(2, publisher.Attempts);
+        Assert.Equal(501, Assert.Single(publisher.Delivered).CurrentEventCount);
+    }
+
+    private sealed class RetryBudgetPublisher : IMessagePublisher
+    {
+        public int Attempts { get; private set; }
+        public List<OrganizationBudgetAlert> Delivered { get; } = [];
+
+        public Task PublishAsync(Type messageType, object message, MessageOptions? options = null, CancellationToken cancellationToken = default)
+        {
+            if (message is OrganizationBudgetAlert alert)
+            {
+                if (++Attempts == 1)
+                    throw new InvalidOperationException("Budget message publication failed.");
+
+                Delivered.Add(alert);
+            }
+
+            return Task.CompletedTask;
+        }
     }
 
     [Fact]
