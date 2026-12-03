@@ -37,8 +37,7 @@ test('home navigation honors personal and organization saved views and survives 
     await test.step('prefer the personal saved view', async () => {
         // Arrange
         await journey.submitRepresentativeEvent();
-        await pendingApiRequests.waitForPendingRequests();
-        await page.goto(`/event?reference=${encodeURIComponent(journey.referenceId)}&time=all`);
+        await navigateClientSide(page, `/event?reference=${encodeURIComponent(journey.referenceId)}&time=all`);
         await expect(getVisibleText(page, journey.message)).toBeVisible({ timeout: 30_000 });
 
         // Act
@@ -80,8 +79,7 @@ test('home navigation honors personal and organization saved views and survives 
             .toBe(true);
 
         // Act
-        await pendingApiRequests.waitForPendingRequests();
-        await page.goto('/');
+        await navigateClientSide(page, '/');
         // Assert
         await expect(page).toHaveURL(new RegExp(`/event/${escapeRegExp(viewSlug)}(?:[?#]|$)`));
     });
@@ -100,8 +98,7 @@ test('home navigation honors personal and organization saved views and survives 
         await expect(page.getByText('Personal home view cleared.')).toBeVisible();
 
         // Act
-        await pendingApiRequests.waitForPendingRequests();
-        await page.goto('/');
+        await navigateClientSide(page, '/');
         // Assert
         await expect(page).toHaveURL(new RegExp(`/event/${escapeRegExp(viewSlug)}(?:[?#]|$)`));
     });
