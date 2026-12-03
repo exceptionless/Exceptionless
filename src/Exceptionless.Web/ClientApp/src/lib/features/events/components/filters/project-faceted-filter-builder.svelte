@@ -5,16 +5,20 @@
     import ProjectFacetedFilter from './project-faceted-filter.svelte';
 
     interface Props {
+        pinned?: number;
         priority?: number;
         title?: string;
     }
 
-    const { priority = 100, title = 'Project' }: Props = $props();
+    const { pinned = 0, priority = 100, title = 'Project' }: Props = $props();
 
     // Use getters to avoid state_referenced_locally warning - props are evaluated lazily
     const builder: FacetFilterBuilder<ProjectFilter> = {
         component: ProjectFacetedFilter,
         create: (filter?: ProjectFilter) => filter ?? new ProjectFilter(),
+        get pinned() {
+            return pinned;
+        },
         get priority() {
             return priority;
         },

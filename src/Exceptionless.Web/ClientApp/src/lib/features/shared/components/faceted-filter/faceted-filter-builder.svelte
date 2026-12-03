@@ -87,7 +87,8 @@
                     title: builder.title
                 };
             })
-            .filter((f): f is FacetedFilter<IFilter> => !!f);
+            .filter((f): f is FacetedFilter<IFilter> => !!f)
+            .sort((a, b) => getPinnedOrder(a) - getPinnedOrder(b));
 
         // Only replace the array if the set of facets actually changed
         const idsMatch = newFacets.length === facets.length && newFacets.every((f, i) => f.filter.id === facets[i]?.filter.id);
@@ -95,6 +96,10 @@
             facets = newFacets;
         }
     });
+
+    function getPinnedOrder(facet: FacetedFilter<IFilter>): number {
+        return builderContext.get(facet.filter.key)?.pinned ?? Number.MAX_SAFE_INTEGER;
+    }
 
     const hiddenFilterCount = $derived(filters.filter((filter) => filter.hidden).length);
     const hiddenFilterLabel = $derived(`${hiddenFilterCount} Hidden ${hiddenFilterCount === 1 ? 'Filter' : 'Filters'}`);

@@ -8,6 +8,7 @@
     import * as FacetedFilter from './index';
 
     type KnownTermsFilterConfig = {
+        pinned?: number;
         priority?: number;
         term: string;
         title: string;
@@ -26,6 +27,7 @@
 
     const eventsDateFilters: KnownTermsFilterConfig[] = [
         {
+            pinned: 1,
             priority: 50,
             term: 'date',
             title: 'Date'
@@ -216,8 +218,8 @@
 {/each}
 
 {#if includeDateFacets}
-    {#each eventsDateFilters as { priority, term, title } (term)}
-        <FacetedFilter.DateBuilder {priority} {term} {title} />
+    {#each eventsDateFilters as { pinned, priority, term, title } (term)}
+        <FacetedFilter.DateBuilder {pinned} {priority} {term} {title} />
     {/each}
 {/if}
 

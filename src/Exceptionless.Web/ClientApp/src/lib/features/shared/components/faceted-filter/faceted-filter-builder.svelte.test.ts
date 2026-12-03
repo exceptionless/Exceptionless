@@ -83,4 +83,20 @@ describe('faceted filter initialization', () => {
         expect(changed).toHaveBeenCalledWith(hydrated);
         expect(hydrated.value).toBe('[now-30d TO now]');
     });
+    it('renders pinned filters first regardless of the order they were added', async () => {
+        // Arrange
+        const local = new KeywordFilter('error.type:Local');
+        const remote = new KeywordFilter('error.type:Remote');
+        const date = new DateFilter('date', '[now-7d TO now]');
+
+        // Act
+        render(Harness, { changed: vi.fn(), filters: [local, date, remote], remove: vi.fn() });
+        await screen.findByRole('button', { name: /^Date/ });
+
+        // Assert
+        const chips = screen.getAllByRole('button', { name: /^(Date|Raw Filter)/ }).map((chip) => chip.getAttribute('aria-label') ?? chip.textContent);
+        expect(chips[0]).toMatch(/^Date/);
+        expect(chips[1]).toMatch(/error\.type:Local/);
+        expect(chips[2]).toMatch(/error\.type:Remote/);
+    });
 });

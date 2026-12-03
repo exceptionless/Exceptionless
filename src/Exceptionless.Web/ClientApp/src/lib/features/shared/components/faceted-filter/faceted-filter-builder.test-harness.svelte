@@ -12,7 +12,7 @@
 
 <Tooltip.Provider>
     <FacetedFilterBuilder {filters} {changed} {remove}>
-        <DateFacetedFilterBuilder term="date" title="Date" />
+        <DateFacetedFilterBuilder pinned={1} term="date" title="Date" />
         <KeywordFacetedFilterBuilder />
     </FacetedFilterBuilder>
 </Tooltip.Provider>
