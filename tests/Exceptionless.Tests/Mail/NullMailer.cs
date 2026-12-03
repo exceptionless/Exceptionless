@@ -35,6 +35,11 @@ public class NullMailer : IMailer
         return Task.CompletedTask;
     }
 
+    public Task SendOrganizationBudgetAlertAsync(User user, Organization organization, int threshold, int thresholdEventCount, int currentEventCount, int eventLimit)
+    {
+        return Task.CompletedTask;
+    }
+
     public Task SendOrganizationTrialEndingAsync(User user, Organization organization)
     {
         return Task.CompletedTask;
