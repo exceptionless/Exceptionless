@@ -90,7 +90,7 @@
         "@shikijs/themes": "^4.6.0",
         "@stripe/stripe-js": "^10.2.1",
         "@tanstack/svelte-form": "^1.33.5",
-        "@tanstack/svelte-query": "^6.4.1",
+        "@tanstack/svelte-query": "^6.4.7",
         "@tanstack/svelte-query-devtools": "^6.4.1",
         "@tanstack/svelte-table": "^9.3.1",
         "@types/d3-scale": "^4.0.9",
