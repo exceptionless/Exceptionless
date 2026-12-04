@@ -24,6 +24,7 @@
 
     let { clear, helpHref, helpLabel = 'Open filter documentation', hidden = false, remove, showClear, toggleHidden }: Props = $props();
 
+    // aria-disabled instead of disabled keeps keyboard focus on the button when the chip reaches either end.
     const order = getFilterOrderContext();
 </script>
 
@@ -45,7 +46,15 @@
             <Tooltip.Root>
                 <Tooltip.Trigger>
                     {#snippet child({ props })}
-                        <Button {...props} variant="ghost" size="icon-sm" onclick={order.moveLeft} disabled={!order.canMoveLeft} aria-label="Move filter left">
+                        <Button
+                            {...props}
+                            variant="ghost"
+                            size="icon-sm"
+                            class="aria-disabled:opacity-50"
+                            onclick={() => order.canMoveLeft && order.moveLeft()}
+                            aria-disabled={!order.canMoveLeft}
+                            aria-label="Move filter left"
+                        >
                             <ChevronLeft class="text-muted-foreground size-4" />
                         </Button>
                     {/snippet}
@@ -59,8 +68,9 @@
                             {...props}
                             variant="ghost"
                             size="icon-sm"
-                            onclick={order.moveRight}
-                            disabled={!order.canMoveRight}
+                            class="aria-disabled:opacity-50"
+                            onclick={() => order.canMoveRight && order.moveRight()}
+                            aria-disabled={!order.canMoveRight}
                             aria-label="Move filter right"
                         >
                             <ChevronRight class="text-muted-foreground size-4" />

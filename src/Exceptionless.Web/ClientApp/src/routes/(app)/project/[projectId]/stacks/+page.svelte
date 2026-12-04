@@ -124,10 +124,16 @@
     }
 
     let filters = $state(sanitizeStackFilters(getFiltersFromCache(filterCacheKey(queryParams.filter), queryParams.filter)));
+    let reorderedFilter: null | string = null;
     watch(
         [() => queryParams.filter],
         ([filter]) => {
-            table.resetRowSelection();
+            const isReorder = reorderedFilter !== null && filter === reorderedFilter;
+            reorderedFilter = null;
+            if (!isReorder) {
+                table.resetRowSelection();
+            }
+
             filters = sanitizeStackFilters(getFiltersFromCache(filterCacheKey(filter), filter), true);
         },
         {
@@ -172,19 +178,27 @@
     }
 
     function onFiltersReordered(reordered: FacetedFilter.IFilter[]): void {
-        updateFilters(reordered);
+        // Only the chip order changed, so the results are the same: keep the page and the selection.
+        updateFilters(reordered, {
+            reorder: true
+        });
         filters = reordered;
     }
 
-    function updateFilters(updatedFilters: FacetedFilter.IFilter[]): void {
+    function updateFilters(updatedFilters: FacetedFilter.IFilter[], options: { reorder?: boolean } = {}): void {
         const sanitizedFilters = sanitizeStackFilters(updatedFilters);
         const filter = toFilter(sanitizedFilters);
-        if (queryParams.filter !== filter) {
-            table.resetRowSelection();
+        updateFilterCache(filterCacheKey(filter), sanitizedFilters);
+        if (options.reorder) {
+            reorderedFilter = queryParams.filter !== filter ? filter : null;
+        } else {
+            if (queryParams.filter !== filter) {
+                table.resetRowSelection();
+            }
+
+            queryParams.page = 1;
         }
 
-        updateFilterCache(filterCacheKey(filter), sanitizedFilters);
-        queryParams.page = 1;
         queryParams.filter = filter;
     }
 

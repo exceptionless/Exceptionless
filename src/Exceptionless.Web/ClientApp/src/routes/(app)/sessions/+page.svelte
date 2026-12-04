@@ -450,12 +450,15 @@
 
     let filters = $state(getCurrentFilters());
     let isInternalFilterUpdate = false;
+    let keepSelectionOnInternalFilterUpdate = false;
     watch(
         [() => page.url.pathname, () => getSessionListFilterQueryParams(), () => savedViewsState.activeSavedView],
         ([pathname, currentQueryParams, activeSavedView], [previousPathname, previousQueryParams, previousSavedView]) => {
             const savedViewChanged = pathname !== previousPathname || activeSavedView?.id !== previousSavedView?.id;
             const queryChanged = JSON.stringify(currentQueryParams) !== JSON.stringify(previousQueryParams);
-            if (savedViewChanged || queryChanged) {
+            const keepSelection = isInternalFilterUpdate && keepSelectionOnInternalFilterUpdate && !savedViewChanged;
+            keepSelectionOnInternalFilterUpdate = false;
+            if ((savedViewChanged || queryChanged) && !keepSelection) {
                 table.resetRowSelection();
             }
 
@@ -509,11 +512,19 @@
     }
 
     function onFiltersReordered(reordered: FacetedFilter.IFilter[]): void {
-        updateFilters(reordered);
+        // Only the chip order changed, so the results are the same: keep the page, the selection and the history entry.
+        updateFilters(reordered, {
+            clearPagination: false,
+            clearSelection: false,
+            history: 'replace'
+        });
         filters = reordered;
     }
 
-    function updateFilters(updatedFilters: FacetedFilter.IFilter[], options: { clearPagination?: boolean; history?: 'push' | 'replace' } = {}): void {
+    function updateFilters(
+        updatedFilters: FacetedFilter.IFilter[],
+        options: { clearPagination?: boolean; clearSelection?: boolean; history?: 'push' | 'replace' } = {}
+    ): void {
         const sessionFilters = getSessionViewFilters(updatedFilters);
         const shouldClearPagination = options.clearPagination ?? true;
         const filter = toFilter(sessionFilters.filter((currentFilter) => currentFilter.type !== 'date'));
@@ -556,12 +567,13 @@
         const shouldClearPaginationForFilter = shouldClearPagination && effectiveQueryWillChange;
         const paginationWillChange = shouldClearPaginationForFilter && (queryParams.after != null || queryParams.before != null || queryParams.page != null);
 
-        if (effectiveQueryWillChange) {
+        if (effectiveQueryWillChange && (options.clearSelection ?? true)) {
             table.resetRowSelection();
         }
         updateFilterCache(filterCacheKey(filter), sessionFilters);
         if (paginationWillChange || urlQueryWillChange) {
             isInternalFilterUpdate = true;
+            keepSelectionOnInternalFilterUpdate = !(options.clearSelection ?? true);
         }
 
         queryParams.update(

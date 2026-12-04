@@ -160,6 +160,17 @@ export function mergeFilterOverrides(baseFilters: IFilter[], overrideFilters: IF
     const lastSlotByKey = new SvelteMap<string, number>();
     baseFilters.forEach((filter, index) => lastSlotByKey.set(filter.key, index));
 
+    // Two passes so an unchanged override keeps its own slot even when an earlier same-key slot was edited.
+    const slotReplacements = new SvelteMap<number, IFilter>();
+    baseFilters.forEach((filter, index) => {
+        const replacements = keys.has(filter.key) ? pending.get(filter.key) : undefined;
+        const definition = serializeFilters([filter]);
+        const matchIndex = replacements?.findIndex((replacement) => serializeFilters([replacement]) === definition) ?? -1;
+        if (matchIndex !== -1) {
+            slotReplacements.set(index, replacements!.splice(matchIndex, 1)[0]!);
+        }
+    });
+
     const result: IFilter[] = [];
     baseFilters.forEach((filter, index) => {
         if (!keys.has(filter.key)) {
@@ -168,9 +179,7 @@ export function mergeFilterOverrides(baseFilters: IFilter[], overrideFilters: IF
         }
 
         const replacements = pending.get(filter.key) ?? [];
-        const definition = serializeFilters([filter]);
-        const matchIndex = replacements.findIndex((replacement) => serializeFilters([replacement]) === definition);
-        const [replacement] = replacements.splice(matchIndex === -1 ? 0 : matchIndex, 1);
+        const replacement = slotReplacements.get(index) ?? replacements.shift();
         if (replacement) {
             result.push(replacement);
         }

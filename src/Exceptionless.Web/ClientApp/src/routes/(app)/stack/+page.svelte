@@ -453,12 +453,15 @@
 
     let filters = $state(getCurrentFilters());
     let isInternalFilterUpdate = false;
+    let keepSelectionOnInternalFilterUpdate = false;
     watch(
         [() => page.url.pathname, () => getListFilterQueryParams(queryParams), () => savedViewsState.activeSavedView],
         ([pathname, currentQueryParams, activeSavedView], [previousPathname, previousQueryParams, previousSavedView]) => {
             const savedViewChanged = pathname !== previousPathname || activeSavedView?.id !== previousSavedView?.id;
             const queryChanged = JSON.stringify(currentQueryParams) !== JSON.stringify(previousQueryParams);
-            if (savedViewChanged || queryChanged) {
+            const keepSelection = isInternalFilterUpdate && keepSelectionOnInternalFilterUpdate && !savedViewChanged;
+            keepSelectionOnInternalFilterUpdate = false;
+            if ((savedViewChanged || queryChanged) && !keepSelection) {
                 table.resetRowSelection();
             }
 
@@ -518,11 +521,19 @@
     }
 
     function onFiltersReordered(reordered: FacetedFilter.IFilter[]): void {
-        updateFilters(reordered);
+        // Only the chip order changed, so the results are the same: keep the page, the selection and the history entry.
+        updateFilters(reordered, {
+            clearPagination: false,
+            clearSelection: false,
+            history: 'replace'
+        });
         filters = reordered;
     }
 
-    function updateFilters(updatedFilters: FacetedFilter.IFilter[], options: { clearPagination?: boolean; history?: 'push' | 'replace' } = {}): void {
+    function updateFilters(
+        updatedFilters: FacetedFilter.IFilter[],
+        options: { clearPagination?: boolean; clearSelection?: boolean; history?: 'push' | 'replace' } = {}
+    ): void {
         const shouldClearPagination = options.clearPagination ?? true;
         const filter = toFilter(updatedFilters.filter((f) => f.type !== 'date'));
         const expressionFilters = updatedFilters.filter((f) => f.type !== 'date' && !isQueryParamFilter(f));
@@ -556,7 +567,7 @@
         const shouldClearPaginationForFilter = shouldClearPagination && effectiveQueryWillChange;
         const paginationWillChange = shouldClearPaginationForFilter && queryParams.page != null;
 
-        if (effectiveQueryWillChange) {
+        if (effectiveQueryWillChange && (options.clearSelection ?? true)) {
             table.resetRowSelection();
         }
 
@@ -566,6 +577,7 @@
         // If the URL doesn't change, the watch won't fire and the flag would stay stale.
         if (paginationWillChange || urlQueryWillChange) {
             isInternalFilterUpdate = true;
+            keepSelectionOnInternalFilterUpdate = !(options.clearSelection ?? true);
         }
 
         queryParams.update(

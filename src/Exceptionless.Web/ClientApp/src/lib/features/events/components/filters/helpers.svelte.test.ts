@@ -175,6 +175,18 @@ describe('mergeFilterOverrides', () => {
         expect(result.map((filter) => filter.toFilter())).toEqual(['error.type:A', base[1]!.toFilter(), 'error.type:B']);
     });
 
+    it('keeps an unchanged raw filter in its slot when an earlier one was edited', () => {
+        // Arrange
+        const base = [new KeywordFilter('error.type:A'), new ProjectFilter(['a']), new KeywordFilter('error.type:B')];
+        const overrides = [new KeywordFilter('error.type:B'), new KeywordFilter('error.type:C')];
+
+        // Act
+        const result = mergeFilterOverrides(base, overrides, ['keyword']);
+
+        // Assert
+        expect(result.map((filter) => filter.toFilter())).toEqual(['error.type:C', base[1]!.toFilter(), 'error.type:B']);
+    });
+
     it("puts extra same-key overrides after that key's last slot", () => {
         // Arrange
         const base = [new KeywordFilter('error.type:A'), new ProjectFilter(['a']), new StatusFilter(['open'] as never[])];

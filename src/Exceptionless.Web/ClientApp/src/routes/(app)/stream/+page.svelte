@@ -190,7 +190,9 @@
     }
 
     function onFiltersReordered(reordered: FacetedFilter.IFilter[]): void {
-        updateFilters(reordered);
+        updateFilters(reordered, {
+            history: 'replace'
+        });
         filters = reordered;
     }
 

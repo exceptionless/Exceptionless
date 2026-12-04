@@ -99,6 +99,24 @@ describe('faceted filter initialization', () => {
         expect(reorder).toHaveBeenCalledWith([date, keyword]);
     });
 
+    it('keeps the Move left action focusable but inert on the first chip', async () => {
+        // Arrange
+        const keyword = new KeywordFilter('error.type:Local');
+        const date = new DateFilter('date', '[now-7d TO now]');
+        const reorder = vi.fn<(filters: IFilter[]) => void>();
+        render(Harness, { changed: vi.fn(), filters: [keyword, date], remove: vi.fn(), reorder });
+        await fireEvent.click(await screen.findByRole('button', { name: /^Raw Filter/ }));
+        const moveLeft = await screen.findByRole('button', { name: 'Move filter left' });
+
+        // Act
+        await fireEvent.click(moveLeft);
+
+        // Assert
+        expect(reorder).not.toHaveBeenCalled();
+        expect(moveLeft.getAttribute('aria-disabled')).toBe('true');
+        expect(moveLeft.hasAttribute('disabled')).toBe(false);
+    });
+
     it('moves a chip by dragging it onto another chip', async () => {
         // Arrange
         const keyword = new KeywordFilter('error.type:Local');
