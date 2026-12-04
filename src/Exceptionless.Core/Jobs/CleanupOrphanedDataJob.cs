@@ -12,6 +12,7 @@ using Foundatio.Lock;
 using Foundatio.Repositories;
 using Foundatio.Repositories.Elasticsearch.Extensions;
 using Foundatio.Repositories.Elasticsearch.Utility;
+using Foundatio.Repositories.Exceptions;
 using Foundatio.Repositories.Extensions;
 using Foundatio.Repositories.Models;
 using Foundatio.Resilience;
@@ -76,6 +77,7 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
             .Size(0)
             .AddAggregation("cardinality_stack_id", a => a.Cardinality(c => c.Field(f => f.StackId).PrecisionThreshold(40000))));
         _logger.LogRequest(stackCardinality);
+        EnsureCompleteSearch(stackCardinality, "counting candidate stack IDs");
 
         double? uniqueStackIdCount = stackCardinality.Aggregations?.GetCardinality("cardinality_stack_id")?.Value;
         if (!uniqueStackIdCount.HasValue || uniqueStackIdCount.Value <= 0)
@@ -97,6 +99,7 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
                 .Size(0)
                 .AddAggregation("terms_stack_id", a => a.Terms(c => c.Field(f => f.StackId).Include(new TermsInclude(batchNumber, buckets)).Size(batchSize * 2))));
             _logger.LogRequest(stackIdTerms);
+            EnsureCompleteSearch(stackIdTerms, "listing candidate stack IDs");
 
             string[] stackIds = stackIdTerms.Aggregations?.GetStringTerms("terms_stack_id")?.Buckets.Select(b => b.Key.ToString()!).ToArray() ?? [];
             if (stackIds.Length == 0)
@@ -118,8 +121,10 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
             _logger.LogInformation("{BatchNumber}/{BatchCount}: Found {OrphanedEventCount} orphaned events from missing stacks {MissingStackIds} out of {StackIdCount}", batchNumber, buckets, missingStackIds.Length, missingStackIds, stackIds.Length);
             var deleteResponse = await _elasticClient.DeleteByQueryAsync<PersistentEvent>(r => r
                 .Indices(GetEventIndexPattern())
+                .Conflicts(Conflicts.Proceed)
                 .Query(q => q.Terms(t => t.Field(f => f.StackId).Terms(new TermsQueryField(missingStackIds.Select(FieldValueHelper.ToFieldValue).ToList())))));
             _logger.LogRequest(deleteResponse);
+            EnsureCompleteDelete(deleteResponse, "deleting events without a stack");
         }
 
         _logger.LogInformation("Found {OrphanedEventCount} orphaned events from missing stacks out of {StackIdCount}", totalOrphanedEventCount, totalStackIds);
@@ -133,6 +138,7 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
             .Size(0)
             .AddAggregation("cardinality_project_id", a => a.Cardinality(c => c.Field(f => f.ProjectId).PrecisionThreshold(40000))));
         _logger.LogRequest(projectCardinality);
+        EnsureCompleteSearch(projectCardinality, "counting candidate project IDs");
 
         double? uniqueProjectIdCount = projectCardinality.Aggregations?.GetCardinality("cardinality_project_id")?.Value;
         if (!uniqueProjectIdCount.HasValue || uniqueProjectIdCount.Value <= 0)
@@ -154,6 +160,7 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
                 .Size(0)
                 .AddAggregation("terms_project_id", a => a.Terms(c => c.Field(f => f.ProjectId).Include(new TermsInclude(batchNumber, buckets)).Size(batchSize * 2))));
             _logger.LogRequest(projectIdTerms);
+            EnsureCompleteSearch(projectIdTerms, "listing candidate project IDs");
 
             string[] projectIds = projectIdTerms.Aggregations?.GetStringTerms("terms_project_id")?.Buckets.Select(b => b.Key.ToString()!).ToArray() ?? [];
             if (projectIds.Length == 0)
@@ -175,8 +182,10 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
             _logger.LogInformation("{BatchNumber}/{BatchCount}: Found {OrphanedEventCount} orphaned events from missing projects {MissingProjectIds} out of {ProjectIdCount}", batchNumber, buckets, missingProjectIds.Length, missingProjectIds, projectIds.Length);
             var deleteResponse = await _elasticClient.DeleteByQueryAsync<PersistentEvent>(r => r
                 .Indices(GetEventIndexPattern())
+                .Conflicts(Conflicts.Proceed)
                 .Query(q => q.Terms(t => t.Field(f => f.ProjectId).Terms(new TermsQueryField(missingProjectIds.Select(FieldValueHelper.ToFieldValue).ToList())))));
             _logger.LogRequest(deleteResponse);
+            EnsureCompleteDelete(deleteResponse, "deleting events without a project");
         }
 
         _logger.LogInformation("Found {OrphanedEventCount} orphaned events from missing projects out of {ProjectIdCount}", totalOrphanedEventCount, totalProjectIds);
@@ -190,6 +199,7 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
             .Size(0)
             .AddAggregation("cardinality_organization_id", a => a.Cardinality(c => c.Field(f => f.OrganizationId).PrecisionThreshold(40000))));
         _logger.LogRequest(organizationCardinality);
+        EnsureCompleteSearch(organizationCardinality, "counting candidate organization IDs");
 
         double? uniqueOrganizationIdCount = organizationCardinality.Aggregations?.GetCardinality("cardinality_organization_id")?.Value;
         if (!uniqueOrganizationIdCount.HasValue || uniqueOrganizationIdCount.Value <= 0)
@@ -211,6 +221,7 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
                 .Size(0)
                 .AddAggregation("terms_organization_id", a => a.Terms(c => c.Field(f => f.OrganizationId).Include(new TermsInclude(batchNumber, buckets)).Size(batchSize * 2))));
             _logger.LogRequest(organizationIdTerms);
+            EnsureCompleteSearch(organizationIdTerms, "listing candidate organization IDs");
 
             string[] organizationIds = organizationIdTerms.Aggregations?.GetStringTerms("terms_organization_id")?.Buckets.Select(b => b.Key.ToString()!).ToArray() ?? [];
             if (organizationIds.Length == 0)
@@ -232,11 +243,32 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
             _logger.LogInformation("{BatchNumber}/{BatchCount}: Found {OrphanedEventCount} orphaned events from missing organizations {MissingOrganizationIds} out of {OrganizationIdCount}", batchNumber, buckets, missingOrganizationIds.Length, missingOrganizationIds, organizationIds.Length);
             var deleteResponse = await _elasticClient.DeleteByQueryAsync<PersistentEvent>(r => r
                 .Indices(GetEventIndexPattern())
+                .Conflicts(Conflicts.Proceed)
                 .Query(q => q.Terms(t => t.Field(f => f.OrganizationId).Terms(new TermsQueryField(missingOrganizationIds.Select(FieldValueHelper.ToFieldValue).ToList())))));
             _logger.LogRequest(deleteResponse);
+            EnsureCompleteDelete(deleteResponse, "deleting events without an organization");
         }
 
         _logger.LogInformation("Found {OrphanedEventCount} orphaned events from missing organizations out of {OrganizationIdCount}", totalOrphanedEventCount, totalOrganizationIds);
+    }
+
+    internal static void EnsureCompleteSearch(SearchResponse<PersistentEvent> response, string operation)
+    {
+        EventRepository.EnsureComplete(response.Shards, response.TimedOut, operation);
+        if (!response.IsValidResponse)
+            throw new DocumentException($"Elasticsearch could not complete {operation}.", response.ApiCallDetails?.OriginalException);
+    }
+
+    internal static void EnsureCompleteDelete(DeleteByQueryResponse response, string operation)
+    {
+        if (response.TimedOut is true)
+            throw new DocumentException($"Elasticsearch timed out while {operation}.");
+
+        if (response.Failures is { Count: > 0 } failures)
+            throw new DocumentException($"Elasticsearch reported {failures.Count} failures while {operation} (first error: {failures.First().Cause.Type}).");
+
+        if (!response.IsValidResponse)
+            throw new DocumentException($"Elasticsearch could not complete {operation}.", response.ApiCallDetails?.OriginalException);
     }
 
     public async Task FixDuplicateStacks(JobContext context)
