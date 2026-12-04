@@ -1,7 +1,7 @@
 import type { APIRequestContext, Page } from '@playwright/test';
 
 import { expect, test } from '../fixtures/e2e-test';
-import { installWebSocketTestHarness, waitForWebSocketConnection } from '../support/web-socket';
+import { installWebSocketTestHarness, isSseCancellation, setDocumentHidden, waitForWebSocketConnection } from '../support/web-socket';
 
 const SAVED_VIEW_NOT_FOUND_HEADING = "We couldn't find that page";
 
@@ -168,29 +168,26 @@ test('a view deleted while disconnected keeps the app open after reconnecting', 
     const token = e2eScenario.userToken;
     const viewName = `E2E Offline View ${e2eScenario.run.slice(-28)}`;
     const savedView = await createSavedView(request, e2eScenario.organizationId, token, viewName);
-    let dropServerMessages = false;
-    let closeSocket: () => Promise<void> = async () => {};
-    await page.routeWebSocket(/\/push/, (socket) => {
-        const server = socket.connectToServer();
-        socket.onMessage((message) => server.send(message));
-        server.onMessage((message) => {
-            if (!dropServerMessages) {
-                socket.send(message);
-            }
-        });
-        closeSocket = () => socket.close();
-    });
+    await installWebSocketTestHarness(page);
     await page.goto(`/stack/${savedView.slug}`);
     await expect(page.getByRole('heading', { name: viewName })).toBeVisible({ timeout: 30_000 });
+    await waitForWebSocketConnection(page);
 
     // Act
-    dropServerMessages = true;
+    const disconnected = page.waitForEvent('requestfailed', { predicate: isSseCancellation });
+    await setDocumentHidden(page, true);
+    await disconnected;
     const deleted = await request.delete(`/api/v2/saved-views/${savedView.id}`, { headers: { Authorization: `Bearer ${token}` } });
-    dropServerMessages = false;
-    await closeSocket();
 
     // Assert
     expect(deleted.ok()).toBe(true);
+    await expect(page.getByRole('heading', { name: viewName })).toBeVisible();
+
+    // Act
+    await setDocumentHidden(page, false);
+    await waitForWebSocketConnection(page);
+
+    // Assert
     await expect(page.getByRole('heading', { name: SAVED_VIEW_NOT_FOUND_HEADING })).toBeVisible({ timeout: 30_000 });
     await expect(appLayout(page)).toBeVisible();
 });
