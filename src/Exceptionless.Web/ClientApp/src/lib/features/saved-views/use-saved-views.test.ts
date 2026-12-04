@@ -350,18 +350,30 @@ describe('useSavedViews', () => {
             expect(result).toBe(true);
         });
 
-        it('treats equivalent filter definitions in different order as equal', () => {
+        it('treats equivalent filter definitions in the same order as equal', () => {
             // Arrange
             const seededDefinitions =
-                '[{"type":"date","term":"date","value":"[now-7d TO now]"},{"type":"project"},{"type":"status","value":["open","regressed"],"hidden":true},{"type":"type","value":["404"],"hidden":true}]';
+                '[{"type":"project"},{"type":"date","term":"date","value":"[now-7d TO now]"},{"type":"status","value":["open","regressed"],"hidden":true}]';
             const serializedDefinitions =
-                '[{"type":"project","value":[]},{"type":"status","value":["open","regressed"],"hidden":true},{"type":"type","value":["404"],"hidden":true},{"type":"date","term":"date","value":"[now-7d TO now]"}]';
+                '[{"type":"project","value":[]},{"type":"date","term":"date","value":"[now-7d TO now]"},{"type":"status","value":["open","regressed"],"hidden":true}]';
 
             // Act
             const result = filterDefinitionsEqual(serializedDefinitions, seededDefinitions);
 
             // Assert
             expect(result).toBe(true);
+        });
+
+        it('treats reordered filter definitions as a change', () => {
+            // Arrange
+            const savedDefinitions = '[{"type":"project","value":[]},{"type":"date","term":"date","value":"[now-7d TO now]"}]';
+            const reorderedDefinitions = '[{"type":"date","term":"date","value":"[now-7d TO now]"},{"type":"project","value":[]}]';
+
+            // Act
+            const result = filterDefinitionsEqual(reorderedDefinitions, savedDefinitions);
+
+            // Assert
+            expect(result).toBe(false);
         });
 
         it('uses the route default filter when saved views do not have filter definitions', () => {

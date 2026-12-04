@@ -1,4 +1,4 @@
-import { SvelteMap } from 'svelte/reactivity';
+import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 
 import type { IFilter } from '#comp/faceted-filter/index.ts';
 import type { LogLevel } from '#features/events/models/event-data.ts';
@@ -26,6 +26,8 @@ import {
 
 const filterCache = new SvelteMap<null | string, IFilter[]>();
 
+export const TIME_FILTER_KEY = 'date-date';
+
 interface SerializedFilter {
     hidden?: boolean;
     term?: string;
@@ -34,7 +36,7 @@ interface SerializedFilter {
 }
 
 export function applyTimeFilter(filters: IFilter[], time: null | string): IFilter[] {
-    const dateFilterIndex = filters.findIndex((f) => f.key === 'date-date');
+    const dateFilterIndex = filters.findIndex((f) => f.key === TIME_FILTER_KEY);
     if (dateFilterIndex >= 0) {
         if (time) {
             const dateFilter = filters[dateFilterIndex] as DateFilter;
@@ -43,7 +45,9 @@ export function applyTimeFilter(filters: IFilter[], time: null | string): IFilte
             filters.splice(dateFilterIndex, 1);
         }
     } else if (time) {
-        filters.push(new DateFilter('date', time));
+        // Without a stored position, the time range goes right after the project scope.
+        const projectFilterIndex = filters.findIndex((f) => f.type === 'project');
+        filters.splice(projectFilterIndex + 1, 0, new DateFilter('date', time));
     }
 
     return filters;
@@ -128,6 +132,49 @@ export function getProjectScopeFilter(filters: IFilter[]): string {
 
 export function getStackFilter(filters: IFilter[]): StringFilter | undefined {
     return filters.find((f) => f.type === 'string') as StringFilter;
+}
+
+/** The time range filter, as opposed to other date-type filters such as a stack's fixed date. */
+export function getTimeFilter(filters: IFilter[]): DateFilter | undefined {
+    return filters.find((f) => f.key === TIME_FILTER_KEY) as DateFilter | undefined;
+}
+
+/**
+ * Replaces the filters for each override key where the first one sits, so overrides keep the user's order.
+ * Override filters whose key isn't in the base are appended; keys without an override filter are removed.
+ */
+export function mergeFilterOverrides(baseFilters: IFilter[], overrideFilters: IFilter[], overrideKeys: Iterable<string>): IFilter[] {
+    const keys = new SvelteSet(overrideKeys);
+    if (keys.size === 0) {
+        return baseFilters;
+    }
+
+    const pending = new SvelteMap<string, IFilter[]>();
+    for (const filter of overrideFilters) {
+        if (keys.has(filter.key)) {
+            pending.set(filter.key, [...(pending.get(filter.key) ?? []), filter]);
+        }
+    }
+
+    const result: IFilter[] = [];
+    for (const filter of baseFilters) {
+        if (!keys.has(filter.key)) {
+            result.push(filter);
+            continue;
+        }
+
+        const replacements = pending.get(filter.key);
+        if (replacements) {
+            result.push(...replacements);
+            pending.delete(filter.key);
+        }
+    }
+
+    for (const replacements of pending.values()) {
+        result.push(...replacements);
+    }
+
+    return result;
 }
 
 export function quote(value?: null | string): string | undefined {

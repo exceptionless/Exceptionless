@@ -171,6 +171,11 @@
         filters = updatedFilters;
     }
 
+    function onFiltersReordered(reordered: FacetedFilter.IFilter[]): void {
+        updateFilters(reordered);
+        filters = reordered;
+    }
+
     function updateFilters(updatedFilters: FacetedFilter.IFilter[]): void {
         const sanitizedFilters = sanitizeStackFilters(updatedFilters);
         const filter = toFilter(sanitizedFilters);
@@ -276,7 +281,7 @@
     <div class="mb-4 flex flex-wrap items-start gap-2">
         <Muted class="w-full shrink-0">Manage project stacks, including restoring ignored or discarded stacks</Muted>
         <div class="order-3 flex w-full flex-wrap items-start gap-1.5 md:order-none md:w-auto md:flex-1">
-            <FacetedFilter.Root changed={onFilterChanged} {filters} remove={onFilterRemoved}>
+            <FacetedFilter.Root changed={onFilterChanged} {filters} remove={onFilterRemoved} reorder={onFiltersReordered}>
                 <StackFacetedFilterBuilder includeProject={false} />
             </FacetedFilter.Root>
         </div>

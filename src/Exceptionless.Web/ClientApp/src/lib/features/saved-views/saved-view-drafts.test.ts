@@ -7,6 +7,7 @@ import type { SavedViewDraftIdentity } from './saved-view-drafts';
 
 import {
     applyFilterChanges,
+    applyFilterOrder,
     applyRecordChanges,
     applyWrappedColumnChanges,
     buildFilterChanges,
@@ -14,6 +15,7 @@ import {
     buildRecordChanges,
     buildWrappedColumnChanges,
     clearSavedViewDraft,
+    getFilterOrder,
     getMatchingFilterOverrideKeys,
     getSavedViewDraft,
     getSavedViewDraftStorageKey,
@@ -385,5 +387,63 @@ describe('saved view drafts', () => {
 
         clearSavedViewDraft(identity, sessionStorage, legacyLocalStorage);
         expect(getSavedViewDraft(identity, sessionStorage, legacyLocalStorage)).toBeUndefined();
+    });
+
+    it('keeps an overridden filter where the saved view put it', () => {
+        // Arrange
+        const savedFilters = [new ProjectFilter(['project-1']), new DateFilter('date', '[now-7d TO now]'), new StatusFilter([StackStatus.Open])];
+        const urlFilters = [new ProjectFilter(['url-project'])];
+
+        // Act
+        const merged = mergeFilterOverrides(savedFilters, urlFilters, ['project']);
+
+        // Assert
+        expect(merged.map((filter) => filter.key)).toEqual(['project', 'date-date', 'status']);
+        expect((merged[0] as ProjectFilter).value).toEqual(['url-project']);
+    });
+
+    it('restores a stored chip order after applying filter changes', () => {
+        // Arrange
+        const serverFilters = [new ProjectFilter(), new DateFilter('date', '[now-7d TO now]'), new StatusFilter([StackStatus.Open])];
+        const reordered = [serverFilters[2]!, serverFilters[0]!, serverFilters[1]!];
+
+        // Act
+        const restored = applyFilterOrder(applyFilterChanges(serverFilters, undefined), getFilterOrder(reordered));
+
+        // Assert
+        expect(restored.map((filter) => filter.key)).toEqual(['status', 'project', 'date-date']);
+    });
+
+    it('keeps filters missing from a stored order after the ordered ones', () => {
+        // Arrange
+        const filters = [new ProjectFilter(), new StatusFilter([StackStatus.Open]), new DateFilter('date', '[now-7d TO now]')];
+
+        // Act
+        const ordered = applyFilterOrder(filters, ['date-date#0', 'project#0']);
+
+        // Assert
+        expect(ordered.map((filter) => filter.key)).toEqual(['date-date', 'project', 'status']);
+    });
+
+    it('orders raw filters that share a key by occurrence', () => {
+        // Arrange
+        const filters = [new KeywordFilter('a'), new ProjectFilter(), new KeywordFilter('b')];
+
+        // Act
+        const order = getFilterOrder(filters);
+
+        // Assert
+        expect(order).toEqual(['keyword#0', 'project#0', 'keyword#1']);
+    });
+
+    it('round-trips a stored chip order through session storage', () => {
+        // Arrange
+        const storage = createStorage();
+
+        // Act
+        saveSavedViewDraft(identity, { filterOrder: ['status#0', 'project#0'], version: 1 }, storage, storage);
+
+        // Assert
+        expect(getSavedViewDraft(identity, storage, storage)?.filterOrder).toEqual(['status#0', 'project#0']);
     });
 });

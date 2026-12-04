@@ -1,6 +1,10 @@
 import type { IFilter } from '#comp/faceted-filter/index.ts';
 
-import { deserializeFilters, serializeFilters } from '#features/events/components/filters/helpers.svelte.ts';
+import {
+    deserializeFilters,
+    mergeFilterOverrides as mergeFilterOverridesInPlace,
+    serializeFilters
+} from '#features/events/components/filters/helpers.svelte.ts';
 
 import type { AutoFillColumnSelection } from './column-settings';
 
@@ -8,7 +12,7 @@ const STORAGE_PREFIX = 'exceptionless:saved-view-draft:v1:';
 const MULTISET_FILTER_TYPES = new Set(['keyword']);
 
 export interface PendingSavedViewDraftTouches {
-    fields?: Array<'autoFillColumnId' | 'columnOrder' | 'showChart' | 'showStats' | 'sort'>;
+    fields?: Array<'autoFillColumnId' | 'columnOrder' | 'filterOrder' | 'showChart' | 'showStats' | 'sort'>;
     filterKeys?: string[];
     recordKeys?: Partial<Record<'columnSizingChanges' | 'columnVisibilityChanges' | 'wrappedColumnChanges', string[]>>;
 }
@@ -19,6 +23,8 @@ export interface SavedViewDraft {
     columnSizingChanges?: Record<string, null | number>;
     columnVisibilityChanges?: Record<string, boolean | null>;
     filterChanges?: SavedViewFilterChanges;
+    /** Chip order tokens from {@link getFilterOrder}, stored only when it differs from the order the changes produce. */
+    filterOrder?: string[];
     showChart?: boolean;
     showStats?: boolean;
     sort?: null | string;
@@ -119,6 +125,20 @@ export function applyFilterChanges(serverFilters: IFilter[], changes: SavedViewF
     const missingRebasedUpserts = rebasedTargetCounts === undefined ? rebasedUpserts : getMissingDuplicateUpserts(rebasedUpserts, rebasedTargetCounts, result);
     result.push(...missingRebasedUpserts.map((filter) => filter.clone()));
     return result;
+}
+
+/** Puts filters in the stored chip order; filters the order doesn't know about keep their place after the known ones. */
+export function applyFilterOrder(filters: IFilter[], order: string[] | undefined): IFilter[] {
+    if (!order?.length) {
+        return filters;
+    }
+
+    const positions = new Map(order.map((token, index) => [token, index]));
+    const tokens = getFilterOrder(filters);
+    return filters
+        .map((filter, index) => ({ filter, rank: positions.get(tokens[index]!) ?? order.length + index }))
+        .sort((a, b) => a.rank - b.rank)
+        .map(({ filter }) => filter);
 }
 
 export function applyRecordChanges<T>(serverValue: Record<string, T>, changes: Record<string, null | T> | undefined): Record<string, T> {
@@ -246,6 +266,16 @@ export function clearSavedViewDraft(
     }
 }
 
+/** Identifies each filter by key plus its occurrence, so raw filters that share a key keep distinct positions. */
+export function getFilterOrder(filters: IFilter[]): string[] {
+    const counts = new Map<string, number>();
+    return filters.map((filter) => {
+        const occurrence = counts.get(filter.key) ?? 0;
+        counts.set(filter.key, occurrence + 1);
+        return `${filter.key}#${occurrence}`;
+    });
+}
+
 export function getMatchingFilterOverrideKeys(filters: IFilter[], baselines: Record<string, string>): string[] {
     return Object.entries(baselines)
         .filter(([key, baseline]) => serializeFilters(filters.filter((filter) => filter.key === key)) === baseline)
@@ -279,15 +309,7 @@ export function getSavedViewDraftStorageKey(identity: SavedViewDraftIdentity): s
 }
 
 export function mergeFilterOverrides(baseFilters: IFilter[], overrideFilters: IFilter[], overrideKeys: Iterable<string>): IFilter[] {
-    const keys = new Set(overrideKeys);
-    if (keys.size === 0) {
-        return baseFilters.map((filter) => filter.clone());
-    }
-
-    return [
-        ...baseFilters.filter((filter) => !keys.has(filter.key)).map((filter) => filter.clone()),
-        ...overrideFilters.filter((filter) => keys.has(filter.key)).map((filter) => filter.clone())
-    ];
+    return mergeFilterOverridesInPlace(baseFilters, overrideFilters, overrideKeys).map((filter) => filter.clone());
 }
 
 export function mergePendingSavedViewDraftEdits(
@@ -334,7 +356,7 @@ export function mergePendingSavedViewDraftEdits(
         merged.filterChanges = buildFilterChanges(serverFilters, mergeFilterOverrides(storedFilters, pendingFilters, touches.filterKeys));
     }
 
-    for (const key of ['autoFillColumnId', 'columnOrder', 'showChart', 'showStats', 'sort'] as const) {
+    for (const key of ['autoFillColumnId', 'columnOrder', 'filterOrder', 'showChart', 'showStats', 'sort'] as const) {
         if (key in pending) {
             Object.assign(merged, { [key]: pending[key] });
         } else if (touches?.fields?.includes(key)) {
@@ -502,6 +524,7 @@ function isSavedViewDraft(value: unknown): value is SavedViewDraft {
         (value.columnSizingChanges === undefined || isNullableNumberRecord(value.columnSizingChanges)) &&
         (value.columnVisibilityChanges === undefined || isNullableBooleanRecord(value.columnVisibilityChanges)) &&
         (value.filterChanges === undefined || isFilterChanges(value.filterChanges)) &&
+        (value.filterOrder === undefined || isStringArray(value.filterOrder)) &&
         (value.wrappedColumnChanges === undefined || isBooleanRecord(value.wrappedColumnChanges))
     );
 }

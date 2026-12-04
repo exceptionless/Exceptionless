@@ -43,6 +43,7 @@ import {
 } from './column-settings';
 import {
     applyFilterChanges,
+    applyFilterOrder,
     applyRecordChanges,
     applyWrappedColumnChanges,
     buildFilterChanges,
@@ -50,6 +51,7 @@ import {
     buildRecordChanges,
     buildWrappedColumnChanges,
     clearSavedViewDraft,
+    getFilterOrder,
     getMatchingFilterOverrideKeys,
     getSavedViewDraft,
     mergeFilterOverrides,
@@ -689,7 +691,7 @@ export function useSavedViews(options: UseSavedViewsOptions): UseSavedViewsRetur
 
         if (options.applyFilters) {
             const serverFilters = getServerFilters(view);
-            const draftFilters = applyFilterChanges(serverFilters, draft?.filterChanges);
+            const draftFilters = applyFilterOrder(applyFilterChanges(serverFilters, draft?.filterChanges), draft?.filterOrder);
             const currentFilters = options.getFilterDefinitions ? deserializeFilters(options.getFilterDefinitions()) : [];
             options.applyFilters(mergeFilterOverrides(draftFilters, currentFilters, overrideKeys), {
                 history: 'replace'
@@ -748,11 +750,15 @@ export function useSavedViews(options: UseSavedViewsOptions): UseSavedViewsRetur
             const serverFilters = getServerFilters(view);
             let currentFilters = deserializeFilters(options.getFilterDefinitions());
             if (preserveExplicitFilterOverrides) {
-                const storedDraftFilters = applyFilterChanges(serverFilters, storedDraft?.filterChanges);
+                const storedDraftFilters = applyFilterOrder(applyFilterChanges(serverFilters, storedDraft?.filterChanges), storedDraft?.filterOrder);
                 currentFilters = mergeFilterOverrides(currentFilters, storedDraftFilters, getActiveFilterOverrideKeys(currentFilters));
             }
 
             draft.filterChanges = buildFilterChanges(serverFilters, currentFilters);
+            const currentOrder = getFilterOrder(currentFilters);
+            if (getFilterOrder(applyFilterChanges(serverFilters, draft.filterChanges)).join('\n') !== currentOrder.join('\n')) {
+                draft.filterOrder = currentOrder;
+            }
         }
 
         if (options.getColumnVisibility) {
@@ -1488,14 +1494,11 @@ function normalizeFilterDefinitions(value: null | string | undefined): string {
             return '[]';
         }
 
-        return serializeFilters(sortFilterDefinitions(deserializeFilters(value)));
+        // Order matters: users arrange chips, and saving stores that arrangement.
+        return serializeFilters(deserializeFilters(value));
     } catch {
         return value;
     }
-}
-
-function sortFilterDefinitions(filters: IFilter[]): IFilter[] {
-    return [...filters].sort((a, b) => a.key.localeCompare(b.key));
 }
 
 function supportsFiltersQueryParam(queryParams: SavedViewQueryParams): queryParams is SavedViewQueryParams & { filters: null | string | undefined } {
@@ -1510,7 +1513,7 @@ function trackPendingDraftChanges(tracker: PendingDraftTracker, currentDraft: Sa
     trackChangedFilterKeys(tracker.touchedFilterKeys, tracker.previousFilterDefinitions, currentFilterDefinitions);
     tracker.previousFilterDefinitions = currentFilterDefinitions;
 
-    for (const field of ['autoFillColumnId', 'columnOrder', 'showChart', 'showStats', 'sort'] as const) {
+    for (const field of ['autoFillColumnId', 'columnOrder', 'filterOrder', 'showChart', 'showStats', 'sort'] as const) {
         if (JSON.stringify(tracker.previousDraft?.[field]) !== JSON.stringify(currentDraft?.[field])) {
             tracker.touchedFields.add(field);
         }

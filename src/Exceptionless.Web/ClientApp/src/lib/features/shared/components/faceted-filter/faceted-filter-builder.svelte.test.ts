@@ -83,20 +83,49 @@ describe('faceted filter initialization', () => {
         expect(changed).toHaveBeenCalledWith(hydrated);
         expect(hydrated.value).toBe('[now-30d TO now]');
     });
-    it('renders pinned filters first regardless of the order they were added', async () => {
+
+    it('moves a chip with the Move left action', async () => {
         // Arrange
-        const local = new KeywordFilter('error.type:Local');
-        const remote = new KeywordFilter('error.type:Remote');
+        const keyword = new KeywordFilter('error.type:Local');
         const date = new DateFilter('date', '[now-7d TO now]');
+        const reorder = vi.fn<(filters: IFilter[]) => void>();
+        render(Harness, { changed: vi.fn(), filters: [keyword, date], remove: vi.fn(), reorder });
+        await fireEvent.click(await screen.findByRole('button', { name: /^Date/ }));
 
         // Act
-        render(Harness, { changed: vi.fn(), filters: [local, date, remote], remove: vi.fn() });
-        await screen.findByRole('button', { name: /^Date/ });
+        await fireEvent.click(await screen.findByRole('button', { name: 'Move filter left' }));
 
         // Assert
-        const chips = screen.getAllByRole('button', { name: /^(Date|Raw Filter)/ }).map((chip) => chip.getAttribute('aria-label') ?? chip.textContent);
-        expect(chips[0]).toMatch(/^Date/);
-        expect(chips[1]).toMatch(/error\.type:Local/);
-        expect(chips[2]).toMatch(/error\.type:Remote/);
+        expect(reorder).toHaveBeenCalledWith([date, keyword]);
+    });
+
+    it('moves a chip by dragging it onto another chip', async () => {
+        // Arrange
+        const keyword = new KeywordFilter('error.type:Local');
+        const date = new DateFilter('date', '[now-7d TO now]');
+        const reorder = vi.fn<(filters: IFilter[]) => void>();
+        const { container } = render(Harness, { changed: vi.fn(), filters: [keyword, date], remove: vi.fn(), reorder });
+        await screen.findByRole('button', { name: /^Date/ });
+        const [keywordChip, dateChip] = container.querySelectorAll<HTMLElement>('[data-filter-chip]');
+
+        // Act
+        await fireEvent.dragStart(keywordChip!);
+        await fireEvent.dragOver(dateChip!, { clientX: 10 });
+        await fireEvent.drop(dateChip!);
+
+        // Assert
+        expect(reorder).toHaveBeenCalledWith([date, keyword]);
+    });
+
+    it('does not offer reordering when the page cannot store it', async () => {
+        // Arrange
+        render(Harness, { changed: vi.fn(), filters: [new KeywordFilter('a'), new DateFilter('date', '[now-7d TO now]')], remove: vi.fn() });
+
+        // Act
+        await fireEvent.click(await screen.findByRole('button', { name: /^Date/ }));
+        await screen.findByRole('button', { name: 'Last 30 days' });
+
+        // Assert
+        expect(screen.queryByRole('button', { name: 'Move filter left' })).toBeNull();
     });
 });

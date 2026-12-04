@@ -4,6 +4,8 @@ import {
     applyTimeFilter,
     deserializeFilters,
     filterChanged,
+    getTimeFilter,
+    mergeFilterOverrides,
     quoteIfSpecialCharacters,
     serializeFilters,
     shouldRefreshPersistentEventRemoval,
@@ -96,6 +98,80 @@ describe('applyTimeFilter', () => {
 
         // Assert
         expect(result.map((filter) => filter.key)).toEqual(['string-stack']);
+    });
+
+    it('updates the time range where it already is', () => {
+        // Arrange
+        const filters = [new StatusFilter(['open'] as never[]), new DateFilter('date', '[now-7d TO now]'), new ProjectFilter(['project-1'])];
+
+        // Act
+        const result = applyTimeFilter(filters, '[now-30d TO now]');
+
+        // Assert
+        expect(result.map((filter) => filter.key)).toEqual(['status', 'date-date', 'project']);
+        expect((result[1] as DateFilter).value).toBe('[now-30d TO now]');
+    });
+
+    it('adds a missing time range right after the project', () => {
+        // Arrange
+        const filters = [new StatusFilter(['open'] as never[]), new ProjectFilter(['project-1']), new TagFilter(['tag'] as never[])];
+
+        // Act
+        const result = applyTimeFilter(filters, '[now-7d TO now]');
+
+        // Assert
+        expect(result.map((filter) => filter.key)).toEqual(['status', 'project', 'date-date', 'tag']);
+    });
+
+    it('adds a missing time range first when there is no project', () => {
+        // Arrange
+        const filters = [new StatusFilter(['open'] as never[])];
+
+        // Act
+        const result = applyTimeFilter(filters, '[now-7d TO now]');
+
+        // Assert
+        expect(result.map((filter) => filter.key)).toEqual(['date-date', 'status']);
+    });
+});
+
+describe('getTimeFilter', () => {
+    it('finds the time range even when another date filter comes first', () => {
+        // Arrange
+        const fixedOn = new DateFilter('fixedon', '[now-1d TO now]');
+        const time = new DateFilter('date', '[now-7d TO now]');
+
+        // Act
+        const result = getTimeFilter([fixedOn, time]);
+
+        // Assert
+        expect(result).toBe(time);
+    });
+});
+
+describe('mergeFilterOverrides', () => {
+    it('replaces overridden filters in place and appends new ones', () => {
+        // Arrange
+        const base = [new ProjectFilter(['a']), new DateFilter('date', '[now-7d TO now]'), new StatusFilter(['open'] as never[])];
+        const overrides = [new TagFilter(['tag'] as never[]), new ProjectFilter(['b'])];
+
+        // Act
+        const result = mergeFilterOverrides(base, overrides, ['project', 'tag']);
+
+        // Assert
+        expect(result.map((filter) => filter.key)).toEqual(['project', 'date-date', 'status', 'tag']);
+        expect((result[0] as ProjectFilter).value).toEqual(['b']);
+    });
+
+    it('drops override keys that have no replacement', () => {
+        // Arrange
+        const base = [new ProjectFilter(['a']), new StatusFilter(['open'] as never[])];
+
+        // Act
+        const result = mergeFilterOverrides(base, [], ['status']);
+
+        // Assert
+        expect(result.map((filter) => filter.key)).toEqual(['project']);
     });
 });
 

@@ -29,9 +29,12 @@
         filterChanged,
         filterRemoved,
         getFiltersFromCache,
+        getTimeFilter,
         hasSingleTypeFilter,
+        mergeFilterOverrides,
         serializeFilters,
         shouldRefreshPersistentEventRemoval,
+        TIME_FILTER_KEY,
         toFilter,
         updateFilterCache
     } from '#features/events/components/filters/helpers.svelte.ts';
@@ -341,20 +344,22 @@
     );
 
     function getCurrentFilters(params: ListFilterQueryParams = queryParams): FacetedFilter.IFilter[] {
-        return applyTimeFilter(getCurrentFiltersWithoutTime(params), getQueryTime(params));
+        return applyTimeFilter(getCurrentFiltersInViewOrder(params), getQueryTime(params));
     }
 
-    function getCurrentFiltersWithoutTime(params: ListFilterQueryParams = queryParams): FacetedFilter.IFilter[] {
+    /** Filters from the saved view and URL, keeping the time filter where the saved view put it. */
+    function getCurrentFiltersInViewOrder(params: ListFilterQueryParams = queryParams): FacetedFilter.IFilter[] {
         const savedViewFilters = getSavedViewFilters();
         const queryFilters = getQueryFilters(params) ?? [];
         const expressionFilters =
             params.filter != null ? getFiltersFromCache(filterCacheKey(params.filter), params.filter).filter((filter) => filter.type !== 'date') : [];
 
         if (savedViewFilters) {
+            const overrideFilters = [...expressionFilters, ...queryFilters];
             return mergeFilterOverrides(
-                savedViewFilters.filter((filter) => filter.type !== 'date'),
-                [...expressionFilters, ...queryFilters],
-                getQueryFilterRemovalKeys(savedViewFilters, params)
+                savedViewFilters.filter((filter) => filter.type !== 'date' || filter.key === TIME_FILTER_KEY),
+                overrideFilters,
+                [...overrideFilters.map((filter) => filter.key), ...getQueryFilterRemovalKeys(savedViewFilters, params)]
             );
         }
 
@@ -364,6 +369,10 @@
 
         const filter = savedViewsState.activeSavedView?.filter ?? DEFAULT_FILTER;
         return getFiltersFromCache(filterCacheKey(filter), filter).filter((filter) => filter.type !== 'date');
+    }
+
+    function getCurrentFiltersWithoutTime(params: ListFilterQueryParams = queryParams): FacetedFilter.IFilter[] {
+        return getCurrentFiltersInViewOrder(params).filter((filter) => filter.key !== TIME_FILTER_KEY);
     }
 
     function getQueryFilterRemovalKeys(savedViewFilters: FacetedFilter.IFilter[], params: ListFilterQueryParams = queryParams): string[] {
@@ -433,19 +442,6 @@
         return deserializeFilters(savedView.filter_definitions);
     }
 
-    function mergeFilterOverrides(
-        baseFilters: FacetedFilter.IFilter[],
-        overrideFilters: FacetedFilter.IFilter[],
-        removedFilterKeys: string[] = []
-    ): FacetedFilter.IFilter[] {
-        if (overrideFilters.length === 0 && removedFilterKeys.length === 0) {
-            return baseFilters;
-        }
-
-        const overrideKeys = new Set([...overrideFilters.map((filter) => filter.key), ...removedFilterKeys]);
-        return [...baseFilters.filter((filter) => !overrideKeys.has(filter.key)), ...overrideFilters];
-    }
-
     let filters = $state(getCurrentFilters());
     let isInternalFilterUpdate = false;
     watch(
@@ -502,12 +498,17 @@
         filters = updatedFilters;
     }
 
+    function onFiltersReordered(reordered: FacetedFilter.IFilter[]): void {
+        updateFilters(reordered);
+        filters = reordered;
+    }
+
     function updateFilters(updatedFilters: FacetedFilter.IFilter[], options: { clearPagination?: boolean; history?: 'push' | 'replace' } = {}): void {
         const shouldClearPagination = options.clearPagination ?? true;
         const filter = toFilter(updatedFilters.filter((f) => f.type !== 'date'));
         const expressionFilters = updatedFilters.filter((f) => f.type !== 'date' && !isQueryParamFilter(f));
         const filterParam = toFilter(expressionFilters);
-        const time = ((updatedFilters.find((f) => f.type === 'date') as DateFilter | undefined)?.value as string | undefined) ?? null;
+        const time = (getTimeFilter(updatedFilters)?.value as string | undefined) ?? null;
         const baseTime = savedViewsState.activeSavedView?.time ?? DEFAULT_TIME_RANGE;
         const baseFilter = savedViewsState.activeSavedView?.filter ?? DEFAULT_FILTER;
         const savedViewFilters = getSavedViewFilters();
@@ -1057,7 +1058,7 @@
     <div class="mb-4 flex flex-wrap items-start gap-2">
         <H3 class="my-0 shrink-0">{pageTitle}</H3>
         <div class="order-3 flex w-full flex-wrap items-start gap-1.5 md:order-none md:w-auto md:flex-1" data-tour="event-filters">
-            <FacetedFilter.Root changed={onFilterChanged} {filters} remove={onFilterRemoved} time={getQueryTime()}>
+            <FacetedFilter.Root changed={onFilterChanged} {filters} remove={onFilterRemoved} reorder={onFiltersReordered} time={getQueryTime()}>
                 <OrganizationDefaultsFacetedFilterBuilder />
             </FacetedFilter.Root>
         </div>

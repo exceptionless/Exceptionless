@@ -19,6 +19,8 @@
     import type { FacetedFilter, IFilter } from './models';
 
     import { builderContext, type FacetFilterBuilder } from './faceted-filter-builder-context.svelte';
+    import FacetedFilterChip from './faceted-filter-chip.svelte';
+    import { type FilterDropPosition, moveFilter } from './filter-order';
     import { type FilterScope, filterScopeKey } from './filter-scope';
 
     interface Props {
@@ -26,10 +28,12 @@
         children?: Snippet;
         filters: IFilter[];
         remove: (filter?: IFilter) => void;
+        /** Called with every filter, hidden ones included, in the order the user arranged the chips. */
+        reorder?: (filters: IFilter[]) => void;
         time?: null | string;
     }
 
-    let { changed, children, filters, remove, time }: Props = $props();
+    let { changed, children, filters, remove, reorder, time }: Props = $props();
 
     setContext<FilterScope>(filterScopeKey, {
         get filters() {
@@ -87,8 +91,7 @@
                     title: builder.title
                 };
             })
-            .filter((f): f is FacetedFilter<IFilter> => !!f)
-            .sort((a, b) => getPinnedOrder(a) - getPinnedOrder(b));
+            .filter((f): f is FacetedFilter<IFilter> => !!f);
 
         // Only replace the array if the set of facets actually changed
         const idsMatch = newFacets.length === facets.length && newFacets.every((f, i) => f.filter.id === facets[i]?.filter.id);
@@ -96,10 +99,6 @@
             facets = newFacets;
         }
     });
-
-    function getPinnedOrder(facet: FacetedFilter<IFilter>): number {
-        return builderContext.get(facet.filter.key)?.pinned ?? Number.MAX_SAFE_INTEGER;
-    }
 
     const hiddenFilterCount = $derived(filters.filter((filter) => filter.hidden).length);
     const hiddenFilterLabel = $derived(`${hiddenFilterCount} Hidden ${hiddenFilterCount === 1 ? 'Filter' : 'Filters'}`);
@@ -143,6 +142,67 @@
         }
 
         remove(filter);
+    }
+
+    let draggedFilterId = $state<string>();
+    let dropTarget = $state<{ id: string; position: FilterDropPosition }>();
+
+    function moveChip(filterId: string, targetId: string, position: FilterDropPosition) {
+        const reordered = moveFilter(filters, filterId, targetId, position);
+        if (reordered !== filters) {
+            reorder?.(reordered);
+        }
+    }
+
+    function moveChipBy(index: number, offset: -1 | 1) {
+        const facet = visibleFacets[index];
+        const neighbor = visibleFacets[index + offset];
+        if (facet && neighbor) {
+            moveChip(facet.filter.id, neighbor.filter.id, offset < 0 ? 'before' : 'after');
+        }
+    }
+
+    function onChipDragOver(event: DragEvent, filter: IFilter) {
+        if (!draggedFilterId) {
+            return;
+        }
+
+        event.preventDefault();
+        if (event.dataTransfer) {
+            event.dataTransfer.dropEffect = 'move';
+        }
+
+        if (draggedFilterId === filter.id) {
+            dropTarget = undefined;
+            return;
+        }
+
+        const bounds = (event.currentTarget as HTMLElement).getBoundingClientRect();
+        dropTarget = {
+            id: filter.id,
+            position: event.clientX < bounds.left + bounds.width / 2 ? 'before' : 'after'
+        };
+    }
+
+    function onChipDragStart(event: DragEvent, filter: IFilter) {
+        if (!reorder) {
+            return;
+        }
+
+        draggedFilterId = filter.id;
+        if (event.dataTransfer) {
+            event.dataTransfer.effectAllowed = 'move';
+            event.dataTransfer.setData('text/plain', filter.id);
+        }
+    }
+
+    function onChipDrop(event: DragEvent) {
+        event.preventDefault();
+        if (draggedFilterId && dropTarget) {
+            moveChip(draggedFilterId, dropTarget.id, dropTarget.position);
+        }
+
+        resetDrag();
     }
 
     function onClose() {
@@ -214,6 +274,11 @@
         remove();
     }
 
+    function resetDrag() {
+        draggedFilterId = undefined;
+        dropTarget = undefined;
+    }
+
     function toggleHiddenFilters() {
         showHiddenFilters = !showHiddenFilters;
         open = false;
@@ -224,9 +289,22 @@
     {@render children()}
 {/if}
 
-{#each visibleFacets as facet (facet)}
+{#each visibleFacets as facet, index (facet)}
     {@const Facet = facet.component}
-    <div class:opacity-70={facet.filter.hidden}>
+    <FacetedFilterChip
+        canMoveLeft={index > 0}
+        canMoveRight={index < visibleFacets.length - 1}
+        dimmed={facet.filter.hidden}
+        dragging={draggedFilterId === facet.filter.id}
+        dropPosition={dropTarget?.id === facet.filter.id ? dropTarget.position : undefined}
+        moveLeft={() => moveChipBy(index, -1)}
+        moveRight={() => moveChipBy(index, 1)}
+        ondragend={resetDrag}
+        ondragover={(event) => onChipDragOver(event, facet.filter)}
+        ondragstart={(event) => onChipDragStart(event, facet.filter)}
+        ondrop={onChipDrop}
+        reorderable={!!reorder}
+    >
         <Facet
             filter={facet.filter}
             {filterChanged}
@@ -240,7 +318,7 @@
             }
             title={facet.title}
         />
-    </div>
+    </FacetedFilterChip>
 {/each}
 
 <Popover.Root bind:open {onOpenChange}>
