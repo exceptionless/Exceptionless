@@ -9,6 +9,7 @@
 
     import type { PersistentEvent } from '../../models/index';
 
+    import ErrorModules from '../error-modules.svelte';
     import ExtendedDataItem from '../extended-data-item.svelte';
     import SimpleStackTrace from '../simple-stack-trace/simple-stack-trace.svelte';
     import SourceMapStatus from '../stack-trace/source-map-status.svelte';
@@ -89,24 +90,7 @@
 {/if}
 
 {#if modules.length}
-    <div class="mt-4 mb-2 flex items-center justify-between">
-        <H3>Modules</H3>
-    </div>
-    <Table.Root>
-        <Table.Header>
-            <Table.Row>
-                <Table.Head>Name</Table.Head>
-                <Table.Head>Version</Table.Head>
-            </Table.Row>
-        </Table.Header>
-        <Table.Body>
-            <!-- Module IDs are optional and can repeat in submitted events. -->
-            {#each modules as module, index (index)}
-                <Table.Row>
-                    <Table.Cell class="whitespace-nowrap">{module.name}</Table.Cell>
-                    <Table.Cell>{module.version}</Table.Cell>
-                </Table.Row>
-            {/each}</Table.Body
-        >
-    </Table.Root>
+    {#key event.id}
+        <ErrorModules {modules} />
+    {/key}
 {/if}
