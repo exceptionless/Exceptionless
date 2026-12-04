@@ -140,8 +140,9 @@ export function getTimeFilter(filters: IFilter[]): DateFilter | undefined {
 }
 
 /**
- * Replaces the filters for each override key where the first one sits, so overrides keep the user's order.
- * Override filters whose key isn't in the base are appended; keys without an override filter are removed.
+ * Replaces filters for each override key in the slots they occupy, so overrides keep the user's order. Each slot takes
+ * an identical override first, then the next unused one with that key. Extra overrides follow the key's last slot,
+ * overrides for keys missing from the base are appended, and slots left without an override are removed.
  */
 export function mergeFilterOverrides(baseFilters: IFilter[], overrideFilters: IFilter[], overrideKeys: Iterable<string>): IFilter[] {
     const keys = new SvelteSet(overrideKeys);
@@ -156,19 +157,29 @@ export function mergeFilterOverrides(baseFilters: IFilter[], overrideFilters: IF
         }
     }
 
+    const lastSlotByKey = new SvelteMap<string, number>();
+    baseFilters.forEach((filter, index) => lastSlotByKey.set(filter.key, index));
+
     const result: IFilter[] = [];
-    for (const filter of baseFilters) {
+    baseFilters.forEach((filter, index) => {
         if (!keys.has(filter.key)) {
             result.push(filter);
-            continue;
+            return;
         }
 
-        const replacements = pending.get(filter.key);
-        if (replacements) {
+        const replacements = pending.get(filter.key) ?? [];
+        const definition = serializeFilters([filter]);
+        const matchIndex = replacements.findIndex((replacement) => serializeFilters([replacement]) === definition);
+        const [replacement] = replacements.splice(matchIndex === -1 ? 0 : matchIndex, 1);
+        if (replacement) {
+            result.push(replacement);
+        }
+
+        if (lastSlotByKey.get(filter.key) === index) {
             result.push(...replacements);
             pending.delete(filter.key);
         }
-    }
+    });
 
     for (const replacements of pending.values()) {
         result.push(...replacements);

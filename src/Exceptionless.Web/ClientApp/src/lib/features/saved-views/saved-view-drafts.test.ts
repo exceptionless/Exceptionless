@@ -459,4 +459,18 @@ describe('saved view drafts', () => {
         // Assert
         expect(getSavedViewDraft(identity, storage, storage)?.filterOrder).toEqual(['status#0', 'project#0']);
     });
+
+    it('hydrates interleaved raw filters in their stored order when the URL overrides every key', () => {
+        // Arrange
+        const serverFilters = [new KeywordFilter('error.type:A'), new KeywordFilter('error.type:B'), new ProjectFilter(['project-1'])];
+        const arranged = [serverFilters[0]!, serverFilters[2]!, serverFilters[1]!];
+        const draftFilters = applyFilterOrder(applyFilterChanges(serverFilters, undefined), getFilterOrder(arranged));
+        const urlFilters = arranged.map((filter) => filter.clone());
+
+        // Act
+        const hydrated = mergeFilterOverrides(draftFilters, urlFilters, ['keyword', 'project']);
+
+        // Assert
+        expect(hydrated.map((filter) => filter.toFilter())).toEqual(arranged.map((filter) => filter.toFilter()));
+    });
 });

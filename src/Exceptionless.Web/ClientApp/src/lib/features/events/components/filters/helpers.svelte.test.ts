@@ -163,6 +163,31 @@ describe('mergeFilterOverrides', () => {
         expect((result[0] as ProjectFilter).value).toEqual(['b']);
     });
 
+    it('keeps raw filters that share a key in their separate slots', () => {
+        // Arrange
+        const base = [new KeywordFilter('error.type:A'), new ProjectFilter(['a']), new KeywordFilter('error.type:B')];
+        const overrides = [new KeywordFilter('error.type:B'), new KeywordFilter('error.type:A')];
+
+        // Act
+        const result = mergeFilterOverrides(base, overrides, ['keyword']);
+
+        // Assert
+        expect(result.map((filter) => filter.toFilter())).toEqual(['error.type:A', base[1]!.toFilter(), 'error.type:B']);
+    });
+
+    it("puts extra same-key overrides after that key's last slot", () => {
+        // Arrange
+        const base = [new KeywordFilter('error.type:A'), new ProjectFilter(['a']), new StatusFilter(['open'] as never[])];
+        const overrides = [new KeywordFilter('error.type:A'), new KeywordFilter('error.type:C')];
+
+        // Act
+        const result = mergeFilterOverrides(base, overrides, ['keyword']);
+
+        // Assert
+        expect(result.map((filter) => filter.key)).toEqual(['keyword', 'keyword', 'project', 'status']);
+        expect((result[1] as KeywordFilter).value).toBe('error.type:C');
+    });
+
     it('drops override keys that have no replacement', () => {
         // Arrange
         const base = [new ProjectFilter(['a']), new StatusFilter(['open'] as never[])];
