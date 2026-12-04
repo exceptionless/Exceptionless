@@ -631,6 +631,14 @@ export const OAuthTokenResponseSchema = object({
 });
 export type OAuthTokenResponseFormData = Infer<typeof OAuthTokenResponseSchema>;
 
+export const OrganizationBudgetAlertSettingsSchema = object({
+  enabled: boolean(),
+  thresholds: array(number()),
+});
+export type OrganizationBudgetAlertSettingsFormData = Infer<
+  typeof OrganizationBudgetAlertSettingsSchema
+>;
+
 export const PersistentEventSchema = object({
   id: string()
     .length(24, "Id must be exactly 24 characters")
@@ -915,6 +923,14 @@ export const UpdateEventSubmissionSettingsSchema = object({
 export type UpdateEventSubmissionSettingsFormData = Infer<
   typeof UpdateEventSubmissionSettingsSchema
 >;
+
+export const UpdateOrganizationSchema = object({
+  name: string().min(1, "Name is required").optional(),
+  budget_alert_settings: lazy(() => OrganizationBudgetAlertSettingsSchema)
+    .nullable()
+    .optional(),
+});
+export type UpdateOrganizationFormData = Infer<typeof UpdateOrganizationSchema>;
 
 export const UpdateProjectSchema = object({
   name: string().min(1, "Name is required").optional(),
@@ -1241,6 +1257,9 @@ export const ViewOrganizationSchema = object({
   is_throttled: boolean(),
   is_over_monthly_limit: boolean(),
   is_over_request_limit: boolean(),
+  budget_alert_settings: lazy(() => OrganizationBudgetAlertSettingsSchema)
+    .nullable()
+    .optional(),
 });
 export type ViewOrganizationFormData = Infer<typeof ViewOrganizationSchema>;
 
