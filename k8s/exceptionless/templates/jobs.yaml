@@ -773,7 +773,7 @@ metadata:
     release: {{ .Release.Name }}
     heritage: {{ .Release.Service }}
 spec:
-  schedule: "0 0 * * 0" # weekly
+  schedule: "45 0 * * *" # daily
   concurrencyPolicy: Forbid
   jobTemplate:
     spec:
