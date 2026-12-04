@@ -14,7 +14,9 @@ import {
     buildFilterCacheKey,
     deserializeFilters,
     getFiltersFromCache,
-    serializeFilters
+    serializeFilters,
+    toFilter,
+    toUngroupedFilter
 } from '#features/events/components/filters/helpers.svelte.ts';
 import { getVisibleUrl } from '#features/navigation/visible-url.ts';
 import { organization } from '#features/organizations/context.svelte.ts';
@@ -237,7 +239,7 @@ export function getComparableSavedViewFilter(
     defaultFilter: null | string | undefined
 ): null | string {
     if (filter != null) {
-        return filter || null;
+        return getUpgradedSavedViewFilter(filter, filterDefinitions) || null;
     }
 
     return filterDefinitions ? null : (defaultFilter ?? null);
@@ -336,6 +338,16 @@ export function isSavedViewDraftFilterHistoryEntry(entry: unknown, viewId: strin
 
     const candidate = entry as Partial<SavedViewDraftFilterHistoryEntry>;
     return candidate.viewId === viewId && candidate.filter === filter;
+}
+
+// Views saved before raw OR filters were grouped store the ungrouped filter. Treat it as the grouped one their chips build.
+function getUpgradedSavedViewFilter(filter: string, filterDefinitions: null | string | undefined): string {
+    if (!filter || !filterDefinitions) {
+        return filter;
+    }
+
+    const filters = deserializeFilters(filterDefinitions).filter((definition) => definition.type !== 'date');
+    return filter === toUngroupedFilter(filters) ? toFilter(filters) : filter;
 }
 
 const SAVED_VIEW_OVERRIDE_QUERY_PARAMETERS = [

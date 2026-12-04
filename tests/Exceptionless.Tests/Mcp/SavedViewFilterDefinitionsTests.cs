@@ -51,6 +51,8 @@ public sealed class SavedViewFilterDefinitionsTests(ITestOutputHelper output) : 
     [InlineData("""[{"type":"status","value":["open"]}]""", "status:fixed", true)]
     [InlineData("""[{"type":"status","value":["open"]}]""", "status:open", false)]
     [InlineData("""[{"type":"status","value":["open"]}]""", null, false)]
+    [InlineData("""[{"type":"tag","value":["critical"]},{"type":"keyword","value":"type:error OR type:log"}]""", "tag:critical type:error OR type:log", false)]
+    [InlineData("""[{"type":"tag","value":["critical"]},{"type":"keyword","value":"type:error OR type:log"}]""", "tag:critical (type:error OR type:log)", false)]
     public void IsRawFilter_View_OnlyWhenChipsCannotRepresentTheFilter(string? definitions, string? filter, bool expected)
     {
         // Arrange

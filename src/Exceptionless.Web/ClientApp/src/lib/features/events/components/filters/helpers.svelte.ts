@@ -440,6 +440,15 @@ export function toFilterFromSerializedFilters(json: string): null | string {
     return filter || null;
 }
 
+/** The filter views were saved with before raw OR filters were grouped, so those views still match their chips. */
+export function toUngroupedFilter(filters: IFilter[]): string {
+    return filters
+        .map((f) => f.toFilter())
+        .filter(Boolean)
+        .join(' ')
+        .trim();
+}
+
 export function updateFilterCache(cacheKey: string, filters: IFilter[]) {
     // Prevent unbounded growth
     if (filterCache.size >= 100) {

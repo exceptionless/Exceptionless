@@ -509,12 +509,14 @@
 
     function onFiltersReordered(reordered: FacetedFilter.IFilter[]): void {
         // Only the chip order changed, so the results are the same: keep the page, the selection and the history entry.
+        const previousIdentity = allMatching.identity;
         updateFilters(reordered, {
             clearPagination: false,
             clearSelection: false,
             history: 'replace'
         });
         filters = reordered;
+        allMatching.keep(previousIdentity);
     }
 
     function updateFilters(

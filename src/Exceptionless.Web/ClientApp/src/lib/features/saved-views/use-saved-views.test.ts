@@ -391,6 +391,22 @@ describe('useSavedViews', () => {
             // Assert
             expect(result).toBeNull();
         });
+
+        it('reads a filter saved before raw OR filters were grouped as the grouped filter its chips build', () => {
+            // Arrange
+            const definitions = JSON.stringify([
+                { type: 'tag', value: ['critical'] },
+                { type: 'keyword', value: 'type:error OR type:log' }
+            ]);
+
+            // Act
+            const legacy = getComparableSavedViewFilter('tag:critical type:error OR type:log', definitions, null);
+            const custom = getComparableSavedViewFilter('type:error', definitions, null);
+
+            // Assert
+            expect(legacy).toBe('tag:critical (type:error OR type:log)');
+            expect(custom).toBe('type:error');
+        });
     });
 
     describe('time comparison', () => {

@@ -48,6 +48,15 @@ export function createAllMatchingSelection(getIdentity: () => string, refreshCou
             return getIdentity();
         },
         /**
+         * Keeps the selection when the query changed only in form, such as rearranged filter chips that still match the
+         * same items. Pass the identity captured before the change.
+         */
+        keep(previousIdentity: string) {
+            if (selection && selection.identity === previousIdentity) {
+                selection.identity = getIdentity();
+            }
+        },
+        /**
          * Selects everything matching the current query. When an expected identity is given and the query changed in
          * the meantime (the count was fetched for a different filter), nothing is selected and false is returned.
          */
