@@ -1608,7 +1608,7 @@ public sealed class OAuthEndpointTests : IntegrationTestsBase
 
         // Assert
         Assert.Equal(
-            $"project:{TestConstants.ProjectId} (status:open OR status:regressed) type:error OR type:log",
+            $"project:{TestConstants.ProjectId} (status:open OR status:regressed) (type:error OR type:log)",
             result.GetProperty("data").GetProperty("filter").GetString());
     }
 

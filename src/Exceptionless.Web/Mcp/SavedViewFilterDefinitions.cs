@@ -115,12 +115,47 @@ internal static partial class SavedViewFilterDefinitions
 
     public static string? ToFilter(JsonArray definitions)
     {
-        string filter = String.Join(' ', definitions
+        string[] clauses = definitions
             .OfType<JsonObject>()
             .Select(ToClause)
-            .Where(clause => clause.Length > 0)).Trim();
+            .Where(clause => clause.Length > 0)
+            .ToArray();
 
+        // Each chip is its own AND clause, so an ungrouped OR in a search chip must not reach into its neighbours.
+        string filter = String.Join(' ', clauses.Length > 1 ? clauses.Select(GroupOrExpression) : clauses).Trim();
         return filter.Length > 0 ? filter : null;
+    }
+
+    private static string GroupOrExpression(string expression)
+    {
+        string unquoted = QuotedTextRegex().Replace(expression, "\"\"");
+        if (!OrOperatorRegex().IsMatch(unquoted) || IsWrappedInParentheses(unquoted.Trim()))
+            return expression;
+
+        return $"({expression.Trim()})";
+    }
+
+    private static bool IsWrappedInParentheses(string expression)
+    {
+        if (!expression.StartsWith('(') || !expression.EndsWith(')'))
+            return false;
+
+        int depth = 0;
+        for (int index = 0; index < expression.Length; index++)
+        {
+            if (expression[index] == '(')
+            {
+                depth++;
+            }
+            else if (expression[index] == ')')
+            {
+                depth--;
+                if (depth == 0 && index < expression.Length - 1)
+                    return false;
+            }
+        }
+
+        return depth == 0;
     }
 
     private static int Find(JsonArray definitions, string type, string? term)
@@ -226,4 +261,10 @@ internal static partial class SavedViewFilterDefinitions
 
     [GeneratedRegex(@"[+\-&|!(){}\[\]^""~*?:\\/\s]", RegexOptions.CultureInvariant)]
     private static partial Regex SpecialCharacterRegex();
+
+    [GeneratedRegex(@"""(?:\\.|[^""\\])*""", RegexOptions.CultureInvariant)]
+    private static partial Regex QuotedTextRegex();
+
+    [GeneratedRegex(@"(^|\s)(OR|\|\|)(\s|$)", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    private static partial Regex OrOperatorRegex();
 }

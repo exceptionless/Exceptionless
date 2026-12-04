@@ -91,7 +91,7 @@ public sealed class SavedViewFilterDefinitionsTests(ITestOutputHelper output) : 
         SavedViewFilterDefinitions.Set(definitions, "tag", new JsonArray("b"));
 
         // Assert
-        Assert.Equal("project:a tag:b status:open OR type:error", SavedViewFilterDefinitions.ToFilter(definitions));
+        Assert.Equal("project:a tag:b (status:open OR type:error)", SavedViewFilterDefinitions.ToFilter(definitions));
         Assert.Equal("(project:a AND (tag:b AND (status:open OR type:error)))", GetQueryGrouping(new LuceneQueryParser().Parse(SavedViewFilterDefinitions.ToFilter(definitions)!)));
     }
 
@@ -109,7 +109,7 @@ public sealed class SavedViewFilterDefinitionsTests(ITestOutputHelper output) : 
         var query = new LuceneQueryParser().Parse(filter!);
 
         // Assert
-        Assert.Equal("tag:critical type:error OR type:log", filter);
+        Assert.Equal("tag:critical (type:error OR type:log)", filter);
         Assert.Equal("(tag:critical AND (type:error OR type:log))", GetQueryGrouping(query));
     }
 

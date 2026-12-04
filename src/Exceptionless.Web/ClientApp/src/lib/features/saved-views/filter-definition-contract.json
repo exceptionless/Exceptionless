@@ -45,5 +45,20 @@
             { "type": "unknown", "value": "ignored" }
         ],
         "filter": "first:true _missing_:hidden value:1.5 reference:\"abc 123\" (reference:\"session-1\" OR ref.session:\"session-1\") user.name:\"Jane Doe\" _missing_:source version:1.0.0"
+    },
+    {
+        "name": "search chips with OR next to other chips are grouped",
+        "definitions": [
+            { "type": "tag", "value": ["production"] },
+            { "type": "keyword", "value": "reference:a OR reference:b" },
+            { "type": "keyword", "value": "message:\"this OR that\"" },
+            { "type": "keyword", "value": "(status:open OR status:regressed)" }
+        ],
+        "filter": "tag:production (reference:a OR reference:b) message:\"this OR that\" (status:open OR status:regressed)"
+    },
+    {
+        "name": "a lone search chip with OR is left as is",
+        "definitions": [{ "type": "keyword", "value": "reference:a OR reference:b" }],
+        "filter": "reference:a OR reference:b"
     }
 ]
