@@ -2,7 +2,7 @@
     import type { ErrorInfo, InnerErrorInfo } from '#features/events/models/event-data.ts';
 
     import { Code } from '#comp/typography/index.ts';
-    import { getErrors } from '#features/events/persistent-event.ts';
+    import { getDisplayedErrors, showsRawStackTrace } from '#features/events/persistent-event.ts';
 
     import StackTraceFrames from './stack-trace-frames.svelte';
     import StackTraceHeader from './stack-trace-header.svelte';
@@ -14,17 +14,17 @@
     let { error }: Props = $props();
 
     function chain(root: InnerErrorInfo): InnerErrorInfo[] {
-        return getErrors(root as ErrorInfo).toReversed();
+        return getDisplayedErrors(root as ErrorInfo).toReversed();
     }
 </script>
 
 {#snippet level(item: InnerErrorInfo)}
-    <StackTraceHeader error={item} />{#if item.stack_trace?.length}<StackTraceFrames error={item} />{:else if item.raw_stack_trace}<div
-            class="bg-inherit pl-[10px]"
-            data-slot="raw-stack-trace"
-        >
+    <StackTraceHeader error={item} />{#if showsRawStackTrace(item)}<div class="bg-inherit pl-[10px]" data-slot="raw-stack-trace">
             {item.raw_stack_trace}
-        </div>{/if}{#if item.inner_errors?.length}<div class="border-border mt-1 ml-[10px] border-l-2 pl-2" data-slot="aggregate-errors">
+        </div>{:else if item.stack_trace?.length}<StackTraceFrames error={item} />{/if}{#if item.inner_errors?.length}<div
+            class="border-border mt-1 ml-[10px] border-l-2 pl-2"
+            data-slot="aggregate-errors"
+        >
             {#each item.inner_errors as child, childIndex (childIndex)}<div data-slot="aggregate-child">{@render tree(child)}</div>{/each}
         </div>{/if}
 {/snippet}

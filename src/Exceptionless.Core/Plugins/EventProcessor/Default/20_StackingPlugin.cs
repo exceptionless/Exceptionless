@@ -67,9 +67,10 @@ public sealed class StackingPlugin : EventProcessorPluginBase
 
         context.SignatureHash = result.Hash;
 
+        // The target describes the error as it happened; the signature's message has its variable parts replaced.
         var targetInfo = result.ToSettingsDictionary();
-        if (result.TargetMethod is not null && !targetInfo.ContainsKey("Message"))
-            targetInfo.AddItemIfNotEmpty("Message", result.TypeError.Message ?? result.TargetError.Message);
+        targetInfo.Remove("Message");
+        targetInfo.AddItemIfNotEmpty("Message", result.TypeError.Message ?? result.TargetError.Message);
 
         // A wrapper's message ("An error occurred while saving the entity changes") says nothing about the problem, so the
         // stack is titled with the message of the error the stack is grouped by.

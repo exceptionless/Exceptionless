@@ -94,12 +94,28 @@ describe('StackTrace', () => {
         expect(container.querySelector('[data-slot="stack-trace-frames"]')).toBeNull();
     });
 
-    it('prefers parsed frames over the raw stack trace', () => {
+    it('shows the raw stack trace the runtime printed over the frames the server parsed from it', () => {
         // Arrange
         const error: ErrorInfo = {
-            raw_stack_trace: 'raw text',
-            stack_trace: [{ declaring_type: 'Example', name: 'Run' }],
-            type: 'System.Exception'
+            raw_stack_trace: 'TypeError: x is undefined\n    at submitOrder (checkout.ts:42:13)',
+            stack_trace: [{ column: 13, file_name: 'checkout.ts', line_number: 42, name: 'submitOrder' }],
+            type: 'TypeError'
+        };
+
+        // Act
+        const { container } = render(StackTrace, { error });
+
+        // Assert
+        expect(container.querySelector('[data-slot="raw-stack-trace"]')?.textContent).toContain('at submitOrder (checkout.ts:42:13)');
+        expect(container.querySelector('[data-slot="stack-trace-frames"]')).toBeNull();
+    });
+
+    it('shows source-mapped frames instead of the minified raw stack trace', () => {
+        // Arrange
+        const error: ErrorInfo = {
+            raw_stack_trace: '    at a (app.min.js:1:4022)',
+            stack_trace: [{ data: { '@source_map': true }, file_name: 'src/checkout.ts', line_number: 42, name: 'submitOrder' }],
+            type: 'TypeError'
         };
 
         // Act
@@ -108,6 +124,26 @@ describe('StackTrace', () => {
         // Assert
         expect(container.querySelectorAll('[data-slot="stack-trace-frame"]')).toHaveLength(1);
         expect(container.querySelector('[data-slot="raw-stack-trace"]')).toBeNull();
+    });
+
+    it('does not repeat causes the server parsed out of a raw stack trace', () => {
+        // Arrange
+        const error: ErrorInfo = {
+            inner: { message: 'Deadlock found', stack_trace: [{ declaring_type: 'Driver', name: 'Execute' }], type: 'java.sql.SQLException' },
+            message: 'Save failed',
+            raw_stack_trace:
+                'com.acme.SaveException: Save failed\n\tat com.acme.Orders.save(Orders.java:10)\nCaused by: java.sql.SQLException: Deadlock found\n\tat Driver.Execute(Driver.java:5)',
+            stack_trace: [{ declaring_type: 'Orders', name: 'save' }],
+            type: 'com.acme.SaveException'
+        };
+
+        // Act
+        const { container } = render(StackTrace, { error });
+
+        // Assert
+        expect(container.querySelectorAll('[data-slot="raw-stack-trace"]')).toHaveLength(1);
+        expect(container.querySelector('[data-slot="stack-trace-frames"]')).toBeNull();
+        expect(container.textContent).toContain('Caused by: java.sql.SQLException: Deadlock found');
     });
 
     it('renders each aggregate child with its own header and frames', () => {

@@ -99,6 +99,37 @@ public sealed partial class EventPipelineTests
     }
 
     [Fact]
+    public async Task RunAsync_PlatformStackingWithMessageInSignature_KeepsTheRealMessageInTheTarget()
+    {
+        // Arrange
+        var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
+        var project = CreateProject(StackingVersions.Platform);
+        var ev = GenerateEvent(type: Event.KnownTypes.Error);
+        ev.Data = new DataDictionary
+        {
+            [Event.KnownDataKeys.SimpleError] = new SimpleError
+            {
+                Type = "OrderSyncException",
+                Message = "Order 48213 failed to sync",
+                StackTrace = "Error: Order 48213 failed to sync\n    at sync.ts:42:13"
+            }
+        };
+
+        // Act
+        var context = await _pipeline.RunAsync(ev, organization, project);
+
+        // Assert
+        Assert.False(context.HasError, context.ErrorMessage);
+        await RefreshDataAsync();
+        var stack = await _stackRepository.GetByIdAsync(ev.StackId);
+        Assert.Equal("Order <n> failed to sync", stack?.SignatureInfo["Message"]);
+
+        var stored = await _eventRepository.GetByIdAsync(ev.Id);
+        var targetInfo = stored?.GetError(_serializer, _logger)?.Data?.GetValue<SettingsDictionary>(Error.KnownDataKeys.TargetInfo, _serializer);
+        Assert.Equal("Order 48213 failed to sync", targetInfo?["Message"]);
+    }
+
+    [Fact]
     public async Task RunAsync_LegacyProject_KeepsLegacyStackingForRawAndSimpleErrors()
     {
         // Arrange
