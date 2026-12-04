@@ -1,4 +1,5 @@
 using Exceptionless.Core;
+using Foundatio.Xunit;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -6,8 +7,66 @@ using Xunit;
 
 namespace Exceptionless.Tests;
 
-public class BootstrapperTests
+public class BootstrapperTests(ITestOutputHelper output) : TestWithLoggingBase(output)
 {
+    [Fact]
+    public void LogConfiguration_ExplicitRedisSelectors_ReportsNamedNativeEndpoint()
+    {
+        // Arrange
+        const string native = "localhost:6379,password=synthetic,abortConnect=false";
+        var options = CreateOptions(
+        [
+            new("BaseURL", "http://localhost"),
+            new("ConnectionStrings:Redis", native),
+            new("ConnectionStrings:Cache", "provider=redis;server=ignored-cache:6380"),
+            new("ConnectionStrings:MessageBus", "provider=redis;server=ignored-message-bus:6381"),
+            new("ConnectionStrings:Queue", "provider=redis;server=ignored-queue:6382")
+        ]);
+        var logger = new CollectingLogger(LogLevel.Information);
+        using var serviceProvider = CreateServiceProvider("Integration");
+
+        // Act
+        Bootstrapper.LogConfiguration(serviceProvider, options, logger);
+
+        // Assert
+        Assert.Equal(native, options.CacheOptions.ConnectionString);
+        Assert.Equal(native, options.MessageBusOptions.ConnectionString);
+        Assert.Equal(native, options.QueueOptions.ConnectionString);
+        string summary = Assert.Single(logger.Entries, entry => entry.Message.StartsWith("Startup infrastructure:", StringComparison.Ordinal)).Message;
+        Assert.Contains("cache redis at localhost:6379; message bus redis at localhost:6379; queue redis at localhost:6379;", summary);
+        Assert.DoesNotContain("synthetic", summary);
+    }
+
+    [Theory]
+    [InlineData("provider=rabbitmq;server=amqp://ignored:5673", "amqp://local-user:synthetic%21@localhost:5672/local%2Ftest")]
+    [InlineData("provider=rabbitmq;server=amqp://local-user:synthetic%21@localhost:5672/local%2Ftest", null)]
+    public void ReadFromConfiguration_ExplicitRabbitMqSelector_PreservesNativeUri(string selector, string? namedConnection)
+    {
+        // Arrange
+        const string native = "amqp://local-user:synthetic%21@localhost:5672/local%2Ftest";
+        var options = CreateOptions(
+        [
+            new("BaseURL", "http://localhost"),
+            new("ConnectionStrings:MessageBus", selector),
+            new("ConnectionStrings:RabbitMQ", namedConnection),
+            new("ConnectionStrings:Redis", "localhost:6379")
+        ]);
+        var logger = new CollectingLogger(LogLevel.Information);
+        using var serviceProvider = CreateServiceProvider("Integration");
+
+        // Act
+        Bootstrapper.LogConfiguration(serviceProvider, options, logger);
+
+        // Assert
+        Assert.Equal("rabbitmq", options.MessageBusOptions.Provider);
+        Assert.Equal(native, options.MessageBusOptions.ConnectionString);
+        string summary = Assert.Single(logger.Entries, entry => entry.Message.StartsWith("Startup infrastructure:", StringComparison.Ordinal)).Message;
+        Assert.Contains("message bus rabbitmq at amqp://localhost:5672;", summary);
+        Assert.DoesNotContain("local-user", summary);
+        Assert.DoesNotContain("synthetic", summary);
+        Assert.DoesNotContain("local%2Ftest", summary);
+    }
+
     [Fact]
     public void LogConfiguration_ConfiguredServices_LogsCuratedSafeSummary()
     {
