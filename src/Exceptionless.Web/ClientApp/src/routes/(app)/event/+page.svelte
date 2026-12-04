@@ -65,6 +65,7 @@
     import { organization } from '#features/organizations/context.svelte.ts';
     import { premiumPage } from '#features/organizations/premium-page.svelte.ts';
     import SavedViewPicker from '#features/saved-views/components/saved-view-picker.svelte';
+    import { applyFilterOrder, getFilterOrder } from '#features/saved-views/saved-view-drafts.ts';
     import { isSavedViewHydrationPending, isSavedViewUnavailable, useSavedViews } from '#features/saved-views/use-saved-views.svelte.ts';
     import { createAllMatchingSelection, getAllMatchingIdentity } from '#features/shared/all-matching-selection.svelte.ts';
     import * as agg from '#features/shared/api/aggregations.ts';
@@ -459,7 +460,7 @@
             }
 
             isInternalFilterUpdate = false;
-            filters = getCurrentFilters(currentQueryParams);
+            filters = keepChipOrder(getCurrentFilters(currentQueryParams), savedViewChanged);
         },
         {
             lazy: true
@@ -472,6 +473,11 @@
         queryParams.update(LIST_FILTER_QUERY_PARAM_RESET);
         savedViewsState.handleResetToSaved();
         filters = getCurrentFilters();
+    }
+
+    /** URL changes within the same view rebuild filters from the saved definition, so keep the user's chip order. */
+    function keepChipOrder(rebuilt: FacetedFilter.IFilter[], savedViewChanged: boolean): FacetedFilter.IFilter[] {
+        return savedViewChanged ? rebuilt : applyFilterOrder(rebuilt, getFilterOrder(filters ?? []));
     }
 
     async function onFilterChanged(addedOrUpdated: FacetedFilter.IFilter): Promise<void> {

@@ -34,6 +34,20 @@ test('filter chips keep the order the user arranges until it is saved with the v
         await expect(page.getByLabel('Unsaved view changes')).toBeVisible();
     });
 
+    await test.step('the order survives URL changes within the view', async () => {
+        // Arrange
+        await page.getByRole('button', { name: /^Date/ }).filter({ visible: true }).first().click();
+        await page.getByRole('button', { name: 'Last 30 days' }).click();
+        await expect(page).toHaveURL(/[?&]time=30d(?:&|$)/);
+
+        // Act
+        await page.goBack();
+
+        // Assert
+        await expect(page).not.toHaveURL(/[?&]time=30d(?:&|$)/);
+        await expect.poll(() => getChipTitles(page)).toEqual(['Reference', 'Date']);
+    });
+
     await test.step('the unsaved order survives a reload', async () => {
         // Arrange
         await pendingApiRequests.waitForPendingRequests();
