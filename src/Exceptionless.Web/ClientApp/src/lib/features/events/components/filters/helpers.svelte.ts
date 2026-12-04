@@ -1,4 +1,4 @@
-import { SvelteMap } from 'svelte/reactivity';
+import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 
 import type { IFilter } from '#comp/faceted-filter/index.ts';
 import type { LogLevel } from '#features/events/models/event-data.ts';
@@ -26,6 +26,8 @@ import {
 
 const filterCache = new SvelteMap<null | string, IFilter[]>();
 
+export const TIME_FILTER_KEY = 'date-date';
+
 interface SerializedFilter {
     hidden?: boolean;
     term?: string;
@@ -34,7 +36,7 @@ interface SerializedFilter {
 }
 
 export function applyTimeFilter(filters: IFilter[], time: null | string): IFilter[] {
-    const dateFilterIndex = filters.findIndex((f) => f.key === 'date-date');
+    const dateFilterIndex = filters.findIndex((f) => f.key === TIME_FILTER_KEY);
     if (dateFilterIndex >= 0) {
         if (time) {
             const dateFilter = filters[dateFilterIndex] as DateFilter;
@@ -43,7 +45,9 @@ export function applyTimeFilter(filters: IFilter[], time: null | string): IFilte
             filters.splice(dateFilterIndex, 1);
         }
     } else if (time) {
-        filters.push(new DateFilter('date', time));
+        // Without a stored position, the time range goes right after the project scope.
+        const projectFilterIndex = filters.findIndex((f) => f.type === 'project');
+        filters.splice(projectFilterIndex + 1, 0, new DateFilter('date', time));
     }
 
     return filters;
@@ -128,6 +132,69 @@ export function getProjectScopeFilter(filters: IFilter[]): string {
 
 export function getStackFilter(filters: IFilter[]): StringFilter | undefined {
     return filters.find((f) => f.type === 'string') as StringFilter;
+}
+
+/** The time range filter, as opposed to other date-type filters such as a stack's fixed date. */
+export function getTimeFilter(filters: IFilter[]): DateFilter | undefined {
+    return filters.find((f) => f.key === TIME_FILTER_KEY) as DateFilter | undefined;
+}
+
+/**
+ * Replaces filters for each override key in the slots they occupy, so overrides keep the user's order. Each slot takes
+ * an identical override first, then the next unused one with that key. Extra overrides follow the key's last slot,
+ * overrides for keys missing from the base are appended, and slots left without an override are removed.
+ */
+export function mergeFilterOverrides(baseFilters: IFilter[], overrideFilters: IFilter[], overrideKeys: Iterable<string>): IFilter[] {
+    const keys = new SvelteSet(overrideKeys);
+    if (keys.size === 0) {
+        return baseFilters;
+    }
+
+    const pending = new SvelteMap<string, IFilter[]>();
+    for (const filter of overrideFilters) {
+        if (keys.has(filter.key)) {
+            pending.set(filter.key, [...(pending.get(filter.key) ?? []), filter]);
+        }
+    }
+
+    const lastSlotByKey = new SvelteMap<string, number>();
+    baseFilters.forEach((filter, index) => lastSlotByKey.set(filter.key, index));
+
+    // Two passes so an unchanged override keeps its own slot even when an earlier same-key slot was edited.
+    const slotReplacements = new SvelteMap<number, IFilter>();
+    baseFilters.forEach((filter, index) => {
+        const replacements = keys.has(filter.key) ? pending.get(filter.key) : undefined;
+        const definition = serializeFilters([filter]);
+        const matchIndex = replacements?.findIndex((replacement) => serializeFilters([replacement]) === definition) ?? -1;
+        if (matchIndex !== -1) {
+            slotReplacements.set(index, replacements!.splice(matchIndex, 1)[0]!);
+        }
+    });
+
+    const result: IFilter[] = [];
+    baseFilters.forEach((filter, index) => {
+        if (!keys.has(filter.key)) {
+            result.push(filter);
+            return;
+        }
+
+        const replacements = pending.get(filter.key) ?? [];
+        const replacement = slotReplacements.get(index) ?? replacements.shift();
+        if (replacement) {
+            result.push(replacement);
+        }
+
+        if (lastSlotByKey.get(filter.key) === index) {
+            result.push(...replacements);
+            pending.delete(filter.key);
+        }
+    });
+
+    for (const replacements of pending.values()) {
+        result.push(...replacements);
+    }
+
+    return result;
 }
 
 export function quote(value?: null | string): string | undefined {
@@ -363,16 +430,23 @@ export function hasSingleTypeFilter(filter: null | string | undefined): boolean 
 }
 
 export function toFilter(filters: IFilter[]): string {
-    return filters
-        .map((f) => f.toFilter())
-        .filter(Boolean)
-        .join(' ')
-        .trim();
+    const parts = filters.map((f) => f.toFilter()).filter(Boolean);
+    // Each chip is its own AND clause, so an ungrouped OR in a raw filter must not reach into its neighbours.
+    return (parts.length > 1 ? parts.map(groupOrExpression) : parts).join(' ').trim();
 }
 
 export function toFilterFromSerializedFilters(json: string): null | string {
     const filter = toFilter(deserializeFilters(json).filter((f) => f.type !== 'date'));
     return filter || null;
+}
+
+/** The filter views were saved with before raw OR filters were grouped, so those views still match their chips. */
+export function toUngroupedFilter(filters: IFilter[]): string {
+    return filters
+        .map((f) => f.toFilter())
+        .filter(Boolean)
+        .join(' ')
+        .trim();
 }
 
 export function updateFilterCache(cacheKey: string, filters: IFilter[]) {
@@ -384,6 +458,35 @@ export function updateFilterCache(cacheKey: string, filters: IFilter[]) {
 
     filterCache.delete(cacheKey);
     filterCache.set(cacheKey, filters);
+}
+
+function groupOrExpression(expression: string): string {
+    const unquoted = expression.replace(/"(?:\\.|[^"\\])*"/g, '""');
+    if (!/(^|\s)(OR|\|\|)(\s|$)/i.test(unquoted) || isWrappedInParentheses(unquoted.trim())) {
+        return expression;
+    }
+
+    return `(${expression.trim()})`;
+}
+
+function isWrappedInParentheses(expression: string): boolean {
+    if (!expression.startsWith('(') || !expression.endsWith(')')) {
+        return false;
+    }
+
+    let depth = 0;
+    for (let index = 0; index < expression.length; index++) {
+        if (expression[index] === '(') {
+            depth++;
+        } else if (expression[index] === ')') {
+            depth--;
+            if (depth === 0 && index < expression.length - 1) {
+                return false;
+            }
+        }
+    }
+
+    return depth === 0;
 }
 
 function mergeDuplicateFilter(existingFilter: IFilter, filter: IFilter): void {

@@ -4,6 +4,8 @@ import {
     applyTimeFilter,
     deserializeFilters,
     filterChanged,
+    getTimeFilter,
+    mergeFilterOverrides,
     quoteIfSpecialCharacters,
     serializeFilters,
     shouldRefreshPersistentEventRemoval,
@@ -86,6 +88,39 @@ describe('TagFilter', () => {
     });
 });
 
+describe('toFilter', () => {
+    it('groups a raw OR filter so rearranging chips keeps its meaning', () => {
+        // Arrange
+        const raw = new KeywordFilter('reference:a OR reference:b');
+        const tag = new TagFilter(['production'] as never[]);
+
+        // Act
+        const before = toFilter([raw, tag]);
+        const after = toFilter([tag, raw]);
+
+        // Assert
+        expect(before).toBe('(reference:a OR reference:b) tag:production');
+        expect(after).toBe('tag:production (reference:a OR reference:b)');
+    });
+
+    it('leaves a lone, grouped, or quoted OR raw filter unchanged', () => {
+        // Arrange
+        const tag = new TagFilter(['production'] as never[]);
+
+        // Act
+        const alone = toFilter([new KeywordFilter('status:open OR status:regressed')]);
+        const grouped = toFilter([new KeywordFilter('(status:open OR status:regressed)'), tag]);
+        const quoted = toFilter([new KeywordFilter('message:"this OR that"'), tag]);
+        const split = toFilter([new KeywordFilter('(a) OR (b)'), tag]);
+
+        // Assert
+        expect(alone).toBe('status:open OR status:regressed');
+        expect(grouped).toBe('(status:open OR status:regressed) tag:production');
+        expect(quoted).toBe('message:"this OR that" tag:production');
+        expect(split).toBe('((a) OR (b)) tag:production');
+    });
+});
+
 describe('applyTimeFilter', () => {
     it('removes an existing date filter when time is explicitly empty', () => {
         // Arrange
@@ -96,6 +131,117 @@ describe('applyTimeFilter', () => {
 
         // Assert
         expect(result.map((filter) => filter.key)).toEqual(['string-stack']);
+    });
+
+    it('updates the time range where it already is', () => {
+        // Arrange
+        const filters = [new StatusFilter(['open'] as never[]), new DateFilter('date', '[now-7d TO now]'), new ProjectFilter(['project-1'])];
+
+        // Act
+        const result = applyTimeFilter(filters, '[now-30d TO now]');
+
+        // Assert
+        expect(result.map((filter) => filter.key)).toEqual(['status', 'date-date', 'project']);
+        expect((result[1] as DateFilter).value).toBe('[now-30d TO now]');
+    });
+
+    it('adds a missing time range right after the project', () => {
+        // Arrange
+        const filters = [new StatusFilter(['open'] as never[]), new ProjectFilter(['project-1']), new TagFilter(['tag'] as never[])];
+
+        // Act
+        const result = applyTimeFilter(filters, '[now-7d TO now]');
+
+        // Assert
+        expect(result.map((filter) => filter.key)).toEqual(['status', 'project', 'date-date', 'tag']);
+    });
+
+    it('adds a missing time range first when there is no project', () => {
+        // Arrange
+        const filters = [new StatusFilter(['open'] as never[])];
+
+        // Act
+        const result = applyTimeFilter(filters, '[now-7d TO now]');
+
+        // Assert
+        expect(result.map((filter) => filter.key)).toEqual(['date-date', 'status']);
+    });
+});
+
+describe('getTimeFilter', () => {
+    it('finds the time range even when another date filter comes first', () => {
+        // Arrange
+        const fixedOn = new DateFilter('fixedon', '[now-1d TO now]');
+        const time = new DateFilter('date', '[now-7d TO now]');
+
+        // Act
+        const result = getTimeFilter([fixedOn, time]);
+
+        // Assert
+        expect(result).toBe(time);
+    });
+});
+
+describe('mergeFilterOverrides', () => {
+    it('replaces overridden filters in place and appends new ones', () => {
+        // Arrange
+        const base = [new ProjectFilter(['a']), new DateFilter('date', '[now-7d TO now]'), new StatusFilter(['open'] as never[])];
+        const overrides = [new TagFilter(['tag'] as never[]), new ProjectFilter(['b'])];
+
+        // Act
+        const result = mergeFilterOverrides(base, overrides, ['project', 'tag']);
+
+        // Assert
+        expect(result.map((filter) => filter.key)).toEqual(['project', 'date-date', 'status', 'tag']);
+        expect((result[0] as ProjectFilter).value).toEqual(['b']);
+    });
+
+    it('keeps raw filters that share a key in their separate slots', () => {
+        // Arrange
+        const base = [new KeywordFilter('error.type:A'), new ProjectFilter(['a']), new KeywordFilter('error.type:B')];
+        const overrides = [new KeywordFilter('error.type:B'), new KeywordFilter('error.type:A')];
+
+        // Act
+        const result = mergeFilterOverrides(base, overrides, ['keyword']);
+
+        // Assert
+        expect(result.map((filter) => filter.toFilter())).toEqual(['error.type:A', base[1]!.toFilter(), 'error.type:B']);
+    });
+
+    it('keeps an unchanged raw filter in its slot when an earlier one was edited', () => {
+        // Arrange
+        const base = [new KeywordFilter('error.type:A'), new ProjectFilter(['a']), new KeywordFilter('error.type:B')];
+        const overrides = [new KeywordFilter('error.type:B'), new KeywordFilter('error.type:C')];
+
+        // Act
+        const result = mergeFilterOverrides(base, overrides, ['keyword']);
+
+        // Assert
+        expect(result.map((filter) => filter.toFilter())).toEqual(['error.type:C', base[1]!.toFilter(), 'error.type:B']);
+    });
+
+    it("puts extra same-key overrides after that key's last slot", () => {
+        // Arrange
+        const base = [new KeywordFilter('error.type:A'), new ProjectFilter(['a']), new StatusFilter(['open'] as never[])];
+        const overrides = [new KeywordFilter('error.type:A'), new KeywordFilter('error.type:C')];
+
+        // Act
+        const result = mergeFilterOverrides(base, overrides, ['keyword']);
+
+        // Assert
+        expect(result.map((filter) => filter.key)).toEqual(['keyword', 'keyword', 'project', 'status']);
+        expect((result[1] as KeywordFilter).value).toBe('error.type:C');
+    });
+
+    it('drops override keys that have no replacement', () => {
+        // Arrange
+        const base = [new ProjectFilter(['a']), new StatusFilter(['open'] as never[])];
+
+        // Act
+        const result = mergeFilterOverrides(base, [], ['status']);
+
+        // Assert
+        expect(result.map((filter) => filter.key)).toEqual(['project']);
     });
 });
 

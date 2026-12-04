@@ -31,8 +31,11 @@
         filterChanged,
         filterRemoved,
         getFiltersFromCache,
+        getTimeFilter,
         hasSingleTypeFilter,
+        mergeFilterOverrides,
         serializeFilters,
+        TIME_FILTER_KEY,
         toFilter,
         updateFilterCache
     } from '#features/events/components/filters/helpers.svelte.ts';
@@ -60,6 +63,7 @@
     import { organization } from '#features/organizations/context.svelte.ts';
     import { premiumPage } from '#features/organizations/premium-page.svelte.ts';
     import SavedViewPicker from '#features/saved-views/components/saved-view-picker.svelte';
+    import { applyFilterOrder, getFilterOrder } from '#features/saved-views/saved-view-drafts.ts';
     import { isSavedViewHydrationPending, isSavedViewUnavailable, useSavedViews } from '#features/saved-views/use-saved-views.svelte.ts';
     import { createAllMatchingSelection, getAllMatchingIdentity } from '#features/shared/all-matching-selection.svelte.ts';
     import * as agg from '#features/shared/api/aggregations.ts';
@@ -349,20 +353,22 @@
     );
 
     function getCurrentFilters(params: ListFilterQueryParams = queryParams): FacetedFilter.IFilter[] {
-        return applyTimeFilter(getCurrentFiltersWithoutTime(params), getQueryTime(params));
+        return applyTimeFilter(getCurrentFiltersInViewOrder(params), getQueryTime(params));
     }
 
-    function getCurrentFiltersWithoutTime(params: ListFilterQueryParams = queryParams): FacetedFilter.IFilter[] {
+    /** Filters from the saved view and URL, keeping the time filter where the saved view put it. */
+    function getCurrentFiltersInViewOrder(params: ListFilterQueryParams = queryParams): FacetedFilter.IFilter[] {
         const savedViewFilters = getSavedViewFilters();
         const queryFilters = getQueryFilters(params) ?? [];
         const expressionFilters =
             params.filter != null ? getFiltersFromCache(filterCacheKey(params.filter), params.filter).filter((filter) => filter.type !== 'date') : [];
 
         if (savedViewFilters) {
+            const overrideFilters = [...expressionFilters, ...queryFilters];
             return mergeFilterOverrides(
-                savedViewFilters.filter((filter) => filter.type !== 'date'),
-                [...expressionFilters, ...queryFilters],
-                getQueryFilterRemovalKeys(savedViewFilters, params)
+                savedViewFilters.filter((filter) => filter.type !== 'date' || filter.key === TIME_FILTER_KEY),
+                overrideFilters,
+                [...overrideFilters.map((filter) => filter.key), ...getQueryFilterRemovalKeys(savedViewFilters, params)]
             );
         }
 
@@ -372,6 +378,10 @@
 
         const filter = savedViewsState.activeSavedView?.filter ?? DEFAULT_FILTER;
         return getFiltersFromCache(filterCacheKey(filter), filter).filter((filter) => filter.type !== 'date');
+    }
+
+    function getCurrentFiltersWithoutTime(params: ListFilterQueryParams = queryParams): FacetedFilter.IFilter[] {
+        return getCurrentFiltersInViewOrder(params).filter((filter) => filter.key !== TIME_FILTER_KEY);
     }
 
     function getQueryFilterRemovalKeys(savedViewFilters: FacetedFilter.IFilter[], params: ListFilterQueryParams = queryParams): string[] {
@@ -441,27 +451,17 @@
         return deserializeFilters(savedView.filter_definitions);
     }
 
-    function mergeFilterOverrides(
-        baseFilters: FacetedFilter.IFilter[],
-        overrideFilters: FacetedFilter.IFilter[],
-        removedFilterKeys: string[] = []
-    ): FacetedFilter.IFilter[] {
-        if (overrideFilters.length === 0 && removedFilterKeys.length === 0) {
-            return baseFilters;
-        }
-
-        const overrideKeys = new Set([...overrideFilters.map((filter) => filter.key), ...removedFilterKeys]);
-        return [...baseFilters.filter((filter) => !overrideKeys.has(filter.key)), ...overrideFilters];
-    }
-
     let filters = $state(getCurrentFilters());
     let isInternalFilterUpdate = false;
+    let keepSelectionOnInternalFilterUpdate = false;
     watch(
         [() => page.url.pathname, () => getListFilterQueryParams(queryParams), () => savedViewsState.activeSavedView],
         ([pathname, currentQueryParams, activeSavedView], [previousPathname, previousQueryParams, previousSavedView]) => {
             const savedViewChanged = pathname !== previousPathname || activeSavedView?.id !== previousSavedView?.id;
             const queryChanged = JSON.stringify(currentQueryParams) !== JSON.stringify(previousQueryParams);
-            if (savedViewChanged || queryChanged) {
+            const keepSelection = isInternalFilterUpdate && keepSelectionOnInternalFilterUpdate && !savedViewChanged;
+            keepSelectionOnInternalFilterUpdate = false;
+            if ((savedViewChanged || queryChanged) && !keepSelection) {
                 table.resetRowSelection();
             }
 
@@ -471,7 +471,7 @@
             }
 
             isInternalFilterUpdate = false;
-            const updatedFilters = getCurrentFilters(currentQueryParams);
+            const updatedFilters = keepChipOrder(getCurrentFilters(currentQueryParams), savedViewChanged);
             if (serializeFilters(filters ?? []) !== serializeFilters(updatedFilters)) {
                 filters = updatedFilters;
             }
@@ -487,6 +487,11 @@
         queryParams.update(LIST_FILTER_QUERY_PARAM_RESET);
         savedViewsState.handleResetToSaved();
         filters = getCurrentFilters();
+    }
+
+    /** URL changes within the same view rebuild filters from the saved definition, so keep the user's chip order. */
+    function keepChipOrder(rebuilt: FacetedFilter.IFilter[], savedViewChanged: boolean): FacetedFilter.IFilter[] {
+        return savedViewChanged ? rebuilt : applyFilterOrder(rebuilt, getFilterOrder(filters ?? []));
     }
 
     async function onFilterChanged(addedOrUpdated: FacetedFilter.IFilter) {
@@ -515,12 +520,27 @@
         filters = updatedFilters;
     }
 
-    function updateFilters(updatedFilters: FacetedFilter.IFilter[], options: { clearPagination?: boolean; history?: 'push' | 'replace' } = {}): void {
+    function onFiltersReordered(reordered: FacetedFilter.IFilter[]): void {
+        // Only the chip order changed, so the results are the same: keep the page, the selection and the history entry.
+        const previousIdentity = allMatching.identity;
+        updateFilters(reordered, {
+            clearPagination: false,
+            clearSelection: false,
+            history: 'replace'
+        });
+        filters = reordered;
+        allMatching.keep(previousIdentity);
+    }
+
+    function updateFilters(
+        updatedFilters: FacetedFilter.IFilter[],
+        options: { clearPagination?: boolean; clearSelection?: boolean; history?: 'push' | 'replace' } = {}
+    ): void {
         const shouldClearPagination = options.clearPagination ?? true;
         const filter = toFilter(updatedFilters.filter((f) => f.type !== 'date'));
         const expressionFilters = updatedFilters.filter((f) => f.type !== 'date' && !isQueryParamFilter(f));
         const filterParam = toFilter(expressionFilters);
-        const time = ((updatedFilters.find((f) => f.type === 'date') as DateFilter | undefined)?.value as string | undefined) ?? null;
+        const time = (getTimeFilter(updatedFilters)?.value as string | undefined) ?? null;
         const baseTime = savedViewsState.activeSavedView?.time ?? DEFAULT_TIME_RANGE;
         const baseFilter = savedViewsState.activeSavedView?.filter ?? DEFAULT_FILTER;
         const savedViewFilters = getSavedViewFilters();
@@ -549,7 +569,7 @@
         const shouldClearPaginationForFilter = shouldClearPagination && effectiveQueryWillChange;
         const paginationWillChange = shouldClearPaginationForFilter && queryParams.page != null;
 
-        if (effectiveQueryWillChange) {
+        if (effectiveQueryWillChange && (options.clearSelection ?? true)) {
             table.resetRowSelection();
         }
 
@@ -559,6 +579,7 @@
         // If the URL doesn't change, the watch won't fire and the flag would stay stale.
         if (paginationWillChange || urlQueryWillChange) {
             isInternalFilterUpdate = true;
+            keepSelectionOnInternalFilterUpdate = !(options.clearSelection ?? true);
         }
 
         queryParams.update(
@@ -988,8 +1009,8 @@
 <div class="flex flex-col">
     <div class="mb-4 flex flex-wrap items-start gap-2">
         <H3 class="my-0 shrink-0">{pageTitle}</H3>
-        <div class="order-3 flex w-full flex-wrap items-start gap-1.5 md:order-none md:w-auto md:min-w-0 md:flex-1">
-            <FacetedFilter.Root changed={onFilterChanged} {filters} remove={onFilterRemoved} time={getQueryTime()}>
+        <div class="order-3 flex w-full flex-wrap items-start gap-1.5 md:order-none md:w-auto md:flex-1">
+            <FacetedFilter.Root changed={onFilterChanged} {filters} remove={onFilterRemoved} reorder={onFiltersReordered} time={getQueryTime()}>
                 <OrganizationDefaultsFacetedFilterBuilder />
             </FacetedFilter.Root>
         </div>
