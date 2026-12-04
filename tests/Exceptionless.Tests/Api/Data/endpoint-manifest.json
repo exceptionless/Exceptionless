@@ -2146,6 +2146,20 @@
     "authenticationSchemes": []
   },
   {
+    "method": "POST",
+    "route": "/api/v2/projects/{id:objectid}/stacking/test",
+    "displayName": "HTTP: POST api/v2/projects/{id:objectid}/stacking/test",
+    "tags": [
+      "Project"
+    ],
+    "allowAnonymous": false,
+    "authorizationPolicies": [
+      "UserPolicy"
+    ],
+    "authorizationRoles": [],
+    "authenticationSchemes": []
+  },
+  {
     "method": "GET",
     "route": "/api/v2/projects/{id:objectid}/{integration:minlength(1)}/notifications",
     "displayName": "HTTP: GET api/v2/projects/{id:objectid}/{integration:minlength(1)}/notifications",
