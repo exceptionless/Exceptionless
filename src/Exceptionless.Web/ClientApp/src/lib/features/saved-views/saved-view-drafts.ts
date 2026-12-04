@@ -9,6 +9,7 @@ import {
 import type { AutoFillColumnSelection } from './column-settings';
 
 const STORAGE_PREFIX = 'exceptionless:saved-view-draft:v1:';
+const FILTER_ORDER_KEY_SEPARATOR = '|';
 const MULTISET_FILTER_TYPES = new Set(['keyword']);
 
 export interface PendingSavedViewDraftTouches {
@@ -127,16 +128,40 @@ export function applyFilterChanges(serverFilters: IFilter[], changes: SavedViewF
     return result;
 }
 
-/** Puts filters in the stored chip order; filters the order doesn't know about keep their place after the known ones. */
+/**
+ * Puts filters in the stored chip order. Each filter matches its exact definition first, then any unused entry with the
+ * same key (its value changed since the order was stored); filters the order doesn't know about go after the known ones.
+ */
 export function applyFilterOrder(filters: IFilter[], order: string[] | undefined): IFilter[] {
     if (!order?.length) {
         return filters;
     }
 
-    const positions = new Map(order.map((token, index) => [token, index]));
+    const entries = order.map((token) => ({ key: getFilterOrderTokenKey(token), token, used: false }));
     const tokens = getFilterOrder(filters);
+    const ranks = filters.map((_, index) => {
+        const entry = entries.find((candidate) => !candidate.used && candidate.token === tokens[index]);
+        if (entry) {
+            entry.used = true;
+        }
+
+        return entry ? entries.indexOf(entry) : undefined;
+    });
+
+    filters.forEach((filter, index) => {
+        if (ranks[index] !== undefined) {
+            return;
+        }
+
+        const entry = entries.find((candidate) => !candidate.used && candidate.key === filter.key);
+        if (entry) {
+            entry.used = true;
+            ranks[index] = entries.indexOf(entry);
+        }
+    });
+
     return filters
-        .map((filter, index) => ({ filter, rank: positions.get(tokens[index]!) ?? order.length + index }))
+        .map((filter, index) => ({ filter, rank: ranks[index] ?? order.length + index }))
         .sort((a, b) => a.rank - b.rank)
         .map(({ filter }) => filter);
 }
@@ -266,13 +291,17 @@ export function clearSavedViewDraft(
     }
 }
 
-/** Identifies each filter by key plus its occurrence, so raw filters that share a key keep distinct positions. */
+/**
+ * Identifies each filter by key and definition, plus an occurrence for identical definitions, so different raw filters
+ * that share a key keep their own positions.
+ */
 export function getFilterOrder(filters: IFilter[]): string[] {
     const counts = new Map<string, number>();
     return filters.map((filter) => {
-        const occurrence = counts.get(filter.key) ?? 0;
-        counts.set(filter.key, occurrence + 1);
-        return `${filter.key}#${occurrence}`;
+        const identity = `${filter.key}${FILTER_ORDER_KEY_SEPARATOR}${serializeFilters([filter])}`;
+        const occurrence = counts.get(identity) ?? 0;
+        counts.set(identity, occurrence + 1);
+        return `${identity}#${occurrence}`;
     });
 }
 
@@ -412,6 +441,11 @@ function buildSerializedFilterCounts(filters: IFilter[]): Map<string, number> {
     }
 
     return counts;
+}
+
+function getFilterOrderTokenKey(token: string): string {
+    const separatorIndex = token.indexOf(FILTER_ORDER_KEY_SEPARATOR);
+    return separatorIndex === -1 ? token.slice(0, token.lastIndexOf('#')) : token.slice(0, separatorIndex);
 }
 
 function getLocalStorage(): DraftStorage | undefined {

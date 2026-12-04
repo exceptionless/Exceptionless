@@ -425,15 +425,28 @@ describe('saved view drafts', () => {
         expect(ordered.map((filter) => filter.key)).toEqual(['date-date', 'project', 'status']);
     });
 
-    it('orders raw filters that share a key by occurrence', () => {
+    it('keeps swapped raw filters that share a key in their new order', () => {
         // Arrange
-        const filters = [new KeywordFilter('a'), new ProjectFilter(), new KeywordFilter('b')];
+        const serverFilters = [new KeywordFilter('error.type:Local'), new KeywordFilter('error.type:Remote')];
+        const swapped = [serverFilters[1]!, serverFilters[0]!];
 
         // Act
-        const order = getFilterOrder(filters);
+        const restored = applyFilterOrder(applyFilterChanges(serverFilters, undefined), getFilterOrder(swapped));
 
         // Assert
-        expect(order).toEqual(['keyword#0', 'project#0', 'keyword#1']);
+        expect(restored.map((filter) => (filter as KeywordFilter).value)).toEqual(['error.type:Remote', 'error.type:Local']);
+    });
+
+    it('keeps a filter in its stored position after its value changes', () => {
+        // Arrange
+        const order = getFilterOrder([new StatusFilter([StackStatus.Open]), new ProjectFilter(['project-1'])]);
+        const changed = [new ProjectFilter(['project-2']), new StatusFilter([StackStatus.Open])];
+
+        // Act
+        const restored = applyFilterOrder(changed, order);
+
+        // Assert
+        expect(restored.map((filter) => filter.key)).toEqual(['status', 'project']);
     });
 
     it('round-trips a stored chip order through session storage', () => {
