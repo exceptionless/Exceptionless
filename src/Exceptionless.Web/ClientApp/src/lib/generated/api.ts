@@ -7,6 +7,11 @@ export enum StackStatus {
   Discarded = "discarded",
 }
 
+export enum ProjectIngestLimitType {
+  Fixed = 0,
+  PercentOfOrganizationLimit = 1,
+}
+
 export enum BulkOperationSelectionKind {
   Ids = "Ids",
   Filter = "Filter",
@@ -311,6 +316,7 @@ export interface NewProject {
   organization_id: string;
   name: string;
   delete_bot_data_enabled: boolean;
+  ingest_limit?: null | ProjectIngestLimit;
   promoted_tabs?: string[] | null;
 }
 
@@ -483,6 +489,15 @@ export interface OAuthTokenResponse {
   resource?: null | string;
 }
 
+export interface OrganizationBudgetAlertSettings {
+  enabled: boolean;
+  /**
+   * Percentage thresholds of the organization's effective monthly event allowance.
+   * Example: [50, 80, 90].
+   */
+  thresholds: number[];
+}
+
 export interface PersistentEvent {
   /**
    * Unique id that identifies an event.
@@ -612,6 +627,14 @@ export interface ProjectEnvironmentSettings {
   discard_unlisted_environments: boolean;
   discard_events_without_environment: boolean;
   notify_other_environments: boolean;
+}
+
+export interface ProjectIngestLimit {
+  type: ProjectIngestLimitType;
+  /** @format int32 */
+  fixed_limit?: null | number;
+  /** @format double */
+  percent_of_organization_limit?: null | number;
 }
 
 export interface RecordProductTourResult {
@@ -800,10 +823,17 @@ export interface UpdateEventSubmissionSettings {
 }
 
 /** A class the tracks changes (i.e. the Delta) for a particular TEntityType. */
+export interface UpdateOrganization {
+  name: string;
+  budget_alert_settings?: null | OrganizationBudgetAlertSettings;
+}
+
+/** A class the tracks changes (i.e. the Delta) for a particular TEntityType. */
 export interface UpdateProject {
   name: string;
   delete_bot_data_enabled: boolean;
-  promoted_tabs?: string[] | null;
+  ingest_limit?: null | ProjectIngestLimit;
+  promoted_tabs?: null | string[];
 }
 
 export interface UpdateProjectEnvironment {
@@ -1135,6 +1165,7 @@ export interface ViewOrganization {
   is_throttled: boolean;
   is_over_monthly_limit: boolean;
   is_over_request_limit: boolean;
+  budget_alert_settings?: null | OrganizationBudgetAlertSettings;
 }
 
 export interface ViewProject {
@@ -1161,6 +1192,9 @@ export interface ViewProject {
   event_count: number;
   has_premium_features: boolean;
   has_slack_integration: boolean;
+  ingest_limit?: null | ProjectIngestLimit;
+  /** @format int32 */
+  effective_ingest_limit?: null | number;
   usage_hours: UsageHourInfo[];
   usage: UsageInfo[];
 }
