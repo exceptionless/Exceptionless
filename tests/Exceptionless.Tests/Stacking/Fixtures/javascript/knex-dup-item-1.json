@@ -1,0 +1,25 @@
+{
+  "description": "knex insert with quoted string values in the SQL prefix: a duplicate SKU import.",
+  "error": {
+    "type": "Error",
+    "message": "insert into `item` (`base_unit_of_measure`, `blocked`, `item_disc__group`, `last_date_modified`, `sku`, `unit_price`) values ('M', 0, 'DE05', '2018-09-05', '0100444', '5.593') - Duplicate entry '0100444' for key 'item.items_sku_uindex'",
+    "raw_stack_trace": "Error: insert into `item` (`base_unit_of_measure`, `blocked`, `item_disc__group`, `last_date_modified`, `sku`, `unit_price`) values ('M', 0, 'DE05', '2018-09-05', '0100444', '5.593') - Duplicate entry '0100444' for key 'item.items_sku_uindex'\n    at Packet.asError (/home/app/navision-middleware/node_modules/mysql2/lib/packets/packet.js:712:17)\n    at Query.execute (/home/app/navision-middleware/node_modules/mysql2/lib/commands/command.js:28:26)\n    at Connection.handlePacket (/home/app/navision-middleware/node_modules/mysql2/lib/connection.js:425:32)\n    at PacketParser.onPacket (/home/app/navision-middleware/node_modules/mysql2/lib/connection.js:75:12)\n    at PacketParser.executeStart (/home/app/navision-middleware/node_modules/mysql2/lib/packet_parser.js:75:16)\n    at Socket.<anonymous> (/home/app/navision-middleware/node_modules/mysql2/lib/connection.js:82:25)\n    at Socket.emit (events.js:314:20)\n    at addChunk (_stream_readable.js:297:12)\n    at readableAddChunk (_stream_readable.js:272:9)\n    at Socket.Readable.push (_stream_readable.js:213:10)",
+    "data": {
+      "@ext": {
+        "code": "ER_DUP_ENTRY",
+        "errno": 1062,
+        "sqlState": "23000"
+      }
+    }
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "knex-dup-item",
+    "signature": {
+      "ExceptionType": "Error",
+      "Method": "node_modules/mysql2/lib/packets/packet.js:asError",
+      "Code": "ER_DUP_ENTRY",
+      "Message": "insert into item"
+    }
+  }
+}

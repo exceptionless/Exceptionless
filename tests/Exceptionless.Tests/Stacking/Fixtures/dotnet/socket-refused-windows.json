@@ -1,0 +1,35 @@
+{
+  "description": "The same connection refused on a Windows dev box: WSA error 10061 and the Windows message. Should stack with the Linux one.",
+  "error": {
+    "type": "System.Net.Http.HttpRequestException",
+    "message": "No connection could be made because the target machine actively refused it. (inventory:443)",
+    "raw_stack_trace": "   at System.Net.Http.HttpConnectionPool.ConnectToTcpHostAsync(String host, Int32 port, HttpRequestMessage initialRequest, Boolean async, CancellationToken cancellationToken)\n   at System.Net.Http.HttpConnectionPool.ConnectAsync(HttpRequestMessage request, Boolean async, CancellationToken cancellationToken)\n   at System.Net.Http.HttpClient.<SendAsync>g__Core|83_0(HttpRequestMessage request, HttpCompletionOption completionOption, CancellationTokenSource cts, Boolean disposeCts, CancellationTokenSource pendingRequestsCts, CancellationToken originalCancellationToken)\n   at Acme.Inventory.InventoryClient.PullAsync(String sku) in /src/Acme.Inventory/InventoryClient.cs:line 27\n   at Acme.Web.Controllers.StockController.Get(String sku) in /src/Acme.Web/Controllers/StockController.cs:line 15",
+    "data": {
+      "@ext": {
+        "HttpRequestError": "ConnectionError"
+      }
+    },
+    "inner": {
+      "type": "System.Net.Sockets.SocketException",
+      "message": "No connection could be made because the target machine actively refused it.",
+      "raw_stack_trace": "   at System.Net.Sockets.Socket.AwaitableSocketAsyncEventArgs.ThrowException(SocketError error, CancellationToken cancellationToken)\n   at System.Net.Sockets.Socket.AwaitableSocketAsyncEventArgs.System.Threading.Tasks.Sources.IValueTaskSource.GetResult(Int16 token)\n   at System.Net.Sockets.Socket.<ConnectAsync>g__WaitForConnectWithCancellation|285_0(AwaitableSocketAsyncEventArgs saea, ValueTask connectTask, CancellationToken cancellationToken)\n   at System.Net.Http.HttpConnectionPool.ConnectToTcpHostAsync(String host, Int32 port, HttpRequestMessage initialRequest, Boolean async, CancellationToken cancellationToken)",
+      "data": {
+        "@ext": {
+          "SocketErrorCode": "ConnectionRefused",
+          "ErrorCode": 10061,
+          "NativeErrorCode": 10061
+        }
+      }
+    }
+  },
+  "expected": {
+    "platform": "dotnet",
+    "group": "inventory-refused-any-os",
+    "signature": {
+      "ExceptionType": "System.Net.Http.HttpRequestException",
+      "Method": "Acme.Inventory.InventoryClient.PullAsync",
+      "ErrorCode": "ConnectionRefused",
+      "SocketErrorCode": "ConnectionRefused"
+    }
+  }
+}

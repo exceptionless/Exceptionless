@@ -1,0 +1,16 @@
+{
+  "description": "Same lambda after a rebuild: closure and lambda ordinals changed (DisplayClass0_3, b__2) and the line moved.",
+  "error": {
+    "type": "Microsoft.Data.Sqlite.SqliteException",
+    "message": "SQLite Error 1: 'cannot start a transaction within a transaction'.",
+    "raw_stack_trace": "   at Microsoft.Data.Sqlite.SqliteException.ThrowExceptionForRC(Int32 rc, sqlite3 db)\n   at Microsoft.Data.Sqlite.SqliteDataReader.NextResult()\n   at Microsoft.Data.Sqlite.SqliteCommand.ExecuteReader(CommandBehavior behavior)\n   at Program.<>c__DisplayClass0_3.<<Main>$>b__2() in /w/Program.cs:line 52"
+  },
+  "expected": {
+    "platform": "dotnet",
+    "group": "sqlite-begin-lambda",
+    "signature": {
+      "ExceptionType": "Microsoft.Data.Sqlite.SqliteException",
+      "Method": "Program.Main.lambda"
+    }
+  }
+}

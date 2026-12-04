@@ -1,0 +1,4 @@
+# Serialization
+# JSON, XML and binary serializers.
+
+namespace:com.fasterxml.jackson,com.google.gson,org.json,com.squareup.moshi,kotlinx.serialization,com.google.protobuf,org.yaml.snakeyaml,jakarta.xml,org.glassfish.jaxb,com.thoughtworks.xstream,org.apache.avro -> library

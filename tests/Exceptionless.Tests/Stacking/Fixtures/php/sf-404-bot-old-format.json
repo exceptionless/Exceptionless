@@ -1,0 +1,21 @@
+{
+  "description": "Symfony 4's message format, which names only the path.",
+  "platform": null,
+  "submission_method": null,
+  "message": null,
+  "error": {
+    "type": "Symfony\\Component\\HttpKernel\\Exception\\NotFoundHttpException",
+    "message": "No route found for \"GET /xmlrpc.php\"",
+    "platform": "php",
+    "raw_stack_trace": "#0 /var/www/app/vendor/symfony/event-dispatcher/EventDispatcher.php(206): Symfony\\Component\\HttpKernel\\EventListener\\RouterListener->onKernelRequest(Object(Symfony\\Component\\HttpKernel\\Event\\RequestEvent), 'kernel.request', Object(Symfony\\Component\\EventDispatcher\\EventDispatcher))\n#1 /var/www/app/vendor/symfony/event-dispatcher/EventDispatcher.php(56): Symfony\\Component\\EventDispatcher\\EventDispatcher->callListeners(Array, 'kernel.request', Object(Symfony\\Component\\HttpKernel\\Event\\RequestEvent))\n#2 /var/www/app/vendor/symfony/http-kernel/HttpKernel.php(157): Symfony\\Component\\EventDispatcher\\EventDispatcher->dispatch(Object(Symfony\\Component\\HttpKernel\\Event\\RequestEvent), 'kernel.request')\n#3 /var/www/app/vendor/symfony/http-kernel/HttpKernel.php(76): Symfony\\Component\\HttpKernel\\HttpKernel->handleRaw(Object(Symfony\\Component\\HttpFoundation\\Request), 1)\n#4 /var/www/app/vendor/symfony/http-kernel/Kernel.php(197): Symfony\\Component\\HttpKernel\\HttpKernel->handle(Object(Symfony\\Component\\HttpFoundation\\Request), 1, true)\n#5 /var/www/app/vendor/symfony/runtime/Runner/Symfony/HttpKernelRunner.php(35): Symfony\\Component\\HttpKernel\\Kernel->handle(Object(Symfony\\Component\\HttpFoundation\\Request))\n#6 /var/www/app/vendor/autoload_runtime.php(29): Symfony\\Component\\Runtime\\Runner\\Symfony\\HttpKernelRunner->run()\n#7 /var/www/app/public/index.php(5): require_once('/var/www/app/ve...')\n#8 {main}"
+  },
+  "expected": {
+    "platform": "php",
+    "group": "sf-route-not-found",
+    "signature": {
+      "ExceptionType": "Symfony\\Component\\HttpKernel\\Exception\\NotFoundHttpException",
+      "Method": "Symfony\\Component\\HttpKernel\\EventListener\\RouterListener::onKernelRequest",
+      "Message": "No route found"
+    }
+  }
+}

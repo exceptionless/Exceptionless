@@ -1,0 +1,15 @@
+{
+  "description": "Stripe-style prefixed random ids (cus_..., not hex)",
+  "error": {
+    "type": "ApplicationError",
+    "message": "No such customer: 'cus_NffrFeUfNV2Hib'"
+  },
+  "expected": {
+    "platform": "generic",
+    "group": "msg-no-such-customer",
+    "signature": {
+      "ExceptionType": "ApplicationError",
+      "Message": "No such customer: '<id>'"
+    }
+  }
+}

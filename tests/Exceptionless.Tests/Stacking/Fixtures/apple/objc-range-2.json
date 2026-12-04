@@ -1,0 +1,17 @@
+{
+  "description": "Same exception on a newer iOS: CoreFoundation throws through _CFThrowFormattedException (one more system frame), other index/count.",
+  "error": {
+    "type": "NSRangeException",
+    "message": "*** -[__NSArrayM objectAtIndexedSubscript:]: index 7 beyond bounds [0 .. 1]",
+    "raw_stack_trace": "Last Exception Backtrace:\n0   CoreFoundation                \t0x19a1d2860 __exceptionPreprocess + 164\n1   libobjc.A.dylib               \t0x192c47c80 objc_exception_throw + 56\n2   CoreFoundation                \t0x19a24a6a8 _CFThrowFormattedException + 108\n3   CoreFoundation                \t0x19a0dc4a4 -[__NSArrayM objectAtIndexedSubscript:] + 1320\n4   MyApp                         \t0x1046c49a0 -[OrdersViewController tableView:cellForRowAtIndexPath:] + 312\n5   UIKitCore                     \t0x19c8ef0b4 -[UITableView _createPreparedCellForGlobalRow:withIndexPath:willDisplay:] + 1188\n6   UIKitCore                     \t0x19c8ee9d0 -[UITableView _updateVisibleCellsNow:] + 1088\n7   UIKitCore                     \t0x19c8edd3c -[UITableView layoutSubviews] + 148\n8   UIKitCore                     \t0x19c8b2f1c -[UIView(CALayerDelegate) layoutSublayersOfLayer:] + 2196\n9   QuartzCore                    \t0x19bd0b8e4 CA::Layer::layout_if_needed(CA::Transaction*) + 504",
+    "platform": "objective-c"
+  },
+  "expected": {
+    "platform": "apple",
+    "group": "objc-range-orders-cell",
+    "signature": {
+      "ExceptionType": "NSRangeException",
+      "Method": "-[OrdersViewController tableView:cellForRowAtIndexPath:]"
+    }
+  }
+}

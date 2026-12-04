@@ -1,0 +1,14 @@
+# Laravel
+# The framework, Livewire and Inertia; Blade views; missing models; the HTTP client's status codes.
+
+namespace:Illuminate,Laravel,Livewire,Inertia -> library
+# Laravel's global helpers, such as abort() and throw_if(), throw for the code that called them.
+function:abort,abort_if,abort_unless,throw_if,throw_unless,report,rescue,retry,value,tap,data_get,data_set,app,resolve,config,view,redirect,response,trans,__ -> library
+# Herd and Valet serve the app through their own router script.
+path:**/Herd.app/**,**/valet/server.php -> library
+# Blade wraps a view's error; the error inside it is the problem.
+type:Illuminate\View\ViewException -> unwrap
+# The ids, or a route binding's slug, that no model was found for.
+type:Illuminate\Database\Eloquent\ModelNotFoundException -> parameterize "] *"
+type:Illuminate\Http\Client\RequestException message:"HTTP request returned status code {code}*" -> code HttpStatus
+type:Illuminate\Http\Client\ConnectionException message:"cURL error {code}:*" -> code ErrorCode

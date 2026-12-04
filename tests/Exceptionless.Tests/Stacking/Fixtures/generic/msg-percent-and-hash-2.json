@@ -1,0 +1,15 @@
+{
+  "description": "Same problem: percentages and #-numbers",
+  "error": {
+    "type": "ApplicationError",
+    "message": "Disk usage 91.5% on volume #12"
+  },
+  "expected": {
+    "platform": "generic",
+    "group": "msg-disk-full",
+    "signature": {
+      "ExceptionType": "ApplicationError",
+      "Message": "Disk usage <n>% on volume #<n>"
+    }
+  }
+}

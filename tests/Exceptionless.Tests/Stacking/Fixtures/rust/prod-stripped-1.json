@@ -1,0 +1,17 @@
+{
+  "description": "Release build without debug info in a container: a panic in tokio's scheduler from a signal handler of the async_timer crate. No frame has a path; the crate's handler is the first non-runtime frame.",
+  "error": {
+    "type": "panic",
+    "message": "already borrowed: BorrowMutError",
+    "raw_stack_trace": "thread 'tokio-runtime-worker' panicked at /usr/local/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/tokio-1.43.0/src/runtime/scheduler/multi_thread/worker.rs:1060:49:\nalready borrowed: BorrowMutError\nstack backtrace:\n  17:     0x626da5c17496 - core::panicking::panic_cannot_unwind::h757b6ea37bf9b60a\n                               at /rustc/4d91de4e48198da2e33413efdcd9cd2cc0c46688/library/core/src/panicking.rs:307:5\n  18:     0x626da5c42ba3 - async_timer::oneshot::posix::ffi::timer_handler::h058ba1ca8dada030\n  19:     0x737b5a6ff140 - <unknown>\n  20:     0x737b5a4c2f69 - syscall\n  21:     0x626da636346d - tokio::runtime::scheduler::multi_thread::worker::<impl tokio::runtime::scheduler::multi_thread::handle::Handle>::schedule_task::he13453d1e653ffba\n  22:     0x626da63ad094 - <hyper_util::rt::tokio::TokioExecutor as hyper::rt::Executor<Fut>>::execute::hbb52b95a32bed6a0\n  23:     0x626da63a43e2 - hyper::proto::h2::client::ClientTask<B,E,T>::poll_pipe::h8f3ae3e3c03179f9",
+    "platform": "rust"
+  },
+  "expected": {
+    "platform": "rust",
+    "group": "rust-timer-handler",
+    "signature": {
+      "ExceptionType": "panic",
+      "Method": "async_timer::oneshot::posix::ffi::timer_handler"
+    }
+  }
+}

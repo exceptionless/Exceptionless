@@ -1,0 +1,19 @@
+{
+  "description": "The debug.Stack() report without a platform hint.",
+  "platform": null,
+  "submission_method": null,
+  "message": null,
+  "error": {
+    "type": "*reflect.ValueError",
+    "message": "reflect: call of reflect.Value.Interface on zero Value",
+    "raw_stack_trace": "goroutine 21 [running]:\nruntime/debug.Stack()\n\t/usr/local/go/src/runtime/debug/stack.go:24 +0x64\nexample.com/search/internal/web.Recover.func1.1()\n\texample.com/search/internal/web/recover.go:18 +0x48\npanic({0x102c3b6e0?, 0x1400012e0a8?})\n\t/usr/local/go/src/runtime/panic.go:914 +0x218\nreflect.valueInterface({0x0?, 0x0?, 0x0?}, 0x0?)\n\t/usr/local/go/src/reflect/value.go:1495 +0x158\nreflect.Value.Interface(...)\n\t/usr/local/go/src/reflect/value.go:1490\ngithub.com/gin-gonic/gin/binding.(*defaultValidator).ValidateStruct(0x102e81460?, {0x102c3ec40?, 0x140001aa0f8?})\n\tgithub.com/gin-gonic/gin@v1.9.1/binding/default_validator.go:57 +0x1d0\ngithub.com/gin-gonic/gin/binding.validate(...)\n\tgithub.com/gin-gonic/gin@v1.9.1/binding/binding.go:120\ngithub.com/gin-gonic/gin/binding.queryBinding.Bind({}, 0x1400019e200?, {0x102c3ec40, 0x140001aa0f8})\n\tgithub.com/gin-gonic/gin@v1.9.1/binding/query.go:20 +0x84\ngithub.com/gin-gonic/gin.(*Context).ShouldBindWith(...)\n\tgithub.com/gin-gonic/gin@v1.9.1/context.go:741\ngithub.com/gin-gonic/gin.(*Context).ShouldBindQuery(...)\n\tgithub.com/gin-gonic/gin@v1.9.1/context.go:711\nmain.main.func1(0x14000210100)\n\texample.com/search/main.go:20 +0x58\ngithub.com/gin-gonic/gin.(*Context).Next(...)\n\tgithub.com/gin-gonic/gin@v1.9.1/context.go:174\nexample.com/search/internal/web.Recover.func1(0x14000210100)\n\texample.com/search/internal/web/recover.go:23 +0x5c\ngithub.com/gin-gonic/gin.(*Context).Next(...)\n\tgithub.com/gin-gonic/gin@v1.9.1/context.go:174\ngithub.com/gin-gonic/gin.(*Engine).handleHTTPRequest(0x140000ce680, 0x14000210100)\n\tgithub.com/gin-gonic/gin@v1.9.1/gin.go:620 +0x524\ngithub.com/gin-gonic/gin.(*Engine).ServeHTTP(0x140000ce680, {0x102d42f30?, 0x14000220000}, 0x1400019e200)\n\tgithub.com/gin-gonic/gin@v1.9.1/gin.go:576 +0x1a0\nnet/http.serverHandler.ServeHTTP({0x1400011e3c0?}, {0x102d42f30?, 0x14000220000?}, 0x6?)\n\t/usr/local/go/src/net/http/server.go:2938 +0xbc\nnet/http.(*conn).serve(0x140001b2000, {0x102d43fb8, 0x1400011e2d0})\n\t/usr/local/go/src/net/http/server.go:2009 +0x518\ncreated by net/http.(*Server).Serve in goroutine 1\n\t/usr/local/go/src/net/http/server.go:3086 +0x4cc\n"
+  },
+  "expected": {
+    "platform": "go",
+    "group": "gin-search-bind",
+    "signature": {
+      "ExceptionType": "reflect.ValueError",
+      "Method": "main.main.func"
+    }
+  }
+}

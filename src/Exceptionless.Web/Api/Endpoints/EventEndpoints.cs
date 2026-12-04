@@ -808,8 +808,8 @@ public static class EventEndpoints
             ```Exceptionless is amazing!
             Exceptionless is really amazing!```
 
-            Simple error:
-            ```{ "type": "error", "date":"2030-01-01T12:00:00.0000000-05:00", "@simple_error": { "message": "Simple Exception", "type": "System.Exception", "stack_trace": "   at Client.Tests.ExceptionlessClientTests.CanSubmitSimpleException() in ExceptionlessClientTests.cs:line 77" } }```
+            Error with a raw stack trace (the server parses it and stacks the error):
+            ```{ "type": "error", "date":"2030-01-01T12:00:00.0000000-05:00", "@error": { "message": "Simple Exception", "type": "System.Exception", "raw_stack_trace": "   at Client.Tests.ExceptionlessClientTests.CanSubmitSimpleException() in ExceptionlessClientTests.cs:line 77" } }```
             """)
         .WithMetadata(new RequestBodyContentAttribute("application/json", "text/plain"))
         .WithMetadata(new EndpointDocumentation {
@@ -848,8 +848,8 @@ public static class EventEndpoints
             ```Exceptionless is amazing!
             Exceptionless is really amazing!```
 
-            Simple error:
-            ```{ "type": "error", "date":"2030-01-01T12:00:00.0000000-05:00", "@simple_error": { "message": "Simple Exception", "type": "System.Exception", "stack_trace": "   at Client.Tests.ExceptionlessClientTests.CanSubmitSimpleException() in ExceptionlessClientTests.cs:line 77" } }```
+            Error with a raw stack trace (the server parses it and stacks the error):
+            ```{ "type": "error", "date":"2030-01-01T12:00:00.0000000-05:00", "@error": { "message": "Simple Exception", "type": "System.Exception", "raw_stack_trace": "   at Client.Tests.ExceptionlessClientTests.CanSubmitSimpleException() in ExceptionlessClientTests.cs:line 77" } }```
             """)
         .WithMetadata(new RequestBodyContentAttribute("application/json", "text/plain"))
         .WithMetadata(new EndpointDocumentation {

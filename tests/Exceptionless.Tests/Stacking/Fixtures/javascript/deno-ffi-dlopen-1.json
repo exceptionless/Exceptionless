@@ -1,0 +1,17 @@
+{
+  "description": "Deno.dlopen fails; the first two frames are Deno's built-in ext: modules, the app frame is ProjectMain.",
+  "error": {
+    "type": "Error",
+    "message": "Could not open library: Could not open library: The specified module could not be found. (os error 126)",
+    "raw_stack_trace": "Error: Could not open library: Could not open library: The specified module could not be found. (os error 126)\n    at new DynamicLibrary (ext:deno_ffi/00_ffi.js:416:46)\n    at Object.dlopen (ext:deno_ffi/00_ffi.js:546:10)\n    at ProjectMain (file:///D:/Projects/Deno/TestCEF/TestCEF.ts:36:22)",
+    "platform": "deno"
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "deno-dlopen",
+    "signature": {
+      "ExceptionType": "Error",
+      "Method": "Deno/TestCEF/TestCEF.ts:ProjectMain"
+    }
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "description": "WordPress debug.log fatal: a plugin's render_block filter (a namespaced class) needs DOMDocument, missing after a PHP upgrade. Called through WP_Hook::apply_filters; the throw site is in the plugin.",
+  "platform": null,
+  "submission_method": null,
+  "message": null,
+  "error": {
+    "type": "Error",
+    "message": "Class \"DOMDocument\" not found",
+    "platform": "php",
+    "raw_stack_trace": "Uncaught Error: Class \"DOMDocument\" not found in /var/www/html/wp-content/plugins/Aria-Labels-2.0.3/includes/class-aria-attributes.php:61\nStack trace:\n#0 /var/www/html/wp-includes/class-wp-hook.php(355): Aria_Labels\\Includes\\Aria_Attributes->render_block()\n#1 /var/www/html/wp-includes/plugin.php(206): WP_Hook->apply_filters()\n#2 /var/www/html/wp-includes/class-wp-block.php(717): apply_filters()\n#3 /var/www/html/wp-includes/blocks.php(2514): WP_Block->render()\n#4 /var/www/html/wp-includes/blocks.php(2597): render_block()\n#5 /var/www/html/wp-includes/class-wp-hook.php(353): do_blocks()\n#6 /var/www/html/wp-includes/plugin.php(206): WP_Hook->apply_filters()\n#7 /var/www/html/wp-includes/post-template.php(256): apply_filters()\n#8 /var/www/html/wp-content/themes/acme/frontpage.php(16): the_content()\n#9 /var/www/html/wp-includes/template-loader.php(132): include('...')\n#10 /var/www/html/wp-blog-header.php(19): require_once('...')\n#11 /var/www/html/index.php(17): require('...')\n#12 {main}\n  thrown in /var/www/html/wp-content/plugins/Aria-Labels-2.0.3/includes/class-aria-attributes.php on line 61"
+  },
+  "expected": {
+    "platform": "php",
+    "group": "wp-aria-render-block",
+    "signature": {
+      "ExceptionType": "Error",
+      "Method": "Aria_Labels\\Includes\\Aria_Attributes::render_block"
+    }
+  }
+}

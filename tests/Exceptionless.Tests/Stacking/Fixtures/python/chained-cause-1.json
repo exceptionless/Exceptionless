@@ -1,0 +1,31 @@
+{
+  "description": "format_exception output with a cause: the server splits it and stacks by the cause's app frame.",
+  "platform": "python",
+  "error": {
+    "type": "billing.errors.PaymentFailed",
+    "message": "Card declined",
+    "raw_stack_trace": "Traceback (most recent call last):\n  File \"/srv/shop/billing/stripe_client.py\", line 57, in charge\n    response.raise_for_status()\n  File \"/usr/local/lib/python3.12/site-packages/requests/models.py\", line 1024, in raise_for_status\n    raise HTTPError(http_error_msg, response=self)\nrequests.exceptions.HTTPError: 402 Client Error: Payment Required for url: https://api.stripe.com/v1/charges\n\nThe above exception was the direct cause of the following exception:\n\nTraceback (most recent call last):\n  File \"/srv/shop/orders/views.py\", line 88, in checkout\n    billing.charge(order)\n  File \"/srv/shop/billing/service.py\", line 31, in charge\n    raise PaymentFailed(\"Card declined\") from error\nbilling.errors.PaymentFailed: Card declined"
+  },
+  "expected": {
+    "platform": "python",
+    "group": "stripe-charge",
+    "inner_types": [
+      "requests.exceptions.HTTPError"
+    ],
+    "signature": {
+      "ExceptionType": "requests.exceptions.HTTPError",
+      "Method": "billing/stripe_client.py:charge",
+      "HttpStatus": "402"
+    },
+    "frames": [
+      {
+        "name": "charge",
+        "file_name": "/srv/shop/billing/service.py",
+        "line_number": 31
+      },
+      {
+        "name": "checkout"
+      }
+    ]
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "description": "The same bug after a deploy: new content hash, new columns, new minified names.",
+  "error": {
+    "type": "TypeError",
+    "message": "Cannot read properties of undefined (reading 'id')",
+    "raw_stack_trace": "TypeError: Cannot read properties of undefined (reading 'id')\n    at Xn (https://shop.example.com/assets/index-D4kP0zQe.js:1:51377)\n    at HTMLButtonElement.e (https://shop.example.com/assets/index-D4kP0zQe.js:1:55497)\n    at Ve (https://shop.example.com/assets/vendor-Cq3x9Lm1.js:2:11873)"
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "prod-reading-id"
+  }
+}

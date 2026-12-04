@@ -1,0 +1,16 @@
+{
+  "description": "The same nested eval error in Firefox, whose eval frames read `file.js line 26 > eval line 2 > eval:1:30`.",
+  "error": {
+    "type": "Error",
+    "message": "message string",
+    "raw_stack_trace": "baz@http://localhost:8080/file.js line 26 > eval line 2 > eval:1:30\nfoo@http://localhost:8080/file.js line 26 > eval:2:96\n@http://localhost:8080/file.js line 26 > eval:4:18\nspeak@http://localhost:8080/file.js:26:17\n@http://localhost:8080/file.js:33:9"
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "nested-eval",
+    "signature": {
+      "ExceptionType": "Error",
+      "Method": "file.js:speak"
+    }
+  }
+}

@@ -4,6 +4,7 @@ using Exceptionless.Core.Plugins.EventProcessor;
 using Exceptionless.Core.Plugins.WebHook;
 using Exceptionless.Core.Queues.Models;
 using Exceptionless.Core.Repositories;
+using Exceptionless.Core.Stacking;
 using Exceptionless.Core.Utility;
 using Foundatio.Queues;
 using Microsoft.Extensions.Logging;
@@ -19,9 +20,11 @@ public class QueueNotificationAction : EventPipelineActionBase
     private readonly IStackRepository _stackRepository;
     private readonly WebHookDataPluginManager _webHookDataPluginManager;
     private readonly SemanticVersionParser _semanticVersionParser;
+    private readonly TimeProvider _timeProvider;
 
-    public QueueNotificationAction(IQueue<EventNotification> notificationQueue, IQueue<WebHookNotification> webHookNotificationQueue, IWebHookRepository webHookRepository, IStackRepository stackRepository, WebHookDataPluginManager webHookDataPluginManager, SemanticVersionParser semanticVersionParser, AppOptions options, ILoggerFactory loggerFactory) : base(options, loggerFactory)
+    public QueueNotificationAction(IQueue<EventNotification> notificationQueue, IQueue<WebHookNotification> webHookNotificationQueue, IWebHookRepository webHookRepository, IStackRepository stackRepository, WebHookDataPluginManager webHookDataPluginManager, SemanticVersionParser semanticVersionParser, TimeProvider timeProvider, AppOptions options, ILoggerFactory loggerFactory) : base(options, loggerFactory)
     {
+        _timeProvider = timeProvider;
         _notificationQueue = notificationQueue;
         _webHookNotificationQueue = webHookNotificationQueue;
         _webHookRepository = webHookRepository;
@@ -101,14 +104,18 @@ public class QueueNotificationAction : EventPipelineActionBase
     /// <summary>
     /// A stack is new for notifications on its first occurrence in a notifying environment. That is the occurrence that created it,
     /// or the first one after it was created in an environment that does not notify. Stacks created before environments were managed
-    /// are never pending, so they are never reported as new again.
+    /// are never pending, so they are never reported as new again. For a day after the project's stacking version changes, errors it
+    /// already knows about start new stacks, so new error, log and 404 stacks aren't reported as new; other event types don't stack by version.
     /// </summary>
     private async Task<bool> IsNewForNotificationAsync(EventContext ctx)
     {
+        bool isHeld = (ctx.Event.IsError() || ctx.Event.IsLog() || ctx.Event.IsNotFound()) && ctx.Project.IsInNotificationHold(_timeProvider.GetUtcNow().UtcDateTime);
+        // A stack that continues one from an earlier stacking version isn't new to anyone.
         if (ctx.IsNew)
-            return true;
+            return !isHeld && ctx.PreviousStack is null;
 
-        return await ClaimPendingAsync(ctx, PendingStackNotification.New);
+        // A stack created during the hold in an environment that doesn't notify is claimed without a notification too.
+        return await ClaimPendingAsync(ctx, PendingStackNotification.New) && !isHeld;
     }
 
     private async Task ReleaseAsync(Stack stack, bool isNew, bool isRegression)

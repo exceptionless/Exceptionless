@@ -1,0 +1,16 @@
+{
+  "description": "A commit timeout logged with ToString(): the Win32Exception (258) header shares the SqlException line and has no frames. The SQL error at the app method that committed.",
+  "error": {
+    "type": "Microsoft.Data.SqlClient.SqlException",
+    "message": "Execution Timeout Expired.  The timeout period elapsed prior to completion of the operation or the server is not responding.",
+    "raw_stack_trace": "Microsoft.Data.SqlClient.SqlException (0x80131904): Execution Timeout Expired.  The timeout period elapsed prior to completion of the operation or the server is not responding. ---> System.ComponentModel.Win32Exception (258): The wait operation timed out\n   at Microsoft.Data.SqlClient.SqlConnection.OnError(SqlException exception, Boolean breakConnection, Action`1 wrapCloseInAction)\n   at Microsoft.Data.SqlClient.TdsParser.ThrowExceptionAndWarning(TdsParserStateObject stateObj, Boolean callerHasConnectionLock, Boolean asyncClose)\n   at Microsoft.Data.SqlClient.TdsParser.TryRun(RunBehavior runBehavior, SqlCommand cmdHandler, SqlDataReader dataStream, BulkCopySimpleResultSet bulkCopyHandler, TdsParserStateObject stateObj, Boolean& dataReady)\n   at Microsoft.Data.SqlClient.TdsParser.Run(RunBehavior runBehavior, SqlCommand cmdHandler, SqlDataReader dataStream, BulkCopySimpleResultSet bulkCopyHandler, TdsParserStateObject stateObj)\n   at Microsoft.Data.SqlClient.TdsParser.TdsExecuteTransactionManagerRequest(Byte[] buffer, TransactionManagerRequestType request, String transactionName, TransactionManagerIsolationLevel isoLevel, Int32 timeout, SqlInternalTransaction transaction, TdsParserStateObject stateObj, Boolean isDelegateControlRequest)\n   at Microsoft.Data.SqlClient.SqlInternalConnectionTds.ExecuteTransactionYukon(TransactionRequest transactionRequest, String transactionName, IsolationLevel iso, SqlInternalTransaction internalTransaction, Boolean isDelegateControlRequest)\n   at Microsoft.Data.SqlClient.SqlInternalTransaction.Commit()\n   at Microsoft.Data.SqlClient.SqlTransaction.Commit()\n   at Acme.Billing.InvoiceBatch.Commit() in C:\\build\\Acme.Billing\\InvoiceBatch.cs:line 88\n   at Acme.Billing.InvoiceJob.Run() in C:\\build\\Acme.Billing\\InvoiceJob.cs:line 31"
+  },
+  "expected": {
+    "platform": "dotnet",
+    "group": "sqlserver-commit-timeout",
+    "signature": {
+      "ExceptionType": "Microsoft.Data.SqlClient.SqlException",
+      "Method": "Acme.Billing.InvoiceBatch.Commit"
+    }
+  }
+}

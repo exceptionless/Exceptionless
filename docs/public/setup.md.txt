@@ -640,7 +640,7 @@ curl "YOUR_SERVER_URL/api/v2/events" \
   --request POST \
   --header "Authorization: Bearer YOUR_API_KEY" \
   --header "Content-Type: application/json" \
-  --data-binary '{"type":"error","environment":"production","@simple_error":{"message":"Hello from Exceptionless setup","type":"System.Exception","stack_trace":"   at Setup.SendTestError()"}}'
+  --data-binary '{"type":"error","environment":"production","@error":{"message":"Hello from Exceptionless setup","type":"System.Exception","platform":"dotnet","raw_stack_trace":"   at Setup.SendTestError()"}}'
 ```
 
 ### Check it worked
@@ -659,10 +659,11 @@ Run this in PowerShell to send one error event.
 $body = @{
   type = "error"
   environment = "production"
-  "@simple_error" = @{
+  "@error" = @{
     message = "Hello from Exceptionless setup"
     type = "System.Exception"
-    stack_trace = "   at Setup.SendTestError()"
+    platform = "dotnet"
+    raw_stack_trace = "   at Setup.SendTestError()"
   }
 } | ConvertTo-Json -Depth 5
 
@@ -973,7 +974,7 @@ Add enableLogging="true" logPath="exceptionless.log" to the <exceptionless> elem
 There are official clients only for .NET and JavaScript. Packages named "exceptionless" in other registries are not ours, so don't install them. Report errors through the REST API instead:
 
 1. Hook the framework's error handler (for example Flask or Django `got_request_exception`, FastAPI `add_exception_handler`, Go `recover` middleware, Rails `rescue_from`). POST each unhandled error to `YOUR_SERVER_URL/api/v2/events` with the headers `Authorization: Bearer YOUR_API_KEY` and `Content-Type: application/json`.
-2. Send a body like the REST API example. In `@simple_error`, use the error's message, its class name as the type (for example `ValueError`), and the language's formatted stack trace. Set `environment` from the app's environment name, or an `ENVIRONMENT` variable that defaults to `production`.
+2. Send a body like the REST API example. In `@error`, use the error's message, its class name as the type (for example `ValueError`), `platform` set to the language (for example `python`), and `raw_stack_trace` set to the stack trace exactly as the runtime prints it. Don't parse the stack trace; the server parses it. Set `environment` from the app's environment name, or an `ENVIRONMENT` variable that defaults to `production`.
 3. Send in the background with a short timeout, let shutdown wait for a send in progress, and never let a failed send break the app.
 4. Send the test error through that handler, for example from a temporary route that raises it.
 

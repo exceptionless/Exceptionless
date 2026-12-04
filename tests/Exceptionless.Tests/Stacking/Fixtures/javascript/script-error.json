@@ -1,0 +1,17 @@
+{
+  "description": "Cross-origin script errors have nothing but a message.",
+  "platform": "javascript",
+  "submission_method": "onerror",
+  "error": {
+    "type": "Error",
+    "message": "Script error."
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "script-error",
+    "signature": {
+      "ExceptionType": "Error",
+      "Message": "Script error."
+    }
+  }
+}

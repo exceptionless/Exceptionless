@@ -1,0 +1,18 @@
+{
+  "description": "A report whose app frames weren't symbolicated: only the binary is known, so the message is part of the signature.",
+  "error": {
+    "type": "Fatal error",
+    "message": "Unexpectedly found nil while unwrapping an Optional value",
+    "raw_stack_trace": "0   libswiftCore.dylib            \t0x00000001a0f3c8a4 _assertionFailure(_:_:file:line:flags:) + 1420\n1   MyApp                         \t0x0000000104a1c2d4 0x104a14000 + 33492\n2   MyApp                         \t0x0000000104a1c3a0 0x104a14000 + 33696\n3   UIKitCore                     \t0x00000001a3b5c0e8 -[UIViewController _sendViewDidLoadWithAppearanceProxyObjectTaggingEnabled] + 104",
+    "platform": "ios"
+  },
+  "expected": {
+    "platform": "apple",
+    "group": "apple-unsymbolicated-nil",
+    "signature": {
+      "ExceptionType": "Fatal error",
+      "Method": "-[UIViewController _sendViewDidLoadWithAppearanceProxyObjectTaggingEnabled]",
+      "Message": "Unexpectedly found nil while unwrapping an Optional value"
+    }
+  }
+}

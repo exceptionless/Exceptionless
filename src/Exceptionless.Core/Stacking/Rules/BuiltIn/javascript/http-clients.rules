@@ -1,0 +1,7 @@
+# HTTP clients
+# Axios and other HTTP clients: the response status and error code, so a timeout, a 401 and a 503 from the same call are separate stacks.
+
+type:AxiosError,HTTPError,FetchError,HttpErrorResponse,HttpError property:status,statusCode,response.status -> code HttpStatus
+# A rejected response object serialized as the message: {"status":404,"statusText":"Not Found",...}
+message:"{*\"status\":{code},*","Uncaught (in promise): *{*\"status\":{code},*" -> code HttpStatus
+type:AxiosError,FetchError,RequestError,TimeoutError property:code value:E* -> code Code

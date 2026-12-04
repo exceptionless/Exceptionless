@@ -1,0 +1,16 @@
+{
+  "description": "The same after a rebuild that added a lambda earlier in getOwner (continuation class $1 -> $2) and a Play services update.",
+  "error": {
+    "type": "java.lang.IllegalStateException",
+    "message": "Task is not yet complete",
+    "raw_stack_trace": "java.lang.IllegalStateException: Task is not yet complete\n\tat com.google.android.gms.common.internal.Preconditions.checkState(Unknown Source:29)\n\tat com.google.android.gms.tasks.zzu.zzb(Unknown Source:124)\n\tat com.google.android.gms.tasks.zzu.getResult(Unknown Source:12)\n\tat com.acme.maps.model.Repository$getOwner$2.invokeSuspend(Repository.kt:59)"
+  },
+  "expected": {
+    "platform": "java",
+    "group": "coroutine-get-owner",
+    "signature": {
+      "ExceptionType": "java.lang.IllegalStateException",
+      "Method": "com.acme.maps.model.Repository.getOwner.lambda"
+    }
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "description": "Next.js control-flow errors are grouped by their code, not their digest.",
+  "error": {
+    "type": "Error",
+    "message": "NEXT_REDIRECT;replace;/login;307;",
+    "data": {
+      "@ext": {
+        "digest": "NEXT_REDIRECT;replace;/login;307;"
+      }
+    },
+    "raw_stack_trace": "Error: NEXT_REDIRECT;replace;/login;307;\n    at getRedirectError (/var/task/node_modules/next/dist/client/components/redirect.js:49:19)\n    at redirect (/var/task/node_modules/next/dist/client/components/redirect.js:60:11)\n    at AccountPage (/var/task/.next/server/app/account/page.js:1:4012)"
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "next-redirect",
+    "signature": {
+      "ExceptionType": "Error",
+      "Method": ".next/server/app/account/page.js:AccountPage",
+      "NextError": "NEXT_REDIRECT"
+    }
+  }
+}

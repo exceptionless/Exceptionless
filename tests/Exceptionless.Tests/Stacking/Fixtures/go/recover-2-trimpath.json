@@ -1,0 +1,12 @@
+{
+  "description": "The same panic from a build with -trimpath, which prints module paths instead of file system paths.",
+  "error": {
+    "type": "runtime.Error",
+    "message": "runtime error: index out of range [5] with length 5",
+    "raw_stack_trace": "goroutine 34 [running]:\nruntime/debug.Stack()\n\t/usr/local/go/src/runtime/debug/stack.go:26 +0x5e\ngithub.com/acme/shop/internal/web.Recover.func1.1()\n\tgithub.com/acme/shop/internal/web/recover.go:19 +0x6f\npanic({0x10a4c80?, 0xc00012e0c0?})\n\t/usr/local/go/src/runtime/panic.go:785 +0x132\ngithub.com/acme/shop/internal/orders.(*Service).Cancel(0xc0001a2000, {0x0, 0x0})\n\tgithub.com/acme/shop/internal/orders/service.go:93 +0x2bd\ngithub.com/acme/shop/internal/web.Recover.func1({0x10a6bd8, 0xc0001c2000}, 0xc0001b0000)\n\tgithub.com/acme/shop/internal/web/recover.go:24 +0x55\ncreated by net/http.(*Server).Serve in goroutine 1\n\t/usr/local/go/src/net/http/server.go:3285 +0x4b4"
+  },
+  "expected": {
+    "platform": "go",
+    "group": "orders-cancel"
+  }
+}

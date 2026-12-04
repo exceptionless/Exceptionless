@@ -1,0 +1,26 @@
+# Java
+# The JDK, the JVM languages' runtimes and Android, generated classes, the exceptions that only wrap the real error, and the properties that classify an error.
+
+namespace:java,javax,jakarta,jdk,sun,com.sun,kotlin,kotlinx,scala,groovy,org.codehaus.groovy,clojure,android,androidx,com.android,dalvik,libcore,org.jetbrains,com.oracle.svm,org.graalvm -> library
+# Kotlin's stack trace recovery marks where a coroutine resumed with _COROUTINE._BOUNDARY._
+namespace:_COROUTINE -> library
+# Reflection, futures and class initialization wrap the error that happened.
+type:java.lang.reflect.InvocationTargetException,java.lang.reflect.UndeclaredThrowableException,java.util.concurrent.ExecutionException,java.util.concurrent.CompletionException,java.lang.ExceptionInInitializerError -> unwrap
+# JDBC exceptions and HTTP errors carry codes that classify them, when a client sends the properties.
+property:SQLState -> code SqlState
+property:errorCode,vendorCode -> code ErrorCode
+property:statusCode,httpStatus,rawStatusCode -> code HttpStatus
+# Code generated into the app's own packages that only forwards a call: gRPC stubs and service bases, Room DAOs, ButterKnife
+# bindings, Hilt and Dagger components, and Quarkus client proxies and beans.
+function:*Grpc$*Stub.*,*Grpc$MethodHandlers.*,*Grpc$*ImplBase.*,*GrpcKt$*Stub.*,*GrpcKt$*ImplBase.* -> library
+function:*_Impl.*,*_Impl$*,*_ViewBinding.*,*_ViewBinding$*,*.Hilt_*,*_Factory.get,*_Factory.newInstance,*_MembersInjector.*,*.Dagger*Component.*,*.Dagger*Component$* -> library
+function:*_ClientProxy.*,*_Bean.*,*_Observer_* -> library
+# A Spring proxy's own frame is the proxied method (@Transactional's commit, @PreAuthorize) when the advice fails; its
+# fast-class dispatcher and super-call bridges never are.
+function:*$$FastClassBySpringCGLIB$$*,*$$EnhancerBySpringCGLIB$$*.CGLIB$*,*$$SpringCGLIB$$*.CGLIB$*,*$$SpringCGLIB$$*.invoke -> library
+function:*$$EnhancerBySpringCGLIB$$*,*$$SpringCGLIB$$* -> app
+# Classes the runtime or a framework generates: proxies, CGLIB subclasses and mocks.
+path:<generated> -> library
+# Kotlin's inlined lambdas and Scala's anonymous classes and closures are the developer's own code.
+function:*$$inlined$*,*$$anon$*,*$$anonfun$* -> app
+function:$Proxy*,*.$Proxy*,*$$*,*$HibernateProxy$*,*$ByteBuddy$*,*$MockitoMock$* -> library

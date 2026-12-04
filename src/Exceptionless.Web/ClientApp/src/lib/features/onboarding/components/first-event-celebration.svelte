@@ -59,8 +59,10 @@
             return undefined;
         }
 
+        // Read @error first; @simple_error is only a fallback for events sent by older clients.
+        const error = event.data?.['@error'] as undefined | { message?: string };
         const simpleError = event.data?.['@simple_error'] as undefined | { message?: string };
-        return getMessage(event) || simpleError?.message || event.source || 'Untitled event';
+        return getMessage(event) || error?.message || simpleError?.message || event.source || 'Untitled event';
     });
     const errorType = $derived(event?.type === 'error' ? getErrorType(event) : undefined);
 </script>

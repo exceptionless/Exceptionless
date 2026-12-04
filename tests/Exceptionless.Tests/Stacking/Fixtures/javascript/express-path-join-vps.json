@@ -1,0 +1,23 @@
+{
+  "description": "Anonymous Express route handler in server.js at the project root (no src/), on a VPS under /root with Node 12. Old Node prints core modules as bare 'path.js'; the user frame is the anonymous handler.",
+  "error": {
+    "type": "TypeError",
+    "message": "The \"path\" argument must be of type string. Received type undefined",
+    "raw_stack_trace": "TypeError [ERR_INVALID_ARG_TYPE]: The \"path\" argument must be of type string. Received type undefined\nat validateString (internal/validators.js:120:11)\nat Object.join (path.js:1039:7)\nat /root/server.js:74:26\nat Layer.handle [as handle_request] (/root/node_modules/express/lib/router/layer.js:95:5)\nat next (/root/node_modules/express/lib/router/route.js:144:13)\nat Route.dispatch (/root/node_modules/express/lib/router/route.js:114:3)\nat Layer.handle [as handle_request] (/root/node_modules/express/lib/router/layer.js:95:5)\nat /root/node_modules/express/lib/router/index.js:284:15\nat Function.process_params (/root/node_modules/express/lib/router/index.js:346:12)\nat next (/root/node_modules/express/lib/router/index.js:280:10)",
+    "data": {
+      "@ext": {
+        "code": "ERR_INVALID_ARG_TYPE"
+      }
+    }
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "express-path-join",
+    "signature": {
+      "ExceptionType": "TypeError",
+      "Method": "server.js",
+      "Code": "ERR_INVALID_ARG_TYPE",
+      "Message": "The \"path\" argument must be of type string. Received type undefined"
+    }
+  }
+}

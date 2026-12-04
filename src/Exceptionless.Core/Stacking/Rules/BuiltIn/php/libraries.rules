@@ -1,0 +1,4 @@
+# Common libraries
+# Popular Composer packages, for the frames of theirs that aren't under vendor/: a trace's first frame without its throw site, or a package installed elsewhere.
+
+namespace:Firebase,Lcobucci,Tymon,PhpOffice,Maatwebsite,Spatie,Intervention,Dompdf,Mpdf,Dotenv,Egulias,Faker,Elastic,Elasticsearch,MongoDB,Algolia,Kreait,Twilio,SendGrid,Mailgun,Pusher,OpenAI,Http\Client,Http\Discovery,Nyholm,PhpAmqpLib,Enqueue,Swoole,OpenSwoole,React,Amp,Revolt -> library

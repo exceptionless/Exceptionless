@@ -1,0 +1,16 @@
+{
+  "description": "Same error on a German Windows: localized \"bei\", \":Zeile 55.\" and end-of-inner marker.",
+  "error": {
+    "type": "System.Exception",
+    "message": "Outer",
+    "raw_stack_trace": "System.Exception: Outer ---> System.Exception: Inner\n  --- Ende der internen Ausnahmestapelüberwachung ---\n  at WindowsFormsApplication1.Form1.button1_Click(Object sender, EventArgs e) in C:\\src\\WindowsFormsApplication1\\Form1.cs:Zeile 55.\n  at System.Windows.Forms.Control.OnClick(EventArgs e)\n  at System.Windows.Forms.Button.OnClick(EventArgs e)\n  at System.Windows.Forms.Button.OnMouseUp(MouseEventArgs mevent)\n  at System.Windows.Forms.Control.WmMouseUp(Message& m, MouseButtons button, Int32 clicks)\n  at System.Windows.Forms.Control.WndProc(Message& m)\n  at System.Windows.Forms.ButtonBase.WndProc(Message& m)\n  at System.Windows.Forms.Button.WndProc(Message& m)\n  at System.Windows.Forms.Control.ControlNativeWindow.OnMessage(Message& m)\n  at System.Windows.Forms.Control.ControlNativeWindow.WndProc(Message& m)\n  at System.Windows.Forms.NativeWindow.Callback(IntPtr hWnd, Int32 msg, IntPtr wparam, IntPtr lparam)"
+  },
+  "expected": {
+    "platform": "dotnet",
+    "group": "winforms-button1-click",
+    "signature": {
+      "ExceptionType": "System.Exception",
+      "Method": "WindowsFormsApplication1.Form1.button1_Click"
+    }
+  }
+}

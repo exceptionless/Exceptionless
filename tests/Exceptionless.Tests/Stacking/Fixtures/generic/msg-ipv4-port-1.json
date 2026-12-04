@@ -1,0 +1,15 @@
+{
+  "description": "IPv4 with port",
+  "error": {
+    "type": "ApplicationError",
+    "message": "Connection to 10.0.12.7:5432 timed out"
+  },
+  "expected": {
+    "platform": "generic",
+    "group": "msg-conn-refused-v4",
+    "signature": {
+      "ExceptionType": "ApplicationError",
+      "Message": "Connection to <ip> timed out"
+    }
+  }
+}

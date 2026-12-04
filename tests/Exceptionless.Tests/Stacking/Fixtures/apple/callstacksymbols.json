@@ -1,0 +1,17 @@
+{
+  "description": "NSException.callStackSymbols logged from an uncaught exception handler: Swift symbols are mangled, which is stable across builds.",
+  "error": {
+    "type": "NSInternalInconsistencyException",
+    "message": "Invalid parameter not satisfying: order != nil",
+    "raw_stack_trace": "0   CoreFoundation                      0x00000001804b9b5c __exceptionPreprocess + 160\n1   libobjc.A.dylib                     0x0000000180085a4c objc_exception_throw + 56\n2   CoreFoundation                      0x00000001804b9a6c -[NSException initWithCoder:] + 0\n3   Foundation                          0x0000000180d64ee4 -[NSAssertionHandler handleFailureInMethod:object:file:lineNumber:description:] + 172\n4   MyApp                               0x0000000100f2c9a0 $s5MyApp14OrderStoreC4saveyyF + 312\n5   MyApp                               0x0000000100f2a1c4 $s5MyApp18CheckoutViewControllerC6submityyF + 96",
+    "platform": "ios"
+  },
+  "expected": {
+    "platform": "apple",
+    "group": "apple-orderstore-save",
+    "signature": {
+      "ExceptionType": "NSInternalInconsistencyException",
+      "Method": "$s5MyApp14OrderStoreC4saveyyF"
+    }
+  }
+}

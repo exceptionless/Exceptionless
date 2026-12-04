@@ -1,0 +1,17 @@
+{
+  "description": "The next release build: the same method is now 'v'.",
+  "error": {
+    "type": "java.lang.NullPointerException",
+    "message": "Attempt to invoke virtual method 'java.lang.String com.acme.app.model.User.getEmail()' on a null object reference",
+    "raw_stack_trace": "java.lang.NullPointerException: Attempt to invoke virtual method 'java.lang.String com.acme.app.model.User.getEmail()' on a null object reference\n\tat com.acme.app.View.SignUpActivity.v(SourceFile:7)\n\tat com.acme.app.View.SignUpActivity.onClick(SourceFile:2)\n\tat android.view.View.performClick(View.java:7448)\n\tat android.view.View.performClickInternal(View.java:7425)\n\tat android.view.View.access$3600(View.java:810)\n\tat android.view.View$PerformClick.run(View.java:28305)\n\tat android.os.Handler.handleCallback(Handler.java:938)\n\tat android.os.Handler.dispatchMessage(Handler.java:99)\n\tat android.os.Looper.loop(Looper.java:223)\n\tat android.app.ActivityThread.main(ActivityThread.java:7656)\n\tat java.lang.reflect.Method.invoke(Native Method)\n\tat com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:592)\n\tat com.android.internal.os.ZygoteInit.main(ZygoteInit.java:947)"
+  },
+  "expected": {
+    "platform": "java",
+    "group": "r8-signup-npe",
+    "signature": {
+      "ExceptionType": "java.lang.NullPointerException",
+      "Method": "<obfuscated>",
+      "Message": "Attempt to invoke virtual method 'java.lang.String com.acme.app.model.User.getEmail()' on a null object reference"
+    }
+  }
+}

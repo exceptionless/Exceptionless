@@ -1,0 +1,8 @@
+# Angular
+# Framework, zone.js and RxJS frames, and runtime error codes (NG0100) that identify the problem.
+
+path:**/@angular/**,**/zone.js/**,**/rxjs/**,**/rxjs@** -> library
+file:zone.js*,zone.min.js*,zone-evergreen*,zone-node*,polyfills.*,polyfills-* -> library
+# NgZone's callbacks, bundled into the app's own main.js.
+function:onInvokeTask,onInvoke,onHandleError,onScheduleTask,onCancelTask,onHasTask -> library
+message:"*{code}:*" value:NG0* -> code AngularError

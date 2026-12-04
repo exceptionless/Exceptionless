@@ -1,0 +1,7 @@
+# Orleans
+# Microsoft Orleans runtime frames outside the Microsoft namespace.
+
+namespace:Orleans -> library
+# Generated grain references and invokers sit between every caller and its grain.
+namespace:OrleansCodeGen -> library
+path:**/orleans.codegen.cs -> library

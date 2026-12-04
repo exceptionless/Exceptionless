@@ -1,0 +1,17 @@
+{
+  "description": "An error that only passes through a third-party script isn't blamed on the app's code.",
+  "error": {
+    "type": "TypeError",
+    "message": "Cannot read properties of null (reading 'push')",
+    "raw_stack_trace": "TypeError: Cannot read properties of null (reading 'push')\n    at Ug (https://www.googletagmanager.com/gtag/js?id=G-ABC123XYZ:229:301)\n    at https://www.googletagmanager.com/gtag/js?id=G-ABC123XYZ:233:11"
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "gtag-push",
+    "signature": {
+      "ExceptionType": "TypeError",
+      "Method": "gtag/js",
+      "Message": "Cannot read properties of null (reading 'push')"
+    }
+  }
+}

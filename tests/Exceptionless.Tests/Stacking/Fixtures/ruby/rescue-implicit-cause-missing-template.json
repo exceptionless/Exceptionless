@@ -1,0 +1,24 @@
+{
+  "description": "Ruby sets #cause on any exception raised inside a rescue: the 404 page's template is missing, and Ruby attaches the RecordNotFound it was rescuing. The problem is the missing template, not the lookup.",
+  "platform": null,
+  "submission_method": null,
+  "message": null,
+  "error": {
+    "type": "ActionView::MissingTemplate",
+    "message": "Missing template errors/not_found with {:locale=>[:en], :formats=>[:html], :variants=>[], :handlers=>[:raw, :erb, :html, :builder, :ruby, :jbuilder]}.",
+    "raw_stack_trace": "/usr/local/bundle/gems/actionview-7.1.3/lib/action_view/path_set.rb:41:in `find'\n/usr/local/bundle/gems/actionview-7.1.3/lib/action_view/lookup_context.rb:131:in `find'\n/usr/local/bundle/gems/actionview-7.1.3/lib/action_view/renderer/abstract_renderer.rb:19:in `find_template'\n/usr/local/bundle/gems/actionpack-7.1.3/lib/abstract_controller/rendering.rb:27:in `render'\n/app/app/controllers/application_controller.rb:31:in `render_not_found'\n/app/app/controllers/orders_controller.rb:14:in `rescue in show'\n/app/app/controllers/orders_controller.rb:11:in `show'\n/usr/local/bundle/gems/actionpack-7.1.3/lib/action_controller/metal/basic_implicit_render.rb:6:in `send_action'\n/usr/local/bundle/gems/actionpack-7.1.3/lib/abstract_controller/base.rb:224:in `process_action'",
+    "inner": {
+      "type": "ActiveRecord::RecordNotFound",
+      "message": "Couldn't find Order with 'id'=8841",
+      "raw_stack_trace": "/usr/local/bundle/gems/activerecord-7.1.3/lib/active_record/core.rb:253:in `find'\n/app/app/controllers/orders_controller.rb:12:in `show'\n/usr/local/bundle/gems/actionpack-7.1.3/lib/action_controller/metal/basic_implicit_render.rb:6:in `send_action'\n/usr/local/bundle/gems/actionpack-7.1.3/lib/abstract_controller/base.rb:224:in `process_action'"
+    }
+  },
+  "expected": {
+    "platform": "ruby",
+    "group": "missing-not-found-template",
+    "signature": {
+      "ExceptionType": "ActionView::MissingTemplate",
+      "Method": "controllers/application_controller.rb:render_not_found"
+    }
+  }
+}

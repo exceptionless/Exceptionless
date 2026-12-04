@@ -1,0 +1,17 @@
+{
+  "description": "The same error after a rebuild: the minifier now names the function with three characters (`Qs1` style names appear once a bundle has more than ~2,800 top-level bindings), and hashes and lines changed.",
+  "error": {
+    "type": "TypeError",
+    "message": "Cannot read properties of undefined (reading 'name')",
+    "raw_stack_trace": "TypeError: Cannot read properties of undefined (reading 'name')\n    at Bte (https://notes.example.com/static/assets/nodes.Cx81LmQa.js:249:3102)\n    at Mo (https://notes.example.com/static/assets/vendor-react.ViTgrzW6.js:5:52553)\n    at ul (https://notes.example.com/static/assets/vendor-react.ViTgrzW6.js:9:8641)\n    at Zc (https://notes.example.com/static/assets/vendor-react.ViTgrzW6.js:9:942)\n    at Yc (https://notes.example.com/static/assets/vendor-react.ViTgrzW6.js:9:870)"
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "vite-mangled-nodes",
+    "signature": {
+      "ExceptionType": "TypeError",
+      "Method": "static/assets/nodes.js",
+      "Message": "Cannot read properties of undefined (reading 'name')"
+    }
+  }
+}

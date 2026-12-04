@@ -1,0 +1,5 @@
+# ASP.NET
+# Classic ASP.NET wraps page errors in HttpUnhandledException, and API framework middleware sits between the server and the app's endpoints.
+
+type:System.Web.HttpUnhandledException -> unwrap
+namespace:Swashbuckle,Asp.Versioning,Hellang.Middleware,Ocelot,Yarp,FastEndpoints,Carter,ServiceStack -> library

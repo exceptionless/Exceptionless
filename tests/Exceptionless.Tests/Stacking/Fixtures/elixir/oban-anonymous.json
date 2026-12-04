@@ -1,0 +1,31 @@
+{
+  "description": "KeyError in an anonymous function passed to Enum.reduce inside an Oban worker: the fn belongs to SyncWorker.perform.",
+  "error": {
+    "type": "KeyError",
+    "message": "key :sku not found in: %{id: 7, qty: 2}",
+    "raw_stack_trace": "    (my_app 0.1.0) lib/my_app/workers/sync_worker.ex:18: anonymous fn/2 in MyApp.Workers.SyncWorker.perform/1\n    (elixir 1.16.0) lib/enum.ex:2528: Enum.\"-reduce/3-lists^foldl/2-0-\"/3\n    (my_app 0.1.0) lib/my_app/workers/sync_worker.ex:15: MyApp.Workers.SyncWorker.perform/1\n    (oban 2.17.1) lib/oban/queue/executor.ex:129: Oban.Queue.Executor.perform/1",
+    "platform": "elixir"
+  },
+  "expected": {
+    "platform": "elixir",
+    "group": "elixir-sync-perform",
+    "signature": {
+      "ExceptionType": "KeyError",
+      "Method": "MyApp.Workers.SyncWorker.perform"
+    },
+    "frames": [
+      {
+        "declaring_namespace": "my_app",
+        "declaring_type": "MyApp.Workers.SyncWorker",
+        "name": "perform",
+        "file_name": "lib/my_app/workers/sync_worker.ex",
+        "line_number": 18
+      },
+      {
+        "declaring_namespace": "elixir",
+        "declaring_type": "Enum",
+        "name": "reduce"
+      }
+    ]
+  }
+}

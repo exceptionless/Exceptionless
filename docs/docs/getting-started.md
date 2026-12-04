@@ -142,7 +142,7 @@ curl "https://api.exceptionless.io/api/v2/events" \
   --request POST \
   --header "Authorization: Bearer YOUR_API_KEY" \
   --header "Content-Type: application/json" \
-  --data-binary '{"type":"error","@simple_error":{"message":"Exceptionless test error","type":"System.Exception","stack_trace":"   at Quickstart.Main() in Program.cs:line 1"}}'
+  --data-binary '{"type":"error","@error":{"message":"Exceptionless test error","type":"System.Exception","raw_stack_trace":"   at Quickstart.Main() in Program.cs:line 1"}}'
 ```
 
 Clients queue events and send them in the background, so a test error can take a few seconds to arrive. In a console

@@ -1,0 +1,18 @@
+{
+  "description": "Same panic after a comment was added to the line in add() (the echoed source line differs) and on another thread id.",
+  "error": {
+    "type": "panic",
+    "message": "integer overflow",
+    "raw_stack_trace": "thread 77120 panic: integer overflow\n/home/app/src/main.zig:10:14: 0x1034c3a in add (main)\n    return a + b; // checked\n             ^\n/home/app/src/main.zig:5:22: 0x1034b7d in main (main)\n    const total = add(250, 10);\n                     ^\n/usr/lib/zig/std/start.zig:564:22: 0x1034a2e in posixCallMainAndExit (main)\n            root.main();\n                     ^",
+    "platform": "zig"
+  },
+  "expected": {
+    "platform": "generic",
+    "group": "zig-add-overflow",
+    "signature": {
+      "ExceptionType": "panic",
+      "Message": "integer overflow",
+      "TraceShape": "e7133b892d72629355d90be3fe8ad9100a9b2c51"
+    }
+  }
+}

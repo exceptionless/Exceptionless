@@ -1,0 +1,16 @@
+{
+  "description": "Chrome prints the receiver; the key leaves it out so the same bug stacks together in every browser.",
+  "error": {
+    "type": "TypeError",
+    "message": "Cannot read properties of undefined (reading 'total')",
+    "raw_stack_trace": "TypeError: Cannot read properties of undefined (reading 'total')\n    at CheckoutForm.submitOrder (https://shop.example.com/src/checkout/form.ts:42:17)\n    at HTMLButtonElement.onClick (https://shop.example.com/src/checkout/form.ts:12:9)"
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "receiver-submit-order",
+    "signature": {
+      "ExceptionType": "TypeError",
+      "Method": "src/checkout/form.ts:submitOrder"
+    }
+  }
+}

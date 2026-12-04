@@ -1,0 +1,17 @@
+{
+  "description": "Unbounded self-recursion (Python 3.11) with '[Previous line repeated N more times]'.",
+  "error": {
+    "type": "RecursionError",
+    "message": "maximum recursion depth exceeded",
+    "raw_stack_trace": "Traceback (most recent call last):\n  File \"/app/worker.py\", line 8, in show\n    fn()\n  File \"/app/worker.py\", line 25, in <lambda>\n    \"recursion\": lambda: totals.walk(1),\n                         ^^^^^^^^^^^^^^\n  File \"/app/reports/totals.py\", line 22, in walk\n    return walk(node)\n           ^^^^^^^^^^\n  File \"/app/reports/totals.py\", line 22, in walk\n    return walk(node)\n           ^^^^^^^^^^\n  File \"/app/reports/totals.py\", line 22, in walk\n    return walk(node)\n           ^^^^^^^^^^\n  [Previous line repeated 994 more times]\nRecursionError: maximum recursion depth exceeded",
+    "platform": "python"
+  },
+  "expected": {
+    "platform": "python",
+    "group": "recursion-walk",
+    "signature": {
+      "ExceptionType": "RecursionError",
+      "Method": "reports/totals.py:walk"
+    }
+  }
+}

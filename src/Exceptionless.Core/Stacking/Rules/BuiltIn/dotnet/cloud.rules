@@ -1,0 +1,6 @@
+# Cloud SDKs
+# Azure, AWS and Google Cloud SDKs. Their error codes come from the .NET code rules.
+
+namespace:Azure,Amazon,Google -> library
+# Azure SDK errors carry the HTTP status as Status, and the error code alone is often empty.
+type:Azure.RequestFailedException property:Status -> code StatusCode

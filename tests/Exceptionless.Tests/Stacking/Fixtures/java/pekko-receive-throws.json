@@ -1,0 +1,16 @@
+{
+  "description": "The same actor after migrating to Pekko and Scala 2.13 (the partial function is still an $$anonfun class).",
+  "error": {
+    "type": "java.lang.IllegalStateException",
+    "message": "Harvest already running for dataset 907",
+    "raw_stack_trace": "java.lang.IllegalStateException: Harvest already running for dataset 907\n\tat harvest.PeriodicHarvest$$anonfun$receive$1.applyOrElse(PeriodicHarvest.scala:55)\n\tat org.apache.pekko.actor.Actor.aroundReceive(Actor.scala:547)\n\tat harvest.PeriodicHarvest.aroundReceive(PeriodicHarvest.scala:39)\n\tat org.apache.pekko.actor.ActorCell.receiveMessage(ActorCell.scala:516)\n\tat org.apache.pekko.actor.ActorCell.invoke(ActorCell.scala:487)\n\tat org.apache.pekko.dispatch.Mailbox.processMailbox(Mailbox.scala:238)\n\tat org.apache.pekko.dispatch.Mailbox.run(Mailbox.scala:220)\n\tat org.apache.pekko.dispatch.ForkJoinExecutorConfigurator$PekkoForkJoinTask.exec(ForkJoinExecutorConfigurator.scala:49)\n\tat java.base/java.util.concurrent.ForkJoinTask.doExec(ForkJoinTask.java:260)\n\tat java.base/java.util.concurrent.ForkJoinPool$WorkQueue.runTask(ForkJoinPool.java:1339)\n\tat java.base/java.util.concurrent.ForkJoinPool.runWorker(ForkJoinPool.java:1979)\n\tat java.base/java.util.concurrent.ForkJoinWorkerThread.run(ForkJoinWorkerThread.java:107)"
+  },
+  "expected": {
+    "platform": "java",
+    "group": "akka-harvest-receive",
+    "signature": {
+      "ExceptionType": "java.lang.IllegalStateException",
+      "Method": "harvest.PeriodicHarvest.receive.lambda"
+    }
+  }
+}
