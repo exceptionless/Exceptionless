@@ -430,11 +430,9 @@ export function hasSingleTypeFilter(filter: null | string | undefined): boolean 
 }
 
 export function toFilter(filters: IFilter[]): string {
-    return filters
-        .map((f) => f.toFilter())
-        .filter(Boolean)
-        .join(' ')
-        .trim();
+    const parts = filters.map((f) => f.toFilter()).filter(Boolean);
+    // Each chip is its own AND clause, so an ungrouped OR in a raw filter must not reach into its neighbours.
+    return (parts.length > 1 ? parts.map(groupOrExpression) : parts).join(' ').trim();
 }
 
 export function toFilterFromSerializedFilters(json: string): null | string {
@@ -451,6 +449,35 @@ export function updateFilterCache(cacheKey: string, filters: IFilter[]) {
 
     filterCache.delete(cacheKey);
     filterCache.set(cacheKey, filters);
+}
+
+function groupOrExpression(expression: string): string {
+    const unquoted = expression.replace(/"(?:\\.|[^"\\])*"/g, '""');
+    if (!/(^|\s)(OR|\|\|)(\s|$)/i.test(unquoted) || isWrappedInParentheses(unquoted.trim())) {
+        return expression;
+    }
+
+    return `(${expression.trim()})`;
+}
+
+function isWrappedInParentheses(expression: string): boolean {
+    if (!expression.startsWith('(') || !expression.endsWith(')')) {
+        return false;
+    }
+
+    let depth = 0;
+    for (let index = 0; index < expression.length; index++) {
+        if (expression[index] === '(') {
+            depth++;
+        } else if (expression[index] === ')') {
+            depth--;
+            if (depth === 0 && index < expression.length - 1) {
+                return false;
+            }
+        }
+    }
+
+    return depth === 0;
 }
 
 function mergeDuplicateFilter(existingFilter: IFilter, filter: IFilter): void {

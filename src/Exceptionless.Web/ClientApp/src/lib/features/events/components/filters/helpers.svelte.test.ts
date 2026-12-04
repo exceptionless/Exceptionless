@@ -88,6 +88,39 @@ describe('TagFilter', () => {
     });
 });
 
+describe('toFilter', () => {
+    it('groups a raw OR filter so rearranging chips keeps its meaning', () => {
+        // Arrange
+        const raw = new KeywordFilter('reference:a OR reference:b');
+        const tag = new TagFilter(['production'] as never[]);
+
+        // Act
+        const before = toFilter([raw, tag]);
+        const after = toFilter([tag, raw]);
+
+        // Assert
+        expect(before).toBe('(reference:a OR reference:b) tag:production');
+        expect(after).toBe('tag:production (reference:a OR reference:b)');
+    });
+
+    it('leaves a lone, grouped, or quoted OR raw filter unchanged', () => {
+        // Arrange
+        const tag = new TagFilter(['production'] as never[]);
+
+        // Act
+        const alone = toFilter([new KeywordFilter('status:open OR status:regressed')]);
+        const grouped = toFilter([new KeywordFilter('(status:open OR status:regressed)'), tag]);
+        const quoted = toFilter([new KeywordFilter('message:"this OR that"'), tag]);
+        const split = toFilter([new KeywordFilter('(a) OR (b)'), tag]);
+
+        // Assert
+        expect(alone).toBe('status:open OR status:regressed');
+        expect(grouped).toBe('(status:open OR status:regressed) tag:production');
+        expect(quoted).toBe('message:"this OR that" tag:production');
+        expect(split).toBe('((a) OR (b)) tag:production');
+    });
+});
+
 describe('applyTimeFilter', () => {
     it('removes an existing date filter when time is explicitly empty', () => {
         // Arrange
