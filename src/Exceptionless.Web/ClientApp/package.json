@@ -98,7 +98,7 @@
         "bits-ui": "^2.22.0",
         "cn": "^0.5.2",
         "d3-scale": "^4.0.3",
-        "dompurify": "^3.4.17",
+        "dompurify": "^3.5.1",
         "driver.js": "^1.11.0",
         "layerchart": "^2.10.0",
         "mode-watcher": "^1.1.0",
