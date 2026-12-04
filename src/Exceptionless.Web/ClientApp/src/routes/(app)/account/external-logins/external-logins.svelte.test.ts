@@ -6,7 +6,12 @@ const { googleLogin, state } = vi.hoisted(() => ({
     state: {
         enableOAuthLogin: false,
         hasLocalAccount: true,
-        oauthAccounts: [{ provider: 'facebook', provider_user_id: 'legacy-facebook-id', username: 'legacy-user' }]
+        oauthAccounts: [{ provider: 'facebook', provider_user_id: 'legacy-facebook-id', username: 'legacy-user' }] as {
+            extra_data?: Record<string, string>;
+            provider: string;
+            provider_user_id: string;
+            username: string;
+        }[]
     }
 }));
 
@@ -78,6 +83,27 @@ describe('external logins', () => {
         render(ExternalLogins);
 
         expect(screen.getByRole('button', { name: 'Remove google account' })).toBeEnabled();
+    });
+
+    it('shows refreshed provider details and keeps the legacy label for another link', () => {
+        // Arrange
+        state.enableOAuthLogin = true;
+        state.oauthAccounts = [
+            {
+                extra_data: { display_email: 'new@example.test', display_name: 'Provider Name' },
+                provider: 'google',
+                provider_user_id: 'shared-id',
+                username: 'original@example.test'
+            },
+            { provider: 'github', provider_user_id: 'shared-id', username: 'legacy-user' }
+        ];
+
+        // Act
+        render(ExternalLogins);
+
+        // Assert
+        expect(screen.getByText('Google (Provider Name · new@example.test)')).toBeVisible();
+        expect(screen.getByText('GitHub (legacy-user)')).toBeVisible();
     });
 
     it('links the provider to the signed-in user', async () => {

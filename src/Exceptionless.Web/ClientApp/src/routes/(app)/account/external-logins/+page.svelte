@@ -98,10 +98,13 @@
                         </Table.Row>
                     </Table.Header>
                     <Table.Body>
-                        {#each oauthAccounts as account (account.provider_user_id)}
+                        {#each oauthAccounts as account (`${account.provider}:${account.provider_user_id}`)}
+                            {@const displayDetails = [account.extra_data?.display_name, account.extra_data?.display_email].filter(Boolean).join(' · ')}
                             {@const canUnlinkAccount = hasLocalAccount || activeOAuthAccounts.length > 1 || !activeOAuthAccounts.includes(account)}
                             <Table.Row>
-                                <Table.Cell>{getProviderDisplayName(account.provider)} ({account.username || account.provider_user_id})</Table.Cell>
+                                <Table.Cell>
+                                    {getProviderDisplayName(account.provider)} ({displayDetails || account.username || account.provider_user_id})
+                                </Table.Cell>
                                 <Table.Cell class="text-right">
                                     <Button
                                         aria-label="Remove {account.provider} account"
