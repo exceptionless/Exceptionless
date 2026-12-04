@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Text;
 using Exceptionless.Core.Models.Data;
 using Exceptionless.Core.Stacking.Rules;
@@ -5,42 +6,21 @@ using Exceptionless.Core.Stacking.Rules;
 namespace Exceptionless.Core.Stacking.Platforms.Java;
 
 /// <summary>
-/// The JVM: Java, Kotlin, Scala and Groovy, on servers and on Android. Parses <c>Throwable.printStackTrace()</c> output,
-/// including <c>Caused by:</c> chains, and stacks by the qualified method with compiler-generated names (lambdas,
-/// anonymous classes, Kotlin coroutines, Scala closures) and runtime-generated proxies (Spring CGLIB, Hibernate,
-/// JDK dynamic proxies) folded back to the class and method the developer wrote.
+/// The JVM: Java, Kotlin, Scala, Groovy and Clojure, on servers and on Android. Parses <c>Throwable.printStackTrace()</c>
+/// output, including <c>Caused by:</c> chains and the packaging data Logback and Log4j 2 add, and stacks by the qualified
+/// method with compiler-generated names (lambdas, anonymous classes, Kotlin coroutines, Scala and Clojure closures) and
+/// runtime-generated proxies (Spring CGLIB, Hibernate, JDK dynamic proxies) folded back to the class and method the
+/// developer wrote.
 /// </summary>
 public sealed class JavaPlatform : StackingPlatform
 {
     public const string PlatformName = "java";
 
+    private static readonly SearchValues<char> LambdaAddressChars = SearchValues.Create("0123456789abcdefABCDEFx");
+
     public override string Name => PlatformName;
     public override IReadOnlyCollection<string> Aliases => ["jvm", "kotlin", "scala", "groovy", "android", "clojure", "spring", "springboot"];
     public override IReadOnlyCollection<string> UserAgents => ["exceptionless-java", "exceptionless-kotlin", "exceptionless-android"];
-    public override bool SupportsNamespaces => true;
-
-    public override IReadOnlyList<StackingRule> Rules { get; } =
-    [
-        new FrameRule
-        {
-            Kind = FrameKind.Library,
-            Prefixes = ["java.", "javax.", "jdk.", "sun.", "com.sun.", "kotlin.", "kotlinx.", "scala.", "groovy.", "org.codehaus.groovy.", "clojure.", "android.", "androidx.", "com.android.", "dalvik.", "libcore.", "org.jetbrains."]
-        },
-        // Reflection, futures and class initialization wrap the error that happened; the stack uses its type.
-        new WrapperErrorRule
-        {
-            Types =
-            [
-                "java.lang.reflect.InvocationTargetException", "java.lang.reflect.UndeclaredThrowableException",
-                "java.util.concurrent.ExecutionException", "java.util.concurrent.CompletionException",
-                "java.lang.ExceptionInInitializerError"
-            ]
-        },
-        // JDBC exceptions and HTTP errors carry codes that classify them, when a client sends the properties.
-        new ErrorCodeRule { Key = "SqlState", Properties = ["SQLState", "sqlState"] },
-        new ErrorCodeRule { Key = "ErrorCode", Properties = ["errorCode", "vendorCode"] },
-        new ErrorCodeRule { Key = "HttpStatus", Properties = ["statusCode", "httpStatus", "rawStatusCode"] }
-    ];
 
     public override int CountFrameLines(string rawStackTrace, int version)
     {
@@ -79,7 +59,9 @@ public sealed class JavaPlatform : StackingPlatform
 
             if (suppressedIndent >= 0)
             {
-                if (indent > suppressedIndent)
+                // A suppressed error's own frames are indented deeper, and its cause prints "Caused by:" at the
+                // suppressed line's indent.
+                if (indent > suppressedIndent || indent == suppressedIndent && suppressedIndent > 0 && text.StartsWith("Caused by:", StringComparison.Ordinal))
                     continue;
 
                 suppressedIndent = -1;
@@ -95,6 +77,8 @@ public sealed class JavaPlatform : StackingPlatform
             {
                 current = ParseHeader(text["Caused by:".Length..].Trim());
                 result.InnerErrors.Add(current);
+                // The frame limit is per error: the root cause comes last and matters most.
+                frameCount = 0;
                 continue;
             }
 
@@ -131,14 +115,27 @@ public sealed class JavaPlatform : StackingPlatform
         return new FrameKey(NormalizeName(qualifiedName), true);
     }
 
-    public override FrameKind GetDefaultFrameKind(Method method, in FrameDescription description, int version)
-        => IsGenerated(method.DeclaringType, description.FileName) ? FrameKind.Library : FrameKind.App;
+    /// <summary>Synthetic accessors and lambda glue sit between two frames of real code and are never the cause.</summary>
+    public override bool IsSkippedFrame(Method frame, int version)
+        => base.IsSkippedFrame(frame, version) || frame.Name?.StartsWith("access$", StringComparison.Ordinal) == true
+            || frame.DeclaringType?.Contains("$$Lambda", StringComparison.Ordinal) == true;
+
+    /// <summary>The JDK's own classes, which change with JDK upgrades: a library frame tells more when there's no app frame.</summary>
+    public override bool IsRuntimeFrame(Method frame, in FrameDescription description, int version)
+        => frame.DeclaringNamespace is { } ns && (IsPackage(ns, "java") || IsPackage(ns, "jdk") || IsPackage(ns, "sun"));
+
+    private static bool IsPackage(string ns, string root)
+        => ns.StartsWith(root, StringComparison.Ordinal) && (ns.Length == root.Length || ns[root.Length] == '.');
 
     public override string NormalizeQualifiedName(string qualifiedName, int version) => NormalizeName(qualifiedName);
 
     public override string? NormalizeErrorType(string? type, int version)
     {
         if (String.IsNullOrWhiteSpace(type))
+            return null;
+
+        // Android's record of where a foreground service was started isn't an error; the error that wraps it is.
+        if (type.Trim() == "android.app.StackTrace")
             return null;
 
         // Nested classes print with '$' (HttpClientErrorException$NotFound); Scala objects end with it.
@@ -173,15 +170,29 @@ public sealed class JavaPlatform : StackingPlatform
             simpleName = "$Proxy";
 
         var segments = new List<string>();
-        foreach (string segment in simpleName.Split('$'))
+        bool closureClass = false;
+        bool anonymous = false;
+        string[] parts = simpleName.Split('$');
+        for (int index = 0; index < parts.Length; index++)
         {
+            string segment = parts[index];
+
             // "$$" starts a generated suffix: $$Lambda, $$SpringCGLIB$$0, $$EnhancerBySpringCGLIB$$a1b2.
             if (segment.Length == 0)
             {
-                if (segments.Count > 0)
-                    break;
+                if (segments.Count == 0)
+                    continue;
 
-                continue;
+                // Scala 2.10 and 2.11 closures are classes named for the enclosing method: Harvest$$anonfun$receive$1
+                if (index + 1 < parts.Length && parts[index + 1].Equals("anonfun", StringComparison.Ordinal))
+                {
+                    if (index + 2 < parts.Length && parts[index + 2] is { Length: > 0 } enclosingMethod && !Char.IsAsciiDigit(enclosingMethod[0]))
+                        segments.Add(enclosingMethod);
+
+                    closureClass = true;
+                }
+
+                break;
             }
 
             if (IsGeneratedClassSuffix(segment))
@@ -189,17 +200,47 @@ public sealed class JavaPlatform : StackingPlatform
 
             // Anonymous classes and Kotlin lambda classes are numbered in declaration order.
             if (Char.IsAsciiDigit(segment[0]))
+            {
+                anonymous = true;
                 continue;
+            }
+
+            // Clojure numbers anonymous functions and REPL forms: make_sandwich$fn__1187, user$eval2411
+            if (segments.Count > 0 && TryGetClojureGeneratedName(segment, out bool isFunction))
+            {
+                if (isFunction)
+                    closureClass = true;
+                else
+                    segments.Add("eval");
+
+                continue;
+            }
+
+            // Groovy closures are numbered too: _run_closure3 is the third closure in run().
+            if (TryGetGroovyClosureMethod(segment, out string? enclosing))
+            {
+                if (enclosing.Length > 0)
+                    segments.Add(enclosing);
+
+                closureClass = true;
+                continue;
+            }
 
             segments.Add(segment);
         }
 
         var sb = new StringBuilder(qualifiedName.Length);
         sb.Append(package);
-        bool lambdaClass = segments.Count > 1 && Char.IsLower(segments[^1][0]);
         sb.AppendJoin('.', segments);
 
+        // Clojure compiles each function to a class named for it (stacktraces.core$make_sandwich), called through invoke.
+        if (segments.Count > 1 && Char.IsAsciiLetterLower(segments[0][0]) && IsClojureEntryPoint(method))
+            return closureClass ? sb.Append(".lambda").ToString() : sb.ToString();
+
         // Kotlin and Groovy closures: the class names the enclosing function; the method is the closure's entry point.
+        // A Kotlin coroutine lambda in a constructor or property initializer is only numbered: CategoryListViewModel$1
+        bool lambdaClass = closureClass || segments.Count > 1 && Char.IsLower(segments[^1][0])
+            || anonymous && method.Equals("invokeSuspend", StringComparison.Ordinal);
         if (lambdaClass)
             return sb.Append(".lambda").ToString();
 
@@ -237,32 +278,53 @@ public sealed class JavaPlatform : StackingPlatform
         return method.AsSpan(dollar).Contains("lambda", StringComparison.Ordinal) ? String.Concat(name, ".lambda") : name;
     }
 
+    /// <summary>Clojure's numbered names: "fn__1187" (an anonymous function), "eval2411" (a REPL form).</summary>
+    private static bool TryGetClojureGeneratedName(string segment, out bool isFunction)
+    {
+        isFunction = false;
+        int separator = segment.LastIndexOf("__", StringComparison.Ordinal);
+        if (separator > 0 && separator + 2 < segment.Length && !segment.AsSpan(separator + 2).ContainsAnyExceptInRange('0', '9'))
+        {
+            isFunction = true;
+            return true;
+        }
+
+        return segment.Length > 4 && segment.StartsWith("eval", StringComparison.Ordinal) && !segment.AsSpan(4).ContainsAnyExceptInRange('0', '9');
+    }
+
+    private static bool IsClojureEntryPoint(string method)
+        => method is "invoke" or "doInvoke" or "invokeStatic" or "invokePrim" or "applyTo";
+
+    /// <summary>"_run_closure3" names the method "run"; a nested "_closure2" names none.</summary>
+    private static bool TryGetGroovyClosureMethod(string segment, out string enclosing)
+    {
+        enclosing = String.Empty;
+        int closure = segment.LastIndexOf("_closure", StringComparison.Ordinal);
+        if (segment[0] != '_' || closure < 0 || closure + 8 == segment.Length || segment.AsSpan(closure + 8).ContainsAnyExceptInRange('0', '9'))
+            return false;
+
+        enclosing = closure > 1 ? segment[1..closure] : String.Empty;
+        return true;
+    }
+
     private static bool IsGeneratedClassSuffix(string segment)
         => segment.StartsWith("EnhancerBy", StringComparison.Ordinal) || segment.StartsWith("FastClassBy", StringComparison.Ordinal)
             || segment.StartsWith("SpringCGLIB", StringComparison.Ordinal) || segment.StartsWith("HibernateProxy", StringComparison.Ordinal)
             || segment.StartsWith("ByteBuddy", StringComparison.Ordinal) || segment.StartsWith("MockitoMock", StringComparison.Ordinal);
-
-    /// <summary>Classes the runtime or a framework generates: proxies, lambda glue and CGLIB subclasses.</summary>
-    private static bool IsGenerated(string? declaringType, string? fileName)
-    {
-        if (String.Equals(fileName, "<generated>", StringComparison.Ordinal))
-            return true;
-
-        if (declaringType is null)
-            return false;
-
-        return declaringType.StartsWith("$Proxy", StringComparison.Ordinal) || declaringType.Contains("$$", StringComparison.Ordinal)
-            || declaringType.Contains("$HibernateProxy$", StringComparison.Ordinal) || declaringType.Contains("$ByteBuddy$", StringComparison.Ordinal)
-            || declaringType.Contains("$MockitoMock$", StringComparison.Ordinal);
-    }
 
     private static bool IsObfuscated(Method method, string? fileName)
     {
         if (fileName is not null && !fileName.Equals("SourceFile", StringComparison.Ordinal) && !fileName.Equals("Unknown Source", StringComparison.Ordinal))
             return false;
 
-        string? type = method.DeclaringType;
-        return type is not null && type.Length <= 2 && method.Name is { Length: <= 2 };
+        if (method.Name is not { Length: <= 2 } name)
+            return false;
+
+        // R8 also renames the methods of classes it keeps by name, such as an activity the manifest names: SignUpActivity.q
+        if (fileName is not null && !name.AsSpan().ContainsAnyExceptInRange('a', 'z'))
+            return true;
+
+        return method.DeclaringType is { Length: <= 2 };
     }
 
     private static bool IsJvmSourceFile(string? fileName)
@@ -284,20 +346,18 @@ public sealed class JavaPlatform : StackingPlatform
         return sb.Append(method.Name).ToString();
     }
 
-    /// <summary>"java.sql.SQLException: Deadlock found" or "Exception in thread "main" java.lang.IllegalStateException".</summary>
+    /// <summary>"java.sql.SQLException: Deadlock found", the text after "Caused by:".</summary>
     private static ParsedError ParseHeader(ReadOnlySpan<char> header)
     {
-        const string ThreadPrefix = "Exception in thread \"";
-        if (header.StartsWith(ThreadPrefix, StringComparison.Ordinal))
-        {
-            int close = header[ThreadPrefix.Length..].IndexOf('"');
-            if (close >= 0)
-                header = header[(ThreadPrefix.Length + close + 1)..].TrimStart();
-        }
-
         int colon = header.IndexOf(':');
         var type = (colon >= 0 ? header[..colon] : header).Trim();
         var message = colon >= 0 ? header[(colon + 1)..].Trim() : default;
+
+        // Android attaches where a foreground service was started as a cause that isn't an error: its frames find the
+        // app's code, and without a type the error that wraps it names the problem.
+        if (type.SequenceEqual("android.app.StackTrace"))
+            type = default;
+
         return new ParsedError
         {
             Type = type.IsEmpty || type.ContainsAny(' ', '\t') ? null : type.ToString(),
@@ -321,7 +381,7 @@ public sealed class JavaPlatform : StackingPlatform
     private static bool TrySplitFrame(ReadOnlySpan<char> line, out FrameParts parts)
     {
         parts = default;
-        var text = line.Trim();
+        var text = TrimPackagingData(line.Trim());
         if (!text.StartsWith("at ", StringComparison.Ordinal) || !text.EndsWith(")", StringComparison.Ordinal))
             return false;
 
@@ -338,8 +398,9 @@ public sealed class JavaPlatform : StackingPlatform
         if (!TrySplitLocation(location, ref parts))
             return false;
 
-        // A hidden class (JDK 15+ lambdas) carries its address: Importer$$Lambda/0x0000000800c4b440.apply
-        int hidden = name.IndexOf("/0x", StringComparison.Ordinal);
+        // Lambda classes carry an address that changes with every start: Importer$$Lambda/0x0000000800c4b440.apply
+        // (JDK 15+ hidden classes), Totals$$Lambda$3/455659002.apply (JDK 8).
+        int hidden = IndexOfLambdaAddress(name);
         if (hidden > 0)
         {
             int next = name[hidden..].IndexOf('.');
@@ -364,6 +425,50 @@ public sealed class JavaPlatform : StackingPlatform
         parts.Package = packageDot > 0 ? className[..packageDot] : default;
         parts.Type = packageDot > 0 ? className[(packageDot + 1)..] : className;
         return !parts.Type.IsEmpty && IsIdentifierLike(parts.Method) && IsIdentifierLike(parts.Type);
+    }
+
+    /// <summary>
+    /// Logback and Log4j 2 print where each frame's class came from after it: "(Foo.java:42) ~[spring-orm-6.1.2.jar:6.1.2]",
+    /// "[classes/:na]", "~[?:?]".
+    /// </summary>
+    private static ReadOnlySpan<char> TrimPackagingData(ReadOnlySpan<char> text)
+    {
+        if (!text.EndsWith("]", StringComparison.Ordinal))
+            return text;
+
+        int open = text.LastIndexOf('[');
+        if (open <= 0)
+            return text;
+
+        var head = text[..open];
+        if (head.EndsWith("~", StringComparison.Ordinal))
+            head = head[..^1];
+
+        head = head.TrimEnd();
+        return head.EndsWith(")", StringComparison.Ordinal) ? head : text;
+    }
+
+    /// <summary>The slash before a lambda class's address ("/0x0000000800c4b440." or "/455659002."), or -1.</summary>
+    private static int IndexOfLambdaAddress(ReadOnlySpan<char> name)
+    {
+        // Module and class loader prefixes end in a slash too, but a package never starts with a digit.
+        int offset = 0;
+        while (offset < name.Length)
+        {
+            int slash = name[offset..].IndexOf('/');
+            if (slash < 0)
+                return -1;
+
+            slash += offset;
+            var address = name[(slash + 1)..];
+            int end = address.IndexOf('.');
+            if (end > 0 && Char.IsAsciiDigit(address[0]) && !address[..end].ContainsAnyExcept(LambdaAddressChars))
+                return slash;
+
+            offset = slash + 1;
+        }
+
+        return -1;
     }
 
     private static bool TrySplitLocation(ReadOnlySpan<char> location, ref FrameParts parts)
@@ -421,13 +526,6 @@ public sealed class JavaPlatform : StackingPlatform
             frame.FileName = parts.File.ToString();
         if (parts.Line > 0)
             frame.LineNumber = parts.Line;
-
-        // Synthetic accessors and lambda glue sit between two frames of real code and are never the cause.
-        if (frame.Name.StartsWith("access$", StringComparison.Ordinal) || frame.DeclaringType.Contains("$$Lambda", StringComparison.Ordinal))
-        {
-            frame.Data ??= [];
-            frame.Data[SkipFrameDataKey] = true;
-        }
 
         return frame;
     }

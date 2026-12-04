@@ -750,6 +750,12 @@ export const ProjectStackingSettingsSchema = object({
   version_changed_utc: iso.datetime().nullable().optional(),
   notifications_held_until_utc: iso.datetime().nullable().optional(),
   rules: string().min(1, "Rules is required").nullable().optional(),
+  disabled_rules: array(string()),
+  rule_sets: array(lazy(() => StackingRuleSetInfoSchema)),
+  upgrade_rules: string()
+    .min(1, "Upgrade rules is required")
+    .nullable()
+    .optional(),
   versions: array(lazy(() => StackingVersionInfoSchema)),
 });
 export type ProjectStackingSettingsFormData = Infer<
@@ -866,6 +872,7 @@ export const StackingPreviewSchema = object({
   split_stacks: int32(),
   merges: array(array(lazy(() => StackingPreviewStackSchema))),
   splits: array(lazy(() => StackingPreviewSplitSchema)),
+  rule_hits: array(lazy(() => StackingRuleHitsSchema)),
 });
 export type StackingPreviewFormData = Infer<typeof StackingPreviewSchema>;
 
@@ -885,6 +892,31 @@ export type StackingPreviewStackFormData = Infer<
   typeof StackingPreviewStackSchema
 >;
 
+export const StackingRuleHitsSchema = object({
+  id: string().min(1, "Id is required"),
+  events: int32(),
+});
+export type StackingRuleHitsFormData = Infer<typeof StackingRuleHitsSchema>;
+
+export const StackingRuleInfoSchema = object({
+  id: string().min(1, "Id is required"),
+  text: string().min(1, "Text is required"),
+  comment: string().min(1, "Comment is required").nullable().optional(),
+});
+export type StackingRuleInfoFormData = Infer<typeof StackingRuleInfoSchema>;
+
+export const StackingRuleSetInfoSchema = object({
+  id: string().min(1, "Id is required"),
+  platform: string().min(1, "Platform is required"),
+  name: string().min(1, "Name is required"),
+  title: string().min(1, "Title is required"),
+  description: string().min(1, "Description is required").nullable().optional(),
+  rules: array(lazy(() => StackingRuleInfoSchema)),
+});
+export type StackingRuleSetInfoFormData = Infer<
+  typeof StackingRuleSetInfoSchema
+>;
+
 export const StackingVersionInfoSchema = object({
   version: int32(),
   name: string().min(1, "Name is required"),
@@ -900,6 +932,12 @@ export const StringValueFromBodySchema = object({
 export type StringValueFromBodyFormData = Infer<
   typeof StringValueFromBodySchema
 >;
+
+export const TestStackingRulesSchema = object({
+  rules: string().min(1, "Rules is required").nullable().optional(),
+  disabled_rules: array(string()).nullable().optional(),
+});
+export type TestStackingRulesFormData = Infer<typeof TestStackingRulesSchema>;
 
 export const TokenResultSchema = object({
   token: string().min(1, "Token is required"),
@@ -991,6 +1029,7 @@ export type UpdateProjectEnvironmentSettingsFormData = Infer<
 export const UpdateProjectStackingSettingsSchema = object({
   version: int32().nullable().optional(),
   rules: string().min(1, "Rules is required").nullable().optional(),
+  disabled_rules: array(string()).nullable().optional(),
 });
 export type UpdateProjectStackingSettingsFormData = Infer<
   typeof UpdateProjectStackingSettingsSchema

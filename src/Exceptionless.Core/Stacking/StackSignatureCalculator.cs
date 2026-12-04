@@ -33,13 +33,19 @@ public sealed class StackSignatureCalculator
     /// <param name="ev">The event. Not modified.</param>
     /// <param name="version">The stacking version.</param>
     /// <param name="settings">The project's stacking settings.</param>
-    public string? GetErrorSignatureHash(PersistentEvent ev, int version, StackingSettings settings)
+    /// <param name="matchedRules">When set, collects the ids of the stacking rules that matched.</param>
+    public string? GetErrorSignatureHash(PersistentEvent ev, int version, StackingSettings settings, ICollection<string>? matchedRules = null)
     {
         var simpleError = ev.GetSimpleError(_serializer, _logger);
-        var error = ev.GetError(_serializer, _logger);
+        var error = Copy(ev.GetError(_serializer, _logger));
+        string? userAgent = ev.GetSubmissionClient(_serializer, _logger)?.UserAgent;
 
         if (version < StackingVersions.Platform)
         {
+            // Like ingestion with this version: raw traces on an @error are parsed, @simple_error is used as it is.
+            if (error is not null)
+                _engine.ParseRawStackTraces(error, _engine.DetectPlatform(error, version, userAgent), version);
+
             var signature = error is not null
                 ? LegacyStackSignature.GetErrorSignature(error, _serializer, settings.UserNamespaces, settings.CommonMethods, flagSignatureTarget: false)
                 : simpleError is not null ? LegacyStackSignature.GetSimpleErrorSignature(simpleError) : null;
@@ -59,17 +65,22 @@ public sealed class StackSignatureCalculator
         if (error is null)
             return null;
 
-        var platform = _engine.DetectPlatform(error, version, ev.GetSubmissionClient(_serializer, _logger)?.UserAgent);
+        var platform = _engine.DetectPlatform(error, version, userAgent);
         _engine.ParseRawStackTraces(error, platform, version);
-        return _engine.GetSignature(error, settings.ToOptions(version, platform.Name, ev.GetSubmissionMethod(), ev.Message, flagSignatureTarget: false))?.Hash;
+        var options = settings.ToOptions(version, platform.Name, ev.GetSubmissionMethod(), ev.Message, flagSignatureTarget: false) with { MatchedRules = matchedRules };
+        return _engine.GetSignature(error, options)?.Hash;
     }
+
+    /// <summary>A copy to parse, so the event's own error isn't changed when it holds an <see cref="Error"/> instance.</summary>
+    private Error? Copy(Error? error)
+        => error is null ? null : _serializer.Deserialize<Error>(_serializer.SerializeToString(error));
 
     /// <summary>
     /// The settings ingestion uses: organization data, overridden by project data, as <c>EventPipeline</c> loads them.
     /// </summary>
     public static StackingSettings GetSettings(Organization? organization, Project project)
     {
-        return new StackingSettings(GetString(UserNamespacesKey), GetString(CommonMethodsKey), project.StackingRules);
+        return new StackingSettings(GetString(UserNamespacesKey), GetString(CommonMethodsKey), project.StackingRules, project.DisabledStackingRules);
 
         string? GetString(string key)
         {
@@ -81,8 +92,11 @@ public sealed class StackSignatureCalculator
     }
 }
 
-/// <summary>A project's stacking settings: user namespaces and common methods as comma-separated lists, and its stacking rules.</summary>
-public sealed record StackingSettings(string? UserNamespaces, string? CommonMethods, string? Rules = null)
+/// <summary>
+/// A project's stacking settings: user namespaces and common methods as comma-separated lists (legacy stacking only),
+/// its own stacking rules, and the built-in rules it turned off.
+/// </summary>
+public sealed record StackingSettings(string? UserNamespaces, string? CommonMethods, string? Rules = null, IReadOnlyCollection<string>? DisabledRules = null)
 {
     public StackingOptions ToOptions(int version, string? platform, string? submissionMethod, string? eventMessage, bool flagSignatureTarget) => new()
     {
@@ -90,9 +104,8 @@ public sealed record StackingSettings(string? UserNamespaces, string? CommonMeth
         Platform = platform,
         SubmissionMethod = submissionMethod,
         EventMessage = eventMessage,
-        UserNamespaces = UserNamespaces?.SplitAndTrim([',']) ?? [],
-        CommonMethods = CommonMethods?.SplitAndTrim([',']) ?? [],
         ProjectRules = ProjectStackingRules.Get(Rules),
+        DisabledRules = DisabledRules ?? [],
         FlagSignatureTarget = flagSignatureTarget
     };
 }

@@ -102,6 +102,11 @@ public class Project : IOwnedByOrganizationWithIdentity, IData, IHaveDates, ISup
     public string? StackingRules { get; set; }
 
     /// <summary>
+    /// The built-in stacking rule sets and rules the project turned off, by id. See <see cref="Stacking.Rules.BuiltInStackingRules"/>.
+    /// </summary>
+    public List<string>? DisabledStackingRules { get; set; }
+
+    /// <summary>
     /// The tick count that represents the next time the daily summary job should run. This time is set to midnight of the
     /// projects local time.
     /// </summary>

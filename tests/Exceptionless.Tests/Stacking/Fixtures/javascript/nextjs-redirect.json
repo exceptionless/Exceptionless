@@ -15,9 +15,8 @@
     "group": "next-redirect",
     "signature": {
       "ExceptionType": "Error",
-      "Method": ".next/server/app/account/page.js",
-      "NextError": "NEXT_REDIRECT",
-      "Message": "NEXT_REDIRECT"
+      "Method": ".next/server/app/account/page.js:AccountPage",
+      "NextError": "NEXT_REDIRECT"
     }
   }
 }

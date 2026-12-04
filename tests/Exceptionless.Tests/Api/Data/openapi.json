@@ -6776,7 +6776,7 @@
           "Project"
         ],
         "summary": "Get stacking settings",
-        "description": "Gets the stacking version the project groups events into stacks with, and the versions it can use.",
+        "description": "Gets the stacking version the project groups events into stacks with, the versions it can use, the project\u0027s stacking rules, and the built-in rules it can turn off.",
         "parameters": [
           {
             "name": "id",
@@ -6817,7 +6817,7 @@
           "Project"
         ],
         "summary": "Change stacking settings",
-        "description": "Changes the stacking version, the project\u0027s stacking rules, or both. After a version change, for 30 days an error whose new signature has no stack joins the stack it used to join, so stacks keep their status, history and links. Rules apply to new events.",
+        "description": "Upgrades the stacking version, changes the project\u0027s stacking rules, turns built-in rules off or on, or a combination. The version can\u0027t be downgraded. An upgrade to platform-aware stacking adds rules converted from the User Namespaces and Common Methods settings. After an upgrade, new errors go into new stacks that keep the previous stack\u0027s status, critical flag and references, and new stacks don\u0027t send new error notifications for a day. Rules apply to new events.",
         "parameters": [
           {
             "name": "id",
@@ -6831,7 +6831,7 @@
           }
         ],
         "requestBody": {
-          "description": "The stacking version and rules to use. Omitted settings are unchanged.",
+          "description": "The stacking version, rules and disabled built-in rules to use. Omitted settings are unchanged.",
           "content": {
             "application/json": {
               "schema": {
@@ -6868,7 +6868,7 @@
             }
           },
           "422": {
-            "description": "The stacking version or a stacking rule is not valid.",
+            "description": "The stacking version is not valid or is older than the project\u0027s version, or a stacking rule or disabled rule id is not valid.",
             "content": {
               "application/problem\u002Bjson": {
                 "schema": {
@@ -6930,7 +6930,76 @@
             }
           },
           "422": {
-            "description": "The stacking version is not valid.",
+            "description": "The stacking version is not valid or is older than the project\u0027s version.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/projects/{id}/stacking/test": {
+      "post": {
+        "tags": [
+          "Project"
+        ],
+        "summary": "Test stacking rules",
+        "description": "Restacks the project\u0027s most recent errors with draft stacking rules and reports how many stacks would be combined or divided and how many errors each rule matched, without changing anything. A project on legacy stacking is tested with platform-aware stacking, which rules apply to.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The identifier of the project.",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-zA-Z\\d]{24,36}$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "The draft rules and the built-in rules to turn off.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TestStackingRules"
+              }
+            },
+            "application/*\u002Bjson": {
+              "schema": {
+                "$ref": "#/components/schemas/TestStackingRules"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StackingPreview"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The project could not be found.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A stacking rule or a disabled rule id is not valid.",
             "content": {
               "application/problem\u002Bjson": {
                 "schema": {
@@ -14556,6 +14625,8 @@
         "required": [
           "version",
           "latest_version",
+          "disabled_rules",
+          "rule_sets",
           "versions"
         ],
         "type": "object",
@@ -14591,14 +14662,35 @@
               "null",
               "string"
             ],
-            "description": "The project\u0027s own stacking rules, one per line. They apply to platform-aware stacking."
+            "description": "The project\u0027s own stacking rules, one per line. They apply to platform-aware stacking, before the built-in rules."
+          },
+          "disabled_rules": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The ids of the built-in rule sets and rules the project turned off."
+          },
+          "rule_sets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StackingRuleSetInfo"
+            },
+            "description": "The built-in rules platform-aware stacking applies after the project\u0027s own, by platform and framework."
+          },
+          "upgrade_rules": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The rules an upgrade to platform-aware stacking adds to the project\u0027s rules, converted from its User Namespaces\nand Common Methods settings. Null when there is nothing to convert."
           },
           "versions": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/StackingVersionInfo"
             },
-            "description": "The stacking versions a project can use."
+            "description": "All stacking versions. A project can only upgrade to a newer one."
           }
         }
       },
@@ -14934,7 +15026,8 @@
           "merged_stacks",
           "split_stacks",
           "merges",
-          "splits"
+          "splits",
+          "rule_hits"
         ],
         "type": "object",
         "properties": {
@@ -14984,6 +15077,13 @@
               "$ref": "#/components/schemas/StackingPreviewSplit"
             },
             "description": "Examples of current stacks that would be divided."
+          },
+          "rule_hits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StackingRuleHits"
+            },
+            "description": "When testing rules: how many sampled errors each rule matched, by rule id (custom:line for the project\u0027s\nown rules). Rules that matched nothing are left out."
           }
         }
       },
@@ -15018,6 +15118,86 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "StackingRuleHits": {
+        "required": [
+          "id",
+          "events"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "events": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "description": "How many sampled errors a stacking rule matched."
+      },
+      "StackingRuleInfo": {
+        "required": [
+          "id",
+          "text"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The rule\u0027s id. It stays the same until the rule\u0027s text changes."
+          },
+          "text": {
+            "type": "string",
+            "description": "The rule, in the same syntax as the project\u0027s own rules."
+          },
+          "comment": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Why the rule exists."
+          }
+        }
+      },
+      "StackingRuleSetInfo": {
+        "required": [
+          "id",
+          "platform",
+          "name",
+          "title",
+          "rules"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The rule set\u0027s id, such as dotnet/efcore. Add it to the disabled rules to turn off every rule in the set."
+          },
+          "platform": {
+            "type": "string",
+            "description": "The platform the rules apply to, such as dotnet."
+          },
+          "name": {
+            "type": "string",
+            "description": "The set\u0027s name. A platform\u0027s own rules are named base."
+          },
+          "title": {
+            "type": "string"
+          },
+          "description": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "rules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StackingRuleInfo"
+            }
           }
         }
       },
@@ -15070,6 +15250,28 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "TestStackingRules": {
+        "type": "object",
+        "properties": {
+          "rules": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The draft rules to test, one per line."
+          },
+          "disabled_rules": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The draft ids of built-in rule sets and rules to turn off."
           }
         }
       },
@@ -15268,7 +15470,7 @@
               "null",
               "integer"
             ],
-            "description": "The stacking version to use. Omit to keep the current version.",
+            "description": "The stacking version to use. Omit to keep the current version; only an upgrade is allowed.",
             "format": "int32"
           },
           "rules": {
@@ -15277,6 +15479,16 @@
               "string"
             ],
             "description": "The project\u0027s stacking rules, one per line. Omit to keep the current rules; send an empty string to remove them."
+          },
+          "disabled_rules": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The ids of the built-in rule sets and rules to turn off. Omit to keep the current list; send an empty list to turn every built-in rule on."
           }
         }
       },

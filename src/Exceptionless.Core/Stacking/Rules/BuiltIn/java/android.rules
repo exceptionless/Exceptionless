@@ -1,0 +1,4 @@
+# Android libraries
+# Google Play services, Firebase, Square, Facebook, image loading and dependency injection libraries. Android wraps an activity's startup failure in a RuntimeException, which the innermost app frame already sees through.
+
+namespace:com.google.android,com.google.firebase,com.squareup,com.facebook,com.bumptech.glide,coil,com.jakewharton,butterknife,org.koin,io.realm,com.airbnb,com.google.accompanist -> library

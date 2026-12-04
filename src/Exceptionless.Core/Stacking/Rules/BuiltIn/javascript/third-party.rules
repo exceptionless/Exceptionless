@@ -1,0 +1,9 @@
+# Third-party scripts
+# Analytics, tag manager, chat and payment scripts loaded from their own hosts, plus public CDNs. Errors that only pass through them are grouped by where they happened, not blamed on the app.
+
+path:**googletagmanager.com/**,**google-analytics.com/**,**googleadservices.com/**,**googlesyndication.com/**,**doubleclick.net/** -> library
+path:**connect.facebook.net/**,**static.hotjar.com/**,**script.hotjar.com/**,**js.stripe.com/**,**cdn.segment.com/** -> library
+path:**widget.intercom.io/**,**js.intercomcdn.com/**,**snap.licdn.com/**,**static.ads-twitter.com/**,**cdn.mxpnl.com/** -> library
+path:**js.hs-scripts.com/**,**js.hsforms.net/**,**cdn.jsdelivr.net/**,**unpkg.com/**,**cdnjs.cloudflare.com/** -> library
+path:**code.jquery.com/**,**ajax.googleapis.com/**,**polyfill.io/**,**challenges.cloudflare.com/**,**www.gstatic.com/** -> library
+path:**maps.googleapis.com/**,**www.google.com/recaptcha/**,**clarity.ms/**,**cdn.amplitude.com/**,**cdn.optimizely.com/** -> library

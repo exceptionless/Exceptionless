@@ -7,6 +7,10 @@
   },
   "expected": {
     "platform": "dotnet",
-    "group": "savechanges-command"
+    "group": "savechanges-command",
+    "signature": {
+      "ExceptionType": "System.InvalidOperationException",
+      "Method": "Acme.Orders.SaveChangesCommand.Execute"
+    }
   }
 }

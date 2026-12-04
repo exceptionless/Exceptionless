@@ -10,7 +10,7 @@
     "group": "order-placer-call",
     "signature": {
       "ExceptionType": "ActiveRecord::RecordInvalid",
-      "Method": "services/order_placer.rb:OrderPlacer#call"
+      "Method": "services/order_placer.rb:call"
     },
     "frames": [
       {

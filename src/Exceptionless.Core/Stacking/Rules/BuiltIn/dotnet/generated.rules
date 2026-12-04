@@ -1,0 +1,4 @@
+# Generated code
+# Source generators and build-time code generation write to obj, so their frames are never the app's own code.
+
+path:**/obj/** -> library

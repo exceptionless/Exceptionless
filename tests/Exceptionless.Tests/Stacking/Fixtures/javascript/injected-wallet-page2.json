@@ -1,0 +1,17 @@
+{
+  "description": "The same injected wallet error on another article page.",
+  "error": {
+    "type": "TypeError",
+    "message": "undefined is not an object (evaluating 'window.ethereum.selectedAddress = undefined')",
+    "raw_stack_trace": "global code@https://music.example.com/homi/2019-emicida-amarelo/:1:16"
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "injected-wallet",
+    "signature": {
+      "ExceptionType": "TypeError",
+      "Method": "(page)",
+      "Message": "Cannot set properties of undefined (setting 'selectedAddress')"
+    }
+  }
+}

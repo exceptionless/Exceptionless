@@ -58,6 +58,10 @@ public sealed class StackingEngineTests : TestWithLoggingBase
     [InlineData("file:///Users/dev/project/dist/app.js", "dist/app.js")]
     [InlineData("app:///main.jsbundle", "main.jsbundle")]
     [InlineData("native", "native")]
+    [InlineData("https://shop.example.com/assets/barn-BUEK-hVN.js", "assets/barn.js")]
+    [InlineData("https://shop.example.com/assets/basePickBy.DVYnz4q-.js", "assets/basePickBy.js")]
+    [InlineData("https://shop.example.com/assets/chunk-FOHPRMQF.js", "assets/chunk.js")]
+    [InlineData("https://shop.example.com/assets/user-settings.js", "assets/user-settings.js")]
     public void NormalizePath_DeployedScripts_KeepOnlyTheStableParts(string fileName, string expected)
     {
         // Act
@@ -99,6 +103,38 @@ public sealed class StackingEngineTests : TestWithLoggingBase
     [InlineData("NG0100: Expression changed", "NG0100: Expression changed")]
     [InlineData("First line\nSecond line with 123", "First line")]
     [InlineData("   ", null)]
+    [InlineData("Request took 1532ms and returned 12.3MB after 2.5s", "Request took <n>ms and returned <n>MB after <n>s")]
+    [InlineData("Job job_12345 failed", "Job job_<n> failed")]
+    [InlineData("Expires Tue, 02 Jan 2024 03:04:05 GMT", "Expires <date>")]
+    [InlineData("Run at 1/2/2024 3:04:05 PM failed", "Run at <date> failed")]
+    [InlineData("connect ECONNREFUSED ::1:27017", "connect ECONNREFUSED <ip>")]
+    [InlineData("Listen on fe80::1ff:fe23:4567:890a failed", "Listen on <ip> failed")]
+    [InlineData("listen EADDRINUSE: address already in use :::19000", "listen EADDRINUSE: address already in use :::<n>")]
+    [InlineData("SQLSTATE[23000]: Integrity constraint violation: 1062 Duplicate entry", "SQLSTATE[23000]: Integrity constraint violation: <n> Duplicate entry")]
+    [InlineData("Undefined constant ActiveRecord::Base", "Undefined constant ActiveRecord::Base")]
+    [InlineData("Could not find file '/tmp/tmpk3j2/upload.csv'", "Could not find file '<path>/upload.csv'")]
+    [InlineData(@"Access to the path 'C:\Users\jane\AppData\Local\Temp\a.txt' is denied.", "Access to the path '<path>/a.txt' is denied.")]
+    [InlineData("Unable to add window -- token android.os.BinderProxy@ba9eb53 is not valid", "Unable to add window -- token android.os.BinderProxy@<hex> is not valid")]
+    [InlineData("setState() called after dispose(): _HomeState#5a477(lifecycle state: defunct)", "setState() called after dispose(): _HomeState#<hex>(lifecycle state: defunct)")]
+    [InlineData("No such customer: 'cus_N3x8Kd02Lm9QaZ'", "No such customer: '<id>'")]
+    [InlineData("Event 01ARZ3NDEKTSV4RRFFQ69G5FAV was rejected", "Event <id> was rejected")]
+    [InlineData("Request failed with status code 404", "Request failed with status code 404")]
+    [InlineData("Process exited with code 137", "Process exited with code 137")]
+    [InlineData("Terminated by signal 11", "Terminated by signal 11")]
+    [InlineData("SQL Error Number: 2627", "SQL Error Number: 2627")]
+    [InlineData("Invalid verification code 123456", "Invalid verification code <n>")]
+    [InlineData("Ids in (1, 2, 3, 4) were not found", "Ids in (<n>) were not found")]
+    [InlineData("Requires version 1.2.3 or later", "Requires version <n> or later")]
+    [InlineData("Expected 1st argument to be an atom", "Expected 1st argument to be an atom")]
+    [InlineData("panicked at src/main.rs:12:5:\ncalled `Option::unwrap()` on a `None` value", "panicked at src/main.rs:<n>:<n>: called `Option::unwrap()` on a `None` value")]
+    [InlineData("[\n  {\n    \"code\": \"invalid_type\",\n    \"path\": [\"email\"]\n  }\n]", "[ { \"code\": \"invalid_type\", \"path\": [\"email\"] } ]")]
+    [InlineData("Record {0f8fad5b-d9cb-469f-a165-70867728950e} not found", "Record <guid> not found")]
+    [InlineData("Exception from HRESULT: 0x800A03EC", "Exception from HRESULT: 0x800A03EC")]
+    [InlineData("Bad pointer 0x7ffd5e8c", "Bad pointer <hex>")]
+    [InlineData("Build failed at commit 3f9a2c1", "Build failed at commit <hex>")]
+    [InlineData("Pod api-7d9f8c6b5-x2kqz was OOMKilled", "Pod api-<hex>-<id> was OOMKilled")]
+    [InlineData(@"Access to the path 'C:\Users\app\AppData\Local\Temp\tmp4F2A.tmp' is denied.", "Access to the path '<path>/tmp<hex>.tmp' is denied.")]
+    [InlineData("Requires version 2.1.0-beta.2 or later", "Requires version <n> or later")]
     public void Parameterize_Messages_ReplaceTheVariableParts(string message, string? expected)
     {
         // Act
@@ -109,6 +145,42 @@ public sealed class StackingEngineTests : TestWithLoggingBase
     }
 
     [Theory]
+    [InlineData("GET /products/1234", "GET /products/<n>")]
+    [InlineData("/users/3f2504e0-4f89-11d3-9a0c-0305e82c3301/avatar", "/users/<guid>/avatar")]
+    [InlineData("/orders/65a1f2c3d4e5f6a7b8c9d0e1", "/orders/<hex>")]
+    [InlineData("/reset/eyJhbGciOiJIUzI1NiJ9xYz12Abc", "/reset/<id>")]
+    [InlineData("/assets/index-BdSh3kQ9.js", "/assets/index-<hash>.js")]
+    [InlineData("/invoices/invoice-000123.pdf", "/invoices/invoice-<n>.pdf")]
+    [InlineData("/blog/how-to-stack-errors-in-2024", "/blog/how-to-stack-errors-in-2024")]
+    [InlineData("/wp-login.php", "/wp-login.php")]
+    [InlineData("/.env", "/.env")]
+    [InlineData("/u/bob@example.com", "/u/<email>")]
+    public void ParameterizePath_NotFoundPaths_ReplaceIdsButKeepRoutes(string path, string expected)
+    {
+        // Act
+        string parameterized = MessageParameterizer.ParameterizePath(path);
+
+        // Assert
+        Assert.Equal(expected, parameterized);
+    }
+
+    [Theory]
+    [InlineData("Information", "info")]
+    [InlineData("WARNING", "warn")]
+    [InlineData("Critical", "fatal")]
+    [InlineData("Verbose", "trace")]
+    [InlineData(" error ", "error")]
+    [InlineData(null, null)]
+    public void NormalizeLogLevel_Levels_UseOneSpelling(string? level, string? expected)
+    {
+        // Act
+        string? normalized = StackingEngine.NormalizeLogLevel(level);
+
+        // Assert
+        Assert.Equal(expected, normalized);
+    }
+
+    [Theory]
     [InlineData("Acme.Orders.OrderService.PlaceOrderAsync", "PlaceOrderAsync")]
     [InlineData("Acme.Orders.OrderService.CancelOrder(Int32 orderId)", "CancelOrder")]
     [InlineData("src/cart/checkout.ts:submitOrder", "submitOrder")]
@@ -116,6 +188,9 @@ public sealed class StackingEngineTests : TestWithLoggingBase
     [InlineData("assets/index.js", "index.js")]
     [InlineData("src/app.ts:1:1", "app.ts")]
     [InlineData("submitOrder()", "submitOrder")]
+    [InlineData("Acme.Orders.OrderService.GetTotals.lambda", "GetTotals.lambda")]
+    [InlineData("com.acme.orders.OrderService.lambda", "OrderService.lambda")]
+    [InlineData("lambda", "lambda")]
     [InlineData("webpack://app/src/cart/checkout.ts", "checkout.ts")]
     [InlineData("webpack://app/src/cart/checkout.ts:submitOrder", "submitOrder")]
     [InlineData("https://cdn.example.com/assets/app.js", "app.js")]
@@ -130,47 +205,76 @@ public sealed class StackingEngineTests : TestWithLoggingBase
     }
 
     [Fact]
-    public void DiscoverRuleSets_AllRuleSets_AreScopedToAKnownPlatformAndMatchSomething()
+    public void BuiltInRules_AllRuleSets_ParseAndAreScopedToAKnownPlatform()
     {
         // Arrange
         var platformNames = _engine.Platforms.Select(p => p.Name).ToHashSet(StringComparer.Ordinal);
 
         // Act
-        var ruleSets = _engine.RuleSets;
+        var ruleSets = BuiltInStackingRules.All;
 
         // Assert
-        Assert.Contains(ruleSets, r => r.Platform == DotNetPlatform.PlatformName);
-        Assert.Contains(ruleSets, r => r.Platform == JavaScriptPlatform.PlatformName);
-        Assert.Equal(ruleSets.Count, ruleSets.Select(r => (r.Platform, r.Name)).Distinct().Count());
+        Assert.Contains(ruleSets, r => r.Id == "dotnet/base");
+        Assert.Contains(ruleSets, r => r.Id == "javascript/react");
+        Assert.Equal(ruleSets.Count, ruleSets.Select(r => r.Id).Distinct().Count());
+        Assert.Equal(ruleSets.Sum(r => r.Rules.Count), ruleSets.SelectMany(r => r.Rules).Select(r => r.Id).Distinct().Count());
         foreach (var ruleSet in ruleSets)
         {
-            Assert.True(platformNames.Contains(ruleSet.Platform), $"Rule set {ruleSet.Name} names unknown platform {ruleSet.Platform}.");
+            Assert.True(platformNames.Contains(ruleSet.Platform), $"Rule set {ruleSet.Id} names unknown platform {ruleSet.Platform}.");
             Assert.NotEmpty(ruleSet.Rules);
+            Assert.False(String.Equals(ruleSet.Title, ruleSet.Name, StringComparison.Ordinal), $"Rule set {ruleSet.Id} has no title comment.");
+            Assert.False(String.IsNullOrWhiteSpace(ruleSet.Description), $"Rule set {ruleSet.Id} has no description comment.");
+            if (ruleSet.Name == StackingRuleSet.BaseName)
+                continue;
+
             foreach (var rule in ruleSet.Rules)
             {
-                Assert.True(StackingVersions.IsValid(rule.Versions.Since), $"Rule set {ruleSet.Name} has a rule for unknown version {rule.Versions.Since}.");
-                switch (rule)
-                {
-                    case FrameRule frameRule:
-                        Assert.True(frameRule.Prefixes.Length + frameRule.Suffixes.Length + frameRule.Paths.Length + frameRule.FilePrefixes.Length + frameRule.FileNamePrefixes.Length > 0, $"Rule set {ruleSet.Name} has a frame rule that matches nothing.");
-                        // A substring of a method name also matches app code ("SaveChangesCommand"); frameworks anchor theirs.
-                        Assert.True(frameRule.Contains.Length == 0, $"Rule set {ruleSet.Name} matches frames by substring; use prefixes or suffixes.");
-                        Assert.True(frameRule.Kind == FrameKind.Library, $"Rule set {ruleSet.Name} marks frames as app code; only projects decide what is app code.");
-                        break;
-                    case ErrorCodeRule codeRule:
-                        Assert.True(codeRule.Properties.Length > 0 || codeRule.MessagePattern is not null, $"Rule set {ruleSet.Name} has a code rule with no source.");
-                        // An unscoped code rule would add a code to every platform error with that property or message shape.
-                        Assert.True(codeRule.Types.Length > 0 || codeRule.MessagePattern is not null || codeRule.ValuePattern is not null, $"Rule set {ruleSet.Name} has a code rule scoped by neither type nor pattern.");
-                        break;
-                    case WrapperErrorRule wrapperRule:
-                        Assert.NotEmpty(wrapperRule.Types);
-                        break;
-                    case GenericErrorTypeRule genericRule:
-                        Assert.NotEmpty(genericRule.Types);
-                        break;
-                }
+                // Frameworks only mark their own code as library code; what is app code is the platform's and the project's call.
+                Assert.True(rule.Action != StackingRuleAction.App, $"Rule set {ruleSet.Id} marks frames as app code: {rule.Text}");
+                // A substring of a method name also matches app code ("SaveChangesCommand"); frameworks anchor theirs.
+                Assert.True(rule.Function is null || rule.Function.Values.All(v => !(v.StartsWith('*') && v.EndsWith('*'))), $"Rule set {ruleSet.Id} matches function names by substring: {rule.Text}");
+                // An unscoped code rule would add a code to every error with that property.
+                Assert.True(rule.Action != StackingRuleAction.Code || rule.Type is not null || rule.Message.Count > 0 || rule.Value is not null, $"Rule set {ruleSet.Id} has a code rule scoped by neither type, message nor value: {rule.Text}");
             }
         }
+    }
+
+    [Theory]
+    [InlineData("# Title\npath:**/x/** -> library", "blank line")]
+    [InlineData("# Title\n# Description\n\npath:**/x/** -> library\npath:**/x/**  -> library", "repeats line 4")]
+    [InlineData("# Title\n# Description\n\npath:**/x/** -> libary", "isn't an action")]
+    public void BuiltInRules_InvalidFile_ReportsTheProblem(string text, string expectedError)
+    {
+        // Arrange
+        var errors = new List<string>();
+
+        // Act
+        BuiltInStackingRules.Parse("dotnet", "test", text, errors);
+
+        // Assert
+        Assert.Contains(errors, e => e.Contains(expectedError, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void BuiltInRules_RuleIds_StayTheSameUntilTheTextChanges()
+    {
+        // Arrange
+        const string Text = "# Title\n# Description\n\n# Why\npath:**/x/**   -> library";
+
+        // Act
+        var first = BuiltInStackingRules.Parse("dotnet", "test", Text, []);
+        var reformatted = BuiltInStackingRules.Parse("dotnet", "test", Text.Replace("   ", " "), []);
+        var changed = BuiltInStackingRules.Parse("dotnet", "test", Text.Replace("x", "y"), []);
+
+        // Assert
+        var rule = Assert.Single(first.Rules);
+        Assert.StartsWith("dotnet/test:", rule.Id);
+        Assert.Equal("path:**/x/** -> library", rule.Text);
+        Assert.Equal("Why", rule.Comment);
+        Assert.Equal("Title", first.Title);
+        Assert.Equal("Description", first.Description);
+        Assert.Equal(rule.Id, Assert.Single(reformatted.Rules).Id);
+        Assert.NotEqual(rule.Id, Assert.Single(changed.Rules).Id);
     }
 
     [Fact]
@@ -185,7 +289,7 @@ public sealed class StackingEngineTests : TestWithLoggingBase
     }
 
     [Fact]
-    public void GetSignature_UserNamespaces_DecideWhichFramesAreAppCode()
+    public void GetSignature_ConvertedUserNamespaces_DecideWhichFramesAreAppCode()
     {
         // Arrange
         var error = new Error
@@ -197,7 +301,7 @@ public sealed class StackingEngineTests : TestWithLoggingBase
 
         // Act
         var withoutSetting = _engine.GetSignature(error, new StackingOptions { Platform = DotNetPlatform.PlatformName });
-        var withSetting = _engine.GetSignature(error, new StackingOptions { Platform = DotNetPlatform.PlatformName, UserNamespaces = ["Acme.Orders"] });
+        var withSetting = _engine.GetSignature(error, new StackingOptions { Platform = DotNetPlatform.PlatformName, ProjectRules = ConvertedRules("Acme.Orders", null) });
 
         // Assert
         Assert.Equal("Acme.Shared.Guard.NotNull", withoutSetting?.SignatureData.Single(d => d.Key == "Method").Value);
@@ -207,20 +311,57 @@ public sealed class StackingEngineTests : TestWithLoggingBase
     }
 
     [Fact]
-    public void GetSignature_RulesForALaterVersion_DoNotChangeReleasedVersions()
+    public void GetSignature_DisabledBuiltInRules_NoLongerApply()
     {
         // Arrange
-        var engine = new StackingEngine(Serializer, StackingEngine.DiscoverPlatforms(), StackingEngine.DiscoverRuleSets().Append(new FutureRules()));
-        var error = new Error { Type = "System.Exception", RawStackTrace = "   at Acme.Future.Thing.Run() in /src/Thing.cs:line 1\n   at Acme.App.Program.Main() in /src/Program.cs:line 2" };
-        engine.ParseRawStackTraces(error, engine.GetPlatform(DotNetPlatform.PlatformName)!, StackingVersions.Latest);
+        var efCore = BuiltInStackingRules.All.Single(r => r.Id == "dotnet/efcore");
+        string unwrapRule = efCore.Rules.Single(r => r.Action == StackingRuleAction.Unwrap && r.Text.Contains("DbUpdateException", StringComparison.Ordinal)).Id;
+        Error CreateError() => new()
+        {
+            Type = "Microsoft.EntityFrameworkCore.DbUpdateException",
+            Message = "An error occurred while saving the entity changes.",
+            RawStackTrace = "   at Acme.Orders.OrderService.Save() in /src/OrderService.cs:line 20",
+            Inner = new InnerError { Type = "Microsoft.Data.SqlClient.SqlException", Message = "Violation of UNIQUE KEY constraint" }
+        };
+        var dotnet = _engine.GetPlatform(DotNetPlatform.PlatformName)!;
+        var errors = Enumerable.Range(0, 3).Select(_ => CreateError()).ToList();
+        foreach (var error in errors)
+            _engine.ParseRawStackTraces(error, dotnet, StackingVersions.Latest);
+        var matched = new List<string>();
 
         // Act
-        var current = engine.GetSignature(error, new StackingOptions { Platform = DotNetPlatform.PlatformName, Version = StackingVersions.Platform });
-        var future = engine.GetSignature(error, new StackingOptions { Platform = DotNetPlatform.PlatformName, Version = StackingVersions.Platform + 1 });
+        var enabled = _engine.GetSignature(errors[0], new StackingOptions { Platform = DotNetPlatform.PlatformName, MatchedRules = matched });
+        var setDisabled = _engine.GetSignature(errors[1], new StackingOptions { Platform = DotNetPlatform.PlatformName, DisabledRules = [efCore.Id] });
+        var ruleDisabled = _engine.GetSignature(errors[2], new StackingOptions { Platform = DotNetPlatform.PlatformName, DisabledRules = [unwrapRule] });
 
         // Assert
-        Assert.Equal("Acme.Future.Thing.Run", current?.SignatureData.Single(d => d.Key == "Method").Value);
-        Assert.Equal("Acme.App.Program.Main", future?.SignatureData.Single(d => d.Key == "Method").Value);
+        Assert.Equal("Microsoft.Data.SqlClient.SqlException", enabled!.SignatureData.Single(d => d.Key == "ExceptionType").Value);
+        Assert.Contains(unwrapRule, matched);
+        Assert.Equal("Microsoft.EntityFrameworkCore.DbUpdateException", setDisabled!.SignatureData.Single(d => d.Key == "ExceptionType").Value);
+        Assert.Equal("Microsoft.EntityFrameworkCore.DbUpdateException", ruleDisabled!.SignatureData.Single(d => d.Key == "ExceptionType").Value);
+        Assert.True(_engine.IsBuiltInRuleId(efCore.Id));
+        Assert.True(_engine.IsBuiltInRuleId(unwrapRule));
+        Assert.False(_engine.IsBuiltInRuleId("dotnet/efcore:00000000"));
+    }
+
+    [Fact]
+    public void GetSignature_CustomRule_ComesBeforeTheBuiltInRules()
+    {
+        // Arrange
+        var error = new Error
+        {
+            Type = "System.InvalidOperationException",
+            RawStackTrace = "   at Newtonsoft.Json.JsonConvert.DeserializeObject(String value)\n   at Acme.Orders.OrderService.Save() in /src/OrderService.cs:line 20"
+        };
+        _engine.ParseRawStackTraces(error, _engine.GetPlatform(DotNetPlatform.PlatformName)!, StackingVersions.Latest);
+        var matched = new List<string>();
+
+        // Act
+        var result = _engine.GetSignature(error, new StackingOptions { Platform = DotNetPlatform.PlatformName, ProjectRules = ProjectStackingRules.Parse("# ours\nnamespace:Newtonsoft.Json -> app", out _), MatchedRules = matched });
+
+        // Assert
+        Assert.Equal("Newtonsoft.Json.JsonConvert.DeserializeObject", result!.SignatureData.Single(d => d.Key == "Method").Value);
+        Assert.Equal(["custom:2"], matched);
     }
 
     [Fact]
@@ -236,6 +377,50 @@ public sealed class StackingEngineTests : TestWithLoggingBase
         // Assert
         Assert.False(modified);
         Assert.Same(frame, Assert.Single(error.StackTrace));
+    }
+
+    [Fact]
+    public void ParseRawStackTraces_AggregateInsideACauseChain_KeepsEachChildUnderTheAggregate()
+    {
+        // Arrange
+        var error = new Error
+        {
+            Type = "Acme.Sync.SyncFailedException",
+            Message = "Sync failed",
+            RawStackTrace = """
+                Acme.Sync.SyncFailedException: Sync failed
+                 ---> System.AggregateException: One or more errors occurred. (The operation has timed out.) (Connection refused)
+                 ---> System.TimeoutException: The operation has timed out.
+                 ---> System.Net.Sockets.SocketException (110): Connection timed out
+                   at Acme.Sync.Http.Send() in /src/Acme.Sync/Http.cs:line 8
+                   --- End of inner exception stack trace ---
+                   at Acme.Sync.InventorySync.PullAsync() in /src/Acme.Sync/InventorySync.cs:line 20
+                   --- End of inner exception stack trace ---
+                   at Acme.Sync.SyncRunner.RunAll() in /src/Acme.Sync/SyncRunner.cs:line 31
+                 ---> (Inner Exception #1) System.Net.Http.HttpRequestException: Connection refused
+                   at Acme.Sync.PriceSync.PullAsync() in /src/Acme.Sync/PriceSync.cs:line 44<---
+
+                   --- End of inner exception stack trace ---
+                   at Acme.Sync.SyncRunner.Run() in /src/Acme.Sync/SyncRunner.cs:line 12
+                """
+        };
+
+        // Act
+        _engine.ParseRawStackTraces(error, _engine.GetPlatform(DotNetPlatform.PlatformName)!, StackingVersions.Latest);
+
+        // Assert
+        Assert.Equal("Run", Assert.Single(error.StackTrace!).Name);
+        var aggregate = Assert.IsType<InnerError>(error.Inner);
+        Assert.Equal("System.AggregateException", aggregate.Type);
+        Assert.Equal("RunAll", Assert.Single(aggregate.StackTrace!).Name);
+        Assert.Null(aggregate.Inner);
+        Assert.NotNull(aggregate.InnerErrors);
+        Assert.Equal(["System.TimeoutException", "System.Net.Http.HttpRequestException"], aggregate.InnerErrors.Select(e => e.Type));
+        var timeout = aggregate.InnerErrors[0];
+        Assert.Equal("PullAsync", Assert.Single(timeout.StackTrace!).Name);
+        Assert.Equal("System.Net.Sockets.SocketException", timeout.Inner?.Type);
+        Assert.Equal("Send", Assert.Single(timeout.Inner!.StackTrace!).Name);
+        Assert.Equal("PullAsync", Assert.Single(aggregate.InnerErrors[1].StackTrace!).Name);
     }
 
     [Fact]
@@ -330,12 +515,12 @@ public sealed class StackingEngineTests : TestWithLoggingBase
         // Arrange
         string text = """
             # comment
-            path:**/legacy/** -app
-            function:Acme.* maybe
-            color:red -app
+            path:**/legacy/** -> library
+            function:Acme.* -> maybe
+            color:red -> library
             type:System.TimeoutException ->
-            parameterize: (unclosed
-            type:*TimeoutException message:"*upstream*" -> upstream-timeout
+            -> parameterize "(unclosed"
+            type:*TimeoutException message:"*upstream*" -> group upstream-timeout
             """;
 
         // Act
@@ -347,8 +532,339 @@ public sealed class StackingEngineTests : TestWithLoggingBase
         Assert.StartsWith("Line 4:", errors[1]);
         Assert.StartsWith("Line 5:", errors[2]);
         Assert.StartsWith("Line 6:", errors[3]);
-        Assert.Single(rules.FrameRules);
-        Assert.Single(rules.GroupingRules);
+        Assert.Equal(["custom:2", "custom:7"], rules.Rules.Select(r => r.Id));
+        Assert.Equal([StackingRuleAction.Library, StackingRuleAction.Group], rules.Rules.Select(r => r.Action));
+    }
+
+    [Theory]
+    [InlineData("namespace:Acme +app", "-> app")]
+    [InlineData("path:**/vendor/** -app", "-> library")]
+    [InlineData("parameterize: tenant *", "-> parameterize")]
+    [InlineData("type:Acme.Error -> library", "can't use type:")]
+    [InlineData("function:Acme.* -> group acme", "can't use function:")]
+    [InlineData("message:\"Error {code}*\" -> group errors", "{code} only works")]
+    [InlineData("type:Acme.Error value:E* -> code Code", "value: filters a code")]
+    [InlineData("type:Acme.Error -> code Code", "reads a code")]
+    [InlineData("message:Failed* -> message \"Failed {code}\"", "message: needs {code}")]
+    [InlineData("type:Acme.Error -> group", "add a stack key")]
+    [InlineData("type:Acme.Error -> group two words", "one word")]
+    [InlineData("type:A type:B -> unwrap", "more than once")]
+    [InlineData("-> unwrap", "add the error types")]
+    [InlineData("-> library", "add a frame matcher")]
+    [InlineData("type:Acme.Error -> unwrap now", "takes nothing after it")]
+    [InlineData("data:a,b -> component", "one data key")]
+    [InlineData("-> parameterize \"* *\"", "*")]
+    public void ParseProjectRules_InvalidRule_ExplainsTheFix(string line, string expectedError)
+    {
+        // Act
+        var rules = ProjectStackingRules.Parse(line, out var errors);
+
+        // Assert
+        Assert.True(rules.IsEmpty);
+        Assert.Contains(expectedError, Assert.Single(errors));
+    }
+
+    [Theory]
+    [InlineData("path:\"**/My Documents/**\",**/legacy/** -> library", "/home/me/My Documents/app.js", true)]
+    [InlineData("path:\"**/My Documents/**\",**/legacy/** -> library", "/srv/legacy/app.js", true)]
+    [InlineData("path:\"**/My Documents/**\",**/legacy/** -> library", "/srv/app/app.js", false)]
+    [InlineData("path:src/*.js -> library", "src/cart/checkout.js", false)]
+    [InlineData("path:src/**/*.js -> library", "src/cart/checkout.js", true)]
+    [InlineData("path:**/legacy/** -> library", "C:\\app\\legacy\\old.js", true)]
+    [InlineData("file:vendor-*.js -> library", "https://app.example.com/assets/vendor-3f9a.js?v=2", true)]
+    [InlineData("file:vendor-*.js -> library", "https://app.example.com/vendor-assets/app.js", false)]
+    [InlineData("path:\"\" -> library", null, true)]
+    [InlineData("path:** -> library", null, false)]
+    public void ProjectRule_Paths_MatchTheFile(string line, string? fileName, bool expected)
+    {
+        // Arrange
+        var rule = Assert.Single(ProjectStackingRules.Parse(line, out _).Rules);
+        var frame = new FrameMatch(null, null, null, '.', fileName);
+
+        // Act
+        bool matched = rule.MatchesFrame(frame);
+
+        // Assert
+        Assert.Equal(expected, matched);
+    }
+
+    [Theory]
+    [InlineData("Acme.Orders", "Acme.Orders", '.', true)]
+    [InlineData("Acme.Orders", "Acme.Orders.Api", '.', true)]
+    [InlineData("Acme.Orders", "Acme.OrdersLegacy", '.', false)]
+    [InlineData("Acme", "Acme.Orders.Api", '.', true)]
+    [InlineData("*", "Acme.Orders", '.', true)]
+    [InlineData("*", null, '.', false)]
+    [InlineData("Acme.*.Api", "Acme.Orders.Api.Controllers", '.', true)]
+    [InlineData("go", "go/ast", '/', true)]
+    [InlineData("go", "go.uber.org/zap", '/', false)]
+    [InlineData("fmt", "fmt", '/', true)]
+    [InlineData("Illuminate", "Illuminate\\Database", '\\', true)]
+    public void NamespaceMatcher_Namespaces_MatchAtASeparator(string pattern, string? @namespace, char separator, bool expected)
+    {
+        // Arrange
+        var matcher = new NamespaceMatcher([pattern]);
+
+        // Act
+        bool matched = matcher.IsMatch(@namespace, separator);
+
+        // Assert
+        Assert.Equal(expected, matched);
+    }
+
+    [Theory]
+    [InlineData("*Minified React error #{code}*", null, "Uncaught Error: Minified React error #418; visit https://react.dev/errors/418", "418")]
+    [InlineData("*StatusCode=\"{code}\"*", null, "Status(StatusCode=\"Unavailable\", Detail=\"failed to connect\")", "Unavailable")]
+    [InlineData("[{code}]*errors.angularjs.org*", null, "[$injector:modulerr] Failed to instantiate module app\nhttp://errors.angularjs.org/1.8.2/$injector/modulerr", "$injector:modulerr")]
+    [InlineData("[{code}]*errors.angularjs.org*", null, "[vite:css] Failed to compile", null)]
+    [InlineData("*{code}:*", "NG0*", "NullInjectorError: NG0201: No provider for HttpClient!", "NG0201")]
+    [InlineData("*{code}:*", "NG0*", "NullInjectorError: No provider for HttpClient!", null)]
+    [InlineData("{code}*", "NEXT_*", "NEXT_REDIRECT;replace;/login;307;", "NEXT_REDIRECT")]
+    [InlineData("{code} *", "4??", "404 Not Found: no such order", "404")]
+    [InlineData("{code} *", "4??", "500 Internal Server Error", null)]
+    [InlineData("*error #{code}*", null, "XMinified React ERROR #42", "42")]
+    public void MessageGlob_Codes_AreCapturedAsWholeWords(string pattern, string? filter, string message, string? expected)
+    {
+        // Arrange
+        var glob = new MessageGlob(pattern);
+        var codeFilter = filter is null ? null : new GlobSet([filter]);
+
+        // Act
+        string? code = glob.Match(message, codeFilter);
+
+        // Assert
+        Assert.Equal(expected, code);
+    }
+
+    [Fact]
+    public void MessageGlob_HostilePatternAndMessage_StaysFast()
+    {
+        // Arrange
+        var glob = new MessageGlob(String.Concat(Enumerable.Repeat("*a", 100)) + "{code}" + String.Concat(Enumerable.Repeat("*a", 100)) + "b");
+        string message = String.Join(' ', Enumerable.Repeat("aaaa", 1000));
+        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+
+        // Act
+        string? code = glob.Match(message, null);
+        stopwatch.Stop();
+
+        // Assert
+        Assert.Null(code);
+        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(1), $"Matching took {stopwatch.Elapsed}.");
+    }
+
+    [Theory]
+    [InlineData("Acme.Orders.*", false, "Acme.Orders.OrderService.Save", true)]
+    [InlineData("Acme.Orders.*", false, "Acme.Billing.Invoice", false)]
+    [InlineData("*Timeout?xception", false, "System.TimeoutException", true)]
+    [InlineData("*upstream*", true, "Calling the UPSTREAM service", true)]
+    [InlineData("*upstream*", false, "Calling the UPSTREAM service", false)]
+    [InlineData("*upstream*", true, "first line\nupstream on the second", true)]
+    [InlineData("src/*.ts", false, "src/cart/checkout.ts", false)]
+    [InlineData("src/**/*.ts", false, "src/cart/checkout.ts", true)]
+    [InlineData("**/legacy/**", false, "/app/src/legacy/old.js", true)]
+    [InlineData("a*b*c", false, "aXbYc", true)]
+    [InlineData("a*b*c", false, "aXbY", false)]
+    public void Glob_Values_MatchTheWholeValue(string pattern, bool ignoreCase, string value, bool expected)
+    {
+        // Arrange
+        var glob = new Glob(pattern, pathSeparators: pattern.Contains('/'), ignoreCase);
+
+        // Act
+        bool matched = glob.IsMatch(value);
+
+        // Assert
+        Assert.Equal(expected, matched);
+    }
+
+    [Fact]
+    public void Glob_HostilePatternAndValue_StaysFast()
+    {
+        // Arrange: a pattern that makes backtracking matchers retry every split of the value.
+        var glob = new Glob(String.Concat(Enumerable.Repeat("*a", 100)) + "b", pathSeparators: false, ignoreCase: false);
+        string value = new('a', StackingPlatform.MaximumLineLength);
+        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+
+        // Act
+        bool matched = glob.IsMatch(value);
+        stopwatch.Stop();
+
+        // Assert
+        Assert.False(matched);
+        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(1), $"Matching took {stopwatch.Elapsed}.");
+    }
+
+    [Theory]
+    [InlineData("message:\"*upstream -> group timeouts", "closing quote")]
+    [InlineData("type:\"A -> B\" -> group wrapped", null)]
+    [InlineData("type:\"Say \\\"hi\\\"\" -> group greetings", null)]
+    public void ParseProjectRules_Quotes_AreParsedAsOneValue(string line, string? expectedError)
+    {
+        // Act
+        var rules = ProjectStackingRules.Parse(line, out var errors);
+
+        // Assert
+        if (expectedError is null)
+        {
+            Assert.Empty(errors);
+            var rule = Assert.Single(rules.Rules);
+            Assert.True(rule.MatchesType("A -> B") || rule.MatchesType("Say \"hi\""));
+        }
+        else
+        {
+            Assert.Contains(expectedError, Assert.Single(errors));
+        }
+    }
+
+    [Fact]
+    public void ParseProjectRules_TooManyRules_KeepsTheFirstOnes()
+    {
+        // Arrange
+        string text = String.Join('\n', Enumerable.Range(0, ProjectStackingRules.MaximumRules + 5).Select(i => $"namespace:Acme{i} -> library"));
+
+        // Act
+        var rules = ProjectStackingRules.Parse(text, out var errors);
+
+        // Assert
+        Assert.Equal(ProjectStackingRules.MaximumRules, rules.Rules.Count);
+        Assert.StartsWith($"Line {ProjectStackingRules.MaximumRules + 1}:", Assert.Single(errors));
+    }
+
+    [Fact]
+    public void ToRules_LegacySettings_BecomeRulesThatStackTheSameWay()
+    {
+        // Act
+        string? namespacesOnly = LegacyStackingSettings.ToRules("Acme., Contoso", null, BuiltInStackingRules.All);
+        string? both = LegacyStackingSettings.ToRules("Acme", "Assert, Guard.Against", BuiltInStackingRules.All);
+        string? neither = LegacyStackingSettings.ToRules(" ", "", BuiltInStackingRules.All);
+
+        // Assert
+        Assert.Null(neither);
+        Assert.Contains("function:*.SaveChanges,*.SaveChangesAsync -> library", namespacesOnly);
+        Assert.EndsWith("namespace:Acme,Contoso -> app\nnamespace:* -> library", namespacesOnly);
+        Assert.StartsWith("# From the Common Methods setting", both);
+        Assert.Contains("function:*Assert*,*Guard.Against* -> library", both);
+        Assert.DoesNotContain("SaveChanges", both);
+        ProjectStackingRules.Parse(namespacesOnly, out var namespaceErrors);
+        ProjectStackingRules.Parse(both, out var bothErrors);
+        Assert.Empty(namespaceErrors);
+        Assert.Empty(bothErrors);
+    }
+
+    [Theory]
+    [InlineData("tenant *", "Quota exceeded for tenant acme-west", "Quota exceeded for tenant <param>")]
+    [InlineData("TENANT *", "Quota exceeded for tenant acme-west today", "Quota exceeded for tenant <param> today")]
+    [InlineData("order-*-failed", "Step order-1234-failed and order-99-failed", "Step order-<param>-failed and order-<param>-failed")]
+    [InlineData("* not found", "File /tmp/a.txt not found", "File <param> not found")]
+    [InlineData("\"user * locked\"", "user bob locked", "user <param> locked")]
+    [InlineData("tenant *", "No tenants were found", "No tenants were found")]
+    public void MessagePattern_Messages_ReplaceTheWildcardWords(string pattern, string message, string expected)
+    {
+        // Arrange
+        Assert.Null(MessagePattern.TryParse(pattern, out var parsed));
+
+        // Act
+        string result = parsed!.Replace(message);
+
+        // Assert
+        Assert.Equal(expected, result);
+    }
+
+    [Theory]
+    [InlineData("tenant [a-z]+")]
+    [InlineData("* *")]
+    [InlineData("")]
+    public void MessagePattern_WithoutAWildcardOrText_IsRejected(string pattern)
+    {
+        // Act
+        string? error = MessagePattern.TryParse(pattern, out var parsed);
+
+        // Assert
+        Assert.NotNull(error);
+        Assert.Null(parsed);
+    }
+
+    [Fact]
+    public void MessagePattern_HostilePatternAndMessage_StaysFast()
+    {
+        // Arrange
+        Assert.Null(MessagePattern.TryParse(String.Concat(Enumerable.Repeat("a*", 120)) + "b", out var parsed));
+        string message = String.Join(' ', Enumerable.Repeat(new string('a', 30), 33));
+        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+
+        // Act
+        for (int index = 0; index < ProjectStackingRules.MaximumRules; index++)
+            parsed!.Replace(message);
+        stopwatch.Stop();
+
+        // Assert
+        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(1), $"Matching took {stopwatch.Elapsed}.");
+    }
+
+    [Fact]
+    public void ParseProjectRules_PatternLongerThanTheLimit_IsRejected()
+    {
+        // Act
+        ProjectStackingRules.Parse("namespace:" + new string('a', 300) + "* -> library", out var errors);
+
+        // Assert
+        Assert.StartsWith("Line 1:", Assert.Single(errors));
+    }
+
+    [Fact]
+    public void GetSignature_GroupingRuleOnAMultiLineMessage_MatchesTheWholeMessage()
+    {
+        // Arrange
+        var error = new Error { Type = "Microsoft.Data.SqlClient.SqlException", Message = "Violation of UNIQUE KEY constraint 'UX_Orders'.\r\nThe statement has been terminated." };
+        var options = new StackingOptions { Platform = DotNetPlatform.PlatformName, ProjectRules = ProjectStackingRules.Parse("message:\"Violation of UNIQUE KEY*\" -> group unique-violation", out _) };
+
+        // Act
+        var result = _engine.GetSignature(error, options);
+
+        // Assert
+        Assert.Equal([new KeyValuePair<string, string>("Rule", "unique-violation")], result!.SignatureData);
+    }
+
+    [Fact]
+    public void GetSignature_ConvertedUserNamespacesAndAFrameWithoutANamespace_SkipsThatFrame()
+    {
+        // Arrange
+        var error = new Error
+        {
+            Type = "System.NullReferenceException",
+            Message = "Object reference not set to an instance of an object.",
+            RawStackTrace = "   at lambda_method12(Closure, Object, Object[])\n   at Acme.Orders.OrderService.Save(Order order) in /src/OrderService.cs:line 20"
+        };
+        var dotnet = _engine.GetPlatform(DotNetPlatform.PlatformName)!;
+        _engine.ParseRawStackTraces(error, dotnet, StackingVersions.Latest);
+
+        // Act
+        var result = _engine.GetSignature(error, new StackingOptions { Platform = DotNetPlatform.PlatformName, ProjectRules = ConvertedRules("Acme", null) });
+
+        // Assert
+        Assert.Equal("Acme.Orders.OrderService.Save", result!.SignatureData.Single(d => d.Key == "Method").Value);
+    }
+
+    [Fact]
+    public void GetSignature_FrameWithAHugeName_IsSkipped()
+    {
+        // Arrange
+        var error = new Error
+        {
+            Type = "System.InvalidOperationException",
+            Message = "x",
+            StackTrace =
+            [
+                new StackFrame { DeclaringNamespace = "Acme", DeclaringType = "Generated", Name = new string('M', 10_000) },
+                new StackFrame { DeclaringNamespace = "Acme.Orders", DeclaringType = "OrderService", Name = "Save" }
+            ]
+        };
+
+        // Act
+        var result = _engine.GetSignature(error, new StackingOptions { Platform = DotNetPlatform.PlatformName });
+
+        // Assert
+        Assert.Equal("Acme.Orders.OrderService.Save", result!.SignatureData.Single(d => d.Key == "Method").Value);
     }
 
     [Fact]
@@ -372,11 +888,11 @@ public sealed class StackingEngineTests : TestWithLoggingBase
             _engine.ParseRawStackTraces(error, dotnet, StackingVersions.Latest);
 
         // Act
-        var frameResult = _engine.GetSignature(withFrameRule, Options("namespace:Acme.Shared -app"));
-        var groupedResult = _engine.GetSignature(grouped, Options("type:*TimeoutException message:\"*upstream*\" -> upstream-timeout"));
-        var extendedResult = _engine.GetSignature(extended, Options("type:*TimeoutException -> {{ default }} timeouts"));
-        var firstResult = _engine.GetSignature(first, Options("parameterize: tenant [a-z0-9-]+"));
-        var secondResult = _engine.GetSignature(second, Options("parameterize: tenant [a-z0-9-]+"));
+        var frameResult = _engine.GetSignature(withFrameRule, Options("namespace:Acme.Shared -> library"));
+        var groupedResult = _engine.GetSignature(grouped, Options("type:*TimeoutException message:\"*upstream*\" -> group upstream-timeout"));
+        var extendedResult = _engine.GetSignature(extended, Options("type:TimeoutException -> split timeouts"));
+        var firstResult = _engine.GetSignature(first, Options("-> parameterize \"tenant *\""));
+        var secondResult = _engine.GetSignature(second, Options("type:Acme.* -> parameterize \"tenant *\""));
 
         // Assert
         Assert.Equal("Acme.Orders.OrderService.Save", frameResult!.SignatureData.Single(d => d.Key == "Method").Value);
@@ -384,17 +900,9 @@ public sealed class StackingEngineTests : TestWithLoggingBase
         Assert.Equal("timeouts", extendedResult!.SignatureData.Single(d => d.Key == "Rule").Value);
         Assert.Equal("Acme.Shared.Retry.Execute", extendedResult.SignatureData.Single(d => d.Key == "Method").Value);
         Assert.Equal(firstResult!.Hash, secondResult!.Hash);
-        Assert.Equal("Quota exceeded for <param>", firstResult.SignatureData.Single(d => d.Key == "Message").Value);
+        Assert.Equal("Quota exceeded for tenant <param>", firstResult.SignatureData.Single(d => d.Key == "Message").Value);
     }
 
-    private sealed class FutureRules : StackingRuleSet
-    {
-        public override string Platform => DotNetPlatform.PlatformName;
-        public override string Name => "future";
-
-        public override IReadOnlyList<StackingRule> Rules { get; } =
-        [
-            new FrameRule { Kind = FrameKind.Library, Prefixes = ["Acme.Future."], Versions = new VersionRange(StackingVersions.Platform + 1) }
-        ];
-    }
+    private static ProjectStackingRules ConvertedRules(string? userNamespaces, string? commonMethods)
+        => ProjectStackingRules.Parse(LegacyStackingSettings.ToRules(userNamespaces, commonMethods, BuiltInStackingRules.All), out _);
 }

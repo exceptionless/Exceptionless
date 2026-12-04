@@ -105,14 +105,17 @@ public class QueueNotificationAction : EventPipelineActionBase
     /// A stack is new for notifications on its first occurrence in a notifying environment. That is the occurrence that created it,
     /// or the first one after it was created in an environment that does not notify. Stacks created before environments were managed
     /// are never pending, so they are never reported as new again. For a day after the project's stacking version changes, errors it
-    /// already knows about start new stacks, so those stacks aren't reported as new.
+    /// already knows about start new stacks, so new error, log and 404 stacks aren't reported as new; other event types don't stack by version.
     /// </summary>
     private async Task<bool> IsNewForNotificationAsync(EventContext ctx)
     {
+        bool isHeld = (ctx.Event.IsError() || ctx.Event.IsLog() || ctx.Event.IsNotFound()) && ctx.Project.IsInNotificationHold(_timeProvider.GetUtcNow().UtcDateTime);
+        // A stack that continues one from an earlier stacking version isn't new to anyone.
         if (ctx.IsNew)
-            return !ctx.Project.IsInNotificationHold(_timeProvider.GetUtcNow().UtcDateTime);
+            return !isHeld && ctx.PreviousStack is null;
 
-        return await ClaimPendingAsync(ctx, PendingStackNotification.New);
+        // A stack created during the hold in an environment that doesn't notify is claimed without a notification too.
+        return await ClaimPendingAsync(ctx, PendingStackNotification.New) && !isHeld;
     }
 
     private async Task ReleaseAsync(Stack stack, bool isNew, bool isRegression)

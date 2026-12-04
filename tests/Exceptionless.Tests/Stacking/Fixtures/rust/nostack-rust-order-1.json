@@ -1,0 +1,16 @@
+{
+  "description": "No stack trace (rust hint): ids, email, ISO timestamp and duration are data.",
+  "error": {
+    "type": "OrderNotFound",
+    "message": "Order 12345 not found for customer acme@example.com at 2024-01-02T03:04:05Z after 1532ms",
+    "platform": "rust"
+  },
+  "expected": {
+    "platform": "rust",
+    "group": "nostack-order-notfound-rust",
+    "signature": {
+      "ExceptionType": "OrderNotFound",
+      "Message": "Order <n> not found for customer <email> at <date> after <n>ms"
+    }
+  }
+}

@@ -8,11 +8,11 @@ import {
     deleteProjectData,
     getProjectQuery,
     getProjectsQuery,
-    getProjectStacking,
-    getProjectStackingPreview,
+    getProjectStackingPreviewQuery,
+    getProjectStackingQuery,
     postProjectData,
-    queryKeys,
-    updateProjectStacking
+    putProjectStackingMutation,
+    queryKeys
 } from './api.svelte';
 
 const mocks = vi.hoisted(() => ({
@@ -211,7 +211,7 @@ describe('project stacking', () => {
         // Arrange
         const stacking = { latest_version: 2, version: 1, versions: [] };
         mocks.getJSON.mockResolvedValue({ data: stacking });
-        getProjectStacking({ route: { id: 'project-id' } });
+        getProjectStackingQuery({ route: { id: 'project-id' } });
         const options = mocks.createQuery.mock.calls[0]![0]();
 
         // Act
@@ -227,7 +227,7 @@ describe('project stacking', () => {
         // Arrange
         const chosen: { version?: number } = {};
         mocks.getJSON.mockResolvedValue({ data: { version: 2 } });
-        getProjectStackingPreview({ route: { id: 'project-id' }, version: () => chosen.version });
+        getProjectStackingPreviewQuery({ route: { id: 'project-id' }, version: () => chosen.version });
         const idle = mocks.createQuery.mock.calls[0]![0]();
         chosen.version = 2;
         const options = mocks.createQuery.mock.calls[0]![0]();
@@ -245,29 +245,29 @@ describe('project stacking', () => {
         expect(options.queryKey).toEqual(queryKeys.stackingPreview('project-id', 2));
     });
 
-    it('puts the version, stores the result and refreshes the project', async () => {
+    it('puts the version, stores the result and drops stale previews', async () => {
         // Arrange
         const stacking = { latest_version: 2, version: 2, versions: [] };
         mocks.putJSON.mockResolvedValue({ data: stacking });
-        client.setQueryData(queryKeys.id('project-id'), {});
-        updateProjectStacking({ route: { id: 'project-id' } });
+        client.setQueryData(queryKeys.stackingPreview('project-id', 2), { events_sampled: 1 });
+        putProjectStackingMutation({ route: { id: 'project-id' } });
         const options = mocks.createMutation.mock.calls[0]![0]();
 
         // Act
         const result = await options.mutationFn!({ version: 2 } as never, undefined as never);
-        await options.onSuccess!(result as never, { version: 2 } as never, undefined as never, undefined as never);
+        options.onSuccess!(result as never, { version: 2 } as never, undefined as never, undefined as never);
 
         // Assert
         expect(mocks.putJSON).toHaveBeenCalledExactlyOnceWith('projects/project-id/stacking', { version: 2 });
         expect(options.mutationKey).toEqual(queryKeys.updateStacking('project-id'));
         expect(client.getQueryData(queryKeys.stacking('project-id'))).toBe(stacking);
-        expect(client.getQueryState(queryKeys.id('project-id'))?.isInvalidated).toBe(true);
+        expect(client.getQueryData(queryKeys.stackingPreview('project-id', 2))).toBeUndefined();
     });
 
     it('puts only the rules when saving rules, including an empty string to remove them', async () => {
         // Arrange
         mocks.putJSON.mockResolvedValue({ data: { latest_version: 2, rules: '', version: 2, versions: [] } });
-        updateProjectStacking({ route: { id: 'project-id' } });
+        putProjectStackingMutation({ route: { id: 'project-id' } });
         const options = mocks.createMutation.mock.calls[0]![0]();
 
         // Act

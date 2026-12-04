@@ -1,0 +1,26 @@
+{
+  "description": "Near miss: a P2025 (record required but not found) from the same createOrder call must be its own stack.",
+  "error": {
+    "type": "PrismaClientKnownRequestError",
+    "message": "\nInvalid `prisma.order.create()` invocation:\nAn operation failed because it depends on one or more records that were required but not found. No 'Account' record was found for a nested connect on one-to-many relation 'AccountToOrder'.",
+    "raw_stack_trace": "PrismaClientKnownRequestError: \nInvalid `prisma.order.create()` invocation:\nAn operation failed because it depends on one or more records that were required but not found. No 'Account' record was found for a nested connect on one-to-many relation 'AccountToOrder'.\n    at ei.handleRequestError (/ghostfolio/apps/api/node_modules/@prisma/client/runtime/library.js:121:7283)\n    at ei.handleAndLogRequestError (/ghostfolio/apps/api/node_modules/@prisma/client/runtime/library.js:121:6608)\n    at ei.request (/ghostfolio/apps/api/node_modules/@prisma/client/runtime/library.js:121:6315)\n    at async a (/ghostfolio/apps/api/node_modules/@prisma/client/runtime/library.js:130:9551)\n    at async OrderService.createOrder (/ghostfolio/apps/api/main.js:1:540324)\n    at async OrderController.createOrder (/ghostfolio/apps/api/main.js:1:523798)",
+    "data": {
+      "@ext": {
+        "code": "P2025",
+        "meta": {
+          "modelName": "Order"
+        },
+        "clientVersion": "6.15.0"
+      }
+    }
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "prisma-order-create-p2025",
+    "signature": {
+      "ExceptionType": "PrismaClientKnownRequestError",
+      "Method": "apps/api/main.js:createOrder",
+      "PrismaCode": "P2025"
+    }
+  }
+}

@@ -1,0 +1,8 @@
+# React Native
+# Renderer, bridge and Hermes runtime frames.
+
+path:**InternalBytecode.js**,**ReactNativeRenderer**,**ReactFabric**,**MessageQueue.js**,**/Libraries/Renderer/**,**/Libraries/BatchedBridge/**,**/Libraries/Core/** -> library
+# The native module bridge rejects a call that failed on the native side; the caller is where to look.
+function:promiseMethodWrapper,__callFunction,__guard,__invokeCallback,callFunctionReturnFlushedQueue,invokeCallbackAndReturnFlushedQueue,flushedQueue -> library
+# Timers and the Promise polyfill React Native bundles.
+function:callTimers,_callTimer,tryCallOne,tryCallTwo,doResolve -> library

@@ -84,6 +84,11 @@ public sealed class ErrorFormattingPlugin : FormattingPluginBase
         }
 
         string name = method.TypeName();
+
+        // A lambda is named after the method it's in: "GetTotals.lambda".
+        if (name == "lambda" && method.Length > name.Length + 1)
+            name = String.Concat(method[..^(name.Length + 1)].TypeName(), ".", name);
+
         int index = name.IndexOf('(');
         return index > 0 ? name[..index] : name;
     }

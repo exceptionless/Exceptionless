@@ -1,0 +1,5 @@
+# Microframeworks
+# Micronaut, Quarkus, Helidon, Dropwizard, Ktor, Javalin, Grails, Play and Akka. An actor that failed to start wraps the error its constructor threw.
+
+namespace:io.micronaut,io.quarkus,io.smallrye,io.helidon,io.dropwizard,io.ktor,io.javalin,play,akka,org.apache.pekko,spark,org.http4s,zio,cats.effect,org.grails,grails,com.typesafe -> library
+type:akka.actor.ActorInitializationException,org.apache.pekko.actor.ActorInitializationException -> unwrap

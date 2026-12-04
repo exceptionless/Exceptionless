@@ -1,0 +1,22 @@
+{
+  "description": "A standalone maintenance script using Laravel's schema builder fails with a MariaDB syntax error. (string)$exception with zend.exception_ignore_args=On (no arguments): the PDOException from PDO->prepare() first, then Next QueryException, then PHP's fatal-error footer. The script's top-level code ({main}) is the only app code.",
+  "platform": null,
+  "submission_method": null,
+  "message": null,
+  "error": {
+    "type": "Illuminate\\Database\\QueryException",
+    "message": "SQLSTATE[42000]: Syntax error or access violation: 1064 You have an error in your SQL syntax; check the manual that corresponds to your MariaDB server version for the right syntax to use near 'break it'' at line 1 (Connection: default, SQL: alter table `test_table` add `status` varchar(255) not null default 'don't break it')",
+    "platform": "php",
+    "raw_stack_trace": "PDOException: SQLSTATE[42000]: Syntax error or access violation: 1064 You have an error in your SQL syntax; check the manual that corresponds to your MariaDB server version for the right syntax to use near 'break it'' at line 1 in /var/www/html/vendor/laravel/framework/src/Illuminate/Database/Connection.php:565\nStack trace:\n#0 /var/www/html/vendor/laravel/framework/src/Illuminate/Database/Connection.php(565): PDO->prepare()\n#1 /var/www/html/vendor/laravel/framework/src/Illuminate/Database/Connection.php(812): Illuminate\\Database\\Connection->{closure:Illuminate\\Database\\Connection::statement():560}()\n#2 /var/www/html/vendor/laravel/framework/src/Illuminate/Database/Connection.php(779): Illuminate\\Database\\Connection->runQueryCallback()\n#3 /var/www/html/vendor/laravel/framework/src/Illuminate/Database/Connection.php(560): Illuminate\\Database\\Connection->run()\n#4 /var/www/html/vendor/laravel/framework/src/Illuminate/Database/Schema/Blueprint.php(118): Illuminate\\Database\\Connection->statement()\n#5 /var/www/html/vendor/laravel/framework/src/Illuminate/Database/Schema/Builder.php(564): Illuminate\\Database\\Schema\\Blueprint->build()\n#6 /var/www/html/vendor/laravel/framework/src/Illuminate/Database/Schema/Builder.php(406): Illuminate\\Database\\Schema\\Builder->build()\n#7 /var/www/app/scripts/add_status_column.php(44): Illuminate\\Database\\Schema\\Builder->table()\n#8 {main}\n\nNext Illuminate\\Database\\QueryException: SQLSTATE[42000]: Syntax error or access violation: 1064 You have an error in your SQL syntax; check the manual that corresponds to your MariaDB server version for the right syntax to use near 'break it'' at line 1 (Connection: default, SQL: alter table `test_table` modify `test_string` varchar(255) not null default 'this'll break it') in /var/www/html/vendor/laravel/framework/src/Illuminate/Database/Connection.php:825\nStack trace:\n#0 /var/www/html/vendor/laravel/framework/src/Illuminate/Database/Connection.php(779): Illuminate\\Database\\Connection->runQueryCallback()\n#1 /var/www/html/vendor/laravel/framework/src/Illuminate/Database/Connection.php(560): Illuminate\\Database\\Connection->run()\n#2 /var/www/html/vendor/laravel/framework/src/Illuminate/Database/Schema/Blueprint.php(118): Illuminate\\Database\\Connection->statement()\n#3 /var/www/html/vendor/laravel/framework/src/Illuminate/Database/Schema/Builder.php(564): Illuminate\\Database\\Schema\\Blueprint->build()\n#4 /var/www/html/vendor/laravel/framework/src/Illuminate/Database/Schema/Builder.php(406): Illuminate\\Database\\Schema\\Builder->build()\n#5 /var/www/app/scripts/add_status_column.php(44): Illuminate\\Database\\Schema\\Builder->table()"
+  },
+  "expected": {
+    "platform": "php",
+    "group": "migration-syntax",
+    "signature": {
+      "ExceptionType": "PDOException",
+      "Method": "scripts/add_status_column.php",
+      "SqlState": "42000",
+      "ErrorCode": "1064"
+    }
+  }
+}

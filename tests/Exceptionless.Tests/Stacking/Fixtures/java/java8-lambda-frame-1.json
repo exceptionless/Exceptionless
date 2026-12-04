@@ -1,0 +1,15 @@
+{
+  "description": "Java 8: a method reference in a stream throws an NPE inside the JVM-generated lambda class (Totals$$Lambda$3/455659002, Unknown Source). The number after the slash is an identity hash that changes on every JVM start.",
+  "error": {
+    "type": "java.lang.NullPointerException",
+    "raw_stack_trace": "java.lang.NullPointerException\n\tat com.acme.report.Totals$$Lambda$3/455659002.apply(Unknown Source)\n\tat java.util.stream.ReferencePipeline$3$1.accept(Unknown Source)\n\tat java.util.stream.ReferencePipeline$2$1.accept(Unknown Source)\n\tat java.util.stream.ReferencePipeline$3$1.accept(Unknown Source)\n\tat java.util.Spliterators$ArraySpliterator.forEachRemaining(Unknown Source)\n\tat java.util.stream.AbstractPipeline.copyInto(Unknown Source)\n\tat java.util.stream.AbstractPipeline.wrapAndCopyInto(Unknown Source)\n\tat java.util.stream.ForEachOps$ForEachOp.evaluateSequential(Unknown Source)\n\tat java.util.stream.ForEachOps$ForEachOp$OfRef.evaluateSequential(Unknown Source)\n\tat java.util.stream.AbstractPipeline.evaluate(Unknown Source)\n\tat java.util.stream.ReferencePipeline.forEach(Unknown Source)\n\tat com.acme.report.Totals.print(Totals.java:12)"
+  },
+  "expected": {
+    "platform": "java",
+    "group": "java8-totals-npe",
+    "signature": {
+      "ExceptionType": "java.lang.NullPointerException",
+      "Method": "com.acme.report.Totals.print"
+    }
+  }
+}

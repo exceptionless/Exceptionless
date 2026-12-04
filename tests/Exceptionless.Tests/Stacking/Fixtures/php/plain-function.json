@@ -1,5 +1,5 @@
 {
-  "description": "A function outside a class is identified by its file and name.",
+  "description": "A function outside a class is identified by its name: PHP doesn't allow declaring it twice.",
   "platform": "php",
   "error": {
     "type": "TypeError",
@@ -11,7 +11,7 @@
     "group": "format-price",
     "signature": {
       "ExceptionType": "TypeError",
-      "Method": "includes/cart.php:format_price"
+      "Method": "format_price"
     }
   }
 }

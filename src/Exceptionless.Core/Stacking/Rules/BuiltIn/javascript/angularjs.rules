@@ -1,0 +1,7 @@
+# AngularJS
+# AngularJS 1.x: framework frames, error codes like [$injector:modulerr], and unhandled promise rejections, whose message embeds the rejected value.
+
+path:**/angular.js**,**/angular.min.js**,**/angular-route**,**/angular-ui-router**,**/angular-animate**,**/angular-resource**,**/angular-sanitize** -> library
+# "[$injector:modulerr] Failed to instantiate module app ... http://errors.angularjs.org/1.8.2/$injector/modulerr?p0=..."
+message:"[{code}]*errors.angularjs.org*" -> code AngularJSError
+submission:$exceptionHandler message:"Possibly unhandled rejection*" -> message "Possibly unhandled rejection"

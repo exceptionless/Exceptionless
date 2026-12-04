@@ -14,7 +14,8 @@
     ],
     "signature": {
       "ExceptionType": "requests.exceptions.HTTPError",
-      "Method": "billing/stripe_client.py:charge"
+      "Method": "billing/stripe_client.py:charge",
+      "HttpStatus": "402"
     },
     "frames": [
       {

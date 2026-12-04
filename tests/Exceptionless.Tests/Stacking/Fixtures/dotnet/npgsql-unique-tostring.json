@@ -1,0 +1,18 @@
+{
+  "description": "A logged PostgresException.ToString() (with DETAIL and \"Exception data:\" lines) where every frame is Npgsql. No app frame, so the message (and its SQL state) identify it.",
+  "error": {
+    "type": "Npgsql.PostgresException",
+    "message": "23505: duplicate key value violates unique constraint \"PK_OutboxStates\"\n\nDETAIL: Key (\"OutboxId\")=(01000000-a9fe-0a58-daa6-08dd656cc59e) already exists.",
+    "raw_stack_trace": "Npgsql.PostgresException (0x80004005): 23505: duplicate key value violates unique constraint \"PK_OutboxStates\"\nDETAIL: Key (\"OutboxId\")=(01000000-a9fe-0a58-daa6-08dd656cc59e) already exists.\n   at Npgsql.Internal.NpgsqlConnector.ReadMessageLong(Boolean async, DataRowLoadingMode dataRowLoadingMode, Boolean readingNotifications, Boolean isReadingPrependedMessage)\n   at System.Runtime.CompilerServices.PoolingAsyncValueTaskMethodBuilder`1.StateMachineBox`1.System.Threading.Tasks.Sources.IValueTaskSource<TResult>.GetResult(Int16 token)\n   at Npgsql.NpgsqlDataReader.NextResult(Boolean async, Boolean isConsuming, CancellationToken cancellationToken)\n   at Npgsql.NpgsqlDataReader.NextResult(Boolean async, Boolean isConsuming, CancellationToken cancellationToken)\n   at Npgsql.NpgsqlCommand.ExecuteReader(Boolean async, CommandBehavior behavior, CancellationToken cancellationToken)\n\nException data:\n  Severity: ERROR\n  SqlState: 23505\n  MessageText: duplicate key value violates unique constraint \"PK_OutboxStates\"\n  Detail: Key (\"OutboxId\")=(01000000-a9fe-0a58-daa6-08dd656cc59e) already exists.\n  SchemaName: masstransit\n  TableName: OutboxStates\n  ConstraintName: PK_OutboxStates\n  File: nbtinsert.c\n  Line: 670\n  Routine: _bt_check_unique"
+  },
+  "expected": {
+    "platform": "dotnet",
+    "group": "npgsql-outbox-unique",
+    "signature": {
+      "ExceptionType": "Npgsql.PostgresException",
+      "Method": "Npgsql.Internal.NpgsqlConnector.ReadMessageLong",
+      "SqlState": "23505",
+      "Message": "<n>: duplicate key value violates unique constraint \"PK_OutboxStates\""
+    }
+  }
+}

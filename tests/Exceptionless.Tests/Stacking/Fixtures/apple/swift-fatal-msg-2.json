@@ -1,0 +1,16 @@
+{
+  "description": "Same fatal error after the line moved; older Swift wording 'Fatal error: ...: file MyApp/OrderStore.swift, line 61'.",
+  "error": {
+    "type": "Fatal error",
+    "message": "Fatal error: Unexpectedly found nil while unwrapping an Optional value: file MyApp/OrderStore.swift, line 61",
+    "platform": "swift"
+  },
+  "expected": {
+    "platform": "apple",
+    "group": "swift-fatal-orderstore",
+    "signature": {
+      "ExceptionType": "Fatal error",
+      "Message": "MyApp/OrderStore.swift:<n>: Fatal error: Unexpectedly found nil while unwrapping an Optional value"
+    }
+  }
+}

@@ -1,0 +1,12 @@
+# Data drivers
+# JDBC drivers, connection pools, JDBC proxies and data store clients. One driver exception covers every SQL error, so its message or code tells a unique key violation from a foreign key violation behind the same save.
+
+namespace:org.postgresql,com.mysql,org.mariadb,oracle.jdbc,oracle.ucp,com.microsoft.sqlserver,org.h2,org.sqlite,org.hsqldb,org.apache.derby,com.zaxxer.hikari,org.apache.commons.dbcp2,com.mchange,net.sf.log4jdbc,com.p6spy,net.ttddyy,redis.clients,io.lettuce,org.redisson,com.mongodb,org.mongodb,org.elasticsearch,co.elastic,com.datastax,org.apache.kafka,com.rabbitmq,software.amazon.awssdk,com.amazonaws,com.google.cloud,com.azure -> library
+# PostgreSQL names the problem and the constraint on the first line: ERROR: duplicate key value violates unique constraint "uk_program_name"
+type:org.postgresql.util.PSQLException,com.microsoft.sqlserver.jdbc.SQLServerException -> include-message
+# ...except where it quotes the value: ERROR: invalid input syntax for type uuid: "abc"
+type:org.postgresql.util.PSQLException message:"ERROR: invalid input syntax for type {code}:*" -> message "ERROR: invalid input syntax for type {code}"
+type:org.postgresql.util.PSQLException message:"ERROR: invalid input value for enum {code}:*" -> message "ERROR: invalid input value for enum {code}"
+type:com.microsoft.sqlserver.jdbc.SQLServerException -> parameterize "The duplicate key value is (*)."
+# Oracle: ORA-00001: unique constraint (APP.UK_EMAIL) violated
+message:"{code}: *" value:ORA-* -> code OracleError

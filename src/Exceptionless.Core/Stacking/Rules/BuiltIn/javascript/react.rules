@@ -1,0 +1,8 @@
+# React
+# Renderer and scheduler frames, production error codes ("Minified React error #418") that identify the problem when the message is minified, and the component an error happened in.
+
+path:**/react-dom/**,**/react-dom@**,**/react-reconciler/**,**/scheduler/**,**/react/cjs/**,**react-dom.production**,**react-dom.development**,**react-dom-client.**,**react.production**,**react.development**,**/react-server-dom-**,**react-jsx-runtime**,**react-jsx-dev-runtime** -> library
+message:"*Minified React error #{code}*" -> code ReactError
+message:"*Minified React error #{code}*" -> message "Minified React error #{code}"
+# When no frame is in the app's own code, stack by the first component in React's component stack.
+data:@component_stack -> component

@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.RegularExpressions;
 using Exceptionless.Core.Models.Data;
 using Exceptionless.Core.Stacking.Rules;
@@ -5,9 +6,9 @@ using Exceptionless.Core.Stacking.Rules;
 namespace Exceptionless.Core.Stacking;
 
 /// <summary>
-/// Everything the server knows about one platform's errors: how to parse its stack traces, how to describe a frame for
-/// the signature, and its default rules. Each platform lives in its own folder under <c>Stacking/Platforms</c> and is
-/// discovered automatically, together with the <see cref="StackingRuleSet"/> classes for its frameworks.
+/// Everything the server knows about one platform's errors: how to parse its stack traces and how to describe a frame
+/// for the signature. Each platform lives in its own folder under <c>Stacking/Platforms</c> and is discovered
+/// automatically. Its rules, and its frameworks' rules, are <c>.rules</c> files under <c>Stacking/Rules/BuiltIn</c>.
 /// </summary>
 public abstract class StackingPlatform
 {
@@ -29,11 +30,8 @@ public abstract class StackingPlatform
     /// <summary>Client user agent names (without a version) that identify this platform.</summary>
     public virtual IReadOnlyCollection<string> UserAgents => [];
 
-    /// <summary>The platform's default rules. Framework rules come from rule sets.</summary>
-    public virtual IReadOnlyList<StackingRule> Rules => [];
-
-    /// <summary>Whether frames have namespaces that the project's user namespace setting applies to.</summary>
-    public virtual bool SupportsNamespaces => false;
+    /// <summary>The character between a namespace's parts, which <c>namespace:</c> rules match at.</summary>
+    public virtual char NamespaceSeparator => '.';
 
     /// <summary>
     /// How many of the first lines of a raw stack trace are frames in this platform's format. The platform with the
@@ -59,10 +57,63 @@ public abstract class StackingPlatform
 
     public virtual string? NormalizeErrorType(string? type, int version) => String.IsNullOrWhiteSpace(type) ? null : type.Trim();
 
+    /// <summary>The frame's namespace, package or module, which <c>namespace:</c> rules match.</summary>
+    public virtual string? GetNamespace(Method method) => String.IsNullOrEmpty(method.DeclaringNamespace) ? null : method.DeclaringNamespace;
+
     /// <summary>
-    /// The kind of a frame that no rule matched.
+    /// The component a line of a UI framework's component stack names, for <c>component</c> rules. Null when the line
+    /// names none, or the platform has no component stacks.
     /// </summary>
-    public virtual FrameKind GetDefaultFrameKind(Method method, in FrameDescription description, int version) => FrameKind.App;
+    public virtual string? GetComponentName(string line) => null;
+
+    /// <summary>
+    /// Where a component stack line says the component is defined, so the first component in the app's own code can
+    /// be picked. Null when the line has no location.
+    /// </summary>
+    public virtual StackFrame? GetComponentFrame(string line) => null;
+
+    /// <summary>
+    /// Rewrites a message the platform's runtimes word differently into one wording, such as Safari's
+    /// "undefined is not an object (evaluating 'a.b')" into V8's. Runs before message rules and parameterization.
+    /// </summary>
+    public virtual string NormalizeMessage(string message, string? type, int version) => message;
+
+    /// <summary>
+    /// True for a frame in the runtime itself (node:internal, a PHP internal function), which the signature uses only
+    /// when an error has no other frame: it changes with runtime upgrades and is shared by unrelated errors.
+    /// </summary>
+    public virtual bool IsRuntimeFrame(Method frame, in FrameDescription description, int version) => false;
+
+    /// <summary>
+    /// True when any error raised while another is being handled gets that error as its cause (Ruby). The signature
+    /// then looks for app code in the outer error first, since the inner one is often unrelated.
+    /// </summary>
+    public virtual bool ImplicitCauses => false;
+
+    /// <summary>
+    /// True when the error's <c>code</c> field tells problems apart and is used when no code rule matched. False when
+    /// clients fill it with something that doesn't, such as .NET's HResult.
+    /// </summary>
+    public virtual bool UsesErrorCodeField => true;
+
+    /// <summary>
+    /// A hash of the trace's shape for a trace the platform couldn't parse into frames, without the parts that change
+    /// between builds and machines. Null when the trace has nothing but its header.
+    /// </summary>
+    public virtual string? GetTraceShape(string rawStackTrace, string? type, string? message, int version)
+        => TraceShape.Compute(rawStackTrace, type, message, version);
+
+    /// <summary>
+    /// Marks frames a client sent already parsed that can't be the cause, with <see cref="SkipFrameDataKey"/>, the way
+    /// <see cref="Parse"/> marks the frames it reads from a raw trace. Returns true when it marked any.
+    /// </summary>
+    public virtual bool PrepareFrames(IList<StackFrame> frames, int version) => false;
+
+    /// <summary>
+    /// True for a frame the compiler or runtime generated that can't be the cause, such as the recover handler above a Go
+    /// panic. Checked before every rule except the project's own.
+    /// </summary>
+    public virtual bool IsSkippedFrame(Method frame, int version) => frame.Data?.ContainsKey(SkipFrameDataKey) == true;
 
     /// <summary>
     /// The data key a platform sets on frames that can't be the cause of an error, such as the recover handler above a Go
@@ -77,6 +128,27 @@ public abstract class StackingPlatform
     public virtual string NormalizeQualifiedName(string qualifiedName, int version) => qualifiedName;
 
     /// <summary>Matches a pattern, treating a timeout on pathological input as no match.</summary>
+    /// <summary>
+    /// The method's namespace, declaring type and name joined with dots, or null without a name.
+    /// </summary>
+    /// <param name="method">The frame or method.</param>
+    /// <param name="nestedTypeSeparator">A separator the runtime prints between nested types, replaced with a dot.</param>
+    protected static string? JoinQualifiedName(Method method, char? nestedTypeSeparator = null)
+    {
+        if (String.IsNullOrEmpty(method.Name))
+            return null;
+
+        var sb = new StringBuilder();
+        if (!String.IsNullOrEmpty(method.DeclaringNamespace))
+            sb.Append(method.DeclaringNamespace).Append('.');
+
+        if (!String.IsNullOrEmpty(method.DeclaringType))
+            sb.Append(nestedTypeSeparator is { } separator ? method.DeclaringType.Replace(separator, '.') : method.DeclaringType).Append('.');
+
+        sb.Append(method.Name);
+        return sb.ToString();
+    }
+
     internal static Match SafeMatch(Regex regex, string input, int maximumLength = Int32.MaxValue)
     {
         try
@@ -87,6 +159,19 @@ public abstract class StackingPlatform
         {
             return Match.Empty;
         }
+    }
+
+    /// <summary>
+    /// The lines of a trace, keeping the end of one longer than <see cref="MaximumRawLength"/>: Python prints the
+    /// error last.
+    /// </summary>
+    protected static IEnumerable<string> EnumerateLastLines(string rawStackTrace)
+    {
+        if (rawStackTrace.Length <= MaximumRawLength)
+            return EnumerateLines(rawStackTrace);
+
+        int start = rawStackTrace.IndexOf('\n', rawStackTrace.Length - MaximumRawLength);
+        return start < 0 ? [] : EnumerateLines(rawStackTrace[(start + 1)..]);
     }
 
     protected static IEnumerable<string> EnumerateLines(string rawStackTrace)
@@ -144,4 +229,10 @@ public sealed class ParsedError
     public string? Type { get; set; }
     public string? Message { get; set; }
     public List<StackFrame> Frames { get; } = [];
+
+    /// <summary>Errors nested inside this one, outermost first.</summary>
+    public List<ParsedError> InnerErrors { get; } = [];
+
+    /// <summary>The errors this one wraps, when it's an aggregate.</summary>
+    public List<ParsedError> AggregateErrors { get; } = [];
 }

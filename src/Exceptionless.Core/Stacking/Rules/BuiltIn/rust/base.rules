@@ -1,0 +1,11 @@
+# Rust
+# The standard library, the panic and unwinding machinery, the C runtime below main, and crates from a registry.
+
+namespace:std,core,alloc,backtrace,panic_unwind,compiler_builtins -> library
+function:rust_begin_unwind,rust_panic,rust_panic_with_hook,__rust_*,_start,__libc_start_main,__libc_start_call_main,start_thread,clone,clone3,main,<unknown>,BaseThreadInitThunk,RtlUserThreadStart,__scrt_common_main_seh,mainCRTStartup -> library
+# Crates from crates.io or a mirror, and git dependencies: in Cargo's home on any machine or container.
+path:**/registry/src/**,**/cargo/git/checkouts/**,**/.cargo/git/**,/rustc/**,**/rustlib/** -> library
+# Common crates in a release build without debug info, where a frame has no path. Async runtimes and executors come first.
+namespace:tokio,tokio_util,futures,futures_util,futures_core,futures_executor,async_std,smol,async_task,async_executor,rayon,rayon_core,crossbeam,crossbeam_channel -> library
+namespace:hyper,hyper_util,http,h2,tower,tower_http,tower_service,axum,axum_core,actix_web,actix_http,actix_server,actix_rt,warp,rocket,tonic,reqwest,tracing,tracing_core,tracing_subscriber,log -> library
+namespace:serde,serde_json,serde_yaml,toml,sqlx,sqlx_core,diesel,tokio_postgres,postgres,redis,mongodb,anyhow,thiserror,eyre,color_eyre -> library

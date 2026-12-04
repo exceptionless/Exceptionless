@@ -1,0 +1,20 @@
+{
+  "description": "WordPress mu-plugin on PHP 8: count() on false throws TypeError (count() compiles to an opcode, so it has no frame). The plugin method holding the count() is frame #0 and the throw site is in it.",
+  "platform": null,
+  "submission_method": null,
+  "message": null,
+  "error": {
+    "type": "TypeError",
+    "message": "count(): Argument #1 ($value) must be of type Countable|array, false given",
+    "platform": "php",
+    "raw_stack_trace": "Uncaught TypeError: count(): Argument #1 ($value) must be of type Countable|array, false given in /var/www/html/wp-content/mu-plugins/bu-navigation/includes/class-tree-view.php:452\nStack trace:\n#0 /var/www/html/wp-content/mu-plugins/bu-navigation/includes/class-tree-view.php(401): BU_Navigation_Tree_Query->query()\n#1 /var/www/html/wp-content/mu-plugins/bu-navigation/includes/class-tree-view.php(64): BU_Navigation_Tree_Query->__construct(Array)\n#2 /var/www/html/wp-content/mu-plugins/bu-navigation/admin/manager.php(182): BU_Navigation_Tree_View->__construct('bu_navman', Array)\n#3 /var/www/html/wp-content/mu-plugins/bu-navigation/admin/manager.php(130): BU_Navigation_Admin_Manager->get_navigation_tree()\n#4 /var/www/html/wp-includes/class-wp-hook.php(353): BU_Navigation_Admin_Manager->add_scripts('resources_page_...')\n#5 /var/www/html/wp-includes/class-wp-hook.php(377): WP_Hook->apply_filters(NULL, Array)\n#6 /var/www/html/wp-includes/plugin.php(523): WP_Hook->do_action(Array)\n#7 /var/www/html/wp-admin/admin-header.php(123): do_action('admin_enqueue_s...', 'resources_page_...')\n#8 /var/www/html/wp-admin/admin.php(244): require_once('/var/www/html/w...')\n#9 /var/www/html/wp-admin/edit.php(10): require_once('/var/www/html/w...')\n#10 {main}\n  thrown in /var/www/html/wp-content/mu-plugins/bu-navigation/includes/class-tree-view.php on line 452"
+  },
+  "expected": {
+    "platform": "php",
+    "group": "wp-bu-nav-count",
+    "signature": {
+      "ExceptionType": "TypeError",
+      "Method": "BU_Navigation_Tree_Query::query"
+    }
+  }
+}

@@ -9,8 +9,9 @@ using Microsoft.Extensions.Logging;
 namespace Exceptionless.Core.Plugins.EventProcessor.Default;
 
 /// <summary>
-/// Computes the stack signature for errors with the project's stacking version. Events with manual stacking
-/// information keep it; other events stack by type and source in <see cref="AssignToStackAction"/>.
+/// Computes the stack signature for errors with the project's stacking version. With platform-aware stacking, log
+/// messages stack by source, level and message pattern, and 404s by their path with ids removed. Events with manual
+/// stacking information keep it; other events stack by type and source in <see cref="AssignToStackAction"/>.
 /// </summary>
 [Priority(20)]
 public sealed class StackingPlugin : EventProcessorPluginBase
@@ -27,9 +28,14 @@ public sealed class StackingPlugin : EventProcessorPluginBase
     public override Task EventProcessingAsync(EventContext context)
     {
         if (!context.Event.IsError())
-            return Task.CompletedTask;
+        {
+            if (context.StackSignatureData.Count == 0 && context.Project.GetStackingVersion() >= StackingVersions.Platform)
+                ApplyEventStacking(context);
 
-        var settings = new StackingSettings(GetStringProperty(context, StackSignatureCalculator.UserNamespacesKey), GetStringProperty(context, StackSignatureCalculator.CommonMethodsKey), context.Project.StackingRules);
+            return Task.CompletedTask;
+        }
+
+        var settings = new StackingSettings(GetStringProperty(context, StackSignatureCalculator.UserNamespacesKey), GetStringProperty(context, StackSignatureCalculator.CommonMethodsKey), context.Project.StackingRules, context.Project.DisabledStackingRules);
         if (context.Project.GetStackingVersion() >= StackingVersions.Platform)
             ApplyPlatformStacking(context, settings);
         else
@@ -74,6 +80,37 @@ public sealed class StackingPlugin : EventProcessorPluginBase
         error.SetTargetInfo(targetInfo);
         context.Event.SetError(error);
         return true;
+    }
+
+    private void ApplyEventStacking(EventContext context)
+    {
+        var ev = context.Event;
+        IReadOnlyList<KeyValuePair<string, string>> data;
+        if (ev.IsLog())
+        {
+            var options = new StackingSettings(null, null, context.Project.StackingRules, context.Project.DisabledStackingRules)
+                .ToOptions(context.Project.GetStackingVersion(), null, ev.GetSubmissionMethod(), ev.Message, flagSignatureTarget: false);
+
+            data = _engine.GetLogSignature(ev.Source, ev.GetLevel(), ev.Message, options);
+
+            // The stack is one kind of message, so it's titled with the message rather than the source.
+            if (data.Any(d => d.Key == "Message") && !String.IsNullOrWhiteSpace(ev.Message))
+                context.StackTitle = MessageParameterizer.FirstLine(ev.Message);
+        }
+        else if (ev.IsNotFound())
+        {
+            data = StackingEngine.GetNotFoundSignature(ev.Source);
+            string? path = data.FirstOrDefault(d => d.Key == "Source").Value;
+            if (path is not null && !String.Equals(path, ev.Source?.Trim(), StringComparison.Ordinal))
+                context.StackTitle = path;
+        }
+        else
+        {
+            return;
+        }
+
+        foreach (var (key, value) in data)
+            context.StackSignatureData[key] = value;
     }
 
     private bool ApplyLegacyStacking(EventContext context, StackingSettings settings)

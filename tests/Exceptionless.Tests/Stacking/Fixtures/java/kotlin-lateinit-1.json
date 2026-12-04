@@ -1,0 +1,16 @@
+{
+  "description": "A Kotlin lateinit property read before it was set, from a ButterKnife click binding. Frames have no indentation, as some loggers print them.",
+  "error": {
+    "type": "kotlin.UninitializedPropertyAccessException",
+    "message": "lateinit property menuTitleTextView has not been initialized",
+    "raw_stack_trace": "kotlin.UninitializedPropertyAccessException: lateinit property menuTitleTextView has not been initialized\nat com.acme.app.ui.custom.menu.MenuItemView.setTitle(MenuItemView.kt:48)\nat com.acme.app.ui.activities.MainActivity.onAddButtonClick(MainActivity.java:142)\nat com.acme.app.ui.activities.MainActivity_ViewBinding$3.doClick(MainActivity_ViewBinding.java:54)\nat butterknife.internal.DebouncingOnClickListener.onClick(DebouncingOnClickListener.java:22)\nat android.view.View.performClick(View.java:4780)\nat android.view.View$PerformClick.run(View.java:19866)\nat android.os.Handler.handleCallback(Handler.java:739)\nat android.os.Handler.dispatchMessage(Handler.java:95)\nat android.os.Looper.loop(Looper.java:135)\nat android.app.ActivityThread.main(ActivityThread.java:5254)\nat java.lang.reflect.Method.invoke(Native Method)\nat java.lang.reflect.Method.invoke(Method.java:372)\nat com.android.internal.os.ZygoteInit$MethodAndArgsCaller.run(ZygoteInit.java:903)\nat com.android.internal.os.ZygoteInit.main(ZygoteInit.java:698)"
+  },
+  "expected": {
+    "platform": "java",
+    "group": "lateinit-menu-title",
+    "signature": {
+      "ExceptionType": "kotlin.UninitializedPropertyAccessException",
+      "Method": "com.acme.app.ui.custom.menu.MenuItemView.setTitle"
+    }
+  }
+}

@@ -8,6 +8,10 @@
   },
   "expected": {
     "platform": "ruby",
-    "group": "order-average"
+    "group": "order-average",
+    "signature": {
+      "ExceptionType": "ZeroDivisionError",
+      "Method": "models/order.rb:average_line_total"
+    }
   }
 }

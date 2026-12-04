@@ -1,0 +1,9 @@
+# HTTP clients and cloud SDKs
+# Guzzle, the AWS SDK, Stripe and Google's client libraries, with the HTTP status, curl error and AWS error code that tell their errors apart.
+
+namespace:GuzzleHttp,Aws,Stripe,Google -> library
+# "Client error: `GET https://...` resulted in a `404 Not Found` response"
+type:GuzzleHttp\Exception\*,Aws\* message:"*resulted in a `{code} *" value:1??,2??,3??,4??,5?? -> code HttpStatus
+# "ValidationException (client): ..." from the AWS SDK.
+type:Aws\* message:"* {code} (client): *","* {code} (server): *" -> code ErrorCode
+type:GuzzleHttp\Exception\*,Aws\* message:"*cURL error {code}:*" -> code ErrorCode

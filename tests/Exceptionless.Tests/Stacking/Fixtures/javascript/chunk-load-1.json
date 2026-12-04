@@ -9,9 +9,7 @@
     "platform": "javascript",
     "group": "chunk-load",
     "signature": {
-      "ExceptionType": "ChunkLoadError",
-      "Method": "_next/static/chunks/webpack.js",
-      "Message": "Loading chunk <n> failed."
+      "Rule": "chunk-load"
     }
   }
 }

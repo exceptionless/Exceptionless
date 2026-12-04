@@ -1,0 +1,4 @@
+# LINQ to SQL
+# Every save goes through the app's DataContext, so its SubmitChanges overrides are skipped and the stack is grouped by the code that saved.
+
+function:*DataContext.SubmitChanges -> library

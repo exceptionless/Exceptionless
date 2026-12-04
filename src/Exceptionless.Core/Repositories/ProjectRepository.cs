@@ -230,41 +230,46 @@ if (ctx._source.environments != null && ctx._source.environments.removeIf(enviro
         return PatchSettingsAsync(project, new PartialPatch(changes));
     }
 
-    public Task<bool> SetStackingVersionAsync(Project project, int version)
+    public Task<bool> SetStackingSettingsAsync(Project project, int? version, string? rules, IReadOnlyCollection<string>? disabledRules = null)
     {
         ArgumentNullException.ThrowIfNull(project);
 
-        int previousVersion = project.GetStackingVersion();
-        if (previousVersion == version)
+        var now = _timeProvider.GetUtcNow().UtcDateTime;
+        var changes = new Dictionary<string, object?>();
+        if (version is { } newVersion && newVersion != project.GetStackingVersion())
+        {
+            project.StackingVersion = newVersion;
+            project.StackingVersionChangedUtc = now;
+            changes["stacking_version"] = newVersion;
+            changes["stacking_version_changed_utc"] = now;
+        }
+
+        if (rules is not null)
+        {
+            string? normalized = String.IsNullOrWhiteSpace(rules) ? null : rules.Replace("\r\n", "\n").Trim();
+            if (!String.Equals(project.StackingRules, normalized, StringComparison.Ordinal))
+            {
+                project.StackingRules = normalized;
+                changes["stacking_rules"] = normalized;
+            }
+        }
+
+        if (disabledRules is not null)
+        {
+            var normalized = disabledRules.Where(id => !String.IsNullOrWhiteSpace(id)).Select(id => id.Trim()).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
+            List<string>? value = normalized.Count == 0 ? null : normalized;
+            if (!(project.DisabledStackingRules ?? []).SequenceEqual(normalized, StringComparer.Ordinal))
+            {
+                project.DisabledStackingRules = value;
+                changes["disabled_stacking_rules"] = value;
+            }
+        }
+
+        if (changes.Count is 0)
             return Task.FromResult(false);
 
-        var now = _timeProvider.GetUtcNow().UtcDateTime;
-        project.StackingVersion = version;
-        project.StackingVersionChangedUtc = now;
-
-        return PatchSettingsAsync(project, new PartialPatch(new Dictionary<string, object>
-        {
-            ["stacking_version"] = version,
-            ["stacking_version_changed_utc"] = now,
-            ["updated_utc"] = now
-        }));
-    }
-
-    public Task<bool> SetStackingRulesAsync(Project project, string? rules)
-    {
-        ArgumentNullException.ThrowIfNull(project);
-
-        string? normalized = String.IsNullOrWhiteSpace(rules) ? null : rules.Replace("\r\n", "\n").Trim();
-        if (String.Equals(project.StackingRules, normalized, StringComparison.Ordinal))
-            return Task.FromResult(false);
-
-        var now = _timeProvider.GetUtcNow().UtcDateTime;
-        project.StackingRules = normalized;
-        return PatchSettingsAsync(project, new PartialPatch(new Dictionary<string, object?>
-        {
-            ["stacking_rules"] = normalized,
-            ["updated_utc"] = now
-        }));
+        changes["updated_utc"] = now;
+        return PatchSettingsAsync(project, new PartialPatch(changes));
     }
 
     private async Task<bool> PatchSettingsAsync(Project project, IPatchOperation operation)

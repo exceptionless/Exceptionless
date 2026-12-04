@@ -635,9 +635,18 @@ export interface ProjectStackingSettings {
    * @format date-time
    */
   notifications_held_until_utc?: null | string;
-  /** The project's own stacking rules, one per line. They apply to platform-aware stacking. */
+  /** The project's own stacking rules, one per line. They apply to platform-aware stacking, before the built-in rules. */
   rules?: null | string;
-  /** The stacking versions a project can use. */
+  /** The ids of the built-in rule sets and rules the project turned off. */
+  disabled_rules: string[];
+  /** The built-in rules platform-aware stacking applies after the project's own, by platform and framework. */
+  rule_sets: StackingRuleSetInfo[];
+  /**
+   * The rules an upgrade to platform-aware stacking adds to the project's rules, converted from its User Namespaces
+   * and Common Methods settings. Null when there is nothing to convert.
+   */
+  upgrade_rules?: null | string;
+  /** All stacking versions. A project can only upgrade to a newer one. */
   versions: StackingVersionInfo[];
 }
 
@@ -816,6 +825,11 @@ export interface StackingPreview {
   merges: StackingPreviewStack[][];
   /** Examples of current stacks that would be divided. */
   splits: StackingPreviewSplit[];
+  /**
+   * When testing rules: how many sampled errors each rule matched, by rule id (custom:line for the project's
+   * own rules). Rules that matched nothing are left out.
+   */
+  rule_hits: StackingRuleHits[];
 }
 
 export interface StackingPreviewSplit {
@@ -829,6 +843,34 @@ export interface StackingPreviewStack {
   title?: null | string;
 }
 
+/** How many sampled errors a stacking rule matched. */
+export interface StackingRuleHits {
+  id: string;
+  /** @format int32 */
+  events: number;
+}
+
+export interface StackingRuleInfo {
+  /** The rule's id. It stays the same until the rule's text changes. */
+  id: string;
+  /** The rule, in the same syntax as the project's own rules. */
+  text: string;
+  /** Why the rule exists. */
+  comment?: null | string;
+}
+
+export interface StackingRuleSetInfo {
+  /** The rule set's id, such as dotnet/efcore. Add it to the disabled rules to turn off every rule in the set. */
+  id: string;
+  /** The platform the rules apply to, such as dotnet. */
+  platform: string;
+  /** The set's name. A platform's own rules are named base. */
+  name: string;
+  title: string;
+  description?: null | string;
+  rules: StackingRuleInfo[];
+}
+
 export interface StackingVersionInfo {
   /** @format int32 */
   version: number;
@@ -838,6 +880,13 @@ export interface StackingVersionInfo {
 
 export interface StringValueFromBody {
   value?: null | string;
+}
+
+export interface TestStackingRules {
+  /** The draft rules to test, one per line. */
+  rules?: null | string;
+  /** The draft ids of built-in rule sets and rules to turn off. */
+  disabled_rules?: string[] | null;
 }
 
 export interface TokenResult {
@@ -904,12 +953,14 @@ export interface UpdateProjectEnvironmentSettings {
 
 export interface UpdateProjectStackingSettings {
   /**
-   * The stacking version to use. Omit to keep the current version.
+   * The stacking version to use. Omit to keep the current version; only an upgrade is allowed.
    * @format int32
    */
   version?: null | number;
   /** The project's stacking rules, one per line. Omit to keep the current rules; send an empty string to remove them. */
   rules?: null | string;
+  /** The ids of the built-in rule sets and rules to turn off. Omit to keep the current list; send an empty list to turn every built-in rule on. */
+  disabled_rules?: string[] | null;
 }
 
 /** A class the tracks changes (i.e. the Delta) for a particular TEntityType. */

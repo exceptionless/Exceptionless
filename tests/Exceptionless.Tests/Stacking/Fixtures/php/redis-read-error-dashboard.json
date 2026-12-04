@@ -1,0 +1,20 @@
+{
+  "description": "phpredis RedisException 'read error on connection' while the dashboard reads its cache. Redis::get() is the extension's method (frame #0, called from the framework); the controller is the app location.",
+  "platform": null,
+  "submission_method": null,
+  "message": null,
+  "error": {
+    "type": "RedisException",
+    "message": "read error on connection to 10.0.3.12:6379",
+    "platform": "php",
+    "raw_stack_trace": "#0 /var/www/html/vendor/laravel/framework/src/Illuminate/Redis/Connections/Connection.php(116): Redis->get('laravel_databa...')\n#1 /var/www/html/vendor/laravel/framework/src/Illuminate/Redis/Connections/PhpRedisConnection.php(531): Illuminate\\Redis\\Connections\\Connection->command('get', Array)\n#2 /var/www/html/vendor/laravel/framework/src/Illuminate/Redis/Connections/PhpRedisConnection.php(53): Illuminate\\Redis\\Connections\\PhpRedisConnection->command('get', Array)\n#3 /var/www/html/vendor/laravel/framework/src/Illuminate/Cache/RedisStore.php(71): Illuminate\\Redis\\Connections\\PhpRedisConnection->get('laravel_databa...')\n#4 /var/www/html/vendor/laravel/framework/src/Illuminate/Cache/Repository.php(117): Illuminate\\Cache\\RedisStore->get('dashboard:stats...')\n#5 /var/www/html/vendor/laravel/framework/src/Illuminate/Cache/Repository.php(431): Illuminate\\Cache\\Repository->get('dashboard:stats...')\n#6 /var/www/html/app/Http/Controllers/DashboardController.php(24): Illuminate\\Cache\\Repository->remember('dashboard:stats...', 300, Object(Closure))\n#7 /var/www/html/vendor/laravel/framework/src/Illuminate/Routing/ControllerDispatcher.php(46): App\\Http\\Controllers\\DashboardController->index(Object(Illuminate\\Http\\Request))\n#8 /var/www/html/public/index.php(17): Illuminate\\Foundation\\Application->handleRequest(Object(Illuminate\\Http\\Request))\n#9 {main}"
+  },
+  "expected": {
+    "platform": "php",
+    "group": "redis-dashboard-read",
+    "signature": {
+      "ExceptionType": "RedisException",
+      "Method": "App\\Http\\Controllers\\DashboardController::index"
+    }
+  }
+}

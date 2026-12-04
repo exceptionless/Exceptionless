@@ -37,6 +37,19 @@ public class EventContext : ExtensibleObject, IPipelineContext
 
     public IDictionary<string, string> StackSignatureData { get; private set; }
 
+    /// <summary>The title a new stack gets instead of the formatting plugins' title, such as a log message's text.</summary>
+    public string? StackTitle { get; set; }
+
+    /// <summary>
+    /// The hashes the error had with the project's earlier stacking versions, newest first. Set only after an upgrade.
+    /// </summary>
+    public IReadOnlyList<string> PreviousSignatureHashes { get; set; } = [];
+
+    /// <summary>
+    /// The stack this error went to before the project's stacking version changed, when a new stack continues it.
+    /// </summary>
+    public Stack? PreviousStack { get; set; }
+
     public bool IsCancelled { get; set; }
     public bool IsProcessed { get; set; }
 

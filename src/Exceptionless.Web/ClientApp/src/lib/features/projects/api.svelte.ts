@@ -11,6 +11,7 @@ import type {
     ProjectStackingSettings,
     SourceMapArtifact,
     StackingPreview,
+    TestStackingRules,
     UpdateProject,
     UpdateProjectEnvironment,
     UpdateProjectEnvironmentSettings,
@@ -93,6 +94,7 @@ export const queryKeys = {
     sourceMaps: (id: string | undefined) => [...queryKeys.id(id), 'source-maps'] as const,
     stacking: (id: string | undefined) => [...queryKeys.id(id), 'stacking'] as const,
     stackingPreview: (id: string | undefined, version: number | undefined) => [...queryKeys.stacking(id), 'preview', version] as const,
+    testStacking: (id: string | undefined) => [...queryKeys.stacking(id), 'test'] as const,
     type: ['Project'] as const,
     updateEnvironment: (id: string | undefined) => [...queryKeys.id(id), 'update-environment'] as const,
     updateEnvironmentSettings: (id: string | undefined) => [...queryKeys.id(id), 'update-environment-settings'] as const,
@@ -626,22 +628,7 @@ export function getProjectsQuery(request: GetProjectsRequest) {
     }));
 }
 
-export function getProjectStacking(request: ProjectStackingRequest) {
-    return createQuery<ProjectStackingSettings, ProblemDetails>(() => ({
-        enabled: () => !!accessToken.current && !!request.route.id,
-        queryFn: async ({ signal }: { signal: AbortSignal }) => {
-            const client = useFetchClient();
-            const response = await client.getJSON<ProjectStackingSettings>(`projects/${request.route.id}/stacking`, {
-                signal
-            });
-
-            return response.data!;
-        },
-        queryKey: queryKeys.stacking(request.route.id)
-    }));
-}
-
-export function getProjectStackingPreview(request: GetProjectStackingPreviewRequest) {
+export function getProjectStackingPreviewQuery(request: GetProjectStackingPreviewRequest) {
     return createQuery<StackingPreview, ProblemDetails>(() => {
         const version = request.version();
 
@@ -664,6 +651,21 @@ export function getProjectStackingPreview(request: GetProjectStackingPreviewRequ
             staleTime: 0
         };
     });
+}
+
+export function getProjectStackingQuery(request: ProjectStackingRequest) {
+    return createQuery<ProjectStackingSettings, ProblemDetails>(() => ({
+        enabled: () => !!accessToken.current && !!request.route.id,
+        queryFn: async ({ signal }: { signal: AbortSignal }) => {
+            const client = useFetchClient();
+            const response = await client.getJSON<ProjectStackingSettings>(`projects/${request.route.id}/stacking`, {
+                signal
+            });
+
+            return response.data!;
+        },
+        queryKey: queryKeys.stacking(request.route.id)
+    }));
 }
 
 export function getProjectUserNotificationSettings(request: GetProjectUserNotificationSettingsRequest) {
@@ -828,6 +830,19 @@ export function postProjectEnvironment(request: EnvironmentRequest) {
     }));
 }
 
+export function postProjectStackingTestMutation(request: ProjectStackingRequest) {
+    return createMutation<StackingPreview, ProblemDetails, TestStackingRules>(() => ({
+        enabled: () => !!accessToken.current && !!request.route.id,
+        mutationFn: async (params: TestStackingRules) => {
+            const client = useFetchClient();
+            const response = await client.postJSON<StackingPreview>(`projects/${request.route.id}/stacking/test`, params);
+
+            return response.data!;
+        },
+        mutationKey: queryKeys.testStacking(request.route.id)
+    }));
+}
+
 export function postProjectUserNotificationSettings(request: PostProjectUserNotificationSettingsRequest) {
     const queryClient = useQueryClient();
 
@@ -961,6 +976,28 @@ export function putProjectIntegrationNotificationSettings(request: PutProjectInt
     }));
 }
 
+export function putProjectStackingMutation(request: ProjectStackingRequest) {
+    const queryClient = useQueryClient();
+
+    return createMutation<ProjectStackingSettings, ProblemDetails, UpdateProjectStackingSettings>(() => ({
+        enabled: () => !!accessToken.current && !!request.route.id,
+        mutationFn: async (params: UpdateProjectStackingSettings) => {
+            const client = useFetchClient();
+            const response = await client.putJSON<ProjectStackingSettings>(`projects/${request.route.id}/stacking`, params);
+
+            return response.data!;
+        },
+        mutationKey: queryKeys.updateStacking(request.route.id),
+        onSuccess: (stacking: ProjectStackingSettings) => {
+            queryClient.setQueryData(queryKeys.stacking(request.route.id), stacking);
+            // Previews compare against the old settings; drop them so the next one is computed fresh.
+            queryClient.removeQueries({
+                queryKey: [...queryKeys.stacking(request.route.id), 'preview']
+            });
+        }
+    }));
+}
+
 export function resetData(request: ResetDataRequest) {
     const queryClient = useQueryClient();
 
@@ -1003,35 +1040,6 @@ export function updateProject(request: UpdateProjectRequest) {
                 }),
                 queryClient.invalidateQueries({
                     queryKey: queryKeys.projects()
-                }),
-                invalidateProjectSummaryQueries(queryClient)
-            ]);
-        }
-    }));
-}
-
-export function updateProjectStacking(request: ProjectStackingRequest) {
-    const queryClient = useQueryClient();
-
-    return createMutation<ProjectStackingSettings, ProblemDetails, UpdateProjectStackingSettings>(() => ({
-        enabled: () => !!accessToken.current && !!request.route.id,
-        mutationFn: async (params: UpdateProjectStackingSettings) => {
-            const client = useFetchClient();
-            const response = await client.putJSON<ProjectStackingSettings>(`projects/${request.route.id}/stacking`, params);
-
-            return response.data!;
-        },
-        mutationKey: queryKeys.updateStacking(request.route.id),
-        onSuccess: async (stacking: ProjectStackingSettings) => {
-            queryClient.setQueryData(queryKeys.stacking(request.route.id), stacking);
-            await Promise.all([
-                // Exact, so the stacking settings just written aren't fetched again.
-                queryClient.invalidateQueries({
-                    exact: true,
-                    queryKey: queryKeys.id(request.route.id)
-                }),
-                queryClient.invalidateQueries({
-                    queryKey: [...queryKeys.stacking(request.route.id), 'preview']
                 }),
                 invalidateProjectSummaryQueries(queryClient)
             ]);

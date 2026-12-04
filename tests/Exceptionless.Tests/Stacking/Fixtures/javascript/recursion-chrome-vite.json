@@ -1,0 +1,17 @@
+{
+  "description": "Chrome `Maximum call stack size exceeded` in a Vite route chunk: a cycle of minified functions; V8 keeps only the top 10 frames.",
+  "error": {
+    "type": "RangeError",
+    "message": "Maximum call stack size exceeded",
+    "raw_stack_trace": "RangeError: Maximum call stack size exceeded\n    at S (https://app.example.com/assets/ChatView-DLGUApTX.js:9:19439)\n    at re (https://app.example.com/assets/ChatView-DLGUApTX.js:9:23071)\n    at N (https://app.example.com/assets/ChatView-DLGUApTX.js:9:23287)\n    at oe (https://app.example.com/assets/ChatView-DLGUApTX.js:9:23907)\n    at k (https://app.example.com/assets/ChatView-DLGUApTX.js:9:21798)\n    at N (https://app.example.com/assets/ChatView-DLGUApTX.js:9:23297)\n    at oe (https://app.example.com/assets/ChatView-DLGUApTX.js:9:23907)\n    at k (https://app.example.com/assets/ChatView-DLGUApTX.js:9:21798)\n    at N (https://app.example.com/assets/ChatView-DLGUApTX.js:9:23297)\n    at oe (https://app.example.com/assets/ChatView-DLGUApTX.js:9:23907)"
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "chatview-recursion",
+    "signature": {
+      "ExceptionType": "RangeError",
+      "Method": "assets/ChatView.js",
+      "Message": "Maximum call stack size exceeded"
+    }
+  }
+}

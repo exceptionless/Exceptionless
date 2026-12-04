@@ -1,0 +1,16 @@
+{
+  "description": "Dart VM trace without a hint ('#0  Foo.bar (package:...:1:2)').",
+  "error": {
+    "type": "FlutterError",
+    "message": "setState() called after dispose(): _CounterPageState#1a2b3(lifecycle state: defunct, not mounted)",
+    "raw_stack_trace": "#0      State.setState.<anonymous closure> (package:flutter/src/widgets/framework.dart:1167:9)\n#1      State.setState (package:flutter/src/widgets/framework.dart:1202:6)\n#2      _CounterPageState._onTick (package:myapp/pages/counter_page.dart:42:5)\n#3      Timer._createTimer.<anonymous closure> (dart:async-patch/timer_patch.dart:18:15)\n#4      _Timer._runTimers (dart:isolate-patch/timer_impl.dart:398:19)\n#5      _Timer._handleMessage (dart:isolate-patch/timer_impl.dart:429:5)\n#6      _RawReceivePort._handleMessage (dart:isolate-patch/isolate_patch.dart:184:12)"
+  },
+  "expected": {
+    "platform": "dart",
+    "group": "dart-setstate-counter",
+    "signature": {
+      "ExceptionType": "FlutterError",
+      "Method": "pages/counter_page.dart:_CounterPageState._onTick"
+    }
+  }
+}

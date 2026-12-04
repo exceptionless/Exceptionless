@@ -1,0 +1,17 @@
+{
+  "description": "Custom Django middleware dereferencing a missing tenant: AttributeError on None (a Windows dev box venv). Same code and problem on every layout.",
+  "error": {
+    "type": "AttributeError",
+    "message": "'NoneType' object has no attribute 'id'",
+    "raw_stack_trace": "Traceback (most recent call last):\n  File \"C:\\Users\\dev\\acme\\.venv\\Lib\\site-packages\\django\\core\\handlers\\exception.py\", line 55, in inner\n    response = get_response(request)\n               ^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\Users\\dev\\acme\\acme\\tenants\\middleware.py\", line 24, in __call__\n    request.tenant_id = request.user.profile.tenant.id\n                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAttributeError: 'NoneType' object has no attribute 'id'",
+    "platform": "python"
+  },
+  "expected": {
+    "platform": "python",
+    "group": "django-tenant-middleware",
+    "signature": {
+      "ExceptionType": "AttributeError",
+      "Method": "tenants/middleware.py:__call__"
+    }
+  }
+}

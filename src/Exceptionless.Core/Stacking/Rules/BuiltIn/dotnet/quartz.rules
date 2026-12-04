@@ -1,0 +1,5 @@
+# Quartz.NET
+# Scheduler frames, and the exception jobs wrap failures in.
+
+namespace:Quartz -> library
+type:Quartz.JobExecutionException -> unwrap

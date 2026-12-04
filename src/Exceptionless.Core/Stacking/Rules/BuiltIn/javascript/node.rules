@@ -1,0 +1,10 @@
+# Node.js
+# Core modules in old Node versions ("events.js", "internal/"), and system error codes (ENOENT, ECONNREFUSED, ERR_INVALID_ARG_TYPE) that tell errors of one type apart.
+
+path:events.js**,timers.js**,net.js**,fs.js**,_stream_**,_http_**,_tls_**,domain.js**,module.js**,loader.js**,path.js**,util.js**,url.js** -> library
+path:http.js**,https.js**,http2.js**,tls.js**,dns.js**,zlib.js**,crypto.js**,stream.js**,buffer.js**,child_process.js**,vm.js**,assert.js** -> library
+path:readline.js**,querystring.js**,string_decoder.js**,cluster.js**,dgram.js**,worker_threads.js**,bootstrap_node.js**,diagnostics_channel.js** -> library
+# Electron's bootstrap, and Yarn Plug'n'Play's module loader in the project root.
+path:electron/js2c/** -> library
+file:.pnp.cjs,.pnp.js,.pnp.loader.mjs -> library
+property:code value:E* -> code Code

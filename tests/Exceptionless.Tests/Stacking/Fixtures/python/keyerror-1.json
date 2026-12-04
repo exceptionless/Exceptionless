@@ -11,7 +11,7 @@
     "group": "python-load-user",
     "signature": {
       "ExceptionType": "KeyError",
-      "Method": "app/users.py:load_user"
+      "Method": "users.py:load_user"
     },
     "frames": [
       {

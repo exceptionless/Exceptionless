@@ -10,7 +10,8 @@
     "group": "users-register-unique",
     "signature": {
       "ExceptionType": "org.postgresql.util.PSQLException",
-      "Method": "com.acme.users.UserService.register"
+      "Method": "com.acme.users.UserService.register",
+      "Message": "ERROR: duplicate key value violates unique constraint \"uq_users_email\""
     },
     "inner_types": [
       "org.hibernate.exception.ConstraintViolationException",

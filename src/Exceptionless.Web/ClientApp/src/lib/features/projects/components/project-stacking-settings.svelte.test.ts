@@ -3,16 +3,19 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
-    getProjectStacking: vi.fn(),
-    getProjectStackingPreview: vi.fn(),
+    getProjectStackingPreviewQuery: vi.fn(),
+    getProjectStackingQuery: vi.fn(),
     mutateAsync: vi.fn(),
-    updateProjectStacking: vi.fn()
+    postProjectStackingTestMutation: vi.fn(),
+    putProjectStackingMutation: vi.fn(),
+    testAsync: vi.fn()
 }));
 
 vi.mock('#features/projects/api.svelte.ts', () => ({
-    getProjectStacking: mocks.getProjectStacking,
-    getProjectStackingPreview: mocks.getProjectStackingPreview,
-    updateProjectStacking: mocks.updateProjectStacking
+    getProjectStackingPreviewQuery: mocks.getProjectStackingPreviewQuery,
+    getProjectStackingQuery: mocks.getProjectStackingQuery,
+    postProjectStackingTestMutation: mocks.postProjectStackingTestMutation,
+    putProjectStackingMutation: mocks.putProjectStackingMutation
 }));
 vi.mock('svelte-sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 
@@ -24,6 +27,27 @@ const versions = [
     { description: 'The original algorithm.', name: 'Legacy', version: 1 },
     { description: 'Groups errors by where they happened.', name: 'Platform-aware', version: 2 }
 ];
+const ruleSets = [
+    {
+        description: 'DbUpdateException wraps the database error.',
+        id: 'dotnet/efcore',
+        name: 'efcore',
+        platform: 'dotnet',
+        rules: [
+            { comment: null, id: 'dotnet/efcore:1a2b3c4d', text: 'type:Microsoft.EntityFrameworkCore.DbUpdateException -> unwrap' },
+            { comment: 'Every save goes through the DbContext.', id: 'dotnet/efcore:5e6f7a8b', text: 'function:*.SaveChanges -> library' }
+        ],
+        title: 'Entity Framework Core'
+    },
+    {
+        description: 'The runtime and framework.',
+        id: 'dotnet/base',
+        name: 'base',
+        platform: 'dotnet',
+        rules: [{ comment: null, id: 'dotnet/base:9c0d1e2f', text: 'namespace:System,Microsoft -> library' }],
+        title: '.NET'
+    }
+];
 const preview = {
     events_sampled: 1000,
     merged_stacks: 3,
@@ -33,6 +57,7 @@ const preview = {
             { id: '507f1f77bcf86cd799439012', title: 'Merge B' }
         ]
     ],
+    rule_hits: [],
     split_stacks: 1,
     splits: [{ new_stack_count: 2, stack: { id: '507f1f77bcf86cd799439013', title: 'Split C' } }],
     stacks_after: 8,
@@ -41,9 +66,10 @@ const preview = {
 };
 
 function arrange(stacking: object) {
-    mocks.getProjectStacking.mockReturnValue({ data: stacking, isError: false });
-    mocks.getProjectStackingPreview.mockReturnValue({ data: preview, isError: false, isPending: false });
-    mocks.updateProjectStacking.mockReturnValue({ isPending: false, mutateAsync: mocks.mutateAsync });
+    mocks.getProjectStackingQuery.mockReturnValue({ data: { disabled_rules: [], rule_sets: ruleSets, ...stacking }, isError: false });
+    mocks.postProjectStackingTestMutation.mockReturnValue({ isPending: false, mutateAsync: mocks.testAsync });
+    mocks.getProjectStackingPreviewQuery.mockReturnValue({ data: preview, isError: false, isPending: false });
+    mocks.putProjectStackingMutation.mockReturnValue({ isPending: false, mutateAsync: mocks.mutateAsync });
     mocks.mutateAsync.mockResolvedValue({});
 }
 
@@ -53,7 +79,7 @@ describe('ProjectStackingSettings', () => {
         vi.resetAllMocks();
     });
 
-    it('shows the current version and only offers older versions when already on the latest', () => {
+    it('shows the current version and offers no other version when already on the latest', () => {
         // Arrange
         arrange({ latest_version: 2, version: 2, versions });
 
@@ -63,7 +89,7 @@ describe('ProjectStackingSettings', () => {
         // Assert
         expect(screen.getByText('Platform-aware')).toBeVisible();
         expect(screen.queryByRole('button', { name: 'Upgrade stacking' })).toBeNull();
-        expect(screen.getByRole('button', { name: 'Switch to Legacy' })).toBeVisible();
+        expect(screen.queryByRole('button', { name: /Switch to|Legacy/ })).toBeNull();
         expect(screen.queryByText(/new stacks don't send new error notifications/)).toBeNull();
     });
 
@@ -85,8 +111,10 @@ describe('ProjectStackingSettings', () => {
         expect(screen.getByRole('link', { name: 'Split C' })).toBeVisible();
         expect(mocks.mutateAsync).not.toHaveBeenCalled();
 
+        expect(dialog).toHaveTextContent("You can't go back to an earlier version.");
+
         // Act
-        await user.click(screen.getByRole('button', { name: 'Change stacking' }));
+        await user.click(screen.getByRole('button', { name: 'Upgrade' }));
 
         // Assert
         await waitFor(() => expect(mocks.mutateAsync).toHaveBeenCalledExactlyOnceWith({ version: 2 }));
@@ -96,7 +124,7 @@ describe('ProjectStackingSettings', () => {
         // Arrange
         const merges = Array.from({ length: 8 }, (_, i) => [{ id: `507f1f77bcf86cd79943901${i}`, title: `Group ${i}` }]);
         arrange({ latest_version: 2, version: 1, versions });
-        mocks.getProjectStackingPreview.mockReturnValue({ data: { ...preview, merges }, isError: false, isPending: false });
+        mocks.getProjectStackingPreviewQuery.mockReturnValue({ data: { ...preview, merges }, isError: false, isPending: false });
         const user = userEvent.setup();
         render(ProjectStackingSettings, { projectId: 'project-id' });
 
@@ -108,26 +136,21 @@ describe('ProjectStackingSettings', () => {
         expect(screen.getAllByRole('link', { name: /Group/ })).toHaveLength(5);
     });
 
-    it('explains the notification hold after a change and switches to another version', async () => {
+    it('explains the notification hold after an upgrade', () => {
         // Arrange
         arrange({ latest_version: 2, notifications_held_until_utc: '2027-01-15T00:00:00Z', version: 2, version_changed_utc: '2027-01-14T00:00:00Z', versions });
-        const user = userEvent.setup();
-        render(ProjectStackingSettings, { projectId: 'project-id' });
 
         // Act
-        await user.click(screen.getByRole('button', { name: 'Switch to Legacy' }));
-        await screen.findByRole('dialog');
-        await user.click(screen.getByRole('button', { name: 'Change stacking' }));
+        render(ProjectStackingSettings, { projectId: 'project-id' });
 
         // Assert
         expect(screen.getByText(/new stacks don't send new error notifications/)).toBeVisible();
         expect(screen.queryByRole('button', { name: 'Upgrade stacking' })).toBeNull();
-        await waitFor(() => expect(mocks.mutateAsync).toHaveBeenCalledExactlyOnceWith({ version: 1 }));
     });
 
     it('keeps save disabled until the rules change, then saves them', async () => {
         // Arrange
-        arrange({ latest_version: 2, rules: 'path:**/legacy/** -app', version: 2, versions });
+        arrange({ latest_version: 2, rules: 'path:**/legacy/** -> library', version: 2, versions });
         const user = userEvent.setup();
         render(ProjectStackingSettings, { projectId: 'project-id' });
         const save = screen.getByRole('button', { name: 'Save rules' });
@@ -135,16 +158,16 @@ describe('ProjectStackingSettings', () => {
 
         // Assert
         expect(save).toBeDisabled();
-        expect(textarea).toHaveValue('path:**/legacy/** -app');
+        expect(textarea).toHaveValue('path:**/legacy/** -> library');
         expect(screen.queryByText(/Rules only apply to Platform-aware/)).toBeNull();
 
         // Act
         await user.clear(textarea);
-        await user.type(textarea, 'type:*Http* -> http');
+        await user.type(textarea, 'type:*Http* -> split http');
         await user.click(save);
 
         // Assert
-        await waitFor(() => expect(mocks.mutateAsync).toHaveBeenCalledExactlyOnceWith({ rules: 'type:*Http* -> http' }));
+        await waitFor(() => expect(mocks.mutateAsync).toHaveBeenCalledExactlyOnceWith({ rules: 'type:*Http* -> split http' }));
         expect(toast.success).toHaveBeenCalled();
     });
 
@@ -177,5 +200,99 @@ describe('ProjectStackingSettings', () => {
         expect(await screen.findByText('Line 2: unknown matcher "foo".')).toBeVisible();
         expect(screen.getByText('Line 5: missing action.')).toBeVisible();
         expect(toast.error).not.toHaveBeenCalled();
+    });
+
+    it('turns a built-in rule set off and saves only the disabled rules', async () => {
+        // Arrange
+        arrange({ latest_version: 2, version: 2, versions });
+        const user = userEvent.setup();
+        render(ProjectStackingSettings, { projectId: 'project-id' });
+        await user.click(screen.getByRole('button', { name: /\.NET/ }));
+
+        // Act
+        await user.click(screen.getByRole('switch', { name: 'Use the Entity Framework Core rules' }));
+        await user.click(screen.getByRole('button', { name: 'Save rules' }));
+
+        // Assert
+        await waitFor(() => expect(mocks.mutateAsync).toHaveBeenCalledExactlyOnceWith({ disabled_rules: ['dotnet/efcore'] }));
+    });
+
+    it('copies an edited built-in rule into the project rules and turns the built-in one off', async () => {
+        // Arrange
+        arrange({ latest_version: 2, rules: 'path:**/legacy/** -> library', version: 2, versions });
+        const user = userEvent.setup();
+        render(ProjectStackingSettings, { projectId: 'project-id' });
+        await user.click(screen.getByRole('button', { name: /\.NET/ }));
+        await user.click(screen.getAllByRole('button', { name: '2 rules' })[0]!);
+
+        // Act
+        await user.click(screen.getByRole('button', { name: 'Edit rule: function:*.SaveChanges -> library' }));
+
+        // Assert
+        expect(screen.getByLabelText('Stacking Rules')).toHaveValue(
+            'path:**/legacy/** -> library\n# Edited from the built-in Entity Framework Core rules\nfunction:*.SaveChanges -> library'
+        );
+        expect(screen.getByRole('switch', { name: 'Use rule: function:*.SaveChanges -> library' })).not.toBeChecked();
+
+        // Act
+        await user.click(screen.getByRole('button', { name: 'Save rules' }));
+
+        // Assert
+        await waitFor(() =>
+            expect(mocks.mutateAsync).toHaveBeenCalledExactlyOnceWith({
+                disabled_rules: ['dotnet/efcore:5e6f7a8b'],
+                rules: 'path:**/legacy/** -> library\n# Edited from the built-in Entity Framework Core rules\nfunction:*.SaveChanges -> library'
+            })
+        );
+    });
+
+    it('tests the draft rules and shows what each of them matched', async () => {
+        // Arrange
+        arrange({ latest_version: 2, rules: '# mine\ntype:TimeoutException -> group timeouts\npath:**/old/** -> library', version: 2, versions });
+        mocks.testAsync.mockResolvedValue({
+            ...preview,
+            rule_hits: [
+                { events: 12, id: 'custom:2' },
+                { events: 40, id: 'dotnet/efcore:1a2b3c4d' }
+            ]
+        });
+        const user = userEvent.setup();
+        render(ProjectStackingSettings, { projectId: 'project-id' });
+
+        // Act
+        await user.click(screen.getByRole('button', { name: 'Test rules' }));
+
+        // Assert
+        const results = await screen.findByText('Test results');
+        const panel = results.closest('[data-slot="stacking-test-results"]') as HTMLElement;
+        expect(mocks.testAsync).toHaveBeenCalledExactlyOnceWith({
+            disabled_rules: [],
+            rules: '# mine\ntype:TimeoutException -> group timeouts\npath:**/old/** -> library'
+        });
+        expect(panel).toHaveTextContent('Stacks: 10 to 8');
+        expect(panel).toHaveTextContent('type:TimeoutException -> group timeouts 12 matched');
+        expect(panel).toHaveTextContent('path:**/old/** -> library No matches');
+        expect(mocks.mutateAsync).not.toHaveBeenCalled();
+
+        // Act
+        await user.type(screen.getByLabelText('Stacking Rules'), 'x');
+
+        // Assert
+        expect(panel).toHaveTextContent('Your rules changed since this test.');
+    });
+
+    it('shows the rules an upgrade converts from the legacy settings', async () => {
+        // Arrange
+        arrange({ latest_version: 2, upgrade_rules: 'namespace:Acme -> app\nnamespace:* -> library', version: 1, versions });
+        const user = userEvent.setup();
+        render(ProjectStackingSettings, { projectId: 'project-id' });
+
+        // Act
+        await user.click(screen.getByRole('button', { name: 'Upgrade stacking' }));
+
+        // Assert
+        const dialog = await screen.findByRole('dialog');
+        expect(dialog).toHaveTextContent('Your User Namespaces and Common Methods settings become these stacking rules');
+        expect(dialog).toHaveTextContent('namespace:Acme -> app');
     });
 });

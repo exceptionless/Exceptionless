@@ -22,7 +22,7 @@ public sealed class GenericPlatform : StackingPlatform
     public override FrameDescription Describe(Method method, int version)
     {
         string? fileName = (method as StackFrame)?.FileName;
-        return new FrameDescription(DotNet.DotNetPlatform.GetQualifiedName(method), fileName);
+        return new FrameDescription(JoinQualifiedName(method), fileName);
     }
 
     public override FrameKey GetKey(Method method, in FrameDescription description, int version)

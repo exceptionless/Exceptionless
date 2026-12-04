@@ -13,7 +13,7 @@ namespace Exceptionless.Tests.Pipeline;
 
 /// <summary>
 /// Platform stacking through the whole pipeline: parsing raw stack traces, stacking by the project's stacking version,
-/// and moving stacks to their new signature after an upgrade.
+/// and starting new stacks after an upgrade.
 /// </summary>
 public sealed partial class EventPipelineTests
 {
@@ -128,7 +128,7 @@ public sealed partial class EventPipelineTests
     }
 
     [Fact]
-    public async Task RunAsync_AfterVersionChange_StartsNewStacksAndLeavesTheOldStackAsItWas()
+    public async Task RunAsync_AfterVersionChange_StartsANewStackThatKeepsTheOldStacksStatus()
     {
         // Arrange
         var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
@@ -139,6 +139,8 @@ public sealed partial class EventPipelineTests
         var legacyStack = await _stackRepository.GetByIdAsync(legacyEvent.StackId);
         Assert.NotNull(legacyStack);
         legacyStack.Status = StackStatus.Ignored;
+        legacyStack.OccurrencesAreCritical = true;
+        legacyStack.References.Add("https://tracker.example.com/ORD-42");
         await _stackRepository.SaveAsync(legacyStack, o => o.ImmediateConsistency());
         string legacyHash = legacyStack.SignatureHash;
 
@@ -156,6 +158,41 @@ public sealed partial class EventPipelineTests
         Assert.NotNull(unchanged);
         Assert.Equal(legacyHash, unchanged.SignatureHash);
         Assert.Equal(StackStatus.Ignored, unchanged.Status);
+        var continued = await _stackRepository.GetByIdAsync(upgradedEvent.StackId);
+        Assert.NotNull(continued);
+        Assert.Equal(StackStatus.Ignored, continued.Status);
+        Assert.True(continued.OccurrencesAreCritical);
+        Assert.Contains("https://tracker.example.com/ORD-42", continued.References);
+        Assert.Equal(legacyStack.Id, context.PreviousStack?.Id);
+    }
+
+    [Fact]
+    public async Task RunAsync_AfterVersionChange_DiscardsErrorsWhoseOldStackWasDiscarded()
+    {
+        // Arrange
+        var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
+        var project = CreateProject(stackingVersion: null);
+        var legacyEvent = CreateRawError("System.NullReferenceException", "Object reference not set to an instance of an object.", PlaceOrderBuild1);
+        await _pipeline.RunAsync(legacyEvent, organization, project);
+        await RefreshDataAsync();
+        var legacyStack = await _stackRepository.GetByIdAsync(legacyEvent.StackId);
+        Assert.NotNull(legacyStack);
+        legacyStack.Status = StackStatus.Discarded;
+        await _stackRepository.SaveAsync(legacyStack, o => o.ImmediateConsistency());
+
+        project.StackingVersion = StackingVersions.Platform;
+        project.StackingVersionChangedUtc = TimeProvider.GetUtcNow().UtcDateTime - TimeSpan.FromDays(3);
+        project.NotificationSettings[TestConstants.UserId] = new NotificationSettings { ReportNewErrors = true };
+        var queue = GetService<IQueue<EventNotification>>();
+        long before = (await queue.GetQueueStatsAsync()).Enqueued;
+        var upgradedEvent = CreateRawError("System.NullReferenceException", "Object reference not set to an instance of an object.", PlaceOrderBuild1);
+
+        // Act
+        var context = await _pipeline.RunAsync(upgradedEvent, organization, project);
+
+        // Assert
+        Assert.True(context.IsDiscarded);
+        Assert.Equal(0, (await queue.GetQueueStatsAsync()).Enqueued - before);
     }
 
     [Theory]
@@ -180,6 +217,163 @@ public sealed partial class EventPipelineTests
         Assert.True(context.IsNew);
         long enqueued = (await queue.GetQueueStatsAsync()).Enqueued - before;
         Assert.Equal(expectNotification ? 1 : 0, enqueued);
+    }
+
+    [Fact]
+    public async Task RunAsync_NewLogStackDuringTheHold_IsNotReportedAsNew()
+    {
+        // Arrange
+        var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
+        var project = CreateProject(StackingVersions.Platform);
+        project.StackingVersionChangedUtc = TimeProvider.GetUtcNow().UtcDateTime - TimeSpan.FromHours(1);
+        project.NotificationSettings[TestConstants.UserId] = new NotificationSettings { ReportNewEvents = true };
+        var queue = GetService<IQueue<EventNotification>>();
+        long before = (await queue.GetQueueStatsAsync()).Enqueued;
+        var ev = CreateLog("Acme.Orders.OrderService", "Info", "Order placed");
+
+        // Act
+        var context = await _pipeline.RunAsync(ev, organization, project);
+
+        // Assert
+        Assert.True(context.IsNew);
+        long enqueued = (await queue.GetQueueStatsAsync()).Enqueued - before;
+        Assert.Equal(0, enqueued);
+    }
+
+    [Fact]
+    public async Task RunAsync_PlatformStacking_StacksLogsBySourceLevelAndMessagePattern()
+    {
+        // Arrange
+        var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
+        var project = CreateProject(StackingVersions.Platform);
+        var events = new List<PersistentEvent>
+        {
+            CreateLog("Acme.Orders.OrderService", "Info", "Order 1234 placed for acme@example.com"),
+            CreateLog("Acme.Orders.OrderService", "Information", "Order 5678 placed for bob@example.com"),
+            CreateLog("Acme.Orders.OrderService", "Warn", "Order 9012 placed for acme@example.com"),
+            CreateLog("Acme.Orders.OrderService", "Info", "Payment declined"),
+            CreateLog("Acme.Billing.InvoiceService", "Info", "Order 3456 placed for acme@example.com"),
+            CreateLog(null, null, "Cache warmed in 1532ms"),
+            CreateLog(null, null, "Cache warmed in 87ms")
+        };
+
+        // Act
+        var contexts = await _pipeline.RunAsync(events, organization, project);
+
+        // Assert
+        Assert.All(contexts, c => Assert.False(c.HasError, c.ErrorMessage));
+        await RefreshDataAsync();
+        Assert.Equal(events[0].StackId, events[1].StackId);
+        Assert.Equal(4, events.Take(5).Select(e => e.StackId).Distinct().Count());
+        Assert.Equal(events[5].StackId, events[6].StackId);
+
+        var stack = await _stackRepository.GetByIdAsync(events[0].StackId);
+        Assert.NotNull(stack);
+        Assert.Equal("Order 1234 placed for acme@example.com", stack.Title);
+        Assert.Equal("Acme.Orders.OrderService", stack.SignatureInfo["Source"]);
+        Assert.Equal("info", stack.SignatureInfo["Level"]);
+        Assert.Equal("Order <n> placed for <email>", stack.SignatureInfo["Message"]);
+    }
+
+    [Fact]
+    public async Task RunAsync_PlatformStacking_ProjectRulesGroupLogMessages()
+    {
+        // Arrange
+        var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
+        var project = CreateProject(StackingVersions.Platform);
+        project.StackingRules = "-> parameterize \"tenant *\"\nmessage:\"Retrying*\" -> group retries";
+        var events = new List<PersistentEvent>
+        {
+            CreateLog("Acme.Jobs", "Info", "Quota exceeded for tenant acme-west"),
+            CreateLog("Acme.Jobs", "Info", "Quota exceeded for tenant globex"),
+            CreateLog("Acme.Jobs", "Warn", "Retrying the export"),
+            CreateLog("Acme.Mail", "Info", "Retrying delivery")
+        };
+
+        // Act
+        await _pipeline.RunAsync(events, organization, project);
+
+        // Assert
+        Assert.Equal(events[0].StackId, events[1].StackId);
+        Assert.Equal(events[2].StackId, events[3].StackId);
+        Assert.NotEqual(events[0].StackId, events[2].StackId);
+    }
+
+    [Fact]
+    public async Task RunAsync_LegacyProject_StacksLogsBySource()
+    {
+        // Arrange
+        var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
+        var project = CreateProject(stackingVersion: null);
+        var first = CreateLog("Acme.Orders.OrderService", "Info", "Order placed");
+        var second = CreateLog("Acme.Orders.OrderService", "Error", "Payment declined");
+
+        // Act
+        await _pipeline.RunAsync([first, second], organization, project);
+
+        // Assert
+        Assert.Equal(first.StackId, second.StackId);
+        var stack = await _stackRepository.GetByIdAsync(first.StackId);
+        Assert.Equal("Acme.Orders.OrderService", stack?.Title);
+    }
+
+    [Fact]
+    public async Task RunAsync_PlatformStacking_StacksNotFoundPathsWithoutIds()
+    {
+        // Arrange
+        var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
+        var project = CreateProject(StackingVersions.Platform);
+        var events = new List<PersistentEvent>
+        {
+            CreateNotFound("GET /products/1234"),
+            CreateNotFound("GET /products/5678"),
+            CreateNotFound("GET /assets/index-BdSh3kQ9.js"),
+            CreateNotFound("GET /assets/index-Cq3x9Lm1.js"),
+            CreateNotFound("GET /wp-login.php")
+        };
+
+        // Act
+        await _pipeline.RunAsync(events, organization, project);
+
+        // Assert
+        Assert.Equal(events[0].StackId, events[1].StackId);
+        Assert.Equal(events[2].StackId, events[3].StackId);
+        Assert.Equal(3, events.Select(e => e.StackId).Distinct().Count());
+        var stack = await _stackRepository.GetByIdAsync(events[0].StackId);
+        Assert.Equal("GET /products/<n>", stack?.Title);
+        Assert.Equal("GET /products/<n>", stack?.SignatureInfo["Source"]);
+    }
+
+    [Fact]
+    public async Task RunAsync_AfterVersionChange_LogsKeepAnIgnoredSourceIgnoredButStartNewStacksOtherwise()
+    {
+        // Arrange
+        var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
+        var project = CreateProject(stackingVersion: null);
+        var noisy = CreateLog("Acme.Noisy", "Info", "Tick 1");
+        var orders = CreateLog("Acme.Orders", "Info", "Order 1 placed");
+        await _pipeline.RunAsync([noisy, orders], organization, project);
+        await RefreshDataAsync();
+        var noisyStack = await _stackRepository.GetByIdAsync(noisy.StackId);
+        Assert.NotNull(noisyStack);
+        noisyStack.Status = StackStatus.Ignored;
+        await _stackRepository.SaveAsync(noisyStack, o => o.ImmediateConsistency());
+
+        project.StackingVersion = StackingVersions.Platform;
+        project.StackingVersionChangedUtc = TimeProvider.GetUtcNow().UtcDateTime - TimeSpan.FromDays(3);
+        var noisyAfter = CreateLog("Acme.Noisy", "Info", "Tick 2");
+        var ordersAfter = CreateLog("Acme.Orders", "Info", "Order 2 placed");
+
+        // Act
+        var contexts = (await _pipeline.RunAsync([noisyAfter, ordersAfter], organization, project)).ToList();
+
+        // Assert
+        Assert.NotEqual(noisy.StackId, noisyAfter.StackId);
+        Assert.Equal(StackStatus.Ignored, contexts[0].Stack?.Status);
+        Assert.Equal(noisyStack.Id, contexts[0].PreviousStack?.Id);
+        Assert.NotEqual(orders.StackId, ordersAfter.StackId);
+        Assert.Null(contexts[1].PreviousStack);
+        Assert.Equal(StackStatus.Open, contexts[1].Stack?.Status);
     }
 
     [Fact]
@@ -237,6 +431,27 @@ public sealed partial class EventPipelineTests
         var project = _projectData.GenerateSampleProject();
         project.StackingVersion = stackingVersion;
         return project;
+    }
+
+    private PersistentEvent CreateLog(string? source, string? level, string message)
+    {
+        var ev = GenerateEvent(type: Event.KnownTypes.Log);
+        ev.Source = source;
+        ev.Message = message;
+        ev.Data = new DataDictionary();
+        if (level is not null)
+            ev.Data[Event.KnownDataKeys.Level] = level;
+
+        return ev;
+    }
+
+    private PersistentEvent CreateNotFound(string source)
+    {
+        var ev = GenerateEvent(type: Event.KnownTypes.NotFound);
+        ev.Source = source;
+        ev.Message = null;
+        ev.Data = new DataDictionary();
+        return ev;
     }
 
     private PersistentEvent CreateRawError(string type, string message, string rawStackTrace)

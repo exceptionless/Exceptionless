@@ -30,8 +30,7 @@
     ],
     "signature": {
       "ExceptionType": "TypeError",
-      "Method": "index.android.bundle",
-      "Message": "undefined is not a function"
+      "Method": "index.android.bundle:handlePress"
     }
   }
 }

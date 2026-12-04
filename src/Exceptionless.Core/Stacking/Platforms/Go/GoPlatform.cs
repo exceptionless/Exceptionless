@@ -1,12 +1,15 @@
+using System.Collections.Frozen;
 using System.Text.RegularExpressions;
+using Exceptionless.Core.Models;
 using Exceptionless.Core.Models.Data;
 using Exceptionless.Core.Stacking.Rules;
 
 namespace Exceptionless.Core.Stacking.Platforms.Go;
 
 /// <summary>
-/// Go: parses panics and <c>runtime/debug.Stack()</c> output (a function line followed by an indented file:line line)
-/// and stacks by the fully qualified function, with pointer receivers, closures and generic arguments folded away.
+/// Go: parses panics and <c>runtime/debug.Stack()</c> output (a function line followed by an indented file:line line),
+/// and gin's Recovery output (a file:line (pc) line followed by an indented function line), and stacks by the fully
+/// qualified function, with pointer receivers, closures and generic arguments folded away.
 /// </summary>
 public sealed partial class GoPlatform : StackingPlatform
 {
@@ -15,21 +18,6 @@ public sealed partial class GoPlatform : StackingPlatform
     public override string Name => PlatformName;
     public override IReadOnlyCollection<string> Aliases => ["golang"];
     public override IReadOnlyCollection<string> UserAgents => ["exceptionless-go"];
-    public override bool SupportsNamespaces => true;
-
-    public override IReadOnlyList<StackingRule> Rules { get; } =
-    [
-        new FrameRule
-        {
-            Kind = FrameKind.Library,
-            Prefixes = ["runtime.", "runtime/", "testing."],
-            Paths = ["/go/src/", "/pkg/mod/", "/vendor/", "@v", "/libexec/src/", "/golang/src/"]
-        },
-        // fmt.Errorf("...: %w", err) and github.com/pkg/errors wrap the error that happened; the stack uses its type.
-        new WrapperErrorRule { Types = ["fmt.wrapError", "fmt.wrapErrors", "errors.withStack", "errors.withMessage"] },
-        // errors.New, fmt.Errorf without %w, errors.Join and pkg/errors' errors.New carry nothing but their message.
-        new GenericErrorTypeRule { Types = ["errors.errorString", "errors.joinError", "errors.fundamental"] }
-    ];
 
     public override int CountFrameLines(string rawStackTrace, int version)
     {
@@ -40,7 +28,7 @@ public sealed partial class GoPlatform : StackingPlatform
             if (++lines > 40)
                 break;
 
-            if (line.StartsWith('\t') && SafeMatch(LocationRegex(), line).Success)
+            if (IsIndented(line) ? SafeMatch(LocationRegex(), line).Success : IsGinLocation(line))
                 count++;
         }
 
@@ -54,14 +42,27 @@ public sealed partial class GoPlatform : StackingPlatform
     {
         var result = new ParsedStackTrace();
         string? pendingFunction = null;
+        StackFrame? ginFrame = null;
         int panicIndex = -1;
         foreach (string line in EnumerateLines(rawStackTrace))
         {
             if (result.Frames.Count >= MaximumFrames)
                 break;
 
-            if (line.StartsWith('\t') || line.StartsWith("    ", StringComparison.Ordinal))
+            if (IsIndented(line))
             {
+                // gin prints the function after its location, without its package: "\t(*Context).Next: c.handlers[c.index](c)".
+                // The line is missing when the source file isn't on the server.
+                if (ginFrame is not null)
+                {
+                    var ginFunction = SafeMatch(GinFunctionRegex(), line);
+                    if (ginFunction.Success)
+                        ginFrame.Name = ginFunction.Groups["function"].Value;
+
+                    ginFrame = null;
+                    continue;
+                }
+
                 var location = SafeMatch(LocationRegex(), line);
                 if (location.Success && pendingFunction is not null)
                 {
@@ -83,6 +84,13 @@ public sealed partial class GoPlatform : StackingPlatform
             if (line.StartsWith("created by ", StringComparison.Ordinal))
                 break;
 
+            ginFrame = line.Contains(".go:", StringComparison.Ordinal) ? AddGinFrame(result, line) : null;
+            if (ginFrame is not null)
+            {
+                pendingFunction = null;
+                continue;
+            }
+
             var function = SafeMatch(FunctionRegex(), line);
             pendingFunction = function.Success ? function.Groups["function"].Value : null;
         }
@@ -100,37 +108,36 @@ public sealed partial class GoPlatform : StackingPlatform
 
     public override FrameDescription Describe(Method method, int version)
     {
-        string? qualifiedName = String.IsNullOrEmpty(method.Name) ? null : DotNet.DotNetPlatform.GetQualifiedName(method);
+        string? qualifiedName = String.IsNullOrEmpty(method.Name) ? null : JoinQualifiedName(method);
         return new FrameDescription(qualifiedName, (method as StackFrame)?.FileName);
     }
+
+    /// <summary>gin's frames have no package in their name, so namespace rules match the package their file is in.</summary>
+    public override string? GetNamespace(Method method)
+    {
+        if (!String.IsNullOrEmpty(method.DeclaringNamespace))
+            return method.DeclaringNamespace;
+
+        return method.Data is not null && method.Data.TryGetValue(PackageDataKey, out object? package) ? package as string : null;
+    }
+
+    /// <summary>
+    /// The runtime's own frames (runtime.throw, runtime.mapassign) are shared by every fatal error, so a library frame
+    /// above them says more when the app has none.
+    /// </summary>
+    public override bool IsRuntimeFrame(Method frame, in FrameDescription description, int version)
+        => GetNamespace(frame) is { } package && (package == "runtime" || package.StartsWith("runtime/", StringComparison.Ordinal));
 
     public override FrameKey GetKey(Method method, in FrameDescription description, int version)
         => description.QualifiedName is null
             ? new FrameKey(SourcePaths.LastSegments(description.FileName) ?? String.Empty, false)
             : new FrameKey(NormalizeFunction(description.QualifiedName), true);
 
-    private static readonly HashSet<string> StandardLibraryRoots =
-    [
-        "archive", "bufio", "bytes", "cmp", "compress", "container", "context", "crypto", "database", "debug", "embed",
-        "encoding", "errors", "expvar", "flag", "fmt", "go", "hash", "html", "image", "index", "internal", "io", "iter", "log",
-        "maps", "math", "mime", "net", "os", "path", "plugin", "reflect", "regexp", "runtime", "slices", "sort", "strconv",
-        "strings", "structs", "sync", "syscall", "testing", "text", "time", "unicode", "unique", "unsafe", "vendor"
-    ];
+    /// <summary>Packages are paths, such as <c>net/http</c> or <c>github.com/acme/shop/orders</c>.</summary>
+    public override char NamespaceSeparator => '/';
 
-    /// <summary>
-    /// Standard library packages (<c>net/http</c>, <c>encoding/json</c>) are library code; everything else, including
-    /// <c>main</c> and module paths, is the app's own code unless a rule says otherwise.
-    /// </summary>
-    public override FrameKind GetDefaultFrameKind(Method method, in FrameDescription description, int version)
-    {
-        string? package = method.DeclaringNamespace;
-        if (String.IsNullOrEmpty(package))
-            return FrameKind.App;
-
-        int slash = package.IndexOf('/');
-        string first = slash < 0 ? package : package[..slash];
-        return StandardLibraryRoots.Contains(first) ? FrameKind.Library : FrameKind.App;
-    }
+    /// <summary>The data key for the package of a gin frame, read from its path.</summary>
+    private const string PackageDataKey = "@stacking_package";
 
     public override string NormalizeQualifiedName(string qualifiedName, int version) => NormalizeFunction(qualifiedName);
 
@@ -144,6 +151,41 @@ public sealed partial class GoPlatform : StackingPlatform
         string normalized = PointerReceiverRegex().Replace(function, "${type}");
         normalized = GenericArgumentsRegex().Replace(normalized, String.Empty);
         return ClosureRegex().Replace(normalized, ".func");
+    }
+
+    private static bool IsIndented(string line) => line.StartsWith('\t') || line.StartsWith("    ", StringComparison.Ordinal);
+
+    // Function lines never name a .go file, so only a few lines pay for the match.
+    private static bool IsGinLocation(string line) => line.Contains(".go:", StringComparison.Ordinal) && SafeMatch(GinLocationRegex(), line).Success;
+
+    private static StackFrame? AddGinFrame(ParsedStackTrace result, string line)
+    {
+        var location = SafeMatch(GinLocationRegex(), line);
+        if (!location.Success)
+            return null;
+
+        var frame = new StackFrame { FileName = location.Groups["file"].Value };
+        if (Int32.TryParse(location.Groups["line"].ValueSpan, out int lineNumber))
+            frame.LineNumber = lineNumber;
+
+        if (GetPackageFromPath(frame.FileName) is { } package)
+            frame.Data = new DataDictionary { [PackageDataKey] = package };
+
+        result.Frames.Add(frame);
+        return frame;
+    }
+
+    /// <summary>
+    /// The package a file is in when its path says so: the directories after the last <c>/src/</c>, which is the
+    /// standard library under GOROOT (<c>/usr/local/go/src/net/http/server.go</c>) and the import path under GOPATH.
+    /// Installed modules are matched by their path instead.
+    /// </summary>
+    private static string? GetPackageFromPath(string file)
+    {
+        string path = file.Replace('\\', '/');
+        int slash = path.LastIndexOf('/');
+        int src = slash > 0 ? path.LastIndexOf("/src/", slash, StringComparison.Ordinal) : -1;
+        return src < 0 || src + 5 >= slash ? null : path[(src + 5)..slash];
     }
 
     private static void SetFunction(StackFrame frame, string function)
@@ -167,9 +209,18 @@ public sealed partial class GoPlatform : StackingPlatform
     [GeneratedRegex(@"^(?:panic\(.*?\)\s*)?(?<function>[\w./*()\[\]~-]+?)(?:\((?:[^()]*)\))?(?:\s+\.\.\.)?\s*$", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, matchTimeoutMilliseconds: 250)]
     private static partial Regex FunctionRegex();
 
-    // "\t/app/orders/service.go:42 +0x1d"
-    [GeneratedRegex(@"^\s+(?<file>\S+?\.go):(?<line>\d+)(?:\s+\+0x[0-9a-fA-F]+)?\s*$", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, matchTimeoutMilliseconds: 250)]
+    // "\t/app/orders/service.go:42 +0x1d", "\tC:/Program Files/Go/src/runtime/panic.go:890 +0x262", and in fatal errors
+    // "\t/usr/local/go/src/runtime/panic.go:992 +0x50 fp=0xc0001a99e0 sp=0xc0001a99b0 pc=0x43df90"
+    [GeneratedRegex(@"^\s+(?<file>\S.*?\.go):(?<line>\d+)(?:\s+\+0x[0-9a-fA-F]+)?(?:\s+fp=0x[0-9a-fA-F]+\s+sp=0x[0-9a-fA-F]+\s+pc=0x[0-9a-fA-F]+)?\s*$", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, matchTimeoutMilliseconds: 250)]
     private static partial Regex LocationRegex();
+
+    // gin's Recovery: "/app/handlers/orders.go:42 (0x74fd81)"
+    [GeneratedRegex(@"^(?<file>\S.*?\.go):(?<line>\d+) \(0x[0-9a-fA-F]+\)\s*$", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, matchTimeoutMilliseconds: 250)]
+    private static partial Regex GinLocationRegex();
+
+    // gin's Recovery: "\t(*Context).Next: c.handlers[c.index](c)" or "\tmain.func1: if err := c.Bind(&p); err != nil {"
+    [GeneratedRegex(@"^\s+(?<function>[\w.*()\[\]~-]+): ", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, matchTimeoutMilliseconds: 250)]
+    private static partial Regex GinFunctionRegex();
 
     [GeneratedRegex(@"\(\*?(?<type>\w+)(?:\[[^\]]*\])?\)", RegexOptions.CultureInvariant)]
     private static partial Regex PointerReceiverRegex();

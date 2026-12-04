@@ -1,0 +1,17 @@
+{
+  "description": "Unity reports unhandled exceptions through Application.logMessageReceived in its own format: \"Type.Method (args) (at Assets/...cs:line)\", no \"at\" prefix. Platform hint unity.",
+  "error": {
+    "type": "NullReferenceException",
+    "message": "Object reference not set to an instance of an object",
+    "raw_stack_trace": "FishNet.Component.Transforming.NetworkTransform.GetChanged (FishNet.Component.Transforming.NetworkTransform+TransformData transformData) (at Assets/FishNet/Runtime/Generated/Component/NetworkTransform/NetworkTransform.cs:1831)\nFishNet.Component.Transforming.NetworkTransform.SendToClients () (at Assets/FishNet/Runtime/Generated/Component/NetworkTransform/NetworkTransform.cs:1688)\nFishNet.Component.Transforming.NetworkTransform.TimeManager_OnPostTick () (at Assets/FishNet/Runtime/Generated/Component/NetworkTransform/NetworkTransform.cs:919)\nFishNet.Managing.Timing.TimeManager.IncreaseTick () (at Assets/FishNet/Runtime/Managing/Timing/TimeManager.cs:719)\nFishNet.Managing.Timing.TimeManager.<TickUpdate>g__MethodLogic|102_0 () (at Assets/FishNet/Runtime/Managing/Timing/TimeManager.cs:380)\nFishNet.Managing.Timing.TimeManager.TickUpdate () (at Assets/FishNet/Runtime/Managing/Timing/TimeManager.cs:370)\nFishNet.Transporting.NetworkReaderLoop.Update () (at Assets/FishNet/Runtime/Transporting/NetworkReaderLoop.cs:28)",
+    "platform": "unity"
+  },
+  "expected": {
+    "platform": "dotnet",
+    "group": "unity-fishnet-getchanged",
+    "signature": {
+      "ExceptionType": "System.NullReferenceException",
+      "Method": "FishNet.Component.Transforming.NetworkTransform.GetChanged"
+    }
+  }
+}

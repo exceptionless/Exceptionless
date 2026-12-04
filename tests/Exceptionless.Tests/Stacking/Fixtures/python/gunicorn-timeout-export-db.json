@@ -1,0 +1,17 @@
+{
+  "description": "gunicorn sync worker killed by WORKER TIMEOUT while the view streams a slow query: SystemExit raised from gunicorn's signal handler on top of the interrupted frames. The view is the location.",
+  "error": {
+    "type": "SystemExit",
+    "message": "1",
+    "raw_stack_trace": "Traceback (most recent call last):\n  File \"/usr/local/lib/python3.11/site-packages/gunicorn/workers/sync.py\", line 135, in handle\n    self.handle_request(listener, req, client, addr)\n  File \"/usr/local/lib/python3.11/site-packages/gunicorn/workers/sync.py\", line 178, in handle_request\n    respiter = self.wsgi(environ, resp.start_response)\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.11/site-packages/django/core/handlers/wsgi.py\", line 124, in __call__\n    response = self.get_response(request)\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.11/site-packages/django/core/handlers/base.py\", line 140, in get_response\n    response = self._middleware_chain(request)\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.11/site-packages/django/core/handlers/exception.py\", line 55, in inner\n    response = get_response(request)\n               ^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.11/site-packages/django/core/handlers/base.py\", line 197, in _get_response\n    response = wrapped_callback(request, *callback_args, **callback_kwargs)\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/app/reports/views.py\", line 58, in export_csv\n    for row in queryset.iterator():\n  File \"/usr/local/lib/python3.11/site-packages/django/db/models/query.py\", line 516, in _iterator\n    yield from iterable\n  File \"/usr/local/lib/python3.11/site-packages/django/db/models/query.py\", line 91, in __iter__\n    results = compiler.execute_sql(\n              ^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.11/site-packages/django/db/models/sql/compiler.py\", line 1562, in execute_sql\n    cursor.execute(sql, params)\n  File \"/usr/local/lib/python3.11/site-packages/django/db/backends/utils.py\", line 89, in _execute\n    return self.cursor.execute(sql, params)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.11/site-packages/gunicorn/workers/base.py\", line 204, in handle_abort\n    sys.exit(1)\nSystemExit: 1",
+    "platform": "python"
+  },
+  "expected": {
+    "platform": "python",
+    "group": "gunicorn-timeout-export",
+    "signature": {
+      "ExceptionType": "SystemExit",
+      "Method": "reports/views.py:export_csv"
+    }
+  }
+}

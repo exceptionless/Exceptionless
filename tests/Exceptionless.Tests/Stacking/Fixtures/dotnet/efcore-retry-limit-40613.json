@@ -1,0 +1,32 @@
+{
+  "description": "EF Core EnableRetryOnFailure gave up: RetryLimitExceededException wraps the last SqlException (40613, Azure SQL database unavailable). The wrapper should take the SQL error's type, like DbUpdateException does.",
+  "error": {
+    "type": "Microsoft.EntityFrameworkCore.Storage.RetryLimitExceededException",
+    "message": "The maximum number of retries (6) was exceeded while executing database operations with 'SqlServerRetryingExecutionStrategy'. See the inner exception for the most recent failure.",
+    "raw_stack_trace": "   at Microsoft.EntityFrameworkCore.Storage.ExecutionStrategy.ExecuteImplementationAsync[TState,TResult](Func`4 operation, Func`4 verifySucceeded, TState state, CancellationToken cancellationToken)\n   at Microsoft.EntityFrameworkCore.Storage.ExecutionStrategy.ExecuteImplementationAsync[TState,TResult](Func`4 operation, Func`4 verifySucceeded, TState state, CancellationToken cancellationToken)\n   at Microsoft.EntityFrameworkCore.Storage.ExecutionStrategy.ExecuteAsync[TState,TResult](TState state, Func`4 operation, Func`4 verifySucceeded, CancellationToken cancellationToken)\n   at Microsoft.EntityFrameworkCore.Query.ShapedQueryCompilingExpressionVisitor.SingleOrDefaultAsync[TSource](IAsyncEnumerable`1 asyncEnumerable, CancellationToken cancellationToken)\n   at Acme.Orders.OrderService.GetAsync(Int32 id) in /src/Acme.Orders/OrderService.cs:line 61\n   at Acme.Web.Controllers.OrdersController.Get(Int32 id) in /src/Acme.Web/Controllers/OrdersController.cs:line 21",
+    "inner": {
+      "type": "Microsoft.Data.SqlClient.SqlException",
+      "message": "Database 'orders' on server 'acme-sql' is not currently available. Please retry the connection later. If the problem persists, contact customer support, and provide them the session tracing ID of '{2B1F0E5A-8E7C-4A1B-9D2E-3C4F5A6B7C8D}'.",
+      "raw_stack_trace": "   at Microsoft.Data.SqlClient.SqlConnection.OnError(SqlException exception, Boolean breakConnection, Action`1 wrapCloseInAction)\n   at Microsoft.Data.SqlClient.SqlInternalConnectionTds..ctor(DbConnectionPoolIdentity identity, SqlConnectionString connectionOptions, SqlCredential credential, Object providerInfo, String newPassword, SecureString newSecurePassword, Boolean redirectedUserInstance, SqlConnectionString userConnectionOptions, SessionData reconnectSessionData, Boolean applyTransientFaultHandling, String accessToken, DbConnectionPool pool)\n   at Microsoft.Data.SqlClient.SqlConnection.InternalOpenAsync(CancellationToken cancellationToken)\n   at Microsoft.EntityFrameworkCore.Storage.RelationalConnection.OpenInternalAsync(Boolean errorsExpected, CancellationToken cancellationToken)\n   at Microsoft.EntityFrameworkCore.Storage.ExecutionStrategy.ExecuteImplementationAsync[TState,TResult](Func`4 operation, Func`4 verifySucceeded, TState state, CancellationToken cancellationToken)",
+      "data": {
+        "@ext": {
+          "Number": 40613,
+          "Class": 20,
+          "State": 1,
+          "ErrorCode": -2146232060,
+          "ClientConnectionId": "5c2e8f0a-0d6e-4b8b-9e5e-1f7c2b0e9a11"
+        }
+      }
+    }
+  },
+  "expected": {
+    "platform": "dotnet",
+    "group": "efcore-retry-40613",
+    "signature": {
+      "ExceptionType": "Microsoft.Data.SqlClient.SqlException",
+      "Method": "Acme.Orders.OrderService.GetAsync",
+      "Number": "40613",
+      "ErrorCode": "-2146232060"
+    }
+  }
+}

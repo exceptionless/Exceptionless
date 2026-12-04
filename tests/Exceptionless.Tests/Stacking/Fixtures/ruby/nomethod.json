@@ -11,7 +11,7 @@
     "group": "invoice-amount-due",
     "signature": {
       "ExceptionType": "NoMethodError",
-      "Method": "models/invoice.rb:Invoice#amount_due"
+      "Method": "models/invoice.rb:amount_due"
     }
   }
 }

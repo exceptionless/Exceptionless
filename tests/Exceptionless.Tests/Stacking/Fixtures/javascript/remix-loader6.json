@@ -1,0 +1,17 @@
+{
+  "description": "Remix 1.x bundles every route into build/index.js and esbuild renames each route's loader to loaderN.",
+  "error": {
+    "type": "Error",
+    "message": "Invariant failed",
+    "raw_stack_trace": "Error: Invariant failed\n    at invariant (/app/node_modules/tiny-invariant/dist/tiny-invariant.cjs.js:10:15)\n    at loader6 (/app/build/index.js:13325:38)\n    at Object.callRouteLoaderRR (/app/node_modules/@remix-run/server-runtime/dist/data.js:52:22)\n    at handler (/app/node_modules/@remix-run/server-runtime/dist/routes.js:52:50)\n    at runHandler (/app/node_modules/@remix-run/server-runtime/node_modules/@remix-run/router/router.ts:3620:7)\n    at callLoaderOrAction (/app/node_modules/@remix-run/server-runtime/node_modules/@remix-run/router/router.ts:3671:22)\n    at map (/app/node_modules/@remix-run/server-runtime/node_modules/@remix-run/router/router.ts:2995:9)\n    at Array.map (<anonymous>)\n    at loadRouteData (/app/node_modules/@remix-run/server-runtime/node_modules/@remix-run/router/router.ts:2994:24)"
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "remix-invariant-loader",
+    "signature": {
+      "ExceptionType": "Error",
+      "Method": "build/index.js:loader",
+      "Message": "Invariant failed"
+    }
+  }
+}

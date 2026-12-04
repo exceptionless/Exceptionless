@@ -1,0 +1,4 @@
+# HTTP clients
+# Faraday's connection errors, which only wrap the socket or Net::HTTP error that happened.
+
+type:Faraday::ConnectionFailed,Faraday::TimeoutError,Faraday::SSLError -> unwrap

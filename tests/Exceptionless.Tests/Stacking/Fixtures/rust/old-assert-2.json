@@ -1,0 +1,18 @@
+{
+  "description": "Same panic on a machine using the default crates.io index and another pointer value.",
+  "error": {
+    "type": "panic",
+    "message": "assertion failed: `(left != right)`\n  left: `Some(0x7f12a0021c30)`,\n right: `Some(0x7f12a0021c30)`",
+    "raw_stack_trace": "panicked at 'assertion failed: `(left != right)`\n  left: `Some(0x7f12a0021c30)`,\n right: `Some(0x7f12a0021c30)`', /root/.cargo/registry/src/index.crates.io-6f17d22bba15001f/tokio-1.27.0/src/util/linked_list.rs:130:9",
+    "platform": "rust"
+  },
+  "expected": {
+    "platform": "rust",
+    "group": "rust-tokio-linked-list",
+    "signature": {
+      "ExceptionType": "panic",
+      "Method": "util/linked_list.rs",
+      "Message": "assertion failed: `(left != right)`"
+    }
+  }
+}

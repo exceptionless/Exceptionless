@@ -1,5 +1,5 @@
 {
-  "description": "Laravel: vendor frames are skipped. PHP prints each call with the caller's file and line, so the repository method that made the failing call is the app frame.",
+  "description": "Laravel: vendor frames are skipped. PHP prints each call with the caller's file and line; each frame gets the file its own function runs in, so the repository method is the app frame.",
   "error": {
     "type": "Illuminate\\Database\\QueryException",
     "message": "SQLSTATE[23000]: Integrity constraint violation: 1062 Duplicate entry 'a@example.com' for key 'users_email_unique'",
@@ -16,7 +16,8 @@
     "signature": {
       "ExceptionType": "Illuminate\\Database\\QueryException",
       "Method": "App\\Repositories\\OrderRepository::create",
-      "SqlState": "23000"
+      "SqlState": "23000",
+      "ErrorCode": "1062"
     },
     "frames": [
       {
@@ -27,8 +28,8 @@
       {
         "declaring_type": "Connection",
         "name": "insert",
-        "file_name": "/var/www/app/Repositories/OrderRepository.php",
-        "line_number": 42
+        "file_name": "/var/www/vendor/laravel/framework/src/Illuminate/Database/Connection.php",
+        "line_number": 783
       }
     ]
   }

@@ -194,6 +194,31 @@ public sealed class EnvironmentManagementPipelineTests : IntegrationTestsBase
     }
 
     [Fact]
+    public async Task RunAsync_WhenFirstSeenInDevelopmentDuringTheStackingHold_DoesNotNotifyAsNewInProduction()
+    {
+        // Arrange
+        var project = await ConfigureProjectAsync(p =>
+        {
+            p.Environments =
+            [
+                new ProjectEnvironment { Name = "dev", Notify = false },
+                new ProjectEnvironment { Name = "Production", Notify = true }
+            ];
+            p.StackingVersionChangedUtc = TimeProvider.GetUtcNow().UtcDateTime - TimeSpan.FromHours(1);
+        });
+
+        // Act
+        var dev = await RunAsync(project, "dev");
+        var production = await RunAsync(project, "production");
+        var notifications = await DequeueNotificationsAsync();
+
+        // Assert
+        Assert.True(dev.Stack!.IsNewNotificationPending);
+        Assert.DoesNotContain(notifications, n => n.IsNew);
+        Assert.False((await _stackRepository.GetByIdAsync(production.Event.StackId))!.IsNewNotificationPending);
+    }
+
+    [Fact]
     public async Task ProcessAsync_WhenQueueingTheClaimedNotificationFails_TheNextOccurrenceSendsIt()
     {
         // Arrange

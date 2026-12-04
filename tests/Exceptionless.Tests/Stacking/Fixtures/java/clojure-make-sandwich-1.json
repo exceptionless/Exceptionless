@@ -1,0 +1,16 @@
+{
+  "description": "Clojure: a function (stacktraces.core$make_sandwich) calls cons on a keyword; the compiler wraps it with ', compiling:'. clojure.core and clojure.lang frames are library code.",
+  "error": {
+    "type": "java.lang.IllegalArgumentException",
+    "message": "Don't know how to create ISeq from: clojure.lang.Keyword, compiling:",
+    "raw_stack_trace": "java.lang.IllegalArgumentException: Don't know how to create ISeq from: clojure.lang.Keyword, compiling:\n\tat clojure.lang.Compiler.load(Compiler.java:7142)\n\tat clojure.lang.Compiler.loadFile(Compiler.java:7086)\n\tat clojure.main$load_script.invoke(main.clj:274)\n\tat clojure.main$init_opt.invoke(main.clj:279)\n\tat clojure.main$initialize.invoke(main.clj:307)\n\tat clojure.main$null_opt.invoke(main.clj:342)\n\tat clojure.main$main.doInvoke(main.clj:420)\n\tat clojure.lang.RestFn.invoke(RestFn.java:421)\n\tat clojure.lang.Var.invoke(Var.java:383)\n\tat clojure.lang.AFn.applyToHelper(AFn.java:156)\n\tat clojure.lang.Var.applyTo(Var.java:700)\n\tat clojure.main.main(main.java:37)\nCaused by: java.lang.IllegalArgumentException: Don't know how to create ISeq from: clojure.lang.Keyword\n\tat clojure.lang.RT.seqFrom(RT.java:505)\n\tat clojure.lang.RT.seq(RT.java:486)\n\tat clojure.lang.RT.cons(RT.java:572)\n\tat clojure.core$cons.invoke(core.clj:29)\n\tat stacktraces.core$make_sandwich.invoke(core.clj:4)\n\tat stacktraces.core$_main.invoke(core.clj:7)\n\tat clojure.lang.Var.invoke(Var.java:375)\n\tat user$eval5$fn__7.invoke(form-init6463739264206162333.clj:1)\n\tat user$eval5.invoke(form-init6463739264206162333.clj:1)\n\tat clojure.lang.Compiler.eval(Compiler.java:6703)\n\tat clojure.lang.Compiler.eval(Compiler.java:6693)\n\tat clojure.lang.Compiler.load(Compiler.java:7130)"
+  },
+  "expected": {
+    "platform": "java",
+    "group": "clojure-make-sandwich",
+    "signature": {
+      "ExceptionType": "java.lang.IllegalArgumentException",
+      "Method": "stacktraces.core.make_sandwich"
+    }
+  }
+}

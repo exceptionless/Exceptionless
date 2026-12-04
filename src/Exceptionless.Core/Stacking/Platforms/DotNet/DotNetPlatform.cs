@@ -20,26 +20,9 @@ public sealed partial class DotNetPlatform : StackingPlatform
     public override string Name => PlatformName;
     public override IReadOnlyCollection<string> Aliases => ["net", ".net", "csharp", "c#", "fsharp", "f#", "vb", "vbnet", "dotnetcore", "aspnet", "aspnetcore", "mono", "unity", "xamarin", "maui"];
     public override IReadOnlyCollection<string> UserAgents => ["exceptionless", "exceptionless-net", "exceptionless-dotnet"];
-    public override bool SupportsNamespaces => true;
 
-    public override IReadOnlyList<StackingRule> Rules { get; } =
-    [
-        new FrameRule
-        {
-            Kind = FrameKind.Library,
-            Prefixes = ["System.", "Microsoft.", "Windows.", "Mono.", "MS.Internal.", "Interop.", "Internal.Runtime.", "DynamicClass.", "lambda_method"]
-        },
-        new WrapperErrorRule
-        {
-            Types = ["System.Reflection.TargetInvocationException", "System.TypeInitializationException", "System.AggregateException"]
-        },
-        // Properties that classify an error rather than describe one occurrence of it.
-        new ErrorCodeRule { Key = "Number", Properties = ["Number"] },
-        new ErrorCodeRule { Key = "ErrorCode", Properties = ["ErrorCode"] },
-        new ErrorCodeRule { Key = "SqlState", Properties = ["SqlState"] },
-        new ErrorCodeRule { Key = "SocketErrorCode", Properties = ["SocketErrorCode"] },
-        new ErrorCodeRule { Key = "StatusCode", Properties = ["StatusCode"] }
-    ];
+    // The .NET client sends the HResult, which is the same for every error of most exception types.
+    public override bool UsesErrorCodeField => false;
 
     public override int CountFrameLines(string rawStackTrace, int version)
     {
@@ -76,6 +59,7 @@ public sealed partial class DotNetPlatform : StackingPlatform
         var innerHeaders = new List<ParsedError>();
         ParsedError? aggregateChild = null;
         bool hasFirstAggregateChild = false;
+        int aggregateSection = -1;
         bool seenFrame = false;
         int frameCount = 0;
 
@@ -91,7 +75,7 @@ public sealed partial class DotNetPlatform : StackingPlatform
 
                 if (frameCount < MaximumFrames && TryParseFrame(line, out var childFrame))
                 {
-                    aggregateChild.Frames.Add(childFrame);
+                    AddFrame(aggregateChild.Frames, childFrame);
                     frameCount++;
                 }
 
@@ -113,6 +97,10 @@ public sealed partial class DotNetPlatform : StackingPlatform
                 var child = new ParsedError { Type = aggregateMatch.Groups["type"].Value, Message = NullIfEmpty(message) };
                 result.AggregateErrors.Add(child);
                 hasFirstAggregateChild |= aggregateMatch.Groups["index"].ValueSpan is "0";
+
+                // The children follow the aggregate's own frames, so the section they're in tells which error is the aggregate.
+                if (aggregateSection < 0)
+                    aggregateSection = sections.Count - 1;
                 aggregateChild = closed ? null : child;
                 continue;
             }
@@ -128,35 +116,89 @@ public sealed partial class DotNetPlatform : StackingPlatform
 
             if (frameCount < MaximumFrames && TryParseFrame(line, out var frame))
             {
-                sections[^1].Add(frame);
+                AddFrame(sections[^1], frame);
                 frameCount++;
                 seenFrame = true;
             }
         }
 
         // Exception.ToString() prints the innermost exception's frames first, each followed by an end marker, and the
-        // outer exception's own frames last.
-        result.Frames.AddRange(sections[^1]);
+        // outer exception's own frames last. Level 0 is the outer exception; level n is the nth inner exception.
         int innerSections = sections.Count - 1;
+        var levels = new List<ParsedError> { new() };
+        levels[0].Frames.AddRange(sections[^1]);
         for (int level = 1; level <= innerSections; level++)
         {
             var header = level - 1 < innerHeaders.Count ? innerHeaders[level - 1] : new ParsedError();
             header.Frames.AddRange(sections[innerSections - level]);
-            result.InnerErrors.Add(header);
+            levels.Add(header);
         }
 
-        // AggregateException.ToString() on .NET prints child #0 as the inner exception and the others as
-        // "(Inner Exception #n)" sections; .NET Framework prints every child, #0 included, after the inner exception.
-        if (result.AggregateErrors.Count > 0 && result.InnerErrors.Count > 0)
+        result.Frames.AddRange(levels[0].Frames);
+        var children = result.AggregateErrors.ToList();
+        result.AggregateErrors.Clear();
+        if (children.Count == 0)
         {
-            if (!hasFirstAggregateChild)
-                result.AggregateErrors.Insert(0, result.InnerErrors[0]);
-
-            result.InnerErrors.Clear();
+            result.InnerErrors.AddRange(levels.Skip(1));
+            return result;
         }
 
+        // AggregateException.ToString() on .NET prints child #0 as the aggregate's inner exception and the others as
+        // "(Inner Exception #n)" sections after the aggregate's own frames; .NET Framework prints every child, #0
+        // included, that way. The aggregate may itself be nested in another exception.
+        int aggregateLevel = innerSections - aggregateSection;
+        if (!hasFirstAggregateChild && aggregateLevel + 1 < levels.Count)
+        {
+            var first = levels[aggregateLevel + 1];
+            first.InnerErrors.AddRange(levels.Skip(aggregateLevel + 2));
+            children.Insert(0, first);
+        }
+
+        var aggregateChildren = aggregateLevel == 0 ? result.AggregateErrors : levels[aggregateLevel].AggregateErrors;
+        aggregateChildren.AddRange(children);
+        result.InnerErrors.AddRange(levels.Skip(1).Take(aggregateLevel));
         return result;
     }
+
+    private static void AddFrame(List<StackFrame> frames, StackFrame frame)
+    {
+        if (frames.Count > 0 && IsRunLoopCaller(frames[^1], frame))
+            MarkSkipped(frame);
+
+        frames.Add(frame);
+    }
+
+    public override bool PrepareFrames(IList<StackFrame> frames, int version)
+    {
+        bool marked = false;
+        for (int index = 1; index < frames.Count; index++)
+        {
+            if (!IsRunLoopCaller(frames[index - 1], frames[index]) || frames[index].Data?.ContainsKey(SkipFrameDataKey) == true)
+                continue;
+
+            MarkSkipped(frames[index]);
+            marked = true;
+        }
+
+        return marked;
+    }
+
+    /// <summary>
+    /// The method that starts a UI run loop (an iOS Main, a WinForms Program.Main) is below every error the loop's
+    /// handlers throw, so it's never the cause, though it's the app's own code.
+    /// </summary>
+    private static bool IsRunLoopCaller(StackFrame previous, StackFrame frame) => IsRunLoop(previous) && !IsRunLoop(frame);
+
+    private static void MarkSkipped(StackFrame frame)
+    {
+        frame.Data ??= [];
+        frame.Data[SkipFrameDataKey] = true;
+    }
+
+    private static bool IsRunLoop(StackFrame frame) => (frame.DeclaringNamespace, frame.DeclaringType, frame.Name) is
+        ("UIKit", "UIApplication", "Main") or ("AppKit", "NSApplication", "Main")
+        or ("System.Windows.Forms", "Application", "Run") or ("System.Windows", "Application", "Run")
+        or ("System.Windows.Threading", "Dispatcher", "Run") or ("Microsoft.UI.Xaml", "Application", "Start");
 
     /// <summary>
     /// Inner exception headers: " ---&gt; Type: message" on its own line (.NET), or appended to the outer header's line
@@ -190,7 +232,38 @@ public sealed partial class DotNetPlatform : StackingPlatform
     }
 
     public override FrameKey GetKey(Method method, in FrameDescription description, int version)
-        => new(NormalizeMethodName(description.QualifiedName!), true);
+    {
+        string key = NormalizeMethodName(description.QualifiedName!);
+
+        // Every minimal API handler and top-level lambda folds to Program.Main.lambda; their parameters tell them apart.
+        if (method.Parameters is { Count: > 0 } parameters && description.QualifiedName!.Contains("<<Main>$>b__", StringComparison.Ordinal))
+            key = AppendParameterTypes(key, parameters);
+
+        return new FrameKey(key, true);
+    }
+
+    private static string AppendParameterTypes(string key, ParameterCollection parameters)
+    {
+        var builder = new StringBuilder(key).Append('(');
+        int count = 0;
+        foreach (var parameter in parameters)
+        {
+            // Closures the compiler passes by reference (<>c__DisplayClass0_0&) aren't the developer's parameters.
+            if (String.IsNullOrEmpty(parameter.Type) || parameter.Type.StartsWith('<'))
+                continue;
+
+            if (count++ > 0)
+                builder.Append(", ");
+            builder.Append(GenericArityRegex().Replace(parameter.Type, String.Empty));
+        }
+
+        return count == 0 ? key : builder.Append(')').ToString();
+    }
+
+    // Native AOT's exception dispatch, which is on top of a hardware exception's trace.
+    public override bool IsRuntimeFrame(Method frame, in FrameDescription description, int version)
+        => description.QualifiedName is { } name && (name.StartsWith("System.Runtime.EH.", StringComparison.Ordinal)
+            || name.StartsWith("System.Runtime.ExceptionServices.InternalCalls.", StringComparison.Ordinal));
 
     public override string NormalizeQualifiedName(string qualifiedName, int version) => NormalizeMethodName(qualifiedName);
 
@@ -207,6 +280,11 @@ public sealed partial class DotNetPlatform : StackingPlatform
             normalized = normalized[..index];
 
         normalized = GenericArityRegex().Replace(normalized, String.Empty).Replace('+', '.');
+
+        // The AWS SDK's internal transport error says nothing ("Exception of type ... was thrown."); the service error
+        // that wraps it has the type and message that name the problem.
+        if (normalized == "Amazon.Runtime.Internal.HttpErrorResponseException")
+            return null;
 
         // The .NET client sends exceptions in the System namespace without it ("InvalidOperationException"), while
         // Exception.ToString() prints the full name. Use the full name, so both stack together and type rules match.
@@ -241,21 +319,8 @@ public sealed partial class DotNetPlatform : StackingPlatform
         return name;
     }
 
-    internal static string? GetQualifiedName(Method method)
-    {
-        if (String.IsNullOrEmpty(method.Name))
-            return null;
-
-        var sb = new StringBuilder();
-        if (!String.IsNullOrEmpty(method.DeclaringNamespace))
-            sb.Append(method.DeclaringNamespace).Append('.');
-
-        if (!String.IsNullOrEmpty(method.DeclaringType))
-            sb.Append(method.DeclaringType.Replace('+', '.')).Append('.');
-
-        sb.Append(method.Name);
-        return sb.ToString();
-    }
+    /// <summary>The namespace, type and method joined with dots; .NET prints nested types with a +.</summary>
+    internal static string? GetQualifiedName(Method method) => JoinQualifiedName(method, nestedTypeSeparator: '+');
 
     private static bool TryParseFrame(string line, out StackFrame frame)
     {
@@ -264,7 +329,13 @@ public sealed partial class DotNetPlatform : StackingPlatform
             return false;
 
         frame = new StackFrame();
-        SetMethod(frame, parts.Method.ToString(), parts.Generic, parts.Parameters);
+        string method = parts.Method.ToString();
+
+        // Unity separates the type and method with a colon: "UnityEngine.Debug:Log".
+        if (parts.IsUnity)
+            method = method.Replace(':', '.');
+
+        SetMethod(frame, method, parts.Generic, parts.Parameters);
 
         if (!parts.File.IsEmpty && parts.File[0] != '<')
         {
@@ -284,40 +355,68 @@ public sealed partial class DotNetPlatform : StackingPlatform
         public ReadOnlySpan<char> File;
         public int Line;
         public bool StartsWithAt;
+        public bool IsUnity;
     }
 
     /// <summary>
     /// Splits a frame line without regular expressions, so hostile input costs linear time. Handles
     /// "   at Namespace.Type.Method[T](String name) in C:\src\File.cs:line 42" in any language, the Native AOT form
-    /// "   at Namespace.Type.Method() + 0x2a", and Mono's "  at Namespace.Type.Method (String name) [0x00012] in /src/File.cs:42".
+    /// "   at Namespace.Type.Method() + 0x2a", Mono's "  at Namespace.Type.Method (String name) [0x00012] in /src/File.cs:42",
+    /// Unity's "Namespace.Type:Method (String name) (at Assets/File.cs:42)", and Ben.Demystifier's format.
     /// </summary>
     private static bool TrySplitFrame(ReadOnlySpan<char> line, out FrameParts parts)
     {
-        parts = default;
         var text = line.Trim();
         if (text.EndsWith("<---", StringComparison.Ordinal))
             text = text[..^4].TrimEnd();
 
+        return TrySplitRuntimeFrame(text, out parts) || TrySplitDemystifiedFrame(text, out parts);
+    }
+
+    private static bool TrySplitRuntimeFrame(ReadOnlySpan<char> text, out FrameParts parts)
+    {
+        parts = default;
         int space = text.IndexOfAny(' ', '\t');
         if (space <= 0 || !Char.IsLetter(text[0]))
             return false;
 
-        parts.StartsWithAt = text[..space] is "at";
-        var rest = text[(space + 1)..];
+        // Unity's log format starts with the method, not "at": "Type:Method (args)" or "Type:Method(args)".
+        var first = text[..space];
+        parts.IsUnity = text[(space + 1)..].StartsWith('(') || first.Contains('(');
+        if (parts.IsUnity && !first.ContainsAny('.', ':'))
+            return false;
+
+        parts.StartsWithAt = !parts.IsUnity && first is "at";
+        var rest = parts.IsUnity ? text : text[(space + 1)..];
         int methodEnd = rest.IndexOfAny('(', '[', ' ');
         if (methodEnd <= 0 || rest[..methodEnd].Contains('\t'))
             return false;
 
         parts.Method = rest[..methodEnd];
         int position = methodEnd;
-        if (rest[position] == '[')
+        while (rest[position] == '[')
         {
-            int close = rest[position..].IndexOf(']');
+            int close = IndexOfClosingBracket(rest, position);
             if (close < 0)
                 return false;
 
-            parts.Generic = rest[(position + 1)..(position + close)];
-            position += close + 1;
+            // Mono names a generic type with its arguments ("Inventory`1[T].Get"); drop them so the name matches
+            // other runtimes and keep reading the method name.
+            if (close + 1 < rest.Length && rest[close + 1] == '.')
+            {
+                var after = rest[(close + 1)..];
+                int end = after.IndexOfAny('(', '[', ' ');
+                if (end <= 1)
+                    return false;
+
+                parts.Method = String.Concat(parts.Method, after[..end]).AsSpan();
+                position = close + 1 + end;
+                continue;
+            }
+
+            parts.Generic = rest[(position + 1)..close];
+            position = close + 1;
+            break;
         }
 
         bool isMono = position < rest.Length && rest[position] == ' ';
@@ -333,7 +432,218 @@ public sealed partial class DotNetPlatform : StackingPlatform
 
         parts.Parameters = rest[(position + 1)..(position + closeParen)];
         var tail = rest[(position + closeParen + 1)..].Trim();
+        if (parts.IsUnity)
+            return TrySplitUnityLocation(tail, ref parts);
+
+        // .NET 9 prints an iterator or async method by its own name followed by the state machine's: "Type.Read(Stream s)+MoveNext()".
+        if (tail.Length > 1 && tail[0] == '+' && Char.IsLetter(tail[1]))
+        {
+            int suffixEnd = tail.IndexOf("()", StringComparison.Ordinal);
+            if (suffixEnd < 2)
+                return false;
+
+            tail = tail[(suffixEnd + 2)..].TrimStart();
+        }
+
         return isMono ? parts.StartsWithAt && TrySplitMonoLocation(tail, ref parts) : TrySplitLocation(tail, ref parts);
+    }
+
+    /// <summary>
+    /// Ben.Demystifier's "at async Task&lt;string&gt; Acme.Orders.SaveAsync(int id) in C:\src\Orders.cs:line 42": C# return
+    /// types and keywords before the name, and lambdas, local functions and iterators as suffixes ("+(int x)=&gt;{}",
+    /// "+Local()", "+MoveNext()"). The name is rebuilt in the compiler's form, so the frame stacks with the same frame
+    /// from a plain Exception.ToString().
+    /// </summary>
+    private static bool TrySplitDemystifiedFrame(ReadOnlySpan<char> text, out FrameParts parts)
+    {
+        parts = default;
+        if (!text.StartsWith("at ", StringComparison.Ordinal))
+            return false;
+
+        var rest = text[3..];
+        int open = IndexOfParameterList(rest);
+        if (open < 0)
+            return false;
+
+        // A return type or keyword always comes first, which also keeps out lines that aren't .NET frames.
+        int nameStart = IndexOfNameStart(rest, open);
+        if (nameStart <= 0)
+            return false;
+
+        int close = IndexOfClosingParenthesis(rest, open);
+        if (close < 0)
+            return false;
+
+        var prefix = rest[..nameStart].TrimEnd();
+        string name = GetDemystifiedName(rest[nameStart..open]);
+        // Constructors are printed as the type: "new Program()", "static Program()", and "Program()" before a lambda's suffix.
+        if (EndsWithWord(prefix, "static"))
+            name = String.Concat(name, "..cctor");
+        else if (EndsWithWord(prefix, "new") || !name.Contains('.'))
+            name = String.Concat(name, "..ctor");
+
+        parts.Parameters = rest[(open + 1)..close];
+        var tail = rest[(close + 1)..];
+        if (tail.StartsWith('+'))
+        {
+            var suffix = tail[1..];
+            int suffixOpen = suffix.IndexOf('(');
+            int suffixClose = suffixOpen < 0 ? -1 : IndexOfClosingParenthesis(suffix, suffixOpen);
+            if (suffixClose < 0)
+                return false;
+
+            int methodDot = name.EndsWith("..ctor", StringComparison.Ordinal) ? name.Length - 6
+                : name.EndsWith("..cctor", StringComparison.Ordinal) ? name.Length - 7
+                : name.LastIndexOf('.');
+            string type = name[..methodDot];
+            string method = name[(methodDot + 1)..];
+            tail = suffix[(suffixClose + 1)..];
+            if (suffixOpen == 0 && tail.StartsWith("=>{}", StringComparison.Ordinal))
+            {
+                name = $"{type}.<{method}>b__0";
+                parts.Parameters = suffix[1..suffixClose];
+                tail = tail[4..];
+            }
+            else if (suffixOpen > 0 && !suffix[..suffixOpen].SequenceEqual("MoveNext"))
+            {
+                name = $"{type}.<{method}>g__{suffix[..suffixOpen]}|0";
+                parts.Parameters = suffix[(suffixOpen + 1)..suffixClose];
+            }
+        }
+
+        // Lambdas are numbered when a method has more than one: " [1]".
+        tail = tail.Trim();
+        if (tail.StartsWith('['))
+        {
+            int indexEnd = tail.IndexOf(']');
+            if (indexEnd < 0)
+                return false;
+
+            tail = tail[(indexEnd + 1)..].TrimStart();
+        }
+
+        parts.Method = name.AsSpan();
+        parts.StartsWithAt = true;
+        return TrySplitLocation(tail, ref parts);
+    }
+
+    /// <summary>The "(" that starts the parameters: right after the name, outside any return type's tuple or generic arguments.</summary>
+    private static int IndexOfParameterList(ReadOnlySpan<char> text)
+    {
+        int depth = 0;
+        for (int index = 0; index < text.Length; index++)
+        {
+            char c = text[index];
+            if (c == '(' && depth == 0 && index > 0 && (Char.IsLetterOrDigit(text[index - 1]) || text[index - 1] is '_' or '>' or '$'))
+                return index;
+
+            if (c is '(' or '<')
+                depth++;
+            else if (c is ')' or '>')
+                depth--;
+        }
+
+        return -1;
+    }
+
+    /// <summary>Where the name before the parameters starts; generic arguments in it can hold spaces ("Iterator&lt;TSource, TResult&gt;").</summary>
+    private static int IndexOfNameStart(ReadOnlySpan<char> text, int open)
+    {
+        int depth = 0;
+        for (int index = open - 1; index >= 0; index--)
+        {
+            char c = text[index];
+            if (c == '>')
+                depth++;
+            else if (c == '<')
+                depth--;
+            else if (c == ' ' && depth == 0)
+                return index + 1;
+        }
+
+        return 0;
+    }
+
+    private static int IndexOfClosingParenthesis(ReadOnlySpan<char> text, int open)
+    {
+        int depth = 0;
+        for (int index = open; index < text.Length; index++)
+        {
+            if (text[index] == '(')
+                depth++;
+            else if (text[index] == ')' && --depth == 0)
+                return index;
+        }
+
+        return -1;
+    }
+
+    private static bool EndsWithWord(ReadOnlySpan<char> text, ReadOnlySpan<char> word)
+        => text.EndsWith(word, StringComparison.Ordinal) && (text.Length == word.Length || text[^(word.Length + 1)] == ' ');
+
+    /// <summary>
+    /// Drops generic arguments ("List&lt;T&gt;+Enumerator.MoveNextRare"), but not compiler-generated names that start
+    /// with "&lt;", and spells C# keywords as the runtime does ("string.Join" is System.String.Join).
+    /// </summary>
+    private static string GetDemystifiedName(ReadOnlySpan<char> name)
+    {
+        var builder = new StringBuilder(name.Length + 8);
+        int keywordEnd = name.IndexOfAny('.', '+');
+        if (keywordEnd > 0 && GetKeywordTypeName(name[..keywordEnd]) is { } typeName)
+        {
+            builder.Append(typeName);
+            name = name[keywordEnd..];
+        }
+
+        int depth = 0;
+        for (int index = 0; index < name.Length; index++)
+        {
+            char c = name[index];
+            if (c == '<' && (depth > 0 || index > 0 && (Char.IsLetterOrDigit(name[index - 1]) || name[index - 1] == '_')))
+                depth++;
+            else if (c == '>' && depth > 0)
+                depth--;
+            else if (depth == 0)
+                builder.Append(c);
+        }
+
+        return builder.ToString();
+    }
+
+    private static string? GetKeywordTypeName(ReadOnlySpan<char> keyword) => keyword switch
+    {
+        "string" => "System.String",
+        "object" => "System.Object",
+        "bool" => "System.Boolean",
+        "byte" => "System.Byte",
+        "sbyte" => "System.SByte",
+        "char" => "System.Char",
+        "decimal" => "System.Decimal",
+        "double" => "System.Double",
+        "float" => "System.Single",
+        "int" => "System.Int32",
+        "uint" => "System.UInt32",
+        "long" => "System.Int64",
+        "ulong" => "System.UInt64",
+        "short" => "System.Int16",
+        "ushort" => "System.UInt16",
+        "nint" => "System.IntPtr",
+        "nuint" => "System.UIntPtr",
+        _ => null
+    };
+
+    private static int IndexOfClosingBracket(ReadOnlySpan<char> text, int open)
+    {
+        int depth = 0;
+        for (int index = open; index < text.Length; index++)
+        {
+            if (text[index] == '[')
+                depth++;
+            else if (text[index] == ']' && --depth == 0)
+                return index;
+        }
+
+        return -1;
     }
 
     /// <summary>" in C:\src\File.cs:line 42" (localized), optionally followed by a Native AOT " + 0x2a".</summary>
@@ -363,6 +673,25 @@ public sealed partial class DotNetPlatform : StackingPlatform
         parts.File = fileAndWord[..colon].Trim();
         parts.Line = lineNumber;
         return !parts.File.IsEmpty;
+    }
+
+    /// <summary>Unity's "(at Assets/Scripts/Player.cs:42)", or "(at &lt;mvid&gt;:0)" in a build without symbols.</summary>
+    private static bool TrySplitUnityLocation(ReadOnlySpan<char> tail, ref FrameParts parts)
+    {
+        if (tail.IsEmpty)
+            return true;
+
+        if (!tail.StartsWith("(at ", StringComparison.Ordinal) || tail[^1] != ')')
+            return false;
+
+        var location = tail[4..^1].Trim();
+        int colon = location.LastIndexOf(':');
+        if (colon <= 0 || !Int32.TryParse(location[(colon + 1)..], System.Globalization.NumberStyles.None, null, out int lineNumber))
+            return false;
+
+        parts.File = location[..colon];
+        parts.Line = lineNumber;
+        return true;
     }
 
     /// <summary>" [0x00012] in /src/File.cs:42" or " &lt;0x00012 + 0x0001a&gt; in &lt;filename unknown&gt;:0".</summary>
@@ -500,10 +829,10 @@ public sealed partial class DotNetPlatform : StackingPlatform
     private static string? NullIfEmpty(string value) => String.IsNullOrWhiteSpace(value) ? null : value;
 
     // "System.FormatException: The input string was not in a correct format."
-    [GeneratedRegex(@"^(?<type>[^\s:(]+)(?::\s?(?<message>.*))?$", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, matchTimeoutMilliseconds: 250)]
+    [GeneratedRegex(@"^(?<type>[^\s:(]+)(?:\s\((?:0x[0-9A-Fa-f]+|-?\d+)\))?(?::\s?(?<message>.*))?$", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, matchTimeoutMilliseconds: 250)]
     private static partial Regex HeaderRegex();
 
-    [GeneratedRegex(@"^\s*--->\s\(Inner Exception #(?<index>\d+)\)\s(?<type>[^\s:]+)(?::\s?(?<message>.*))?$", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, matchTimeoutMilliseconds: 250)]
+    [GeneratedRegex(@"^\s*--->\s\(Inner Exception #(?<index>\d+)\)\s(?<type>[^\s:]+)(?:\s\((?:0x[0-9A-Fa-f]+|-?\d+)\))?(?::\s?(?<message>.*))?$", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, matchTimeoutMilliseconds: 250)]
     private static partial Regex AggregateHeaderRegex();
 
     [GeneratedRegex(@"`\d+", RegexOptions.CultureInvariant)]

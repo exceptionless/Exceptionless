@@ -1,5 +1,5 @@
 {
-  "description": "Frames inside eval report the script that called eval.",
+  "description": "Frames inside eval are skipped: the script that called eval is where to look.",
   "error": {
     "type": "SyntaxError",
     "message": "Unexpected token '<'",
@@ -18,8 +18,7 @@
     ],
     "signature": {
       "ExceptionType": "SyntaxError",
-      "Method": "js/widgets.js",
-      "Message": "Unexpected token '<'"
+      "Method": "js/widgets.js:loadWidget"
     }
   }
 }

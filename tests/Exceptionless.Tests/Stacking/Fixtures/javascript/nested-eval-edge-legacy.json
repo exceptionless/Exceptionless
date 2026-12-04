@@ -1,0 +1,16 @@
+{
+  "description": "The same nested eval error in EdgeHTML (Edge 20), which prints `eval code` as the file and `Global code` for the top level.",
+  "error": {
+    "type": "Error",
+    "message": "message string",
+    "raw_stack_trace": "Error: message string\n  at baz (eval code:1:18)\n  at foo (eval code:2:90)\n  at eval code (eval code:4:18)\n  at speak (http://localhost:8080/file.js:25:17)\n  at Global code (http://localhost:8080/file.js:32:9)"
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "nested-eval",
+    "signature": {
+      "ExceptionType": "Error",
+      "Method": "file.js:speak"
+    }
+  }
+}

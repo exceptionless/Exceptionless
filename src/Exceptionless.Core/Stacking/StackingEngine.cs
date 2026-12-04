@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Collections.Frozen;
 using System.Text;
 using System.Text.Json;
@@ -17,10 +16,10 @@ namespace Exceptionless.Core.Stacking;
 /// wrapper exceptions) removed.
 /// </summary>
 /// <remarks>
-/// Platforms and framework rule sets are discovered from this assembly. Adding one means adding a class in its own
-/// folder; nothing else changes. Framework rules are filtered by stacking version. Parsers and name normalizers are
-/// shared by every version, so a change to them must not change a released version's signatures: the golden signature
-/// tests fail when one does.
+/// Platforms are discovered from this assembly; adding one means adding a class in its own folder. Rules live in
+/// <c>.rules</c> files under <c>Stacking/Rules/BuiltIn</c>, where a project admin sees, turns off and overrides them.
+/// Parsers, name normalizers and rules are shared by every stacking version, so a change to them must not change a
+/// released version's signatures: the golden signature tests fail when one does.
 /// </remarks>
 public sealed class StackingEngine
 {
@@ -29,15 +28,19 @@ public sealed class StackingEngine
     private readonly FrozenDictionary<string, StackingPlatform> _platformsByUserAgent;
     private readonly IReadOnlyList<StackingPlatform> _platforms;
     private readonly IReadOnlyList<StackingRuleSet> _ruleSets;
-    private readonly ConcurrentDictionary<(string Platform, int Version), CompiledRules> _compiledRules = new();
+    private readonly FrozenDictionary<string, StackingRuleSet[]> _ruleSetsByPlatform;
+    private readonly FrozenSet<string> _ruleIds;
 
-    public StackingEngine(ITextSerializer serializer) : this(serializer, DiscoverPlatforms(), DiscoverRuleSets()) { }
+    public StackingEngine(ITextSerializer serializer) : this(serializer, DiscoverPlatforms(), BuiltInStackingRules.All) { }
 
     internal StackingEngine(ITextSerializer serializer, IEnumerable<StackingPlatform> platforms, IEnumerable<StackingRuleSet> ruleSets)
     {
         _serializer = serializer;
         _platforms = platforms.ToList();
-        _ruleSets = ruleSets.OrderBy(r => r.Name, StringComparer.Ordinal).ToList();
+        _ruleSets = ruleSets.ToList();
+        _ruleSetsByPlatform = _ruleSets.GroupBy(r => r.Platform, StringComparer.OrdinalIgnoreCase)
+            .ToFrozenDictionary(g => g.Key, g => g.ToArray(), StringComparer.OrdinalIgnoreCase);
+        _ruleIds = _ruleSets.Select(r => r.Id).Concat(_ruleSets.SelectMany(r => r.Rules).Select(r => r.Id)).ToFrozenSet(StringComparer.Ordinal);
 
         var byName = new Dictionary<string, StackingPlatform>(StringComparer.OrdinalIgnoreCase);
         var byUserAgent = new Dictionary<string, StackingPlatform>(StringComparer.OrdinalIgnoreCase);
@@ -59,7 +62,11 @@ public sealed class StackingEngine
 
     public IReadOnlyList<StackingPlatform> Platforms => _platforms;
 
+    /// <summary>Every built-in rule set, by platform; each platform's base set comes after its framework sets.</summary>
     public IReadOnlyList<StackingRuleSet> RuleSets => _ruleSets;
+
+    /// <summary>True for the id of a built-in rule set or rule, which a project can turn off.</summary>
+    public bool IsBuiltInRuleId(string id) => _ruleIds.Contains(id);
 
     public StackingPlatform FallbackPlatform => _platformsByName[GenericPlatform.PlatformName];
 
@@ -72,27 +79,51 @@ public sealed class StackingEngine
     /// </summary>
     public StackingPlatform DetectPlatform(Error error, int version, string? userAgent = null)
     {
-        // A platform the server doesn't parse yet (such as java) stacks by its trace's shape: guessing from the format
-        // would read another language's frames with the wrong rules.
         if (!String.IsNullOrWhiteSpace(error.Platform))
-            return GetPlatform(error.Platform) ?? FallbackPlatform;
+        {
+            // A hint wins unless its parser can't read the trace and another one clearly can, such as a dart2js trace
+            // from Flutter web. A platform the server doesn't parse (such as elixir) only takes a clear format match:
+            // a guess would read another language's frames with the wrong rules.
+            var hinted = GetPlatform(error.Platform);
+            if (hinted is not null && (HasParsedFrames(error) || ScoreErrors(hinted, error, version) > 0))
+                return hinted;
+
+            var (detected, score) = Detect(error, version);
+            return detected is not null && score >= MinimumDetectionScore ? detected : hinted ?? FallbackPlatform;
+        }
 
         if (userAgent is not null && _platformsByUserAgent.TryGetValue(userAgent, out var byUserAgent))
             return byUserAgent;
 
+        return Detect(error, version).Platform ?? FallbackPlatform;
+    }
+
+    /// <summary>How many frame lines another platform must read before it overrides the platform a client named.</summary>
+    private const int MinimumDetectionScore = 3;
+
+    private static bool HasParsedFrames(Error error) => EnumerateErrors(error).Any(e => e.StackTrace is { Count: > 0 });
+
+    private static int ScoreErrors(StackingPlatform platform, Error error, int version)
+    {
+        int score = 0;
+        foreach (var current in EnumerateErrors(error))
+        {
+            if (current.StackTrace is { Count: > 0 } frames)
+                score += platform.ScoreFrames(frames, version);
+            else if (!String.IsNullOrEmpty(current.RawStackTrace))
+                score += platform.CountFrameLines(current.RawStackTrace, version);
+        }
+
+        return score;
+    }
+
+    private (StackingPlatform? Platform, int Score) Detect(Error error, int version)
+    {
         StackingPlatform? best = null;
         int bestScore = 0;
         foreach (var platform in _platforms)
         {
-            int score = 0;
-            foreach (var current in EnumerateErrors(error))
-            {
-                if (current.StackTrace is { Count: > 0 } frames)
-                    score += platform.ScoreFrames(frames, version);
-                else if (!String.IsNullOrEmpty(current.RawStackTrace))
-                    score += platform.CountFrameLines(current.RawStackTrace, version);
-            }
-
+            int score = ScoreErrors(platform, error, version);
             if (score > bestScore)
             {
                 best = platform;
@@ -100,7 +131,7 @@ public sealed class StackingEngine
             }
         }
 
-        return best ?? FallbackPlatform;
+        return (best, bestScore);
     }
 
     /// <summary>
@@ -113,7 +144,13 @@ public sealed class StackingEngine
         bool modified = false;
         foreach (var current in EnumerateErrors(error).ToList())
         {
-            if (String.IsNullOrEmpty(current.RawStackTrace) || current.StackTrace is { Count: > 0 })
+            if (current.StackTrace is { Count: > 0 } frames)
+            {
+                modified |= platform.PrepareFrames(frames, version);
+                continue;
+            }
+
+            if (String.IsNullOrEmpty(current.RawStackTrace))
                 continue;
 
             var parsed = platform.Parse(current.RawStackTrace, version);
@@ -125,29 +162,47 @@ public sealed class StackingEngine
             modified = true;
 
             if (current.Inner is null && parsed.InnerErrors.Count > 0)
-            {
-                InnerError parent = current;
-                foreach (var parsedInner in parsed.InnerErrors)
-                {
-                    var inner = new InnerError { Type = parsedInner.Type, Message = parsedInner.Message, StackTrace = [] };
-                    AddFrames(inner.StackTrace, parsedInner.Frames);
-                    parent.Inner = inner;
-                    parent = inner;
-                }
-            }
+                current.Inner = ToInnerChain(parsed.InnerErrors);
 
             if (current.InnerErrors is not { Count: > 0 } && parsed.AggregateErrors.Count > 0)
-            {
-                current.InnerErrors = parsed.AggregateErrors.Select(a =>
-                {
-                    var child = new InnerError { Type = a.Type, Message = a.Message, StackTrace = [] };
-                    AddFrames(child.StackTrace, a.Frames);
-                    return child;
-                }).ToList();
-            }
+                current.InnerErrors = parsed.AggregateErrors.Select(ToInnerError).ToList();
         }
 
         return modified;
+    }
+
+    /// <summary>A chain of parsed errors, outermost first, as nested inner errors.</summary>
+    private static InnerError? ToInnerChain(List<ParsedError> chain)
+    {
+        InnerError? outermost = null;
+        InnerError? parent = null;
+        foreach (var parsedInner in chain)
+        {
+            var inner = ToInnerError(parsedInner);
+            if (parent is null)
+                outermost = inner;
+            else
+                parent.Inner = inner;
+
+            // A nested error's own chain is already attached; continue from its innermost error.
+            parent = inner;
+            while (parent.Inner is not null)
+                parent = parent.Inner;
+        }
+
+        return outermost;
+    }
+
+    private static InnerError ToInnerError(ParsedError parsed)
+    {
+        var error = new InnerError { Type = parsed.Type, Message = parsed.Message, StackTrace = [] };
+        AddFrames(error.StackTrace, parsed.Frames);
+        if (parsed.InnerErrors.Count > 0)
+            error.Inner = ToInnerChain(parsed.InnerErrors);
+        if (parsed.AggregateErrors.Count > 0)
+            error.InnerErrors = parsed.AggregateErrors.Select(ToInnerError).ToList();
+
+        return error;
     }
 
     /// <summary>
@@ -157,7 +212,7 @@ public sealed class StackingEngine
     public StackingResult? GetSignature(Error error, StackingOptions options)
     {
         var platform = GetPlatform(options.Platform) ?? DetectPlatform(error, options.Version);
-        var rules = GetRules(platform, options.Version);
+        var rules = GetRules(platform, options);
         var classifier = new FrameClassifier(platform, rules, options);
 
         if (options.FlagSignatureTarget)
@@ -167,7 +222,7 @@ public sealed class StackingEngine
         if (result is null)
             return null;
 
-        result = ApplyGroupingRules(error, platform, result, options);
+        result = ApplyGroupingRules(error, platform, rules, result, options);
 
         if (options.FlagSignatureTarget && result.TargetMethod is not null)
             result.TargetMethod.IsSignatureTarget = true;
@@ -176,26 +231,93 @@ public sealed class StackingEngine
     }
 
     /// <summary>
-    /// The project's grouping rules: the first rule matching any error in the chain (innermost first) puts the error in
-    /// the rule's stack, or adds the rule's key to the usual signature.
+    /// The signature of a log message: its source, level and message pattern, so each kind of message a logger writes
+    /// is its own stack. The project's parameterize rules, and its group and split rules on messages, apply.
     /// </summary>
-    private static StackingResult ApplyGroupingRules(InnerError error, StackingPlatform platform, StackingResult result, StackingOptions options)
+    public IReadOnlyList<KeyValuePair<string, string>> GetLogSignature(string? source, string? level, string? message, StackingOptions options)
     {
-        if (options.ProjectRules.GroupingRules.Count == 0)
+        var platform = FallbackPlatform;
+        var rules = GetRules(platform, options);
+        var data = new List<KeyValuePair<string, string>>(4) { new("Type", Event.KnownTypes.Log) };
+        if (!String.IsNullOrWhiteSpace(source))
+            data.Add(new("Source", source.Trim()));
+
+        foreach (var rule in rules.GroupingRules)
+        {
+            if (rule.Type is not null || rule.MatchMessage(message) is null)
+                continue;
+
+            options.MatchedRules?.Add(rule.Id);
+            if (rule.Action == StackingRuleAction.Group)
+                return [data[0], new("Rule", rule.Argument!)];
+
+            data.Add(new("Rule", rule.Argument!));
+            break;
+        }
+
+        if (NormalizeLogLevel(level) is { } normalizedLevel)
+            data.Add(new("Level", normalizedLevel));
+
+        if (GetSignatureMessage(message, null, platform, rules, options) is { } pattern)
+            data.Add(new("Message", pattern));
+
+        return data;
+    }
+
+    /// <summary>One name for each log level however a logging library spells it.</summary>
+    public static string? NormalizeLogLevel(string? level)
+    {
+        if (String.IsNullOrWhiteSpace(level))
+            return null;
+
+        string normalized = level.Trim().ToLowerInvariant();
+        return normalized switch
+        {
+            "verbose" or "trace" or "finest" or "finer" => "trace",
+            "debug" or "fine" or "config" => "debug",
+            "information" or "info" or "notice" => "info",
+            "warning" or "warn" => "warn",
+            "error" or "err" or "severe" => "error",
+            "critical" or "fatal" or "crit" or "alert" or "emergency" or "emerg" or "panic" => "fatal",
+            _ => normalized.Length > 20 ? normalized[..20] : normalized
+        };
+    }
+
+    /// <summary>
+    /// The signature of a 404: the path with ids, hashes and tokens in its segments replaced, so a missing
+    /// <c>/products/123</c> and <c>/products/456</c> are one stack.
+    /// </summary>
+    public static IReadOnlyList<KeyValuePair<string, string>> GetNotFoundSignature(string? source)
+    {
+        var data = new List<KeyValuePair<string, string>>(2) { new("Type", Event.KnownTypes.NotFound) };
+        if (!String.IsNullOrWhiteSpace(source))
+            data.Add(new("Source", MessageParameterizer.ParameterizePath(source.Trim())));
+
+        return data;
+    }
+
+    /// <summary>
+    /// Group and split rules: the first rule matching any error in the chain (innermost first) puts the error in the
+    /// rule's stack (group), or adds the rule's key to the usual signature (split).
+    /// </summary>
+    private static StackingResult ApplyGroupingRules(InnerError error, StackingPlatform platform, CompiledStackingRules rules, StackingResult result, StackingOptions options)
+    {
+        if (rules.GroupingRules.Length == 0)
             return result;
 
         var chain = GetChain(error);
-        foreach (var rule in options.ProjectRules.GroupingRules)
+        foreach (var rule in rules.GroupingRules)
         {
             for (int index = chain.Count - 1; index >= 0; index--)
             {
                 var current = chain[index];
-                if (!rule.Matches(platform.NormalizeErrorType(current.Type, options.Version), current.Message))
+                if (!rule.MatchesType(NormalizeType(platform, current.Type, options.Version)) || rule.MatchMessage(current.Message) is null)
                     continue;
 
-                var data = rule.ExtendsDefault
-                    ? result.SignatureData.Append(new KeyValuePair<string, string>("Rule", rule.Key)).ToList()
-                    : [new KeyValuePair<string, string>("Rule", rule.Key)];
+                options.MatchedRules?.Add(rule.Id);
+                var data = rule.Action == StackingRuleAction.Split
+                    ? result.SignatureData.Append(new KeyValuePair<string, string>("Rule", rule.Argument!)).ToList()
+                    : [new KeyValuePair<string, string>("Rule", rule.Argument!)];
 
                 return new StackingResult(data, result.Platform, result.TargetError, result.TargetMethod, result.TypeError);
             }
@@ -204,7 +326,7 @@ public sealed class StackingEngine
         return result;
     }
 
-    private StackingResult? GetSignatureCore(InnerError root, StackingPlatform platform, CompiledRules rules, FrameClassifier classifier, StackingOptions options)
+    private StackingResult? GetSignatureCore(InnerError root, StackingPlatform platform, CompiledStackingRules rules, FrameClassifier classifier, StackingOptions options)
     {
         var chain = GetChain(root);
         var last = chain[^1];
@@ -212,20 +334,23 @@ public sealed class StackingEngine
             return GetAggregateSignature(chain, children, platform, rules, classifier, options);
 
         // Walk from the innermost error out and take the first frame in the app's own code. Inner errors come first
-        // because they are closest to the cause.
+        // because they are closest to the cause, except on platforms where any error raised while handling another
+        // gets it as its cause (Ruby): there the outer error is the problem and the inner one is often unrelated.
         int targetIndex = -1;
         Method? targetMethod = null;
         FrameDescription targetDescription = default;
         bool isAppFrame = false;
-        for (int index = chain.Count - 1; index >= 0 && targetMethod is null; index--)
+        bool outerFirst = platform.ImplicitCauses;
+        for (int step = 0; step < chain.Count && targetMethod is null; step++)
         {
+            int index = outerFirst ? step : chain.Count - 1 - step;
             var frames = chain[index].StackTrace;
             if (frames is null)
                 continue;
 
             foreach (var frame in frames)
             {
-                var description = platform.Describe(frame, options.Version);
+                var description = Describe(platform, frame, options.Version);
                 if (!description.IsUsable || classifier.Classify(frame, description) != FrameKind.App)
                     continue;
 
@@ -237,23 +362,28 @@ public sealed class StackingEngine
             }
         }
 
-        // No app code anywhere: fall back to where the innermost error with frames was thrown.
-        for (int index = chain.Count - 1; index >= 0 && targetMethod is null; index--)
+        // No app code anywhere: fall back to where the innermost error with frames was thrown, preferring a library
+        // frame over the runtime's own (such as node:internal or a PHP internal function), which changes with upgrades
+        // and is shared by unrelated errors.
+        for (int pass = 0; pass < 2 && targetMethod is null; pass++)
         {
-            var frames = chain[index].StackTrace;
-            if (frames is null)
-                continue;
-
-            foreach (var frame in frames)
+            for (int index = chain.Count - 1; index >= 0 && targetMethod is null; index--)
             {
-                var description = platform.Describe(frame, options.Version);
-                if (!description.IsUsable)
+                var frames = chain[index].StackTrace;
+                if (frames is null)
                     continue;
 
-                targetIndex = index;
-                targetMethod = frame;
-                targetDescription = description;
-                break;
+                foreach (var frame in frames)
+                {
+                    var description = Describe(platform, frame, options.Version);
+                    if (!description.IsUsable || pass == 0 && platform.IsRuntimeFrame(frame, description, options.Version))
+                        continue;
+
+                    targetIndex = index;
+                    targetMethod = frame;
+                    targetDescription = description;
+                    break;
+                }
             }
         }
 
@@ -262,7 +392,7 @@ public sealed class StackingEngine
             targetIndex = chain.Count - 1;
 
             // No frames at all: .NET Framework clients send the method that threw.
-            if (chain[targetIndex].TargetMethod is { } method && platform.Describe(method, options.Version) is { IsUsable: true } description)
+            if (chain[targetIndex].TargetMethod is { } method && Describe(platform, method, options.Version) is { IsUsable: true } description)
             {
                 targetMethod = method;
                 targetDescription = description;
@@ -274,15 +404,16 @@ public sealed class StackingEngine
 
         // Wrapper errors take their type (and message) from the error they wrap.
         int typeIndex = targetIndex;
-        while (typeIndex < chain.Count - 1 && rules.IsWrapper(platform.NormalizeErrorType(chain[typeIndex].Type, options.Version)))
+        while (typeIndex < chain.Count - 1 && FindTypeRule(rules.UnwrapRules, chain[typeIndex], platform, options))
             typeIndex++;
 
-        // An inner error parsed from text may have no type; use the nearest typed error around it.
-        while (typeIndex > 0 && String.IsNullOrWhiteSpace(chain[typeIndex].Type))
+        // An inner error parsed from text may have no type, or one the platform says isn't an error; use the nearest
+        // typed error around it.
+        while (typeIndex > 0 && NormalizeType(platform, chain[typeIndex].Type, options.Version) is null)
             typeIndex--;
 
         var typeError = chain[typeIndex];
-        string? type = platform.NormalizeErrorType(typeError.Type, options.Version);
+        string? type = NormalizeType(platform, typeError.Type, options.Version);
 
         var data = new List<KeyValuePair<string, string>>(4);
         if (type is not null)
@@ -291,27 +422,27 @@ public sealed class StackingEngine
         if (targetMethod is not null)
             data.Add(new("Method", targetKey.Key));
 
-        AddCodes(data, chain, targetIndex, rules);
+        // Without app code the outer errors are what the app called, so their codes (an AWS error code around a
+        // transport error) count too.
+        AddCodes(data, chain, isAppFrame ? targetIndex : 0, platform, rules, options);
 
-        bool useMessage = targetMethod is null || !isAppFrame || !targetKey.IsReliable || rules.IsGeneric(type);
+        // An error with no type (a crash read from stderr) is only told apart by its message.
+        bool useMessage = targetMethod is null || !isAppFrame || !targetKey.IsReliable || type is null || FindTypeRule(rules.IncludeMessageRules, typeError, platform, options);
         if (useMessage)
         {
-            string? message = GetSignatureMessage(typeError.Message ?? chain[targetIndex].Message ?? options.EventMessage, rules, options);
+            string? message = GetSignatureMessage(FirstNonEmpty(typeError.Message, chain[targetIndex].Message, options.EventMessage), type, platform, rules, options);
             if (message is not null)
                 data.Add(new("Message", message));
         }
 
         // UI frameworks report the component an error happened in when its own frames are all framework code.
-        if (!isAppFrame && rules.ComponentStackRules.Length > 0 && GetComponent(chain, rules) is { } component)
+        if (!isAppFrame && rules.ComponentRules.Length > 0 && GetComponent(chain, platform, rules, classifier, options) is { } component)
             data.Add(new("Component", component));
 
-        // A trace no platform could parse: use its shape, without line numbers and addresses.
-        if (targetMethod is null && platform is GenericPlatform)
-        {
-            string? shape = GetRawStackTraceShape(chain[targetIndex].RawStackTrace, options.Version);
-            if (shape is not null)
-                data.Add(new("TraceShape", shape));
-        }
+        // A trace the platform couldn't parse: use its shape, without line numbers, addresses and paths.
+        if (targetMethod is null && chain[targetIndex] is { StackTrace.Count: 0 } or { StackTrace: null } && chain[targetIndex].RawStackTrace is { Length: > 0 } raw
+            && platform.GetTraceShape(raw, chain[targetIndex].Type, chain[targetIndex].Message, options.Version) is { } shape)
+            data.Add(new("TraceShape", shape));
 
         if (data.Count == 0)
             return null;
@@ -319,20 +450,42 @@ public sealed class StackingEngine
         return new StackingResult(data, platform.Name, chain[targetIndex], targetMethod, typeError);
     }
 
-    private static string? GetComponent(List<InnerError> chain, CompiledRules rules)
+    /// <summary>The first component in the app's own code, or the first component when none is.</summary>
+    private static string? GetComponent(List<InnerError> chain, StackingPlatform platform, CompiledStackingRules rules, FrameClassifier classifier, StackingOptions options)
     {
-        foreach (var rule in rules.ComponentStackRules)
+        foreach (var rule in rules.ComponentRules)
         {
             foreach (var error in chain)
             {
-                if (error.Data is null || !error.Data.TryGetValue(rule.DataKey, out object? value) || value?.ToString() is not { Length: > 0 } componentStack)
+                if (error.Data is null || !error.Data.TryGetValue(rule.Data!, out object? value) || value?.ToString() is not { Length: > 0 } componentStack)
                     continue;
 
+                string? first = null;
+                int lines = 0;
                 foreach (string line in componentStack.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
                 {
-                    var match = SafeMatch(rule.LinePattern, line);
-                    if (match.Success)
-                        return match.Groups["component"].Value;
+                    if (++lines > 100)
+                        break;
+
+                    if (platform.GetComponentName(line) is not { } component)
+                        continue;
+
+                    first ??= component;
+                    if (platform.GetComponentFrame(line) is not { } frame)
+                        break;
+
+                    var description = Describe(platform, frame, options.Version);
+                    if (description.IsUsable && classifier.Classify(frame, description) == FrameKind.App)
+                    {
+                        first = component;
+                        break;
+                    }
+                }
+
+                if (first is not null)
+                {
+                    options.MatchedRules?.Add(rule.Id);
+                    return first;
                 }
             }
         }
@@ -340,7 +493,26 @@ public sealed class StackingEngine
         return null;
     }
 
-    private StackingResult? GetAggregateSignature(List<InnerError> chain, List<InnerError> children, StackingPlatform platform, CompiledRules rules, FrameClassifier classifier, StackingOptions options)
+    /// <summary>The first rule matching the error's type (and message, when the rule has one), recording it as matched.</summary>
+    private static bool FindTypeRule(StackingRule[] rules, InnerError error, StackingPlatform platform, StackingOptions options)
+    {
+        string? type = NormalizeType(platform, error.Type, options.Version);
+        if (type is null)
+            return false;
+
+        foreach (var rule in rules)
+        {
+            if (rule.MatchesType(type) && rule.MatchMessage(error.Message) is not null)
+            {
+                options.MatchedRules?.Add(rule.Id);
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private StackingResult? GetAggregateSignature(List<InnerError> chain, List<InnerError> children, StackingPlatform platform, CompiledStackingRules rules, FrameClassifier classifier, StackingOptions options)
     {
         // An aggregate stacks with the child whose signature sorts first, so the order the children arrive in doesn't matter.
         StackingResult? first = null;
@@ -352,7 +524,7 @@ public sealed class StackingEngine
         }
 
         var aggregate = chain[^1];
-        string? aggregateType = platform.NormalizeErrorType(aggregate.Type, options.Version);
+        string? aggregateType = NormalizeType(platform, aggregate.Type, options.Version);
         var data = new List<KeyValuePair<string, string>>();
         if (aggregateType is not null)
             data.Add(new("AggregateType", aggregateType));
@@ -366,13 +538,57 @@ public sealed class StackingEngine
                     data.Add(item);
             }
         }
-        else if (GetSignatureMessage(aggregate.Message ?? options.EventMessage, rules, options) is { } message)
+        else if (GetSignatureMessage(aggregate.Message ?? options.EventMessage, aggregateType, platform, rules, options) is { } message)
             data.Add(new("Message", message));
 
         return data.Count == 0 ? null : new StackingResult(data, platform.Name, first?.TargetError ?? aggregate, first?.TargetMethod, first?.TypeError ?? aggregate);
     }
 
-    private void AddCodes(List<KeyValuePair<string, string>> data, List<InnerError> chain, int outermostIndex, CompiledRules rules)
+    /// <summary>
+    /// Describes a frame for rules and keys. A frame with a name or file longer than any real one is left out: the
+    /// platforms' name normalizers would spend time on it in proportion to its length squared.
+    /// </summary>
+    private static FrameDescription Describe(StackingPlatform platform, Method frame, int version)
+        => IsOversized(frame.Name) || IsOversized(frame.DeclaringType) || IsOversized(frame.DeclaringNamespace) || IsOversized((frame as StackFrame)?.FileName)
+            ? default
+            : platform.Describe(frame, version);
+
+    private static string? NormalizeType(StackingPlatform platform, string? type, int version)
+        => platform.NormalizeErrorType(type is { Length: > StackingPlatform.MaximumLineLength } ? type[..StackingPlatform.MaximumLineLength] : type, version);
+
+    private static bool IsOversized(string? value) => value is { Length: > StackingPlatform.MaximumLineLength };
+
+    private static string? FirstNonEmpty(params ReadOnlySpan<string?> values)
+    {
+        foreach (string? value in values)
+        {
+            if (!String.IsNullOrWhiteSpace(value))
+                return value;
+        }
+
+        return null;
+    }
+
+    private void AddCodes(List<KeyValuePair<string, string>> data, List<InnerError> chain, int outermostIndex, StackingPlatform platform, CompiledStackingRules rules, StackingOptions options)
+    {
+        int count = data.Count;
+        AddRuleCodes(data, chain, outermostIndex, platform, rules, options);
+
+        // Without a rule for it, the error's own code (an NSError code, a Node errno name) tells problems apart.
+        if (data.Count == count && platform.UsesErrorCodeField)
+        {
+            for (int index = chain.Count - 1; index >= outermostIndex && index >= 0; index--)
+            {
+                if (chain[index].Code is { Length: > 0 and <= 100 } code && !String.IsNullOrWhiteSpace(code))
+                {
+                    data.Add(new("Code", code.Trim()));
+                    break;
+                }
+            }
+        }
+    }
+
+    private void AddRuleCodes(List<KeyValuePair<string, string>> data, List<InnerError> chain, int outermostIndex, StackingPlatform platform, CompiledStackingRules rules, StackingOptions options)
     {
         if (rules.CodeRules.Length == 0)
             return;
@@ -381,17 +597,22 @@ public sealed class StackingEngine
         for (int index = chain.Count - 1; index >= outermostIndex && index >= 0; index--)
         {
             var error = chain[index];
-            string? type = error.Type?.Trim();
+            string? type = NormalizeType(platform, error.Type, options.Version);
             Dictionary<string, object?>? properties = null;
             bool propertiesLoaded = false;
 
             foreach (var rule in rules.CodeRules)
             {
-                if (!rule.AppliesTo(type) || data.Exists(d => String.Equals(d.Key, rule.Key, StringComparison.Ordinal)))
+                if (!rule.MatchesType(type) || data.Exists(d => String.Equals(d.Key, rule.Argument, StringComparison.Ordinal)))
+                    continue;
+
+                // A message matcher must match: it either captures the code or narrows which errors the rule reads it from.
+                string? messageCode = null;
+                if (rule.Message.Count > 0 && (messageCode = rule.MatchMessage(error.Message)) is null)
                     continue;
 
                 string? code = null;
-                if (rule.Properties.Length > 0)
+                if (rule.Properties.Count > 0)
                 {
                     if (!propertiesLoaded)
                     {
@@ -403,7 +624,7 @@ public sealed class StackingEngine
                     {
                         foreach (string property in rule.Properties)
                         {
-                            if (properties.TryGetValue(property, out object? value) && FormatCode(value) is { } formatted)
+                            if (TryGetProperty(properties, property, out object? value) && FormatCode(value) is { } formatted && (rule.Value is null || rule.Value.IsMatch(formatted)))
                             {
                                 code = formatted;
                                 break;
@@ -412,71 +633,52 @@ public sealed class StackingEngine
                     }
                 }
 
-                if (code is null && rule.MessagePattern is not null && error.Message is not null)
-                {
-                    var match = SafeMatch(rule.MessagePattern, error.Message);
-                    if (match.Success)
-                        code = match.Groups["code"].Value;
-                }
+                code ??= messageCode;
 
-                if (String.IsNullOrEmpty(code) || rule.ValuePattern is not null && !SafeMatch(rule.ValuePattern, code).Success)
+                if (String.IsNullOrEmpty(code))
                     continue;
 
-                data.Add(new(rule.Key, code));
+                options.MatchedRules?.Add(rule.Id);
+                data.Add(new(rule.Argument!, code));
             }
         }
     }
 
-    private static string? GetSignatureMessage(string? message, CompiledRules rules, StackingOptions options)
+    private static string? GetSignatureMessage(string? message, string? type, StackingPlatform platform, CompiledStackingRules rules, StackingOptions options)
     {
         if (String.IsNullOrWhiteSpace(message))
             return null;
 
-        // Only the start of the first line reaches the signature, so project patterns never run on more than that.
-        message = MessageParameterizer.FirstLine(message);
-        foreach (var pattern in options.ProjectRules.MessagePatterns)
-        {
-            try
-            {
-                message = pattern.Replace(message, "<param>");
-            }
-            catch (System.Text.RegularExpressions.RegexMatchTimeoutException)
-            {
-                // Leave the message as it is.
-            }
-        }
+        // The same error worded differently by each runtime (Safari's "undefined is not an object") reads one way.
+        message = platform.NormalizeMessage(message, type, options.Version);
+        if (String.IsNullOrWhiteSpace(message))
+            return null;
 
         foreach (var rule in rules.MessageRules)
         {
-            if (rule.SubmissionMethods.Length > 0 && (options.SubmissionMethod is null || Array.IndexOf(rule.SubmissionMethods, options.SubmissionMethod) < 0))
+            if (!rule.MatchesSubmission(options.SubmissionMethod) || !rule.MatchesType(type) || rule.MatchMessage(message) is not { } code)
                 continue;
 
-            var match = SafeMatch(rule.Pattern, message);
-            if (match.Success)
-                return MessageParameterizer.Parameterize(match.Result(rule.Replacement), options.Version);
+            options.MatchedRules?.Add(rule.Id);
+            return MessageParameterizer.Parameterize(rule.Argument!.Replace(MessageGlob.CodeToken, code, StringComparison.OrdinalIgnoreCase), options.Version);
+        }
+
+        // Only the start of the first line reaches the signature, so patterns never run on more than that.
+        message = MessageParameterizer.FirstLine(message);
+        foreach (var rule in rules.ParameterizeRules)
+        {
+            if (!rule.MatchesType(type))
+                continue;
+
+            string replaced = rule.ParameterizePattern!.Replace(message);
+            if (!ReferenceEquals(replaced, message) && !String.Equals(replaced, message, StringComparison.Ordinal))
+            {
+                options.MatchedRules?.Add(rule.Id);
+                message = replaced;
+            }
         }
 
         return MessageParameterizer.Parameterize(message, options.Version);
-    }
-
-    private static System.Text.RegularExpressions.Match SafeMatch(System.Text.RegularExpressions.Regex regex, string input)
-        => StackingPlatform.SafeMatch(regex, input, maximumLength: 2048);
-
-    private static string? GetRawStackTraceShape(string? rawStackTrace, int version)
-    {
-        if (String.IsNullOrWhiteSpace(rawStackTrace))
-            return null;
-
-        var sb = new StringBuilder();
-        int lines = 0;
-        foreach (string line in rawStackTrace.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
-        {
-            if (++lines > 10)
-                break;
-            sb.Append(MessageParameterizer.Parameterize(line, version)).Append('\n');
-        }
-
-        return sb.Length == 0 ? null : sb.ToString().ToSHA1();
     }
 
     private Dictionary<string, object?>? GetExtraProperties(InnerError error)
@@ -493,6 +695,47 @@ public sealed class StackingEngine
         {
             return null;
         }
+    }
+
+    /// <summary>A property by name, or by a dotted path into nested objects such as <c>response.status</c>.</summary>
+    private static bool TryGetProperty(Dictionary<string, object?> properties, string name, out object? value)
+    {
+        if (properties.TryGetValue(name, out value))
+            return true;
+
+        int dot = name.IndexOf('.');
+        if (dot <= 0 || !properties.TryGetValue(name[..dot], out object? current))
+            return false;
+
+        foreach (string part in name[(dot + 1)..].Split('.'))
+        {
+            switch (current)
+            {
+                case JsonElement { ValueKind: JsonValueKind.Object } element:
+                    current = null;
+                    foreach (var property in element.EnumerateObject())
+                    {
+                        if (String.Equals(property.Name, part, StringComparison.OrdinalIgnoreCase))
+                        {
+                            current = property.Value;
+                            break;
+                        }
+                    }
+
+                    break;
+                case IDictionary<string, object?> dictionary:
+                    current = dictionary.FirstOrDefault(p => String.Equals(p.Key, part, StringComparison.OrdinalIgnoreCase)).Value;
+                    break;
+                default:
+                    return false;
+            }
+
+            if (current is null)
+                return false;
+        }
+
+        value = current;
+        return true;
     }
 
     private static string? FormatCode(object? value)
@@ -516,8 +759,23 @@ public sealed class StackingEngine
         return text.Trim();
     }
 
-    private CompiledRules GetRules(StackingPlatform platform, int version)
-        => _compiledRules.GetOrAdd((platform.Name, version), key => new CompiledRules(platform, _ruleSets.Where(r => String.Equals(r.Platform, key.Platform, StringComparison.OrdinalIgnoreCase)), key.Version));
+    /// <summary>The project's rules followed by the platform's enabled built-in rules.</summary>
+    private CompiledStackingRules GetRules(StackingPlatform platform, StackingOptions options)
+    {
+        var disabled = options.DisabledRules;
+        string disabledKey = disabled.Count == 0 ? String.Empty : String.Join('\n', disabled.Order(StringComparer.Ordinal));
+        return options.ProjectRules.GetCompiled(platform.Name, disabledKey, () => new CompiledStackingRules(options.ProjectRules.Rules, GetEnabledRules(platform.Name, disabled)));
+    }
+
+    private IEnumerable<StackingRule> GetEnabledRules(string platform, IReadOnlyCollection<string> disabled)
+    {
+        if (!_ruleSetsByPlatform.TryGetValue(platform, out var sets))
+            return [];
+
+        return disabled.Count == 0
+            ? sets.SelectMany(s => s.Rules)
+            : sets.Where(s => !disabled.Contains(s.Id)).SelectMany(s => s.Rules).Where(r => !disabled.Contains(r.Id));
+    }
 
     /// <summary>The error and its inner errors, outermost first. A single aggregate child counts as the inner error.</summary>
     internal static List<InnerError> GetChain(InnerError error)
@@ -588,44 +846,12 @@ public sealed class StackingEngine
     public static IReadOnlyList<StackingPlatform> DiscoverPlatforms()
         => Discover<StackingPlatform>().OrderBy(p => p is GenericPlatform ? 1 : 0).ThenBy(p => p.Name, StringComparer.Ordinal).ToList();
 
-    public static IReadOnlyList<StackingRuleSet> DiscoverRuleSets() => Discover<StackingRuleSet>().ToList();
-
     private static IEnumerable<T> Discover<T>()
         => typeof(StackingEngine).Assembly.GetTypes()
             .Where(t => t is { IsAbstract: false, IsClass: true } && typeof(T).IsAssignableFrom(t) && t.GetConstructor(Type.EmptyTypes) is not null)
             .Select(t => (T)Activator.CreateInstance(t)!);
 
-    internal sealed class CompiledRules
-    {
-        private readonly FrozenSet<string> _wrapperTypes;
-        private readonly FrozenSet<string> _genericTypes;
-
-        public CompiledRules(StackingPlatform platform, IEnumerable<StackingRuleSet> ruleSets, int version)
-        {
-            // Framework rules come first so they can claim frames before the platform's broad defaults do.
-            var all = ruleSets.SelectMany(r => r.Rules).Concat(platform.Rules).Where(r => r.Versions.Includes(version)).ToList();
-            var frameRules = all.OfType<FrameRule>().ToList();
-            CommonMethodRules = frameRules.Where(r => r.IsCommonMethodRule).ToArray();
-            FrameRules = frameRules.Where(r => !r.IsCommonMethodRule).ToArray();
-            CodeRules = all.OfType<ErrorCodeRule>().ToArray();
-            MessageRules = all.OfType<MessageRule>().ToArray();
-            ComponentStackRules = all.OfType<ComponentStackRule>().ToArray();
-            _wrapperTypes = all.OfType<WrapperErrorRule>().SelectMany(r => r.Types).ToFrozenSet(StringComparer.Ordinal);
-            _genericTypes = all.OfType<GenericErrorTypeRule>().SelectMany(r => r.Types).ToFrozenSet(StringComparer.Ordinal);
-        }
-
-        public FrameRule[] FrameRules { get; }
-        public FrameRule[] CommonMethodRules { get; }
-        public ErrorCodeRule[] CodeRules { get; }
-        public MessageRule[] MessageRules { get; }
-        public ComponentStackRule[] ComponentStackRules { get; }
-
-        public bool IsWrapper(string? type) => type is not null && _wrapperTypes.Contains(type);
-
-        public bool IsGeneric(string? type) => type is not null && _genericTypes.Contains(type);
-    }
-
-    private sealed class FrameClassifier(StackingPlatform platform, CompiledRules rules, StackingOptions options)
+    private sealed class FrameClassifier(StackingPlatform platform, CompiledStackingRules rules, StackingOptions options)
     {
         public FrameKind Classify(Method frame, in FrameDescription description)
         {
@@ -636,56 +862,28 @@ public sealed class StackingEngine
             if (String.Equals(normalizedName, qualifiedName, StringComparison.Ordinal))
                 normalizedName = null;
 
-            // The project's own rules and settings win over every built-in rule.
-            foreach (var rule in options.ProjectRules.FrameRules)
+            var match = new FrameMatch(qualifiedName, normalizedName, platform.GetNamespace(frame), platform.NamespaceSeparator, description.FileName);
+            var frameRules = rules.FrameRules;
+            for (int index = 0; index < frameRules.Length; index++)
             {
-                if (rule.Matches(qualifiedName, description.FileName) || normalizedName is not null && rule.Matches(normalizedName, description.FileName))
-                    return rule.Kind;
+                // Frames a platform knows can't be the cause, such as the recover handler above a Go panic, come after
+                // the project's own rules and before the built-in ones.
+                if (index == rules.CustomFrameRuleCount && platform.IsSkippedFrame(frame, options.Version))
+                    return FrameKind.Library;
+
+                var rule = frameRules[index];
+                if (!rule.MatchesFrame(match))
+                    continue;
+
+                options.MatchedRules?.Add(rule.Id);
+                return rule.FrameKind;
             }
 
-            // Frames a platform knows can't be the cause, such as the recover handler above a Go panic.
-            if (frame.Data?.ContainsKey(StackingPlatform.SkipFrameDataKey) == true)
+            if (frameRules.Length == rules.CustomFrameRuleCount && platform.IsSkippedFrame(frame, options.Version))
                 return FrameKind.Library;
 
-            if (qualifiedName is not null && options.CommonMethods.Count > 0)
-            {
-                foreach (string method in options.CommonMethods)
-                {
-                    if (qualifiedName.Contains(method, StringComparison.Ordinal) || normalizedName?.Contains(method, StringComparison.Ordinal) == true)
-                        return FrameKind.Library;
-                }
-            }
-            else if (qualifiedName is not null)
-            {
-                // Built-in common methods apply only while the project's Common Methods setting is empty; the setting replaces them.
-                foreach (var rule in rules.CommonMethodRules)
-                {
-                    if (rule.Matches(qualifiedName, null) || normalizedName is not null && rule.Matches(normalizedName, null))
-                        return rule.Kind;
-                }
-            }
-
-            if (platform.SupportsNamespaces && options.UserNamespaces.Count > 0)
-            {
-                if (String.IsNullOrEmpty(frame.DeclaringNamespace))
-                    return FrameKind.App;
-
-                foreach (string userNamespace in options.UserNamespaces)
-                {
-                    if (frame.DeclaringNamespace.StartsWith(userNamespace, StringComparison.Ordinal))
-                        return FrameKind.App;
-                }
-
-                return FrameKind.Library;
-            }
-
-            foreach (var rule in rules.FrameRules)
-            {
-                if (rule.Matches(qualifiedName, description.FileName) || normalizedName is not null && rule.Matches(normalizedName, description.FileName))
-                    return rule.Kind;
-            }
-
-            return platform.GetDefaultFrameKind(frame, description, options.Version);
+            // Frames no rule matches are the app's own code.
+            return FrameKind.App;
         }
     }
 }
@@ -702,12 +900,14 @@ public sealed record StackingOptions
     /// <summary>The event message, used when the error has none.</summary>
     public string? EventMessage { get; init; }
 
-    public IReadOnlyCollection<string> UserNamespaces { get; init; } = [];
-
-    public IReadOnlyCollection<string> CommonMethods { get; init; } = [];
-
     /// <summary>The project's own stacking rules.</summary>
     public ProjectStackingRules ProjectRules { get; init; } = ProjectStackingRules.Empty;
+
+    /// <summary>Built-in rule sets and rules the project turned off, by id.</summary>
+    public IReadOnlyCollection<string> DisabledRules { get; init; } = [];
+
+    /// <summary>When set, collects the id of every rule that matched while computing the signature.</summary>
+    public ICollection<string>? MatchedRules { get; init; }
 
     /// <summary>Mark the frame the signature used with <see cref="Method.IsSignatureTarget"/>.</summary>
     public bool FlagSignatureTarget { get; init; } = true;
