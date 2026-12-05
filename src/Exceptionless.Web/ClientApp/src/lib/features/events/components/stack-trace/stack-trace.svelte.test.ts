@@ -110,6 +110,22 @@ describe('StackTrace', () => {
         expect(container.querySelector('[data-slot="stack-trace-frames"]')).toBeNull();
     });
 
+    it('does not repeat the header a raw stack trace already starts with', () => {
+        // Arrange
+        const error: ErrorInfo = {
+            message: 'Connection refused',
+            raw_stack_trace: 'java.net.ConnectException: Connection refused\n\tat sun.nio.ch.Net.connect(Net.java:579)',
+            type: 'java.net.ConnectException'
+        };
+
+        // Act
+        const { container } = render(StackTrace, { error });
+
+        // Assert
+        expect(container.querySelector('pre')?.textContent?.match(/java\.net\.ConnectException/g)).toHaveLength(1);
+        expect(container.querySelector('[data-slot="raw-stack-trace"]')?.textContent).toBe(error.raw_stack_trace);
+    });
+
     it('shows source-mapped frames instead of the minified raw stack trace', () => {
         // Arrange
         const error: ErrorInfo = {

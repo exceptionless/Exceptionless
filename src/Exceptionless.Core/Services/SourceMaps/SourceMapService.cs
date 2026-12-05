@@ -199,14 +199,23 @@ public sealed class SourceMapService : IDisposable
                 {
                     foreach (var frame in current.StackTrace)
                     {
+                        if (frame.Data?.ContainsKey(StackFrame.KnownDataKeys.SourceMap) == true)
+                        {
+                            hasSymbolicatedFrames = true;
+                            continue;
+                        }
+
+                        // Only a script loaded over HTTP can have a source map, so a long server trace (parsed from
+                        // Java or Python text) doesn't use up the frame limit.
+                        if (!CanHaveSourceMap(frame))
+                            continue;
+
                         if (++framesProcessed > _options.MaximumFramesPerError)
                         {
                             processingTruncated = true;
                             break;
                         }
 
-                        if (frame.Data?.ContainsKey(StackFrame.KnownDataKeys.SourceMap) == true)
-                            hasSymbolicatedFrames = true;
                         activeGeneratedFileUrl = frame.FileName;
                         var result = await SymbolicateFrameAsync(request, frame, processingCancellationTokenSource.Token);
                         if (result.Symbolicated)
@@ -278,12 +287,13 @@ public sealed class SourceMapService : IDisposable
         _downloadSemaphore.Dispose();
     }
 
+    private static bool CanHaveSourceMap(StackFrame frame)
+        => frame.LineNumber is >= 1 && frame.Column is >= 1 && !String.IsNullOrWhiteSpace(frame.FileName)
+            && TryNormalizeGeneratedFileUrl(frame.FileName, requireHttps: false, out _);
+
     private async Task<SourceMapFrameResult> SymbolicateFrameAsync(SourceMapRequest request, StackFrame frame, CancellationToken cancellationToken)
     {
-        if (frame.Data?.ContainsKey(StackFrame.KnownDataKeys.SourceMap) == true || frame.LineNumber is null || frame.LineNumber < 1 || frame.Column is null || frame.Column < 1 || String.IsNullOrWhiteSpace(frame.FileName))
-            return default;
-
-        if (!TryNormalizeGeneratedFileUrl(frame.FileName, requireHttps: false, out var generatedFileUri))
+        if (frame.LineNumber is null || frame.Column is null || !TryNormalizeGeneratedFileUrl(frame.FileName, requireHttps: false, out var generatedFileUri))
             return default;
 
         var lookup = await GetSourceMapAsync(request, generatedFileUri, cancellationToken);

@@ -32,7 +32,7 @@ public static class StackingVersions
     public static readonly IReadOnlyList<StackingVersionDescription> Descriptions =
     [
         new(Legacy, "Legacy", "Stacks errors by the first frame in a user namespace, and simple errors by their whole stack trace."),
-        new(Platform, "Platform-aware", "Parses .NET, JavaScript, Java, Python, Go, PHP and Ruby stack traces on the server and stacks errors by the app code they happened in, with framework rules, so stacks survive builds and deploys.")
+        new(Platform, "Platform-aware", "Parses .NET, JavaScript, Java, Python, Go, PHP, Ruby, Rust, Dart, Swift and Elixir stack traces on the server and stacks errors by the app code they happened in, with framework rules, so stacks survive builds and deploys.")
     ];
 
     public static bool IsValid(int version) => version is >= Legacy and <= Latest;

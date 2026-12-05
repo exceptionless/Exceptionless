@@ -316,6 +316,14 @@ export function hasErrorOrSimpleError(event: null | PersistentEvent): boolean {
 }
 
 /**
+ * Java, Python, Ruby and PHP print the error's type and message above its frames, so a raw trace that starts with the
+ * type already has the header.
+ */
+export function rawStackTraceHasHeader(error: InnerErrorInfo): boolean {
+    return !!error.type && showsRawStackTrace(error) && error.raw_stack_trace!.trimStart().startsWith(error.type);
+}
+
+/**
  * Shows the trace as the runtime printed it, which is what developers recognize on every platform. Frames are drawn only
  * for clients that send them structured, or once source maps have mapped them to the original code.
  */

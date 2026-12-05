@@ -605,22 +605,34 @@ public sealed class SourceMapServiceTests : TestWithServices
     public async Task SymbolicateAsync_WhenFrameLimitIsReached_RecordsProcessingTruncation()
     {
         var options = GetService<AppOptions>();
-        options.SourceMapOptions.MaximumFramesPerError = 1;
+        options.SourceMapOptions.MaximumFramesPerError = 0;
         var service = GetService<SourceMapService>();
-        var error = CreateError("native");
-        error.StackTrace!.Add(new StackFrame
-        {
-            FileName = GeneratedFileUrl,
-            LineNumber = 1,
-            Column = 1,
-            Name = "b"
-        });
+        var error = CreateError();
 
         Assert.False(await service.SymbolicateAsync(ProjectId, error, TestContext.Current.CancellationToken));
 
         var sourceMapStatus = Assert.IsType<DataDictionary>(error.Data![Error.KnownDataKeys.SourceMap]);
         Assert.True(Assert.IsType<bool>(sourceMapStatus["processing_truncated"]));
         Assert.Empty(Assert.IsType<DataDictionary[]>(sourceMapStatus["failures"]));
+    }
+
+    [Fact]
+    public async Task SymbolicateAsync_ServerFramesBeyondTheFrameLimit_AreNotTruncated()
+    {
+        var options = GetService<AppOptions>();
+        options.SourceMapOptions.MaximumFramesPerError = 1;
+        var service = GetService<SourceMapService>();
+        var error = new Error
+        {
+            Type = "java.net.ConnectException",
+            Message = "Connection refused"
+        };
+        for (int line = 1; line <= 3; line++)
+            error.StackTrace!.Add(new StackFrame { Name = "doFinishConnect", FileName = "NioSocketChannel.java", LineNumber = line, Column = 1 });
+
+        Assert.False(await service.SymbolicateAsync(ProjectId, error, TestContext.Current.CancellationToken));
+
+        Assert.False(error.Data?.ContainsKey(Error.KnownDataKeys.SourceMap) ?? false);
     }
 
     [Fact]
