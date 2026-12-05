@@ -483,6 +483,15 @@ export interface OAuthTokenResponse {
   resource?: null | string;
 }
 
+export interface OrganizationBudgetAlertSettings {
+  enabled: boolean;
+  /**
+   * Percentage thresholds of the organization's effective monthly event allowance.
+   * Example: [50, 80, 90].
+   */
+  thresholds: number[];
+}
+
 export interface PersistentEvent {
   /**
    * Unique id that identifies an event.
@@ -797,6 +806,12 @@ export interface UpdateEvent {
 
 export interface UpdateEventSubmissionSettings {
   enabled?: null | boolean;
+}
+
+/** A class the tracks changes (i.e. the Delta) for a particular TEntityType. */
+export interface UpdateOrganization {
+  name: string;
+  budget_alert_settings?: null | OrganizationBudgetAlertSettings;
 }
 
 /** A class the tracks changes (i.e. the Delta) for a particular TEntityType. */
@@ -1135,6 +1150,7 @@ export interface ViewOrganization {
   is_throttled: boolean;
   is_over_monthly_limit: boolean;
   is_over_request_limit: boolean;
+  budget_alert_settings?: null | OrganizationBudgetAlertSettings;
 }
 
 export interface ViewProject {
