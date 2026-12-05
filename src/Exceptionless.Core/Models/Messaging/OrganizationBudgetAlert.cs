@@ -8,4 +8,5 @@ public record OrganizationBudgetAlert
     public required int CurrentEventCount { get; init; }
     public required int EventLimit { get; init; }
     public int UsagePeriod { get; init; }
+    public string? ClaimId { get; init; }
 }

@@ -4,21 +4,48 @@ import { getBudgetThresholdEventCount, parseBudgetThresholds } from './budget-ut
 import { BudgetAlertCardSchema } from './schemas';
 
 describe('organization budget controls', () => {
-    it('normalizes, sorts, and deduplicates threshold input', () => {
-        expect(parseBudgetThresholds('80, 50, 80, 90')).toEqual([50, 80, 90]);
-        expect(parseBudgetThresholds('')).toEqual([]);
-        expect(parseBudgetThresholds('  ,  ')).toEqual([]);
+    it.each([
+        ['80, 50, 80, 90', [50, 80, 90]],
+        ['', []],
+        ['  ,  ', []]
+    ] as const)('normalizes threshold input %j', (input, expected) => {
+        // Arrange
+        const thresholds = input;
+
+        // Act
+        const result = parseBudgetThresholds(thresholds);
+
+        // Assert
+        expect(result).toEqual(expected);
     });
 
-    it('rejects decimals, out-of-range thresholds, and empty enabled settings', () => {
-        expect(BudgetAlertCardSchema.safeParse({ enabled: true, thresholds: '' }).success).toBe(false);
-        expect(BudgetAlertCardSchema.safeParse({ enabled: false, thresholds: '50.5' }).success).toBe(false);
-        expect(BudgetAlertCardSchema.safeParse({ enabled: false, thresholds: '100' }).success).toBe(false);
+    it.each([
+        [true, ''],
+        [false, '50.5'],
+        [false, '100']
+    ] as const)('rejects invalid settings (%s, %j)', (enabled, thresholds) => {
+        // Arrange
+        const settings = { enabled, thresholds };
+
+        // Act
+        const result = BudgetAlertCardSchema.safeParse(settings);
+
+        // Assert
+        expect(result.success).toBe(false);
     });
 
-    it('calculates threshold event counts and disables percentages for unlimited plans', () => {
-        expect(getBudgetThresholdEventCount(1001, 50)).toBe(501);
-        expect(getBudgetThresholdEventCount(-1, 50)).toBeNull();
-        expect(getBudgetThresholdEventCount(1001, 50.5)).toBeNull();
+    it.each([
+        [1001, 50, 501],
+        [-1, 50, null],
+        [1001, 50.5, null]
+    ] as const)('calculates the threshold for allowance %i at %s%%', (limit, threshold, expected) => {
+        // Arrange
+        const allowance = limit;
+
+        // Act
+        const result = getBudgetThresholdEventCount(allowance, threshold);
+
+        // Assert
+        expect(result).toBe(expected);
     });
 });

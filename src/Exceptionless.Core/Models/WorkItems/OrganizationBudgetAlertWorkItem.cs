@@ -10,6 +10,7 @@ public record OrganizationBudgetAlertWorkItem : IHaveUniqueIdentifier
     public required int CurrentEventCount { get; init; }
     public required int EventLimit { get; init; }
     public int UsagePeriod { get; init; }
+    public string? ClaimId { get; init; }
 
     public string UniqueIdentifier => $"BudgetAlert:{UsagePeriod}:{OrganizationId}:{Threshold}";
     public string GetUniqueIdentifier(int fallbackUsagePeriod) => $"BudgetAlert:{(UsagePeriod > 0 ? UsagePeriod : fallbackUsagePeriod)}:{OrganizationId}:{Threshold}";

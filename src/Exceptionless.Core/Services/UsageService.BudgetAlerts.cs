@@ -69,12 +69,13 @@ public partial class UsageService
             if (currentTotal < thresholdEventCount)
                 continue;
 
-            string alertSentKey = GetBudgetAlertSentKey(utcNow, organization.Id, threshold);
+            string alertSentKey = GetBudgetAlertSentKey(GetTotalBucket(utcNow), organization.Id, threshold);
+            string claimId = Guid.NewGuid().ToString("N");
             bool alertClaimed = false;
             try
             {
                 var alertTtl = utcNow.EndOfMonth() - utcNow + TimeSpan.FromDays(1);
-                alertClaimed = await _cache.AddAsync(alertSentKey, true, alertTtl);
+                alertClaimed = await _cache.AddAsync(alertSentKey, claimId, alertTtl);
                 if (!alertClaimed)
                     continue;
 
@@ -85,6 +86,7 @@ public partial class UsageService
                     ThresholdEventCount = thresholdEventCount,
                     CurrentEventCount = currentTotal,
                     EventLimit = maxEventsPerMonth,
+                    ClaimId = claimId,
                     UsagePeriod = GetTotalBucket(utcNow)
                 });
             }
@@ -94,7 +96,7 @@ public partial class UsageService
                 {
                     try
                     {
-                        await _cache.RemoveAsync(alertSentKey);
+                        await _cache.RemoveIfEqualAsync(alertSentKey, claimId);
                     }
                     catch (Exception cleanupException)
                     {
@@ -112,6 +114,13 @@ public partial class UsageService
         return checked((int)((threshold * (long)eventLimit + 99) / 100));
     }
 
-    private string GetBudgetAlertSentKey(DateTime utcTime, string organizationId, int threshold) =>
-        $"usage:budget-alert:{GetTotalBucket(utcTime)}:{organizationId}:{threshold}";
+    internal Task<bool> ReleaseBudgetAlertClaimAsync(int usagePeriod, string organizationId, int threshold, string? claimId)
+    {
+        string key = GetBudgetAlertSentKey(usagePeriod, organizationId, threshold);
+        // Legacy work items have no ownership token and may be delayed duplicates.
+        return claimId is null ? Task.FromResult(false) : _cache.RemoveIfEqualAsync(key, claimId);
+    }
+
+    private static string GetBudgetAlertSentKey(int usagePeriod, string organizationId, int threshold) =>
+        $"usage:budget-alert:{usagePeriod}:{organizationId}:{threshold}";
 }
