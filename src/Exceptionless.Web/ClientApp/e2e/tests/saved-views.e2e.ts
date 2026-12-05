@@ -1,7 +1,7 @@
 import type { Locator, Page, Request } from '@playwright/test';
 
 import { expect, test } from '../fixtures/e2e-test';
-import { isApplicationApiRequest, trackPendingApiRequests } from '../support/api-request-monitor';
+import { isApplicationApiRequestFailure, trackPendingApiRequests } from '../support/api-request-monitor';
 import { seedRepresentativeEvent } from '../support/event-data';
 import { ExceptionlessE2EJourney } from '../support/exceptionless-journey';
 import { getHistoryPageState, getVisibleText } from '../support/page-helpers';
@@ -37,8 +37,7 @@ test('home navigation honors personal and organization saved views and survives 
     await test.step('prefer the personal saved view', async () => {
         // Arrange
         await journey.submitRepresentativeEvent();
-        await pendingApiRequests.waitForPendingRequests();
-        await page.goto(`/event?reference=${encodeURIComponent(journey.referenceId)}&time=all`);
+        await navigateClientSide(page, `/event?reference=${encodeURIComponent(journey.referenceId)}&time=all`);
         await expect(getVisibleText(page, journey.message)).toBeVisible({ timeout: 30_000 });
 
         // Act
@@ -80,8 +79,7 @@ test('home navigation honors personal and organization saved views and survives 
             .toBe(true);
 
         // Act
-        await pendingApiRequests.waitForPendingRequests();
-        await page.goto('/');
+        await navigateClientSide(page, '/');
         // Assert
         await expect(page).toHaveURL(new RegExp(`/event/${escapeRegExp(viewSlug)}(?:[?#]|$)`));
     });
@@ -100,8 +98,7 @@ test('home navigation honors personal and organization saved views and survives 
         await expect(page.getByText('Personal home view cleared.')).toBeVisible();
 
         // Act
-        await pendingApiRequests.waitForPendingRequests();
-        await page.goto('/');
+        await navigateClientSide(page, '/');
         // Assert
         await expect(page).toHaveURL(new RegExp(`/event/${escapeRegExp(viewSlug)}(?:[?#]|$)`));
     });
@@ -1265,7 +1262,7 @@ test('saved view loads server state and protects drafts when the current-user lo
 function captureFailedApiRequests(page: Page): { error: null | string; method: string; url: string }[] {
     const failures: { error: null | string; method: string; url: string }[] = [];
     page.on('requestfailed', (request: Request) => {
-        if (isApplicationApiRequest(request)) {
+        if (isApplicationApiRequestFailure(request)) {
             failures.push({
                 error: request.failure()?.errorText ?? null,
                 method: request.method(),
