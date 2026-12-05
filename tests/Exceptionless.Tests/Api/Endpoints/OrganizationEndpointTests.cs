@@ -2867,6 +2867,7 @@ public sealed class OrganizationEndpointTests : IntegrationTestsBase
             .AsTestOrganizationUser()
             .AppendPaths("organizations", SampleDataService.TEST_ORG_ID)
             .Content(content, "application/json")
+            .StatusCodeShouldBeUnprocessableEntity()
         );
 
         // Assert
@@ -2885,6 +2886,7 @@ public sealed class OrganizationEndpointTests : IntegrationTestsBase
             .AsTestOrganizationUser()
             .AppendPaths("organizations", SampleDataService.TEST_ORG_ID)
             .Content(content, "application/json")
+            .StatusCodeShouldBeBadRequest()
         );
 
         // Assert
