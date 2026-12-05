@@ -421,7 +421,6 @@ public sealed class StackRepositoryTests : IntegrationTestsBase
             _stackData.GenerateStack(projectId: TestConstants.ProjectId, organizationId: TestConstants.OrganizationId)
         ];
         await _repository.AddAsync(stacks, o => o.ImmediateConsistency().Notifications(false));
-        // Messages for an organization nobody is connected to are dropped before they reach the bus, so capture them before that.
         var messages = new System.Collections.Concurrent.ConcurrentQueue<EntityChanged>();
         var repository = (StackRepository)_repository;
         Func<object, BeforePublishEntityChangedEventArgs<Stack>, Task> capture = (_, args) =>

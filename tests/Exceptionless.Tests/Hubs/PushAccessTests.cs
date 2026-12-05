@@ -205,6 +205,25 @@ public sealed class PushAccessTests(ITestOutputHelper output) : TestWithServices
         Assert.Equal(expectedRevoked, message.Data[ExtendedEntityChanged.KnownKeys.IsTokenRevoked]);
     }
 
+    [Theory]
+    [InlineData(true, 1)]
+    [InlineData(false, 0)]
+    public async Task PublishAsync_WithoutRepositoryHooks_RespectsNotificationConfiguration(bool enabled, int expectedMessages)
+    {
+        // Arrange
+        var configuration = GetService<ExceptionlessElasticConfiguration>();
+        var validator = GetService<MiniValidationValidator>();
+        var options = new AppOptions { EnableRepositoryNotifications = enabled };
+        var repository = new PublishingOAuthTokenRepository(configuration, validator, options);
+        var bus = (InMemoryMessageBus)GetService<IMessageBus>();
+
+        // Act
+        await repository.PublishAsync(new OAuthToken { Id = "token" });
+
+        // Assert
+        Assert.Equal(expectedMessages, bus.GetMessagesSent<EntityChanged>());
+    }
+
     private sealed class PublishingOAuthTokenRepository(ExceptionlessElasticConfiguration configuration, MiniValidationValidator validator, AppOptions options)
         : OAuthTokenRepository(configuration, validator, options)
     {

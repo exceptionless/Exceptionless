@@ -111,7 +111,6 @@ public class Bootstrapper
             else
                 container.ReplaceSingleton<ICacheClient>(CreateRedisCacheClient);
 
-            container.ReplaceSingleton<IConnectionMapping, RedisConnectionMapping>();
             container.ReplaceSingleton<IConnectionLeaseStore, RedisConnectionLeaseStore>();
         }
     }
