@@ -25,6 +25,7 @@ afterEach(() => {
 it.each(['0000000000000000000000aa', '0000000000000000000000AA'])(
     'waits for the selected event before using retained neighbour links (%s)',
     async (initialId) => {
+        // Arrange
         vi.stubGlobal(
             'ResizeObserver',
             class {
@@ -49,24 +50,49 @@ it.each(['0000000000000000000000aa', '0000000000000000000000AA'])(
         const older = screen.getByRole('button', { name: 'Older event' });
         const newer = screen.getByRole('button', { name: 'Newer event' });
 
+        // Act
         await fireEvent.click(older);
+
+        // Assert
         expect(onNavigate).toHaveBeenLastCalledWith('0000000000000000000000bb');
+
+        // Arrange
         onNavigate.mockClear();
+
+        // Act
         await rerender({ ...props, id: '0000000000000000000000bb' });
 
+        // Assert
         // keepPreviousData retains the first event while the selected event's transport is pending.
         // Its next link points past the first event, which must not be usable from the selected event.
         expect((newer as HTMLButtonElement).disabled).toBe(true);
         expect((older as HTMLButtonElement).disabled).toBe(true);
+
+        // Act
         await fireEvent.click(newer);
+
+        // Assert
         expect(onNavigate).not.toHaveBeenCalled();
 
+        // Act
         eventState.set(result('0000000000000000000000bb', '0000000000000000000000dd', '0000000000000000000000aa'));
+
+        // Assert
         await waitFor(() => expect((newer as HTMLButtonElement).disabled).toBe(false));
+
+        // Act
         await fireEvent.click(newer);
+
+        // Assert
         expect(onNavigate).toHaveBeenLastCalledWith('0000000000000000000000aa');
+
+        // Arrange
         onNavigate.mockClear();
+
+        // Act
         await fireEvent.click(older);
+
+        // Assert
         expect(onNavigate).toHaveBeenLastCalledWith('0000000000000000000000dd');
     }
 );

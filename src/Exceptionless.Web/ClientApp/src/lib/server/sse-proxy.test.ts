@@ -15,6 +15,7 @@ afterEach(async () => {
 });
 
 it('cancels the upstream SSE stream when the downstream HTTP/2 response closes', async () => {
+    // Arrange
     const closed = Promise.withResolvers<void>();
     upstream.on('request', (_request, response) => {
         response.writeHead(200, { 'Content-Type': 'text/event-stream' });
@@ -31,19 +32,32 @@ it('cancels the upstream SSE stream when the downstream HTTP/2 response closes',
     const options: RequestInit = {};
     const proxies = Object.entries(createApiProxies(target));
     const matchProxy = (url: string) => proxies.find(([prefix]) => url.startsWith(prefix))?.[1];
-    expect(matchProxy('/api/v2/about')).toMatchObject({ changeOrigin: true, target, ws: true });
-    expect(matchProxy('/api/v2/about')?.fetchOptions?.onBeforeRequest).toBeUndefined();
+
+    // Act
+    const aboutProxy = matchProxy('/api/v2/about');
+
+    // Assert
+    expect(aboutProxy).toMatchObject({ changeOrigin: true, target, ws: true });
+    expect(aboutProxy?.fetchOptions?.onBeforeRequest).toBeUndefined();
+
+    // Act
     const proxy = matchProxy('/api/v2/push?canary=1')!;
     await proxy.fetchOptions!.onBeforeRequest!(options, {} as IncomingMessage, downstream as ServerResponse, {});
     const response = await fetch(`${target}/api/v2/push`, options);
     const reader = response.body!.getReader();
-    expect(new TextDecoder().decode((await reader.read()).value)).toBe(': canary\n\n');
+    const canary = await reader.read();
 
+    // Assert
+    expect(new TextDecoder().decode(canary.value)).toBe(': canary\n\n');
+
+    // Act
     // HTTP/2 marks a reset response as finished before emitting close.
     downstream.writableFinished = true;
     downstream.destroyed = true;
     downstream.emit('close');
+    const nextRead = reader.read();
 
-    await expect(reader.read()).rejects.toMatchObject({ name: 'AbortError' });
+    // Assert
+    await expect(nextRead).rejects.toMatchObject({ name: 'AbortError' });
     await closed.promise;
 });
