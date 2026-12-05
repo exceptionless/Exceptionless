@@ -93,12 +93,7 @@ public class UsageBudgetNotificationWorkItemHandlerTests : IntegrationTestsBase
         organization.GetCurrentUsage(TimeProvider).Total = 500_000;
         await OrganizationRepository.SaveAsync(organization, options => options.ImmediateConsistency().Cache());
         var messages = new List<OrganizationBudgetAlert>();
-        var publisher = new Moq.Mock<IMessagePublisher>();
-        publisher.Setup(p => p.PublishAsync(typeof(OrganizationBudgetAlert), Moq.It.IsAny<object>(), Moq.It.IsAny<MessageOptions>(), Moq.It.IsAny<CancellationToken>()))
-            .Callback<Type, object, MessageOptions?, CancellationToken>((_, message, _, _) => messages.Add((OrganizationBudgetAlert)message))
-            .Returns(Task.CompletedTask);
-        var service = new UsageService(OrganizationRepository, GetService<IProjectRepository>(), GetService<ICacheClient>(),
-            publisher.Object, GetService<NotificationService>(), TimeProvider, GetService<ILoggerFactory>());
+        var service = CreateRecordingUsageService(messages);
         var handler = GetService<OrganizationBudgetAlertWorkItemHandler>();
         await service.EvaluateBudgetAlertsAfterSettingsChangeAsync(organization, [50]);
         var first = JsonSerializer.Deserialize<OrganizationBudgetAlertWorkItem>(JsonSerializer.Serialize(Assert.Single(messages)))!;
@@ -154,28 +149,58 @@ public class UsageBudgetNotificationWorkItemHandlerTests : IntegrationTestsBase
         Assert.Equal(0, workItem!.UsagePeriod);
     }
 
-    [Fact]
-    public async Task OrganizationHandler_DisabledAfterQueue_SuppressesStaleEmail()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task OrganizationHandler_SettingsRestoredAfterSkippedWarning_SendsOnce(bool removeThreshold)
     {
         // Arrange
         var organization = await OrganizationRepository.GetByIdAsync(OrganizationId);
         Assert.NotNull(organization);
-        organization.BudgetAlertSettings = new OrganizationBudgetAlertSettings { Enabled = false, Thresholds = [50] };
+        var enabled = new OrganizationBudgetAlertSettings { Enabled = true, Thresholds = [50] };
+        var suspended = new OrganizationBudgetAlertSettings { Enabled = removeThreshold, Thresholds = removeThreshold ? [80] : [50] };
+        organization.GetCurrentUsage(TimeProvider).Total = 600_000;
+        await OrganizationRepository.SaveAsync(organization, options => options.ImmediateConsistency().Cache());
+        var messages = new List<OrganizationBudgetAlert>();
+        var service = CreateRecordingUsageService(messages);
+        var handler = GetService<OrganizationBudgetAlertWorkItemHandler>();
+        await service.EvaluateBudgetAlertsAfterSettingsChangeAsync(organization, [50]);
+        var first = JsonSerializer.Deserialize<OrganizationBudgetAlertWorkItem>(JsonSerializer.Serialize(Assert.Single(messages)))!;
+        organization.BudgetAlertSettings = suspended;
         await OrganizationRepository.SaveAsync(organization, options => options.ImmediateConsistency().Cache());
 
         // Act
-        await HandleAsync(GetService<OrganizationBudgetAlertWorkItemHandler>(), new OrganizationBudgetAlertWorkItem
-        {
-            OrganizationId = OrganizationId,
-            Threshold = 50,
-            ThresholdEventCount = 500_000,
-            CurrentEventCount = 600_000,
-            EventLimit = 1_000_000,
-            UsagePeriod = TimeProvider.GetUtcNow().UtcDateTime.StartOfMonth().ToEpoch()
-        });
+        await HandleAsync(handler, first);
 
         // Assert
         Assert.Empty(Mailer.OrganizationBudgetAlertCalls);
+
+        // Arrange
+        organization.BudgetAlertSettings = enabled;
+        await OrganizationRepository.SaveAsync(organization, options => options.ImmediateConsistency().Cache());
+
+        // Act
+        await service.EvaluateBudgetAlertsAfterSettingsChangeAsync(organization, [50]);
+
+        // Assert
+        Assert.Equal(2, messages.Count);
+
+        // Arrange
+        var replacement = JsonSerializer.Deserialize<OrganizationBudgetAlertWorkItem>(JsonSerializer.Serialize(messages[1]))!;
+        organization.BudgetAlertSettings = suspended;
+        await OrganizationRepository.SaveAsync(organization, options => options.ImmediateConsistency().Cache());
+
+        // Act
+        await HandleAsync(handler, first);
+        organization.BudgetAlertSettings = enabled;
+        await OrganizationRepository.SaveAsync(organization, options => options.ImmediateConsistency().Cache());
+        await service.EvaluateBudgetAlertsAfterSettingsChangeAsync(organization, [50]);
+        await HandleAsync(handler, replacement);
+        await HandleAsync(handler, first);
+
+        // Assert
+        Assert.Equal(2, messages.Count);
+        Assert.Single(Mailer.OrganizationBudgetAlertCalls);
     }
 
     [Fact]
@@ -211,6 +236,16 @@ public class UsageBudgetNotificationWorkItemHandlerTests : IntegrationTestsBase
         // Assert
         Assert.Equal(2, Mailer.OrganizationBudgetAlertCalls.Count);
         Assert.Equal(2, Mailer.OrganizationBudgetAlertCalls.Select(call => call.UserId).Distinct().Count());
+    }
+
+    private UsageService CreateRecordingUsageService(List<OrganizationBudgetAlert> messages)
+    {
+        var publisher = new Moq.Mock<IMessagePublisher>();
+        publisher.Setup(p => p.PublishAsync(typeof(OrganizationBudgetAlert), Moq.It.IsAny<object>(), Moq.It.IsAny<MessageOptions>(), Moq.It.IsAny<CancellationToken>()))
+            .Callback<Type, object, MessageOptions?, CancellationToken>((_, message, _, _) => messages.Add((OrganizationBudgetAlert)message))
+            .Returns(Task.CompletedTask);
+        return new UsageService(OrganizationRepository, GetService<IProjectRepository>(), GetService<ICacheClient>(),
+            publisher.Object, GetService<NotificationService>(), TimeProvider, GetService<ILoggerFactory>());
     }
 
     private static async Task HandleAsync(WorkItemHandlerBase handler, object workItem)
