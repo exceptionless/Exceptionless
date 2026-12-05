@@ -39,6 +39,7 @@ public class EnqueueOrganizationBudgetAlertOnUsageThreshold : IStartupAction
             await _workItemQueue.EnqueueAsync(new OrganizationBudgetAlertWorkItem
             {
                 OrganizationId = alert.OrganizationId,
+                ClaimId = alert.ClaimId,
                 Threshold = alert.Threshold,
                 ThresholdEventCount = alert.ThresholdEventCount,
                 CurrentEventCount = alert.CurrentEventCount,
@@ -106,6 +107,7 @@ public class OrganizationBudgetAlertWorkItemHandler : WorkItemHandlerBase
         int eventLimit = await _usageService.GetMaxEventsPerMonthAsync(organization.Id);
         if (eventLimit <= 0)
         {
+            await _usageService.ReleaseBudgetAlertClaimAsync(usagePeriod, wi.OrganizationId, wi.Threshold, wi.ClaimId);
             Log.LogInformation("Organization {OrganizationId} no longer has a finite event allowance, skipping budget alert", wi.OrganizationId);
             return;
         }
@@ -114,6 +116,7 @@ public class OrganizationBudgetAlertWorkItemHandler : WorkItemHandlerBase
         int currentEventCount = await _usageService.GetBudgetUsageTotalAsync(organization, _timeProvider.GetUtcNow().UtcDateTime);
         if (currentEventCount < thresholdEventCount)
         {
+            await _usageService.ReleaseBudgetAlertClaimAsync(usagePeriod, wi.OrganizationId, wi.Threshold, wi.ClaimId);
             Log.LogInformation("Organization {OrganizationId} usage is now below budget threshold {Threshold}%, skipping", wi.OrganizationId, wi.Threshold);
             return;
         }

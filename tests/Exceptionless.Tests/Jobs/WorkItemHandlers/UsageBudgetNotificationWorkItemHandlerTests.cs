@@ -11,7 +11,9 @@ using Exceptionless.DateTimeExtensions;
 using Exceptionless.Tests.Mail;
 using Exceptionless.Tests.Extensions;
 using Exceptionless.Tests.Utility;
+using Foundatio.Caching;
 using Foundatio.Jobs;
+using Foundatio.Messaging;
 using Foundatio.Repositories;
 using Microsoft.Extensions.DependencyInjection;
 using System.Text.Json;
@@ -80,6 +82,61 @@ public class UsageBudgetNotificationWorkItemHandlerTests : IntegrationTestsBase
         Assert.Equal(500_000, call.ThresholdEventCount);
         Assert.Equal(600_000, call.CurrentEventCount);
         Assert.Equal(1_000_000, call.EventLimit);
+    }
+
+    [Fact]
+    public async Task OrganizationHandler_UpgradeBeforeDelivery_AllowsLaterCrossing()
+    {
+        // Arrange
+        var organization = await OrganizationRepository.GetByIdAsync(OrganizationId);
+        Assert.NotNull(organization);
+        organization.GetCurrentUsage(TimeProvider).Total = 500_000;
+        await OrganizationRepository.SaveAsync(organization, options => options.ImmediateConsistency().Cache());
+        var messages = new List<OrganizationBudgetAlert>();
+        var publisher = new Moq.Mock<IMessagePublisher>();
+        publisher.Setup(p => p.PublishAsync(typeof(OrganizationBudgetAlert), Moq.It.IsAny<object>(), Moq.It.IsAny<MessageOptions>(), Moq.It.IsAny<CancellationToken>()))
+            .Callback<Type, object, MessageOptions?, CancellationToken>((_, message, _, _) => messages.Add((OrganizationBudgetAlert)message))
+            .Returns(Task.CompletedTask);
+        var service = new UsageService(OrganizationRepository, GetService<IProjectRepository>(), GetService<ICacheClient>(),
+            publisher.Object, GetService<NotificationService>(), TimeProvider, GetService<ILoggerFactory>());
+        var handler = GetService<OrganizationBudgetAlertWorkItemHandler>();
+        await service.EvaluateBudgetAlertsAfterSettingsChangeAsync(organization, [50]);
+        var first = JsonSerializer.Deserialize<OrganizationBudgetAlertWorkItem>(JsonSerializer.Serialize(Assert.Single(messages)))!;
+        organization.MaxEventsPerMonth = 2_000_000;
+        await OrganizationRepository.SaveAsync(organization, options => options.ImmediateConsistency().Cache());
+
+        // Act
+        await HandleAsync(handler, first);
+
+        // Assert
+        Assert.Empty(Mailer.OrganizationBudgetAlertCalls);
+
+        // Arrange
+        organization.GetCurrentUsage(TimeProvider).Total = 1_000_000;
+        await OrganizationRepository.SaveAsync(organization, options => options.ImmediateConsistency().Cache());
+
+        // Act
+        await service.EvaluateBudgetAlertsAfterSettingsChangeAsync(organization, [50]);
+
+        // Assert
+        Assert.Equal(2, messages.Count);
+        var second = JsonSerializer.Deserialize<OrganizationBudgetAlertWorkItem>(JsonSerializer.Serialize(messages[1]))!;
+
+        // Arrange
+        organization.GetCurrentUsage(TimeProvider).Total = 999_999;
+        await OrganizationRepository.SaveAsync(organization, options => options.ImmediateConsistency().Cache());
+
+        // Act
+        await HandleAsync(handler, first);
+        organization.GetCurrentUsage(TimeProvider).Total = 1_000_000;
+        await OrganizationRepository.SaveAsync(organization, options => options.ImmediateConsistency().Cache());
+        await service.EvaluateBudgetAlertsAfterSettingsChangeAsync(organization, [50]);
+        await HandleAsync(handler, second);
+        await HandleAsync(handler, first);
+
+        // Assert
+        Assert.Equal(2, messages.Count);
+        Assert.Equal(1_000_000, Assert.Single(Mailer.OrganizationBudgetAlertCalls).ThresholdEventCount);
     }
 
     [Fact]

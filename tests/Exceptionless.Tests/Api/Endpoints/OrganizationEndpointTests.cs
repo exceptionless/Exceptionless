@@ -2805,24 +2805,24 @@ public sealed class OrganizationEndpointTests : IntegrationTestsBase
     [Fact]
     public async Task PatchAsync_SameNameWithBudgetAlertSettings_DoesNotRejectAsDuplicate()
     {
-        // Regression: If PATCH sends the org's current name alongside budget_alert_settings,
-        // IsOrganizationNameAvailableInternalAsync previously found the org itself and returned
-        // false ("already exists"), rejecting an idempotent name update.
-        var originalOrg = await _organizationRepository.GetByIdAsync(SampleDataService.TEST_ORG_ID);
-        Assert.NotNull(originalOrg);
-        originalOrg.MaxEventsPerMonth = 1000;
-        await _organizationRepository.SaveAsync(originalOrg, o => o.ImmediateConsistency().Cache());
+        // Arrange
+        var originalOrganization = await _organizationRepository.GetByIdAsync(SampleDataService.TEST_ORG_ID);
+        Assert.NotNull(originalOrganization);
+        originalOrganization.MaxEventsPerMonth = 1000;
+        await _organizationRepository.SaveAsync(originalOrganization, o => o.ImmediateConsistency().Cache());
 
+        // Act
         var updated = await SendRequestAsAsync<ViewOrganization>(r => r
             .Patch()
             .AsTestOrganizationUser()
             .AppendPaths("organizations", SampleDataService.TEST_ORG_ID)
-            .Content(new { name = originalOrg.Name, budget_alert_settings = new { enabled = true, thresholds = new[] { 75 } } })
+            .Content(new { name = originalOrganization.Name, budget_alert_settings = new { enabled = true, thresholds = new[] { 75 } } })
             .StatusCodeShouldBeOk()
         );
 
+        // Assert
         Assert.NotNull(updated);
-        Assert.Equal(originalOrg.Name, updated.Name);
+        Assert.Equal(originalOrganization.Name, updated.Name);
         Assert.NotNull(updated.BudgetAlertSettings);
         Assert.True(updated.BudgetAlertSettings.Enabled);
     }
@@ -2830,11 +2830,13 @@ public sealed class OrganizationEndpointTests : IntegrationTestsBase
     [Fact]
     public async Task PatchAsync_BudgetAlertSettingsNull_ClearsSettings()
     {
+        // Arrange
         var organization = await _organizationRepository.GetByIdAsync(SampleDataService.TEST_ORG_ID);
         Assert.NotNull(organization);
         organization.BudgetAlertSettings = new OrganizationBudgetAlertSettings { Enabled = true, Thresholds = [50] };
         await _organizationRepository.SaveAsync(organization, o => o.ImmediateConsistency().Cache());
 
+        // Act
         var updated = await SendRequestAsAsync<ViewOrganization>(r => r
             .Patch()
             .AsTestOrganizationUser()
@@ -2843,6 +2845,7 @@ public sealed class OrganizationEndpointTests : IntegrationTestsBase
             .StatusCodeShouldBeOk()
         );
 
+        // Assert
         Assert.NotNull(updated);
         Assert.Null(updated.BudgetAlertSettings);
     }
@@ -2852,35 +2855,46 @@ public sealed class OrganizationEndpointTests : IntegrationTestsBase
     [InlineData("{\"budget_alert_settings\":{\"enabled\":true,\"thresholds\":[]}}")]
     public async Task PatchAsync_InvalidBudgetAlertSettings_ReturnsValidationError(string content)
     {
+        // Arrange
         var organization = await _organizationRepository.GetByIdAsync(SampleDataService.TEST_ORG_ID);
         Assert.NotNull(organization);
         organization.MaxEventsPerMonth = 1000;
         await _organizationRepository.SaveAsync(organization, o => o.ImmediateConsistency().Cache());
 
-        await SendRequestAsync(r => r
+        // Act
+        using var response = await SendRequestAsync(r => r
             .Patch()
             .AsTestOrganizationUser()
             .AppendPaths("organizations", SampleDataService.TEST_ORG_ID)
             .Content(content, "application/json")
-            .StatusCodeShouldBeUnprocessableEntity()
         );
+
+        // Assert
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
     }
 
     [Fact]
-    public Task PatchAsync_NullBudgetAlertThresholds_ReturnsBadRequest()
+    public async Task PatchAsync_NullBudgetAlertThresholds_ReturnsBadRequest()
     {
-        return SendRequestAsync(r => r
+        // Arrange
+        const string content = """{"budget_alert_settings":{"enabled":true,"thresholds":null}}""";
+
+        // Act
+        using var response = await SendRequestAsync(r => r
             .Patch()
             .AsTestOrganizationUser()
             .AppendPaths("organizations", SampleDataService.TEST_ORG_ID)
-            .Content("""{"budget_alert_settings":{"enabled":true,"thresholds":null}}""", "application/json")
-            .StatusCodeShouldBeBadRequest()
+            .Content(content, "application/json")
         );
+
+        // Assert
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
     [Fact]
     public async Task PatchAsync_EnablingAlertAboveCurrentUsage_PublishesOnceImmediately()
     {
+        // Arrange
         var organization = await _organizationRepository.GetByIdAsync(SampleDataService.TEST_ORG_ID);
         Assert.NotNull(organization);
         organization.MaxEventsPerMonth = 1000;
@@ -2897,6 +2911,7 @@ public sealed class OrganizationEndpointTests : IntegrationTestsBase
             countdown.Signal();
         }, TestCancellationToken);
 
+        // Act
         await SendRequestAsync(r => r
             .Patch()
             .AsTestOrganizationUser()
@@ -2906,6 +2921,7 @@ public sealed class OrganizationEndpointTests : IntegrationTestsBase
         );
         await countdown.WaitAsync(TimeSpan.FromSeconds(5));
 
+        // Assert
         Assert.NotNull(alert);
         Assert.Equal(50, alert.Threshold);
         Assert.Equal(600, alert.CurrentEventCount);
