@@ -24,7 +24,7 @@
     "group": "dynamodb-save-validation",
     "signature": {
       "ExceptionType": "Amazon.DynamoDBv2.AmazonDynamoDBException",
-      "Method": "Amazon.Runtime.HttpWebRequestMessage.ProcessHttpResponseMessage",
+      "Method": "Amazon.Runtime.Internal.HttpErrorResponseExceptionHandler.HandleExceptionStream",
       "ErrorCode": "ValidationException",
       "StatusCode": "BadRequest",
       "Message": "ExpressionAttributeValues must not be empty"

@@ -99,6 +99,23 @@ public sealed class DotNetPlatformTests : TestWithLoggingBase
     }
 
     [Theory]
+    [InlineData("   at Program.<>c.<<Main>$>b__0_2(Int32 id, AppDbContext db) in /src/Acme.Api/Program.cs:line 31", true)]
+    [InlineData("   at Program.<>c.<<<Main>$>b__0_2>d.MoveNext() in /src/Acme.Api/Program.cs:line 31", false)]
+    [InlineData("   at Program.<>c.<<Main>$>b__0_0() in /src/Acme.Api/Program.cs:line 12", false)]
+    [InlineData("   at Acme.Orders.OrderService.<>c.<<SaveAsync>b__3_0>d.MoveNext() in /src/OrderService.cs:line 20", true)]
+    public void GetKey_TopLevelLambdaWithoutParameters_IsNotReliable(string line, bool expected)
+    {
+        // Arrange
+        var frame = Assert.Single(_platform.Parse(line, StackingVersions.Latest).Frames);
+
+        // Act
+        var key = _platform.GetKey(frame, _platform.Describe(frame, StackingVersions.Latest), StackingVersions.Latest);
+
+        // Assert
+        Assert.Equal(expected, key.IsReliable);
+    }
+
+    [Theory]
     [InlineData("  at UIKit.UIApplication.Main (System.String[] args, System.Type principalClass, System.Type delegateClass) [0x00000] in UIApplication.cs:68\n  at Acme.Mobile.iOS.Application.Main (System.String[] args) [0x00001] in Application.cs:26")]
     [InlineData("   at System.Windows.Forms.Application.Run(Form mainForm)\n   at Acme.Desktop.Program.Main() in C:\\src\\Program.cs:line 19")]
     public void Parse_RunLoopCaller_IsSkipped(string trace)

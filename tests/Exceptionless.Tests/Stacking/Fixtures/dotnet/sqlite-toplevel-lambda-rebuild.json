@@ -10,7 +10,8 @@
     "group": "sqlite-begin-lambda",
     "signature": {
       "ExceptionType": "Microsoft.Data.Sqlite.SqliteException",
-      "Method": "Program.Main.lambda"
+      "Method": "Program.Main.lambda",
+      "Message": "SQLite Error 1: 'cannot start a transaction within a transaction'."
     }
   }
 }

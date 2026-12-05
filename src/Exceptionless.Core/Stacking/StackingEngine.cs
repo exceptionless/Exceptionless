@@ -364,19 +364,26 @@ public sealed class StackingEngine
 
         // No app code anywhere: fall back to where the innermost error with frames was thrown, preferring a library
         // frame over the runtime's own (such as node:internal or a PHP internal function), which changes with upgrades
-        // and is shared by unrelated errors.
-        for (int pass = 0; pass < 2 && targetMethod is null; pass++)
+        // and is shared by unrelated errors. Errors too general to name the problem (a refused connection) are passed
+        // over for the error around them, which says what the app was doing.
+        bool[]? usesWrapper = targetMethod is null ? GetUsesWrapper(chain, platform, rules, options) : null;
+        for (int pass = 0; pass < 4 && targetMethod is null; pass++)
         {
+            bool skipRuntime = pass % 2 == 0;
+            bool skipWrapped = pass < 2;
+            if (skipWrapped && usesWrapper is null)
+                continue;
+
             for (int index = chain.Count - 1; index >= 0 && targetMethod is null; index--)
             {
                 var frames = chain[index].StackTrace;
-                if (frames is null)
+                if (frames is null || skipWrapped && usesWrapper![index])
                     continue;
 
                 foreach (var frame in frames)
                 {
                     var description = Describe(platform, frame, options.Version);
-                    if (!description.IsUsable || pass == 0 && platform.IsRuntimeFrame(frame, description, options.Version))
+                    if (!description.IsUsable || skipRuntime && platform.IsRuntimeFrame(frame, description, options.Version))
                         continue;
 
                     targetIndex = index;
@@ -407,9 +414,9 @@ public sealed class StackingEngine
         while (typeIndex < chain.Count - 1 && FindTypeRule(rules.UnwrapRules, chain[typeIndex], platform, options))
             typeIndex++;
 
-        // An inner error parsed from text may have no type, or one the platform says isn't an error; use the nearest
-        // typed error around it.
-        while (typeIndex > 0 && NormalizeType(platform, chain[typeIndex].Type, options.Version) is null)
+        // An inner error parsed from text may have no type, or one the platform says isn't an error, and some types are
+        // too general to name the problem; use the nearest error around it that does.
+        while (typeIndex > 0 && (NormalizeType(platform, chain[typeIndex].Type, options.Version) is null || FindTypeRule(rules.UseWrapperRules, chain[typeIndex], platform, options)))
             typeIndex--;
 
         var typeError = chain[typeIndex];
@@ -423,8 +430,8 @@ public sealed class StackingEngine
             data.Add(new("Method", targetKey.Key));
 
         // Without app code the outer errors are what the app called, so their codes (an AWS error code around a
-        // transport error) count too.
-        AddCodes(data, chain, isAppFrame ? targetIndex : 0, platform, rules, options);
+        // transport error) count too, as do those of the error the type came from.
+        AddCodes(data, chain, isAppFrame ? Math.Min(targetIndex, typeIndex) : 0, platform, rules, options);
 
         // An error with no type (a crash read from stderr) is only told apart by its message.
         bool useMessage = targetMethod is null || !isAppFrame || !targetKey.IsReliable || type is null || FindTypeRule(rules.IncludeMessageRules, typeError, platform, options);
@@ -491,6 +498,28 @@ public sealed class StackingEngine
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Which errors a use-wrapper rule names, or null when none does. The outermost error has nothing around it, so it's
+    /// never passed over.
+    /// </summary>
+    private static bool[]? GetUsesWrapper(List<InnerError> chain, StackingPlatform platform, CompiledStackingRules rules, StackingOptions options)
+    {
+        if (rules.UseWrapperRules.Length == 0 || chain.Count < 2)
+            return null;
+
+        bool[]? usesWrapper = null;
+        for (int index = 1; index < chain.Count; index++)
+        {
+            if (!FindTypeRule(rules.UseWrapperRules, chain[index], platform, options))
+                continue;
+
+            usesWrapper ??= new bool[chain.Count];
+            usesWrapper[index] = true;
+        }
+
+        return usesWrapper;
     }
 
     /// <summary>The first rule matching the error's type (and message, when the rule has one), recording it as matched.</summary>

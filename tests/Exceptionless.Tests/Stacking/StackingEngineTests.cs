@@ -108,6 +108,7 @@ public sealed class StackingEngineTests : TestWithLoggingBase
     [InlineData("Expires Tue, 02 Jan 2024 03:04:05 GMT", "Expires <date>")]
     [InlineData("Run at 1/2/2024 3:04:05 PM failed", "Run at <date> failed")]
     [InlineData("connect ECONNREFUSED ::1:27017", "connect ECONNREFUSED <ip>")]
+    [InlineData("Connection refused: localhost/0:0:0:0:0:0:0:1:8080", "Connection refused: localhost/<ip>")]
     [InlineData("Listen on fe80::1ff:fe23:4567:890a failed", "Listen on <ip> failed")]
     [InlineData("listen EADDRINUSE: address already in use :::19000", "listen EADDRINUSE: address already in use :::<n>")]
     [InlineData("SQLSTATE[23000]: Integrity constraint violation: 1062 Duplicate entry", "SQLSTATE[23000]: Integrity constraint violation: <n> Duplicate entry")]
@@ -345,6 +346,69 @@ public sealed class StackingEngineTests : TestWithLoggingBase
     }
 
     [Fact]
+    public void GetSignature_UseWrapperRuleWithoutAppCode_StacksByTheWrappingError()
+    {
+        // Arrange
+        Error CreateError() => new()
+        {
+            Type = "Acme.Inventory.InventoryUnavailableException",
+            Message = "Inventory service refused the connection",
+            RawStackTrace = "   at System.Net.Http.HttpClient.SendAsync(HttpRequestMessage request)",
+            Inner = new InnerError
+            {
+                Type = "System.Net.Sockets.SocketException",
+                Message = "Connection refused",
+                RawStackTrace = "   at System.Net.Sockets.Socket.Connect(EndPoint remoteEP)"
+            }
+        };
+        var dotnet = _engine.GetPlatform(DotNetPlatform.PlatformName)!;
+        var withoutRule = CreateError();
+        var withRule = CreateError();
+        _engine.ParseRawStackTraces(withoutRule, dotnet, StackingVersions.Latest);
+        _engine.ParseRawStackTraces(withRule, dotnet, StackingVersions.Latest);
+        var rules = ProjectStackingRules.Parse("type:System.Net.Sockets.SocketException -> use-wrapper", out _);
+        var matched = new List<string>();
+
+        // Act
+        var before = _engine.GetSignature(withoutRule, new StackingOptions { Platform = DotNetPlatform.PlatformName });
+        var after = _engine.GetSignature(withRule, new StackingOptions { Platform = DotNetPlatform.PlatformName, ProjectRules = rules, MatchedRules = matched });
+
+        // Assert
+        Assert.Equal("System.Net.Sockets.SocketException", before!.SignatureData.Single(d => d.Key == "ExceptionType").Value);
+        Assert.Equal("System.Net.Sockets.Socket.Connect", before.SignatureData.Single(d => d.Key == "Method").Value);
+        Assert.Equal("Acme.Inventory.InventoryUnavailableException", after!.SignatureData.Single(d => d.Key == "ExceptionType").Value);
+        Assert.Equal("System.Net.Http.HttpClient.SendAsync", after.SignatureData.Single(d => d.Key == "Method").Value);
+        Assert.Equal("Inventory service refused the connection", after.SignatureData.Single(d => d.Key == "Message").Value);
+        Assert.Contains("custom:1", matched);
+    }
+
+    [Fact]
+    public void GetSignature_UseWrapperRuleWithAppCode_TakesTheWrappersTypeAndKeepsTheAppFrame()
+    {
+        // Arrange
+        var error = new Error
+        {
+            Type = "Acme.Inventory.InventoryUnavailableException",
+            Message = "Inventory service refused the connection",
+            Inner = new InnerError
+            {
+                Type = "System.Net.Sockets.SocketException",
+                Message = "Connection refused",
+                RawStackTrace = "   at System.Net.Sockets.Socket.Connect(EndPoint remoteEP)\n   at Acme.Inventory.StockClient.Reserve(String sku) in /src/StockClient.cs:line 40"
+            }
+        };
+        _engine.ParseRawStackTraces(error, _engine.GetPlatform(DotNetPlatform.PlatformName)!, StackingVersions.Latest);
+        var rules = ProjectStackingRules.Parse("type:System.Net.Sockets.SocketException -> use-wrapper", out _);
+
+        // Act
+        var result = _engine.GetSignature(error, new StackingOptions { Platform = DotNetPlatform.PlatformName, ProjectRules = rules });
+
+        // Assert
+        Assert.Equal("Acme.Inventory.InventoryUnavailableException", result!.SignatureData.Single(d => d.Key == "ExceptionType").Value);
+        Assert.Equal("Acme.Inventory.StockClient.Reserve", result.SignatureData.Single(d => d.Key == "Method").Value);
+    }
+
+    [Fact]
     public void GetSignature_CustomRule_ComesBeforeTheBuiltInRules()
     {
         // Arrange
@@ -550,6 +614,8 @@ public sealed class StackingEngineTests : TestWithLoggingBase
     [InlineData("type:Acme.Error -> group two words", "one word")]
     [InlineData("type:A type:B -> unwrap", "more than once")]
     [InlineData("-> unwrap", "add the error types")]
+    [InlineData("-> use-wrapper", "add the error types")]
+    [InlineData("type:Acme.Error path:**/vendor/** -> use-wrapper", "can't use path:")]
     [InlineData("-> library", "add a frame matcher")]
     [InlineData("type:Acme.Error -> unwrap now", "takes nothing after it")]
     [InlineData("data:a,b -> component", "one data key")]

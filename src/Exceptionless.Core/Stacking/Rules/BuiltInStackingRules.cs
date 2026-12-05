@@ -115,6 +115,7 @@ internal sealed class CompiledStackingRules
         FrameRules = all.Where(r => r.IsFrameRule).ToArray();
         CustomFrameRuleCount = custom.Count(r => r.IsFrameRule);
         UnwrapRules = all.Where(r => r.Action == StackingRuleAction.Unwrap).ToArray();
+        UseWrapperRules = all.Where(r => r.Action == StackingRuleAction.UseWrapper).ToArray();
         IncludeMessageRules = all.Where(r => r.Action == StackingRuleAction.IncludeMessage).ToArray();
         CodeRules = all.Where(r => r.Action == StackingRuleAction.Code).ToArray();
         MessageRules = all.Where(r => r.Action == StackingRuleAction.Message).ToArray();
@@ -129,6 +130,7 @@ internal sealed class CompiledStackingRules
     public int CustomFrameRuleCount { get; }
 
     public StackingRule[] UnwrapRules { get; }
+    public StackingRule[] UseWrapperRules { get; }
     public StackingRule[] IncludeMessageRules { get; }
     public StackingRule[] CodeRules { get; }
     public StackingRule[] MessageRules { get; }

@@ -1,5 +1,5 @@
 {
-  "description": "A lambda inside top-level statements (Program.<>c__DisplayClass0_2.<<Main>$>b__1) throws SQLITE_ERROR under contention. Stacks under Program.Main.lambda.",
+  "description": "A lambda inside top-level statements (Program.<>c__DisplayClass0_2.<<Main>$>b__1) throws SQLITE_ERROR under contention. Stacks under Program.Main.lambda and its message, since a parameterless lambda's key doesn't tell top-level lambdas apart.",
   "error": {
     "type": "Microsoft.Data.Sqlite.SqliteException",
     "message": "SQLite Error 1: 'cannot start a transaction within a transaction'.",
@@ -10,7 +10,8 @@
     "group": "sqlite-begin-lambda",
     "signature": {
       "ExceptionType": "Microsoft.Data.Sqlite.SqliteException",
-      "Method": "Program.Main.lambda"
+      "Method": "Program.Main.lambda",
+      "Message": "SQLite Error 1: 'cannot start a transaction within a transaction'."
     }
   }
 }

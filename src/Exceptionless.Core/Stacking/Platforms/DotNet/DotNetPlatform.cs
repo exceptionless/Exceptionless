@@ -236,10 +236,14 @@ public sealed partial class DotNetPlatform : StackingPlatform
         string key = NormalizeMethodName(description.QualifiedName!);
 
         // Every minimal API handler and top-level lambda folds to Program.Main.lambda; their parameters tell them apart.
-        if (method.Parameters is { Count: > 0 } parameters && description.QualifiedName!.Contains("<<Main>$>b__", StringComparison.Ordinal))
-            key = AppendParameterTypes(key, parameters);
+        if (!description.QualifiedName!.Contains("<<Main>$>b__", StringComparison.Ordinal))
+            return new FrameKey(key, true);
 
-        return new FrameKey(key, true);
+        string withParameters = method.Parameters is { Count: > 0 } parameters ? AppendParameterTypes(key, parameters) : key;
+
+        // An async handler's frame is its state machine, which has no parameters, and a handler may take none, so the
+        // key alone can't tell handlers apart; the message has to.
+        return new FrameKey(withParameters, !ReferenceEquals(withParameters, key));
     }
 
     private static string AppendParameterTypes(string key, ParameterCollection parameters)
@@ -280,11 +284,6 @@ public sealed partial class DotNetPlatform : StackingPlatform
             normalized = normalized[..index];
 
         normalized = GenericArityRegex().Replace(normalized, String.Empty).Replace('+', '.');
-
-        // The AWS SDK's internal transport error says nothing ("Exception of type ... was thrown."); the service error
-        // that wraps it has the type and message that name the problem.
-        if (normalized == "Amazon.Runtime.Internal.HttpErrorResponseException")
-            return null;
 
         // The .NET client sends exceptions in the System namespace without it ("InvalidOperationException"), while
         // Exception.ToString() prints the full name. Use the full name, so both stack together and type rules match.

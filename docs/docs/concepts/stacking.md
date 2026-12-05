@@ -124,7 +124,9 @@ The signature is the error type plus the place in your code where the error happ
 2. **Name the location in a way that survives a new build.** Line and column numbers are never used.
    - .NET: the namespace, type and method, with compiler-generated names folded back into the method you wrote, so
      `OrderService.<PlaceOrderAsync>d__5.MoveNext` and the same method after a rebuild are both
-     `OrderService.PlaceOrderAsync`. Lambdas and local functions stack under the method that declares them.
+     `OrderService.PlaceOrderAsync`. Lambdas and local functions stack under the method that declares them. Minimal API
+     endpoints written as lambdas in `Program.cs` are told apart by their parameters, or by their message when they're
+     async or take none.
    - JavaScript: the function name and the script path, without the origin, query string, content hash
      (`index-BdSh3kQ9.js` becomes `index.js`) or deployment directory. The receiver Chrome prints
      (`CheckoutForm.submitOrder`) is left out, because Firefox and Safari don't print it. A frame from a source-mapped
@@ -212,6 +214,7 @@ message:"Quota exceeded for tenant *" -> message "Quota exceeded for tenant"
 | `app`                      | frame matchers                   | Matching frames are your code and can be the stacking target.                                                   |
 | `library`                  | frame matchers                   | Matching frames are skipped when looking for your code.                                                         |
 | `unwrap`                   | `type:`                          | The error takes its type from the error it wraps.                                                               |
+| `use-wrapper`              | `type:`                          | A refused connection or similar takes its type (and location, if no frame is yours) from the error wrapping it. |
 | `include-message`          | `type:`                          | The message is part of the signature, for types that carry nothing but their message.                           |
 | `code <Key>`               | `type:`, `message:`, `property:` | Adds a code, from a property or a `{code}` in the message, to the signature as `<Key>`.                         |
 | `message "<text>"`         | `message:` and more              | Uses this text as the message in the signature. `{code}` puts back the captured code.                           |

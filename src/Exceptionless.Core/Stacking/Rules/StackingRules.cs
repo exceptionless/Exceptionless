@@ -20,6 +20,12 @@ public enum StackingRuleAction
     /// <summary>Errors of these types only wrap the real error; the stack takes its type from the error inside.</summary>
     Unwrap,
 
+    /// <summary>
+    /// Errors of these types are too general to name the problem (a refused connection, a transport error); the stack
+    /// takes its type, and its location when no frame is the app's own, from the error that wraps them.
+    /// </summary>
+    UseWrapper,
+
     /// <summary>Errors of these types say nothing beyond their message, so they also stack by it.</summary>
     IncludeMessage,
 
@@ -193,6 +199,7 @@ public static class StackingRuleParser
         ["app"] = StackingRuleAction.App,
         ["library"] = StackingRuleAction.Library,
         ["unwrap"] = StackingRuleAction.Unwrap,
+        ["use-wrapper"] = StackingRuleAction.UseWrapper,
         ["include-message"] = StackingRuleAction.IncludeMessage,
         ["code"] = StackingRuleAction.Code,
         ["message"] = StackingRuleAction.Message,
@@ -298,7 +305,7 @@ public static class StackingRuleParser
         string actionName = space < 0 ? actionText : actionText[..space];
         string? argument = space < 0 ? null : Unquote(actionText[(space + 1)..].Trim());
         if (!_actions.TryGetValue(actionName, out var action))
-            return $"'{actionName}' isn't an action. Use app, library, unwrap, include-message, code, message, component, group, split or parameterize.";
+            return $"'{actionName}' isn't an action. Use app, library, unwrap, use-wrapper, include-message, code, message, component, group, split or parameterize.";
 
         var values = new Dictionary<string, List<string>>(StringComparer.Ordinal);
         foreach (string token in tokens)
@@ -377,13 +384,14 @@ public static class StackingRuleParser
         string name = action switch
         {
             StackingRuleAction.IncludeMessage => "include-message",
+            StackingRuleAction.UseWrapper => "use-wrapper",
             _ => action.ToString().ToLowerInvariant()
         };
 
         string[] allowed = action switch
         {
             StackingRuleAction.App or StackingRuleAction.Library => _frameFields,
-            StackingRuleAction.Unwrap or StackingRuleAction.IncludeMessage => ["type", "message"],
+            StackingRuleAction.Unwrap or StackingRuleAction.UseWrapper or StackingRuleAction.IncludeMessage => ["type", "message"],
             StackingRuleAction.Code => ["type", "message", "property", "value"],
             StackingRuleAction.Message => ["type", "message", "value", "submission"],
             StackingRuleAction.Component => ["data"],
@@ -427,7 +435,7 @@ public static class StackingRuleParser
         return action switch
         {
             StackingRuleAction.App or StackingRuleAction.Library when values.Count == 0 => $"add a frame matcher before ->, such as 'path:**/legacy/** -> {name}'.",
-            StackingRuleAction.Unwrap or StackingRuleAction.IncludeMessage when !values.ContainsKey("type") => $"add the error types before ->, such as 'type:Acme.WrapperException -> {name}'.",
+            StackingRuleAction.Unwrap or StackingRuleAction.UseWrapper or StackingRuleAction.IncludeMessage when !values.ContainsKey("type") => $"add the error types before ->, such as 'type:Acme.WrapperException -> {name}'.",
             StackingRuleAction.Message when !values.ContainsKey("message") => "add the messages to replace before ->, such as 'message:\"Request failed*\" -> message \"Request failed\"'.",
             StackingRuleAction.Component when !values.TryGetValue("data", out var data) || data.Count != 1 || data[0].Length == 0 => "add the one data key that holds the component stack, such as 'data:@component_stack -> component'.",
             StackingRuleAction.Group or StackingRuleAction.Split when values.Count == 0 => $"add type: or message: before ->, such as 'type:*TimeoutException -> {name} timeouts'.",

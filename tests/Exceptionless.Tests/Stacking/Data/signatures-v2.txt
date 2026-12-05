@@ -42,8 +42,8 @@ dotnet/aggregate-single-child.json 8060d8f1a6bbda4b4e6159032a9ae9669ee14977
 dotnet/aggregate-structured-children.json de9cf9e068d93226155925909ac86d4b35493c70
 dotnet/aggregate-two-children-reordered.json de9cf9e068d93226155925909ac86d4b35493c70
 dotnet/aggregate-two-children.json de9cf9e068d93226155925909ac86d4b35493c70
-dotnet/aws-dynamodb-conditional.json e0848eb62101500a5bf4d77140d80b9862216bd6
-dotnet/aws-dynamodb-validation.json 59edebbf1416fcab08b4c77c8893dda09ce2bd7a
+dotnet/aws-dynamodb-conditional.json 68d4b6163083f19d4084d11d62a1c05c88231e38
+dotnet/aws-dynamodb-validation.json 16de5d856793d7a6d817e13f3adc4b441bfccd9c
 dotnet/azure-blob-404.json b42d0654bb9a5875b0f84a0b8f26cb982f044a49
 dotnet/azure-blob-500.json 82eabc2489e7e3ff297f30c85c6cb4622c938e1e
 dotnet/blazor-buildrendertree-2.json 70af95fd6b4f54ffa7049aea94a094087cfc1d60
@@ -99,6 +99,9 @@ dotnet/localized-spanish.json a0a3dc2b5a2f0a78dd8d8106c4f0d7ca58ea29ad
 dotnet/maui-android-scalex.json dfb2ab7b77bfc94e363f0354716c30cdcb5589eb
 dotnet/maui-ios-collectionview.json 91cd25aedcbfd4b72dfa3b816d51e7a8d93841dc
 dotnet/mediatr-behavior-missingmethod.json 00ecb9e167c06caf53d12c5271cd501401b9f830
+dotnet/minimal-api-async-get-order-rebuild.json d5abf8d4a81f967500ea930791ef6c90b34efb3a
+dotnet/minimal-api-async-get-order.json d5abf8d4a81f967500ea930791ef6c90b34efb3a
+dotnet/minimal-api-async-ship-order.json 6045f171e52735a3e1d4b594e8a9d773b334c457
 dotnet/minimal-api-create-order.json 6bdb988f9c879ceb88eb7b46821dc8717ecdd7db
 dotnet/minimal-api-get-order-rebuild.json 6d096d2926bee8ed4f611496cdf792c24c86f1ec
 dotnet/minimal-api-get-order.json 6d096d2926bee8ed4f611496cdf792c24c86f1ec
@@ -128,8 +131,8 @@ dotnet/socket-refused-windows.json b5799098f35f905f0e1f406e350a3d8a3bbfae2d
 dotnet/sqlite-migrate-toplevel.json 3aa175a91a346a4c2e780df87c0705738805b145
 dotnet/sqlite-notnull-structured.json 779b2348494cb6efaca605280036bb792b6e5f71
 dotnet/sqlite-notnull-tostring.json 3718f9c6e58983f5b2678670422baf0989b844ae
-dotnet/sqlite-toplevel-lambda-rebuild.json ac7f3140a7bf59fbc4c4a8ff177e74f26fdbc56e
-dotnet/sqlite-toplevel-lambda.json ac7f3140a7bf59fbc4c4a8ff177e74f26fdbc56e
+dotnet/sqlite-toplevel-lambda-rebuild.json c4b9791ff66c537958b72b8554d4a73f4454f32f
+dotnet/sqlite-toplevel-lambda.json c4b9791ff66c537958b72b8554d4a73f4454f32f
 dotnet/sqlite-unique-structured.json ec5f9a1f0cf78556fdeb10637677971ac3499a9f
 dotnet/sqlserver-commit-timeout-de.json 142df0b804016e357e5f19d9267ed8a1c2a33cf5
 dotnet/sqlserver-commit-timeout.json 142df0b804016e357e5f19d9267ed8a1c2a33cf5
@@ -359,6 +362,9 @@ java/ktor-client-500-users.json 14a9fc8dbee56681bed7d535a2b75af1addb5e96
 java/ktor-server-module-missing.json 00a9e931d118770a8b5770832952e18e9a989a45
 java/lambda-build-1.json 7625e79caf32c3ff7f68146fd5c1652da5a48679
 java/lambda-build-2.json 7625e79caf32c3ff7f68146fd5c1652da5a48679
+java/mysql-duplicate-entry-1.json 5888583add7959a48039f2cff0de945d4894636b
+java/mysql-duplicate-entry-2.json 5888583add7959a48039f2cff0de945d4894636b
+java/mysql-foreign-key-child-row.json ec492222592d8649f635df134e681497a07e70cf
 java/npe-build-1.json efa28e4d078e23a94701e3dacec66f2e00049dc3
 java/npe-build-2.json efa28e4d078e23a94701e3dacec66f2e00049dc3
 java/npe-helpful-local-slot.json 0b8851b5e4bc1f28f368da2a794ae95f1f67654b
@@ -405,6 +411,9 @@ java/suppressed-with-cause.json 320b3f4ac71663064038bab52ca297ad419c92b5
 java/suppressed.json 320b3f4ac71663064038bab52ca297ad419c92b5
 java/thread-header.json daa7193b3e7ee6a15a9ea930d8a331e617cb63ce
 java/webflux-buffer-limit-logback.json e48d7f02b16fafa095a1ea2c39b600a051ccc61f
+java/webflux-connect-refused-localhost.json fe76c37bcd4f8861158765f02de6828fd5102473
+java/webflux-connect-refused-pod-1.json 71c4f45134508465c6708787ea66545108a7fb49
+java/webflux-connect-refused-pod-2.json 71c4f45134508465c6708787ea66545108a7fb49
 java/weld-thread-scoped-jersey.json 6a93bd188b648c255937cbe163d9ee55ee0def47
 java/wildfly-ejb-view.json c7a85aee56dc47b018cff27c58d1cafa65e20b6d
 javascript/abort-signal-chrome.json ac6666218f5b02233940b315d5a951efc713cba7
@@ -541,6 +550,7 @@ javascript/workers-invalid-version.json f1a770d74352bc173a5868c0282cd750f93768f1
 javascript/yarn-pnp-undeclared-dep.json b62fec5701ac1d0cc94fe75fb497c41b056326ac
 php/anon-class-gateway-windows-no-nul.json 1737d83954fe76905a3c59ea8d0b3adeec9da9d0
 php/anon-class-gateway.json 1737d83954fe76905a3c59ea8d0b3adeec9da9d0
+php/aws-bedrock-validation.json 0b5453f8b90c739142f0ab35a448e63814b329c8
 php/ci4-mysqli-table-missing-composer.json 90a4589cbe2bc8cf95696717989bcc3db800dd0c
 php/ci4-mysqli-table-missing-manual-install.json 90a4589cbe2bc8cf95696717989bcc3db800dd0c
 php/closure-array-map-php83.json 339a7f4c209f601f4da1769c1232c35007ee326c

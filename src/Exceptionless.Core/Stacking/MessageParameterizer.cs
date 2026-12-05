@@ -181,10 +181,12 @@ public static partial class MessageParameterizer
         @"|\b\d{1,2}:\d{2}:\d{2}(?:\.\d+)?(?:\s?[AP]M\b)?", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 250)]
     private static partial Regex DateTimeRegex();
 
-    // IPv4 (with a port), bracketed IPv6 (with a port), and bare IPv6 such as ::1 or fe80::1:2. An IPv6 address needs a
-    // digit and two colons, so SQLSTATE[23000] and Ruby's Foo::Bar aren't addresses.
+    // IPv4 (with a port), bracketed IPv6 (with a port), a full IPv6 address with a port as Java prints it
+    // (/0:0:0:0:0:0:0:1:8080), and bare IPv6 such as ::1 or fe80::1:2. An IPv6 address needs a digit and two colons, so
+    // SQLSTATE[23000] and Ruby's Foo::Bar aren't addresses.
     [GeneratedRegex(@"\b(?:\d{1,3}\.){3}\d{1,3}(?::\d{1,5})?\b" +
         @"|\[(?=[0-9a-fA-F]*:[0-9a-fA-F]*:)[0-9a-fA-F:]{2,}\](?::\d{1,5})?" +
+        @"|(?<![\w:])(?=[0-9a-fA-F:]*\d)(?:[0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}:\d{1,5}(?![\w:])" +
         @"|(?<![\w:])(?=[0-9a-fA-F:]*\d)(?:[0-9a-fA-F]{1,4}:){2,7}[0-9a-fA-F]{1,4}(?![\w:])" +
         @"|(?<![\w:])(?=[0-9a-fA-F:]*\d)(?:[0-9a-fA-F]{1,4}(?::[0-9a-fA-F]{1,4}){0,6})?::(?:[0-9a-fA-F]{1,4}(?::[0-9a-fA-F]{1,4}){0,6}(?::\d{5})?)?(?![\w:])", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 250)]
     private static partial Regex IpAddressRegex();

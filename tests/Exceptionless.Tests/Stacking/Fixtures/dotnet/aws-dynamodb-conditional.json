@@ -23,7 +23,7 @@
     "group": "dynamodb-save-conditional",
     "signature": {
       "ExceptionType": "Amazon.DynamoDBv2.Model.ConditionalCheckFailedException",
-      "Method": "Amazon.Runtime.HttpWebRequestMessage.ProcessHttpResponseMessage",
+      "Method": "Amazon.Runtime.Internal.HttpErrorResponseExceptionHandler.HandleExceptionStream",
       "ErrorCode": "ConditionalCheckFailedException",
       "StatusCode": "BadRequest",
       "Message": "The conditional request failed"
