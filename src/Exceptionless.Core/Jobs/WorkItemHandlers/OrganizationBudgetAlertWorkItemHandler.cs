@@ -100,6 +100,7 @@ public class OrganizationBudgetAlertWorkItemHandler : WorkItemHandlerBase
         // Re-check that budget alerts are still enabled and the threshold is still configured
         if (organization.BudgetAlertSettings is not { Enabled: true, Thresholds: not null } || !organization.BudgetAlertSettings.Thresholds.Contains(wi.Threshold))
         {
+            await _usageService.ReleaseBudgetAlertClaimAsync(usagePeriod, wi.OrganizationId, wi.Threshold, wi.ClaimId);
             Log.LogInformation("Budget alerts disabled or threshold {Threshold}% removed for organization: {OrganizationId}, skipping", wi.Threshold, wi.OrganizationId);
             return;
         }
