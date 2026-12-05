@@ -1,15 +1,16 @@
 using Exceptionless.Core;
 using Exceptionless.Insulation.Redis;
+using Foundatio.Xunit;
 using StackExchange.Redis;
 using Xunit;
 
 namespace Exceptionless.Tests.Utility;
 
-public sealed class RedisConnectionLeaseStoreTests : IClassFixture<RedisTestFixture>
+public sealed class RedisConnectionLeaseStoreTests : TestWithLoggingBase, IClassFixture<RedisTestFixture>
 {
     private readonly RedisTestFixture _factory;
 
-    public RedisConnectionLeaseStoreTests(RedisTestFixture factory)
+    public RedisConnectionLeaseStoreTests(RedisTestFixture factory, ITestOutputHelper output) : base(output)
     {
         _factory = factory;
     }
@@ -32,7 +33,7 @@ public sealed class RedisConnectionLeaseStoreTests : IClassFixture<RedisTestFixt
         Assert.Equal(10, acquired.Count(value => value));
 
         // Act
-        await Task.Delay(TimeSpan.FromMilliseconds(750), TestContext.Current.CancellationToken);
+        await Task.Delay(TimeSpan.FromMilliseconds(750), TestCancellationToken);
         bool replacementAcquired = await second.TryAcquireAsync("user", "replacement", 10, TimeSpan.FromSeconds(5));
         bool expiredRenewed = await first.RenewAsync("user", connectionIds[Array.FindIndex(acquired, value => value)], TimeSpan.FromSeconds(5));
 

@@ -156,12 +156,14 @@ public sealed class SseConnectionManagerTests : TestWithServices
 public sealed class SseBrokerTests : TestWithServices
 {
     private readonly MessageBusBroker _broker;
+    private readonly ILogger<MessageBusBroker> _brokerLogger;
     private readonly SseConnectionManager _connectionManager;
     private readonly PushConnectionRegistry _connectionRegistry;
 
     public SseBrokerTests(ITestOutputHelper output) : base(output)
     {
         _broker = GetService<MessageBusBroker>();
+        _brokerLogger = GetService<ILogger<MessageBusBroker>>();
         _connectionManager = GetService<SseConnectionManager>();
         _connectionRegistry = GetService<PushConnectionRegistry>();
     }
@@ -537,8 +539,8 @@ public sealed class SseBrokerTests : TestWithServices
         var nonOwnerRegistry = new PushConnectionRegistry(TimeProvider);
         var options = new AppOptions { EnablePush = true };
         var subscriber = GetService<Foundatio.Messaging.IMessageSubscriber>();
-        var ownerBroker = new MessageBusBroker(ownerSse, ownerWebSocket, ownerRegistry, subscriber, options, Log.CreateLogger<MessageBusBroker>());
-        var nonOwnerBroker = new MessageBusBroker(nonOwnerSse, nonOwnerWebSocket, nonOwnerRegistry, subscriber, options, Log.CreateLogger<MessageBusBroker>());
+        var ownerBroker = new MessageBusBroker(ownerSse, ownerWebSocket, ownerRegistry, subscriber, options, _brokerLogger);
+        var nonOwnerBroker = new MessageBusBroker(nonOwnerSse, nonOwnerWebSocket, nonOwnerRegistry, subscriber, options, _brokerLogger);
 
         ownerSse.AddConnection(connectionId, ownerResponse, ownerCancellation.Token);
         Assert.True(ownerRegistry.TryRegister(connectionId, userId, tokenId, ["organization"]));
@@ -578,8 +580,8 @@ public sealed class SseBrokerTests : TestWithServices
         var nonOwnerRegistry = new PushConnectionRegistry(TimeProvider);
         var options = new AppOptions { EnablePush = true };
         var messageBus = GetService<IMessageBus>();
-        var ownerBroker = new MessageBusBroker(ownerSse, ownerWebSocket, ownerRegistry, messageBus, options, Log.CreateLogger<MessageBusBroker>());
-        var nonOwnerBroker = new MessageBusBroker(nonOwnerSse, nonOwnerWebSocket, nonOwnerRegistry, messageBus, options, Log.CreateLogger<MessageBusBroker>());
+        var ownerBroker = new MessageBusBroker(ownerSse, ownerWebSocket, ownerRegistry, messageBus, options, _brokerLogger);
+        var nonOwnerBroker = new MessageBusBroker(nonOwnerSse, nonOwnerWebSocket, nonOwnerRegistry, messageBus, options, _brokerLogger);
 
         await ownerBroker.RunAsync(TestContext.Current.CancellationToken);
         await nonOwnerBroker.RunAsync(TestContext.Current.CancellationToken);
@@ -651,7 +653,7 @@ public sealed class SseDeduplicationTests : TestWithServices
         using var body = new GatedResponseStream();
         var context = new DefaultHttpContext();
         context.Response.Body = body;
-        await using var connection = new SseConnection("blocked-drain", context.Response, GetService<ITextSerializer>(), TestContext.Current.CancellationToken, Log.CreateLogger<SseConnection>(), capacity: 1);
+        await using var connection = new SseConnection("blocked-drain", context.Response, GetService<ITextSerializer>(), TestContext.Current.CancellationToken, _logger, capacity: 1);
         Assert.True(connection.TryWrite(new { type = "SystemNotification", message = "in-flight-critical" }, canDrop: false));
         await body.WriteStarted.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
         Assert.True(connection.TryWrite(new { type = "StackChanged", id = "lost-invalidation" }));
@@ -698,7 +700,7 @@ public sealed class SseDeduplicationTests : TestWithServices
     {
         // Arrange
         using var response = new FakeHttpResponse();
-        await using var connection = new SseConnection("backpressure", response, GetService<ITextSerializer>(), TestContext.Current.CancellationToken, Log.CreateLogger<SseConnection>(), capacity: 2, startImmediately: false);
+        await using var connection = new SseConnection("backpressure", response, GetService<ITextSerializer>(), TestContext.Current.CancellationToken, _logger, capacity: 2, startImmediately: false);
         Assert.True(connection.TryWrite(new { type = "StackChanged", id = "invalidated-stack" }));
         Assert.True(connection.TryWrite(new { type = "SystemNotification", message = "first-critical" }, canDrop: false));
 
@@ -723,7 +725,7 @@ public sealed class SseDeduplicationTests : TestWithServices
     {
         // Arrange
         using var response = new FakeHttpResponse();
-        await using var connection = new SseConnection("multiple-critical", response, GetService<ITextSerializer>(), TestContext.Current.CancellationToken, Log.CreateLogger<SseConnection>(), capacity: 2, startImmediately: false);
+        await using var connection = new SseConnection("multiple-critical", response, GetService<ITextSerializer>(), TestContext.Current.CancellationToken, _logger, capacity: 2, startImmediately: false);
         Assert.True(connection.TryWrite(new { type = "StackChanged", id = "first-invalidation" }));
         Assert.True(connection.TryWrite(new { type = "StackChanged", id = "second-invalidation" }));
 
@@ -767,7 +769,7 @@ public sealed class SseDeduplicationTests : TestWithServices
     {
         // Arrange
         using var response = new FakeHttpResponse();
-        await using var connection = new SseConnection("full-queue", response, GetService<ITextSerializer>(), TestContext.Current.CancellationToken, Log.CreateLogger<SseConnection>(), capacity: 1, startImmediately: false);
+        await using var connection = new SseConnection("full-queue", response, GetService<ITextSerializer>(), TestContext.Current.CancellationToken, _logger, capacity: 1, startImmediately: false);
         var message = new { type = "StackChanged", id = "stack" };
         Assert.True(connection.TryWrite(message));
 
@@ -790,7 +792,7 @@ public sealed class SseDeduplicationTests : TestWithServices
     {
         // Arrange
         using var response = new FakeHttpResponse();
-        await using var connection = new SseConnection("keepalive-backpressure", response, GetService<ITextSerializer>(), TestContext.Current.CancellationToken, Log.CreateLogger<SseConnection>(), capacity: 1, startImmediately: false);
+        await using var connection = new SseConnection("keepalive-backpressure", response, GetService<ITextSerializer>(), TestContext.Current.CancellationToken, _logger, capacity: 1, startImmediately: false);
         Assert.True(connection.TryWriteKeepAlive());
 
         // Act
@@ -836,7 +838,7 @@ public sealed class SseDeduplicationTests : TestWithServices
         using var cts = new CancellationTokenSource();
         var serializer = GetService<ITextSerializer>();
 
-        await using var connection = new SseConnection("dedup-test-2", response, serializer, cts.Token, Log.CreateLogger<SseConnection>());
+        await using var connection = new SseConnection("dedup-test-2", response, serializer, cts.Token, _logger);
 
         // Act
         connection.TryWrite(new { type = "StackChanged", id = "stack-1" });
@@ -860,7 +862,7 @@ public sealed class SseDeduplicationTests : TestWithServices
         using var cts = new CancellationTokenSource();
         var serializer = GetService<ITextSerializer>();
 
-        await using var connection = new SseConnection("dedup-test-3", response, serializer, cts.Token, Log.CreateLogger<SseConnection>());
+        await using var connection = new SseConnection("dedup-test-3", response, serializer, cts.Token, _logger);
 
         var message = new { type = "StackChanged", id = "stack-repeat" };
 
@@ -887,7 +889,7 @@ public sealed class SseDeduplicationTests : TestWithServices
         using var cts = new CancellationTokenSource();
         var serializer = GetService<ITextSerializer>();
 
-        await using var connection = new SseConnection("dedup-test-4", response, serializer, cts.Token, Log.CreateLogger<SseConnection>());
+        await using var connection = new SseConnection("dedup-test-4", response, serializer, cts.Token, _logger);
 
         // Act
         connection.TryWriteKeepAlive();

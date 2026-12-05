@@ -1,15 +1,16 @@
 using Aspire.Hosting.ApplicationModel;
+using Foundatio.Xunit;
 using Xunit;
 
 namespace Exceptionless.Tests.Utility;
 
-public sealed class RedisTestFixtureTests
+public sealed class RedisTestFixtureTests(ITestOutputHelper output) : TestWithLoggingBase(output)
 {
     [Fact]
     public async Task CreateBuilderAsync_RegistersOnlyAnIsolatedRedisContainer()
     {
         // Arrange
-        var cancellationToken = TestContext.Current.CancellationToken;
+        var cancellationToken = TestCancellationToken;
 
         // Act
         await using var builder = await RedisTestFixture.CreateBuilderAsync(cancellationToken);

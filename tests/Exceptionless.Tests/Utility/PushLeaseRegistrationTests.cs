@@ -1,13 +1,14 @@
-using Exceptionless.Core;
 using Exceptionless.Core.Utility;
+using Exceptionless.Core;
 using Exceptionless.Insulation.Redis;
+using Foundatio.Xunit;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace Exceptionless.Tests.Utility;
 
-public sealed class PushLeaseRegistrationTests
+public sealed class PushLeaseRegistrationTests(ITestOutputHelper output) : TestWithLoggingBase(output)
 {
     [Fact]
     public void RedisMessageBusWithoutDistributedCache_UsesDistributedPushLeases()

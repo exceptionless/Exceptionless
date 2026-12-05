@@ -1,10 +1,10 @@
 using Exceptionless.Core.Utility;
-using Exceptionless.Tests.Utility;
+using Foundatio.Xunit;
 using Xunit;
 
 namespace Exceptionless.Tests.Utility;
 
-public sealed class ConnectionLeaseStoreTests
+public sealed class ConnectionLeaseStoreTests(ITestOutputHelper output) : TestWithLoggingBase(output)
 {
     [Fact]
     public async Task TryAcquireAsync_ConcurrentConnections_AcquiresExactlyTheLimit()
