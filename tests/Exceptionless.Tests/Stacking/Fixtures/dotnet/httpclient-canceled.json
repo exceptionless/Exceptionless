@@ -1,0 +1,16 @@
+{
+  "description": "Near miss: the caller canceled (client disconnected, HttpContext.RequestAborted). TaskCanceledException without an inner TimeoutException: noise, not a slow dependency.",
+  "error": {
+    "type": "System.Threading.Tasks.TaskCanceledException",
+    "message": "A task was canceled.",
+    "raw_stack_trace": "   at System.Threading.Tasks.TaskCompletionSourceWithCancellation`1.WaitWithCancellationAsync(CancellationToken cancellationToken)\n   at System.Net.Http.HttpConnectionPool.GetHttp11ConnectionAsync(HttpRequestMessage request, Boolean async, CancellationToken cancellationToken)\n   at System.Net.Http.HttpConnectionPool.SendWithVersionDetectionAndRetryAsync(HttpRequestMessage request, Boolean async, Boolean doRequestAuth, CancellationToken cancellationToken)\n   at System.Net.Http.DiagnosticsHandler.SendAsyncCore(HttpRequestMessage request, Boolean async, CancellationToken cancellationToken)\n   at System.Net.Http.RedirectHandler.SendAsync(HttpRequestMessage request, Boolean async, CancellationToken cancellationToken)\n   at System.Net.Http.HttpClient.<SendAsync>g__Core|83_0(HttpRequestMessage request, HttpCompletionOption completionOption, CancellationTokenSource cts, Boolean disposeCts, CancellationTokenSource pendingRequestsCts, CancellationToken originalCancellationToken)\n   at Acme.Inventory.InventoryClient.PullAsync(String sku) in /src/Acme.Inventory/InventoryClient.cs:line 27\n   at Acme.Web.Controllers.StockController.Get(String sku) in /src/Acme.Web/Controllers/StockController.cs:line 15"
+  },
+  "expected": {
+    "platform": "dotnet",
+    "group": "inventory-http-canceled",
+    "signature": {
+      "ExceptionType": "System.Threading.Tasks.TaskCanceledException",
+      "Method": "Acme.Inventory.InventoryClient.PullAsync"
+    }
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "description": "Same error from a Release container image without PDBs: \"ReadRows(TextReader reader)+MoveNext()\" with no file. The frame must still parse.",
+  "error": {
+    "type": "System.FormatException",
+    "message": "The input string 'abc' was not in a correct format.",
+    "raw_stack_trace": "   at System.Number.ThrowFormatException[TChar](ReadOnlySpan`1 value)\n   at System.Int32.Parse(String s)\n   at Acme.Import.CsvReader.ReadRows(TextReader reader)+MoveNext()\n   at System.Linq.Enumerable.SelectEnumerableIterator`2.MoveNext()\n   at System.Collections.Generic.List`1..ctor(IEnumerable`1 collection)\n   at Acme.Import.Importer.Run(Stream stream)"
+  },
+  "expected": {
+    "platform": "dotnet",
+    "group": "csv-readrows-iterator",
+    "signature": {
+      "ExceptionType": "System.FormatException",
+      "Method": "Acme.Import.CsvReader.ReadRows"
+    }
+  }
+}

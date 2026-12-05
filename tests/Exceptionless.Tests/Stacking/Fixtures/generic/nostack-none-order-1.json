@@ -1,0 +1,15 @@
+{
+  "description": "No stack trace (none hint): ids, email, ISO timestamp and duration are data.",
+  "error": {
+    "type": "OrderNotFoundException",
+    "message": "Order 12345 not found for customer acme@example.com at 2024-01-02T03:04:05Z after 1532ms"
+  },
+  "expected": {
+    "platform": "generic",
+    "group": "nostack-order-notfound-none",
+    "signature": {
+      "ExceptionType": "OrderNotFoundException",
+      "Message": "Order <n> not found for customer <email> at <date> after <n>ms"
+    }
+  }
+}

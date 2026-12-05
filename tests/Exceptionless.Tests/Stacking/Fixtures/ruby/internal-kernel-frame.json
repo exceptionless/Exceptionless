@@ -1,0 +1,19 @@
+{
+  "description": "Ruby 3.4 prints methods written in Ruby inside the VM as <internal:kernel>:168. The frame must parse and count as library code.",
+  "platform": null,
+  "submission_method": null,
+  "message": null,
+  "error": {
+    "type": "StopIteration",
+    "message": "iteration reached an end",
+    "raw_stack_trace": "<internal:kernel>:168:in 'Kernel#loop'\n/app/lib/tasks/importer.rb:31:in 'Importer#run'\n/app/lib/tasks/importer.rb:12:in 'block in <top (required)>'\n/usr/local/bundle/gems/rake-13.2.1/lib/rake/task.rb:281:in 'block in Rake::Task#execute'"
+  },
+  "expected": {
+    "platform": "ruby",
+    "group": "importer-run-stop",
+    "signature": {
+      "ExceptionType": "StopIteration",
+      "Method": "tasks/importer.rb:run"
+    }
+  }
+}

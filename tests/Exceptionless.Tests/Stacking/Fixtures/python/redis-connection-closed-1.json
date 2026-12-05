@@ -1,0 +1,18 @@
+{
+  "description": "redis-py asyncio: a fire-and-forget task's ConnectionError ('Task exception was never retrieved'). Only redis frames: stacks by the innermost redis frame and the message.",
+  "error": {
+    "type": "redis.exceptions.ConnectionError",
+    "message": "Connection closed by server.",
+    "raw_stack_trace": "Traceback (most recent call last):\n  File \"/usr/local/lib/python3.11/site-packages/redis/asyncio/client.py\", line 505, in _try_send_command_parse_response\n    return await conn.retry.call_with_retry(\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.11/site-packages/redis/asyncio/retry.py\", line 62, in call_with_retry\n    await fail(error)\n  File \"/usr/local/lib/python3.11/site-packages/redis/asyncio/client.py\", line 501, in _disconnect_raise\n    raise error\n  File \"/usr/local/lib/python3.11/site-packages/redis/asyncio/retry.py\", line 59, in call_with_retry\n    return await do()\n           ^^^^^^^^^^\n  File \"/usr/local/lib/python3.11/site-packages/redis/asyncio/client.py\", line 488, in _send_command_parse_response\n    return await self.parse_response(conn, command_name, **options)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.11/site-packages/redis/asyncio/client.py\", line 544, in parse_response\n    response = await connection.read_response()\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.11/site-packages/redis/asyncio/connection.py\", line 840, in read_response\n    response = await self._parser.read_response(\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.11/site-packages/redis/asyncio/connection.py\", line 264, in read_response\n    response = await self._read_response(disable_decoding=disable_decoding)\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.11/site-packages/redis/asyncio/connection.py\", line 272, in _read_response\n    raw = await self._readline()\n          ^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.11/site-packages/redis/asyncio/connection.py\", line 348, in _readline\n    raise ConnectionError(SERVER_CLOSED_CONNECTION_ERROR)\nredis.exceptions.ConnectionError: Connection closed by server.",
+    "platform": "python"
+  },
+  "expected": {
+    "platform": "python",
+    "group": "redis-connection-closed",
+    "signature": {
+      "ExceptionType": "redis.exceptions.ConnectionError",
+      "Method": "asyncio/connection.py:_readline",
+      "Message": "Connection closed by server."
+    }
+  }
+}

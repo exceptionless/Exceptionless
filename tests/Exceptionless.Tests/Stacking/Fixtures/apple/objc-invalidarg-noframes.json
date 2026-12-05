@@ -1,0 +1,16 @@
+{
+  "description": "NSInvalidArgumentException captured without a backtrace (message only); the selector and class identify the bug, the instance address doesn't.",
+  "error": {
+    "type": "NSInvalidArgumentException",
+    "message": "-[__NSCFNumber length]: unrecognized selector sent to instance 0x8000000000000000",
+    "platform": "objective-c"
+  },
+  "expected": {
+    "platform": "apple",
+    "group": "objc-unrecognized-selector",
+    "signature": {
+      "ExceptionType": "NSInvalidArgumentException",
+      "Message": "-[__NSCFNumber length]: unrecognized selector sent to instance <hex>"
+    }
+  }
+}

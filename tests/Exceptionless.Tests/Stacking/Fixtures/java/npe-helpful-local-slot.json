@@ -1,0 +1,16 @@
+{
+  "description": "The same NPE from a build compiled without -g: the message names a local slot (\"<local1>\") instead of the variable.",
+  "error": {
+    "type": "java.lang.NullPointerException",
+    "message": "Cannot invoke \"javax.script.ScriptEngine.eval(String)\" because \"<local1>\" is null",
+    "raw_stack_trace": "java.lang.NullPointerException: Cannot invoke \"javax.script.ScriptEngine.eval(String)\" because \"<local1>\" is null\n\tat com.acme.service.JavaScriptServiceImpl.main(JavaScriptServiceImpl.java:55)"
+  },
+  "expected": {
+    "platform": "java",
+    "group": "npe-script-engine",
+    "signature": {
+      "ExceptionType": "java.lang.NullPointerException",
+      "Method": "com.acme.service.JavaScriptServiceImpl.main"
+    }
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "description": "Sidekiq 6.5 on shutdown: @callback is nil in a rescue block; only Sidekiq frames. Ruby 3.1 message 'for nil:NilClass' plus error_highlight lines.",
+  "platform": null,
+  "submission_method": null,
+  "message": null,
+  "error": {
+    "type": "NoMethodError",
+    "message": "undefined method `call' for nil:NilClass\n\n      @callback.call(self, ex)\n               ^^^^^",
+    "raw_stack_trace": "/vendor/ruby/3.1.0/gems/sidekiq-6.5.0/lib/sidekiq/processor.rb:73:in `rescue in run'\n/vendor/ruby/3.1.0/gems/sidekiq-6.5.0/lib/sidekiq/processor.rb:67:in `run'\n/vendor/ruby/3.1.0/gems/sidekiq-6.5.0/lib/sidekiq/component.rb:8:in `watchdog'\n/vendor/ruby/3.1.0/gems/sidekiq-6.5.0/lib/sidekiq/component.rb:17:in `block in safe_thread'"
+  },
+  "expected": {
+    "platform": "ruby",
+    "group": "sidekiq-shutdown-callback",
+    "signature": {
+      "ExceptionType": "NoMethodError",
+      "Method": "sidekiq/processor.rb:run",
+      "Message": "undefined method 'call' for nil"
+    }
+  }
+}

@@ -16,11 +16,13 @@
         deleteProjectData,
         getProjectConfig,
         getProjectQuery,
+        getProjectStackingQuery,
         postProjectConfig,
         postProjectData,
         updateProject
     } from '#features/projects/api.svelte.ts';
     import ProjectLogLevel from '#features/projects/components/project-log-level.svelte';
+    import ProjectStackingSettings from '#features/projects/components/project-stacking-settings.svelte';
 
     let toastId = $state<number | string>();
     const projectId = $derived(page.params.projectId || '');
@@ -39,6 +41,16 @@
             }
         }
     });
+
+    // Platform-aware stacking (version 2) uses stacking rules instead of the User Namespaces and Common Methods settings.
+    const stackingQuery = getProjectStackingQuery({
+        route: {
+            get id() {
+                return projectId;
+            }
+        }
+    });
+    const usesLegacyStacking = $derived(stackingQuery.data !== undefined && stackingQuery.data.version < 2);
 
     const projectConfigQuery = getProjectConfig({
         route: {
@@ -254,23 +266,28 @@
     <section class="space-y-2" id="error-stacking">
         <H4>Error Stacking</H4>
         <div class="space-y-4">
-            <div class="space-y-2">
-                <Large>User Namespaces</Large>
-                <Muted
-                    >A comma delimited list of the namespace names that your applications code belongs to. If this value is set, only methods inside of these
-                    namespaces will be considered as stacking targets.</Muted
-                >
-                <Input type="text" placeholder="Example: Contoso" bind:value={userNamespaces} onchange={debouncedSaveUserNamespaces} />
-            </div>
+            <ProjectStackingSettings {projectId} />
 
-            <div class="space-y-2">
-                <Large>Common Methods</Large>
-                <Muted
-                    >A comma delimited list of common method names that should not be used as stacking targets. This is useful when your code contains shared
-                    utility methods that throw a lot of errors.</Muted
-                >
-                <Input type="text" placeholder="Example: Assert, Writeline" bind:value={commonMethods} onchange={debouncedSaveCommonMethods} />
-            </div>
+            {#if usesLegacyStacking}
+                <div class="space-y-2">
+                    <Large>User Namespaces</Large>
+                    <Muted
+                        >A comma delimited list of the namespace names that your applications code belongs to. If this value is set, only methods inside of
+                        these namespaces will be considered as stacking targets.</Muted
+                    >
+                    <Input type="text" placeholder="Example: Contoso" bind:value={userNamespaces} onchange={debouncedSaveUserNamespaces} />
+                </div>
+
+                <div class="space-y-2">
+                    <Large>Common Methods</Large>
+                    <Muted
+                        >A comma delimited list of common method names that should not be used as stacking targets. This is useful when your code contains
+                        shared utility methods that throw a lot of errors.</Muted
+                    >
+                    <Input type="text" placeholder="Example: Assert, Writeline" bind:value={commonMethods} onchange={debouncedSaveCommonMethods} />
+                    <Muted>Upgrading to Platform-aware stacking turns User Namespaces and Common Methods into stacking rules.</Muted>
+                </div>
+            {/if}
 
             <div class="space-y-2">
                 <Large>JavaScript Source Maps</Large>

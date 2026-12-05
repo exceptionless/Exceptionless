@@ -1,0 +1,18 @@
+{
+  "description": "Same after a GHC upgrade: base's line numbers and the package id change ('base-4.18.0.0:GHC.List').",
+  "error": {
+    "type": "ErrorCall",
+    "message": "Prelude.head: empty list",
+    "raw_stack_trace": "app: Prelude.head: empty list\nCallStack (from HasCallStack):\n  error, called at libraries/base/GHC/List.hs:1782:3 in base-4.18.0.0:GHC.List\n  errorEmptyList, called at libraries/base/GHC/List.hs:89:11 in base-4.18.0.0:GHC.List\n  badHead, called at libraries/base/GHC/List.hs:83:28 in base-4.18.0.0:GHC.List\n  head, called at app/Main.hs:12:15 in main:Main",
+    "platform": "haskell"
+  },
+  "expected": {
+    "platform": "generic",
+    "group": "haskell-head-main",
+    "signature": {
+      "ExceptionType": "ErrorCall",
+      "Message": "Prelude.head: empty list",
+      "TraceShape": "563f3b96698e0a7d674188192e5a5dc2b8d3b3d0"
+    }
+  }
+}

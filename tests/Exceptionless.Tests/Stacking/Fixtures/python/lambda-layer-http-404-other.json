@@ -1,0 +1,18 @@
+{
+  "description": "Near miss: a 404 from another function of the same Lambda. Must not merge with lambda_handler's 404 just because both end in the layer's requests frame.",
+  "error": {
+    "type": "requests.exceptions.HTTPError",
+    "message": "404 Client Error: Not Found for url: https://catalog.example.com/api/inventory/9",
+    "raw_stack_trace": "Traceback (most recent call last):\n  File \"/var/task/app.py\", line 41, in sync_inventory\n    resp.raise_for_status()\n  File \"/opt/python/requests/models.py\", line 1021, in raise_for_status\n    raise HTTPError(http_error_msg, response=self)\nrequests.exceptions.HTTPError: 404 Client Error: Not Found for url: https://catalog.example.com/api/inventory/9",
+    "platform": "python"
+  },
+  "expected": {
+    "platform": "python",
+    "group": "lambda-sync-404",
+    "signature": {
+      "ExceptionType": "requests.exceptions.HTTPError",
+      "Method": "app.py:sync_inventory",
+      "HttpStatus": "404"
+    }
+  }
+}

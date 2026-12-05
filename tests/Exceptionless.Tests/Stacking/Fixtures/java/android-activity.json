@@ -1,0 +1,17 @@
+{
+  "description": "An Android crash: the activity's startup failure wraps the error; the stack uses the app frame in the cause.",
+  "platform": "android",
+  "error": {
+    "type": "java.lang.RuntimeException",
+    "message": "Unable to start activity ComponentInfo{com.acme.app/com.acme.app.CheckoutActivity}: java.lang.NullPointerException",
+    "raw_stack_trace": "java.lang.RuntimeException: Unable to start activity ComponentInfo{com.acme.app/com.acme.app.CheckoutActivity}: java.lang.NullPointerException\n\tat android.app.ActivityThread.performLaunchActivity(ActivityThread.java:3782)\n\tat android.app.ActivityThread.handleLaunchActivity(ActivityThread.java:3922)\n\tat android.os.Handler.dispatchMessage(Handler.java:106)\n\tat android.os.Looper.loop(Looper.java:288)\n\tat android.app.ActivityThread.main(ActivityThread.java:7918)\n\tat java.lang.reflect.Method.invoke(Native Method)\n\tat com.android.internal.os.ZygoteInit.main(ZygoteInit.java:936)\nCaused by: java.lang.NullPointerException: Attempt to invoke virtual method 'int com.acme.app.Cart.getTotal()' on a null object reference\n\tat com.acme.app.CheckoutActivity.onCreate(CheckoutActivity.kt:42)\n\tat android.app.Activity.performCreate(Activity.java:8342)\n\t... 6 more"
+  },
+  "expected": {
+    "platform": "java",
+    "group": "android-checkout-create",
+    "signature": {
+      "ExceptionType": "java.lang.NullPointerException",
+      "Method": "com.acme.app.CheckoutActivity.onCreate"
+    }
+  }
+}

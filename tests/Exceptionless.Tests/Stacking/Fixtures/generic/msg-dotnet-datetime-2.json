@@ -1,0 +1,15 @@
+{
+  "description": "Same problem: .NET DateTime.ToString() in en-US (M/d/yyyy h:mm:ss tt)",
+  "error": {
+    "type": "ApplicationError",
+    "message": "Lease expired at 11/30/2024 9:15:00 PM"
+  },
+  "expected": {
+    "platform": "generic",
+    "group": "msg-lock-expired",
+    "signature": {
+      "ExceptionType": "ApplicationError",
+      "Message": "Lease expired at <date>"
+    }
+  }
+}

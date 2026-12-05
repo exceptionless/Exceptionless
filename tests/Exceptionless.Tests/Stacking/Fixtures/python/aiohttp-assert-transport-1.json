@@ -1,0 +1,17 @@
+{
+  "description": "aiohttp server: a bare AssertionError raised entirely inside aiohttp (logged by asyncio as 'Task exception was never retrieved'). No app frame and no message: stacks by the innermost library frame.",
+  "error": {
+    "type": "AssertionError",
+    "message": "",
+    "raw_stack_trace": "Traceback (most recent call last):\n  File \"/usr/local/lib/python3.9/site-packages/aiohttp/web_protocol.py\", line 505, in start\n    request = self._request_factory(message, payload, self, writer, handler)\n  File \"/usr/local/lib/python3.9/site-packages/aiohttp/web_app.py\", line 446, in _make_request\n    return _cls(\n  File \"/usr/local/lib/python3.9/site-packages/aiohttp/web_request.py\", line 811, in __init__\n    super().__init__(*args, **kwargs)\n  File \"/usr/local/lib/python3.9/site-packages/aiohttp/web_request.py\", line 188, in __init__\n    assert transport is not None\nAssertionError",
+    "platform": "python"
+  },
+  "expected": {
+    "platform": "python",
+    "group": "aiohttp-assert-transport",
+    "signature": {
+      "ExceptionType": "AssertionError",
+      "Method": "aiohttp/web_request.py:__init__"
+    }
+  }
+}

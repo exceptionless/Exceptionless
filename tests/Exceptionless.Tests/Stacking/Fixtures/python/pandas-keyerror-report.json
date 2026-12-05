@@ -1,0 +1,17 @@
+{
+  "description": "Near miss: a different user function in another module looks up a missing DataFrame column. Same pandas internals, different place in the app: a separate stack.",
+  "error": {
+    "type": "KeyError",
+    "message": "'revenue'",
+    "raw_stack_trace": "Traceback (most recent call last):\n  File \"/app/.venv/lib/python3.11/site-packages/pandas/core/indexes/base.py\", line 3790, in get_loc\n    return self._engine.get_loc(casted_key)\n  File \"index.pyx\", line 152, in pandas._libs.index.IndexEngine.get_loc\n  File \"index.pyx\", line 181, in pandas._libs.index.IndexEngine.get_loc\n  File \"pandas/_libs/hashtable_class_helper.pxi\", line 7080, in pandas._libs.hashtable.PyObjectHashTable.get_item\n  File \"pandas/_libs/hashtable_class_helper.pxi\", line 7088, in pandas._libs.hashtable.PyObjectHashTable.get_item\nKeyError: 'revenue'\n\nThe above exception was the direct cause of the following exception:\n\nTraceback (most recent call last):\n  File \"/app/reports/monthly.py\", line 41, in build_summary\n    total = df['revenue'].sum()\n  File \"/app/.venv/lib/python3.11/site-packages/pandas/core/frame.py\", line 3761, in __getitem__\n    indexer = self.columns.get_loc(key)\n  File \"/app/.venv/lib/python3.11/site-packages/pandas/core/indexes/base.py\", line 3792, in get_loc\n    raise KeyError(key) from err\nKeyError: 'revenue'",
+    "platform": "python"
+  },
+  "expected": {
+    "platform": "python",
+    "group": "pandas-report-column",
+    "signature": {
+      "ExceptionType": "KeyError",
+      "Method": "reports/monthly.py:build_summary"
+    }
+  }
+}

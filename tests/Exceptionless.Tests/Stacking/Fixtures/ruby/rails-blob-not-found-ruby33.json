@@ -1,0 +1,20 @@
+{
+  "description": "The same error on Ruby 3.3 (backtick labels without the class).",
+  "platform": null,
+  "submission_method": null,
+  "message": null,
+  "error": {
+    "type": "ActiveRecord::RecordNotFound",
+    "message": "Couldn't find ActiveStorage::Blob with 'id'=118",
+    "raw_stack_trace": "/usr/local/bundle/gems/activerecord-8.0.1/lib/active_record/core.rb:269:in `find'\n/usr/local/bundle/gems/activerecord-8.0.1/lib/active_record/signed_id.rb:74:in `find_signed!'\n/usr/local/bundle/gems/activestorage-8.0.1/app/models/active_storage/blob.rb:77:in `find_signed!'\n/usr/local/bundle/gems/activestorage-8.0.1/app/controllers/concerns/active_storage/set_blob.rb:12:in `set_blob'\n/usr/local/bundle/gems/activesupport-8.0.1/lib/active_support/callbacks.rb:361:in `block in make_lambda'\n/usr/local/bundle/gems/activesupport-8.0.1/lib/active_support/callbacks.rb:178:in `block in call'\n/usr/local/bundle/gems/actionpack-8.0.1/lib/abstract_controller/callbacks.rb:34:in 'block (2 levels) in <module:Callbacks>'\n/usr/local/bundle/gems/activesupport-8.0.1/lib/active_support/callbacks.rb:179:in `call'\n/usr/local/bundle/gems/activesupport-8.0.1/lib/active_support/callbacks.rb:558:in `block in invoke_before'\n/usr/local/bundle/gems/activesupport-8.0.1/lib/active_support/callbacks.rb:558:in `each'\n/usr/local/bundle/gems/activesupport-8.0.1/lib/active_support/callbacks.rb:558:in `invoke_before'\n/usr/local/bundle/gems/activesupport-8.0.1/lib/active_support/callbacks.rb:108:in `run_callbacks'\n/usr/local/bundle/gems/actionpack-8.0.1/lib/abstract_controller/callbacks.rb:260:in `process_action'\n/usr/local/bundle/gems/actionpack-8.0.1/lib/action_controller/metal/rescue.rb:27:in `process_action'\n/usr/local/bundle/gems/actionpack-8.0.1/lib/action_controller/metal/instrumentation.rb:76:in `block in process_action'\n/usr/local/bundle/gems/activesupport-8.0.1/lib/active_support/notifications.rb:212:in `instrument'\n/usr/local/bundle/gems/actionpack-8.0.1/lib/action_controller/metal/instrumentation.rb:75:in `process_action'\n/usr/local/bundle/gems/actionpack-8.0.1/lib/action_controller/metal/params_wrapper.rb:259:in `process_action'\n/usr/local/bundle/gems/activerecord-8.0.1/lib/active_record/railties/controller_runtime.rb:39:in `process_action'\n/usr/local/bundle/gems/actionpack-8.0.1/lib/abstract_controller/base.rb:163:in `process'\n/usr/local/bundle/gems/actionview-8.0.1/lib/action_view/rendering.rb:40:in `process'\n/usr/local/bundle/gems/actionpack-8.0.1/lib/action_controller/metal/live.rb:294:in `block (2 levels) in process'\n/usr/local/bundle/gems/activesupport-8.0.1/lib/active_support/concurrency/share_lock.rb:161:in `sharing'\n/usr/local/bundle/gems/activesupport-8.0.1/lib/active_support/dependencies/interlock.rb:37:in `running'\n/usr/local/bundle/gems/actionpack-8.0.1/lib/action_controller/metal/live.rb:285:in `block in process'\n/usr/local/bundle/gems/actionpack-8.0.1/lib/action_controller/metal/live.rb:382:in `block in new_controller_thread'\n/usr/local/bundle/gems/concurrent-ruby-1.3.5/lib/concurrent-ruby/concurrent/executor/ruby_thread_pool_executor.rb:359:in `run_task'\n/usr/local/bundle/gems/concurrent-ruby-1.3.5/lib/concurrent-ruby/concurrent/executor/ruby_thread_pool_executor.rb:350:in `block (3 levels) in create_worker'\n<internal:kernel>:187:in `loop'\n/usr/local/bundle/gems/concurrent-ruby-1.3.5/lib/concurrent-ruby/concurrent/executor/ruby_thread_pool_executor.rb:341:in `block (2 levels) in create_worker'\n/usr/local/bundle/gems/concurrent-ruby-1.3.5/lib/concurrent-ruby/concurrent/executor/ruby_thread_pool_executor.rb:340:in `catch'\n/usr/local/bundle/gems/concurrent-ruby-1.3.5/lib/concurrent-ruby/concurrent/executor/ruby_thread_pool_executor.rb:340:in `block in create_worker'"
+  },
+  "expected": {
+    "platform": "ruby",
+    "group": "blob-not-found",
+    "signature": {
+      "ExceptionType": "ActiveRecord::RecordNotFound",
+      "Method": "active_record/core.rb:find",
+      "Message": "Couldn't find ActiveStorage::Blob with 'id'=<n>"
+    }
+  }
+}

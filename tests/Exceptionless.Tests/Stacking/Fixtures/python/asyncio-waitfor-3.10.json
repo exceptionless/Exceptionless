@@ -1,0 +1,17 @@
+{
+  "description": "The same wait_for timeout on Python 3.10, where asyncio raises its own asyncio.exceptions.TimeoutError (an alias of the builtin TimeoutError since 3.11) and prints no ^^^ markers. Upgrading Python must not move the error to a new stack.",
+  "error": {
+    "type": "asyncio.exceptions.TimeoutError",
+    "message": "",
+    "raw_stack_trace": "Traceback (most recent call last):\n  File \"/usr/local/lib/python3.10/asyncio/tasks.py\", line 500, in wait_for\n    return fut.result()\n  File \"/app/jobs/prices.py\", line 18, in fetch_prices\n    await asyncio.sleep(10)\n  File \"/usr/local/lib/python3.10/asyncio/tasks.py\", line 649, in sleep\n    return await future\nasyncio.exceptions.CancelledError\n\nDuring handling of the above exception, another exception occurred:\n\nTraceback (most recent call last):\n  File \"/app/worker.py\", line 8, in show\n    fn()\n  File \"/app/worker.py\", line 19, in <lambda>\n    \"waitfor\": lambda: asyncio.run(prices.refresh_wait_for()),\n  File \"/usr/local/lib/python3.10/asyncio/runners.py\", line 190, in run\n    return runner.run(main)\n  File \"/usr/local/lib/python3.10/asyncio/runners.py\", line 118, in run\n    return self._loop.run_until_complete(task)\n  File \"/usr/local/lib/python3.10/asyncio/base_events.py\", line 654, in run_until_complete\n    return future.result()\n  File \"/app/jobs/prices.py\", line 27, in refresh_wait_for\n    await asyncio.wait_for(fetch_prices(), 0.01)\n  File \"/usr/local/lib/python3.10/asyncio/tasks.py\", line 502, in wait_for\n    raise exceptions.TimeoutError() from exc\nasyncio.exceptions.TimeoutError",
+    "platform": "python"
+  },
+  "expected": {
+    "platform": "python",
+    "group": "asyncio-waitfor-refresh",
+    "signature": {
+      "ExceptionType": "TimeoutError",
+      "Method": "jobs/prices.py:refresh_wait_for"
+    }
+  }
+}

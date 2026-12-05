@@ -1,0 +1,18 @@
+{
+  "description": "glibc backtrace_symbols() output logged from a signal handler (backtrace(3) example).",
+  "error": {
+    "type": "SIGABRT",
+    "message": "Aborted",
+    "raw_stack_trace": "./prog(myfunc3+0x5c) [0x80487f0]\n./prog [0x8048871]\n./prog(myfunc+0x21) [0x8048894]\n./prog(myfunc+0x1a) [0x804888d]\n./prog(myfunc+0x1a) [0x804888d]\n./prog(main+0x65) [0x80488fb]\n/lib/libc.so.6(__libc_start_main+0xdc) [0xb7e38f9c]\n./prog [0x8048711]",
+    "platform": "c"
+  },
+  "expected": {
+    "platform": "generic",
+    "group": "c-myfunc3",
+    "signature": {
+      "ExceptionType": "SIGABRT",
+      "Message": "Aborted",
+      "TraceShape": "13b347395325d387c6db8ec9c081a8d65ff0ae2a"
+    }
+  }
+}

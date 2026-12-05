@@ -1,0 +1,16 @@
+{
+  "description": "Ktor server can't find its module function at startup: Ktor's frames (with access$ and $$special$$inlined$forEach$lambda$1 names) are library code; the app's main is the frame.",
+  "error": {
+    "type": "java.lang.ClassNotFoundException",
+    "message": "Module function cannot be found for the fully qualified name 'com.acme.ApplicationKt.module'",
+    "raw_stack_trace": "java.lang.ClassNotFoundException: Module function cannot be found for the fully qualified name 'com.acme.ApplicationKt.module'\n\tat io.ktor.server.engine.ApplicationEngineEnvironmentReloading.executeModuleFunction(ApplicationEngineEnvironmentReloading.kt:367)\n\tat io.ktor.server.engine.ApplicationEngineEnvironmentReloading.access$executeModuleFunction(ApplicationEngineEnvironmentReloading.kt:33)\n\tat io.ktor.server.engine.ApplicationEngineEnvironmentReloading$instantiateAndConfigureApplication$1$$special$$inlined$forEach$lambda$1.invoke(ApplicationEngineEnvironmentReloading.kt:287)\n\tat io.ktor.server.engine.ApplicationEngineEnvironmentReloading$instantiateAndConfigureApplication$1$$special$$inlined$forEach$lambda$1.invoke(ApplicationEngineEnvironmentReloading.kt:33)\n\tat io.ktor.server.engine.ApplicationEngineEnvironmentReloading.avoidingDoubleStartupFor(ApplicationEngineEnvironmentReloading.kt:320)\n\tat io.ktor.server.engine.ApplicationEngineEnvironmentReloading.access$avoidingDoubleStartupFor(ApplicationEngineEnvironmentReloading.kt:33)\n\tat io.ktor.server.engine.ApplicationEngineEnvironmentReloading$instantiateAndConfigureApplication$1.invoke(ApplicationEngineEnvironmentReloading.kt:286)\n\tat io.ktor.server.engine.ApplicationEngineEnvironmentReloading$instantiateAndConfigureApplication$1.invoke(ApplicationEngineEnvironmentReloading.kt:33)\n\tat io.ktor.server.engine.ApplicationEngineEnvironmentReloading.avoidingDoubleStartup(ApplicationEngineEnvironmentReloading.kt:302)\n\tat io.ktor.server.engine.ApplicationEngineEnvironmentReloading.instantiateAndConfigureApplication(ApplicationEngineEnvironmentReloading.kt:284)\n\tat io.ktor.server.engine.ApplicationEngineEnvironmentReloading.createApplication(ApplicationEngineEnvironmentReloading.kt:137)\n\tat io.ktor.server.engine.ApplicationEngineEnvironmentReloading.start(ApplicationEngineEnvironmentReloading.kt:257)\n\tat io.ktor.server.netty.NettyApplicationEngine.start(NettyApplicationEngine.kt:116)\n\tat io.ktor.server.netty.NettyApplicationEngine.start(NettyApplicationEngine.kt:22)\n\tat io.ktor.server.engine.ApplicationEngine$DefaultImpls.start$default(ApplicationEngine.kt:56)\n\tat io.ktor.server.netty.EngineMain.main(EngineMain.kt:21)\n\tat com.acme.ApplicationKt.main(Application.kt:14)\nProcess finished with exit code 1"
+  },
+  "expected": {
+    "platform": "java",
+    "group": "ktor-module-missing",
+    "signature": {
+      "ExceptionType": "java.lang.ClassNotFoundException",
+      "Method": "com.acme.ApplicationKt.main"
+    }
+  }
+}

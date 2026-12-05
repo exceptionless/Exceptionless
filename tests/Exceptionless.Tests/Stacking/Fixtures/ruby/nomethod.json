@@ -1,0 +1,17 @@
+{
+  "description": "A different error in a model.",
+  "platform": "ruby",
+  "error": {
+    "type": "NoMethodError",
+    "message": "undefined method 'total' for nil",
+    "raw_stack_trace": "/app/app/models/invoice.rb:27:in 'Invoice#amount_due'\n/app/app/controllers/invoices_controller.rb:14:in 'InvoicesController#show'"
+  },
+  "expected": {
+    "platform": "ruby",
+    "group": "invoice-amount-due",
+    "signature": {
+      "ExceptionType": "NoMethodError",
+      "Method": "models/invoice.rb:amount_due"
+    }
+  }
+}

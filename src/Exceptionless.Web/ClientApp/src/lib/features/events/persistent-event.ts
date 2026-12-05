@@ -5,7 +5,7 @@ import { isJSONString, isObject } from '#shared/typing.ts';
 import { buildUrl } from '#shared/url.ts';
 
 import type { PersistentEvent } from './models';
-import type { ErrorInfo, ParameterInfo, SimpleErrorInfo, StackFrameInfo } from './models/event-data';
+import type { ErrorInfo, InnerErrorInfo, ParameterInfo, SimpleErrorInfo, StackFrameInfo } from './models/event-data';
 
 export type ErrorData = {
     data: Record<string, unknown>;
@@ -18,6 +18,38 @@ export type ExtendedDataItem = {
     promoted?: boolean;
     title: string;
 };
+
+/** Returns the error, its inner chain, and every aggregate child (depth first). */
+export function getAllErrors<T extends ErrorInfo | InnerErrorInfo>(error: T | undefined): T[] {
+    const errors: T[] = [];
+    for (const current of getErrors(error)) {
+        errors.push(current);
+        for (const child of current.inner_errors ?? []) {
+            errors.push(...getAllErrors(child as T));
+        }
+    }
+
+    return errors;
+}
+
+/**
+ * The error and its inner chain whose stack traces are shown, outermost first. A raw trace already prints the causes the
+ * server parsed out of it (Exception.ToString(), Java's "Caused by:", a Python traceback), so those aren't repeated.
+ */
+export function getDisplayedErrors(error: ErrorInfo | undefined): ErrorInfo[] {
+    const errors: ErrorInfo[] = [];
+    let isInRawTrace = false;
+    for (const current of getErrors(error)) {
+        if (isInRawTrace && !current.raw_stack_trace) {
+            continue;
+        }
+
+        errors.push(current);
+        isInRawTrace ||= showsRawStackTrace(current);
+    }
+
+    return errors;
+}
 
 export function getErrorData(event: PersistentEvent): ErrorData[] {
     const exceptions = getErrorsFromEvent(event);
@@ -68,12 +100,18 @@ export function getErrorData(event: PersistentEvent): ErrorData[] {
         .filter((errorData) => !!errorData) as ErrorData[];
 }
 
-export function getErrorInfoStackTrace(error: ErrorInfo) {
+export function getErrorInfoStackTrace(error: ErrorInfo): string {
     function buildStackFrames(errors: ErrorInfo[]) {
         let frames = '';
         errors.forEach((error, index) => {
             const stackTrace = error.stack_trace;
-            if (stackTrace) {
+            if (showsRawStackTrace(error)) {
+                frames += `${error.raw_stack_trace}\r\n`;
+
+                if (index < errors.length - 1) {
+                    frames += '--- End of inner exception stack trace ---';
+                }
+            } else if (stackTrace?.length) {
                 stackTrace.forEach((trace) => {
                     frames += `${getStackFrame(trace)}\r\n`;
                 });
@@ -87,8 +125,13 @@ export function getErrorInfoStackTrace(error: ErrorInfo) {
         return frames;
     }
 
-    const errors = getErrors(error);
-    return getStackTraceHeader(errors) + buildStackFrames(errors.reverse());
+    const errors = getDisplayedErrors(error);
+    // Any error in the chain can carry inner_errors, not just the outermost one.
+    const aggregate = errors
+        .flatMap((current) => current.inner_errors ?? [])
+        .map((child) => `\r\n--- Inner error ---\r\n${getErrorInfoStackTrace(child as ErrorInfo)}`)
+        .join('');
+    return getStackTraceHeader(errors) + buildStackFrames(errors.reverse()) + aggregate;
 }
 
 export function getErrors<T extends ErrorInfo | SimpleErrorInfo>(error: T | undefined): T[] {
@@ -272,10 +315,26 @@ export function hasErrorOrSimpleError(event: null | PersistentEvent): boolean {
     return !!event?.data?.['@error'] || !!event?.data?.['@simple_error'];
 }
 
+/**
+ * Java, Python, Ruby and PHP print the error's type and message above its frames, so a raw trace that starts with the
+ * type already has the header.
+ */
+export function rawStackTraceHasHeader(error: InnerErrorInfo): boolean {
+    return !!error.type && showsRawStackTrace(error) && error.raw_stack_trace!.trimStart().startsWith(error.type);
+}
+
+/**
+ * Shows the trace as the runtime printed it, which is what developers recognize on every platform. Frames are drawn only
+ * for clients that send them structured, or once source maps have mapped them to the original code.
+ */
+export function showsRawStackTrace(error: InnerErrorInfo): boolean {
+    return !!error.raw_stack_trace && !error.stack_trace?.some((frame) => frame.data?.['@source_map']);
+}
+
 function getErrorsFromEvent(event: PersistentEvent): ErrorInfo[] | SimpleErrorInfo[] {
     const error = event.data?.['@error'];
     if (error) {
-        return getErrors(error);
+        return getAllErrors(error);
     }
 
     const simpleError = event.data?.['@simple_error'];

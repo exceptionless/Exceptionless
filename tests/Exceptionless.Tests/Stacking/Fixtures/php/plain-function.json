@@ -1,0 +1,17 @@
+{
+  "description": "A function outside a class is identified by its name: PHP doesn't allow declaring it twice.",
+  "platform": "php",
+  "error": {
+    "type": "TypeError",
+    "message": "format_price(): Argument #1 ($amount) must be of type float, string given",
+    "raw_stack_trace": "#0 /var/www/html/includes/cart.php(19): format_price()\n#1 /var/www/html/cart.php(7): render_cart()\n#2 {main}"
+  },
+  "expected": {
+    "platform": "php",
+    "group": "format-price",
+    "signature": {
+      "ExceptionType": "TypeError",
+      "Method": "format_price"
+    }
+  }
+}

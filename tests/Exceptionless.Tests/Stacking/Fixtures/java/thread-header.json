@@ -1,0 +1,12 @@
+{
+  "description": "printStackTrace from an uncaught exception starts with the thread name; class loader prefixes are dropped.",
+  "error": {
+    "type": "java.lang.IllegalStateException",
+    "message": "Coupon expired",
+    "raw_stack_trace": "Exception in thread \"main\" java.lang.IllegalStateException: Coupon expired\n\tat app//com.acme.checkout.CouponService.apply(CouponService.java:51)\n\tat app//com.acme.checkout.Main.main(Main.java:9)"
+  },
+  "expected": {
+    "platform": "java",
+    "group": "coupon-apply"
+  }
+}

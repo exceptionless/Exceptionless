@@ -1,0 +1,12 @@
+{
+  "description": "The same bug from another release directory.",
+  "error": {
+    "type": "TypeError",
+    "message": "Cannot destructure property 'email' of 'req.body' as it is undefined.",
+    "raw_stack_trace": "TypeError: Cannot destructure property 'email' of 'req.body' as it is undefined.\n    at createUser (/srv/releases/20240115T1031/app/src/routes/users.js:44:11)\n    at Layer.handle [as handle_request] (/srv/releases/20240115T1031/app/node_modules/express/lib/router/layer.js:95:5)\n    at next (/srv/releases/20240115T1031/app/node_modules/express/lib/router/route.js:149:13)\n    at Route.dispatch (/srv/releases/20240115T1031/app/node_modules/express/lib/router/route.js:119:3)\n    at process.processTicksAndRejections (node:internal/process/task_queues:95:5)"
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "node-create-user"
+  }
+}

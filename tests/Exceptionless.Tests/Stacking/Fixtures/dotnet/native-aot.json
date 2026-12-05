@@ -1,0 +1,28 @@
+{
+  "description": "Native AOT prints offsets instead of file names.",
+  "error": {
+    "type": "System.ArgumentException",
+    "message": "Value does not fall within the expected range.",
+    "raw_stack_trace": "   at Acme.Cli.Commands.SyncCommand.Run(String[]) + 0x9c\n   at Acme.Cli.Program.Main(String[]) + 0x2a"
+  },
+  "expected": {
+    "platform": "dotnet",
+    "group": "aot-sync-run",
+    "signature": {
+      "ExceptionType": "System.ArgumentException",
+      "Method": "Acme.Cli.Commands.SyncCommand.Run"
+    },
+    "frames": [
+      {
+        "declaring_namespace": "Acme.Cli.Commands",
+        "declaring_type": "SyncCommand",
+        "name": "Run",
+        "parameters": [
+          {
+            "type": "String[]"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -3,6 +3,7 @@ using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Repositories;
 using Exceptionless.Core.Repositories.Queries;
+using Exceptionless.Core.Stacking;
 using Exceptionless.Tests.Utility;
 using Foundatio.Caching;
 using Foundatio.Repositories;
@@ -27,6 +28,23 @@ public sealed class ProjectRepositoryTests : IntegrationTestsBase
         _cache = GetService<ICacheClient>();
         _repository = GetService<IProjectRepository>();
         _serializer = GetService<ITextSerializer>();
+    }
+
+    [Fact]
+    public async Task AddAsync_WithoutStackingVersion_StartsOnTheLatestVersion()
+    {
+        // Arrange
+        var project = _projectData.GenerateSampleProject();
+        project.StackingVersion = null;
+        var legacy = _projectData.GenerateProject(generateId: true, organizationId: project.OrganizationId);
+        legacy.StackingVersion = StackingVersions.Legacy;
+
+        // Act
+        await _repository.AddAsync([project, legacy], o => o.ImmediateConsistency());
+
+        // Assert
+        Assert.Equal(StackingVersions.Latest, (await _repository.GetByIdAsync(project.Id))!.StackingVersion);
+        Assert.Equal(StackingVersions.Legacy, (await _repository.GetByIdAsync(legacy.Id))!.StackingVersion);
     }
 
     [Fact]

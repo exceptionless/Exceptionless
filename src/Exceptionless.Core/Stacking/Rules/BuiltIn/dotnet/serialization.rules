@@ -1,0 +1,4 @@
+# Serialization
+# Serializers, mappers and validators.
+
+namespace:Newtonsoft.Json,AutoMapper,Mapster,FluentValidation,ProtoBuf,MessagePack,YamlDotNet,CsvHelper -> library

@@ -1,0 +1,16 @@
+{
+  "description": "The same after moving to Scala 2.12+, where closures compile to $anonfun$ methods instead of classes.",
+  "error": {
+    "type": "play.api.Application$$anon$1",
+    "message": "Execution exception[[RuntimeException: java.lang.ExceptionInInitializerError]]",
+    "raw_stack_trace": "play.api.Application$$anon$1: Execution exception[[RuntimeException: java.lang.ExceptionInInitializerError]]\n\tat play.api.Application$class.handleError(Application.scala:296)\n\tat play.api.DefaultApplication.handleError(Application.scala:402)\n\tat play.core.server.netty.PlayDefaultUpstreamHandler$$anonfun$14$$anonfun$apply$1.applyOrElse(PlayDefaultUpstreamHandler.scala:205)\n\tat play.core.server.netty.PlayDefaultUpstreamHandler$$anonfun$14$$anonfun$apply$1.applyOrElse(PlayDefaultUpstreamHandler.scala:202)\n\tat scala.runtime.AbstractPartialFunction.apply(AbstractPartialFunction.scala:33)\nCaused by: java.lang.RuntimeException: java.lang.ExceptionInInitializerError\n\tat play.api.mvc.ActionBuilder$$anon$1.apply(Action.scala:523)\n\tat play.api.mvc.Action$$anonfun$apply$1$$anonfun$apply$4$$anonfun$apply$5.apply(Action.scala:130)\n\tat play.api.mvc.Action$$anonfun$apply$1$$anonfun$apply$4$$anonfun$apply$5.apply(Action.scala:130)\n\tat play.utils.Threads$.withContextClassLoader(Threads.scala:21)\n\tat play.api.mvc.Action$$anonfun$apply$1$$anonfun$apply$4.apply(Action.scala:129)\nCaused by: java.lang.ExceptionInInitializerError: null\n\tat web.MainController$$anonfun$index$1.apply(MainController.scala:44)\n\tat web.MainController$$anonfun$index$1.apply(MainController.scala:43)\n\tat play.api.mvc.ActionBuilder$$anonfun$apply$16.apply(Action.scala:433)\n\tat play.api.mvc.ActionBuilder$$anonfun$apply$16.apply(Action.scala:432)\n\tat play.api.mvc.Action$.invokeBlock(Action.scala:556)\nCaused by: java.lang.RuntimeException: Missing config string: orgId\n\tat services.NarthexConfig$.$anonfun$configString$1(NarthexConfig.scala:31)\n\tat scala.Option.getOrElse(Option.scala:201)\n\tat scala.Option.getOrElse(Option.scala:120)\n\tat services.NarthexConfig$.configString(NarthexConfig.scala:30)\n\tat services.NarthexConfig$.<init>(NarthexConfig.scala:56)"
+  },
+  "expected": {
+    "platform": "java",
+    "group": "play-config-missing",
+    "signature": {
+      "ExceptionType": "java.lang.RuntimeException",
+      "Method": "services.NarthexConfig.configString.lambda"
+    }
+  }
+}

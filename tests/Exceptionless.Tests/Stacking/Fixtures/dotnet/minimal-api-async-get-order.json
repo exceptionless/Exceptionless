@@ -1,0 +1,17 @@
+{
+  "description": "Async minimal API endpoint in Program.cs (GET /orders/{id}). Its frame is the lambda's state machine, Program.<>c.<<<Main>$>b__0_N>d.MoveNext, which has no parameters, so every async inline endpoint has the same method and the message tells them apart.",
+  "error": {
+    "type": "System.InvalidOperationException",
+    "message": "Order 1042 was not found.",
+    "raw_stack_trace": "   at Program.<>c.<<<Main>$>b__0_2>d.MoveNext() in /src/Acme.Api/Program.cs:line 31\n--- End of stack trace from previous location ---\n   at Microsoft.AspNetCore.Http.RequestDelegateFactory.<ExecuteTaskResult>g__ExecuteAwaited|180_0[T](Task`1 task, HttpContext httpContext, JsonTypeInfo`1 jsonTypeInfo)\n   at Microsoft.AspNetCore.Routing.EndpointMiddleware.<Invoke>g__AwaitRequestTask|7_0(Endpoint endpoint, Task requestTask, ILogger logger)\n   at Microsoft.AspNetCore.Authorization.AuthorizationMiddleware.Invoke(HttpContext context)\n   at Microsoft.AspNetCore.Authentication.AuthenticationMiddleware.Invoke(HttpContext context)\n   at Microsoft.AspNetCore.Diagnostics.ExceptionHandlerMiddlewareImpl.<Invoke>g__Awaited|10_0(ExceptionHandlerMiddlewareImpl middleware, HttpContext context, Task task)"
+  },
+  "expected": {
+    "platform": "dotnet",
+    "group": "minimal-api-async-get-order",
+    "signature": {
+      "ExceptionType": "System.InvalidOperationException",
+      "Method": "Program.Main.lambda",
+      "Message": "Order <n> was not found."
+    }
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "description": "The same aggregate with its children in the other order.",
+  "error": {
+    "type": "System.AggregateException",
+    "message": "One or more errors occurred.",
+    "raw_stack_trace": "System.AggregateException: One or more errors occurred. (Connection refused (api.acme.test:443)) (The operation has timed out.)\n ---> (Inner Exception #0) System.Net.Http.HttpRequestException: Connection refused (api.acme.test:443)\n   at Acme.Sync.PriceSync.PullAsync() in /src/Acme.Sync/PriceSync.cs:line 31<---\n\n ---> (Inner Exception #1) System.TimeoutException: The operation has timed out.\n   at Acme.Sync.InventorySync.PullAsync() in /src/Acme.Sync/InventorySync.cs:line 20<---\n"
+  },
+  "expected": {
+    "platform": "dotnet",
+    "group": "aggregate-sync"
+  }
+}

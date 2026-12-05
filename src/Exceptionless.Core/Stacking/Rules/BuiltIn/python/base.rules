@@ -1,0 +1,24 @@
+# Python
+# Installed packages, virtual environments, the standard library, compiled and generated code, and the properties that classify an error.
+
+path:**/site-packages/**,**/dist-packages/**,**/lib/python**,**/.venv/**,**/venv/**,**/pypoetry/virtualenvs/** -> library
+# The standard library on Windows (python.org, Microsoft Store and conda installs): Lib with a capital L.
+path:**/Lib/** -> library
+# Cython-compiled packages (pandas, asyncpg, pydantic 1, lxml, uvloop) print relative .pyx/.pxi paths or the dotted
+# Cython name of the function; a Python function's own name never has a dot.
+path:*.pyx,**/*.pyx,*.pxi,**/*.pxi,*.pxd,**/*.pxd -> library
+function:*.* -> library
+# A notebook cell is the app's own code; other <pseudo-files> are generated: <frozen runpy>, <string> from exec and
+# dataclasses, <stdin>, numpy's <__array_function__ internals>, <decorator-gen-12>.
+path:"<ipython-input-*" -> app
+path:"<*>" -> library
+# Comprehensions (inlined into their function since Python 3.12), generator expressions and lambdas stack under the
+# function that defines them, the next frame out.
+function:<listcomp>,<dictcomp>,<setcomp>,<genexpr>,<lambda> -> library
+# OSError and its subclasses, psycopg and other DB-API drivers, and HTTP client errors.
+property:errno -> code Errno
+property:pgcode,sqlstate -> code SqlState
+property:status_code,status -> code HttpStatus
+# int() and float() put the text they couldn't parse at the end of the message.
+type:ValueError -> parameterize "base 10: *"
+type:ValueError -> parameterize "to float: *"

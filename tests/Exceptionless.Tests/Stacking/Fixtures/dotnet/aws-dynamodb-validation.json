@@ -1,0 +1,33 @@
+{
+  "description": "AWS SDK service error sent by the .NET client: AmazonDynamoDBException (ErrorCode, StatusCode) wrapping the SDK's internal HttpErrorResponseException, with no app frame. The outer error's ErrorCode keeps it apart from a conditional write failure and the service error's type and message name the problem, not the SDK's internal transport exception.",
+  "error": {
+    "type": "Amazon.DynamoDBv2.AmazonDynamoDBException",
+    "message": "ExpressionAttributeValues must not be empty",
+    "raw_stack_trace": "   at Amazon.Runtime.Internal.HttpErrorResponseExceptionHandler.HandleExceptionStream(IRequestContext requestContext, IWebResponseData httpErrorResponse, HttpErrorResponseException exception, Stream responseStream)\n   at Amazon.Runtime.Internal.HttpErrorResponseExceptionHandler.HandleExceptionAsync(IExecutionContext executionContext, HttpErrorResponseException exception)\n   at Amazon.Runtime.Internal.ExceptionHandler`1.HandleAsync(IExecutionContext executionContext, Exception exception)\n   at Amazon.Runtime.Internal.ErrorHandler.ProcessExceptionAsync(IExecutionContext executionContext, Exception exception)\n   at Amazon.Runtime.Internal.ErrorHandler.InvokeAsync[T](IExecutionContext executionContext)\n   at Amazon.Runtime.Internal.CallbackHandler.InvokeAsync[T](IExecutionContext executionContext)\n   at Amazon.Runtime.Internal.Signer.InvokeAsync[T](IExecutionContext executionContext)\n   at Amazon.Runtime.Internal.EndpointDiscoveryHandler.InvokeAsync[T](IExecutionContext executionContext)\n   at Amazon.Runtime.Internal.EndpointDiscoveryHandler.InvokeAsync[T](IExecutionContext executionContext)\n   at Amazon.Runtime.Internal.RetryHandler.InvokeAsync[T](IExecutionContext executionContext)\n   at Amazon.Runtime.Internal.RetryHandler.InvokeAsync[T](IExecutionContext executionContext)\n   at Amazon.Runtime.Internal.CallbackHandler.InvokeAsync[T](IExecutionContext executionContext)\n   at Amazon.Runtime.Internal.BaseAuthResolverHandler.InvokeAsync[T](IExecutionContext executionContext)\n   at Amazon.Runtime.Internal.Marshaller.InvokeAsync[T](IExecutionContext executionContext)\n   at Amazon.Runtime.Internal.CallbackHandler.InvokeAsync[T](IExecutionContext executionContext)\n   at Amazon.Runtime.Internal.ErrorCallbackHandler.InvokeAsync[T](IExecutionContext executionContext)\n   at Amazon.Runtime.Internal.MetricsHandler.InvokeAsync[T](IExecutionContext executionContext)\n   at Amazon.DynamoDBv2.DocumentModel.UpdateItemPipeline.InvokeAsync(UpdateItemRequest lowLevel, CancellationToken ct)\n   at Amazon.DynamoDBv2.DocumentModel.DocumentOperationPipeline`4.ExecuteAsync(THighLevelRequest request, CancellationToken ct)\n   at Amazon.DynamoDBv2.DocumentModel.Table.UpdateHelperAsync(Document doc, ReturnValues returnValues, Expression conditionExpression, UpdateExpression updateExpression, CancellationToken cancellationToken, HashSet`1 ifNotExistAttributeNames)\n   at Amazon.DynamoDBv2.DataModel.DynamoDBContext.SaveHelperAsync(Type valueType, Object value, DynamoDBFlatConfig flatConfig, CancellationToken cancellationToken)\n   at Amazon.DynamoDBv2.DataModel.DynamoDBContext.SaveHelperAsync[T](T value, DynamoDBFlatConfig flatConfig, CancellationToken cancellationToken)",
+    "data": {
+      "@ext": {
+        "ErrorCode": "ValidationException",
+        "ErrorType": "Sender",
+        "StatusCode": "BadRequest",
+        "RequestId": "P3K0LQ2SJ0B8KVVQ9F1JR7M5BBVV4KQNSO5AEMVJF66Q9ASUAAJG",
+        "Retryable": null
+      }
+    },
+    "inner": {
+      "type": "Amazon.Runtime.Internal.HttpErrorResponseException",
+      "message": "Exception of type 'Amazon.Runtime.Internal.HttpErrorResponseException' was thrown.",
+      "raw_stack_trace": "   at Amazon.Runtime.HttpWebRequestMessage.ProcessHttpResponseMessage(HttpResponseMessage responseMessage)\n   at Amazon.Runtime.HttpWebRequestMessage.GetResponseAsync(CancellationToken cancellationToken)\n   at Amazon.Runtime.Internal.HttpHandler`1.InvokeAsync[T](IExecutionContext executionContext)\n   at Amazon.Runtime.Internal.Unmarshaller.InvokeAsync[T](IExecutionContext executionContext)\n   at Amazon.Runtime.Internal.ErrorHandler.InvokeAsync[T](IExecutionContext executionContext)"
+    }
+  },
+  "expected": {
+    "platform": "dotnet",
+    "group": "dynamodb-save-validation",
+    "signature": {
+      "ExceptionType": "Amazon.DynamoDBv2.AmazonDynamoDBException",
+      "Method": "Amazon.Runtime.Internal.HttpErrorResponseExceptionHandler.HandleExceptionStream",
+      "ErrorCode": "ValidationException",
+      "StatusCode": "BadRequest",
+      "Message": "ExpressionAttributeValues must not be empty"
+    }
+  }
+}

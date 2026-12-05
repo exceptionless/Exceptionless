@@ -1,0 +1,4 @@
+# Svelte
+# Svelte and SvelteKit runtime and client router frames.
+
+path:**/svelte/src/internal/**,**/svelte/internal/**,**/@sveltejs/kit/**,**/.svelte-kit/runtime/**,**/svelte/src/runtime/** -> library

@@ -29,6 +29,7 @@ using Exceptionless.Core.Services;
 using Exceptionless.Core.Services.BackgroundTasks;
 using Exceptionless.Core.Services.BulkOperations;
 using Exceptionless.Core.Services.SourceMaps;
+using Exceptionless.Core.Stacking;
 using Exceptionless.Core.Utility;
 using Exceptionless.Core.Validation;
 using Exceptionless.EmailTemplates;
@@ -218,6 +219,9 @@ public class Bootstrapper
                     ConnectCallback = (context, cancellationToken) => ConnectToPublicAddressAsync(context, cancellationToken, logger)
                 };
             });
+        services.AddSingleton<StackingEngine>();
+        services.AddSingleton<StackSignatureCalculator>();
+        services.AddSingleton<StackingPreviewService>();
         services.AddSingleton<SourceMapRequestThrottle>();
         services.AddHttpClient(SourceMapService.HttpClientName)
             .ConfigurePrimaryHttpMessageHandler(s => CreateSourceMapHttpMessageHandler(

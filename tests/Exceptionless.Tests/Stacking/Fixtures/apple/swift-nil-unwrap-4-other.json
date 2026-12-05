@@ -1,0 +1,17 @@
+{
+  "description": "Near miss: the same force-unwrap crash in a different view controller.",
+  "error": {
+    "type": "Fatal error",
+    "message": "Unexpectedly found nil while unwrapping an Optional value",
+    "raw_stack_trace": "0   libswiftCore.dylib            \t0x00000001a0f3c8a4 _assertionFailure(_:_:file:line:flags:) + 1420\n1   MyApp                         \t0x0000000104a1c2d4 CheckoutViewController.viewDidLoad() + 400 (CheckoutViewController.swift:88)\n2   MyApp                         \t0x0000000104a1c3a0 @objc CheckoutViewController.viewDidLoad() + 28 (<compiler-generated>:0)\n3   UIKitCore                     \t0x00000001a3b5c0e8 -[UIViewController _sendViewDidLoadWithAppearanceProxyObjectTaggingEnabled] + 104\n4   UIKitCore                     \t0x00000001a3b5bf34 -[UIViewController loadViewIfRequired] + 860\n5   UIKitCore                     \t0x00000001a3b5bb48 -[UIViewController view] + 28\n6   UIKitCore                     \t0x00000001a3c9a1d4 -[UINavigationController _startCustomTransition:] + 1068\n7   UIKitCore                     \t0x00000001a3c99a8c -[UINavigationController _startDeferredTransitionIfNeeded:] + 492\n8   UIKitCore                     \t0x00000001a3c994f8 -[UINavigationController __viewWillLayoutSubviews] + 104\n9   UIKitCore                     \t0x00000001a3c9944c -[UILayoutContainerView layoutSubviews] + 188\n10  UIKitCore                     \t0x00000001a3b4e2a0 -[UIView(CALayerDelegate) layoutSublayersOfLayer:] + 2408\n11  QuartzCore                    \t0x00000001a2e2d1a4 CA::Layer::layout_if_needed(CA::Transaction*) + 528\n12  CoreFoundation                \t0x00000001a0a6f2c4 __CFRUNLOOP_IS_CALLING_OUT_TO_AN_OBSERVER_CALLBACK_FUNCTION__ + 36",
+    "platform": "swift"
+  },
+  "expected": {
+    "platform": "apple",
+    "group": "swift-nil-checkout",
+    "signature": {
+      "ExceptionType": "Fatal error",
+      "Method": "CheckoutViewController.viewDidLoad()"
+    }
+  }
+}

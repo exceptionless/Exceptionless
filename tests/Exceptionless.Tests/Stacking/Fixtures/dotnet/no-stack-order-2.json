@@ -1,0 +1,11 @@
+{
+  "description": "Another order id.",
+  "platform": "dotnet",
+  "error": {
+    "type": "Acme.Orders.OrderNotFoundException",
+    "message": "Order 99881 was not found."
+  },
+  "expected": {
+    "group": "order-not-found"
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "description": "MySqlConnector duplicate key (1062) in an MVC action on .NET Framework-style async frames (<RegisterUserAsync>d__3.MoveNext).",
+  "error": {
+    "type": "MySqlConnector.MySqlException",
+    "message": "Duplicate entry 'a@example.com' for key 'users.email'",
+    "raw_stack_trace": "   at MySqlConnector.MySqlDataReader.ActivateResultSet(CancellationToken cancellationToken)\n   at MySqlConnector.MySqlDataReader.<InitAsync>d__111.MoveNext()\n   at MySqlConnector.Core.CommandExecutor.<ExecuteReaderAsync>d__0.MoveNext()\n   at MySqlConnector.MySqlCommand.<ExecuteReaderAsync>d__87.MoveNext()\n   at MySqlConnector.MySqlCommand.<ExecuteDbDataReaderAsync>d__86.MoveNext()\n   at Apps.Server.Controllers.UserController.<RegisterUserAsync>d__3.MoveNext() in A:\\apps\\server\\Controllers\\Controllers\\UserController.cs:line 61\n   at Microsoft.AspNetCore.Mvc.Infrastructure.ActionMethodExecutor.TaskOfIActionResultExecutor.<Execute>d__0.MoveNext()\n   at Microsoft.AspNetCore.Mvc.Infrastructure.ControllerActionInvoker.<<InvokeActionMethodAsync>g__Awaited|12_0>d.MoveNext()\n   at Microsoft.AspNetCore.Mvc.Infrastructure.ControllerActionInvoker.<<InvokeNextActionFilterAsync>g__Awaited|10_0>d.MoveNext()",
+    "data": {
+      "@ext": {
+        "ErrorCode": "DuplicateKeyEntry",
+        "Number": 1062,
+        "SqlState": "23000"
+      }
+    }
+  },
+  "expected": {
+    "platform": "dotnet",
+    "group": "mysql-register-duplicate",
+    "signature": {
+      "ExceptionType": "MySqlConnector.MySqlException",
+      "Method": "Apps.Server.Controllers.UserController.RegisterUserAsync",
+      "Number": "1062",
+      "ErrorCode": "DuplicateKeyEntry",
+      "SqlState": "23000"
+    }
+  }
+}

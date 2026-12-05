@@ -1,0 +1,17 @@
+{
+  "description": "A bundler-inlined web worker runs from a `blob:` URL whose UUID is new on every page load; the worker's onerror reports `Uncaught ReferenceError` as a plain Error. All the worker code is the app's (or its map library's) own.",
+  "error": {
+    "type": "Error",
+    "message": "Uncaught ReferenceError: un is not defined",
+    "raw_stack_trace": "Error: Uncaught ReferenceError: un is not defined\n    at blob:https://maps.example.com/5f0c7a4e-3b1d-4c2a-9e8f-1a2b3c4d5e6f:7:640456"
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "blob-worker-un",
+    "signature": {
+      "ExceptionType": "Error",
+      "Method": "blob",
+      "Message": "Uncaught ReferenceError: un is not defined"
+    }
+  }
+}

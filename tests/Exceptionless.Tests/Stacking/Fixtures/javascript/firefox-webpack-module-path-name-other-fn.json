@@ -1,0 +1,16 @@
+{
+  "description": "Near miss: another function of the same webpack module in Firefox (`4603/M/...setTimeZone`). It must not share a stack with createDataSet just because both start with module id 4603.",
+  "error": {
+    "type": "TypeError",
+    "message": "can't access property \"length\", t is undefined",
+    "raw_stack_trace": "4603/M/t.ChartEngine.prototype.setTimeZone@https://charts.example.com/js/chartiq.3120ae4c09da7892a808.js:2:153316\nloadChart@https://charts.example.com/js/common-756fe656.bba6ef11f11f4183f8f7.js:2:6314"
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "chartiq-settimezone",
+    "signature": {
+      "ExceptionType": "TypeError",
+      "Method": "js/chartiq.js:setTimeZone"
+    }
+  }
+}

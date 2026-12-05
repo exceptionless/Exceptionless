@@ -1,0 +1,10 @@
+# Bundlers
+# webpack, Vite, Turbopack, Parcel and React Refresh runtime frames, and the vendor bundles they split third-party packages into.
+
+path:**/webpack/bootstrap**,**webpack/runtime/**,**/@vite/client**,**/.vite/deps/**,**/@react-refresh**,**/__vite**,**/turbopack**,**/@parcel/**,**/parcel-runtime**,**/@hmr** -> library
+file:vendor.*,vendor-*,vendors~*,vendors-*,vendors.*,vendors_* -> library
+
+# A chunk that's gone after a deploy, or that the network dropped: one stack however each browser words it.
+type:ChunkLoadError -> group chunk-load
+message:"Loading CSS chunk * failed*" -> group css-chunk-load
+message:"Failed to fetch dynamically imported module*","error loading dynamically imported module*","Importing a module script failed*" -> group dynamic-import-failed

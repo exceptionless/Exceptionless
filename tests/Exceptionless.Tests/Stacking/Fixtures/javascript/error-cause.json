@@ -1,0 +1,21 @@
+{
+  "description": "Error.cause chains are sent as inner errors; the innermost app frame wins.",
+  "error": {
+    "type": "Error",
+    "message": "Could not save draft",
+    "raw_stack_trace": "Error: Could not save draft\n    at saveDraft (http://localhost:5173/src/editor/drafts.ts:40:11)",
+    "inner": {
+      "type": "QuotaExceededError",
+      "message": "Failed to execute 'setItem' on 'Storage': Setting the value of 'draft-123' exceeded the quota.",
+      "raw_stack_trace": "QuotaExceededError: Failed to execute 'setItem' on 'Storage'\n    at writeLocal (http://localhost:5173/src/editor/storage.ts:9:16)\n    at saveDraft (http://localhost:5173/src/editor/drafts.ts:37:5)"
+    }
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "drafts-quota",
+    "signature": {
+      "ExceptionType": "QuotaExceededError",
+      "Method": "src/editor/storage.ts:writeLocal"
+    }
+  }
+}

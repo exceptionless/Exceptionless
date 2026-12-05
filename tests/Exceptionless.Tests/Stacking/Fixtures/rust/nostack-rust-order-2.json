@@ -1,0 +1,16 @@
+{
+  "description": "Same problem (rust hint) with other id/email/timestamp (with offset and fraction) and duration.",
+  "error": {
+    "type": "OrderNotFound",
+    "message": "Order 987 not found for customer bob.smith+test@example.org at 2024-03-04T05:06:07.123+02:00 after 87ms",
+    "platform": "rust"
+  },
+  "expected": {
+    "platform": "rust",
+    "group": "nostack-order-notfound-rust",
+    "signature": {
+      "ExceptionType": "OrderNotFound",
+      "Message": "Order <n> not found for customer <email> at <date> after <n>ms"
+    }
+  }
+}

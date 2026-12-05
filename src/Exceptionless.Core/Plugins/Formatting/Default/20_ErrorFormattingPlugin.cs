@@ -1,6 +1,8 @@
 ﻿using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Models;
+using Exceptionless.Core.Models.Data;
 using Exceptionless.Core.Pipeline;
+using Exceptionless.Core.Stacking;
 using Foundatio.Serializer;
 using Microsoft.Extensions.Logging;
 
@@ -22,6 +24,10 @@ public sealed class ErrorFormattingPlugin : FormattingPluginBase
             return null;
 
         var error = ev.GetError(_serializer, _logger);
+        if (error?.Data?.ContainsKey(Error.KnownDataKeys.TargetInfo) == true
+            && error.Data.GetValue<SettingsDictionary>(Error.KnownDataKeys.TargetInfo, _serializer)?.GetString(StackingResult.TitleKey, null) is { Length: > 0 } title)
+            return title;
+
         return error?.Message;
     }
 
@@ -39,9 +45,7 @@ public sealed class ErrorFormattingPlugin : FormattingPluginBase
 
         if (stack.SignatureInfo.TryGetValue("Method", out value) && !String.IsNullOrEmpty(value))
         {
-            string? method = value.TypeName();
-            int index = method.IndexOf('(');
-            data.Add("Method", index > 0 ? method.Substring(0, index) : method);
+            data.Add("Method", GetMethodDisplayName(value));
             data.Add("MethodFullName", value);
         }
 
@@ -52,6 +56,41 @@ public sealed class ErrorFormattingPlugin : FormattingPluginBase
             data.Add("Path", value);
 
         return new SummaryData { Id = stack.Id, TemplateKey = "stack-error-summary", Data = data };
+    }
+
+    /// <summary>
+    /// The short name of a signature's method: <c>PlaceOrderAsync</c> for .NET's <c>Acme.Orders.OrderService.PlaceOrderAsync</c>,
+    /// and <c>submitOrder</c> for JavaScript's <c>src/cart/checkout.ts:submitOrder</c> (or the file name when there is no function).
+    /// </summary>
+    internal static string GetMethodDisplayName(string method)
+    {
+        if (method.Contains('/') || method.Contains(':'))
+        {
+            // Legacy source-mapped locations end with ":line:column".
+            string location = method;
+            int colon = location.LastIndexOf(':');
+            while (colon > 0 && colon < location.Length - 1 && location.AsSpan(colon + 1).IndexOfAnyExceptInRange('0', '9') < 0)
+            {
+                location = location[..colon];
+                colon = location.LastIndexOf(':');
+            }
+
+            // A colon before the last slash is a scheme ("webpack://", "https://"), not the function separator.
+            int slash = location.LastIndexOf('/');
+            if (colon > slash && colon < location.Length - 1)
+                return location[(colon + 1)..];
+
+            return slash >= 0 && slash < location.Length - 1 ? location[(slash + 1)..] : location;
+        }
+
+        string name = method.TypeName();
+
+        // A lambda is named after the method it's in: "GetTotals.lambda".
+        if (name == "lambda" && method.Length > name.Length + 1)
+            name = String.Concat(method[..^(name.Length + 1)].TypeName(), ".", name);
+
+        int index = name.IndexOf('(');
+        return index > 0 ? name[..index] : name;
     }
 
     public override SummaryData? GetEventSummaryData(PersistentEvent ev)

@@ -1,0 +1,21 @@
+{
+  "description": "Yii 2 web: an ErrorException 'Array to string conversion' while restoring the identity cookie, triggered by the debug toolbar. All vendor frames.",
+  "platform": null,
+  "submission_method": null,
+  "message": null,
+  "error": {
+    "type": "yii\\base\\ErrorException",
+    "message": "Array to string conversion",
+    "platform": "php",
+    "raw_stack_trace": "#0 /var/www/vendor/yiisoft/yii2/web/User.php(569): yii\\base\\ErrorHandler->handleError(8, 'Array to string...', '/var/www/vendor...', 569, Array)\n#1 /var/www/vendor/yiisoft/yii2/web/User.php(287): yii\\web\\User->getIdentityAndDurationFromCookie()\n#2 /var/www/vendor/yiisoft/yii2/web/User.php(674): yii\\web\\User->loginByCookie()\n#3 /var/www/vendor/yiisoft/yii2/web/User.php(188): yii\\web\\User->renewAuthStatus()\n#4 /var/www/vendor/yiisoft/yii2/web/User.php(333): yii\\web\\User->getIdentity()\n#5 /var/www/vendor/yiisoft/yii2/base/Component.php(132): yii\\web\\User->getIsGuest()\n#6 /var/www/vendor/yiisoft/yii2-debug/panels/UserPanel.php(75): yii\\base\\Component->__get('isGuest')\n#7 /var/www/vendor/yiisoft/yii2/base/Object.php(107): yii\\debug\\panels\\UserPanel->init()\n#8 [internal function]: yii\\base\\Object->__construct(Array)\n#9 /var/www/vendor/yiisoft/yii2/di/Container.php(381): ReflectionClass->newInstanceArgs(Array)\n#10 /var/www/vendor/yiisoft/yii2/di/Container.php(156): yii\\di\\Container->build('yii\\\\debug\\\\panel...', Array, Array)\n#11 /var/www/vendor/yiisoft/yii2/BaseYii.php(348): yii\\di\\Container->get('yii\\\\debug\\\\panel...', Array, Array)\n#12 /var/www/vendor/yiisoft/yii2-debug/Module.php(177): yii\\BaseYii::createObject(Array)\n#13 /var/www/vendor/yiisoft/yii2-debug/Module.php(149): yii\\debug\\Module->initPanels()\n#14 /var/www/vendor/yiisoft/yii2/base/Object.php(107): yii\\debug\\Module->init()\n#15 /var/www/vendor/yiisoft/yii2/base/Module.php(158): yii\\base\\Object->__construct(Array)\n#16 [internal function]: yii\\base\\Module->__construct('debug', Object(yii\\web\\Application), Array)\n#17 /var/www/vendor/yiisoft/yii2/di/Container.php(381): ReflectionClass->newInstanceArgs(Array)\n#18 /var/www/vendor/yiisoft/yii2/di/Container.php(156): yii\\di\\Container->build('yii\\\\debug\\\\Modul...', Array, Array)\n#19 /var/www/vendor/yiisoft/yii2/BaseYii.php(348): yii\\di\\Container->get('yii\\\\debug\\\\Modul...', Array, Array)\n#20 /var/www/vendor/yiisoft/yii2/base/Module.php(423): yii\\BaseYii::createObject(Array, Array)\n#21 /var/www/vendor/yiisoft/yii2/base/Application.php(309): yii\\base\\Module->getModule('debug')\n#22 /var/www/vendor/yiisoft/yii2/web/Application.php(69): yii\\base\\Application->bootstrap()\n#23 /var/www/vendor/yiisoft/yii2/base/Application.php(272): yii\\web\\Application->bootstrap()\n#24 /var/www/vendor/yiisoft/yii2/base/Object.php(107): yii\\base\\Application->init()\n#25 /var/www/vendor/yiisoft/yii2/base/Application.php(205): yii\\base\\Object->__construct(Array)\n#26 /var/www/backend/web/index.php(17): yii\\base\\Application->__construct(Array)\n#27 {main}"
+  },
+  "expected": {
+    "platform": "php",
+    "group": "yii2-user-cookie-array",
+    "signature": {
+      "ExceptionType": "yii\\base\\ErrorException",
+      "Method": "yii\\web\\User::getIdentityAndDurationFromCookie",
+      "Message": "Array to string conversion"
+    }
+  }
+}

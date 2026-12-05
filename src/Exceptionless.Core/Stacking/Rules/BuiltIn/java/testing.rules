@@ -1,0 +1,4 @@
+# Testing
+# Test frameworks and the IDE and build tool test runners, so a failing test stacks by the test and the code under test.
+
+namespace:org.junit,junit,org.testng,org.mockito,org.assertj,org.hamcrest,org.spockframework,io.kotest,io.mockk,org.gradle,org.apache.maven.surefire,org.opentest4j,com.intellij,worker.org.gradle,io.cucumber,org.awaitility,org.testcontainers -> library

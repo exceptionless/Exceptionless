@@ -1,0 +1,24 @@
+{
+  "description": "A client that walks errors.Unwrap and sends the cause as inner: the wrapper unwraps to *errors.errorString, whose message is the signature. Should match neither near miss.",
+  "platform": "go",
+  "submission_method": null,
+  "message": null,
+  "error": {
+    "type": "*fmt.wrapError",
+    "message": "get user 42: sql: no rows in result set",
+    "raw_stack_trace": "github.com/acme/shop/internal/web.(*Server).handleError\n\t/src/internal/web/errors.go:27\ngithub.com/acme/shop/internal/web.(*Server).ServeHTTP\n\t/src/internal/web/server.go:88\ngithub.com/labstack/echo/v4.(*Echo).ServeHTTP\n\t/root/go/pkg/mod/github.com/labstack/echo/v4@v4.11.4/echo.go:669\nnet/http.serverHandler.ServeHTTP\n\t/usr/local/go/src/net/http/server.go:3137\nnet/http.(*conn).serve\n\t/usr/local/go/src/net/http/server.go:2039\nruntime.goexit\n\t/usr/local/go/src/runtime/asm_amd64.s:1695\n",
+    "inner": {
+      "type": "*errors.errorString",
+      "message": "sql: no rows in result set"
+    }
+  },
+  "expected": {
+    "platform": "go",
+    "group": "central-norows-unwrapped",
+    "signature": {
+      "ExceptionType": "errors.errorString",
+      "Method": "github.com/acme/shop/internal/web.Server.handleError",
+      "Message": "sql: no rows in result set"
+    }
+  }
+}
