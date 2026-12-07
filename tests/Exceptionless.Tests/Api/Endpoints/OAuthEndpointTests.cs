@@ -10,7 +10,6 @@ using Exceptionless.Core.Models;
 using Exceptionless.Core.Repositories;
 using Exceptionless.Core.Services;
 using Exceptionless.Core.Utility;
-using Exceptionless.Submission.Net;
 using Exceptionless.Tests.Extensions;
 using Exceptionless.Tests.Utility;
 using Exceptionless.Web.Api.Results;
@@ -143,7 +142,7 @@ public sealed class OAuthEndpointTests : IntegrationTestsBase
         var tokenResponse = await client.PostAsync("oauth/token", tokenContent, TestContext.Current.CancellationToken);
         var token = await DeserializeResponseAsync<OAuthTokenResponse>(tokenResponse);
         var challengeResponse = await client.GetAsync(protectedPath, TestContext.Current.CancellationToken);
-        protectedRequest.Headers.Authorization = new AuthenticationHeaderValue(ExceptionlessHeaders.Bearer, token!.AccessToken);
+        protectedRequest.Headers.Authorization = new AuthenticationHeaderValue(HttpAuthenticationSchemes.Bearer, token!.AccessToken);
         var protectedResponse = await client.SendAsync(protectedRequest, TestContext.Current.CancellationToken);
 
         // Assert
@@ -382,7 +381,7 @@ public sealed class OAuthEndpointTests : IntegrationTestsBase
         // Assert
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
         var challenge = Assert.Single(response.Headers.WwwAuthenticate);
-        Assert.Equal(ExceptionlessHeaders.Bearer, challenge.Scheme);
+        Assert.Equal(HttpAuthenticationSchemes.Bearer, challenge.Scheme);
         Assert.Equal("resource_metadata=\"http://localhost:7110/.well-known/oauth-protected-resource/mcp\", scope=\"mcp:read\"", challenge.Parameter);
     }
 
@@ -400,7 +399,7 @@ public sealed class OAuthEndpointTests : IntegrationTestsBase
         // Assert
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
         var challenge = Assert.Single(response.Headers.WwwAuthenticate);
-        Assert.Equal(ExceptionlessHeaders.Bearer, challenge.Scheme);
+        Assert.Equal(HttpAuthenticationSchemes.Bearer, challenge.Scheme);
         Assert.Equal("resource_metadata=\"http://localhost:7110/.well-known/oauth-protected-resource/mcp\", scope=\"mcp:read\"", challenge.Parameter);
     }
 
@@ -453,7 +452,7 @@ public sealed class OAuthEndpointTests : IntegrationTestsBase
         // Assert
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
         var challenge = Assert.Single(response.Headers.WwwAuthenticate);
-        Assert.Equal(ExceptionlessHeaders.Bearer, challenge.Scheme);
+        Assert.Equal(HttpAuthenticationSchemes.Bearer, challenge.Scheme);
         Assert.Equal("resource_metadata=\"http://localhost:7110/.well-known/oauth-protected-resource/api/v2\"", challenge.Parameter);
     }
 
@@ -464,7 +463,7 @@ public sealed class OAuthEndpointTests : IntegrationTestsBase
         using var client = _server.CreateClient();
         using var request = new HttpRequestMessage(HttpMethod.Get, "/mcp");
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
-        request.Headers.Authorization = new AuthenticationHeaderValue(nameof(AuthenticationSchemes.Basic), Convert.ToBase64String(Encoding.UTF8.GetBytes($"{SampleDataService.TEST_USER_EMAIL}:{SampleDataService.TEST_USER_PASSWORD}")));
+        request.Headers.Authorization = new AuthenticationHeaderValue(HttpAuthenticationSchemes.Basic, Convert.ToBase64String(Encoding.UTF8.GetBytes($"{SampleDataService.TEST_USER_EMAIL}:{SampleDataService.TEST_USER_PASSWORD}")));
 
         // Act
         var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
@@ -481,7 +480,7 @@ public sealed class OAuthEndpointTests : IntegrationTestsBase
         using var client = _server.CreateClient();
         using var request = new HttpRequestMessage(HttpMethod.Get, "/mcp");
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
-        request.Headers.Authorization = new AuthenticationHeaderValue(ExceptionlessHeaders.Bearer, token.AccessToken);
+        request.Headers.Authorization = new AuthenticationHeaderValue(HttpAuthenticationSchemes.Bearer, token.AccessToken);
 
         // Act
         var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
@@ -810,7 +809,7 @@ public sealed class OAuthEndpointTests : IntegrationTestsBase
                 Resource = Resource
             })
         };
-        request.Headers.Authorization = new AuthenticationHeaderValue(nameof(AuthenticationSchemes.Basic), Convert.ToBase64String(Encoding.UTF8.GetBytes($"{SampleDataService.TEST_USER_EMAIL}:{SampleDataService.TEST_USER_PASSWORD}")));
+        request.Headers.Authorization = new AuthenticationHeaderValue(HttpAuthenticationSchemes.Basic, Convert.ToBase64String(Encoding.UTF8.GetBytes($"{SampleDataService.TEST_USER_EMAIL}:{SampleDataService.TEST_USER_PASSWORD}")));
 
         // Act
         var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
@@ -1036,7 +1035,7 @@ public sealed class OAuthEndpointTests : IntegrationTestsBase
         Assert.Equal(OAuthService.OAuthTokenLength, token.AccessToken.Length);
         Assert.NotNull(token.RefreshToken);
         Assert.Equal(OAuthService.OAuthTokenLength, token.RefreshToken.Length);
-        Assert.Equal(ExceptionlessHeaders.Bearer, token.TokenType);
+        Assert.Equal(HttpAuthenticationSchemes.Bearer, token.TokenType);
         Assert.Equal(Resource, token.Resource);
         Assert.Contains(AuthorizationRoles.McpRead, token.Scope);
 
@@ -1153,16 +1152,16 @@ public sealed class OAuthEndpointTests : IntegrationTestsBase
     [InlineData("client_secret", HttpStatusCode.BadRequest)]
     [InlineData("client_assertion", HttpStatusCode.BadRequest)]
     [InlineData("client_assertion_type", HttpStatusCode.BadRequest)]
-    [InlineData(nameof(AuthenticationSchemes.Basic), HttpStatusCode.Unauthorized)]
+    [InlineData(HttpAuthenticationSchemes.Basic, HttpStatusCode.Unauthorized)]
     public async Task TokenAsync_PublicClientSuppliesCredentials_RejectsUnsupportedAuthentication(string credential, HttpStatusCode status)
     {
         // Arrange
         string code = await CreateAuthorizationCodeAsync(PkceVerifier, ChatGptMetadataRedirectUri, clientId: ChatGptMetadataClientId);
         using var client = CreateHttpClient();
         using var request = new HttpRequestMessage(HttpMethod.Post, "oauth/token");
-        bool basicAuthentication = String.Equals(credential, nameof(AuthenticationSchemes.Basic), StringComparison.Ordinal);
+        bool basicAuthentication = String.Equals(credential, HttpAuthenticationSchemes.Basic, StringComparison.Ordinal);
         if (basicAuthentication)
-            request.Headers.Authorization = new AuthenticationHeaderValue(nameof(AuthenticationSchemes.Basic), Convert.ToBase64String(Encoding.UTF8.GetBytes("example:unused")));
+            request.Headers.Authorization = new AuthenticationHeaderValue(HttpAuthenticationSchemes.Basic, Convert.ToBase64String(Encoding.UTF8.GetBytes("example:unused")));
 
         request.Content = CreateTokenExchangeContent(code, PkceVerifier, ChatGptMetadataRedirectUri, clientId: ChatGptMetadataClientId,
             clientCredential: basicAuthentication ? null : new KeyValuePair<string, string>(credential, "example"));
@@ -1179,7 +1178,7 @@ public sealed class OAuthEndpointTests : IntegrationTestsBase
         Assert.NotNull(error);
         Assert.Equal("invalid_client", error.Error);
         if (basicAuthentication)
-            Assert.Equal(nameof(AuthenticationSchemes.Basic), Assert.Single(response.Headers.WwwAuthenticate).Scheme);
+            Assert.Equal(HttpAuthenticationSchemes.Basic, Assert.Single(response.Headers.WwwAuthenticate).Scheme);
         Assert.Equal(HttpStatusCode.OK, retried.StatusCode);
     }
 
@@ -1308,7 +1307,7 @@ public sealed class OAuthEndpointTests : IntegrationTestsBase
         {
             Content = new StringContent("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}", Encoding.UTF8, "application/json")
         };
-        request.Headers.Authorization = new AuthenticationHeaderValue(ExceptionlessHeaders.Bearer, token.AccessToken);
+        request.Headers.Authorization = new AuthenticationHeaderValue(HttpAuthenticationSchemes.Bearer, token.AccessToken);
 
         // Act
         var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
@@ -1953,7 +1952,7 @@ public sealed class OAuthEndpointTests : IntegrationTestsBase
 
         using var client = _server.CreateClient();
         using var request = new HttpRequestMessage(HttpMethod.Get, "/mcp");
-        request.Headers.Authorization = new AuthenticationHeaderValue(ExceptionlessHeaders.Bearer, token.AccessToken);
+        request.Headers.Authorization = new AuthenticationHeaderValue(HttpAuthenticationSchemes.Bearer, token.AccessToken);
 
         // Act
         var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
@@ -1961,7 +1960,7 @@ public sealed class OAuthEndpointTests : IntegrationTestsBase
         // Assert
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
         var challenge = Assert.Single(response.Headers.WwwAuthenticate);
-        Assert.Equal(ExceptionlessHeaders.Bearer, challenge.Scheme);
+        Assert.Equal(HttpAuthenticationSchemes.Bearer, challenge.Scheme);
         Assert.Equal("error=\"insufficient_scope\", scope=\"mcp:read\", resource_metadata=\"http://localhost:7110/.well-known/oauth-protected-resource/mcp\"", challenge.Parameter);
     }
 
@@ -2584,7 +2583,7 @@ public sealed class OAuthEndpointTests : IntegrationTestsBase
         await _userRepository.SaveAsync(user, o => o.ImmediateConsistency());
         using var client = CreateHttpClient();
         using var request = new HttpRequestMessage(HttpMethod.Get, "projects");
-        request.Headers.Authorization = new AuthenticationHeaderValue(ExceptionlessHeaders.Bearer, issued.AccessToken);
+        request.Headers.Authorization = new AuthenticationHeaderValue(HttpAuthenticationSchemes.Bearer, issued.AccessToken);
         using var exchange = CreateTokenExchangeContent(code, PkceVerifier);
         using var refresh = new FormUrlEncodedContent(new Dictionary<string, string>
         {
@@ -2747,7 +2746,7 @@ public sealed class OAuthEndpointTests : IntegrationTestsBase
                 OrganizationIds = organizationIds?.ToArray() ?? [TestConstants.OrganizationId]
             })
         };
-        request.Headers.Authorization = new AuthenticationHeaderValue(nameof(AuthenticationSchemes.Basic), Convert.ToBase64String(Encoding.UTF8.GetBytes($"{SampleDataService.TEST_USER_EMAIL}:{SampleDataService.TEST_USER_PASSWORD}")));
+        request.Headers.Authorization = new AuthenticationHeaderValue(HttpAuthenticationSchemes.Basic, Convert.ToBase64String(Encoding.UTF8.GetBytes($"{SampleDataService.TEST_USER_EMAIL}:{SampleDataService.TEST_USER_PASSWORD}")));
         return request;
     }
 
@@ -2771,7 +2770,7 @@ public sealed class OAuthEndpointTests : IntegrationTestsBase
 
         var request = new HttpRequestMessage(HttpMethod.Get, url);
         if (authenticate)
-            request.Headers.Authorization = new AuthenticationHeaderValue(nameof(AuthenticationSchemes.Basic), Convert.ToBase64String(Encoding.UTF8.GetBytes($"{SampleDataService.TEST_USER_EMAIL}:{SampleDataService.TEST_USER_PASSWORD}")));
+            request.Headers.Authorization = new AuthenticationHeaderValue(HttpAuthenticationSchemes.Basic, Convert.ToBase64String(Encoding.UTF8.GetBytes($"{SampleDataService.TEST_USER_EMAIL}:{SampleDataService.TEST_USER_PASSWORD}")));
 
         return request;
     }

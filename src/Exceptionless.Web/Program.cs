@@ -8,7 +8,6 @@ using Exceptionless.Core.Serialization;
 using Exceptionless.Core.Validation;
 using Exceptionless.Insulation.Configuration;
 using Exceptionless.Insulation.Security;
-using Exceptionless.Submission.Net;
 using Exceptionless.Web.Api;
 using Exceptionless.Web.Api.Results;
 using Exceptionless.Web.Assistant;
@@ -406,7 +405,7 @@ public partial class Program
             .DisableAgent()
             .WithOpenApiRoutePattern("/docs/{documentName}/openapi.json")
             .AddDocument("v2", "Exceptionless API", "/docs/{documentName}/openapi.json", true)
-            .AddPreferredSecuritySchemes(ExceptionlessHeaders.Bearer);
+            .AddPreferredSecuritySchemes(HttpAuthenticationSchemes.Bearer);
     }
 
     private static RequestDelegate CreateRequestDelegate(IEndpointRouteBuilder endpoints, string filePath)

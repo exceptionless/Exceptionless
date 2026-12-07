@@ -7,7 +7,6 @@ using Exceptionless.Core.Configuration;
 using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Repositories;
-using Exceptionless.Submission.Net;
 using Foundatio.Caching;
 using Foundatio.Lock;
 using Foundatio.Repositories;
@@ -959,7 +958,7 @@ public record OAuthTokenResponse
     public required string AccessToken { get; init; }
 
     [JsonPropertyName("token_type")]
-    public string TokenType { get; init; } = ExceptionlessHeaders.Bearer;
+    public string TokenType { get; init; } = HttpAuthenticationSchemes.Bearer;
 
     [JsonPropertyName("expires_in")]
     public int ExpiresIn { get; init; }
