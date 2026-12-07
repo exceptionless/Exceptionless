@@ -151,16 +151,17 @@ public sealed class OAuthClientMetadataServiceTests
             RedirectUris = ["https://oauth.example/callback"],
             TokenEndpointAuthMethod = "private_key_jwt"
         }, TimeSpan.FromMinutes(1));
-        var cached = await service.ClientMetadataService.GetClientMetadataAsync(clientId);
-        Assert.NotNull(cached);
-        Assert.Null(cached.TokenEndpointAuthMethodsSupported);
-        Assert.Equal(0, handler.RequestCount);
 
         // Act
+        var cached = await service.ClientMetadataService.GetClientMetadataAsync(clientId);
+        int requestsBeforeExpiry = handler.RequestCount;
         clock.Advance(TimeSpan.FromMinutes(1) + TimeSpan.FromSeconds(1));
         var metadata = await service.ClientMetadataService.GetClientMetadataAsync(clientId);
 
         // Assert
+        Assert.NotNull(cached);
+        Assert.Null(cached.TokenEndpointAuthMethodsSupported);
+        Assert.Equal(0, requestsBeforeExpiry);
         Assert.NotNull(metadata);
         Assert.NotNull(metadata.TokenEndpointAuthMethodsSupported);
         Assert.Equal(["none", "private_key_jwt"], metadata.TokenEndpointAuthMethodsSupported);

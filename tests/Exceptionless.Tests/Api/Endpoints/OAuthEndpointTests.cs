@@ -121,9 +121,31 @@ public sealed class OAuthEndpointTests : IntegrationTestsBase
 
         using var discoveryRequest = new HttpRequestMessage(HttpMethod.Get, "/.well-known/oauth-authorization-server");
         discoveryRequest.Headers.Host = "untrusted.localhost";
+        using var bridgeRequest = CreateAuthorizeRequest(PkceVerifier, resource: resource, authenticate: false);
+        string query = new Uri(client.BaseAddress!, bridgeRequest.RequestUri!).Query;
+        using var consentRequest = CreateAuthorizeJsonRequest(PkceVerifier, resource: resource, scope: scope);
+        consentRequest.RequestUri = new Uri("oauth/authorize/consent", UriKind.Relative);
+        using var authorizationRequest = CreateAuthorizeJsonRequest(PkceVerifier, resource: resource, scope: scope);
+        using var protectedRequest = new HttpRequestMessage(HttpMethod.Get, protectedPath);
+        protectedRequest.Headers.Add("Origin", apiOrigin);
+
         // Act
         var discoveryResponse = await client.SendAsync(discoveryRequest, TestContext.Current.CancellationToken);
         var metadata = await DeserializeResponseAsync<OAuthAuthorizationServerMetadata>(discoveryResponse);
+        var resourceResponse = await client.GetAsync("/.well-known/oauth-protected-resource" + resourcePath, TestContext.Current.CancellationToken);
+        var resourceMetadata = await DeserializeResponseAsync<OAuthProtectedResourceMetadata>(resourceResponse);
+        var bridgeResponse = await client.SendAsync(bridgeRequest, TestContext.Current.CancellationToken);
+        var consentResponse = await client.SendAsync(consentRequest, TestContext.Current.CancellationToken);
+        var authorizationResponse = await client.SendAsync(authorizationRequest, TestContext.Current.CancellationToken);
+        var authorization = await DeserializeResponseAsync<OAuthAuthorizeResponse>(authorizationResponse);
+        var authorizationQuery = QueryHelpers.ParseQuery(new Uri(authorization!.RedirectUri).Query);
+        using var tokenContent = CreateTokenExchangeContent(authorizationQuery["code"].ToString(), PkceVerifier, resource: resource);
+        var tokenResponse = await client.PostAsync("oauth/token", tokenContent, TestContext.Current.CancellationToken);
+        var token = await DeserializeResponseAsync<OAuthTokenResponse>(tokenResponse);
+        var challengeResponse = await client.GetAsync(protectedPath, TestContext.Current.CancellationToken);
+        protectedRequest.Headers.Authorization = new AuthenticationHeaderValue(ExceptionlessHeaders.Bearer, token!.AccessToken);
+        var protectedResponse = await client.SendAsync(protectedRequest, TestContext.Current.CancellationToken);
+
         // Assert
         Assert.NotNull(metadata);
         Assert.Equal(apiOrigin, metadata.Issuer);
@@ -131,69 +153,23 @@ public sealed class OAuthEndpointTests : IntegrationTestsBase
         Assert.Equal(apiOrigin + "/api/v2/oauth/token", metadata.TokenEndpoint);
         Assert.Equal(apiOrigin + "/api/v2/oauth/register", metadata.RegistrationEndpoint);
         Assert.Equal(apiOrigin + "/api/v2/oauth/revoke", metadata.RevocationEndpoint);
-
-        // Act
-        var resourceResponse = await client.GetAsync("/.well-known/oauth-protected-resource" + resourcePath, TestContext.Current.CancellationToken);
-        var resourceMetadata = await DeserializeResponseAsync<OAuthProtectedResourceMetadata>(resourceResponse);
-        // Assert
         Assert.NotNull(resourceMetadata);
         Assert.Equal(resource, resourceMetadata.Resource);
         Assert.Equal([apiOrigin], resourceMetadata.AuthorizationServers);
-
-        // Arrange
-        using var bridgeRequest = CreateAuthorizeRequest(PkceVerifier, resource: resource, authenticate: false);
-        string query = new Uri(client.BaseAddress!, bridgeRequest.RequestUri!).Query;
-        // Act
-        var bridgeResponse = await client.SendAsync(bridgeRequest, TestContext.Current.CancellationToken);
-        // Assert
         Assert.Equal(HttpStatusCode.Redirect, bridgeResponse.StatusCode);
         Assert.Equal(applicationOrigin + "/oauth/authorize" + query, bridgeResponse.Headers.Location?.OriginalString);
-
-        // Arrange
-        using var consentRequest = CreateAuthorizeJsonRequest(PkceVerifier, resource: resource, scope: scope);
-        consentRequest.RequestUri = new Uri("oauth/authorize/consent", UriKind.Relative);
-        // Act
-        var consentResponse = await client.SendAsync(consentRequest, TestContext.Current.CancellationToken);
-        // Assert
         Assert.Equal(HttpStatusCode.OK, consentResponse.StatusCode);
         var consent = await DeserializeResponseAsync<OAuthAuthorizeConsentResponse>(consentResponse);
         Assert.NotNull(consent);
         Assert.Equal(resource, consent.Resource);
-
-        // Arrange
-        using var authorizationRequest = CreateAuthorizeJsonRequest(PkceVerifier, resource: resource, scope: scope);
-        // Act
-        var authorizationResponse = await client.SendAsync(authorizationRequest, TestContext.Current.CancellationToken);
-        // Assert
         Assert.Equal(HttpStatusCode.OK, authorizationResponse.StatusCode);
-        var authorization = await DeserializeResponseAsync<OAuthAuthorizeResponse>(authorizationResponse);
         Assert.NotNull(authorization);
-        var authorizationQuery = QueryHelpers.ParseQuery(new Uri(authorization.RedirectUri).Query);
         Assert.Equal(apiOrigin, authorizationQuery["iss"].ToString());
-
-        // Arrange
-        using var tokenContent = CreateTokenExchangeContent(authorizationQuery["code"].ToString(), PkceVerifier, resource: resource);
-        // Act
-        var tokenResponse = await client.PostAsync("oauth/token", tokenContent, TestContext.Current.CancellationToken);
-        // Assert
         Assert.Equal(HttpStatusCode.OK, tokenResponse.StatusCode);
-        var token = await DeserializeResponseAsync<OAuthTokenResponse>(tokenResponse);
         Assert.NotNull(token);
         Assert.Equal(resource, token.Resource);
-
-        // Act
-        var challengeResponse = await client.GetAsync(protectedPath, TestContext.Current.CancellationToken);
-        // Assert
         Assert.Equal(HttpStatusCode.Unauthorized, challengeResponse.StatusCode);
         Assert.Contains($"resource_metadata=\"{apiOrigin}/.well-known/oauth-protected-resource{resourcePath}\"", challengeResponse.Headers.WwwAuthenticate.ToString(), StringComparison.Ordinal);
-
-        // Arrange
-        using var protectedRequest = new HttpRequestMessage(HttpMethod.Get, protectedPath);
-        protectedRequest.Headers.Authorization = new AuthenticationHeaderValue(ExceptionlessHeaders.Bearer, token.AccessToken);
-        protectedRequest.Headers.Add("Origin", apiOrigin);
-        // Act
-        var protectedResponse = await client.SendAsync(protectedRequest, TestContext.Current.CancellationToken);
-        // Assert
         Assert.Equal(authorizedStatus, protectedResponse.StatusCode);
     }
 
@@ -393,14 +369,17 @@ public sealed class OAuthEndpointTests : IntegrationTestsBase
     [Fact]
     public async Task McpAsync_WithoutAuth_ReturnsProtectedResourceChallenge()
     {
+        // Arrange
         using var client = _server.CreateClient();
         using var request = new HttpRequestMessage(HttpMethod.Post, "/mcp")
         {
             Content = new StringContent("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}", Encoding.UTF8, "application/json")
         };
 
+        // Act
         var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
 
+        // Assert
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
         var challenge = Assert.Single(response.Headers.WwwAuthenticate);
         Assert.Equal(ExceptionlessHeaders.Bearer, challenge.Scheme);
@@ -410,12 +389,15 @@ public sealed class OAuthEndpointTests : IntegrationTestsBase
     [Fact]
     public async Task McpAsync_GetWithoutAuth_ReturnsProtectedResourceChallenge()
     {
+        // Arrange
         using var client = _server.CreateClient();
         using var request = new HttpRequestMessage(HttpMethod.Get, "/mcp");
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
 
+        // Act
         var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
 
+        // Assert
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
         var challenge = Assert.Single(response.Headers.WwwAuthenticate);
         Assert.Equal(ExceptionlessHeaders.Bearer, challenge.Scheme);
@@ -461,11 +443,14 @@ public sealed class OAuthEndpointTests : IntegrationTestsBase
     [Fact]
     public async Task RestApiAsync_WithoutAuth_ReturnsProtectedResourceChallenge()
     {
+        // Arrange
         using var client = _server.CreateClient();
         using var request = new HttpRequestMessage(HttpMethod.Get, "/api/v2/projects");
 
+        // Act
         var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
 
+        // Assert
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
         var challenge = Assert.Single(response.Headers.WwwAuthenticate);
         Assert.Equal(ExceptionlessHeaders.Bearer, challenge.Scheme);
@@ -475,27 +460,33 @@ public sealed class OAuthEndpointTests : IntegrationTestsBase
     [Fact]
     public async Task McpAsync_GetWithUserAuth_ReturnsForbidden()
     {
+        // Arrange
         using var client = _server.CreateClient();
         using var request = new HttpRequestMessage(HttpMethod.Get, "/mcp");
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
         request.Headers.Authorization = new AuthenticationHeaderValue(nameof(AuthenticationSchemes.Basic), Convert.ToBase64String(Encoding.UTF8.GetBytes($"{SampleDataService.TEST_USER_EMAIL}:{SampleDataService.TEST_USER_PASSWORD}")));
 
+        // Act
         var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
 
+        // Assert
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
 
     [Fact]
     public async Task McpAsync_GetWithOAuthBearer_ReturnsMethodNotAllowed()
     {
+        // Arrange
         var token = await IssueTokenAsync();
         using var client = _server.CreateClient();
         using var request = new HttpRequestMessage(HttpMethod.Get, "/mcp");
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
         request.Headers.Authorization = new AuthenticationHeaderValue(ExceptionlessHeaders.Bearer, token.AccessToken);
 
+        // Act
         var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
 
+        // Assert
         Assert.Equal(HttpStatusCode.MethodNotAllowed, response.StatusCode);
     }
 
@@ -803,6 +794,7 @@ public sealed class OAuthEndpointTests : IntegrationTestsBase
     [Fact]
     public async Task CompleteAuthorizeAsync_InvalidCodeChallenge_ReturnsBadRequest()
     {
+        // Arrange
         using var client = CreateHttpClient();
         using var request = new HttpRequestMessage(HttpMethod.Post, "oauth/authorize")
         {
@@ -820,8 +812,10 @@ public sealed class OAuthEndpointTests : IntegrationTestsBase
         };
         request.Headers.Authorization = new AuthenticationHeaderValue(nameof(AuthenticationSchemes.Basic), Convert.ToBase64String(Encoding.UTF8.GetBytes($"{SampleDataService.TEST_USER_EMAIL}:{SampleDataService.TEST_USER_PASSWORD}")));
 
+        // Act
         var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
 
+        // Assert
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         var error = await response.DeserializeAsync<OAuthErrorResponse>(ensureSuccess: false);
         Assert.NotNull(error);
@@ -1026,8 +1020,17 @@ public sealed class OAuthEndpointTests : IntegrationTestsBase
     [Fact]
     public async Task TokenAsync_ValidAuthorizationCode_ReturnsOAuthTokens()
     {
-        var token = await IssueTokenAsync();
+        // Arrange
+        string code = await CreateAuthorizationCodeAsync(PkceVerifier);
+        using var client = CreateHttpClient();
+        using var exchange = CreateTokenExchangeContent(code, PkceVerifier);
 
+        // Act
+        using var response = await client.PostAsync("oauth/token", exchange, TestCancellationToken);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var token = await DeserializeResponseAsync<OAuthTokenResponse>(response);
         Assert.NotNull(token);
         Assert.False(String.IsNullOrEmpty(token.AccessToken));
         Assert.Equal(OAuthService.OAuthTokenLength, token.AccessToken.Length);
@@ -1104,7 +1107,7 @@ public sealed class OAuthEndpointTests : IntegrationTestsBase
     [Theory]
     [InlineData(MetadataClientId, MetadataRedirectUri)]
     [InlineData(ChatGptMetadataClientId, ChatGptMetadataRedirectUri)]
-    public async Task OAuthAsync_ClientMetadataDocument_ShowsConsentAndIssuesToken(string clientId, string redirectUri)
+    public async Task ConsentAsync_ClientMetadataDocument_ReturnsClientDetails(string clientId, string redirectUri)
     {
         // Arrange
         using var client = CreateHttpClient();
@@ -1121,12 +1124,26 @@ public sealed class OAuthEndpointTests : IntegrationTestsBase
         Assert.Equal(clientId, consent.ClientId);
         Assert.Equal(redirectUri, consent.RedirectUri);
         Assert.Contains(AuthorizationRoles.McpRead, consent.RequiredScopes);
+    }
+
+    [Theory]
+    [InlineData(MetadataClientId, MetadataRedirectUri)]
+    [InlineData(ChatGptMetadataClientId, ChatGptMetadataRedirectUri)]
+    public async Task TokenAsync_ClientMetadataDocument_IssuesScopedToken(string clientId, string redirectUri)
+    {
+        // Arrange
+        string code = await CreateAuthorizationCodeAsync(PkceVerifier, redirectUri, clientId: clientId);
+        using var client = CreateHttpClient();
+        using var exchange = CreateTokenExchangeContent(code, PkceVerifier, redirectUri, clientId: clientId);
 
         // Act
-        var token = await IssueTokenAsync(clientId, redirectUri);
-        var storedToken = await GetStoredOAuthTokenAsync(token.AccessToken);
+        using var response = await client.PostAsync("oauth/token", exchange, TestCancellationToken);
 
         // Assert
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var token = await DeserializeResponseAsync<OAuthTokenResponse>(response);
+        Assert.NotNull(token);
+        var storedToken = await GetStoredOAuthTokenAsync(token.AccessToken);
         Assert.NotNull(storedToken);
         Assert.Equal(clientId, storedToken.ClientId);
         Assert.Contains(AuthorizationRoles.McpRead, storedToken.Scopes);
@@ -1153,6 +1170,9 @@ public sealed class OAuthEndpointTests : IntegrationTestsBase
         // Act
         using var response = await client.SendAsync(request, TestCancellationToken);
 
+        using var exchange = CreateTokenExchangeContent(code, PkceVerifier, ChatGptMetadataRedirectUri, clientId: ChatGptMetadataClientId);
+        using var retried = await client.PostAsync("oauth/token", exchange, TestCancellationToken);
+
         // Assert
         Assert.Equal(status, response.StatusCode);
         var error = await response.DeserializeAsync<OAuthErrorResponse>(ensureSuccess: false);
@@ -1160,12 +1180,6 @@ public sealed class OAuthEndpointTests : IntegrationTestsBase
         Assert.Equal("invalid_client", error.Error);
         if (basicAuthentication)
             Assert.Equal(nameof(AuthenticationSchemes.Basic), Assert.Single(response.Headers.WwwAuthenticate).Scheme);
-
-        // Act
-        using var exchange = CreateTokenExchangeContent(code, PkceVerifier, ChatGptMetadataRedirectUri, clientId: ChatGptMetadataClientId);
-        using var retried = await client.PostAsync("oauth/token", exchange, TestCancellationToken);
-
-        // Assert
         Assert.Equal(HttpStatusCode.OK, retried.StatusCode);
     }
 
@@ -1232,6 +1246,10 @@ public sealed class OAuthEndpointTests : IntegrationTestsBase
         using var exchangeResponse = await client.PostAsync("oauth/token", exchange, TestCancellationToken);
         using var refreshResponse = await client.PostAsync("oauth/token", refresh, TestCancellationToken);
 
+        metadataService.PublishedDocument = publicClient;
+        using var retriedExchange = await client.PostAsync("oauth/token", exchange, TestCancellationToken);
+        using var retriedRefresh = await client.PostAsync("oauth/token", refresh, TestCancellationToken);
+
         // Assert
         foreach (var response in new[] { consentResponse, exchangeResponse, refreshResponse })
         {
@@ -1240,13 +1258,6 @@ public sealed class OAuthEndpointTests : IntegrationTestsBase
             Assert.NotNull(error);
             Assert.Equal("invalid_client", error.Error);
         }
-
-        // Act
-        metadataService.PublishedDocument = publicClient;
-        using var retriedExchange = await client.PostAsync("oauth/token", exchange, TestCancellationToken);
-        using var retriedRefresh = await client.PostAsync("oauth/token", refresh, TestCancellationToken);
-
-        // Assert
         Assert.Equal(HttpStatusCode.OK, retriedExchange.StatusCode);
         Assert.Equal(HttpStatusCode.OK, retriedRefresh.StatusCode);
     }
@@ -1290,6 +1301,7 @@ public sealed class OAuthEndpointTests : IntegrationTestsBase
     [Fact]
     public async Task OAuthBearer_RestApiResourceForMcp_ReturnsUnauthorized()
     {
+        // Arrange
         var token = await IssueTokenAsync(resource: RestApiResource, scope: AuthorizationRoles.ProjectsRead);
         using var client = _server.CreateClient();
         using var request = new HttpRequestMessage(HttpMethod.Post, "/mcp")
@@ -1298,8 +1310,10 @@ public sealed class OAuthEndpointTests : IntegrationTestsBase
         };
         request.Headers.Authorization = new AuthenticationHeaderValue(ExceptionlessHeaders.Bearer, token.AccessToken);
 
+        // Act
         var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
 
+        // Assert
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 

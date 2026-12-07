@@ -6,7 +6,7 @@ import { seedRepresentativeEvent } from '../support/event-data';
 import { ExceptionlessE2EJourney } from '../support/exceptionless-journey';
 import { getHistoryPageState, getVisibleText } from '../support/page-helpers';
 
-test('home navigation honors personal and organization saved views and survives deletion', async ({ e2eApi, e2eScenario, page, request }) => {
+test('home navigation honors personal and organization saved views and survives deletion', async ({ e2eApi, e2eScenario, page }) => {
     // Arrange
     const pendingApiRequests = trackPendingApiRequests(page);
     const failedApiRequests = captureFailedApiRequests(page);
@@ -23,94 +23,72 @@ test('home navigation honors personal and organization saved views and survives 
     await seedRepresentativeEvent(e2eApi, e2eScenario.userToken, e2eScenario);
     const viewSlug = savedViewSlug(viewName);
 
-    // Act & Assert: each step exercises and verifies a home-view transition.
-    await test.step('fall back to the first Stacks saved view when no default is configured', async () => {
-        // Act
+    const homeViewUrl = new RegExp(`/event/${escapeRegExp(viewSlug)}(?:[?#]|$)`);
+
+    // Act
+    const initialHome = await test.step('fall back to the first Stacks saved view when no default is configured', async () => {
         await pendingApiRequests.waitForPendingRequests();
         await page.goto('/');
-        // Assert
-        await expect(page).toHaveURL(/\/stack\/all(?:[?#]|$)/);
-        await expect(page.getByRole('heading', { name: 'All' })).toBeVisible({ timeout: 30_000 });
-        await expect.poll(() => savedViewListLimits).toContain('100');
+        await page.getByRole('heading', { name: 'All' }).waitFor({ timeout: 30_000 });
+        return page.url();
     });
 
-    await test.step('prefer the personal saved view', async () => {
-        // Arrange
+    const personal = await test.step('prefer the personal saved view', async () => {
         await journey.submitRepresentativeEvent();
         await pendingApiRequests.waitForPendingRequests();
         await navigateClientSide(page, `/event?reference=${encodeURIComponent(journey.referenceId)}&time=all`);
-        await expect(getVisibleText(page, journey.message)).toBeVisible({ timeout: 30_000 });
+        await getVisibleText(page, journey.message).waitFor({ timeout: 30_000 });
 
-        // Act
         await openViewMenu(page);
         await page.getByRole('menuitem', { name: 'Save As...' }).click();
         const dialog = page.getByRole('dialog', { name: 'Save View' });
-        // Assert
-        await expect(dialog.getByRole('switch', { exact: true, name: 'Private' })).not.toBeChecked();
-        // Act
+        const privateByDefault = await dialog.getByRole('switch', { exact: true, name: 'Private' }).isChecked();
         await dialog.getByRole('button', { exact: true, name: 'Cancel' }).click();
-        // Assert
-        await expect(dialog).toBeHidden();
-        // Act
+        await dialog.waitFor({ state: 'hidden' });
         await openViewMenu(page);
         await page.getByRole('menuitem', { name: 'Save As...' }).click();
         await dialog.getByLabel('Name', { exact: true }).fill(viewName);
         await dialog.getByRole('button', { name: 'Save' }).click();
-        // Assert
-        await expect(dialog).toBeHidden({ timeout: 30_000 });
-        await expect(page.getByRole('heading', { name: viewName })).toBeVisible({ timeout: 30_000 });
+        await dialog.waitFor({ state: 'hidden', timeout: 30_000 });
+        await page.getByRole('heading', { name: viewName }).waitFor({ timeout: 30_000 });
 
-        // Act
         await openViewMenu(page);
         await page.getByRole('menuitem', { name: 'Set as my home view' }).click();
-        // Assert
-        await expect(page.getByText(`"${viewName}" is now your home view.`)).toBeVisible();
+        await page.getByText(`"${viewName}" is now your home view.`).waitFor();
 
-        await expect
-            .poll(
-                async () => {
-                    const response = await request.get(`/api/v2/organizations/${e2eScenario.organizationId}/saved-views/events`, {
-                        headers: { Authorization: `Bearer ${e2eScenario.userToken}` }
-                    });
-                    const savedViews = response.ok() ? ((await response.json()) as { name: string }[]) : [];
-                    return savedViews.some((savedView) => savedView.name === viewName);
-                },
-                { timeout: 30_000 }
-            )
-            .toBe(true);
+        await page.waitForFunction(
+            async ({ organizationId, token, viewName }) => {
+                const response = await fetch(`/api/v2/organizations/${organizationId}/saved-views/events`, { headers: { Authorization: `Bearer ${token}` } });
+                return response.ok && ((await response.json()) as { name: string }[]).some((view) => view.name === viewName);
+            },
+            { organizationId: e2eScenario.organizationId, token: e2eScenario.userToken, viewName },
+            { polling: 250, timeout: 30_000 }
+        );
 
-        // Act
         await pendingApiRequests.waitForPendingRequests();
         await navigateClientSide(page, '/');
-        // Assert
-        await expect(page).toHaveURL(new RegExp(`/event/${escapeRegExp(viewSlug)}(?:[?#]|$)`));
+        await page.waitForURL(homeViewUrl);
+        return { privateByDefault, url: page.url() };
     });
 
-    await test.step('fall back to the organization saved view after clearing the personal preference', async () => {
-        // Act
+    const organizationHome = await test.step('fall back to the organization saved view after clearing the personal preference', async () => {
         await openViewMenu(page);
         await page.getByRole('menuitem', { name: 'Set as organization home' }).click();
-        // Assert
-        await expect(page.getByText(`"${viewName}" is now the organization home view.`)).toBeVisible();
+        await page.getByText(`"${viewName}" is now the organization home view.`).waitFor();
 
-        // Act
         await openViewMenu(page);
         await page.getByRole('menuitem', { name: 'Clear my home view' }).click();
-        // Assert
-        await expect(page.getByText('Personal home view cleared.')).toBeVisible();
+        await page.getByText('Personal home view cleared.').waitFor();
 
-        // Act
         await pendingApiRequests.waitForPendingRequests();
         await navigateClientSide(page, '/');
-        // Assert
-        await expect(page).toHaveURL(new RegExp(`/event/${escapeRegExp(viewSlug)}(?:[?#]|$)`));
+        await page.waitForURL(homeViewUrl);
+        return page.url();
     });
 
-    // Assert: switching home views reuses in-flight requests instead of cancelling them.
-    expect(failedApiRequests).toEqual([]);
+    const failedHomeViewRequests = [...failedApiRequests];
 
-    await test.step('clear deleted defaults and return to the first Stacks saved view', async () => {
-        // Act
+    const deleted = await test.step('clear deleted defaults and return to the first Stacks saved view', async () => {
         const deletion = await page.evaluate(
             async ({ organizationId, token, viewName }) => {
                 const headers = { Authorization: `Bearer ${token}` };
@@ -125,17 +103,25 @@ test('home navigation honors personal and organization saved views and survives 
             },
             { organizationId: e2eScenario.organizationId, token: e2eScenario.userToken, viewName }
         );
-        // Assert: the open view no longer exists, so its page returns to the unfiltered list.
-        expect(deletion).toBe(202);
-        await expect(page).toHaveURL(/\/event(?:[?#]|$)/, { timeout: 30_000 });
-        await expect(page.getByText('This view was deleted.')).toBeVisible();
+        await page.waitForURL(/\/event(?:[?#]|$)/, { timeout: 30_000 });
+        const fallbackUrl = page.url();
+        await page.getByText('This view was deleted.').waitFor();
 
-        // Act
         await pendingApiRequests.waitForPendingRequests();
         await page.goto('/');
-        // Assert
-        await expect(page).toHaveURL(/\/stack\/all(?:[?#]|$)/);
+        return { deletion, fallbackUrl };
     });
+
+    // Assert
+    expect(initialHome).toMatch(/\/stack\/all(?:[?#]|$)/);
+    expect(savedViewListLimits).toContain('100');
+    expect(personal.privateByDefault).toBe(false);
+    expect(personal.url).toMatch(homeViewUrl);
+    expect(organizationHome).toMatch(homeViewUrl);
+    expect(failedHomeViewRequests).toEqual([]);
+    expect(deleted.deletion).toBe(202);
+    expect(deleted.fallbackUrl).toMatch(/\/event(?:[?#]|$)/);
+    await expect(page).toHaveURL(/\/stack\/all(?:[?#]|$)/);
 });
 
 test('saved view navigation order is personal, persistent, and resettable', async ({ e2eScenario, page, request }) => {

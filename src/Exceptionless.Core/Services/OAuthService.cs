@@ -227,6 +227,7 @@ public class OAuthService(OAuthServerOptions options, ICacheClient cacheClient, 
 
         if (!TryCreateObservedApplication(application.ClientId, metadata, out var observedApplication))
         {
+            // A published document supersedes the stored registration. Keep denying grants through outages until compatible metadata returns.
             if (!application.IsMetadataRejected)
             {
                 application.IsMetadataRejected = true;
