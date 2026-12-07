@@ -1,11 +1,13 @@
 using System.Reflection;
 using System.Security.Claims;
+using System.Text.Json;
 using Exceptionless.Core.Authorization;
 using Exceptionless.Core.Configuration;
 using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Repositories;
 using Exceptionless.Core.Services;
+using Foundatio.Caching;
 using Xunit;
 
 namespace Exceptionless.Tests.Services;
@@ -133,6 +135,39 @@ public sealed class OAuthAuthorizationValidationTests
     }
 
     [Theory]
+    [InlineData("""{"token_endpoint_auth_method":"private_key_jwt","token_endpoint_auth_methods_supported":["none","private_key_jwt"]}""", true)]
+    [InlineData("""{"token_endpoint_auth_methods_supported":["none"]}""", true)]
+    [InlineData("""{"token_endpoint_auth_method":"none","token_endpoint_auth_methods_supported":["private_key_jwt"]}""", false)]
+    [InlineData("""{"token_endpoint_auth_method":"none","token_endpoint_auth_methods_supported":[]}""", false)]
+    [InlineData("""{"token_endpoint_auth_method":"private_key_jwt"}""", false)]
+    [InlineData("""{"token_endpoint_auth_method":"none"}""", true)]
+    [InlineData("{}", true)]
+    public async Task ValidateAuthorizationRequestAsync_ClientMetadata_RequiresSupportedAuthenticationMethod(string authenticationMetadata, bool expectedValid)
+    {
+        // Arrange
+        const string clientId = "https://oauth.example/auth-methods.json";
+        var metadata = JsonSerializer.Deserialize<OAuthClientMetadataDocument>(authenticationMetadata)! with
+        {
+            ClientId = clientId,
+            ClientName = "Example Metadata Client",
+            RedirectUris = [RedirectUri]
+        };
+
+        var repository = DispatchProxy.Create<IOAuthApplicationRepository, ApplicationRepositoryProxy>();
+        var applications = (ApplicationRepositoryProxy)(object)repository;
+        var service = new OAuthService(new OAuthServerOptions(), new InMemoryCacheClient(), null!, repository, new StaticClientMetadataService(metadata), null!, null!, TimeProvider.System);
+        var request = CreateRequest(FourReadScopes) with { ClientId = clientId };
+
+        // Act
+        var result = await service.ValidateAuthorizationRequestAsync(request, Resource, OAuthService.McpResource, narrowToClientScopes: true);
+
+        // Assert
+        Assert.Equal(expectedValid, result.IsValid);
+        Assert.Equal(expectedValid ? null : "invalid_client", result.Error);
+        Assert.Equal(expectedValid ? 1 : 0, applications.Added.Count);
+    }
+
+    [Theory]
     [InlineData("unknown", "invalid_client", "Unknown OAuth client.")]
     [InlineData("disabled", "invalid_client", "Unknown OAuth client.")]
     [InlineData("redirect", "invalid_request", "Invalid redirect_uri.")]
@@ -187,14 +222,27 @@ public sealed class OAuthAuthorizationValidationTests
         return (service, application);
     }
 
+    private sealed class StaticClientMetadataService(OAuthClientMetadataDocument metadata) : IOAuthClientMetadataService
+    {
+        public Task<OAuthClientMetadataDocument?> GetClientMetadataAsync(string clientId)
+            => Task.FromResult<OAuthClientMetadataDocument?>(String.Equals(clientId, metadata.ClientId, StringComparison.Ordinal) ? metadata : null);
+    }
+
     private class ApplicationRepositoryProxy : DispatchProxy
     {
-        public OAuthApplication Application { get; set; } = null!;
+        public OAuthApplication? Application { get; set; }
+        public List<OAuthApplication> Added { get; } = [];
 
         protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
         {
             if (targetMethod?.Name == nameof(IOAuthApplicationRepository.GetByClientIdAsync))
-                return Task.FromResult(args?[0] as string == Application.ClientId ? Application : null);
+                return Task.FromResult(Application is not null && args?[0] as string == Application.ClientId ? Application : null);
+
+            if (targetMethod?.Name == nameof(IOAuthApplicationRepository.AddAsync) && args?[0] is OAuthApplication added)
+            {
+                Added.Add(added);
+                return Task.FromResult(added);
+            }
 
             throw new NotSupportedException($"Unexpected repository call: {targetMethod?.Name}");
         }

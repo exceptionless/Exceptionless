@@ -32,6 +32,8 @@ public sealed class OAuthEndpointTests : IntegrationTestsBase
     private const string MetadataNoScopeClientId = "https://oauth.example/no-scope-client.json";
     private const string MetadataMissingNameClientId = "https://oauth.example/missing-name-client.json";
     private const string MetadataRedirectUri = "https://oauth.example/callback";
+    private const string ChatGptMetadataClientId = "https://chatgpt.example/oauth/client.json";
+    private const string ChatGptMetadataRedirectUri = "https://chatgpt.example/connector_platform_oauth_redirect";
     private const string ClaudeMetadataClientId = "https://claude.ai/oauth/claude-code-client-metadata";
     private const string ClaudeLoopbackRedirectUri = "http://localhost:48272/callback";
     private const string Resource = "http://localhost:7110/mcp";
@@ -957,15 +959,38 @@ public sealed class OAuthEndpointTests : IntegrationTestsBase
         Assert.Contains(AuthorizationRoles.McpRead, storedToken.Scopes);
     }
 
-    [Fact]
-    public async Task TokenAsync_ClientMetadataDocumentApplication_ReturnsOAuthTokens()
+    [Theory]
+    [InlineData(MetadataClientId, MetadataRedirectUri)]
+    [InlineData(ChatGptMetadataClientId, ChatGptMetadataRedirectUri)]
+    public async Task ConsentAsync_ClientMetadataDocument_ReturnsClientDetails(string clientId, string redirectUri)
     {
-        var token = await IssueTokenAsync(MetadataClientId, MetadataRedirectUri);
+        // Arrange
+        using var client = CreateHttpClient();
+        using var request = CreateAuthorizeJsonRequest(PkceVerifier, redirectUri, clientId: clientId, organizationIds: []);
+        request.RequestUri = new Uri("oauth/authorize/consent", UriKind.Relative);
+
+        // Act
+        using var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var consent = await DeserializeResponseAsync<OAuthAuthorizeConsentResponse>(response);
+        Assert.NotNull(consent);
+        Assert.Equal(clientId, consent.ClientId);
+        Assert.Equal(redirectUri, consent.RedirectUri);
+    }
+
+    [Theory]
+    [InlineData(MetadataClientId, MetadataRedirectUri)]
+    [InlineData(ChatGptMetadataClientId, ChatGptMetadataRedirectUri)]
+    public async Task TokenAsync_ClientMetadataDocumentApplication_ReturnsOAuthTokens(string clientId, string redirectUri)
+    {
+        var token = await IssueTokenAsync(clientId, redirectUri);
 
         Assert.NotNull(token);
         var storedToken = await GetStoredOAuthTokenAsync(token.AccessToken);
         Assert.NotNull(storedToken);
-        Assert.Equal(MetadataClientId, storedToken.ClientId);
+        Assert.Equal(clientId, storedToken.ClientId);
         Assert.Contains(AuthorizationRoles.McpRead, storedToken.Scopes);
     }
 
@@ -1945,6 +1970,17 @@ public sealed class OAuthEndpointTests : IntegrationTestsBase
                     ResponseTypes = ["code"],
                     Scope = String.Join(' ', OAuthService.SupportedScopes),
                     TokenEndpointAuthMethod = "none"
+                },
+                // Mirrors https://chatgpt.com/oauth/client.json: prefers private_key_jwt but supports public PKCE clients.
+                ChatGptMetadataClientId => new OAuthClientMetadataDocument
+                {
+                    ClientId = ChatGptMetadataClientId,
+                    ClientName = "ChatGPT",
+                    RedirectUris = [ChatGptMetadataRedirectUri],
+                    GrantTypes = [OAuthGrantTypes.AuthorizationCode, OAuthGrantTypes.RefreshToken, "urn:ietf:params:oauth:grant-type:jwt-bearer"],
+                    ResponseTypes = ["code"],
+                    TokenEndpointAuthMethod = "private_key_jwt",
+                    TokenEndpointAuthMethodsSupported = ["none", "private_key_jwt"]
                 },
                 "https://oauth.example/mismatch.json" => new OAuthClientMetadataDocument
                 {
