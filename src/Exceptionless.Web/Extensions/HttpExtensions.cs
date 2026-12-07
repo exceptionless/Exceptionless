@@ -168,7 +168,7 @@ public static class HttpExtensions
 
         string? authHeader = request.Headers.TryGetAndReturn("Authorization");
         if (!AuthenticationHeaderValue.TryParse(authHeader, out var header)
-            || !String.Equals(header.Scheme, "Basic", StringComparison.OrdinalIgnoreCase)
+            || !String.Equals(header.Scheme, HttpAuthenticationSchemes.Basic, StringComparison.OrdinalIgnoreCase)
             || String.IsNullOrWhiteSpace(header.Parameter))
             return null;
 

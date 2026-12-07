@@ -15,8 +15,7 @@ public interface IOAuthClientMetadataService
 
 public sealed class OAuthClientMetadataService(HttpClient httpClient, OAuthServerOptions options, ICacheClient cacheClient, ILogger<OAuthClientMetadataService> logger, TimeProvider timeProvider) : IOAuthClientMetadataService
 {
-    // Documents cached before v2 omitted the list of supported token endpoint authentication methods.
-    private const string CachePrefix = "oauth:cimd:v2:";
+    private const string CachePrefix = "oauth:cimd:";
     private const string FailureCachePrefix = "oauth:cimd-failure:";
     private static readonly TimeSpan FailureCacheLifetime = TimeSpan.FromMinutes(5);
 

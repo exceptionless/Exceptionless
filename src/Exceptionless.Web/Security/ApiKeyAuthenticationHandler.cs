@@ -2,6 +2,7 @@ using System.Net.Http.Headers;
 using System.Security.Claims;
 using System.Text.Encodings.Web;
 using Exceptionless.Core;
+using Exceptionless.Core.Authorization;
 using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Repositories;
@@ -23,8 +24,6 @@ public class ApiKeyAuthenticationOptions : AuthenticationSchemeOptions
 
 public class ApiKeyAuthenticationHandler : AuthenticationHandler<ApiKeyAuthenticationOptions>
 {
-    public const string BearerScheme = "bearer";
-    public const string BasicScheme = "basic";
     public const string TokenScheme = "token";
     private const string OAuthAccessTokenCacheKeyPrefix = "oauth:access:";
     private const string OAuthAccessTokenCacheMiss = "-";
@@ -58,15 +57,15 @@ public class ApiKeyAuthenticationHandler : AuthenticationHandler<ApiKeyAuthentic
         if (!String.IsNullOrEmpty(authHeaderValue) && !AuthenticationHeaderValue.TryParse(authHeaderValue, out authHeader))
             return AuthenticateResult.Fail("Unable to parse header");
 
-        string? scheme = authHeader?.Scheme.ToLowerInvariant();
+        bool isBearer = String.Equals(authHeader?.Scheme, HttpAuthenticationSchemes.Bearer, StringComparison.OrdinalIgnoreCase);
         string? token = null;
         bool isAuthorizationHeaderToken = false;
-        if (authHeader is not null && (scheme == BearerScheme || scheme == TokenScheme))
+        if (authHeader is not null && (isBearer || String.Equals(authHeader.Scheme, TokenScheme, StringComparison.OrdinalIgnoreCase)))
         {
             token = authHeader.Parameter;
             isAuthorizationHeaderToken = true;
         }
-        else if (authHeader is not null && scheme == BasicScheme)
+        else if (authHeader is not null && String.Equals(authHeader.Scheme, HttpAuthenticationSchemes.Basic, StringComparison.OrdinalIgnoreCase))
         {
             var authInfo = Request.GetBasicAuth();
             if (authInfo is null)
@@ -101,7 +100,7 @@ public class ApiKeyAuthenticationHandler : AuthenticationHandler<ApiKeyAuthentic
         if (String.IsNullOrEmpty(token))
             return AuthenticateResult.NoResult();
 
-        if (isAuthorizationHeaderToken && scheme == BearerScheme && (IsMcpRequest() || OAuthService.IsOAuthTokenFormat(token)))
+        if (isAuthorizationHeaderToken && isBearer && (IsMcpRequest() || OAuthService.IsOAuthTokenFormat(token)))
             return await AuthenticateOAuthBearerAsync(token);
 
         var tokenRecord = await GetTokenRecordAsync(token);
@@ -152,7 +151,7 @@ public class ApiKeyAuthenticationHandler : AuthenticationHandler<ApiKeyAuthentic
         if (!TryGetOAuthResourceForRequest(out var resourceDefinition, out _))
             return;
 
-        string challenge = $"Bearer resource_metadata=\"{GetResourceMetadataUri(resourceDefinition)}\"";
+        string challenge = $"{HttpAuthenticationSchemes.Bearer} resource_metadata=\"{GetResourceMetadataUri(resourceDefinition)}\"";
         if (resourceDefinition.RequiredScopes.Count > 0)
             challenge += $", scope=\"{String.Join(' ', resourceDefinition.RequiredScopes)}\"";
 
@@ -170,7 +169,7 @@ public class ApiKeyAuthenticationHandler : AuthenticationHandler<ApiKeyAuthentic
             return;
         }
 
-        Response.Headers.WWWAuthenticate = $"Bearer error=\"insufficient_scope\", scope=\"{String.Join(' ', resourceDefinition.RequiredScopes)}\", resource_metadata=\"{GetResourceMetadataUri(resourceDefinition)}\"";
+        Response.Headers.WWWAuthenticate = $"{HttpAuthenticationSchemes.Bearer} error=\"insufficient_scope\", scope=\"{String.Join(' ', resourceDefinition.RequiredScopes)}\", resource_metadata=\"{GetResourceMetadataUri(resourceDefinition)}\"";
     }
 
     private async Task<AuthenticateResult> AuthenticatePasswordAsync(AuthInfo authInfo)
@@ -383,7 +382,7 @@ public class ApiKeyAuthenticationHandler : AuthenticationHandler<ApiKeyAuthentic
     {
         string? authHeaderValue = Request.Headers.TryGetAndReturn("Authorization").FirstOrDefault();
         return AuthenticationHeaderValue.TryParse(authHeaderValue, out var authHeader)
-            && String.Equals(authHeader.Scheme, BearerScheme, StringComparison.OrdinalIgnoreCase)
+            && String.Equals(authHeader.Scheme, HttpAuthenticationSchemes.Bearer, StringComparison.OrdinalIgnoreCase)
             && OAuthService.IsOAuthTokenFormat(authHeader.Parameter);
     }
 

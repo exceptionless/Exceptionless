@@ -107,7 +107,7 @@ public sealed class OAuthClientMetadataServiceTests
     }
 
     [Fact]
-    public async Task GetClientMetadataAsync_LegacyCacheEntry_FetchesPublishedMethods()
+    public async Task GetClientMetadataAsync_ExpiredLegacyCacheEntry_FetchesPublishedMethods()
     {
         // Arrange
         const string clientId = "https://oauth.example/client.json";
@@ -124,16 +124,22 @@ public sealed class OAuthClientMetadataServiceTests
                 }
                 """)
         });
-        using var service = CreateService(handler);
+        var clock = new FakeTimeProvider();
+        using var service = CreateService(handler, clock);
         await service.Cache.SetAsync(legacyCacheKey, new OAuthClientMetadataDocument
         {
             ClientId = clientId,
             ClientName = "Example Client",
             RedirectUris = ["https://oauth.example/callback"],
             TokenEndpointAuthMethod = "private_key_jwt"
-        });
+        }, TimeSpan.FromMinutes(1));
+        var cached = await service.ClientMetadataService.GetClientMetadataAsync(clientId);
+        Assert.NotNull(cached);
+        Assert.Null(cached.TokenEndpointAuthMethodsSupported);
+        Assert.Equal(0, handler.RequestCount);
 
         // Act
+        clock.Advance(TimeSpan.FromMinutes(1) + TimeSpan.FromSeconds(1));
         var metadata = await service.ClientMetadataService.GetClientMetadataAsync(clientId);
 
         // Assert

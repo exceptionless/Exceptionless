@@ -943,7 +943,7 @@ public record OAuthTokenResponse
     public required string AccessToken { get; init; }
 
     [JsonPropertyName("token_type")]
-    public string TokenType { get; init; } = "Bearer";
+    public string TokenType { get; init; } = HttpAuthenticationSchemes.Bearer;
 
     [JsonPropertyName("expires_in")]
     public int ExpiresIn { get; init; }

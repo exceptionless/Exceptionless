@@ -95,12 +95,12 @@ public static class OAuthEndpoints
     {
         var form = await request.ReadFormAsync(cancellationToken);
         bool basicAuthentication = AuthenticationHeaderValue.TryParse(request.Headers.Authorization, out var authorization)
-            && String.Equals(authorization.Scheme, "Basic", StringComparison.OrdinalIgnoreCase);
+            && String.Equals(authorization.Scheme, HttpAuthenticationSchemes.Basic, StringComparison.OrdinalIgnoreCase);
         if (basicAuthentication || GetFormValue(form, "client_secret") is not null
             || GetFormValue(form, "client_assertion") is not null || GetFormValue(form, "client_assertion_type") is not null)
         {
             if (basicAuthentication)
-                request.HttpContext.Response.Headers.WWWAuthenticate = "Basic realm=\"OAuth\"";
+                request.HttpContext.Response.Headers.WWWAuthenticate = $"{HttpAuthenticationSchemes.Basic} realm=\"OAuth\"";
 
             return TypedResults.Json(new OAuthErrorResponse
             {
