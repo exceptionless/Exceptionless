@@ -165,10 +165,8 @@ public class OAuthService(OAuthServerOptions options, ICacheClient cacheClient, 
             if (application.IsDisabled)
                 return null;
 
-            if (allowClientMetadataDocument)
-                application = await RefreshObservedApplicationAsync(application);
-
-            return MapClient(application);
+            application = await RefreshObservedApplicationAsync(application);
+            return application is null ? null : MapClient(application);
         }
 
         if (!allowClientMetadataDocument || !options.EnableClientIdMetadataDocuments || !OAuthClientMetadataService.TryCreateClientMetadataDocumentUri(clientId, out _))
@@ -212,7 +210,7 @@ public class OAuthService(OAuthServerOptions options, ICacheClient cacheClient, 
         return MapClient(application);
     }
 
-    private async Task<OAuthApplication> RefreshObservedApplicationAsync(OAuthApplication application)
+    private async Task<OAuthApplication?> RefreshObservedApplicationAsync(OAuthApplication application)
     {
         // Once an administrator saves an application, a metadata change must not replace their settings or reclassify it.
         if (!IsSelfRegistered(application)
@@ -223,7 +221,7 @@ public class OAuthService(OAuthServerOptions options, ICacheClient cacheClient, 
 
         var metadata = await oauthClientMetadataService.GetClientMetadataAsync(application.ClientId);
         if (metadata is null || !TryCreateObservedApplication(application.ClientId, metadata, out var observedApplication))
-            return application;
+            return null;
 
         bool changed = !String.Equals(application.Name, observedApplication.Name, StringComparison.Ordinal)
             || !HasSameValues(application.RedirectUris, observedApplication.RedirectUris)

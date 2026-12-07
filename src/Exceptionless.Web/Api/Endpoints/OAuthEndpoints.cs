@@ -1,3 +1,4 @@
+using System.Net.Http.Headers;
 using Exceptionless.Core.Authorization;
 using Exceptionless.Core.Services;
 using Exceptionless.Web.Api.Messages;
@@ -78,6 +79,7 @@ public static class OAuthEndpoints
             .Accepts<OAuthTokenForm>("application/x-www-form-urlencoded")
             .Produces<OAuthTokenResponse>()
             .Produces<OAuthErrorResponse>(StatusCodes.Status400BadRequest)
+            .Produces<OAuthErrorResponse>(StatusCodes.Status401Unauthorized)
             .DisableAntiforgery();
 
         group.MapPost("revoke", RevokeTokenAsync)
@@ -92,6 +94,21 @@ public static class OAuthEndpoints
     private static async Task<HttpIResult> IssueTokenAsync(IMediator mediator, HttpRequest request, CancellationToken cancellationToken)
     {
         var form = await request.ReadFormAsync(cancellationToken);
+        bool basicAuthentication = AuthenticationHeaderValue.TryParse(request.Headers.Authorization, out var authorization)
+            && String.Equals(authorization.Scheme, "Basic", StringComparison.OrdinalIgnoreCase);
+        if (basicAuthentication || GetFormValue(form, "client_secret") is not null
+            || GetFormValue(form, "client_assertion") is not null || GetFormValue(form, "client_assertion_type") is not null)
+        {
+            if (basicAuthentication)
+                request.HttpContext.Response.Headers.WWWAuthenticate = "Basic realm=\"OAuth\"";
+
+            return TypedResults.Json(new OAuthErrorResponse
+            {
+                Error = "invalid_client",
+                ErrorDescription = "This token endpoint supports only public clients using token_endpoint_auth_method 'none'."
+            }, statusCode: basicAuthentication ? StatusCodes.Status401Unauthorized : StatusCodes.Status400BadRequest);
+        }
+
         var tokenForm = new OAuthTokenForm
         {
             GrantType = GetFormValue(form, "grant_type") ?? String.Empty,
