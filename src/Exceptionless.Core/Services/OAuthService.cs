@@ -230,7 +230,7 @@ public class OAuthService(OAuthServerOptions options, ICacheClient cacheClient, 
             if (!application.IsMetadataRejected)
             {
                 application.IsMetadataRejected = true;
-                await oauthApplicationRepository.SaveAsync(application, o => o.ImmediateConsistency());
+                await oauthApplicationRepository.SaveAsync(application);
             }
 
             return null;
@@ -251,7 +251,7 @@ public class OAuthService(OAuthServerOptions options, ICacheClient cacheClient, 
         application.UpdatedByUserId = OAuthApplication.SystemUserId;
         application.UpdatedUtc = timeProvider.GetUtcNow().UtcDateTime;
 
-        await oauthApplicationRepository.SaveAsync(application, o => o.ImmediateConsistency());
+        await oauthApplicationRepository.SaveAsync(application);
         await ClearAccessTokenClientValidityCacheAsync(application.ClientId);
         return application;
     }
