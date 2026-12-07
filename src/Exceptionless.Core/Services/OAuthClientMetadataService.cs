@@ -218,4 +218,7 @@ public sealed record OAuthClientMetadataDocument
 
     [JsonPropertyName("token_endpoint_auth_method")]
     public string? TokenEndpointAuthMethod { get; init; }
+
+    [JsonPropertyName("token_endpoint_auth_methods_supported")]
+    public string[]? TokenEndpointAuthMethodsSupported { get; init; }
 }
