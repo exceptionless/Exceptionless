@@ -49,15 +49,12 @@ public sealed partial class JavaScriptPlatform : StackingPlatform
     public override IReadOnlyCollection<string> Aliases => ["js", "typescript", "ts", "node", "nodejs", "node.js", "browser", "deno", "bun", "electron", "react-native", "reactnative", "hermes"];
     public override IReadOnlyCollection<string> UserAgents => ["exceptionless-js", "exceptionless-node", "exceptionless-react-native", "exceptionless-browser"];
 
-    public override int CountFrameLines(string rawStackTrace, int version)
+    public override int CountFrameLines(IReadOnlyList<string> lines, int version)
     {
         int count = 0;
-        int lines = 0;
-        foreach (string line in EnumerateLines(rawStackTrace))
+        for (int i = 0; i < Math.Min(lines.Count, 20); i++)
         {
-            if (++lines > 20)
-                break;
-
+            string line = lines[i];
             // A V8 frame with a function is unmistakable; other forms ("fn@location", "at location") are counted only
             // when the location is a script's, not a Go module's "dig@v1.14.1/param.go:480" or a Rust "at src/main.rs:4:5".
             var text = line.AsSpan().Trim();

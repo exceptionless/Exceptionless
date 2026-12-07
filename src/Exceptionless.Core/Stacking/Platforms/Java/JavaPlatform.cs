@@ -22,15 +22,12 @@ public sealed class JavaPlatform : StackingPlatform
     public override IReadOnlyCollection<string> Aliases => ["jvm", "kotlin", "scala", "groovy", "android", "clojure", "spring", "springboot"];
     public override IReadOnlyCollection<string> UserAgents => ["exceptionless-java", "exceptionless-kotlin", "exceptionless-android"];
 
-    public override int CountFrameLines(string rawStackTrace, int version)
+    public override int CountFrameLines(IReadOnlyList<string> lines, int version)
     {
         int count = 0;
-        int lines = 0;
-        foreach (string line in EnumerateLines(rawStackTrace))
+        for (int i = 0; i < Math.Min(lines.Count, 20); i++)
         {
-            if (++lines > 20)
-                break;
-
+            string line = lines[i];
             if (TrySplitFrame(line, out _))
                 count++;
         }

@@ -43,17 +43,14 @@ public sealed partial class PhpPlatform : StackingPlatform
         return separator > 0 ? method.Name![..separator] : null;
     }
 
-    public override int CountFrameLines(string rawStackTrace, int version)
+    public override int CountFrameLines(IReadOnlyList<string> lines, int version)
     {
         int count = 0;
-        int lines = 0;
-        foreach (string line in EnumerateLines(rawStackTrace))
+        for (int i = 0; i < Math.Min(lines.Count, 40); i++)
         {
-            if (++lines > 40)
-                break;
-
+            string line = lines[i];
             // A fatal error's whole trace can be "#0 {main}", which no other language prints.
-            if (line.StartsWith('#') && (SafeMatch(FrameRegex(), line).Success || SafeMatch(MainRegex(), line).Success))
+            if (line.StartsWith('#') && (SafeIsMatch(FrameRegex(), line) || SafeIsMatch(MainRegex(), line)))
                 count++;
         }
 

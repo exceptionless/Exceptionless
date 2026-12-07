@@ -24,15 +24,12 @@ public sealed partial class DotNetPlatform : StackingPlatform
     // The .NET client sends the HResult, which is the same for every error of most exception types.
     public override bool UsesErrorCodeField => false;
 
-    public override int CountFrameLines(string rawStackTrace, int version)
+    public override int CountFrameLines(IReadOnlyList<string> lines, int version)
     {
         int count = 0;
-        int lines = 0;
-        foreach (string line in EnumerateLines(rawStackTrace))
+        for (int i = 0; i < Math.Min(lines.Count, 20); i++)
         {
-            if (++lines > 20)
-                break;
-
+            string line = lines[i];
             if (IsDetectableFrame(line))
                 count++;
         }

@@ -19,31 +19,28 @@ public sealed partial class RustPlatform : StackingPlatform
     /// <summary>Paths are separated by <c>::</c>, so <c>namespace:tokio</c> matches <c>tokio::runtime::task</c>.</summary>
     public override char NamespaceSeparator => ':';
 
-    public override int CountFrameLines(string rawStackTrace, int version)
+    public override int CountFrameLines(IReadOnlyList<string> lines, int version)
     {
         // Symbol lines and the location lines under them both count, so a backtrace outscores parsers that read only its
         // "at file:line:col" lines (JavaScript).
         int count = 0;
-        int lines = 0;
         bool afterSymbol = false;
-        foreach (string line in EnumerateLines(rawStackTrace))
+        for (int i = 0; i < Math.Min(lines.Count, 40); i++)
         {
-            if (++lines > 40)
-                break;
-
+            string line = lines[i];
             if (IsSymbolLine(line, out _))
             {
                 count++;
                 afterSymbol = true;
             }
-            else if (afterSymbol && SafeMatch(LocationRegex(), line).Success)
+            else if (afterSymbol && SafeIsMatch(LocationRegex(), line))
             {
                 count++;
             }
             else
             {
                 afterSymbol = false;
-                if (SafeMatch(PanicRegex(), line).Success)
+                if (SafeIsMatch(PanicRegex(), line))
                     count++;
             }
         }

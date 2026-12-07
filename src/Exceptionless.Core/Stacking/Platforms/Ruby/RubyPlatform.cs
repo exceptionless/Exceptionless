@@ -23,16 +23,13 @@ public sealed partial class RubyPlatform : StackingPlatform
     /// </summary>
     public override bool ImplicitCauses => true;
 
-    public override int CountFrameLines(string rawStackTrace, int version)
+    public override int CountFrameLines(IReadOnlyList<string> lines, int version)
     {
         int count = 0;
-        int lines = 0;
-        foreach (string line in EnumerateLines(rawStackTrace))
+        for (int i = 0; i < Math.Min(lines.Count, 40); i++)
         {
-            if (++lines > 40)
-                break;
-
-            if (line.Contains(":in ", StringComparison.Ordinal) && SafeMatch(FrameRegex(), line).Success)
+            string line = lines[i];
+            if (line.Contains(":in ", StringComparison.Ordinal) && SafeIsMatch(FrameRegex(), line))
                 count++;
         }
 

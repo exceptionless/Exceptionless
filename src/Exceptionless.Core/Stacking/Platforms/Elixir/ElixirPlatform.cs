@@ -16,17 +16,14 @@ public sealed partial class ElixirPlatform : StackingPlatform
     public override string Name => PlatformName;
     public override IReadOnlyCollection<string> Aliases => ["erlang", "beam", "otp", "phoenix", "ex", "erl"];
 
-    public override int CountFrameLines(string rawStackTrace, int version)
+    public override int CountFrameLines(IReadOnlyList<string> lines, int version)
     {
         int count = 0;
-        int lines = 0;
-        foreach (string line in EnumerateLines(rawStackTrace))
+        for (int i = 0; i < Math.Min(lines.Count, 40); i++)
         {
-            if (++lines > 40)
-                break;
-
+            string line = lines[i];
             if (SafeMatch(ElixirFrameRegex(), line) is { Success: true } elixir && (elixir.Groups["file"].Success || elixir.Groups["app"].Success)
-                || SafeMatch(CrashReportFrameRegex(), line).Success)
+                || SafeIsMatch(CrashReportFrameRegex(), line))
             {
                 count++;
             }

@@ -85,17 +85,21 @@ public sealed class StackingEngine
             // from Flutter web. A platform the server doesn't parse (such as elixir) only takes a clear format match:
             // a guess would read another language's frames with the wrong rules.
             var hinted = GetPlatform(error.Platform);
-            if (hinted is not null && (HasParsedFrames(error) || ScoreErrors(hinted, error, version) > 0))
+            if (hinted is not null && HasParsedFrames(error))
                 return hinted;
 
-            var (detected, score) = Detect(error, version);
+            var inputs = GetDetectionInputs(error);
+            if (hinted is not null && Score(hinted, inputs, version) > 0)
+                return hinted;
+
+            var (detected, score) = Detect(inputs, version);
             return detected is not null && score >= MinimumDetectionScore ? detected : hinted ?? FallbackPlatform;
         }
 
         if (userAgent is not null && _platformsByUserAgent.TryGetValue(userAgent, out var byUserAgent))
             return byUserAgent;
 
-        return Detect(error, version).Platform ?? FallbackPlatform;
+        return Detect(GetDetectionInputs(error), version).Platform ?? FallbackPlatform;
     }
 
     /// <summary>How many frame lines another platform must read before it overrides the platform a client named.</summary>
@@ -103,27 +107,40 @@ public sealed class StackingEngine
 
     private static bool HasParsedFrames(Error error) => EnumerateErrors(error).Any(e => e.StackTrace is { Count: > 0 });
 
-    private static int ScoreErrors(StackingPlatform platform, Error error, int version)
+    /// <summary>What each error in the chain shows a platform: the frames it sent, or its raw trace's first lines.</summary>
+    private readonly record struct DetectionInput(IReadOnlyList<StackFrame>? Frames, IReadOnlyList<string>? Lines);
+
+    /// <summary>Splits each raw trace once, so every platform scores the same lines.</summary>
+    private static List<DetectionInput> GetDetectionInputs(Error error)
     {
-        int score = 0;
+        var inputs = new List<DetectionInput>();
         foreach (var current in EnumerateErrors(error))
         {
             if (current.StackTrace is { Count: > 0 } frames)
-                score += platform.ScoreFrames(frames, version);
+                inputs.Add(new DetectionInput(frames, null));
             else if (!String.IsNullOrEmpty(current.RawStackTrace))
-                score += platform.CountFrameLines(current.RawStackTrace, version);
+                inputs.Add(new DetectionInput(null, StackingPlatform.GetDetectionLines(current.RawStackTrace)));
         }
+
+        return inputs;
+    }
+
+    private static int Score(StackingPlatform platform, List<DetectionInput> inputs, int version)
+    {
+        int score = 0;
+        foreach (var input in inputs)
+            score += input.Frames is not null ? platform.ScoreFrames(input.Frames, version) : platform.CountFrameLines(input.Lines!, version);
 
         return score;
     }
 
-    private (StackingPlatform? Platform, int Score) Detect(Error error, int version)
+    private (StackingPlatform? Platform, int Score) Detect(List<DetectionInput> inputs, int version)
     {
         StackingPlatform? best = null;
         int bestScore = 0;
         foreach (var platform in _platforms)
         {
-            int score = ScoreErrors(platform, error, version);
+            int score = Score(platform, inputs, version);
             if (score > bestScore)
             {
                 best = platform;

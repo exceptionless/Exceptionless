@@ -18,16 +18,13 @@ public sealed partial class ApplePlatform : StackingPlatform
     public override IReadOnlyCollection<string> Aliases =>
         ["swift", "objc", "objective-c", "objectivec", "ios", "ipados", "macos", "osx", "tvos", "watchos", "visionos", "cocoa", "kotlin-native", "kotlin/native", "konan"];
 
-    public override int CountFrameLines(string rawStackTrace, int version)
+    public override int CountFrameLines(IReadOnlyList<string> lines, int version)
     {
         int count = 0;
-        int lines = 0;
-        foreach (string line in EnumerateLines(rawStackTrace))
+        for (int i = 0; i < Math.Min(lines.Count, 40); i++)
         {
-            if (++lines > 40)
-                break;
-
-            if (SafeMatch(FrameRegex(), line).Success)
+            string line = lines[i];
+            if (SafeIsMatch(FrameRegex(), line))
                 count++;
         }
 

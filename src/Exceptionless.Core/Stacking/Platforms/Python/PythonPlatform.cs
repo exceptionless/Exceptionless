@@ -17,14 +17,12 @@ public sealed partial class PythonPlatform : StackingPlatform
     public override IReadOnlyCollection<string> Aliases => ["py", "python3", "cpython", "django", "flask", "fastapi"];
     public override IReadOnlyCollection<string> UserAgents => ["exceptionless-python"];
 
-    public override int CountFrameLines(string rawStackTrace, int version)
+    public override int CountFrameLines(IReadOnlyList<string> lines, int version)
     {
         int count = 0;
-        int lines = 0;
-        foreach (string rawLine in EnumerateLines(rawStackTrace))
+        for (int i = 0; i < Math.Min(lines.Count, 40); i++)
         {
-            if (++lines > 40)
-                break;
+            string rawLine = lines[i];
 
             // Frames inside an exception group's box are printed as "  |   File ...".
             string line = StripAnsi(rawLine);
@@ -32,7 +30,7 @@ public sealed partial class PythonPlatform : StackingPlatform
             if (content.Length > 0 && content[0] == '|')
                 content = content[1..].TrimStart();
 
-            if (content.StartsWith("File \"", StringComparison.Ordinal) && SafeMatch(FrameRegex(), content.ToString()).Success)
+            if (content.StartsWith("File \"", StringComparison.Ordinal) && SafeIsMatch(FrameRegex(), content))
                 count++;
         }
 

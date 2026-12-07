@@ -13,7 +13,7 @@ public sealed class GenericPlatform : StackingPlatform
     public override string Name => PlatformName;
     public override IReadOnlyCollection<string> Aliases => ["other", "unknown"];
 
-    public override int CountFrameLines(string rawStackTrace, int version) => 0;
+    public override int CountFrameLines(IReadOnlyList<string> lines, int version) => 0;
 
     public override int ScoreFrames(IReadOnlyList<StackFrame> frames, int version) => 0;
 

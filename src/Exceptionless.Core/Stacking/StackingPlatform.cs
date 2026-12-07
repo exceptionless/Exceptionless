@@ -33,11 +33,23 @@ public abstract class StackingPlatform
     /// <summary>The character between a namespace's parts, which <c>namespace:</c> rules match at.</summary>
     public virtual char NamespaceSeparator => '.';
 
+    /// <summary>How many of a raw stack trace's first lines platforms look at to detect its format.</summary>
+    public const int DetectionLineCount = 40;
+
     /// <summary>
     /// How many of the first lines of a raw stack trace are frames in this platform's format. The platform with the
     /// most matching lines parses the trace.
     /// </summary>
-    public abstract int CountFrameLines(string rawStackTrace, int version);
+    public int CountFrameLines(string rawStackTrace, int version) => CountFrameLines(GetDetectionLines(rawStackTrace), version);
+
+    /// <summary>
+    /// How many of a raw stack trace's first lines, from <see cref="GetDetectionLines"/>, are frames in this platform's
+    /// format. Every platform scores the same lines, so the trace is split once.
+    /// </summary>
+    public abstract int CountFrameLines(IReadOnlyList<string> lines, int version);
+
+    /// <summary>The first <see cref="DetectionLineCount"/> lines of a raw stack trace.</summary>
+    public static IReadOnlyList<string> GetDetectionLines(string rawStackTrace) => EnumerateLines(rawStackTrace).Take(DetectionLineCount).ToList();
 
     /// <summary>
     /// How strongly already-parsed frames look like this platform's, from 0 (not at all) up. Used for errors that
@@ -147,6 +159,19 @@ public abstract class StackingPlatform
 
         sb.Append(method.Name);
         return sb.ToString();
+    }
+
+    /// <summary>Whether the regex matches, without allocating a <see cref="Match"/>. A timeout is no match.</summary>
+    internal static bool SafeIsMatch(Regex regex, ReadOnlySpan<char> input)
+    {
+        try
+        {
+            return regex.IsMatch(input);
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            return false;
+        }
     }
 
     internal static Match SafeMatch(Regex regex, string input, int maximumLength = Int32.MaxValue)

@@ -19,16 +19,13 @@ public sealed partial class GoPlatform : StackingPlatform
     public override IReadOnlyCollection<string> Aliases => ["golang"];
     public override IReadOnlyCollection<string> UserAgents => ["exceptionless-go"];
 
-    public override int CountFrameLines(string rawStackTrace, int version)
+    public override int CountFrameLines(IReadOnlyList<string> lines, int version)
     {
         int count = 0;
-        int lines = 0;
-        foreach (string line in EnumerateLines(rawStackTrace))
+        for (int i = 0; i < Math.Min(lines.Count, 40); i++)
         {
-            if (++lines > 40)
-                break;
-
-            if (IsIndented(line) ? SafeMatch(LocationRegex(), line).Success : IsGinLocation(line))
+            string line = lines[i];
+            if (IsIndented(line) ? SafeIsMatch(LocationRegex(), line) : IsGinLocation(line))
                 count++;
         }
 
@@ -156,7 +153,7 @@ public sealed partial class GoPlatform : StackingPlatform
     private static bool IsIndented(string line) => line.StartsWith('\t') || line.StartsWith("    ", StringComparison.Ordinal);
 
     // Function lines never name a .go file, so only a few lines pay for the match.
-    private static bool IsGinLocation(string line) => line.Contains(".go:", StringComparison.Ordinal) && SafeMatch(GinLocationRegex(), line).Success;
+    private static bool IsGinLocation(string line) => line.Contains(".go:", StringComparison.Ordinal) && SafeIsMatch(GinLocationRegex(), line);
 
     private static StackFrame? AddGinFrame(ParsedStackTrace result, string line)
     {
