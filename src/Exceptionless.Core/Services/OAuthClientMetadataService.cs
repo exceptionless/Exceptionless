@@ -15,7 +15,8 @@ public interface IOAuthClientMetadataService
 
 public sealed class OAuthClientMetadataService(HttpClient httpClient, OAuthServerOptions options, ICacheClient cacheClient, ILogger<OAuthClientMetadataService> logger, TimeProvider timeProvider) : IOAuthClientMetadataService
 {
-    private const string CachePrefix = "oauth:cimd:";
+    // Documents cached before v2 omitted the list of supported token endpoint authentication methods.
+    private const string CachePrefix = "oauth:cimd:v2:";
     private const string FailureCachePrefix = "oauth:cimd-failure:";
     private static readonly TimeSpan FailureCacheLifetime = TimeSpan.FromMinutes(5);
 
@@ -185,4 +186,7 @@ public sealed record OAuthClientMetadataDocument
 
     [JsonPropertyName("token_endpoint_auth_method")]
     public string? TokenEndpointAuthMethod { get; init; }
+
+    [JsonPropertyName("token_endpoint_auth_methods_supported")]
+    public string[]? TokenEndpointAuthMethodsSupported { get; init; }
 }

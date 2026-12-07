@@ -107,6 +107,43 @@ public sealed class OAuthClientMetadataServiceTests
     }
 
     [Fact]
+    public async Task GetClientMetadataAsync_LegacyCacheEntry_FetchesPublishedMethods()
+    {
+        // Arrange
+        const string clientId = "https://oauth.example/client.json";
+        const string legacyCacheKey = "oauth:cimd:lfHB35jnNfNOS-tQDAdnF_W8BE5KeiT1d2mz526j49g";
+        var handler = new StubHttpMessageHandler(() => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent("""
+                {
+                  "client_id": "https://oauth.example/client.json",
+                  "client_name": "Example Client",
+                  "redirect_uris": ["https://oauth.example/callback"],
+                  "token_endpoint_auth_method": "private_key_jwt",
+                  "token_endpoint_auth_methods_supported": ["none", "private_key_jwt"]
+                }
+                """)
+        });
+        using var service = CreateService(handler);
+        await service.Cache.SetAsync(legacyCacheKey, new OAuthClientMetadataDocument
+        {
+            ClientId = clientId,
+            ClientName = "Example Client",
+            RedirectUris = ["https://oauth.example/callback"],
+            TokenEndpointAuthMethod = "private_key_jwt"
+        });
+
+        // Act
+        var metadata = await service.ClientMetadataService.GetClientMetadataAsync(clientId);
+
+        // Assert
+        Assert.NotNull(metadata);
+        Assert.NotNull(metadata.TokenEndpointAuthMethodsSupported);
+        Assert.Equal(["none", "private_key_jwt"], metadata.TokenEndpointAuthMethodsSupported);
+        Assert.Equal(1, handler.RequestCount);
+    }
+
+    [Fact]
     public async Task GetClientMetadataAsync_MaxAgeResponse_CachesDocument()
     {
         // Arrange

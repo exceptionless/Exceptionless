@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text;
+using System.Text.Json;
 using Exceptionless.Core;
 using Exceptionless.Core.Authorization;
 using Exceptionless.Core.Extensions;
@@ -37,6 +38,8 @@ public sealed class OAuthEndpointTests : IntegrationTestsBase
     private const string MetadataNoScopeClientId = "https://oauth.example/no-scope-client.json";
     private const string MetadataMissingNameClientId = "https://oauth.example/missing-name-client.json";
     private const string MetadataRedirectUri = "https://oauth.example/callback";
+    private const string ChatGptMetadataClientId = "https://chatgpt.example/oauth/client.json";
+    private const string ChatGptMetadataRedirectUri = "https://chatgpt.example/connector_platform_oauth_redirect";
     private const string ClaudeMetadataClientId = "https://claude.ai/oauth/claude-code-client-metadata";
     private const string ClaudeLoopbackRedirectUri = "http://localhost:48272/callback";
     private const string Resource = "http://localhost:7110/mcp";
@@ -1097,15 +1100,34 @@ public sealed class OAuthEndpointTests : IntegrationTestsBase
         Assert.Contains(AuthorizationRoles.McpRead, storedToken.Scopes);
     }
 
-    [Fact]
-    public async Task TokenAsync_ClientMetadataDocumentApplication_ReturnsOAuthTokens()
+    [Theory]
+    [InlineData(MetadataClientId, MetadataRedirectUri)]
+    [InlineData(ChatGptMetadataClientId, ChatGptMetadataRedirectUri)]
+    public async Task OAuthAsync_ClientMetadataDocument_ShowsConsentAndIssuesToken(string clientId, string redirectUri)
     {
-        var token = await IssueTokenAsync(MetadataClientId, MetadataRedirectUri);
+        // Arrange
+        using var client = CreateHttpClient();
+        using var request = CreateAuthorizeJsonRequest(PkceVerifier, redirectUri, clientId: clientId, organizationIds: []);
+        request.RequestUri = new Uri("oauth/authorize/consent", UriKind.Relative);
 
-        Assert.NotNull(token);
+        // Act
+        using var response = await client.SendAsync(request, TestCancellationToken);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var consent = await DeserializeResponseAsync<OAuthAuthorizeConsentResponse>(response);
+        Assert.NotNull(consent);
+        Assert.Equal(clientId, consent.ClientId);
+        Assert.Equal(redirectUri, consent.RedirectUri);
+        Assert.Contains(AuthorizationRoles.McpRead, consent.RequiredScopes);
+
+        // Act
+        var token = await IssueTokenAsync(clientId, redirectUri);
         var storedToken = await GetStoredOAuthTokenAsync(token.AccessToken);
+
+        // Assert
         Assert.NotNull(storedToken);
-        Assert.Equal(MetadataClientId, storedToken.ClientId);
+        Assert.Equal(clientId, storedToken.ClientId);
         Assert.Contains(AuthorizationRoles.McpRead, storedToken.Scopes);
     }
 
@@ -1164,6 +1186,7 @@ public sealed class OAuthEndpointTests : IntegrationTestsBase
     [Fact]
     public async Task OAuthBearer_McpV2Client_UsesNativeStatelessProtocolAndCallsTool()
     {
+        // Arrange
         const string nativeProtocolVersion = "2026-07-28";
         var token = await IssueTokenAsync();
         using var httpClient = _server.CreateClient();
@@ -1190,11 +1213,12 @@ public sealed class OAuthEndpointTests : IntegrationTestsBase
             }
         };
 
-        await using var client = await McpClient.CreateAsync(
-            transport,
-            options,
-            cancellationToken: TestContext.Current.CancellationToken);
-        var tools = await client.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken);
+        // Act
+        await using var client = await McpClient.CreateAsync(transport, options, cancellationToken: TestCancellationToken);
+        var resourceTemplates = await client.SendRequestAsync<ListResourceTemplatesRequestParams, ListResourceTemplatesResult>(
+            RequestMethods.ResourcesTemplatesList, new(), cancellationToken: TestCancellationToken);
+        var resources = await client.ListResourcesAsync(cancellationToken: TestCancellationToken);
+        var tools = await client.ListToolsAsync(cancellationToken: TestCancellationToken);
         var resolvedProject = await client.CallToolAsync(
             "resolve_project",
             new Dictionary<string, object?>
@@ -1217,8 +1241,12 @@ public sealed class OAuthEndpointTests : IntegrationTestsBase
             },
             cancellationToken: TestContext.Current.CancellationToken);
 
+        // Assert
         Assert.Equal(nativeProtocolVersion, client.NegotiatedProtocolVersion);
         Assert.Null(client.SessionId);
+        Assert.NotNull(client.ServerCapabilities.Resources);
+        Assert.Empty(resourceTemplates.ResourceTemplates);
+        Assert.Empty(resources);
         Assert.Contains("stateless", client.ServerInstructions, StringComparison.OrdinalIgnoreCase);
         Assert.Contains(tools, tool => String.Equals(tool.Name, "resolve_project", StringComparison.Ordinal));
         Assert.DoesNotContain(tools, tool => String.Equals(tool.Name, "get_context", StringComparison.Ordinal));
@@ -1237,6 +1265,7 @@ public sealed class OAuthEndpointTests : IntegrationTestsBase
     [InlineData("2025-11-25")]
     public async Task OAuthBearer_McpDownLevelClient_NegotiatesAndCallsTool(string downLevelProtocolVersion)
     {
+        // Arrange
         var token = await IssueTokenAsync();
         using var httpClient = _server.CreateClient();
         var transport = new HttpClientTransport(
@@ -1262,14 +1291,19 @@ public sealed class OAuthEndpointTests : IntegrationTestsBase
             }
         };
 
-        await using var client = await McpClient.CreateAsync(
-            transport,
-            options,
-            cancellationToken: TestContext.Current.CancellationToken);
-        var tools = await client.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken);
-        var filterFields = await client.CallToolAsync("get_filter_fields", cancellationToken: TestContext.Current.CancellationToken);
+        // Act
+        await using var client = await McpClient.CreateAsync(transport, options, cancellationToken: TestCancellationToken);
+        var resourceTemplates = await client.SendRequestAsync<ListResourceTemplatesRequestParams, ListResourceTemplatesResult>(
+            RequestMethods.ResourcesTemplatesList, new(), cancellationToken: TestCancellationToken);
+        var resources = await client.ListResourcesAsync(cancellationToken: TestCancellationToken);
+        var tools = await client.ListToolsAsync(cancellationToken: TestCancellationToken);
+        var filterFields = await client.CallToolAsync("get_filter_fields", cancellationToken: TestCancellationToken);
 
+        // Assert
         Assert.Equal(downLevelProtocolVersion, client.NegotiatedProtocolVersion);
+        Assert.NotNull(client.ServerCapabilities.Resources);
+        Assert.Empty(resourceTemplates.ResourceTemplates);
+        Assert.Empty(resources);
         Assert.Contains("stateless", client.ServerInstructions, StringComparison.OrdinalIgnoreCase);
         Assert.Contains(tools, tool => String.Equals(tool.Name, "get_filter_fields", StringComparison.Ordinal));
         Assert.NotEqual(true, filterFields.IsError);
@@ -2649,6 +2683,17 @@ public sealed class OAuthEndpointTests : IntegrationTestsBase
                     Scope = String.Join(' ', OAuthService.SupportedScopes),
                     TokenEndpointAuthMethod = "none"
                 },
+                ChatGptMetadataClientId => JsonSerializer.Deserialize<OAuthClientMetadataDocument>($$"""
+                    {
+                      "client_id": "{{ChatGptMetadataClientId}}",
+                      "client_name": "Example ChatGPT Client",
+                      "redirect_uris": ["{{ChatGptMetadataRedirectUri}}"],
+                      "grant_types": ["authorization_code", "refresh_token", "urn:ietf:params:oauth:grant-type:jwt-bearer"],
+                      "response_types": ["code"],
+                      "token_endpoint_auth_method": "private_key_jwt",
+                      "token_endpoint_auth_methods_supported": ["none", "private_key_jwt"]
+                    }
+                    """),
                 "https://oauth.example/mismatch.json" => new OAuthClientMetadataDocument
                 {
                     ClientId = "https://oauth.example/other-client.json",

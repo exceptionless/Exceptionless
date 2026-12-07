@@ -80,6 +80,7 @@ public class OAuthService(OAuthServerOptions options, ICacheClient cacheClient, 
     private const string AccessTokenClientValidityCachePrefix = "oauth:client-valid:";
     private const int OAuthGrantFamilyPageLimit = 1000;
     private static readonly TimeSpan AccessTokenClientValidityCacheLifetime = TimeSpan.FromSeconds(30);
+    private const string PublicClientAuthMethod = "none";
     private const string ClientMetadataNotes = "Discovered from OAuth client metadata document.";
     private const string DynamicClientRegistrationNotes = "Registered through OAuth dynamic client registration.";
     private static readonly Regex CodeChallengeRegex = new("^[A-Za-z0-9_-]{43}$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
@@ -89,8 +90,8 @@ public class OAuthService(OAuthServerOptions options, ICacheClient cacheClient, 
 
     public async Task<OAuthClientRegistrationResult> RegisterClientAsync(OAuthClientRegistrationRequest request)
     {
-        string tokenEndpointAuthMethod = String.IsNullOrWhiteSpace(request.TokenEndpointAuthMethod) ? "none" : request.TokenEndpointAuthMethod.Trim();
-        if (!String.Equals(tokenEndpointAuthMethod, "none", StringComparison.Ordinal))
+        string tokenEndpointAuthMethod = String.IsNullOrWhiteSpace(request.TokenEndpointAuthMethod) ? PublicClientAuthMethod : request.TokenEndpointAuthMethod.Trim();
+        if (!String.Equals(tokenEndpointAuthMethod, PublicClientAuthMethod, StringComparison.Ordinal))
             return OAuthClientRegistrationResult.Invalid("invalid_client_metadata", "Only public OAuth clients using token_endpoint_auth_method 'none' are supported.");
 
         if (request.GrantTypes is { Length: > 0 } && !request.GrantTypes.All(g => g is OAuthGrantTypes.AuthorizationCode or OAuthGrantTypes.RefreshToken))
@@ -147,7 +148,7 @@ public class OAuthService(OAuthServerOptions options, ICacheClient cacheClient, 
             GrantTypes = [OAuthGrantTypes.AuthorizationCode, OAuthGrantTypes.RefreshToken],
             ResponseTypes = ["code"],
             Scope = String.Join(' ', application.Scopes),
-            TokenEndpointAuthMethod = "none",
+            TokenEndpointAuthMethod = PublicClientAuthMethod,
             ClientIdIssuedAt = new DateTimeOffset(application.CreatedUtc).ToUnixTimeSeconds()
         });
     }
@@ -258,7 +259,11 @@ public class OAuthService(OAuthServerOptions options, ICacheClient cacheClient, 
         if (metadata.ResponseTypes is { Length: > 0 } && !metadata.ResponseTypes.Contains("code", StringComparer.Ordinal))
             return false;
 
-        if (!String.IsNullOrWhiteSpace(metadata.TokenEndpointAuthMethod) && !String.Equals(metadata.TokenEndpointAuthMethod, "none", StringComparison.Ordinal))
+        // The list of supported methods takes precedence over the legacy single-method preference.
+        bool supportsPublicClient = metadata.TokenEndpointAuthMethodsSupported is { } methods
+            ? methods.Contains(PublicClientAuthMethod, StringComparer.Ordinal)
+            : String.IsNullOrWhiteSpace(metadata.TokenEndpointAuthMethod) || String.Equals(metadata.TokenEndpointAuthMethod, PublicClientAuthMethod, StringComparison.Ordinal);
+        if (!supportsPublicClient)
             return false;
 
         if (metadata.RedirectUris is not { Length: > 0 and <= 20 }
