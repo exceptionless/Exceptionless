@@ -33,6 +33,8 @@ public class OAuthApplication : IIdentity, IHaveDates, IValidatableObject
     [MaxLength(1000)]
     public string? Notes { get; set; }
 
+    public bool IsMetadataRejected { get; set; }
+
     public bool IsDisabled { get; set; }
 
     [ObjectId]

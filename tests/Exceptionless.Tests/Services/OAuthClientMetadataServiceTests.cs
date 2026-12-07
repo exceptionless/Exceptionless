@@ -30,6 +30,24 @@ public sealed class OAuthClientMetadataServiceTests
     }
 
     [Fact]
+    public async Task GetClientMetadataAsync_PublisherTimesOut_CachesUnavailableResult()
+    {
+        // Arrange
+        var handler = new StubHttpMessageHandler(() => throw new TaskCanceledException());
+        using var service = CreateService(handler);
+        const string clientId = "https://oauth.example/client.json";
+
+        // Act
+        var timedOut = await service.ClientMetadataService.GetClientMetadataAsync(clientId);
+        var cached = await service.ClientMetadataService.GetClientMetadataAsync(clientId);
+
+        // Assert
+        Assert.Null(timedOut);
+        Assert.Null(cached);
+        Assert.Equal(1, handler.RequestCount);
+    }
+
+    [Fact]
     public async Task GetClientMetadataAsync_NoStoreResponse_DoesNotCacheDocument()
     {
         // Arrange

@@ -7,6 +7,7 @@ using Exceptionless.Core.Configuration;
 using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Repositories;
+using Exceptionless.Submission.Net;
 using Foundatio.Caching;
 using Foundatio.Lock;
 using Foundatio.Repositories;
@@ -214,22 +215,36 @@ public class OAuthService(OAuthServerOptions options, ICacheClient cacheClient, 
     {
         // Once an administrator saves an application, a metadata change must not replace their settings or reclassify it.
         if (!IsSelfRegistered(application)
-            || !String.Equals(application.Notes, ClientMetadataNotes, StringComparison.Ordinal)
-            || !options.EnableClientIdMetadataDocuments
-            || !OAuthClientMetadataService.TryCreateClientMetadataDocumentUri(application.ClientId, out _))
+            || !String.Equals(application.Notes, ClientMetadataNotes, StringComparison.Ordinal))
             return application;
 
-        var metadata = await oauthClientMetadataService.GetClientMetadataAsync(application.ClientId);
-        if (metadata is null || !TryCreateObservedApplication(application.ClientId, metadata, out var observedApplication))
-            return null;
+        if (!options.EnableClientIdMetadataDocuments || !OAuthClientMetadataService.TryCreateClientMetadataDocumentUri(application.ClientId, out _))
+            return application.IsMetadataRejected ? null : application;
 
-        bool changed = !String.Equals(application.Name, observedApplication.Name, StringComparison.Ordinal)
+        var metadata = await oauthClientMetadataService.GetClientMetadataAsync(application.ClientId);
+        if (metadata is null)
+            return application.IsMetadataRejected ? null : application;
+
+        if (!TryCreateObservedApplication(application.ClientId, metadata, out var observedApplication))
+        {
+            if (!application.IsMetadataRejected)
+            {
+                application.IsMetadataRejected = true;
+                await oauthApplicationRepository.SaveAsync(application, o => o.ImmediateConsistency());
+            }
+
+            return null;
+        }
+
+        bool changed = application.IsMetadataRejected
+            || !String.Equals(application.Name, observedApplication.Name, StringComparison.Ordinal)
             || !HasSameValues(application.RedirectUris, observedApplication.RedirectUris)
             || !HasSameValues(application.Scopes, observedApplication.Scopes);
 
         if (!changed)
             return application;
 
+        application.IsMetadataRejected = false;
         application.Name = observedApplication.Name;
         application.RedirectUris = observedApplication.RedirectUris;
         application.Scopes = observedApplication.Scopes;
@@ -943,7 +958,7 @@ public record OAuthTokenResponse
     public required string AccessToken { get; init; }
 
     [JsonPropertyName("token_type")]
-    public string TokenType { get; init; } = HttpAuthenticationSchemes.Bearer;
+    public string TokenType { get; init; } = ExceptionlessHeaders.Bearer;
 
     [JsonPropertyName("expires_in")]
     public int ExpiresIn { get; init; }

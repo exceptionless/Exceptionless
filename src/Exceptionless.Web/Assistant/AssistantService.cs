@@ -1,4 +1,3 @@
-using Exceptionless.Core.Authorization;
 using System.Globalization;
 using System.Net.Http.Json;
 using System.Runtime.CompilerServices;
@@ -11,6 +10,7 @@ using Exceptionless.Core;
 using Exceptionless.Core.Configuration;
 using Exceptionless.Core.Models.Billing;
 using Exceptionless.Core.Serialization;
+using Exceptionless.Submission.Net;
 using Exceptionless.Web.Mcp;
 
 namespace Exceptionless.Web.Assistant;
@@ -505,7 +505,7 @@ public sealed partial class AssistantService(
     {
         var client = httpClientFactory.CreateClient(nameof(AssistantService));
         using var providerRequest = new HttpRequestMessage(HttpMethod.Post, options.Endpoint);
-        providerRequest.Headers.Authorization = new(HttpAuthenticationSchemes.Bearer, options.ApiKey);
+        providerRequest.Headers.Authorization = new(ExceptionlessHeaders.Bearer, options.ApiKey);
         providerRequest.Headers.TryAddWithoutValidation("HTTP-Referer", appOptions.BaseURL);
         providerRequest.Headers.TryAddWithoutValidation("X-OpenRouter-Title", "Exceptionless");
         var payload = new Dictionary<string, object?>

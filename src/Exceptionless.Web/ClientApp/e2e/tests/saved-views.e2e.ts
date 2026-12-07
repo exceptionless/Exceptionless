@@ -38,7 +38,7 @@ test('home navigation honors personal and organization saved views and survives 
         // Arrange
         await journey.submitRepresentativeEvent();
         await pendingApiRequests.waitForPendingRequests();
-        await page.goto(`/event?reference=${encodeURIComponent(journey.referenceId)}&time=all`);
+        await navigateClientSide(page, `/event?reference=${encodeURIComponent(journey.referenceId)}&time=all`);
         await expect(getVisibleText(page, journey.message)).toBeVisible({ timeout: 30_000 });
 
         // Act
@@ -81,7 +81,7 @@ test('home navigation honors personal and organization saved views and survives 
 
         // Act
         await pendingApiRequests.waitForPendingRequests();
-        await page.goto('/');
+        await navigateClientSide(page, '/');
         // Assert
         await expect(page).toHaveURL(new RegExp(`/event/${escapeRegExp(viewSlug)}(?:[?#]|$)`));
     });
@@ -101,7 +101,7 @@ test('home navigation honors personal and organization saved views and survives 
 
         // Act
         await pendingApiRequests.waitForPendingRequests();
-        await page.goto('/');
+        await navigateClientSide(page, '/');
         // Assert
         await expect(page).toHaveURL(new RegExp(`/event/${escapeRegExp(viewSlug)}(?:[?#]|$)`));
     });
