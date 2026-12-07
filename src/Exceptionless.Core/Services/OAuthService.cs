@@ -231,13 +231,13 @@ public class OAuthService(OAuthServerOptions options, ICacheClient cacheClient, 
         if (!changed)
             return application;
 
+        if (!await oauthApplicationRepository.UpdateObservedMetadataAsync(application.Id, observedApplication.Name, observedApplication.RedirectUris, observedApplication.Scopes))
+            return application;
+
         application.Name = observedApplication.Name;
         application.RedirectUris = observedApplication.RedirectUris;
         application.Scopes = observedApplication.Scopes;
-        application.UpdatedByUserId = OAuthApplication.SystemUserId;
-        application.UpdatedUtc = timeProvider.GetUtcNow().UtcDateTime;
 
-        await oauthApplicationRepository.SaveAsync(application, o => o.ImmediateConsistency());
         await ClearAccessTokenClientValidityCacheAsync(application.ClientId);
         return application;
     }
@@ -258,7 +258,7 @@ public class OAuthService(OAuthServerOptions options, ICacheClient cacheClient, 
         if (metadata.ResponseTypes is { Length: > 0 } && !metadata.ResponseTypes.Contains("code", StringComparer.Ordinal))
             return false;
 
-        if (!String.IsNullOrWhiteSpace(metadata.TokenEndpointAuthMethod) && !String.Equals(metadata.TokenEndpointAuthMethod, "none", StringComparison.Ordinal))
+        if (!SupportsPublicClientAuthentication(metadata))
             return false;
 
         if (metadata.RedirectUris is not { Length: > 0 and <= 20 }
@@ -291,6 +291,15 @@ public class OAuthService(OAuthServerOptions options, ICacheClient cacheClient, 
         };
 
         return true;
+    }
+
+    private static bool SupportsPublicClientAuthentication(OAuthClientMetadataDocument metadata)
+    {
+        // Clients such as ChatGPT prefer private_key_jwt but also list "none" in token_endpoint_auth_methods_supported.
+        if (metadata.TokenEndpointAuthMethodsSupported is { } supportedMethods)
+            return supportedMethods.Contains("none", StringComparer.Ordinal);
+
+        return String.IsNullOrWhiteSpace(metadata.TokenEndpointAuthMethod) || String.Equals(metadata.TokenEndpointAuthMethod, "none", StringComparison.Ordinal);
     }
 
     private static OAuthClientOptions MapClient(OAuthApplication application)

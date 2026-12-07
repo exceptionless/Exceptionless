@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using System.Text.Json;
 using Exceptionless.Core;
 using Exceptionless.Core.Authorization;
 using Exceptionless.Core.Configuration;
@@ -196,6 +197,50 @@ public sealed class OAuthAuthorizationValidationTests(ITestOutputHelper output) 
         Assert.Equal("invalid_scope", result.Error);
         Assert.DoesNotContain("<script>", result.ErrorDescription);
         Assert.Empty(result.Scopes);
+    }
+
+    [Theory]
+    [InlineData("""{"token_endpoint_auth_method":"private_key_jwt","token_endpoint_auth_methods_supported":["none","private_key_jwt"]}""", true)]
+    [InlineData("""{"token_endpoint_auth_methods_supported":["none"]}""", true)]
+    [InlineData("""{"token_endpoint_auth_method":"none","token_endpoint_auth_methods_supported":["private_key_jwt"]}""", false)]
+    [InlineData("""{"token_endpoint_auth_method":"none","token_endpoint_auth_methods_supported":[]}""", false)]
+    [InlineData("""{"token_endpoint_auth_method":"private_key_jwt"}""", false)]
+    [InlineData("""{"token_endpoint_auth_method":"none"}""", true)]
+    [InlineData("{}", true)]
+    public async Task ValidateAuthorizationRequestAsync_ClientMetadata_RequiresSupportedAuthenticationMethod(string authenticationMetadata, bool expectedValid)
+    {
+        // Arrange
+        const string clientId = "https://oauth.example/auth-methods.json";
+        var metadata = JsonSerializer.Deserialize<OAuthClientMetadataDocument>(authenticationMetadata)! with
+        {
+            ClientId = clientId,
+            ClientName = "Example Metadata Client",
+            RedirectUris = [RedirectUri]
+        };
+
+        var metadataService = new Mock<IOAuthClientMetadataService>();
+        metadataService.Setup(service => service.GetClientMetadataAsync(clientId)).ReturnsAsync(metadata);
+
+        var applications = new Mock<IOAuthApplicationRepository>();
+        applications.Setup(repository => repository.AddAsync(It.IsAny<OAuthApplication>(), It.IsAny<CommandOptionsDescriptor<OAuthApplication>>()))
+            .ReturnsAsync((OAuthApplication application, CommandOptionsDescriptor<OAuthApplication> _) => application);
+
+        var options = GetService<OAuthServerOptions>();
+        var cache = GetService<ICacheClient>();
+        var locks = GetService<ILockProvider>();
+        var tokens = GetService<IOAuthTokenRepository>();
+        var users = GetService<IUserRepository>();
+        var service = new OAuthService(options, cache, locks, applications.Object, metadataService.Object, tokens, users, TimeProvider);
+        var request = CreateRequest(FourReadScopes) with { ClientId = clientId };
+
+        // Act
+        var result = await service.ValidateAuthorizationRequestAsync(request, Resource, OAuthService.McpResource, narrowToClientScopes: true);
+
+        // Assert
+        Assert.Equal(expectedValid, result.IsValid);
+        Assert.Equal(expectedValid ? null : "invalid_client", result.Error);
+        applications.Verify(repository => repository.AddAsync(It.IsAny<OAuthApplication>(), It.IsAny<CommandOptionsDescriptor<OAuthApplication>>()),
+            Times.Exactly(expectedValid ? 1 : 0));
     }
 
     [Theory]
