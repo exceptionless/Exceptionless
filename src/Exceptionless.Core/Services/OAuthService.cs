@@ -202,7 +202,7 @@ public class OAuthService(OAuthServerOptions options, ICacheClient cacheClient, 
     private async Task<OAuthClientOptions?> GetClientFromMetadataDocumentAsync(string clientId)
     {
         var metadata = await oauthClientMetadataService.GetClientMetadataAsync(clientId);
-        if (metadata is null || !TryCreateObservedApplication(clientId, metadata, out var application))
+        if (metadata is null || !SupportsPublicAuthentication(metadata) || !TryCreateObservedApplication(clientId, metadata, out var application))
             return null;
 
         await oauthApplicationRepository.AddAsync(application, o => o.ImmediateConsistency());
@@ -221,39 +221,43 @@ public class OAuthService(OAuthServerOptions options, ICacheClient cacheClient, 
             return application.IsMetadataRejected ? null : application;
 
         var metadata = await oauthClientMetadataService.GetClientMetadataAsync(application.ClientId);
-        if (metadata is null)
-            return application.IsMetadataRejected ? null : application;
-
-        if (!TryCreateObservedApplication(application.ClientId, metadata, out var observedApplication))
+        if (metadata is not null)
         {
-            // A published document supersedes the stored registration. Keep denying grants through outages until compatible metadata returns.
-            if (!application.IsMetadataRejected)
+            // Another client's document cannot authorize a grant or withdraw this registration.
+            if (!String.Equals(metadata.ClientId, application.ClientId, StringComparison.Ordinal))
+                return null;
+
+            OAuthApplication? observedApplication = null;
+            bool changed;
+            if (SupportsPublicAuthentication(metadata))
             {
-                application.IsMetadataRejected = true;
-                await oauthApplicationRepository.SaveAsync(application);
+                if (String.IsNullOrWhiteSpace(metadata.ClientName))
+                    metadata = metadata with { ClientName = application.Name };
+
+                if (!TryCreateObservedApplication(application.ClientId, metadata, out observedApplication))
+                    return null;
+
+                changed = application.IsMetadataRejected
+                    || !String.Equals(application.Name, observedApplication.Name, StringComparison.Ordinal)
+                    || !HasSameValues(application.RedirectUris, observedApplication.RedirectUris)
+                    || !HasSameValues(application.Scopes, observedApplication.Scopes);
+            }
+            else
+            {
+                // Remember a confirmed withdrawal so a later outage cannot re-enable public authentication.
+                changed = !application.IsMetadataRejected;
             }
 
-            return null;
+            if (changed && await oauthApplicationRepository.UpdateObservedMetadataAsync(application.Id, observedApplication))
+                await ClearAccessTokenClientValidityCacheAsync(application.ClientId);
         }
 
-        bool changed = application.IsMetadataRejected
-            || !String.Equals(application.Name, observedApplication.Name, StringComparison.Ordinal)
-            || !HasSameValues(application.RedirectUris, observedApplication.RedirectUris)
-            || !HasSameValues(application.Scopes, observedApplication.Scopes);
+        // An administrator may have disabled or taken ownership of the registration during the fetch.
+        var current = await oauthApplicationRepository.GetByIdAsync(application.Id);
+        if (current is null || current.IsDisabled || !String.Equals(current.ClientId, application.ClientId, StringComparison.Ordinal))
+            return null;
 
-        if (!changed)
-            return application;
-
-        application.IsMetadataRejected = false;
-        application.Name = observedApplication.Name;
-        application.RedirectUris = observedApplication.RedirectUris;
-        application.Scopes = observedApplication.Scopes;
-        application.UpdatedByUserId = OAuthApplication.SystemUserId;
-        application.UpdatedUtc = timeProvider.GetUtcNow().UtcDateTime;
-
-        await oauthApplicationRepository.SaveAsync(application);
-        await ClearAccessTokenClientValidityCacheAsync(application.ClientId);
-        return application;
+        return current.IsMetadataRejected && IsSelfRegistered(current) ? null : current;
     }
 
     private bool TryCreateObservedApplication(string clientId, OAuthClientMetadataDocument metadata, out OAuthApplication application)
@@ -270,13 +274,6 @@ public class OAuthService(OAuthServerOptions options, ICacheClient cacheClient, 
             return false;
 
         if (metadata.ResponseTypes is { Length: > 0 } && !metadata.ResponseTypes.Contains("code", StringComparer.Ordinal))
-            return false;
-
-        // The list of supported methods takes precedence over the legacy single-method preference.
-        bool supportsPublicClient = metadata.TokenEndpointAuthMethodsSupported is { } methods
-            ? methods.Contains(PublicClientAuthMethod, StringComparer.Ordinal)
-            : String.IsNullOrWhiteSpace(metadata.TokenEndpointAuthMethod) || String.Equals(metadata.TokenEndpointAuthMethod, PublicClientAuthMethod, StringComparison.Ordinal);
-        if (!supportsPublicClient)
             return false;
 
         if (metadata.RedirectUris is not { Length: > 0 and <= 20 }
@@ -309,6 +306,14 @@ public class OAuthService(OAuthServerOptions options, ICacheClient cacheClient, 
         };
 
         return true;
+    }
+
+    private static bool SupportsPublicAuthentication(OAuthClientMetadataDocument metadata)
+    {
+        // The supported methods take precedence over the legacy single-method preference.
+        return metadata.TokenEndpointAuthMethodsSupported is { } methods
+            ? methods.Contains(PublicClientAuthMethod, StringComparer.Ordinal)
+            : String.IsNullOrWhiteSpace(metadata.TokenEndpointAuthMethod) || String.Equals(metadata.TokenEndpointAuthMethod, PublicClientAuthMethod, StringComparison.Ordinal);
     }
 
     private static OAuthClientOptions MapClient(OAuthApplication application)
@@ -463,7 +468,8 @@ public class OAuthService(OAuthServerOptions options, ICacheClient cacheClient, 
         if (String.IsNullOrWhiteSpace(request.Code) || String.IsNullOrWhiteSpace(request.CodeVerifier) || String.IsNullOrWhiteSpace(request.RedirectUri) || String.IsNullOrWhiteSpace(request.ClientId) || String.IsNullOrWhiteSpace(request.Resource))
             return OAuthTokenIssueResult.Invalid("invalid_request", "Missing required token request fields.");
 
-        if (await GetClientAsync(request.ClientId) is null)
+        var application = await oauthApplicationRepository.GetByClientIdAsync(request.ClientId);
+        if (application is null || application.IsDisabled)
             return OAuthTokenIssueResult.Invalid("invalid_client", "Unknown OAuth client.");
 
         if (!IsValidCodeVerifier(request.CodeVerifier))
@@ -474,19 +480,27 @@ public class OAuthService(OAuthServerOptions options, ICacheClient cacheClient, 
         if (!codeResult.HasValue)
             return OAuthTokenIssueResult.Invalid("invalid_grant", "Authorization code is invalid or expired.");
 
+        var code = codeResult.Value;
+        string? grantError = null;
+        if (!String.Equals(code.ClientId, request.ClientId, StringComparison.Ordinal) || !String.Equals(code.RedirectUri, request.RedirectUri, StringComparison.Ordinal) || !String.Equals(code.Resource, request.Resource, StringComparison.Ordinal))
+            grantError = "Authorization code does not match the token request.";
+        else if (!ValidateCodeVerifier(code.CodeChallenge, request.CodeVerifier))
+            grantError = "Invalid PKCE verifier.";
+        else
+        {
+            var user = await userRepository.GetByIdAsync(code.UserId);
+            if (!user.HasValidAuthenticationVersion(code.AuthenticationVersion))
+                grantError = "Authorization code is invalid or expired.";
+            else if (await RefreshObservedApplicationAsync(application) is null)
+                return OAuthTokenIssueResult.Invalid("invalid_client", "Unknown OAuth client.");
+        }
+
+        // Invalid attempts consume the code. A valid grant can be retried after public authentication is restored.
         if (!await cacheClient.RemoveAsync(cacheKey))
             return OAuthTokenIssueResult.Invalid("invalid_grant", "Authorization code is invalid or expired.");
 
-        var code = codeResult.Value;
-        if (!String.Equals(code.ClientId, request.ClientId, StringComparison.Ordinal) || !String.Equals(code.RedirectUri, request.RedirectUri, StringComparison.Ordinal) || !String.Equals(code.Resource, request.Resource, StringComparison.Ordinal))
-            return OAuthTokenIssueResult.Invalid("invalid_grant", "Authorization code does not match the token request.");
-
-        if (!ValidateCodeVerifier(code.CodeChallenge, request.CodeVerifier))
-            return OAuthTokenIssueResult.Invalid("invalid_grant", "Invalid PKCE verifier.");
-
-        var user = await userRepository.GetByIdAsync(code.UserId);
-        if (!user.HasValidAuthenticationVersion(code.AuthenticationVersion))
-            return OAuthTokenIssueResult.Invalid("invalid_grant", "Authorization code is invalid or expired.");
+        if (grantError is not null)
+            return OAuthTokenIssueResult.Invalid("invalid_grant", grantError);
 
         return OAuthTokenIssueResult.Success(await CreateTokenAsync(code.UserId, code.ClientId, code.Resource, code.Scopes, code.OrganizationIds, authenticationVersion: code.AuthenticationVersion));
     }
@@ -496,8 +510,8 @@ public class OAuthService(OAuthServerOptions options, ICacheClient cacheClient, 
         if (String.IsNullOrWhiteSpace(request.RefreshToken) || String.IsNullOrWhiteSpace(request.ClientId))
             return OAuthTokenIssueResult.Invalid("invalid_request", "Missing refresh_token or client_id.");
 
-        var client = await GetClientAsync(request.ClientId);
-        if (client is null)
+        var application = await oauthApplicationRepository.GetByClientIdAsync(request.ClientId);
+        if (application is null || application.IsDisabled)
             return OAuthTokenIssueResult.Invalid("invalid_client", "Unknown OAuth client.");
 
         await using var refreshTokenLock = await lockProvider.TryAcquireAsync(GetRefreshTokenLockKey(request.RefreshToken), TimeSpan.FromSeconds(30), CancellationToken.None);
@@ -522,13 +536,6 @@ public class OAuthService(OAuthServerOptions options, ICacheClient cacheClient, 
         if (token.RefreshExpiresUtc.HasValue && token.RefreshExpiresUtc.Value < utcNow)
             return OAuthTokenIssueResult.Invalid("invalid_grant", "Refresh token is expired.");
 
-        var scopeValidation = ValidateRefreshScopes(token, client);
-        if (!scopeValidation.IsValid)
-        {
-            await RevokeOAuthGrantFamilyAsync(token);
-            return OAuthTokenIssueResult.Invalid("invalid_grant", "Refresh token is invalid.");
-        }
-
         var user = await userRepository.GetByIdAsync(token.UserId);
         if (!user.HasValidAuthenticationVersion(token.AuthenticationVersion))
         {
@@ -538,6 +545,17 @@ public class OAuthService(OAuthServerOptions options, ICacheClient cacheClient, 
 
         var activeOrganizationIds = user.GetActiveOAuthOrganizationIds(token);
         if (activeOrganizationIds.Count == 0)
+        {
+            await RevokeOAuthGrantFamilyAsync(token);
+            return OAuthTokenIssueResult.Invalid("invalid_grant", "Refresh token is invalid.");
+        }
+
+        var currentApplication = await RefreshObservedApplicationAsync(application);
+        if (currentApplication is null)
+            return OAuthTokenIssueResult.Invalid("invalid_client", "Unknown OAuth client.");
+
+        var scopeValidation = ValidateRefreshScopes(token, MapClient(currentApplication));
+        if (!scopeValidation.IsValid)
         {
             await RevokeOAuthGrantFamilyAsync(token);
             return OAuthTokenIssueResult.Invalid("invalid_grant", "Refresh token is invalid.");

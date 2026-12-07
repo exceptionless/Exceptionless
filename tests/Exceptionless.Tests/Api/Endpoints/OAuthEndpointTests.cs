@@ -47,6 +47,16 @@ public sealed class OAuthEndpointTests : IntegrationTestsBase
     private const string PkceVerifier = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~";
     private const string WrongPkceVerifier = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~";
 
+    private const string ObservedClientId = "https://oauth.example/observed-client.json";
+    private static readonly OAuthClientMetadataDocument PublicClientMetadata = new()
+    {
+        ClientId = ObservedClientId,
+        ClientName = "Example Client",
+        RedirectUris = [MetadataRedirectUri],
+        TokenEndpointAuthMethodsSupported = ["none", "private_key_jwt"]
+    };
+
+    private readonly FakeOAuthClientMetadataService _metadataService;
     private readonly IOAuthApplicationRepository _oauthApplicationRepository;
     private readonly IOAuthTokenRepository _oauthTokenRepository;
     private readonly IUserRepository _userRepository;
@@ -55,6 +65,7 @@ public sealed class OAuthEndpointTests : IntegrationTestsBase
     public OAuthEndpointTests(ITestOutputHelper output, AppWebHostFactory factory) : base(output, factory)
     {
         _factory = factory;
+        _metadataService = (FakeOAuthClientMetadataService)GetService<IOAuthClientMetadataService>();
         _oauthApplicationRepository = GetService<IOAuthApplicationRepository>();
         _oauthTokenRepository = GetService<IOAuthTokenRepository>();
         _userRepository = GetService<IUserRepository>();
@@ -68,6 +79,8 @@ public sealed class OAuthEndpointTests : IntegrationTestsBase
 
     protected override async Task ResetDataAsync()
     {
+        _metadataService.PublishedDocument = PublicClientMetadata;
+        _metadataService.BeforeFetch = null;
         await base.ResetDataAsync();
         var service = GetService<SampleDataService>();
         await service.CreateDataAsync();
@@ -1150,7 +1163,7 @@ public sealed class OAuthEndpointTests : IntegrationTestsBase
     [InlineData("client_assertion", HttpStatusCode.BadRequest)]
     [InlineData("client_assertion_type", HttpStatusCode.BadRequest)]
     [InlineData(HttpAuthenticationSchemes.Basic, HttpStatusCode.Unauthorized)]
-    public async Task TokenAsync_PublicClientSuppliesCredentials_RejectsUnsupportedAuthentication(string credential, HttpStatusCode status)
+    public async Task TokenAsync_AfterUnsupportedClientAuthentication_CanRedeemTheSameCode(string credential, HttpStatusCode status)
     {
         // Arrange
         string code = await CreateAuthorizationCodeAsync(PkceVerifier, ChatGptMetadataRedirectUri, clientId: ChatGptMetadataClientId);
@@ -1163,10 +1176,10 @@ public sealed class OAuthEndpointTests : IntegrationTestsBase
         request.Content = CreateTokenExchangeContent(code, PkceVerifier, ChatGptMetadataRedirectUri, clientId: ChatGptMetadataClientId,
             clientCredential: basicAuthentication ? null : new KeyValuePair<string, string>(credential, "example"));
 
-        // Act
         using var response = await client.SendAsync(request, TestCancellationToken);
-
         using var exchange = CreateTokenExchangeContent(code, PkceVerifier, ChatGptMetadataRedirectUri, clientId: ChatGptMetadataClientId);
+
+        // Act
         using var retried = await client.PostAsync("oauth/token", exchange, TestCancellationToken);
 
         // Assert
@@ -1179,83 +1192,165 @@ public sealed class OAuthEndpointTests : IntegrationTestsBase
         Assert.Equal(HttpStatusCode.OK, retried.StatusCode);
     }
 
-    [Fact]
-    public async Task OAuthAsync_ObservedClientMetadataUnavailable_UsesStoredApplication()
+    [Theory]
+    [InlineData("consent", false)]
+    [InlineData("consent", true)]
+    [InlineData(OAuthGrantTypes.AuthorizationCode, false)]
+    [InlineData(OAuthGrantTypes.AuthorizationCode, true)]
+    [InlineData(OAuthGrantTypes.RefreshToken, false)]
+    [InlineData(OAuthGrantTypes.RefreshToken, true)]
+    public async Task OAuthAsync_ObservedClientMetadataChanges_ChecksTheCurrentGrant(string operation, bool withdrawsPublicAuthentication)
     {
         // Arrange
-        const string clientId = "https://oauth.example/unavailable-metadata.json";
-        var publicClient = new OAuthClientMetadataDocument
-        {
-            ClientId = clientId,
-            ClientName = "Example Client",
-            RedirectUris = [MetadataRedirectUri],
-            TokenEndpointAuthMethodsSupported = ["none", "private_key_jwt"]
-        };
-        var metadataService = (FakeOAuthClientMetadataService)GetService<IOAuthClientMetadataService>();
-        metadataService.PublishedDocument = publicClient;
-        var grant = await IssueTokenAsync(clientId, MetadataRedirectUri);
-        string code = await CreateAuthorizationCodeAsync(PkceVerifier, MetadataRedirectUri, clientId: clientId);
+        using var request = await CreateObservedClientRequestAsync(operation);
+        _metadataService.PublishedDocument = withdrawsPublicAuthentication
+            ? PublicClientMetadata with { TokenEndpointAuthMethodsSupported = ["private_key_jwt"] }
+            : null;
         using var client = CreateHttpClient();
-        using var consent = CreateAuthorizeJsonRequest(PkceVerifier, MetadataRedirectUri, clientId: clientId, organizationIds: []);
-        consent.RequestUri = new Uri("oauth/authorize/consent", UriKind.Relative);
-        using var exchange = CreateTokenExchangeContent(code, PkceVerifier, MetadataRedirectUri, clientId: clientId);
-        using var refresh = CreateRefreshTokenContent(grant.RefreshToken, clientId);
 
         // Act
-        metadataService.PublishedDocument = null;
-        using var consentResponse = await client.SendAsync(consent, TestCancellationToken);
-        using var exchangeResponse = await client.PostAsync("oauth/token", exchange, TestCancellationToken);
-        using var refreshResponse = await client.PostAsync("oauth/token", refresh, TestCancellationToken);
+        using var response = await client.SendAsync(request, TestCancellationToken);
 
         // Assert
-        Assert.Equal(HttpStatusCode.OK, consentResponse.StatusCode);
-        Assert.Equal(HttpStatusCode.OK, exchangeResponse.StatusCode);
-        Assert.Equal(HttpStatusCode.OK, refreshResponse.StatusCode);
+        Assert.Equal(withdrawsPublicAuthentication ? HttpStatusCode.BadRequest : HttpStatusCode.OK, response.StatusCode);
+        if (withdrawsPublicAuthentication)
+        {
+            var error = await response.DeserializeAsync<OAuthErrorResponse>(ensureSuccess: false);
+            Assert.Equal("invalid_client", error?.Error);
+        }
+
+        var stored = await _oauthApplicationRepository.GetByClientIdAsync(ObservedClientId);
+        Assert.NotNull(stored);
+        Assert.Equal(withdrawsPublicAuthentication, stored.IsMetadataRejected);
+    }
+
+    [Theory]
+    [InlineData(false, HttpStatusCode.BadRequest)]
+    [InlineData(true, HttpStatusCode.OK)]
+    public async Task TokenAsync_PreviouslyRejectedClient_RequiresCompatibleMetadataToResume(bool publisherAvailable, HttpStatusCode expectedStatus)
+    {
+        // Arrange
+        string code = await CreateAuthorizationCodeAsync(PkceVerifier, MetadataRedirectUri, clientId: ObservedClientId);
+        using var exchange = CreateTokenExchangeContent(code, PkceVerifier, MetadataRedirectUri, clientId: ObservedClientId);
+        using var client = CreateHttpClient();
+        _metadataService.PublishedDocument = PublicClientMetadata with { TokenEndpointAuthMethodsSupported = ["private_key_jwt"] };
+        using var rejected = await client.PostAsync("oauth/token", exchange, TestCancellationToken);
+        _metadataService.PublishedDocument = publisherAvailable ? PublicClientMetadata : null;
+
+        // Act
+        using var response = await client.PostAsync("oauth/token", exchange, TestCancellationToken);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.BadRequest, rejected.StatusCode);
+        Assert.Equal(expectedStatus, response.StatusCode);
+        var stored = await _oauthApplicationRepository.GetByClientIdAsync(ObservedClientId);
+        Assert.NotNull(stored);
+        Assert.Equal(!publisherAvailable, stored.IsMetadataRejected);
+    }
+
+    [Theory]
+    [InlineData(MetadataRedirectUri, HttpStatusCode.OK)]
+    [InlineData("https://oauth.example/new-callback", HttpStatusCode.BadRequest)]
+    public async Task ConsentAsync_ObservedClientOmitsDisplayName_UsesStoredNameAndPublishedRedirect(string publishedRedirect, HttpStatusCode expectedStatus)
+    {
+        // Arrange
+        using var request = await CreateObservedClientRequestAsync("consent");
+        _metadataService.PublishedDocument = PublicClientMetadata with { ClientName = null, RedirectUris = [publishedRedirect] };
+        using var client = CreateHttpClient();
+
+        // Act
+        using var response = await client.SendAsync(request, TestCancellationToken);
+
+        // Assert
+        Assert.Equal(expectedStatus, response.StatusCode);
+        var stored = await _oauthApplicationRepository.GetByClientIdAsync(ObservedClientId);
+        Assert.NotNull(stored);
+        Assert.Equal(PublicClientMetadata.ClientName, stored.Name);
+        Assert.Equal(publishedRedirect, Assert.Single(stored.RedirectUris));
+        Assert.False(stored.IsMetadataRejected);
     }
 
     [Fact]
-    public async Task OAuthAsync_ObservedClientLosesPublicMetadata_RevalidatesConsentAndTokenGrants()
+    public async Task ConsentAsync_ObservedMetadataIdentifiesAnotherClient_RejectsRequestAndPreservesRegistration()
     {
         // Arrange
-        const string clientId = "https://oauth.example/changing-auth-methods.json";
-        var publicClient = new OAuthClientMetadataDocument
+        using var request = await CreateObservedClientRequestAsync("consent");
+        _metadataService.PublishedDocument = PublicClientMetadata with
         {
-            ClientId = clientId,
-            ClientName = "Example Client",
-            RedirectUris = [MetadataRedirectUri],
-            TokenEndpointAuthMethodsSupported = ["none", "private_key_jwt"]
+            ClientId = "https://oauth.example/other-client.json",
+            TokenEndpointAuthMethodsSupported = ["private_key_jwt"]
         };
-        var metadataService = (FakeOAuthClientMetadataService)GetService<IOAuthClientMetadataService>();
-        metadataService.PublishedDocument = publicClient;
-        var grant = await IssueTokenAsync(clientId, MetadataRedirectUri);
-        string code = await CreateAuthorizationCodeAsync(PkceVerifier, MetadataRedirectUri, clientId: clientId);
         using var client = CreateHttpClient();
-        using var consent = CreateAuthorizeJsonRequest(PkceVerifier, MetadataRedirectUri, clientId: clientId, organizationIds: []);
-        consent.RequestUri = new Uri("oauth/authorize/consent", UriKind.Relative);
-        using var exchange = CreateTokenExchangeContent(code, PkceVerifier, MetadataRedirectUri, clientId: clientId);
-        using var refresh = CreateRefreshTokenContent(grant.RefreshToken, clientId);
 
         // Act
-        metadataService.PublishedDocument = publicClient with { TokenEndpointAuthMethodsSupported = ["private_key_jwt"] };
-        using var consentResponse = await client.SendAsync(consent, TestCancellationToken);
-        metadataService.PublishedDocument = null;
-        using var exchangeResponse = await client.PostAsync("oauth/token", exchange, TestCancellationToken);
-        using var refreshResponse = await client.PostAsync("oauth/token", refresh, TestCancellationToken);
-
-        metadataService.PublishedDocument = publicClient;
-        using var retriedExchange = await client.PostAsync("oauth/token", exchange, TestCancellationToken);
-        using var retriedRefresh = await client.PostAsync("oauth/token", refresh, TestCancellationToken);
+        using var response = await client.SendAsync(request, TestCancellationToken);
 
         // Assert
-        foreach (var response in new[] { consentResponse, exchangeResponse, refreshResponse })
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var error = await response.DeserializeAsync<OAuthErrorResponse>(ensureSuccess: false);
+        Assert.Equal("invalid_client", error?.Error);
+        var stored = await _oauthApplicationRepository.GetByClientIdAsync(ObservedClientId);
+        Assert.NotNull(stored);
+        Assert.False(stored.IsMetadataRejected);
+    }
+
+    [Theory]
+    [InlineData("private_key_jwt", "Example Client")]
+    [InlineData("none", "New publisher name")]
+    [InlineData("none", "Example Client")]
+    [InlineData(null, null)]
+    public async Task ConsentAsync_AdministratorDisablesClientDuringMetadataFetch_PreservesDisable(string? authenticationMethod, string? clientName)
+    {
+        // Arrange
+        using var request = await CreateObservedClientRequestAsync("consent");
+        var application = await _oauthApplicationRepository.GetByClientIdAsync(ObservedClientId);
+        Assert.NotNull(application);
+        _metadataService.PublishedDocument = authenticationMethod is null
+            ? null
+            : PublicClientMetadata with { ClientName = clientName, TokenEndpointAuthMethodsSupported = [authenticationMethod] };
+        _metadataService.BeforeFetch = async () =>
         {
-            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-            var error = await response.DeserializeAsync<OAuthErrorResponse>(ensureSuccess: false);
-            Assert.NotNull(error);
-            Assert.Equal("invalid_client", error.Error);
-        }
-        Assert.Equal(HttpStatusCode.OK, retriedExchange.StatusCode);
-        Assert.Equal(HttpStatusCode.OK, retriedRefresh.StatusCode);
+            application.IsDisabled = true;
+            application.Name = "Administrator name";
+            application.UpdatedByUserId = TestConstants.UserId;
+            await _oauthApplicationRepository.SaveAsync(application);
+        };
+        using var client = CreateHttpClient();
+
+        // Act
+        using var response = await client.SendAsync(request, TestCancellationToken);
+
+        // Assert
+        var stored = await _oauthApplicationRepository.GetByClientIdAsync(ObservedClientId);
+        Assert.NotNull(stored);
+        Assert.True(stored.IsDisabled);
+        Assert.Equal("Administrator name", stored.Name);
+        Assert.Equal(TestConstants.UserId, stored.UpdatedByUserId);
+        Assert.False(stored.IsMetadataRejected);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Theory]
+    [InlineData(OAuthGrantTypes.AuthorizationCode)]
+    [InlineData(OAuthGrantTypes.RefreshToken)]
+    public async Task TokenAsync_UnknownGrant_SkipsClientMetadataFetch(string grantType)
+    {
+        // Arrange
+        await CreateAuthorizationCodeAsync(PkceVerifier, MetadataRedirectUri, clientId: ObservedClientId);
+        int fetches = _metadataService.FetchCount;
+        using var content = grantType == OAuthGrantTypes.RefreshToken
+            ? CreateRefreshTokenContent("unknown", ObservedClientId)
+            : CreateTokenExchangeContent("unknown", PkceVerifier, MetadataRedirectUri, clientId: ObservedClientId);
+        using var client = CreateHttpClient();
+
+        // Act
+        using var response = await client.PostAsync("oauth/token", content, TestCancellationToken);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var error = await response.DeserializeAsync<OAuthErrorResponse>(ensureSuccess: false);
+        Assert.Equal("invalid_grant", error?.Error);
+        Assert.Equal(fetches, _metadataService.FetchCount);
     }
 
     [Fact]
@@ -2608,6 +2703,23 @@ public sealed class OAuthEndpointTests : IntegrationTestsBase
         await _userRepository.SaveAsync(user, o => o.ImmediateConsistency());
     }
 
+    private async Task<HttpRequestMessage> CreateObservedClientRequestAsync(string operation)
+    {
+        if (operation == OAuthGrantTypes.RefreshToken)
+        {
+            var grant = await IssueTokenAsync(ObservedClientId, MetadataRedirectUri);
+            return new HttpRequestMessage(HttpMethod.Post, "oauth/token") { Content = CreateRefreshTokenContent(grant.RefreshToken, ObservedClientId) };
+        }
+
+        string code = await CreateAuthorizationCodeAsync(PkceVerifier, MetadataRedirectUri, clientId: ObservedClientId);
+        if (operation == OAuthGrantTypes.AuthorizationCode)
+            return new HttpRequestMessage(HttpMethod.Post, "oauth/token") { Content = CreateTokenExchangeContent(code, PkceVerifier, MetadataRedirectUri, clientId: ObservedClientId) };
+
+        var consent = CreateAuthorizeJsonRequest(PkceVerifier, MetadataRedirectUri, clientId: ObservedClientId, organizationIds: []);
+        consent.RequestUri = new Uri("oauth/authorize/consent", UriKind.Relative);
+        return consent;
+    }
+
     private async Task<OAuthToken?> GetStoredOAuthTokenAsync(string accessToken)
     {
         var results = await _oauthTokenRepository.GetByAccessTokenHashAsync(OAuthService.CreateTokenHash(accessToken), o => o.ImmediateConsistency());
@@ -2772,10 +2884,21 @@ public sealed class OAuthEndpointTests : IntegrationTestsBase
     private sealed class FakeOAuthClientMetadataService : IOAuthClientMetadataService
     {
         public OAuthClientMetadataDocument? PublishedDocument { get; set; }
+        public Func<Task>? BeforeFetch { get; set; }
+        public int FetchCount { get; private set; }
 
-        public Task<OAuthClientMetadataDocument?> GetClientMetadataAsync(string clientId)
+        public async Task<OAuthClientMetadataDocument?> GetClientMetadataAsync(string clientId)
         {
-            return Task.FromResult(clientId switch
+            if (clientId == ObservedClientId)
+            {
+                FetchCount++;
+                if (BeforeFetch is not null)
+                    await BeforeFetch();
+
+                return PublishedDocument;
+            }
+
+            return clientId switch
             {
                 MetadataNoScopeClientId => new OAuthClientMetadataDocument
                 {
@@ -2836,9 +2959,8 @@ public sealed class OAuthEndpointTests : IntegrationTestsBase
                     Scope = String.Join(' ', OAuthService.SupportedScopes),
                     TokenEndpointAuthMethod = "none"
                 },
-                _ when String.Equals(clientId, PublishedDocument?.ClientId, StringComparison.Ordinal) => PublishedDocument,
                 _ => null
-            });
+            };
         }
     }
 }
