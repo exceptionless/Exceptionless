@@ -405,7 +405,7 @@ public partial class Program
             .DisableAgent()
             .WithOpenApiRoutePattern("/docs/{documentName}/openapi.json")
             .AddDocument("v2", "Exceptionless API", "/docs/{documentName}/openapi.json", true)
-            .AddPreferredSecuritySchemes(HttpAuthenticationSchemes.Bearer);
+            .AddPreferredSecuritySchemes("Bearer");
     }
 
     private static RequestDelegate CreateRequestDelegate(IEndpointRouteBuilder endpoints, string filePath)

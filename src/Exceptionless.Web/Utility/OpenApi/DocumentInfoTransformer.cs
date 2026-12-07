@@ -1,4 +1,3 @@
-using Exceptionless.Core.Authorization;
 using Microsoft.AspNetCore.OpenApi;
 using Microsoft.OpenApi;
 
@@ -32,16 +31,16 @@ public class DocumentInfoTransformer : IOpenApiDocumentTransformer
         document.Components ??= new OpenApiComponents();
         document.Components.SecuritySchemes = new Dictionary<string, IOpenApiSecurityScheme>
         {
-            [HttpAuthenticationSchemes.Basic] = new OpenApiSecurityScheme
+            ["Basic"] = new OpenApiSecurityScheme
             {
                 Description = "Basic HTTP Authentication",
-                Scheme = OpenApiConstants.Basic,
+                Scheme = "basic",
                 Type = SecuritySchemeType.Http
             },
-            [HttpAuthenticationSchemes.Bearer] = new OpenApiSecurityScheme
+            ["Bearer"] = new OpenApiSecurityScheme
             {
                 Description = "Authorization token. Example: \"Bearer {apikey}\"",
-                Scheme = OpenApiConstants.Bearer,
+                Scheme = "bearer",
                 In = ParameterLocation.Header,
                 Type = SecuritySchemeType.Http
             },
