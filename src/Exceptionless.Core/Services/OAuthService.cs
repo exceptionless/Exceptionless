@@ -231,13 +231,13 @@ public class OAuthService(OAuthServerOptions options, ICacheClient cacheClient, 
         if (!changed)
             return application;
 
+        if (!await oauthApplicationRepository.UpdateObservedMetadataAsync(application.Id, observedApplication.Name, observedApplication.RedirectUris, observedApplication.Scopes))
+            return application;
+
         application.Name = observedApplication.Name;
         application.RedirectUris = observedApplication.RedirectUris;
         application.Scopes = observedApplication.Scopes;
-        application.UpdatedByUserId = OAuthApplication.SystemUserId;
-        application.UpdatedUtc = timeProvider.GetUtcNow().UtcDateTime;
 
-        await oauthApplicationRepository.SaveAsync(application, o => o.ImmediateConsistency());
         await ClearAccessTokenClientValidityCacheAsync(application.ClientId);
         return application;
     }
