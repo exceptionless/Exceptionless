@@ -140,8 +140,10 @@
                                         variant="outline"
                                         aria-label="Reset blocked trial domains to the built-in list"
                                         disabled={isSubmitting || updateSettings.isPending}
-                                        onclick={reset}>Reset</Button
+                                        onclick={reset}
                                     >
+                                        Reset
+                                    </Button>
                                 {/if}
                                 <Button
                                     type="button"
