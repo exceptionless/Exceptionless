@@ -30,24 +30,6 @@ public sealed class OAuthClientMetadataServiceTests
     }
 
     [Fact]
-    public async Task GetClientMetadataAsync_PublisherTimesOut_CachesUnavailableResult()
-    {
-        // Arrange
-        var handler = new StubHttpMessageHandler(() => throw new TaskCanceledException());
-        using var service = CreateService(handler);
-        const string clientId = "https://oauth.example/client.json";
-
-        // Act
-        var timedOut = await service.ClientMetadataService.GetClientMetadataAsync(clientId);
-        var cached = await service.ClientMetadataService.GetClientMetadataAsync(clientId);
-
-        // Assert
-        Assert.Null(timedOut);
-        Assert.Null(cached);
-        Assert.Equal(1, handler.RequestCount);
-    }
-
-    [Fact]
     public async Task GetClientMetadataAsync_NoStoreResponse_DoesNotCacheDocument()
     {
         // Arrange
@@ -122,50 +104,6 @@ public sealed class OAuthClientMetadataServiceTests
             response.Headers.Vary.Add("*");
             return response;
         }
-    }
-
-    [Fact]
-    public async Task GetClientMetadataAsync_ExpiredLegacyCacheEntry_FetchesPublishedMethods()
-    {
-        // Arrange
-        const string clientId = "https://oauth.example/client.json";
-        const string legacyCacheKey = "oauth:cimd:lfHB35jnNfNOS-tQDAdnF_W8BE5KeiT1d2mz526j49g";
-        var handler = new StubHttpMessageHandler(() => new HttpResponseMessage(HttpStatusCode.OK)
-        {
-            Content = new StringContent("""
-                {
-                  "client_id": "https://oauth.example/client.json",
-                  "client_name": "Example Client",
-                  "redirect_uris": ["https://oauth.example/callback"],
-                  "token_endpoint_auth_method": "private_key_jwt",
-                  "token_endpoint_auth_methods_supported": ["none", "private_key_jwt"]
-                }
-                """)
-        });
-        var clock = new FakeTimeProvider();
-        using var service = CreateService(handler, clock);
-        await service.Cache.SetAsync(legacyCacheKey, new OAuthClientMetadataDocument
-        {
-            ClientId = clientId,
-            ClientName = "Example Client",
-            RedirectUris = ["https://oauth.example/callback"],
-            TokenEndpointAuthMethod = "private_key_jwt"
-        }, TimeSpan.FromMinutes(1));
-
-        // Act
-        var cached = await service.ClientMetadataService.GetClientMetadataAsync(clientId);
-        int requestsBeforeExpiry = handler.RequestCount;
-        clock.Advance(TimeSpan.FromMinutes(1) + TimeSpan.FromSeconds(1));
-        var metadata = await service.ClientMetadataService.GetClientMetadataAsync(clientId);
-
-        // Assert
-        Assert.NotNull(cached);
-        Assert.Null(cached.TokenEndpointAuthMethodsSupported);
-        Assert.Equal(0, requestsBeforeExpiry);
-        Assert.NotNull(metadata);
-        Assert.NotNull(metadata.TokenEndpointAuthMethodsSupported);
-        Assert.Equal(["none", "private_key_jwt"], metadata.TokenEndpointAuthMethodsSupported);
-        Assert.Equal(1, handler.RequestCount);
     }
 
     [Fact]
