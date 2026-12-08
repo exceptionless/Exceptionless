@@ -18,7 +18,7 @@ using LogLevel = Microsoft.Extensions.Logging.LogLevel;
 
 namespace Exceptionless.Tests.Services;
 
-public sealed class UsageServiceTests : IntegrationTestsBase
+public sealed partial class UsageServiceTests : IntegrationTestsBase
 {
     private readonly IOrganizationRepository _organizationRepository;
     private readonly IProjectRepository _projectRepository;
@@ -375,6 +375,8 @@ public sealed class UsageServiceTests : IntegrationTestsBase
             repository.Object,
             _projectRepository,
             GetService<ICacheClient>(),
+            GetService<Foundatio.Lock.ILockProvider>(),
+            GetService<IAtomicCacheBatch>(),
             GetService<IMessagePublisher>(),
             _notificationService,
             TimeProvider,
@@ -588,6 +590,8 @@ public sealed class UsageServiceTests : IntegrationTestsBase
             _organizationRepository,
             _projectRepository,
             cache,
+            GetService<Foundatio.Lock.ILockProvider>(),
+            GetService<IAtomicCacheBatch>(),
             publisher,
             _notificationService,
             TimeProvider,

@@ -12,8 +12,14 @@
     import { getOrganizationQuery } from '#features/organizations/api.svelte.ts';
     import UsageChart from '#features/organizations/components/usage-chart.svelte';
     import { organization } from '#features/organizations/context.svelte.ts';
-    import { getNextBillingDateUtc, getRemainingEventLimit, ORGANIZATION_USAGE_REFETCH_INTERVAL_MS } from '#features/organizations/utils.ts';
+    import {
+        getEffectiveEventLimit,
+        getNextBillingDateUtc,
+        getRemainingEventLimit,
+        ORGANIZATION_USAGE_REFETCH_INTERVAL_MS
+    } from '#features/organizations/utils.ts';
     import { getProjectQuery } from '#features/projects/api.svelte.ts';
+    import ProjectIngestLimitCard from '#features/projects/components/project-ingest-limit-card.svelte';
     import { formatLongDate } from '#shared/dates.ts';
 
     const organizationQuery = getOrganizationQuery({
@@ -31,6 +37,7 @@
     const hasMonthlyUsage = $derived((organizationQuery.data?.max_events_per_month ?? 0) > 0);
     const canChangePlan = $derived(organizationQuery.isSuccess && !!PUBLIC_STRIPE_PUBLISHABLE_KEY);
     const remainingEventLimit = $derived(getRemainingEventLimit(organizationQuery.data));
+    const organizationLimit = $derived(getEffectiveEventLimit(organizationQuery.data));
     const nextBillingDate = $derived(getNextBillingDateUtc(organizationQuery.data));
 
     const projectQuery = getProjectQuery({
@@ -122,6 +129,12 @@
         </div>
     {/if}
 </div>
+
+{#if projectQuery.data && organizationQuery.data}
+    {#key projectQuery.data.id}
+        <ProjectIngestLimitCard project={projectQuery.data} {organizationLimit} />
+    {/key}
+{/if}
 
 {#if changePlanDialogOpen && organizationQuery.data}
     <ChangePlanDialog organization={organizationQuery.data} onclose={() => (changePlanDialogOpen = false)} />
