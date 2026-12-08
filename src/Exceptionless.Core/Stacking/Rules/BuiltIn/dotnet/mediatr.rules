@@ -1,4 +1,5 @@
 # Mediators
 # MediatR and similar in-process mediators: pipeline behavior frames.
 
+# id library-mediatr
 namespace:MediatR,Mediator,Wolverine,Paramore -> library

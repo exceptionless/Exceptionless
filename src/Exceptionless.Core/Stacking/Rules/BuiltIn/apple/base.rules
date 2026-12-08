@@ -1,11 +1,17 @@
 # Apple platforms
 # The system's libraries and frameworks on iOS, macOS, tvOS, watchOS and visionOS, by binary image name, and the thunks the Swift compiler generates.
 
+# id library-dylib
 namespace:"lib*.dylib","libswift*",dyld,libdyld,libobjc,CoreFoundation,Foundation,FoundationEssentials,CFNetwork,Security,CoreServices -> library
+# id library-ui-kit-core
 namespace:UIKitCore,UIKit,UIKitMacHelper,AppKit,SwiftUI,SwiftUICore,AttributeGraph,QuartzCore,CoreGraphics,CoreText,CoreAnimation,UIFoundation,CoreAutoLayout,ViewKit -> library
+# id library-graphics-services
 namespace:GraphicsServices,FrontBoardServices,BaseBoard,RunningBoardServices,BoardServices,HIToolbox,ExtensionKit,ExtensionFoundation,AXCoreUtilities -> library
+# id library-combine
 namespace:Combine,CoreData,WebKit,JavaScriptCore,MapKit,StoreKit,AVFoundation,AVFAudio,MediaToolbox,CoreMedia,CoreLocation,Photos,PhotosUI,CloudKit,UserNotifications,Network,Dispatch,XCTest -> library
 # Reabstraction thunks bridge calling conventions and are never the cause.
+# id library-thunk-for
 function:"thunk for *","reabstraction thunk *","*thunk helper*","__swift_*","swift_*","_swift_*","__exceptionPreprocess","objc_exception_throw" -> library
 # Open-source libraries shipped as their own frameworks.
+# id library-alamofire
 namespace:Alamofire,Moya,Kingfisher,SDWebImage,SnapKit,RxSwift,RxCocoa,RxRelay,PromiseKit,Realm,RealmSwift,GRDB,SwiftyJSON,Lottie,Starscream -> library

@@ -902,6 +902,7 @@ export type StackingRuleHitsFormData = Infer<typeof StackingRuleHitsSchema>;
 
 export const StackingRuleInfoSchema = object({
   id: string().min(1, "Id is required"),
+  revision: string().min(1, "Revision is required"),
   text: string().min(1, "Text is required"),
   comment: string().min(1, "Comment is required").nullable().optional(),
 });

@@ -23,8 +23,9 @@ public sealed class BuiltInStackingRuleIdTests : TestWithLoggingBase
     public BuiltInStackingRuleIdTests(ITestOutputHelper output) : base(output) { }
 
     /// <summary>
-    /// Fails when a built-in rule's id disappears (its text changed, or it was removed) without an entry in
-    /// <c>renamed.txt</c>: projects that turned it off or override it would silently get it back.
+    /// Fails when a built-in rule's id disappears (it was renamed, moved or removed) without an entry in
+    /// <c>renamed.txt</c>: projects that turned it off or override it would silently get it back. Changing a rule's
+    /// text keeps its id.
     /// </summary>
     [Fact]
     public void BuiltInRules_EveryReleasedId_IsCurrentOrRenamed()
@@ -41,12 +42,7 @@ public sealed class BuiltInStackingRuleIdTests : TestWithLoggingBase
         // Assert
         var problems = new List<string>();
         foreach (string id in missing)
-        {
-            string set = id.Split(':')[0];
-            var candidates = added.Where(a => a.StartsWith(set + ":", StringComparison.Ordinal)).ToList();
-            string suggestion = candidates.Count == 1 ? $"{id} -> {candidates[0]}" : $"{id} -> <new id> (or -> {BuiltInStackingRules.Removed})";
-            problems.Add($"Built-in rule {id} changed or was removed. Add this line to Stacking/Rules/BuiltIn/renamed.txt: {suggestion}");
-        }
+            problems.Add($"Built-in rule {id} was renamed, moved or removed. Add '{id} -> <new id>' (or '{id} -> {BuiltInStackingRules.Removed}') to Stacking/Rules/BuiltIn/renamed.txt.");
 
         foreach (var (id, target) in renamed)
         {
@@ -102,6 +98,7 @@ public sealed class BuiltInStackingRuleIdTests : TestWithLoggingBase
     }
 
     [Theory]
+    [InlineData("# overrides dotnet/efcore:library-save-changes@1a2b3c4d", "dotnet/efcore:library-save-changes@1a2b3c4d")]
     [InlineData("# overrides dotnet/efcore:1a2b3c4d", "dotnet/efcore:1a2b3c4d")]
     [InlineData("#overrides   dotnet/efcore:1a2b3c4d  ", "dotnet/efcore:1a2b3c4d")]
     [InlineData("# Overrides dotnet/efcore", "dotnet/efcore")]
@@ -123,7 +120,7 @@ public sealed class BuiltInStackingRuleIdTests : TestWithLoggingBase
     public void ParseProjectRules_OverridesDirective_LinksOnlyTheNextRule()
     {
         // Arrange
-        const string Text = "# Our EF Core rule\n# overrides dotnet/efcore:1a2b3c4d\nnamespace:Microsoft.EntityFrameworkCore -> library\nnamespace:Acme -> app\n\n# overrides dotnet/polly:5e6f\n\nnamespace:Polly -> library";
+        const string Text = "# Our EF Core rule\n# overrides dotnet/efcore:unwrap@1a2b3c4d\nnamespace:Microsoft.EntityFrameworkCore -> library\nnamespace:Acme -> app\n\nnamespace:Polly -> library";
 
         // Act
         var rules = ProjectStackingRules.Parse(Text, out var errors);
@@ -131,11 +128,121 @@ public sealed class BuiltInStackingRuleIdTests : TestWithLoggingBase
         // Assert
         Assert.Empty(errors);
         Assert.Equal(3, rules.Rules.Count);
-        Assert.Equal("dotnet/efcore:1a2b3c4d", rules.Rules[0].Overrides);
+        Assert.Equal("dotnet/efcore:unwrap@1a2b3c4d", rules.Rules[0].Overrides);
         Assert.Equal("Our EF Core rule", rules.Rules[0].Comment);
         Assert.Null(rules.Rules[1].Overrides);
         Assert.Null(rules.Rules[2].Overrides);
-        Assert.Equal(["dotnet/efcore:1a2b3c4d"], rules.Overrides);
+        Assert.Equal(["dotnet/efcore:unwrap@1a2b3c4d"], rules.Overrides);
+    }
+
+    [Theory]
+    [InlineData("# overrides dotnet/polly:retry\n\nnamespace:Polly -> library", "Line 1: put '# overrides dotnet/polly:retry' right above the rule")]
+    [InlineData("namespace:Polly -> library\n# overrides dotnet/polly:retry", "Line 2: put '# overrides dotnet/polly:retry' right above the rule")]
+    [InlineData("# overrides dotnet/polly:retry\n# overrides dotnet/polly:wait\nnamespace:Polly -> library", "Line 2: a rule can override only one built-in rule")]
+    [InlineData("# overrides dotnet/polly:retry@1a2b3c4d\nnamespace:Polly -> library\n# overrides dotnet/polly:retry\nnamespace:Acme.Polly -> library", "Line 4: 'dotnet/polly:retry' is already overridden on line 2")]
+    public void ParseProjectRules_MisplacedOverrides_ReportsTheLine(string text, string expectedError)
+    {
+        // Act
+        ProjectStackingRules.Parse(text, out var errors);
+
+        // Assert
+        Assert.Contains(errors, e => e.StartsWith(expectedError, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ParseBuiltIn_ChangedText_KeepsTheIdAndChangesTheRevision()
+    {
+        // Arrange
+        var errors = new List<string>();
+
+        // Act
+        var before = BuiltInStackingRules.Parse("dotnet", "acme", "# Acme\n\n# Acme's retry wrapper.\n# id unwrap-retry\ntype:Acme.RetryException -> unwrap", errors);
+        var after = BuiltInStackingRules.Parse("dotnet", "acme", "# Acme\n\n# Acme's retry wrappers.\n# id unwrap-retry\ntype:Acme.RetryException,Acme.RetriesException -> unwrap", errors);
+
+        // Assert
+        Assert.Empty(errors);
+        var rule = Assert.Single(before.Rules);
+        Assert.Equal("dotnet/acme:unwrap-retry", rule.Id);
+        Assert.Equal("Acme's retry wrapper.", rule.Comment);
+        Assert.Equal(StackingRuleParser.Hash(rule.Text), rule.Revision);
+        Assert.Equal(rule.Id, after.Rules.Single().Id);
+        Assert.NotEqual(rule.Revision, after.Rules.Single().Revision);
+    }
+
+    [Theory]
+    [InlineData("type:Acme.RetryException -> unwrap", "Line 3: add an '# id name' line above the rule")]
+    [InlineData("# id unwrap-retry\n\ntype:Acme.RetryException -> unwrap", "Line 3: put '# id unwrap-retry' right above its rule")]
+    [InlineData("# id Unwrap_Retry\ntype:Acme.RetryException -> unwrap", "Line 3: 'Unwrap_Retry' isn't a valid rule id")]
+    [InlineData("# id unwrap-retry\ntype:Acme.RetryException -> unwrap\n# id unwrap-retry\ntype:Acme.WaitException -> unwrap", "Line 6: the rule's id is already used on line 4")]
+    [InlineData("# id unwrap-retry\ntype:Acme.RetryException -> unwrap\n# id unwrap-retry-2\ntype:Acme.RetryException -> unwrap", "Line 6: the rule repeats line 4")]
+    public void ParseBuiltIn_MissingOrBadId_ReportsTheLine(string rules, string expectedError)
+    {
+        // Arrange
+        var errors = new List<string>();
+
+        // Act
+        BuiltInStackingRules.Parse("dotnet", "acme", $"# Acme\n\n{rules}", errors);
+
+        // Assert
+        Assert.Contains(errors, e => e.StartsWith(expectedError, StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("stacking-rules/dotnet/efcore.rules", "dotnet", "efcore")]
+    [InlineData("stacking-rules/javascript/react-native.rules", "javascript", "react-native")]
+    public void ParseResourcePath_RuleSetFile_ReadsPlatformAndName(string path, string platform, string name)
+    {
+        // Act
+        var parsed = BuiltInStackingRules.ParseResourcePath(path);
+
+        // Assert
+        Assert.Equal((platform, name), parsed);
+    }
+
+    [Theory]
+    [InlineData("stacking-rules/efcore.rules")]
+    [InlineData("stacking-rules/dotnet/data/efcore.rules")]
+    [InlineData("stacking-rules/DotNet/efcore.rules")]
+    [InlineData("stacking-rules/dotnet/ef core.rules")]
+    public void ParseResourcePath_MisplacedFile_Throws(string path)
+    {
+        // Act & Assert
+        var ex = Assert.Throws<InvalidOperationException>(() => BuiltInStackingRules.ParseResourcePath(path));
+        Assert.Contains(path, ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void BuiltInRules_EveryRule_HasANameAndRevision()
+    {
+        // Act
+        var rules = BuiltInStackingRules.All.SelectMany(s => s.Rules.Select(r => (Set: s, Rule: r))).ToList();
+
+        // Assert
+        Assert.NotEmpty(rules);
+        Assert.All(rules, r =>
+        {
+            Assert.StartsWith(r.Set.Id + ":", r.Rule.Id, StringComparison.Ordinal);
+            Assert.True(StackingRuleParser.IsValidName(r.Rule.Id[(r.Set.Id.Length + 1)..]), r.Rule.Id);
+            Assert.Equal(StackingRuleParser.Hash(r.Rule.Text), r.Rule.Revision);
+        });
+    }
+
+    [Fact]
+    public void GetSignature_ReferenceWithAnOldRevision_StillTurnsTheRuleOffOrOverridesIt()
+    {
+        // Arrange
+        string reference = GetEfCoreUnwrapRule().Id + "@00000000";
+        var overrides = ProjectStackingRules.Parse($"# overrides {reference}\ntype:Acme.NotARealException -> unwrap", out _);
+
+        // Act
+        var turnedOff = _engine.GetSignature(CreateEfCoreError(), new StackingOptions { Platform = DotNetPlatform.PlatformName, DisabledRules = [reference] });
+        var overridden = _engine.GetSignature(CreateEfCoreError(), new StackingOptions { Platform = DotNetPlatform.PlatformName, ProjectRules = overrides });
+
+        // Assert
+        Assert.Equal("Microsoft.EntityFrameworkCore.DbUpdateException", turnedOff!.SignatureData.Single(d => d.Key == "ExceptionType").Value);
+        Assert.Equal("Microsoft.EntityFrameworkCore.DbUpdateException", overridden!.SignatureData.Single(d => d.Key == "ExceptionType").Value);
+        Assert.True(_engine.IsKnownBuiltInRuleId(reference));
+        Assert.Equal(GetEfCoreUnwrapRule().Id, _engine.ResolveBuiltInRuleId(reference));
     }
 
     [Fact]
@@ -158,7 +265,7 @@ public sealed class BuiltInStackingRuleIdTests : TestWithLoggingBase
     {
         // Arrange
         string unwrapRule = GetEfCoreUnwrapRule().Id;
-        const string OldId = "dotnet/efcore:0ldf0rm1";
+        const string OldId = "dotnet/efcore:old-unwrap-name";
         var engine = new StackingEngine(Serializer, StackingEngine.DiscoverPlatforms(), BuiltInStackingRules.All, new Dictionary<string, string?> { [OldId] = unwrapRule });
         var overrides = ProjectStackingRules.Parse($"# overrides {OldId}\ntype:Acme.NotARealException -> unwrap", out _);
 
@@ -180,7 +287,7 @@ public sealed class BuiltInStackingRuleIdTests : TestWithLoggingBase
     public void GetSignature_IdOfARemovedRule_IsIgnored()
     {
         // Arrange
-        const string RemovedId = "dotnet/efcore:g0ne0000";
+        const string RemovedId = "dotnet/efcore:removed-rule";
         var engine = new StackingEngine(Serializer, StackingEngine.DiscoverPlatforms(), BuiltInStackingRules.All, new Dictionary<string, string?> { [RemovedId] = null });
 
         // Act

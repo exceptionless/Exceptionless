@@ -257,25 +257,26 @@ public sealed class StackingEngineTests : TestWithLoggingBase
     }
 
     [Fact]
-    public void BuiltInRules_RuleIds_StayTheSameUntilTheTextChanges()
+    public void BuiltInRules_Revisions_StayTheSameUntilTheTextChanges()
     {
         // Arrange
-        const string Text = "# Title\n# Description\n\n# Why\npath:**/x/**   -> library";
+        const string Text = "# Title\n# Description\n\n# Why\n# id library-x\npath:**/x/**   -> library";
 
         // Act
         var first = BuiltInStackingRules.Parse("dotnet", "test", Text, []);
         var reformatted = BuiltInStackingRules.Parse("dotnet", "test", Text.Replace("   ", " "), []);
-        var changed = BuiltInStackingRules.Parse("dotnet", "test", Text.Replace("x", "y"), []);
+        var changed = BuiltInStackingRules.Parse("dotnet", "test", Text.Replace("/x/", "/y/"), []);
 
         // Assert
         var rule = Assert.Single(first.Rules);
-        Assert.StartsWith("dotnet/test:", rule.Id);
+        Assert.Equal("dotnet/test:library-x", rule.Id);
         Assert.Equal("path:**/x/** -> library", rule.Text);
         Assert.Equal("Why", rule.Comment);
         Assert.Equal("Title", first.Title);
         Assert.Equal("Description", first.Description);
-        Assert.Equal(rule.Id, Assert.Single(reformatted.Rules).Id);
-        Assert.NotEqual(rule.Id, Assert.Single(changed.Rules).Id);
+        Assert.Equal(rule.Revision, Assert.Single(reformatted.Rules).Revision);
+        Assert.Equal(rule.Id, Assert.Single(changed.Rules).Id);
+        Assert.NotEqual(rule.Revision, changed.Rules[0].Revision);
     }
 
     [Fact]
@@ -290,7 +291,7 @@ public sealed class StackingEngineTests : TestWithLoggingBase
     }
 
     [Fact]
-    public void GetSignature_ConvertedUserNamespaces_DecideWhichFramesAreAppCode()
+    public void GetSignature_UserNamespaces_DecideWhichFramesAreAppCode()
     {
         // Arrange
         var error = new Error
@@ -302,7 +303,7 @@ public sealed class StackingEngineTests : TestWithLoggingBase
 
         // Act
         var withoutSetting = _engine.GetSignature(error, new StackingOptions { Platform = DotNetPlatform.PlatformName });
-        var withSetting = _engine.GetSignature(error, new StackingOptions { Platform = DotNetPlatform.PlatformName, ProjectRules = ConvertedRules("Acme.Orders", null) });
+        var withSetting = _engine.GetSignature(error, new StackingOptions { Platform = DotNetPlatform.PlatformName, NamespaceRules = LegacyStackingSettings.GetNamespaceRules("Acme.Orders") });
 
         // Assert
         Assert.Equal("Acme.Shared.Guard.NotNull", withoutSetting?.SignatureData.Single(d => d.Key == "Method").Value);
@@ -797,24 +798,52 @@ public sealed class StackingEngineTests : TestWithLoggingBase
     }
 
     [Fact]
-    public void ToRules_LegacySettings_BecomeRulesThatStackTheSameWay()
+    public void ToRules_CommonMethods_BecomesALibraryRule()
     {
         // Act
-        string? namespacesOnly = LegacyStackingSettings.ToRules("Acme., Contoso", null, BuiltInStackingRules.All);
-        string? both = LegacyStackingSettings.ToRules("Acme", "Assert, Guard.Against", BuiltInStackingRules.All);
-        string? neither = LegacyStackingSettings.ToRules(" ", "", BuiltInStackingRules.All);
+        string? methods = LegacyStackingSettings.ToRules("Assert, Guard.Against");
+        string? none = LegacyStackingSettings.ToRules(" , ");
 
         // Assert
-        Assert.Null(neither);
-        Assert.Contains("function:*.SaveChanges,*.SaveChangesAsync -> library", namespacesOnly);
-        Assert.EndsWith("namespace:Acme,Contoso -> app\nnamespace:* -> library", namespacesOnly);
-        Assert.StartsWith("# From the Common Methods setting", both);
-        Assert.Contains("function:*Assert*,*Guard.Against* -> library", both);
-        Assert.DoesNotContain("SaveChanges", both);
-        ProjectStackingRules.Parse(namespacesOnly, out var namespaceErrors);
-        ProjectStackingRules.Parse(both, out var bothErrors);
-        Assert.Empty(namespaceErrors);
-        Assert.Empty(bothErrors);
+        Assert.Null(none);
+        Assert.StartsWith("# From the Common Methods setting", methods);
+        Assert.EndsWith("function:*Assert*,*Guard.Against* -> library", methods);
+        ProjectStackingRules.Parse(methods, out var errors);
+        Assert.Empty(errors);
+    }
+
+    [Fact]
+    public void GetNamespaceRules_UserNamespaces_MarkThemAsAppCodeAndOtherNamespacesAsLibraryCode()
+    {
+        // Act
+        var rules = LegacyStackingSettings.GetNamespaceRules("Acme., Contoso");
+
+        // Assert
+        Assert.Same(rules, LegacyStackingSettings.GetNamespaceRules("Acme., Contoso"));
+        Assert.Same(ProjectStackingRules.Empty, LegacyStackingSettings.GetNamespaceRules(" "));
+        Assert.Equal(["namespace:Acme,Contoso -> app", "namespace:* -> library"], rules.Rules.Select(r => r.Text));
+        Assert.Equal([LegacyStackingSettings.AppNamespacesRuleId, LegacyStackingSettings.OtherNamespacesRuleId], rules.Rules.Select(r => r.Id));
+    }
+
+    [Fact]
+    public void GetSignature_UserNamespaces_ApplyAfterTheBuiltInRules()
+    {
+        // Arrange
+        var error = new Error
+        {
+            Type = "System.InvalidOperationException",
+            RawStackTrace = "   at Acme.Data.AppDbContext.SaveChanges() in /src/Acme.Data/AppDbContext.cs:line 10\n   at Acme.Orders.OrderService.Save(Order order) in /src/Acme.Orders/OrderService.cs:line 20"
+        };
+        _engine.ParseRawStackTraces(error, _engine.GetPlatform(DotNetPlatform.PlatformName)!, StackingVersions.Latest);
+        var matched = new List<string>();
+
+        // Act
+        var result = _engine.GetSignature(error, new StackingOptions { Platform = DotNetPlatform.PlatformName, NamespaceRules = LegacyStackingSettings.GetNamespaceRules("Acme"), MatchedRules = matched });
+
+        // Assert
+        Assert.Equal("Acme.Orders.OrderService.Save", result!.SignatureData.Single(d => d.Key == "Method").Value);
+        Assert.Contains("dotnet/efcore:library-save-changes", matched);
+        Assert.Contains(LegacyStackingSettings.AppNamespacesRuleId, matched);
     }
 
     [Theory]
@@ -892,7 +921,7 @@ public sealed class StackingEngineTests : TestWithLoggingBase
     }
 
     [Fact]
-    public void GetSignature_ConvertedUserNamespacesAndAFrameWithoutANamespace_SkipsThatFrame()
+    public void GetSignature_UserNamespacesAndAFrameWithoutANamespace_SkipsThatFrame()
     {
         // Arrange
         var error = new Error
@@ -905,7 +934,7 @@ public sealed class StackingEngineTests : TestWithLoggingBase
         _engine.ParseRawStackTraces(error, dotnet, StackingVersions.Latest);
 
         // Act
-        var result = _engine.GetSignature(error, new StackingOptions { Platform = DotNetPlatform.PlatformName, ProjectRules = ConvertedRules("Acme", null) });
+        var result = _engine.GetSignature(error, new StackingOptions { Platform = DotNetPlatform.PlatformName, NamespaceRules = LegacyStackingSettings.GetNamespaceRules("Acme") });
 
         // Assert
         Assert.Equal("Acme.Orders.OrderService.Save", result!.SignatureData.Single(d => d.Key == "Method").Value);
@@ -969,6 +998,4 @@ public sealed class StackingEngineTests : TestWithLoggingBase
         Assert.Equal("Quota exceeded for tenant <param>", firstResult.SignatureData.Single(d => d.Key == "Message").Value);
     }
 
-    private static ProjectStackingRules ConvertedRules(string? userNamespaces, string? commonMethods)
-        => ProjectStackingRules.Parse(LegacyStackingSettings.ToRules(userNamespaces, commonMethods, BuiltInStackingRules.All), out _);
 }

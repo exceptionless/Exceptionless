@@ -55,10 +55,16 @@ public enum StackingRuleAction
 public sealed class StackingRule
 {
     /// <summary>
-    /// <c>platform/set:hash</c> for a built-in rule, which stays the same until the rule's text changes, or
-    /// <c>custom:line</c> for a project's own rule.
+    /// <c>platform/set:name</c> for a built-in rule, from the <c># id name</c> line above it, which stays the same when
+    /// the rule changes; or <c>custom:line</c> for a project's own rule.
     /// </summary>
     public required string Id { get; init; }
+
+    /// <summary>
+    /// For a built-in rule, a hash of its text, which changes whenever the rule does. A project saves
+    /// <c>id@revision</c> when it turns the rule off or overrides it, so it can be told the rule changed since.
+    /// </summary>
+    public string? Revision { get; init; }
 
     /// <summary>The rule as written, with its whitespace normalized.</summary>
     public required string Text { get; init; }
@@ -67,8 +73,8 @@ public sealed class StackingRule
     public string? Comment { get; init; }
 
     /// <summary>
-    /// The built-in rule this rule replaces, from an <c># overrides &lt;id&gt;</c> line right above it. The built-in rule
-    /// stops applying, and the project is told when it changes.
+    /// The built-in rule this rule replaces, as <c>id</c> or <c>id@revision</c>, from an <c># overrides</c> line right
+    /// above it. The built-in rule stops applying, and the project is told when it changes.
     /// </summary>
     public string? Overrides { get; init; }
 
@@ -226,9 +232,15 @@ public static class StackingRuleParser
     /// Parses every rule in the text. Each invalid line adds an error and is left out.
     /// </summary>
     /// <param name="text">The rules.</param>
-    /// <param name="createId">Creates a rule's id from its line number and normalized text.</param>
+    /// <param name="createId">
+    /// Creates a rule's id from its line number, its normalized text and the name from the <c># id</c> line above it
+    /// (only read for built-in rules, null otherwise).
+    /// </param>
     /// <param name="errors">One message per invalid line, starting with <c>Line n:</c>.</param>
-    public static List<ParsedLine> Parse(string? text, Func<int, string, string> createId, List<string> errors)
+    /// <param name="isBuiltIn">
+    /// Reads built-in rules: every rule needs an <c># id name</c> line above it and gets a revision.
+    /// </param>
+    public static List<ParsedLine> Parse(string? text, Func<int, string, string?, string> createId, List<string> errors, bool isBuiltIn = false)
     {
         var rules = new List<ParsedLine>();
         if (String.IsNullOrWhiteSpace(text))
@@ -236,15 +248,29 @@ public static class StackingRuleParser
 
         var comment = new StringBuilder();
         string? overrides = null;
+        int overridesLine = 0;
+        string? name = null;
+        int nameLine = 0;
         int lineNumber = 0;
+
+        void ReportUnused()
+        {
+            if (overrides is not null)
+                errors.Add($"Line {overridesLine}: put '# {OverridesDirective} {overrides}' right above the rule that replaces it, with no blank line between them.");
+            if (name is not null)
+                errors.Add($"Line {nameLine}: put '# {IdDirective} {name}' right above its rule, with no blank line between them.");
+        }
+
         foreach (string rawLine in text.Split('\n'))
         {
             lineNumber++;
             string line = rawLine.Trim();
             if (line.Length == 0)
             {
+                ReportUnused();
                 comment.Clear();
                 overrides = null;
+                name = null;
                 continue;
             }
 
@@ -252,7 +278,21 @@ public static class StackingRuleParser
             {
                 if (TryParseOverrides(line, out string? overriddenId))
                 {
+                    if (overrides is not null)
+                        errors.Add($"Line {lineNumber}: a rule can override only one built-in rule. Line {overridesLine} already names '{overrides}'.");
                     overrides = overriddenId;
+                    overridesLine = lineNumber;
+                    continue;
+                }
+
+                if (isBuiltIn && TryParseDirective(line, IdDirective, out string? declared))
+                {
+                    if (!IsValidName(declared!))
+                        errors.Add($"Line {lineNumber}: '{declared}' isn't a valid rule id. Use lowercase letters, digits and dashes.");
+                    else if (name is not null)
+                        errors.Add($"Line {lineNumber}: the rule already has the id '{name}' from line {nameLine}.");
+                    name = declared;
+                    nameLine = lineNumber;
                     continue;
                 }
 
@@ -270,9 +310,13 @@ public static class StackingRuleParser
             else
             {
                 string normalized = parsed!.Text;
+                if (isBuiltIn && name is null)
+                    errors.Add($"Line {lineNumber}: add an '# {IdDirective} name' line above the rule. The name stays the same when the rule changes.");
+
                 rules.Add(new ParsedLine(lineNumber, new StackingRule
                 {
-                    Id = createId(lineNumber, normalized),
+                    Id = createId(lineNumber, normalized, name),
+                    Revision = isBuiltIn ? Hash(normalized) : null,
                     Text = normalized,
                     Comment = comment.Length > 0 ? comment.ToString() : null,
                     Overrides = overrides,
@@ -294,23 +338,48 @@ public static class StackingRuleParser
 
             comment.Clear();
             overrides = null;
+            name = null;
         }
 
+        ReportUnused();
         return rules;
+    }
+
+    /// <summary>The comment line that names the built-in rule below it.</summary>
+    public const string IdDirective = "id";
+
+    /// <summary>A built-in rule's name: lowercase letters and digits, separated by single dashes.</summary>
+    public static bool IsValidName(string name)
+        => name.Length is > 0 and <= 64 && name[0] != '-' && name[^1] != '-' && !name.Contains("--", StringComparison.Ordinal)
+            && name.All(c => c is (>= 'a' and <= 'z') or (>= '0' and <= '9') or '-');
+
+    /// <summary>
+    /// Splits a saved reference to a built-in rule, <c>id</c> or <c>id@revision</c>, into its parts.
+    /// </summary>
+    public static (string Id, string? Revision) SplitReference(string reference)
+    {
+        int at = reference.LastIndexOf('@');
+        return at > 0 ? (reference[..at], reference[(at + 1)..]) : (reference, null);
     }
 
     /// <summary>The comment line that marks the next rule as overriding a built-in rule.</summary>
     public const string OverridesDirective = "overrides";
 
-    /// <summary>Reads <c># overrides &lt;id&gt;</c>, which links the next rule to the built-in rule it replaces.</summary>
-    public static bool TryParseOverrides(string line, out string? id)
+    /// <summary>
+    /// Reads <c># overrides &lt;id&gt;</c> or <c># overrides &lt;id&gt;@&lt;revision&gt;</c>, which links the next rule to
+    /// the built-in rule it replaces.
+    /// </summary>
+    public static bool TryParseOverrides(string line, out string? id) => TryParseDirective(line, OverridesDirective, out id);
+
+    /// <summary>Reads a <c># directive value</c> comment line, where the value is one word.</summary>
+    private static bool TryParseDirective(string line, string directive, out string? id)
     {
         id = null;
         var text = line.AsSpan().TrimStart('#').Trim();
-        if (!text.StartsWith(OverridesDirective, StringComparison.OrdinalIgnoreCase))
+        if (!text.StartsWith(directive, StringComparison.OrdinalIgnoreCase))
             return false;
 
-        var rest = text[OverridesDirective.Length..];
+        var rest = text[directive.Length..];
         if (rest.IsEmpty || !Char.IsWhiteSpace(rest[0]))
             return false;
 

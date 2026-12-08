@@ -606,13 +606,14 @@ public class ProjectHandler(
         if (settings.Version < project.GetStackingVersion())
             return Result.Invalid(DowngradeError(project));
 
-        // An upgrade to platform-aware stacking turns the legacy User Namespaces and Common Methods settings into rules.
+        // An upgrade to platform-aware stacking turns the legacy Common Methods setting into a rule. User Namespaces keeps
+        // applying as it is, after the built-in rules.
         string? rules = settings.Rules;
         if (settings.Version >= StackingVersions.Platform && project.GetStackingVersion() < StackingVersions.Platform)
         {
             var organization = await organizationRepository.GetByIdAsync(project.OrganizationId, o => o.Cache());
             var current = StackSignatureCalculator.GetSettings(organization, project);
-            rules = LegacyStackingSettings.GetRulesAfterUpgrade(current.UserNamespaces, current.CommonMethods, rules ?? project.StackingRules, stackingEngine.RuleSets) ?? rules;
+            rules = LegacyStackingSettings.GetRulesAfterUpgrade(current.CommonMethods, rules ?? project.StackingRules) ?? rules;
         }
 
         await repository.SetStackingSettingsAsync(project, settings.Version, rules, settings.DisabledRules);
@@ -682,7 +683,7 @@ public class ProjectHandler(
         {
             var organization = await organizationRepository.GetByIdAsync(project.OrganizationId, o => o.Cache());
             var current = StackSignatureCalculator.GetSettings(organization, project);
-            upgradeRules = LegacyStackingSettings.ToRules(current.UserNamespaces, current.CommonMethods, stackingEngine.RuleSets);
+            upgradeRules = LegacyStackingSettings.ToRules(current.CommonMethods);
         }
 
         return new ProjectStackingSettings
@@ -709,7 +710,7 @@ public class ProjectHandler(
             Name = set.Name,
             Title = set.Title,
             Description = set.Description,
-            Rules = set.Rules.Select(rule => new StackingRuleInfo { Id = rule.Id, Text = rule.Text, Comment = rule.Comment }).ToList()
+            Rules = set.Rules.Select(rule => new StackingRuleInfo { Id = rule.Id, Revision = rule.Revision!, Text = rule.Text, Comment = rule.Comment }).ToList()
         }).ToList();
 
     private async Task<Result<ProjectEnvironmentSettings>> GetEnvironmentSettingsAsync(string id, HttpContext context)

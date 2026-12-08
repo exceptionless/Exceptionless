@@ -1,4 +1,5 @@
 # Polly
 # Resilience pipelines.
 
+# id library-polly
 namespace:Polly -> library

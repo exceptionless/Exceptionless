@@ -638,8 +638,8 @@ export interface ProjectStackingSettings {
   /** The project's own stacking rules, one per line. They apply to platform-aware stacking, before the built-in rules. */
   rules?: null | string;
   /**
-   * The ids of the built-in rule sets and rules the project turned off, as saved. An id from before a rule changed
-   * is listed in RenamedRules.
+   * The built-in rule sets and rules the project turned off, as saved: a set's id, or a rule's id@revision.
+   * The rule changed since when its revision differs, or its id is in RenamedRules.
    */
   disabled_rules: string[];
   /**
@@ -648,15 +648,15 @@ export interface ProjectStackingSettings {
    */
   rule_sets: StackingRuleSetInfo[];
   /**
-   * Built-in rule ids that changed, mapped to the rule's current id, or to null for a rule that was removed. A turned
-   * off or overridden rule whose saved id is here changed since the project saved it.
+   * Built-in rule ids that were renamed or moved, mapped to the rule's current id, or to null for a rule that was
+   * removed. A turned off or overridden rule whose saved id is here changed since the project saved it.
    */
   renamed_rules: Record<string, string>;
   /** The platforms of the project's recent errors, most common first. Empty when it has none. */
   platforms: string[];
   /**
-   * The rules an upgrade to platform-aware stacking adds to the project's rules, converted from its User Namespaces
-   * and Common Methods settings. Null when there is nothing to convert.
+   * The rule an upgrade to platform-aware stacking adds to the project's rules, converted from its Common Methods
+   * setting. Null when there is nothing to convert. User Namespaces keeps applying, after the built-in rules.
    */
   upgrade_rules?: null | string;
   /** All stacking versions. A project can only upgrade to a newer one. */
@@ -865,10 +865,15 @@ export interface StackingRuleHits {
 
 export interface StackingRuleInfo {
   /**
-   * The rule's id. It changes when the rule's text does, and RenamedRules maps
-   * the old id to the new one.
+   * The rule's id, such as dotnet/efcore:library-save-changes. It stays the same when the rule changes; when
+   * the rule is renamed or moved, RenamedRules maps the old id to the new one.
    */
   id: string;
+  /**
+   * A hash of the rule's text, which changes whenever the rule does. Save id@revision to turn the rule off or
+   * override it, so a later change can be pointed out.
+   */
+  revision: string;
   /** The rule, in the same syntax as the project's own rules. */
   text: string;
   /** Why the rule exists. */
@@ -901,7 +906,7 @@ export interface StringValueFromBody {
 export interface TestStackingRules {
   /** The draft rules to test, one per line. */
   rules?: null | string;
-  /** The draft ids of built-in rule sets and rules to turn off. */
+  /** The draft built-in rule sets and rules to turn off: set ids, and rule ids or id@revision. */
   disabled_rules?: string[] | null;
 }
 
@@ -975,7 +980,10 @@ export interface UpdateProjectStackingSettings {
   version?: null | number;
   /** The project's stacking rules, one per line. Omit to keep the current rules; send an empty string to remove them. */
   rules?: null | string;
-  /** The ids of the built-in rule sets and rules to turn off. Omit to keep the current list; send an empty list to turn every built-in rule on. */
+  /**
+   * The built-in rule sets and rules to turn off: set ids, and rule ids or id@revision. Omit to keep the current
+   * list; send an empty list to turn every built-in rule on.
+   */
   disabled_rules?: string[] | null;
 }
 

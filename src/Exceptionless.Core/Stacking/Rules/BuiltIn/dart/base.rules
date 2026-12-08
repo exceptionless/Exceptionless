@@ -1,9 +1,14 @@
 # Dart
 # The Dart SDK, the Flutter framework and engine, and common packages from pub.dev.
 
+# id library-dart
 path:dart:**,dart-sdk/**,org-dartlang-sdk:**,**/flutter/packages/flutter/** -> library
+# id library-flutter
 path:package:flutter/**,package:flutter_test/**,package:flutter_localizations/**,packages/flutter/** -> library
 # HTTP clients, state management, routing and async helpers.
+# id library-http
 path:package:http/**,package:dio/**,package:async/**,package:stack_trace/**,package:collection/**,package:meta/** -> library
+# id library-provider
 path:package:provider/**,package:bloc/**,package:flutter_bloc/**,package:riverpod/**,package:flutter_riverpod/**,package:hooks_riverpod/**,package:get/**,package:go_router/**,package:rxdart/** -> library
+# id library-sqflite
 path:package:sqflite/**,package:sqflite_common/**,package:shared_preferences/**,package:path_provider/**,package:cached_network_image/**,package:json_annotation/**,package:freezed_annotation/** -> library

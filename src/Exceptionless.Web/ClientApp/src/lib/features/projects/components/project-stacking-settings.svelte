@@ -2,11 +2,13 @@
     import type { ProblemDetails } from '@foundatiofx/fetchclient';
 
     import { resolve } from '$app/paths';
+    import { tick } from 'svelte';
     import { toast } from 'svelte-sonner';
 
     import type { StackingPreview, StackingPreviewStack, StackingRuleInfo, StackingRuleSetInfo } from '#features/projects/models.ts';
 
     import { A, Large, Muted } from '#comp/typography/index.ts';
+    import * as AlertDialog from '#comp/ui/alert-dialog/index.ts';
     import { Button } from '#comp/ui/button/index.ts';
     import * as Dialog from '#comp/ui/dialog/index.ts';
     import * as Field from '#comp/ui/field/index.ts';
@@ -20,7 +22,9 @@
     } from '#features/projects/api.svelte.ts';
     import {
         appendOverride,
+        appendRule,
         type ChangedBuiltInRule,
+        formatRuleRef,
         getChangedBuiltInRules,
         getOverriddenRuleIds,
         type RenamedRules,
@@ -57,6 +61,10 @@
     let versionSummary = $state<HTMLElement>();
     let rulesInput = $state<HTMLTextAreaElement | null>(null);
     let showBuiltIn = $state(false);
+    let editorOpen = $state(false);
+    // The result of testing the changes before saving them. Undefined when the test could not run.
+    let saveCheck = $state<{ preview?: StackingPreview }>();
+    let saveCheckOpen = $state(false);
     let testResult = $state<{ disabled: string[]; preview: StackingPreview; rules: string }>();
 
     const route = {
@@ -92,7 +100,17 @@
                 .filter((id) => id !== null)
         )
     );
-    const changedRules = $derived(getChangedBuiltInRules(disabledList, rules, renamed));
+    // The current revision of each built-in rule. Saved references to a rule are `id@revision`.
+    const revisions = $derived(new Map(stackingQuery.data?.rule_sets.flatMap((set) => set.rules.map((rule) => [rule.id, rule.revision] as const))));
+    // A project with no rules of its own starts with a prompt instead of an empty textarea.
+    const showEditor = $derived(editorOpen || rules !== '');
+    // Once the textarea has shown, it stays, even if the text is cleared while editing.
+    $effect(() => {
+        if (rules !== '') {
+            editorOpen = true;
+        }
+    });
+    const changedRules = $derived(getChangedBuiltInRules(disabledList, rules, renamed, revisions));
     const changedIds = $derived(new Set(changedRules.map((change) => change.currentId).filter((id) => id !== null)));
     const builtInText = $derived(
         new Map(
@@ -156,11 +174,19 @@
         }
 
         if (overridden.size > 0) {
-            parts.push(`${overridden.size} overridden`);
+            parts.push(`${overridden.size} replaced`);
         }
 
         return parts.join(', ');
     });
+
+    // Adds a rule like the built-in one to the project's rules to edit. The built-in rule keeps applying.
+    function addRuleLike(rule: StackingRuleInfo) {
+        rulesDraft = appendRule(rules, rule.text, rule.comment);
+        ruleErrors = [];
+        void revealEditor();
+        toast.success('Rule added to your stacking rules. Edit it, then save. The built-in rule still applies.');
+    }
 
     async function confirm() {
         if (targetVersion === undefined) {
@@ -186,7 +212,13 @@
             return `The built-in rule you ${change.kind === 'off' ? 'turned off' : 'overrode'} (${change.savedId}) was removed.`;
         }
 
-        return `${name} changed since you ${change.kind === 'off' ? 'turned it off' : 'overrode it'}.`;
+        return `${name} changed since you ${change.kind === 'off' ? 'turned it off' : 'replaced it'}.`;
+    }
+
+    function discardChanges() {
+        rulesDraft = undefined;
+        disabledDraft = undefined;
+        ruleErrors = [];
     }
 
     function getLineErrors(error: unknown) {
@@ -194,34 +226,18 @@
         return problem?.status === 422 ? [...(problem.errors?.['rules'] ?? []), ...(problem.errors?.['disabled_rules'] ?? [])] : [];
     }
 
-    // Acknowledging a change points the saved id at the rule's current one, so it stops showing as changed.
+    // Acknowledging a change points the saved reference at the rule's current id and revision, so it stops showing as changed.
     function keepChange(change: ChangedBuiltInRule) {
         if (change.kind === 'off') {
-            const others = disabledList.filter((id) => id !== change.savedId);
-            disabledDraft = (change.currentId && !others.includes(change.currentId) ? [...others, change.currentId] : others).sort();
+            const others = disabledList.filter((ref) => ref !== change.savedRef);
+            const alreadyOff = change.currentId !== null && others.some((ref) => resolveRuleId(ref, renamed) === change.currentId);
+            disabledDraft = (change.currentRef && !alreadyOff ? [...others, change.currentRef] : others).sort();
         } else {
-            rulesDraft = replaceOverride(rules, change.savedId, change.currentId);
+            rulesDraft = replaceOverride(rules, change.savedRef, change.currentRef);
         }
     }
 
-    // Overriding a built-in rule copies it into the project's rules, where it replaces the built-in one.
-    function overrideRule(rule: StackingRuleInfo, ruleSet: StackingRuleSetInfo) {
-        rulesDraft = appendOverride(rules, rule.id, rule.text);
-        ruleErrors = [];
-        rulesInput?.focus();
-        toast.success(`Rule copied to your stacking rules. Your version replaces the built-in ${ruleSet.title} rule.`);
-    }
-
-    function review() {
-        if (!stacking) {
-            return;
-        }
-
-        targetVersion = stacking.latest_version;
-        open = true;
-    }
-
-    async function saveRules() {
+    async function persistRules() {
         ruleErrors = [];
 
         try {
@@ -256,6 +272,61 @@
         }
     }
 
+    // Replacing a built-in rule copies it into the project's rules, where it takes the built-in rule's place.
+    function replaceRule(rule: StackingRuleInfo, ruleSet: StackingRuleSetInfo) {
+        rulesDraft = appendOverride(rules, formatRuleRef(rule.id, rule.revision), rule.text);
+        ruleErrors = [];
+        void revealEditor();
+        toast.success(`Rule copied to your stacking rules. Your version replaces the built-in ${ruleSet.title} rule.`);
+    }
+
+    async function revealEditor() {
+        editorOpen = true;
+        await tick();
+        rulesInput?.focus();
+    }
+
+    function review() {
+        if (!stacking) {
+            return;
+        }
+
+        targetVersion = stacking.latest_version;
+        open = true;
+    }
+
+    // Tests the changes against recent errors first, and asks before saving when they would restack some of them.
+    async function saveRules() {
+        ruleErrors = [];
+        if (stacking && stacking.version >= PLATFORM_AWARE_VERSION) {
+            try {
+                const result = await test.mutateAsync({
+                    disabled_rules: disabledList,
+                    rules
+                });
+                if (result.events_sampled > 0 && (result.merged_stacks > 0 || result.split_stacks > 0)) {
+                    saveCheck = {
+                        preview: result
+                    };
+                    saveCheckOpen = true;
+                    return;
+                }
+            } catch (error) {
+                const lineErrors = getLineErrors(error);
+                if (lineErrors.length > 0) {
+                    ruleErrors = lineErrors;
+                    return;
+                }
+
+                saveCheck = {};
+                saveCheckOpen = true;
+                return;
+            }
+        }
+
+        await persistRules();
+    }
+
     async function testRules() {
         ruleErrors = [];
         const tested = {
@@ -282,9 +353,10 @@
         }
     }
 
+    // Turning a rule off saves `id@revision`, so a later change to the rule is noticed. Sets are saved by id.
     function toggleRule(id: string, enabled: boolean) {
-        const others = disabledList.filter((disabledId) => resolveRuleId(disabledId, renamed) !== id);
-        disabledDraft = enabled ? others : [...others, id].sort();
+        const others = disabledList.filter((ref) => resolveRuleId(ref, renamed) !== id);
+        disabledDraft = enabled ? others : [...others, formatRuleRef(id, revisions.get(id))].sort();
     }
 </script>
 
@@ -372,23 +444,31 @@
         {/if}
 
         <Field.Field data-invalid={ruleErrors.length > 0 ? true : undefined} data-slot="stacking-rules">
-            <Field.Label class="text-lg font-semibold" for="stacking-rules">Stacking Rules</Field.Label>
-            <Textarea
-                bind:ref={rulesInput}
-                id="stacking-rules"
-                class="overflow-x-auto font-mono"
-                wrap="off"
-                aria-describedby={ruleErrors.length > 0 ? 'stacking-rules-description stacking-rules-errors' : 'stacking-rules-description'}
-                aria-invalid={ruleErrors.length > 0}
-                oninput={(e) => {
-                    rulesDraft = e.currentTarget.value;
-                    ruleErrors = [];
-                }}
-                placeholder={RULES_PLACEHOLDER}
-                rows={6}
-                spellcheck={false}
-                value={rules}
-            />
+            {#if showEditor}
+                <Field.Label class="text-lg font-semibold" for="stacking-rules">Stacking Rules</Field.Label>
+                <Textarea
+                    bind:ref={rulesInput}
+                    id="stacking-rules"
+                    class="overflow-x-auto font-mono"
+                    wrap="off"
+                    aria-describedby={ruleErrors.length > 0 ? 'stacking-rules-description stacking-rules-errors' : 'stacking-rules-description'}
+                    aria-invalid={ruleErrors.length > 0}
+                    oninput={(e) => {
+                        rulesDraft = e.currentTarget.value;
+                        ruleErrors = [];
+                    }}
+                    placeholder={RULES_PLACEHOLDER}
+                    rows={6}
+                    spellcheck={false}
+                    value={rules}
+                />
+            {:else}
+                <Large>Stacking Rules</Large>
+                <div class="flex flex-wrap items-center gap-3" data-slot="stacking-rules-empty">
+                    <Muted>No rules of your own yet.</Muted>
+                    <Button onclick={revealEditor} size="sm" variant="outline">Add rule</Button>
+                </div>
+            {/if}
             <Field.Description id="stacking-rules-description">
                 One rule per line, written as matchers, then -&gt; and an action; lines starting with # are comments. Your rules come before the built-in rules,
                 and the first rule that matches wins. Rules change how new events are grouped into stacks; existing stacks are not changed.
@@ -409,7 +489,7 @@
             <Large class="block">Built-in Rules</Large>
             <Muted>
                 Exceptionless maintains rules for the frameworks and libraries on each platform and improves them over time. Your project gets every improvement
-                automatically, except for rules you turn off or override.
+                automatically, except for rules you turn off or replace.
             </Muted>
             <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm" data-slot="stacking-built-in-summary">
                 <span>{builtInSummary}</span>
@@ -422,11 +502,11 @@
             </div>
             {#if changedRules.length}
                 <ul class="space-y-2 rounded-md border p-3 text-sm" data-slot="stacking-changed-rules">
-                    {#each changedRules as change (`${change.kind}:${change.savedId}`)}
+                    {#each changedRules as change (`${change.kind}:${change.savedRef}`)}
                         <li class="flex flex-wrap items-center justify-between gap-2">
                             <span class="min-w-0 break-all">{describeChange(change)}</span>
                             <Button class="h-7 shrink-0 px-2 text-xs" onclick={() => keepChange(change)} size="sm" variant="outline"
-                                >{!change.currentId ? 'Dismiss' : change.kind === 'off' ? 'Keep it off' : 'Keep my override'}</Button
+                                >{!change.currentId ? 'Dismiss' : change.kind === 'off' ? 'Keep it off' : 'Keep my replacement'}</Button
                             >
                         </li>
                     {/each}
@@ -437,7 +517,8 @@
                     changed={changedIds}
                     {disabled}
                     hits={testIsStale ? undefined : testHits}
-                    onoverride={overrideRule}
+                    onadd={addRuleLike}
+                    onreplace={replaceRule}
                     ontoggle={toggleRule}
                     {overridden}
                     platforms={stacking.platforms ?? []}
@@ -448,7 +529,7 @@
 
         <div class="flex flex-wrap gap-2">
             <Button disabled={test.isPending} onclick={testRules} variant="outline">{test.isPending ? 'Testing...' : 'Test rules'}</Button>
-            <Button disabled={!changed || update.isPending} onclick={saveRules}>Save rules</Button>
+            <Button disabled={!changed || update.isPending || test.isPending} onclick={saveRules}>Save rules</Button>
         </div>
 
         {#if testResult}
@@ -479,8 +560,47 @@
                 {/if}
             </div>
         {/if}
+
+        {#if changed}
+            <div
+                class="bg-background/95 supports-[backdrop-filter]:bg-background/80 sticky bottom-2 z-10 flex flex-wrap items-center justify-between gap-2 rounded-md border p-3 pr-16 shadow-lg backdrop-blur"
+                data-slot="stacking-unsaved-bar"
+                role="region"
+                aria-label="Unsaved stacking changes"
+            >
+                <span class="text-sm font-medium">You have unsaved stacking changes</span>
+                <div class="flex gap-2">
+                    <Button disabled={update.isPending} onclick={discardChanges} size="sm" variant="outline">Discard</Button>
+                    <Button disabled={update.isPending || test.isPending} onclick={saveRules} size="sm">Save</Button>
+                </div>
+            </div>
+        {/if}
     {/if}
 </div>
+
+<AlertDialog.Root bind:open={saveCheckOpen}>
+    <AlertDialog.Content class="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-xl">
+        <AlertDialog.Header>
+            <AlertDialog.Title>Save stacking changes?</AlertDialog.Title>
+            <AlertDialog.Description>
+                {#if saveCheck?.preview}
+                    Tested against your recent errors, these changes would restack some of them. New events use the new rules; existing stacks are not changed.
+                {:else}
+                    We couldn't test these changes against your recent errors, so we can't tell what they will change. You can still save them.
+                {/if}
+            </AlertDialog.Description>
+        </AlertDialog.Header>
+        {#if saveCheck?.preview}
+            <div class="space-y-3 text-sm" data-slot="stacking-save-check">
+                {@render previewSummary(saveCheck.preview, 'would')}
+            </div>
+        {/if}
+        <AlertDialog.Footer>
+            <AlertDialog.Cancel>Cancel</AlertDialog.Cancel>
+            <AlertDialog.Action onclick={persistRules}>Save</AlertDialog.Action>
+        </AlertDialog.Footer>
+    </AlertDialog.Content>
+</AlertDialog.Root>
 
 <Dialog.Root bind:open>
     <Dialog.Content class="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-xl">
@@ -496,10 +616,11 @@
         <div class="space-y-3 text-sm" data-slot="stacking-preview">
             {#if stacking?.upgrade_rules}
                 <div class="space-y-1" data-slot="stacking-upgrade-rules">
-                    <p class="font-medium">Your User Namespaces and Common Methods settings become these stacking rules</p>
+                    <p class="font-medium">Your Common Methods setting becomes these stacking rules</p>
                     <pre class="bg-muted overflow-x-auto rounded-md p-2 font-mono text-xs">{stacking.upgrade_rules}</pre>
                 </div>
             {/if}
+            <Muted>Your User Namespaces setting, if you set one, keeps applying.</Muted>
             {#if previewQuery.isPending}
                 <Muted>Loading preview...</Muted>
             {:else if previewQuery.isError}

@@ -1,5 +1,7 @@
 # Reactive runtimes
 # Project Reactor, RxJava, Netty and Vert.x. Their frames schedule and relay work, and their wrappers for an error nobody handled hold the real one.
 
+# id library-reactor
 namespace:reactor,io.reactivex,rx,io.netty,io.vertx -> library
+# id unwrap-on-error-not-implemented-exception
 type:io.reactivex.exceptions.OnErrorNotImplementedException,io.reactivex.rxjava3.exceptions.OnErrorNotImplementedException,io.reactivex.exceptions.UndeliverableException,io.reactivex.rxjava3.exceptions.UndeliverableException,reactor.core.Exceptions.ErrorCallbackNotImplemented -> unwrap

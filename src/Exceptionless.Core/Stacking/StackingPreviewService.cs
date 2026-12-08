@@ -30,12 +30,12 @@ public sealed class StackingPreviewService
         _engine = engine;
     }
 
-    /// <summary>Restacks recent errors with a stacking version and the project's rules (converted from its legacy settings on an upgrade).</summary>
+    /// <summary>Restacks recent errors with a stacking version and the project's rules (with its Common Methods converted on an upgrade).</summary>
     public Task<StackingPreview> PreviewAsync(Project project, Organization? organization, int version)
     {
         var settings = StackSignatureCalculator.GetSettings(organization, project);
         if (version >= StackingVersions.Platform && project.GetStackingVersion() < StackingVersions.Platform)
-            settings = settings with { Rules = LegacyStackingSettings.GetRulesAfterUpgrade(settings.UserNamespaces, settings.CommonMethods, settings.Rules, _engine.RuleSets) };
+            settings = settings with { Rules = LegacyStackingSettings.GetRulesAfterUpgrade(settings.CommonMethods, settings.Rules) };
 
         return PreviewAsync(project, version, settings, collectRuleHits: false);
     }

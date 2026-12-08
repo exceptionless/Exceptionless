@@ -1,4 +1,5 @@
 # Messaging
 # Message buses and brokers: consumer pipeline frames.
 
+# id library-mass-transit
 namespace:MassTransit,NServiceBus,Rebus,RabbitMQ.Client,Confluent.Kafka,DotNetCore.CAP,EasyNetQ,Akka -> library

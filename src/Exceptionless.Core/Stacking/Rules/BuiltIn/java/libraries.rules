@@ -1,4 +1,5 @@
 # Common libraries
 # Dependency injection, AOP, Guava, Apache Commons, logging, metrics and validation.
 
+# id library-common
 namespace:com.google.common,com.google.inject,dagger,org.aspectj,net.bytebuddy,org.objenesis,org.apache.commons,org.slf4j,ch.qos.logback,org.apache.logging.log4j,org.apache.log4j,io.micrometer,io.opentelemetry,org.hibernate.validator,io.github.resilience4j,net.jodah.failsafe,dev.failsafe,org.quartz,lombok,com.google.api,com.google.auth,io.jsonwebtoken,com.netflix,io.github.bucket4j,com.github.benmanes.caffeine,org.ehcache,net.sf.ehcache,org.apache.camel,org.apache.poi,org.apache.pdfbox,org.apache.lucene,io.swagger,org.springdoc,org.modelmapper,org.mapstruct -> library

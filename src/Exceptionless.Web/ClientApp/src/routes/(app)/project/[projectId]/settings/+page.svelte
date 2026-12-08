@@ -42,7 +42,7 @@
         }
     });
 
-    // Platform-aware stacking (version 2) uses stacking rules instead of the User Namespaces and Common Methods settings.
+    // Platform-aware stacking (version 2) uses stacking rules instead of Common Methods, and reads User Namespaces after the built-in rules.
     const stackingQuery = getProjectStackingQuery({
         route: {
             get id() {
@@ -268,16 +268,25 @@
         <div class="space-y-4">
             <ProjectStackingSettings {projectId} />
 
-            {#if usesLegacyStacking}
+            {#if stackingQuery.data}
                 <div class="space-y-2">
                     <Large>User Namespaces</Large>
-                    <Muted
-                        >A comma delimited list of the namespace names that your applications code belongs to. If this value is set, only methods inside of
-                        these namespaces will be considered as stacking targets.</Muted
-                    >
+                    {#if usesLegacyStacking}
+                        <Muted
+                            >A comma delimited list of the namespace names that your applications code belongs to. If this value is set, only methods inside of
+                            these namespaces will be considered as stacking targets.</Muted
+                        >
+                    {:else}
+                        <Muted
+                            >A comma delimited list of the namespaces your application's code is in, such as Contoso. When set, frames in these namespaces are
+                            your code and frames in any other namespace are library code. Built-in rules and your stacking rules still apply first.</Muted
+                        >
+                    {/if}
                     <Input type="text" placeholder="Example: Contoso" bind:value={userNamespaces} onchange={debouncedSaveUserNamespaces} />
                 </div>
+            {/if}
 
+            {#if usesLegacyStacking}
                 <div class="space-y-2">
                     <Large>Common Methods</Large>
                     <Muted
@@ -285,7 +294,7 @@
                         shared utility methods that throw a lot of errors.</Muted
                     >
                     <Input type="text" placeholder="Example: Assert, Writeline" bind:value={commonMethods} onchange={debouncedSaveCommonMethods} />
-                    <Muted>Upgrading to Platform-aware stacking turns User Namespaces and Common Methods into stacking rules.</Muted>
+                    <Muted>Upgrading to Platform-aware stacking turns Common Methods into stacking rules. User Namespaces keeps applying.</Muted>
                 </div>
             {/if}
 

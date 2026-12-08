@@ -1,4 +1,5 @@
 # Deno
 # Deno's built-in modules and modules imported by URL from deno.land, JSR and esm.sh.
 
+# id library-ext
 path:ext:**,deno:**,$deno$/**,**deno.land/**,**jsr.io/**,jsr:**,npm:**,**esm.sh/** -> library

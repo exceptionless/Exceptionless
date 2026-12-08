@@ -33,6 +33,7 @@ public sealed class StackingEngine
     private readonly FrozenDictionary<string, StackingRuleSet[]> _ruleSetsByPlatform;
     private readonly FrozenSet<string> _ruleIds;
     private readonly IReadOnlyDictionary<string, string?> _renamedRules;
+    private readonly CompiledStackingRulesCache _compiledRules = new();
 
     public StackingEngine(ITextSerializer serializer) : this(serializer, DiscoverPlatforms(), BuiltInStackingRules.All, BuiltInStackingRules.Renamed) { }
 
@@ -73,17 +74,25 @@ public sealed class StackingEngine
     public bool IsBuiltInRuleId(string id) => _ruleIds.Contains(id);
 
     /// <summary>
-    /// True for the current id of a built-in rule set or rule, or an id it had before it changed or was removed. A project
-    /// keeps the ids it saved, so they stay valid.
+    /// True for a reference (<c>id</c> or <c>id@revision</c>) to a built-in rule set or rule, by its current id or one
+    /// it had before it was renamed or removed. A project keeps the references it saved, so they stay valid.
     /// </summary>
-    public bool IsKnownBuiltInRuleId(string id) => _ruleIds.Contains(id) || _renamedRules.ContainsKey(id);
+    public bool IsKnownBuiltInRuleId(string reference)
+    {
+        string id = StackingRuleParser.SplitReference(reference).Id;
+        return _ruleIds.Contains(id) || _renamedRules.ContainsKey(id);
+    }
 
     /// <summary>Built-in rule ids that changed, mapped to the current id, or to null for a rule that was removed.</summary>
     public IReadOnlyDictionary<string, string?> RenamedRules => _renamedRules;
 
-    /// <summary>The current id of a built-in rule set or rule, following changes; null when it was removed or is unknown.</summary>
-    public string? ResolveBuiltInRuleId(string id)
+    /// <summary>
+    /// The current id of the built-in rule set or rule a reference (<c>id</c> or <c>id@revision</c>) names, following
+    /// renames; null when it was removed or is unknown.
+    /// </summary>
+    public string? ResolveBuiltInRuleId(string reference)
     {
+        string id = StackingRuleParser.SplitReference(reference).Id;
         if (_ruleIds.Contains(id))
             return id;
 
@@ -835,7 +844,8 @@ public sealed class StackingEngine
     {
         var disabled = GetTurnedOffRules(options);
         string disabledKey = disabled.Count == 0 ? String.Empty : String.Join('\n', disabled.Order(StringComparer.Ordinal));
-        return options.ProjectRules.GetCompiled(platform.Name, disabledKey, () => new CompiledStackingRules(options.ProjectRules.Rules, GetEnabledRules(platform.Name, disabled)));
+        return _compiledRules.GetOrAdd(options.ProjectRules, options.NamespaceRules, platform.Name, disabledKey,
+            () => new CompiledStackingRules(options.ProjectRules.Rules, GetEnabledRules(platform.Name, disabled), options.NamespaceRules.Rules));
     }
 
     private IReadOnlyCollection<string> GetTurnedOffRules(StackingOptions options)
@@ -990,7 +1000,10 @@ public sealed record StackingOptions
     /// <summary>The project's own stacking rules.</summary>
     public ProjectStackingRules ProjectRules { get; init; } = ProjectStackingRules.Empty;
 
-    /// <summary>Built-in rule sets and rules the project turned off, by id.</summary>
+    /// <summary>The rules from the project's User Namespaces setting, which come after the built-in rules.</summary>
+    public ProjectStackingRules NamespaceRules { get; init; } = ProjectStackingRules.Empty;
+
+    /// <summary>Built-in rule sets and rules the project turned off, as <c>id</c> or <c>id@revision</c>.</summary>
     public IReadOnlyCollection<string> DisabledRules { get; init; } = [];
 
     /// <summary>When set, collects the id of every rule that matched while computing the signature.</summary>

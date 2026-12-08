@@ -1,4 +1,5 @@
 # Kotlin/Native
 # The Kotlin standard library and coroutines, and the runtime's entry points, in Kotlin/Native backtraces.
 
+# id library-kotlin
 function:kotlin.*,kotlinx.*,"kotlin.*#*","kotlinx.*#*",Konan_*,Init_and_run_start,ThrowException,"ThrowException*" -> library

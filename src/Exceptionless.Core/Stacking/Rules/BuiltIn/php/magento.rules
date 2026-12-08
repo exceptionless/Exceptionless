@@ -1,5 +1,7 @@
 # Magento
 # Magento's framework and modules, wherever they're installed, and the interceptors, proxies and factories it generates.
 
+# id library-magento
 namespace:Magento -> library
+# id library-code
 path:**/generated/code/**,**/lib/internal/** -> library

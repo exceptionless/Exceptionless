@@ -14671,7 +14671,7 @@
             "items": {
               "type": "string"
             },
-            "description": "The ids of the built-in rule sets and rules the project turned off, as saved. An id from before a rule changed\nis listed in RenamedRules."
+            "description": "The built-in rule sets and rules the project turned off, as saved: a set\u0027s id, or a rule\u0027s id@revision.\nThe rule changed since when its revision differs, or its id is in RenamedRules."
           },
           "rule_sets": {
             "type": "array",
@@ -14685,7 +14685,7 @@
             "additionalProperties": {
               "type": "string"
             },
-            "description": "Built-in rule ids that changed, mapped to the rule\u0027s current id, or to null for a rule that was removed. A turned\noff or overridden rule whose saved id is here changed since the project saved it."
+            "description": "Built-in rule ids that were renamed or moved, mapped to the rule\u0027s current id, or to null for a rule that was\nremoved. A turned off or overridden rule whose saved id is here changed since the project saved it."
           },
           "platforms": {
             "type": "array",
@@ -14699,7 +14699,7 @@
               "null",
               "string"
             ],
-            "description": "The rules an upgrade to platform-aware stacking adds to the project\u0027s rules, converted from its User Namespaces\nand Common Methods settings. Null when there is nothing to convert."
+            "description": "The rule an upgrade to platform-aware stacking adds to the project\u0027s rules, converted from its Common Methods\nsetting. Null when there is nothing to convert. User Namespaces keeps applying, after the built-in rules."
           },
           "versions": {
             "type": "array",
@@ -15157,13 +15157,18 @@
       "StackingRuleInfo": {
         "required": [
           "id",
+          "revision",
           "text"
         ],
         "type": "object",
         "properties": {
           "id": {
             "type": "string",
-            "description": "The rule\u0027s id. It changes when the rule\u0027s text does, and RenamedRules maps\nthe old id to the new one."
+            "description": "The rule\u0027s id, such as dotnet/efcore:library-save-changes. It stays the same when the rule changes; when\nthe rule is renamed or moved, RenamedRules maps the old id to the new one."
+          },
+          "revision": {
+            "type": "string",
+            "description": "A hash of the rule\u0027s text, which changes whenever the rule does. Save id@revision to turn the rule off or\noverride it, so a later change can be pointed out."
           },
           "text": {
             "type": "string",
@@ -15287,7 +15292,7 @@
             "items": {
               "type": "string"
             },
-            "description": "The draft ids of built-in rule sets and rules to turn off."
+            "description": "The draft built-in rule sets and rules to turn off: set ids, and rule ids or id@revision."
           }
         }
       },
@@ -15504,7 +15509,7 @@
             "items": {
               "type": "string"
             },
-            "description": "The ids of the built-in rule sets and rules to turn off. Omit to keep the current list; send an empty list to turn every built-in rule on."
+            "description": "The built-in rule sets and rules to turn off: set ids, and rule ids or id@revision. Omit to keep the current\nlist; send an empty list to turn every built-in rule on."
           }
         }
       },

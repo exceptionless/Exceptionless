@@ -1,6 +1,8 @@
 # SQLAlchemy
 # SQLAlchemy wraps the database driver's error (raise ... from), so the driver's error type tells a duplicate key from a missing value.
 
+# id unwrap-dbapi-error
 type:sqlalchemy.exc.DBAPIError,sqlalchemy.exc.InterfaceError,sqlalchemy.exc.DatabaseError,sqlalchemy.exc.DataError,sqlalchemy.exc.OperationalError,sqlalchemy.exc.IntegrityError,sqlalchemy.exc.InternalError,sqlalchemy.exc.ProgrammingError,sqlalchemy.exc.NotSupportedError -> unwrap
 # The async dialects' adapter errors, such as sqlalchemy.dialects.postgresql.asyncpg.AsyncAdapt_asyncpg_dbapi.IntegrityError.
+# id unwrap-error
 type:sqlalchemy.dialects.*Error -> unwrap

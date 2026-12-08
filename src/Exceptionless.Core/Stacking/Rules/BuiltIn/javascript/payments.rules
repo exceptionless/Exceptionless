@@ -1,4 +1,5 @@
 # Payments
 # Stripe's error code (card_declined, resource_missing), which tells apart errors the Stripe library throws from one place.
 
+# id code-stripe-error
 type:Stripe*Error property:code -> code StripeCode

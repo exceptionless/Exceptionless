@@ -1,4 +1,5 @@
 # jQuery
 # jQuery and its plugins.
 
+# id library-jquery
 path:**/jquery.**,**/jquery-**,**/jquery/** -> library

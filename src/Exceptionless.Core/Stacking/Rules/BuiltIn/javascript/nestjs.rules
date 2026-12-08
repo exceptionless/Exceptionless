@@ -1,4 +1,5 @@
 # NestJS
 # The HTTP status an HttpException carries, so a 429 and a 502 thrown from the same service method are separate stacks.
 
+# id code-http-exception
 type:HttpException property:status -> code HttpStatus

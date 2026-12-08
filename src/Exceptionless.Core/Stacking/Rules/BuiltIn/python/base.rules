@@ -1,24 +1,36 @@
 # Python
 # Installed packages, virtual environments, the standard library, compiled and generated code, and the properties that classify an error.
 
+# id library-site-packages
 path:**/site-packages/**,**/dist-packages/**,**/lib/python**,**/.venv/**,**/venv/**,**/pypoetry/virtualenvs/** -> library
 # The standard library on Windows (python.org, Microsoft Store and conda installs): Lib with a capital L.
+# id library-lib
 path:**/Lib/** -> library
 # Cython-compiled packages (pandas, asyncpg, pydantic 1, lxml, uvloop) print relative .pyx/.pxi paths or the dotted
 # Cython name of the function; a Python function's own name never has a dot.
+# id library-pyx
 path:*.pyx,**/*.pyx,*.pxi,**/*.pxi,*.pxd,**/*.pxd -> library
+# id library-dotted-function
 function:*.* -> library
 # A notebook cell is the app's own code; other <pseudo-files> are generated: <frozen runpy>, <string> from exec and
 # dataclasses, <stdin>, numpy's <__array_function__ internals>, <decorator-gen-12>.
+# id app-ipython-input
 path:"<ipython-input-*" -> app
+# id library-2
 path:"<*>" -> library
 # Comprehensions (inlined into their function since Python 3.12), generator expressions and lambdas stack under the
 # function that defines them, the next frame out.
+# id library-listcomp
 function:<listcomp>,<dictcomp>,<setcomp>,<genexpr>,<lambda> -> library
 # OSError and its subclasses, psycopg and other DB-API drivers, and HTTP client errors.
+# id code-errno
 property:errno -> code Errno
+# id code-sql-state
 property:pgcode,sqlstate -> code SqlState
+# id code-http-status
 property:status_code,status -> code HttpStatus
 # int() and float() put the text they couldn't parse at the end of the message.
+# id parameterize-value-error
 type:ValueError -> parameterize "base 10: *"
+# id parameterize-value-error-2
 type:ValueError -> parameterize "to float: *"

@@ -1,4 +1,5 @@
 # WordPress
 # WordPress core, its bootstrap files in the site's root and WP-CLI.
 
+# id library-wp-includes
 path:**/wp-includes/**,**/wp-admin/**,**/wp-cli/**,**/wp-blog-header.php,**/wp-load.php,**/wp-settings.php,**/wp-cron.php,**/wp-login.php,**/xmlrpc.php -> library

@@ -1,74 +1,84 @@
+using System.Collections.Concurrent;
 using System.Text;
 using Exceptionless.Core.Extensions;
-using Exceptionless.Core.Stacking.Platforms.DotNet;
 
 namespace Exceptionless.Core.Stacking.Rules;
 
 /// <summary>
-/// Turns the legacy User Namespaces and Common Methods settings into stacking rules, which platform-aware stacking
-/// uses instead. The settings themselves are kept: legacy stacking, and the carry-over of a stack's status after an
-/// upgrade, still read them.
+/// How platform-aware stacking uses the legacy User Namespaces and Common Methods settings. User Namespaces keeps
+/// applying, after the built-in rules: frames in those namespaces are the app's code, and frames in any other namespace
+/// are library code. Common Methods becomes a stacking rule when a project upgrades. Legacy stacking, and the carry-over
+/// of a stack's status after an upgrade, still read both settings.
 /// </summary>
 public static class LegacyStackingSettings
 {
+    /// <summary>The id the rule that marks frames in the User Namespaces as the app's code reports when it matches.</summary>
+    public const string AppNamespacesRuleId = "setting:user-namespaces";
+
+    /// <summary>The id the rule that marks frames in any other namespace as library code reports when it matches.</summary>
+    public const string OtherNamespacesRuleId = "setting:other-namespaces";
+
+    private const int MaximumCachedNamespaces = 1_000;
+    private static readonly ConcurrentDictionary<string, ProjectStackingRules> _namespaceRules = new(StringComparer.Ordinal);
+
     /// <summary>
-    /// Rules that stack like the settings did, or null when neither is set. Common methods come first, as they did;
-    /// while Common Methods was empty, the built-in common methods (such as EF Core's SaveChanges) applied, so they are
-    /// copied ahead of the namespace rules that would otherwise claim them.
+    /// The rule the Common Methods setting becomes when a project upgrades, or null when it isn't set. Frames whose name
+    /// contains one of the methods are library code.
     /// </summary>
-    public static string? ToRules(string? userNamespaces, string? commonMethods, IEnumerable<StackingRuleSet> builtInRuleSets)
+    public static string? ToRules(string? commonMethods)
     {
-        string[] namespaces = userNamespaces?.SplitAndTrim([',']).Select(n => n.TrimEnd('.', '\\', '/')).Where(n => n.Length > 0).Distinct().ToArray() ?? [];
         string[] methods = commonMethods?.SplitAndTrim([',']).Where(m => m.Length > 0).Distinct().ToArray() ?? [];
-        if (namespaces.Length == 0 && methods.Length == 0)
+        if (methods.Length == 0)
             return null;
 
         var sb = new StringBuilder();
-        if (methods.Length > 0)
-        {
-            sb.AppendLine("# From the Common Methods setting: frames whose name contains one of these are library code.");
-            sb.Append("function:").AppendJoin(',', methods.Select(m => Quote($"*{m}*"))).AppendLine(" -> library");
-        }
-        else if (namespaces.Length > 0)
-        {
-            // The settings only ever applied to .NET, so only .NET's built-in common methods are copied.
-            var builtInCommonMethods = builtInRuleSets.Where(s => String.Equals(s.Platform, DotNetPlatform.PlatformName, StringComparison.OrdinalIgnoreCase))
-                .SelectMany(s => s.Rules).Where(IsCommonMethodRule).Select(r => r.Text).Distinct().ToList();
-            if (builtInCommonMethods.Count > 0)
-            {
-                sb.AppendLine("# Built-in rules for methods every caller goes through, kept ahead of the namespace rules below.");
-                foreach (string rule in builtInCommonMethods)
-                    sb.AppendLine(rule);
-            }
-        }
-
-        if (namespaces.Length > 0)
-        {
-            if (sb.Length > 0)
-                sb.AppendLine();
-
-            sb.AppendLine("# From the User Namespaces setting: frames in these namespaces are your code, and frames in any other namespace are library code.");
-            sb.Append("namespace:").AppendJoin(',', namespaces.Select(Quote)).AppendLine(" -> app");
-            sb.AppendLine("namespace:* -> library");
-        }
-
-        return sb.ToString().TrimEnd();
+        sb.AppendLine("# From the Common Methods setting: frames whose name contains one of these are library code.");
+        sb.Append("function:").AppendJoin(',', methods.Select(m => Quote($"*{m}*"))).Append(" -> library");
+        return sb.ToString();
     }
 
-    /// <summary>The project's rules after an upgrade to platform-aware stacking: the converted settings, then its own rules.</summary>
-    public static string? GetRulesAfterUpgrade(string? userNamespaces, string? commonMethods, string? rules, IEnumerable<StackingRuleSet> builtInRuleSets)
+    /// <summary>The project's rules after an upgrade to platform-aware stacking: the converted Common Methods, then its own rules.</summary>
+    public static string? GetRulesAfterUpgrade(string? commonMethods, string? rules)
     {
-        string? converted = ToRules(userNamespaces, commonMethods, builtInRuleSets);
+        string? converted = ToRules(commonMethods);
         if (converted is null)
             return rules;
 
         return String.IsNullOrWhiteSpace(rules) ? converted : $"{converted}\n\n{rules.Trim()}";
     }
 
-    /// <summary>A library rule on method names alone, matching the method wherever it's declared.</summary>
-    private static bool IsCommonMethodRule(StackingRule rule)
-        => rule is { Action: StackingRuleAction.Library, Function: not null, Namespace: null, Path: null, File: null }
-            && rule.Function.Values.All(v => v.StartsWith('*'));
+    /// <summary>
+    /// The rules the User Namespaces setting applies after the built-in rules, so built-in rules (such as EF Core's
+    /// SaveChanges) keep improving for frames in the app's namespaces. Empty when the setting isn't set.
+    /// </summary>
+    public static ProjectStackingRules GetNamespaceRules(string? userNamespaces)
+    {
+        if (String.IsNullOrWhiteSpace(userNamespaces))
+            return ProjectStackingRules.Empty;
+
+        if (_namespaceRules.TryGetValue(userNamespaces, out var cached))
+            return cached;
+
+        if (_namespaceRules.Count >= MaximumCachedNamespaces)
+        {
+            foreach (string key in _namespaceRules.Keys)
+            {
+                _namespaceRules.TryRemove(key, out _);
+                break;
+            }
+        }
+
+        return _namespaceRules.GetOrAdd(userNamespaces, static setting =>
+        {
+            string[] namespaces = setting.SplitAndTrim([',']).Select(n => n.TrimEnd('.', '\\', '/')).Where(n => n.Length > 0).Distinct().ToArray();
+            if (namespaces.Length == 0)
+                return ProjectStackingRules.Empty;
+
+            string text = $"namespace:{String.Join(',', namespaces.Select(Quote))} -> app\nnamespace:* -> library";
+            var rules = StackingRuleParser.Parse(text, static (line, _, _) => line == 1 ? AppNamespacesRuleId : OtherNamespacesRuleId, []);
+            return rules.Count == 2 ? ProjectStackingRules.Create(rules.Select(r => r.Rule).ToList()) : ProjectStackingRules.Empty;
+        });
+    }
 
     private static string Quote(string value)
         => value.Any(c => Char.IsWhiteSpace(c) || c is ',' or '"') ? $"\"{value.Replace("\"", "\\\"")}\"" : value;

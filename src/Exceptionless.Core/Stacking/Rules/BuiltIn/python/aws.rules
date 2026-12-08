@@ -2,6 +2,8 @@
 # The AWS Lambda runtime and layers, and the AWS error code botocore puts in its message.
 
 # Layers unpack their packages to /opt/python; the runtime lives in /var/runtime and /var/lang.
+# id library-runtime
 path:/var/runtime/**,/var/lang/**,/opt/python/** -> library
 # "An error occurred (AccessDenied) when calling the GetObject operation: Access Denied"
+# id code-client-error
 type:botocore.exceptions.ClientError,botocore.errorfactory.* message:"An error occurred ({code}) when calling the *" -> code ErrorCode

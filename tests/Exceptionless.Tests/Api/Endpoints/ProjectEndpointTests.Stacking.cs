@@ -332,7 +332,7 @@ public sealed partial class ProjectEndpointTests
     }
 
     [Fact]
-    public async Task ChangeStackingSettingsAsync_UpgradeFromLegacy_ConvertsUserNamespacesToRules()
+    public async Task ChangeStackingSettingsAsync_UpgradeFromLegacy_ConvertsCommonMethodsAndKeepsUserNamespaces()
     {
         // Arrange
         var project = await _projectRepository.GetByIdAsync(SampleDataService.TEST_PROJECT_ID);
@@ -341,6 +341,7 @@ public sealed partial class ProjectEndpointTests
         project.StackingRules = "type:*TimeoutException -> group timeouts";
         project.Data ??= new DataDictionary();
         project.Data[StackSignatureCalculator.UserNamespacesKey] = "Acme.Orders";
+        project.Data[StackSignatureCalculator.CommonMethodsKey] = "Guard.Against";
         await _projectRepository.SaveAsync(project, o => o.ImmediateConsistency());
         var before = await SendRequestAsAsync<ProjectStackingSettings>(r => r.AsTestOrganizationUser().AppendPaths("projects", SampleDataService.TEST_PROJECT_ID, StackingPath).StatusCodeShouldBeOk());
 
@@ -354,7 +355,8 @@ public sealed partial class ProjectEndpointTests
         );
 
         // Assert
-        Assert.Contains("namespace:Acme.Orders -> app", before?.UpgradeRules);
+        Assert.EndsWith("function:*Guard.Against* -> library", before?.UpgradeRules);
+        Assert.DoesNotContain("namespace:", before!.UpgradeRules);
         Assert.NotNull(settings);
         Assert.Null(settings.UpgradeRules);
         Assert.StartsWith(before!.UpgradeRules!, settings.Rules);

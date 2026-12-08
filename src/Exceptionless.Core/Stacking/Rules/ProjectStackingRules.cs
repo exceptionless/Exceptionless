@@ -26,13 +26,10 @@ public sealed class ProjectStackingRules
     public const int MaximumRules = 200;
     public const string IdPrefix = "custom:";
     private const int MaximumCachedRules = 1_000;
-    private const int MaximumCompiledPerRules = 32;
 
     private static readonly ConcurrentDictionary<string, Lazy<ProjectStackingRules>> _cache = new(StringComparer.Ordinal);
 
     public static readonly ProjectStackingRules Empty = new([]);
-
-    private readonly ConcurrentDictionary<(string Platform, string Disabled), CompiledStackingRules> _compiled = new();
 
     private ProjectStackingRules(IReadOnlyList<StackingRule> rules)
     {
@@ -87,7 +84,9 @@ public sealed class ProjectStackingRules
             return Empty;
         }
 
-        var parsed = StackingRuleParser.Parse(text, static (line, _) => GetId(line), problems);
+        var parsed = StackingRuleParser.Parse(text, static (line, _, _) => GetId(line), problems);
+        foreach (var duplicate in parsed.Where(p => p.Rule.Overrides is not null).GroupBy(p => StackingRuleParser.SplitReference(p.Rule.Overrides!).Id, StringComparer.Ordinal).Where(g => g.Count() > 1))
+            problems.Add($"Line {duplicate.Last().Line}: '{duplicate.Key}' is already overridden on line {duplicate.First().Line}. Put both changes in one rule.");
         if (parsed.Count > MaximumRules)
         {
             problems.Add($"Line {parsed[MaximumRules].Line}: a project can have at most {MaximumRules} stacking rules.");
@@ -97,18 +96,9 @@ public sealed class ProjectStackingRules
         return parsed.Count == 0 ? Empty : new ProjectStackingRules(parsed.Select(p => p.Rule).ToList());
     }
 
+    /// <summary>Rules that are already parsed, such as the ones a setting stands for.</summary>
+    internal static ProjectStackingRules Create(IReadOnlyList<StackingRule> rules) => rules.Count == 0 ? Empty : new ProjectStackingRules(rules);
+
     /// <summary>The id of the custom rule on a line.</summary>
     public static string GetId(int line) => IdPrefix + line;
-
-    /// <summary>These rules followed by the platform's enabled built-in rules, compiled once per platform and turned-off set.</summary>
-    internal CompiledStackingRules GetCompiled(string platform, string disabledKey, Func<CompiledStackingRules> create)
-    {
-        if (_compiled.TryGetValue((platform, disabledKey), out var compiled))
-            return compiled;
-
-        if (_compiled.Count >= MaximumCompiledPerRules)
-            _compiled.Clear();
-
-        return _compiled.GetOrAdd((platform, disabledKey), _ => create());
-    }
 }

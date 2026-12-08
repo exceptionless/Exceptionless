@@ -1,5 +1,7 @@
 # Ruby
 # Gems, the standard library and Bundler, and the exceptions that only wrap the real error.
 
+# id library-gems
 path:**/gems/**,**/lib/ruby/**,**/rubygems/**,**/bundle/ruby/**,**/vendor/bundle/**,<internal:** -> library
+# id unwrap-error
 type:ActionView::Template::Error -> unwrap

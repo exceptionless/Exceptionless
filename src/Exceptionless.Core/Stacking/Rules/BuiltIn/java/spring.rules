@@ -1,9 +1,14 @@
 # Spring
 # Spring Framework and Spring Boot. Request handling and data access exceptions wrap the error that happened. HTTP client errors carry their status code.
 
+# id library-springframework
 namespace:org.springframework -> library
+# id unwrap-nested-servlet-exception
 type:org.springframework.web.util.NestedServletException,org.springframework.beans.factory.BeanCreationException,org.springframework.beans.factory.UnsatisfiedDependencyException -> unwrap
+# id unwrap-data-integrity-violation-exception
 type:org.springframework.dao.DataIntegrityViolationException,org.springframework.dao.InvalidDataAccessResourceUsageException,org.springframework.dao.InvalidDataAccessApiUsageException -> unwrap
+# id unwrap-uncategorizedsql-exception
 type:org.springframework.jdbc.UncategorizedSQLException,org.springframework.orm.jpa.JpaSystemException,org.springframework.transaction.TransactionSystemException -> unwrap
 # "404 Not Found: ..." (RestTemplate), "404 Not Found from GET ..." (WebClient), "404 NOT_FOUND ..." (ResponseStatusException)
+# id code-http-client-error-exception
 type:org.springframework.web.client.HttpClientErrorException,org.springframework.web.client.HttpServerErrorException,org.springframework.web.client.RestClientResponseException,org.springframework.web.client.UnknownHttpStatusCodeException,org.springframework.web.reactive.function.client.WebClientResponseException,org.springframework.web.server.ResponseStatusException message:"{code} *" value:1??,2??,3??,4??,5?? -> code HttpStatus

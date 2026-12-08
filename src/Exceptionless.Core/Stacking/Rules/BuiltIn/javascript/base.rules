@@ -1,16 +1,23 @@
 # JavaScript
 # Installed packages, the runtime's own code and browser extensions, and errors the browser raises on its own.
 
+# id library-node-modules
 path:**/node_modules/**,node_modules/**,./node_modules/**,"**[native code]**",**<anonymous>** -> library
+# id library-native
 path:native**,node:**,internal/**,chrome-extension:**,moz-extension:**,safari-extension:**,safari-web-extension:**,webkit-masked-url:**,chrome:**,resource:**,about:**,blob:** -> library
 # Frames without a file are the runtime's built-in functions.
+# id library-no-path
 path:"" -> library
 # An instrumentation library or polyfill that wraps window.fetch is in every failed request's trace.
+# id library-fetch
 function:fetch -> library
 # Cloudflare injects its scripts (email obfuscation, challenge pages) into pages it proxies.
+# id library-cdn-cgi
 path:**/cdn-cgi/** -> library
 
 # The browser's own noise: one stack for each, whatever page or browser raised it.
+# id group-resize-observer-loop
 message:"ResizeObserver loop*" -> group resize-observer-loop
 # Chrome's "signal is aborted without reason", Firefox's "The operation was aborted.", Safari's "The user aborted a request."
+# id message-abort-error
 type:AbortError message:"*abort*" -> message "The operation was aborted"

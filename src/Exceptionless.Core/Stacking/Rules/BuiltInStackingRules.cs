@@ -31,9 +31,10 @@ public sealed record StackingRuleSet
 /// one off or override it), so every project picks up a change to a rule it hasn't touched.
 /// </summary>
 /// <remarks>
-/// A rule's id comes from its text, so changing the text changes the id. <c>renamed.txt</c> maps each old id to the
-/// rule's current one (or to <c>removed</c>), so turning a rule off or overriding it outlasts the rule's changes, and
-/// the project can be told the rule changed. A test fails when an id disappears without an entry.
+/// A rule's id is <c>platform/set:name</c>, from the <c># id name</c> line above it, and stays the same when the rule's
+/// text changes; its revision (a hash of the text) changes instead. A project saves <c>id@revision</c>, so it keeps its
+/// choice and can be told the rule changed. When a rule moves, is renamed or is removed, <c>renamed.txt</c> maps its old
+/// id to the new one (or to <c>removed</c>). A test fails when an id disappears without an entry.
 /// </remarks>
 public static class BuiltInStackingRules
 {
@@ -124,8 +125,10 @@ public static class BuiltInStackingRules
             header.Add(line.TrimStart('#').Trim());
         }
 
-        var parsed = StackingRuleParser.Parse(text, (_, normalized) => $"{id}:{StackingRuleParser.Hash(normalized)}", errors);
+        var parsed = StackingRuleParser.Parse(text, (_, _, name) => $"{id}:{name}", errors, isBuiltIn: true);
         foreach (var duplicate in parsed.GroupBy(p => p.Rule.Id).Where(g => g.Count() > 1))
+            errors.Add($"Line {duplicate.Last().Line}: the rule's id is already used on line {duplicate.First().Line}.");
+        foreach (var duplicate in parsed.GroupBy(p => p.Rule.Text).Where(g => g.Count() > 1))
             errors.Add($"Line {duplicate.Last().Line}: the rule repeats line {duplicate.First().Line}.");
 
         return new StackingRuleSet
@@ -149,14 +152,11 @@ public static class BuiltInStackingRules
             if (!path.StartsWith(ResourcePrefix, StringComparison.Ordinal) || !path.EndsWith(".rules", StringComparison.Ordinal))
                 continue;
 
-            string[] parts = path[ResourcePrefix.Length..^".rules".Length].Split('/');
-            if (parts.Length != 2)
-                continue;
-
+            var (platform, name) = ParseResourcePath(path);
             using var stream = assembly.GetManifestResourceStream(resource)!;
             using var reader = new StreamReader(stream);
             var errors = new List<string>();
-            var set = Parse(parts[0], parts[1], reader.ReadToEnd().Replace("\r\n", "\n"), errors);
+            var set = Parse(platform, name, reader.ReadToEnd().Replace("\r\n", "\n"), errors);
             if (errors.Count > 0)
                 throw new InvalidOperationException($"The built-in stacking rules in {path} are not valid: {String.Join(" ", errors)}");
 
@@ -168,6 +168,19 @@ public static class BuiltInStackingRules
             .ThenBy(s => s.Name == StackingRuleSet.BaseName ? 1 : 0)
             .ThenBy(s => s.Name, StringComparer.Ordinal)
             .ToList();
+    }
+
+    /// <summary>
+    /// The platform and set name of a rule set file, <c>stacking-rules/platform/name.rules</c>. Throws for any other
+    /// path, so a misplaced file fails at startup instead of its rules silently not applying.
+    /// </summary>
+    internal static (string Platform, string Name) ParseResourcePath(string path)
+    {
+        string[] parts = path[ResourcePrefix.Length..^".rules".Length].Split('/');
+        if (parts.Length != 2 || !parts.All(StackingRuleParser.IsValidName))
+            throw new InvalidOperationException($"The built-in stacking rules in {path} must be at Stacking/Rules/BuiltIn/<platform>/<name>.rules, named with lowercase letters, digits and dashes.");
+
+        return (parts[0], parts[1]);
     }
 
     private static IReadOnlyDictionary<string, string?> LoadRenamed()
@@ -187,14 +200,15 @@ public static class BuiltInStackingRules
 }
 
 /// <summary>
-/// The rules that apply to one platform's errors, in order: the project's own rules, then the enabled built-in rules.
-/// The first matching rule wins, except that every code rule adds its own key.
+/// The rules that apply to one platform's errors, in order: the project's own rules, the enabled built-in rules, then
+/// the rules from the project's User Namespaces setting. The first matching rule wins, except that every code rule adds
+/// its own key.
 /// </summary>
 internal sealed class CompiledStackingRules
 {
-    public CompiledStackingRules(IReadOnlyList<StackingRule> custom, IEnumerable<StackingRule> builtIn)
+    public CompiledStackingRules(IReadOnlyList<StackingRule> custom, IEnumerable<StackingRule> builtIn, IReadOnlyList<StackingRule>? namespaces = null)
     {
-        var all = custom.Concat(builtIn).ToList();
+        var all = custom.Concat(builtIn).Concat(namespaces ?? []).ToList();
         FrameRules = all.Where(r => r.IsFrameRule).ToArray();
         CustomFrameRuleCount = custom.Count(r => r.IsFrameRule);
         UnwrapRules = all.Where(r => r.Action == StackingRuleAction.Unwrap).ToArray();

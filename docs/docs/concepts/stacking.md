@@ -120,7 +120,7 @@ The signature is the error type plus the place in your code where the error happ
    Reactor, Jackson and JDBC drivers on the JVM; the standard library, `site-packages`, Django, Flask, FastAPI, Celery
    and SQLAlchemy in Python; `vendor`, Laravel, Symfony, Doctrine, WordPress, Drupal and Magento core in PHP; gems and
    Rails in Ruby; the standard library and module cache in Go. These lists are [built-in rules](#built-in-rules) you can
-   see, turn off and edit. When no frame is your code, the innermost library frame is used, in preference to the
+   see, add to and turn off. When no frame is your code, the innermost library frame is used, in preference to the
    runtime's own.
 2. **Name the location in a way that survives a new build.** Line and column numbers are never used.
    - .NET: the namespace, type and method, with compiler-generated names folded back into the method you wrote, so
@@ -236,24 +236,29 @@ under **Built-in Rules**: the page sums up the rules for the platforms your proj
 lists them, grouped by platform and framework. Most projects never need to change them.
 
 - Built-in rules improve over time. Your project gets every change automatically, except to rules you turn off or
-  override, and a change can regroup the errors that rule is about.
+  replace, and a change can regroup the errors that rule is about.
 - Turn off a whole rule set, such as **Entity Framework Core**, or a single rule.
-- Choose **Override** on a rule to copy it into your rules, then change your copy. A `# overrides <id>` line above it
-  links it to the built-in rule, which stops applying.
-- Only your changes are saved. When a rule you turned off or override changes, the page says so: keep your choice, or
+- Choose **Add a rule like this** on a rule to start one of your own from it. The built-in rule keeps applying (and
+  keeps getting improvements), and yours comes first, so it only needs to cover what you want handled differently.
+- Choose **Replace** to take a rule over completely. An `# overrides <id>@<revision>` line above your rule links it to
+  the built-in rule, which stops applying. A rule's id, such as `dotnet/efcore:library-save-changes`, never changes;
+  its revision changes whenever the rule does.
+- Only your changes are saved. When a rule you turned off or replaced changes, the page says so: keep your choice, or
   turn the rule back on to get the new version.
 
 ### Which rule wins {#rule-precedence}
 
-Your rules come first, in order, then the built-in rules. The first rule that matches a frame or an error decides,
-except `code` rules, which each add their own code. Frames a platform always skips, such as compiler-generated methods,
-are checked after your rules and before the built-in ones. A frame no rule matches is your code.
+Your rules come first, in order, then the built-in rules, then the project's [User Namespaces](#stacking-settings). The
+first rule that matches a frame or an error decides, except `code` rules, which each add their own code. Frames a
+platform always skips, such as compiler-generated methods, are checked after your rules and before the built-in ones. A
+frame no rule matches is your code.
 
 ### Test rules before you save {#test-rules}
 
 Choose **Test rules** to restack your project's 1,000 most recent errors with the draft rules and built-in changes,
 without saving them. The results list the stacks that would be combined or divided and how many errors each rule
-matched. Rules that match nothing say **No matches**.
+matched. Rules that match nothing say **No matches**. Saving runs the same test first, and asks before saving changes
+that would combine or divide stacks.
 
 ## Stacking versions {#stacking-versions}
 
@@ -301,27 +306,23 @@ parameters, so compiler-generated names (async methods, lambdas) can change betw
 
 ## Stacking settings
 
-Projects on [legacy stacking](#legacy-stacking) have two more settings on the **Settings** page under **Error
-Stacking**:
+The **Settings** page has more stacking settings under **Error Stacking**:
 
-- **User Namespaces**: a comma-delimited list of the namespaces your code belongs to, such as `Contoso`. When set, only
-  methods in these namespaces (and frames with no namespace) count as your code. It applies to .NET errors.
-- **Common Methods**: a comma-delimited list of method names that should never be stacking targets, such as `Assert` or
-  `ThrowIfInvalid`. When the setting is empty, `DataContext.SubmitChanges` and `Entities.SaveChanges` are skipped;
-  setting a value replaces those defaults.
+- **User Namespaces**: a comma-delimited list of the namespaces your code belongs to, such as `Contoso`. When set,
+  frames in these namespaces (and frames with no namespace) are your code, and frames in any other namespace are
+  library code. With platform-aware stacking it applies after your rules and the built-in rules, so built-in rules
+  (such as skipping Entity Framework's `SaveChanges` in your `DbContext`) still apply inside your namespaces.
+- **Common Methods** ([legacy stacking](#legacy-stacking) only): a comma-delimited list of method names that should
+  never be stacking targets, such as `Assert` or `ThrowIfInvalid`. When the setting is empty,
+  `DataContext.SubmitChanges` and `Entities.SaveChanges` are skipped; setting a value replaces those defaults.
 
-Upgrading to platform-aware stacking turns them into [stacking rules](#stacking-rules), shown in the upgrade preview:
+Upgrading to platform-aware stacking turns Common Methods into a [stacking rule](#stacking-rules), shown in the upgrade
+preview; the built-in rules cover the defaults:
 
 ```text
 # From the Common Methods setting: frames whose name contains one of these are library code.
 function:*Assert*,*ThrowIfInvalid* -> library
-
-# From the User Namespaces setting: frames in these namespaces are your code, and frames in any other namespace are library code.
-namespace:Contoso -> app
-namespace:* -> library
 ```
-
-After the upgrade the settings are hidden; edit the rules instead.
 
 See [Projects](/docs/project-settings/) for the rest of the project settings.
 

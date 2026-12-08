@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from '@testing-library/svelte';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -34,8 +34,18 @@ const ruleSets = [
         name: 'efcore',
         platform: 'dotnet',
         rules: [
-            { comment: null, id: 'dotnet/efcore:1a2b3c4d', text: 'type:Microsoft.EntityFrameworkCore.DbUpdateException -> unwrap' },
-            { comment: 'Every save goes through the DbContext.', id: 'dotnet/efcore:5e6f7a8b', text: 'function:*.SaveChanges -> library' }
+            {
+                comment: null,
+                id: 'dotnet/efcore:unwrap-db-update',
+                revision: '1a2b3c4d',
+                text: 'type:Microsoft.EntityFrameworkCore.DbUpdateException -> unwrap'
+            },
+            {
+                comment: 'Every save goes through the DbContext.',
+                id: 'dotnet/efcore:save-changes',
+                revision: '5e6f7a8b',
+                text: 'function:*.SaveChanges -> library'
+            }
         ],
         title: 'Entity Framework Core'
     },
@@ -44,7 +54,7 @@ const ruleSets = [
         id: 'dotnet/base',
         name: 'base',
         platform: 'dotnet',
-        rules: [{ comment: null, id: 'dotnet/base:9c0d1e2f', text: 'namespace:System,Microsoft -> library' }],
+        rules: [{ comment: null, id: 'dotnet/base:framework', revision: '9c0d1e2f', text: 'namespace:System,Microsoft -> library' }],
         title: '.NET'
     }
 ];
@@ -74,6 +84,7 @@ function arrange(stacking: object) {
     mocks.getProjectStackingPreviewQuery.mockReturnValue({ data: preview, isError: false, isPending: false });
     mocks.putProjectStackingMutation.mockReturnValue({ isPending: false, mutateAsync: mocks.mutateAsync });
     mocks.mutateAsync.mockResolvedValue({});
+    mocks.testAsync.mockResolvedValue({ ...preview, merged_stacks: 0, merges: [], split_stacks: 0, splits: [], stacks_after: 10 });
 }
 
 describe('ProjectStackingSettings', () => {
@@ -196,6 +207,7 @@ describe('ProjectStackingSettings', () => {
         render(ProjectStackingSettings, { projectId: 'project-id' });
 
         // Act
+        await user.click(screen.getByRole('button', { name: 'Add rule' }));
         await user.type(screen.getByLabelText('Stacking Rules'), 'bad');
         await user.click(screen.getByRole('button', { name: 'Save rules' }));
 
@@ -241,25 +253,64 @@ describe('ProjectStackingSettings', () => {
         expect(screen.getByRole('button', { name: /\.NET/ })).toBeVisible();
     });
 
-    it('overrides a built-in rule with a linked copy in the project rules', async () => {
+    async function openEfCoreRules(user: ReturnType<typeof userEvent.setup>) {
+        await user.click(screen.getByRole('button', { name: 'Show built-in rules' }));
+        await user.click(screen.getByRole('button', { name: /\.NET/ }));
+        await user.click(screen.getAllByRole('button', { name: '2 rules' })[0]!);
+    }
+
+    it('adds a rule like a built-in one, with its comment and no overrides line', async () => {
         // Arrange
         arrange({ latest_version: 2, rules: 'path:**/legacy/** -> library', version: 2, versions });
         const user = userEvent.setup();
         render(ProjectStackingSettings, { projectId: 'project-id' });
-        await user.click(screen.getByRole('button', { name: 'Show built-in rules' }));
-        await user.click(screen.getByRole('button', { name: /\.NET/ }));
-        await user.click(screen.getAllByRole('button', { name: '2 rules' })[0]!);
+        await openEfCoreRules(user);
 
         // Act
-        await user.click(screen.getByRole('button', { name: 'Override rule: function:*.SaveChanges -> library' }));
+        await user.click(screen.getByRole('button', { name: 'Add a rule like this: function:*.SaveChanges -> library' }));
 
         // Assert
         expect(screen.getByLabelText('Stacking Rules')).toHaveValue(
-            'path:**/legacy/** -> library\n# overrides dotnet/efcore:5e6f7a8b\nfunction:*.SaveChanges -> library'
+            'path:**/legacy/** -> library\n\n# Every save goes through the DbContext.\nfunction:*.SaveChanges -> library'
+        );
+        expect(screen.getByRole('switch', { name: 'Use rule: function:*.SaveChanges -> library' })).toBeChecked();
+        expect(screen.getByRole('button', { name: 'Add a rule like this: function:*.SaveChanges -> library' })).toBeVisible();
+    });
+
+    it('adds a rule like a built-in one when the project has no rules, revealing the textarea', async () => {
+        // Arrange
+        arrange({ latest_version: 2, version: 2, versions });
+        const user = userEvent.setup();
+        render(ProjectStackingSettings, { projectId: 'project-id' });
+        await openEfCoreRules(user);
+        expect(screen.queryByLabelText('Stacking Rules')).toBeNull();
+
+        // Act
+        await user.click(screen.getByRole('button', { name: 'Add a rule like this: type:Microsoft.EntityFrameworkCore.DbUpdateException -> unwrap' }));
+
+        // Assert
+        expect(screen.getByLabelText('Stacking Rules')).toHaveValue('type:Microsoft.EntityFrameworkCore.DbUpdateException -> unwrap');
+        expect(screen.getByLabelText('Stacking Rules')).toHaveFocus();
+    });
+
+    it('replaces a built-in rule with a linked copy that records the revision', async () => {
+        // Arrange
+        arrange({ latest_version: 2, rules: 'path:**/legacy/** -> library', version: 2, versions });
+        const user = userEvent.setup();
+        render(ProjectStackingSettings, { projectId: 'project-id' });
+        await openEfCoreRules(user);
+
+        // Act
+        await user.click(screen.getByRole('button', { name: 'Replace rule: function:*.SaveChanges -> library' }));
+
+        // Assert
+        expect(screen.getByLabelText('Stacking Rules')).toHaveValue(
+            'path:**/legacy/** -> library\n\n# overrides dotnet/efcore:save-changes@5e6f7a8b\nfunction:*.SaveChanges -> library'
         );
         expect(screen.getByRole('switch', { name: 'Use rule: function:*.SaveChanges -> library' })).not.toBeChecked();
         expect(screen.getByRole('switch', { name: 'Use rule: function:*.SaveChanges -> library' })).toBeDisabled();
-        expect(screen.queryByRole('button', { name: 'Override rule: function:*.SaveChanges -> library' })).toBeNull();
+        expect(screen.getByText('Replaced')).toBeVisible();
+        expect(screen.queryByRole('button', { name: 'Replace rule: function:*.SaveChanges -> library' })).toBeNull();
 
         // Act
         await user.click(screen.getByRole('button', { name: 'Save rules' }));
@@ -267,35 +318,156 @@ describe('ProjectStackingSettings', () => {
         // Assert
         await waitFor(() =>
             expect(mocks.mutateAsync).toHaveBeenCalledExactlyOnceWith({
-                rules: 'path:**/legacy/** -> library\n# overrides dotnet/efcore:5e6f7a8b\nfunction:*.SaveChanges -> library'
+                rules: 'path:**/legacy/** -> library\n\n# overrides dotnet/efcore:save-changes@5e6f7a8b\nfunction:*.SaveChanges -> library'
             })
         );
     });
 
-    it('flags built-in rules that changed since they were turned off or overridden, and keeps them on request', async () => {
+    it('collapses the empty rules textarea into a prompt until a rule is added', async () => {
+        // Arrange
+        arrange({ latest_version: 2, version: 2, versions });
+        const user = userEvent.setup();
+
+        // Act
+        render(ProjectStackingSettings, { projectId: 'project-id' });
+
+        // Assert
+        expect(screen.getByText('No rules of your own yet.')).toBeVisible();
+        expect(screen.queryByLabelText('Stacking Rules')).toBeNull();
+
+        // Act
+        await user.click(screen.getByRole('button', { name: 'Add rule' }));
+
+        // Assert
+        expect(screen.getByLabelText('Stacking Rules')).toHaveFocus();
+        expect(screen.queryByText('No rules of your own yet.')).toBeNull();
+    });
+
+    it('shows an unsaved changes bar after turning a rule off, and discards the draft', async () => {
+        // Arrange
+        arrange({ latest_version: 2, version: 2, versions });
+        const user = userEvent.setup();
+        render(ProjectStackingSettings, { projectId: 'project-id' });
+        expect(screen.queryByText('You have unsaved stacking changes')).toBeNull();
+        await user.click(screen.getByRole('button', { name: 'Show built-in rules' }));
+        await user.click(screen.getByRole('button', { name: /\.NET/ }));
+
+        // Act
+        await user.click(screen.getByRole('switch', { name: 'Use the Entity Framework Core rules' }));
+
+        // Assert
+        expect(screen.getByText('You have unsaved stacking changes')).toBeVisible();
+
+        // Act
+        await user.click(screen.getByRole('button', { name: 'Discard' }));
+
+        // Assert
+        expect(screen.queryByText('You have unsaved stacking changes')).toBeNull();
+        expect(screen.getByRole('switch', { name: 'Use the Entity Framework Core rules' })).toBeChecked();
+    });
+
+    it('turns off a single rule as id@revision', async () => {
+        // Arrange
+        arrange({ latest_version: 2, version: 2, versions });
+        const user = userEvent.setup();
+        render(ProjectStackingSettings, { projectId: 'project-id' });
+        await openEfCoreRules(user);
+
+        // Act
+        await user.click(screen.getByRole('switch', { name: 'Use rule: function:*.SaveChanges -> library' }));
+        await user.click(screen.getByRole('button', { name: 'Save' }));
+
+        // Assert
+        await waitFor(() => expect(mocks.mutateAsync).toHaveBeenCalledExactlyOnceWith({ disabled_rules: ['dotnet/efcore:save-changes@5e6f7a8b'] }));
+    });
+
+    it('tests the changes before saving, and confirms when recent errors would stack differently', async () => {
+        // Arrange
+        arrange({ latest_version: 2, rules: 'path:**/legacy/** -> library', version: 2, versions });
+        mocks.testAsync.mockResolvedValue(preview);
+        const user = userEvent.setup();
+        render(ProjectStackingSettings, { projectId: 'project-id' });
+        await user.type(screen.getByLabelText('Stacking Rules'), 'x');
+
+        // Act
+        await user.click(screen.getByRole('button', { name: 'Save rules' }));
+
+        // Assert
+        const dialog = await screen.findByRole('alertdialog');
+        expect(mocks.testAsync).toHaveBeenCalledExactlyOnceWith({ disabled_rules: [], rules: 'path:**/legacy/** -> libraryx' });
+        expect(dialog).toHaveTextContent('3 merged, 1 split');
+        expect(mocks.mutateAsync).not.toHaveBeenCalled();
+
+        // Act
+        await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+        // Assert
+        await waitFor(() => expect(mocks.mutateAsync).toHaveBeenCalledExactlyOnceWith({ rules: 'path:**/legacy/** -> libraryx' }));
+    });
+
+    it('does not save when the confirmation is cancelled', async () => {
+        // Arrange
+        arrange({ latest_version: 2, version: 2, versions });
+        mocks.testAsync.mockResolvedValue(preview);
+        const user = userEvent.setup();
+        render(ProjectStackingSettings, { projectId: 'project-id' });
+        await user.click(screen.getByRole('button', { name: 'Add rule' }));
+        await user.type(screen.getByLabelText('Stacking Rules'), 'type:X -> unwrap');
+
+        // Act
+        await user.click(screen.getByRole('button', { name: 'Save rules' }));
+        await screen.findByRole('alertdialog');
+        await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Cancel' }));
+
+        // Assert
+        expect(mocks.mutateAsync).not.toHaveBeenCalled();
+    });
+
+    it('still lets the changes be saved when the test fails', async () => {
+        // Arrange
+        arrange({ latest_version: 2, version: 2, versions });
+        mocks.testAsync.mockRejectedValue(new Error('boom'));
+        const user = userEvent.setup();
+        render(ProjectStackingSettings, { projectId: 'project-id' });
+        await user.click(screen.getByRole('button', { name: 'Add rule' }));
+        await user.type(screen.getByLabelText('Stacking Rules'), 'type:X -> unwrap');
+
+        // Act
+        await user.click(screen.getByRole('button', { name: 'Save rules' }));
+
+        // Assert
+        const dialog = await screen.findByRole('alertdialog');
+        expect(dialog).toHaveTextContent("We couldn't test these changes");
+
+        // Act
+        await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+        // Assert
+        await waitFor(() => expect(mocks.mutateAsync).toHaveBeenCalledExactlyOnceWith({ rules: 'type:X -> unwrap' }));
+    });
+
+    it('flags built-in rules that changed since they were turned off or replaced, and keeps them on request', async () => {
         // Arrange
         arrange({
-            disabled_rules: ['dotnet/efcore:0ld0ld00'],
+            disabled_rules: ['dotnet/efcore:unwrap-db-update@0ld0ld00'],
             latest_version: 2,
-            renamed_rules: { 'dotnet/base:0ld0ld01': 'dotnet/base:9c0d1e2f', 'dotnet/efcore:0ld0ld00': 'dotnet/efcore:1a2b3c4d' },
-            rules: '# overrides dotnet/base:0ld0ld01\nnamespace:System -> library',
+            renamed_rules: { 'dotnet/base:old-name': 'dotnet/base:framework' },
+            rules: '# overrides dotnet/base:old-name@0ld0ld01\nnamespace:System -> library',
             version: 2,
             versions
         });
         const user = userEvent.setup();
         render(ProjectStackingSettings, { projectId: 'project-id' });
-        await user.click(screen.getByRole('button', { name: 'Show built-in rules' }));
-        await user.click(screen.getByRole('button', { name: /\.NET/ }));
-        await user.click(screen.getAllByRole('button', { name: '2 rules' })[0]!);
+        await openEfCoreRules(user);
 
         // Assert
         expect(screen.getByText('type:Microsoft.EntityFrameworkCore.DbUpdateException -> unwrap changed since you turned it off.')).toBeVisible();
-        expect(screen.getByText('namespace:System,Microsoft -> library changed since you overrode it.')).toBeVisible();
+        expect(screen.getByText('namespace:System,Microsoft -> library changed since you replaced it.')).toBeVisible();
         expect(screen.getByRole('switch', { name: 'Use rule: type:Microsoft.EntityFrameworkCore.DbUpdateException -> unwrap' })).not.toBeChecked();
 
         // Act
         await user.click(screen.getByRole('button', { name: 'Keep it off' }));
-        await user.click(screen.getByRole('button', { name: 'Keep my override' }));
+        await user.click(screen.getByRole('button', { name: 'Keep my replacement' }));
 
         // Assert
         expect(screen.queryByRole('button', { name: 'Keep it off' })).toBeNull();
@@ -307,10 +479,27 @@ describe('ProjectStackingSettings', () => {
         // Assert
         await waitFor(() =>
             expect(mocks.mutateAsync).toHaveBeenCalledExactlyOnceWith({
-                disabled_rules: ['dotnet/efcore:1a2b3c4d'],
-                rules: '# overrides dotnet/base:9c0d1e2f\nnamespace:System -> library'
+                disabled_rules: ['dotnet/efcore:unwrap-db-update@1a2b3c4d'],
+                rules: '# overrides dotnet/base:framework@9c0d1e2f\nnamespace:System -> library'
             })
         );
+    });
+
+    it('does not flag a rule turned off by a bare id or the current revision', async () => {
+        // Arrange
+        arrange({
+            disabled_rules: ['dotnet/efcore:unwrap-db-update@1a2b3c4d', 'dotnet/efcore:save-changes'],
+            latest_version: 2,
+            version: 2,
+            versions
+        });
+
+        // Act
+        render(ProjectStackingSettings, { projectId: 'project-id' });
+
+        // Assert
+        expect(screen.queryByRole('button', { name: /Keep it off|Dismiss/ })).toBeNull();
+        expect(screen.getByText('2 turned off')).toBeVisible();
     });
 
     it('tests the draft rules and shows what each of them matched', async () => {
@@ -320,7 +509,7 @@ describe('ProjectStackingSettings', () => {
             ...preview,
             rule_hits: [
                 { events: 12, id: 'custom:2' },
-                { events: 40, id: 'dotnet/efcore:1a2b3c4d' }
+                { events: 40, id: 'dotnet/efcore:unwrap-db-update' }
             ]
         });
         const user = userEvent.setup();
@@ -359,7 +548,8 @@ describe('ProjectStackingSettings', () => {
 
         // Assert
         const dialog = await screen.findByRole('dialog');
-        expect(dialog).toHaveTextContent('Your User Namespaces and Common Methods settings become these stacking rules');
+        expect(dialog).toHaveTextContent('Your Common Methods setting becomes these stacking rules');
         expect(dialog).toHaveTextContent('namespace:Acme -> app');
+        expect(dialog).toHaveTextContent('Your User Namespaces setting, if you set one, keeps applying.');
     });
 });

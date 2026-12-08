@@ -1,5 +1,7 @@
 # gRPC
 # Library frames, and the status code, which RpcException prints in its message.
 
+# id library-grpc
 namespace:Grpc -> library
+# id code-rpc-exception
 type:Grpc.Core.RpcException message:*StatusCode="{code}"* -> code StatusCode

@@ -123,14 +123,70 @@ public sealed class StackingFixtureTests : TestWithLoggingBase
             File.WriteAllText(snapshotPath, actual);
 
         var expected = File.ReadAllLines(snapshotPath).Where(line => line.Length > 0).Select(line => line.Split(' ')).ToDictionary(parts => parts[0], parts => parts[1]);
-        foreach (string line in actual.Split('\n', StringSplitOptions.RemoveEmptyEntries))
-        {
-            string[] parts = line.Split(' ');
-            if (!expected.TryGetValue(parts[0], out string? expectedHash))
-                Assert.Fail($"{parts[0]} has no released signature for version {version}. Run with UPDATE_SNAPSHOTS=true to add it.");
+        var current = actual.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(line => line.Split(' ')).ToDictionary(parts => parts[0], parts => parts[1]);
+        var added = current.Keys.Where(name => !expected.ContainsKey(name)).ToList();
+        var changed = current.Where(c => expected.TryGetValue(c.Key, out string? hash) && hash != c.Value).Select(c => c.Key).ToList();
+        if (added.Count == 0 && changed.Count == 0)
+            return;
 
-            Assert.True(expectedHash == parts[1], $"{parts[0]} signature for version {version} changed from {expectedHash} to {parts[1]}. A parser or engine change must not change a released version's signatures. A built-in rule change may: if this one is intended, run the tests with UPDATE_SNAPSHOTS=true.");
+        // Every difference at once, with what it means for stacks: fixtures that stacked together now stack apart
+        // (a split), or fixtures that stacked apart now stack together (a merge).
+        var report = new List<string>();
+        if (changed.Count > 0)
+        {
+            report.Add($"{changed.Count} fixture signature(s) changed for version {version}. A parser or engine change must not change a released version's signatures. A built-in rule change may: if these are intended, run the tests with UPDATE_SNAPSHOTS=true.");
+            report.AddRange(changed.Select(name => $"  {name}: {expected[name]} -> {current[name]}"));
         }
+
+        var shared = expected.Keys.Where(current.ContainsKey).ToList();
+        foreach (var split in shared.GroupBy(name => expected[name]).Where(g => g.Select(name => current[name]).Distinct().Count() > 1))
+            report.Add($"  Split: {String.Join(", ", split)} stacked together and now stack apart.");
+        foreach (var merge in shared.GroupBy(name => current[name]).Where(g => g.Select(name => expected[name]).Distinct().Count() > 1))
+            report.Add($"  Merge: {String.Join(", ", merge)} stacked apart and now stack together.");
+
+        if (added.Count > 0)
+            report.Add($"{added.Count} fixture(s) have no released signature for version {version}: {String.Join(", ", added)}. Run with UPDATE_SNAPSHOTS=true to add them.");
+
+        Assert.Fail(String.Join(Environment.NewLine, report));
+    }
+
+    /// <summary>
+    /// Fails when a built-in rule no fixture matches is added, or a fixture stops matching a rule: every rule should have
+    /// a fixture that shows what it's for, so a change to it shows up in the signatures above. The list of rules without
+    /// one only shrinks; when a new fixture covers one, run with UPDATE_SNAPSHOTS=true to take it off the list.
+    /// </summary>
+    [Fact]
+    public void GetSignature_AllFixtures_MatchEveryBuiltInRuleThatHadAFixture()
+    {
+        // Arrange
+        string snapshotPath = Path.Combine(FixtureDirectory, "..", "Data", "built-in-rules-without-fixtures.txt");
+        var matched = new HashSet<string>(StringComparer.Ordinal);
+
+        // Act
+        foreach (string name in Fixtures.Select(row => (string)row.Data))
+            Run(LoadFixture(name), matchedRules: matched);
+
+        var builtIn = _engine.RuleSets.SelectMany(s => s.Rules).Select(r => r.Id).ToList();
+        var unmatched = builtIn.Where(id => !matched.Contains(id)).Order(StringComparer.Ordinal).ToList();
+
+        // Assert
+        if (String.Equals(Environment.GetEnvironmentVariable("UPDATE_SNAPSHOTS"), "true", StringComparison.OrdinalIgnoreCase))
+        {
+            File.WriteAllLines(snapshotPath, ["# Built-in stacking rules no fixture matches yet. This list should only shrink; regenerate with UPDATE_SNAPSHOTS=true.", .. unmatched]);
+            return;
+        }
+
+        var allowed = File.ReadAllLines(snapshotPath).Where(line => line.Length > 0 && !line.StartsWith('#')).ToHashSet(StringComparer.Ordinal);
+        var uncovered = unmatched.Where(id => !allowed.Contains(id)).ToList();
+        var nowCovered = allowed.Where(id => builtIn.Contains(id) && !unmatched.Contains(id)).Order(StringComparer.Ordinal).ToList();
+        var problems = new List<string>();
+        if (uncovered.Count > 0)
+            problems.Add($"No fixture matches these built-in rules: {String.Join(", ", uncovered)}. Add a fixture under Stacking/Fixtures for each, with the error the rule is for.");
+        if (nowCovered.Count > 0)
+            problems.Add($"Fixtures now match {String.Join(", ", nowCovered)}. Run the tests with UPDATE_SNAPSHOTS=true to take them off {Path.GetFileName(snapshotPath)}.");
+
+        Assert.True(problems.Count == 0, String.Join(Environment.NewLine, problems));
+        _logger.LogInformation("Fixtures match {Matched} of {Total} built-in rules", builtIn.Count - unmatched.Count, builtIn.Count);
     }
 
     [Fact]
@@ -149,7 +205,7 @@ public sealed class StackingFixtureTests : TestWithLoggingBase
         Assert.Equal(firstHash, secondHash);
     }
 
-    private (StackingResult? Result, string Platform) Run(StackingFixture fixture, int version = StackingVersions.Latest)
+    private (StackingResult? Result, string Platform) Run(StackingFixture fixture, int version = StackingVersions.Latest, ICollection<string>? matchedRules = null)
     {
         var error = fixture.Error;
         if (fixture.Platform is not null)
@@ -162,7 +218,8 @@ public sealed class StackingFixtureTests : TestWithLoggingBase
             Version = version,
             Platform = platform.Name,
             SubmissionMethod = fixture.SubmissionMethod,
-            EventMessage = fixture.Message
+            EventMessage = fixture.Message,
+            MatchedRules = matchedRules
         });
 
         return (result, platform.Name);

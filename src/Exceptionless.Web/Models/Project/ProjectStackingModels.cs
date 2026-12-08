@@ -28,8 +28,8 @@ public record ProjectStackingSettings
     public string? Rules { get; set; }
 
     /// <summary>
-    /// The ids of the built-in rule sets and rules the project turned off, as saved. An id from before a rule changed
-    /// is listed in <see cref="RenamedRules"/>.
+    /// The built-in rule sets and rules the project turned off, as saved: a set's id, or a rule's <c>id@revision</c>.
+    /// The rule changed since when its revision differs, or its id is in <see cref="RenamedRules"/>.
     /// </summary>
     public List<string> DisabledRules { get; set; } = [];
 
@@ -40,8 +40,8 @@ public record ProjectStackingSettings
     public List<StackingRuleSetInfo> RuleSets { get; set; } = [];
 
     /// <summary>
-    /// Built-in rule ids that changed, mapped to the rule's current id, or to null for a rule that was removed. A turned
-    /// off or overridden rule whose saved id is here changed since the project saved it.
+    /// Built-in rule ids that were renamed or moved, mapped to the rule's current id, or to null for a rule that was
+    /// removed. A turned off or overridden rule whose saved id is here changed since the project saved it.
     /// </summary>
     public Dictionary<string, string?> RenamedRules { get; set; } = [];
 
@@ -51,8 +51,8 @@ public record ProjectStackingSettings
     public List<string> Platforms { get; set; } = [];
 
     /// <summary>
-    /// The rules an upgrade to platform-aware stacking adds to the project's rules, converted from its User Namespaces
-    /// and Common Methods settings. Null when there is nothing to convert.
+    /// The rule an upgrade to platform-aware stacking adds to the project's rules, converted from its Common Methods
+    /// setting. Null when there is nothing to convert. User Namespaces keeps applying, after the built-in rules.
     /// </summary>
     public string? UpgradeRules { get; set; }
 
@@ -88,10 +88,16 @@ public record StackingRuleSetInfo
 public record StackingRuleInfo
 {
     /// <summary>
-    /// The rule's id. It changes when the rule's text does, and <see cref="ProjectStackingSettings.RenamedRules"/> maps
-    /// the old id to the new one.
+    /// The rule's id, such as <c>dotnet/efcore:library-save-changes</c>. It stays the same when the rule changes; when
+    /// the rule is renamed or moved, <see cref="ProjectStackingSettings.RenamedRules"/> maps the old id to the new one.
     /// </summary>
     public string Id { get; set; } = null!;
+
+    /// <summary>
+    /// A hash of the rule's text, which changes whenever the rule does. Save <c>id@revision</c> to turn the rule off or
+    /// override it, so a later change can be pointed out.
+    /// </summary>
+    public string Revision { get; set; } = null!;
 
     /// <summary>The rule, in the same syntax as the project's own rules.</summary>
     public string Text { get; set; } = null!;
@@ -105,7 +111,7 @@ public record TestStackingRules
     /// <summary>The draft rules to test, one per line.</summary>
     public string? Rules { get; set; }
 
-    /// <summary>The draft ids of built-in rule sets and rules to turn off.</summary>
+    /// <summary>The draft built-in rule sets and rules to turn off: set ids, and rule ids or <c>id@revision</c>.</summary>
     public List<string>? DisabledRules { get; set; }
 }
 
@@ -122,7 +128,8 @@ public record UpdateProjectStackingSettings
     public string? Rules { get; set; }
 
     /// <summary>
-    /// The ids of the built-in rule sets and rules to turn off. Omit to keep the current list; send an empty list to turn every built-in rule on.
+    /// The built-in rule sets and rules to turn off: set ids, and rule ids or <c>id@revision</c>. Omit to keep the current
+    /// list; send an empty list to turn every built-in rule on.
     /// </summary>
     public List<string>? DisabledRules { get; set; }
 }

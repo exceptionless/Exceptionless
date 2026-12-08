@@ -1,8 +1,10 @@
-# Built-in stacking rules and rule sets whose ids changed.
+# Built-in stacking rules and rule sets that were renamed, moved or removed.
 #
-# A rule's id comes from its text, so changing a rule changes its id. Projects that turned the rule off or override
-# it saved the old id; this file maps it to the current one, so their choice still applies and they're told the rule
-# changed. Write each change as:
+# A rule's id is platform/set:name, from the "# id name" line above it. Changing a rule's text keeps its id and changes
+# only its revision, which needs no entry here. Renaming a rule, moving it to another set, or removing it does: projects
+# that turned it off or override it saved the old id, and this file maps it to the current one so their choice still
+# applies and they're told the rule changed. When a rule is split in two, keep its name on the part that does what it
+# used to do. Write each change as:
 #
 #   old-id -> new-id
 #   old-id -> removed

@@ -104,7 +104,8 @@ public sealed class StackSignatureCalculator
 }
 
 /// <summary>
-/// A project's stacking settings: user namespaces and common methods as comma-separated lists (legacy stacking only),
+/// A project's stacking settings: user namespaces (applied after the built-in rules by platform-aware stacking) and
+/// common methods (legacy stacking only) as comma-separated lists,
 /// its own stacking rules, and the built-in rules it turned off.
 /// </summary>
 public sealed record StackingSettings(string? UserNamespaces, string? CommonMethods, string? Rules = null, IReadOnlyCollection<string>? DisabledRules = null)
@@ -116,6 +117,7 @@ public sealed record StackingSettings(string? UserNamespaces, string? CommonMeth
         SubmissionMethod = submissionMethod,
         EventMessage = eventMessage,
         ProjectRules = ProjectStackingRules.Get(Rules),
+        NamespaceRules = LegacyStackingSettings.GetNamespaceRules(UserNamespaces),
         DisabledRules = DisabledRules ?? [],
         FlagSignatureTarget = flagSignatureTarget
     };
