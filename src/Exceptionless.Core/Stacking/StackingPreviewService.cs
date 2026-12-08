@@ -12,6 +12,9 @@ namespace Exceptionless.Core.Stacking;
 public sealed class StackingPreviewService
 {
     public const int SampleSize = 1000;
+
+    /// <summary>How many recent errors <see cref="GetRecentPlatformsAsync"/> looks at.</summary>
+    public const int PlatformSampleSize = 200;
     private const int MaximumExamples = 5;
 
     private readonly IEventRepository _eventRepository;
@@ -35,6 +38,19 @@ public sealed class StackingPreviewService
             settings = settings with { Rules = LegacyStackingSettings.GetRulesAfterUpgrade(settings.UserNamespaces, settings.CommonMethods, settings.Rules, _engine.RuleSets) };
 
         return PreviewAsync(project, version, settings, collectRuleHits: false);
+    }
+
+    /// <summary>The platforms of the project's recent errors, most common first, so settings can show their rules first.</summary>
+    public async Task<IReadOnlyList<string>> GetRecentPlatformsAsync(Project project)
+    {
+        var events = await _eventRepository.GetRecentErrorsAsync(project.Id, PlatformSampleSize);
+        return events.Select(_calculator.GetPlatform)
+            .OfType<string>()
+            .CountBy(platform => platform, StringComparer.OrdinalIgnoreCase)
+            .OrderByDescending(p => p.Value)
+            .ThenBy(p => p.Key, StringComparer.Ordinal)
+            .Select(p => p.Key)
+            .ToList();
     }
 
     /// <summary>

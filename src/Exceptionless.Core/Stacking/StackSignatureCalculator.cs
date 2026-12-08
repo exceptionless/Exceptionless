@@ -71,6 +71,17 @@ public sealed class StackSignatureCalculator
         return _engine.GetSignature(error, options)?.Hash;
     }
 
+    /// <summary>The platform the event's error stacks with, or null when it has no error.</summary>
+    public string? GetPlatform(PersistentEvent ev)
+    {
+        var error = ev.GetError(_serializer, _logger) ?? ev.GetSimpleError(_serializer, _logger)?.ToError();
+        if (error is null)
+            return null;
+
+        string? userAgent = ev.GetSubmissionClient(_serializer, _logger)?.UserAgent;
+        return _engine.DetectPlatform(error, StackingVersions.Latest, userAgent).Name;
+    }
+
     /// <summary>A copy to parse, so the event's own error isn't changed when it holds an <see cref="Error"/> instance.</summary>
     private Error? Copy(Error? error)
         => error is null ? null : _serializer.Deserialize<Error>(_serializer.SerializeToString(error));

@@ -637,10 +637,23 @@ export interface ProjectStackingSettings {
   notifications_held_until_utc?: null | string;
   /** The project's own stacking rules, one per line. They apply to platform-aware stacking, before the built-in rules. */
   rules?: null | string;
-  /** The ids of the built-in rule sets and rules the project turned off. */
+  /**
+   * The ids of the built-in rule sets and rules the project turned off, as saved. An id from before a rule changed
+   * is listed in RenamedRules.
+   */
   disabled_rules: string[];
-  /** The built-in rules platform-aware stacking applies after the project's own, by platform and framework. */
+  /**
+   * The built-in rules platform-aware stacking applies after the project's own, by platform and framework. They
+   * improve over time, and the project picks up every change to a rule it hasn't turned off or overridden.
+   */
   rule_sets: StackingRuleSetInfo[];
+  /**
+   * Built-in rule ids that changed, mapped to the rule's current id, or to null for a rule that was removed. A turned
+   * off or overridden rule whose saved id is here changed since the project saved it.
+   */
+  renamed_rules: Record<string, string>;
+  /** The platforms of the project's recent errors, most common first. Empty when it has none. */
+  platforms: string[];
   /**
    * The rules an upgrade to platform-aware stacking adds to the project's rules, converted from its User Namespaces
    * and Common Methods settings. Null when there is nothing to convert.
@@ -851,7 +864,10 @@ export interface StackingRuleHits {
 }
 
 export interface StackingRuleInfo {
-  /** The rule's id. It stays the same until the rule's text changes. */
+  /**
+   * The rule's id. It changes when the rule's text does, and RenamedRules maps
+   * the old id to the new one.
+   */
   id: string;
   /** The rule, in the same syntax as the project's own rules. */
   text: string;

@@ -34,9 +34,16 @@ public sealed class ProjectStackingRules
 
     private readonly ConcurrentDictionary<(string Platform, string Disabled), CompiledStackingRules> _compiled = new();
 
-    private ProjectStackingRules(IReadOnlyList<StackingRule> rules) => Rules = rules;
+    private ProjectStackingRules(IReadOnlyList<StackingRule> rules)
+    {
+        Rules = rules;
+        Overrides = rules.Where(r => r.Overrides is not null).Select(r => r.Overrides!).Distinct(StringComparer.Ordinal).ToArray();
+    }
 
     public IReadOnlyList<StackingRule> Rules { get; }
+
+    /// <summary>The ids of the built-in rules these rules override, as written.</summary>
+    public IReadOnlyList<string> Overrides { get; }
 
     public bool IsEmpty => Rules.Count == 0;
 
@@ -93,7 +100,7 @@ public sealed class ProjectStackingRules
     /// <summary>The id of the custom rule on a line.</summary>
     public static string GetId(int line) => IdPrefix + line;
 
-    /// <summary>These rules followed by the platform's enabled built-in rules, compiled once per platform and disabled set.</summary>
+    /// <summary>These rules followed by the platform's enabled built-in rules, compiled once per platform and turned-off set.</summary>
     internal CompiledStackingRules GetCompiled(string platform, string disabledKey, Func<CompiledStackingRules> create)
     {
         if (_compiled.TryGetValue((platform, disabledKey), out var compiled))

@@ -26,14 +26,82 @@ public sealed record StackingRuleSet
     public required IReadOnlyList<StackingRule> Rules { get; init; }
 }
 
+/// <summary>
+/// The built-in rules, which ship with Exceptionless and improve over time. Projects reference them only by id (to turn
+/// one off or override it), so every project picks up a change to a rule it hasn't touched.
+/// </summary>
+/// <remarks>
+/// A rule's id comes from its text, so changing the text changes the id. <c>renamed.txt</c> maps each old id to the
+/// rule's current one (or to <c>removed</c>), so turning a rule off or overriding it outlasts the rule's changes, and
+/// the project can be told the rule changed. A test fails when an id disappears without an entry.
+/// </remarks>
 public static class BuiltInStackingRules
 {
     private const string ResourcePrefix = "stacking-rules/";
+    private const string RenamedResource = ResourcePrefix + "renamed.txt";
+
+    /// <summary>The target in <c>renamed.txt</c> for a rule that no longer exists.</summary>
+    public const string Removed = "removed";
 
     private static readonly Lazy<IReadOnlyList<StackingRuleSet>> _all = new(Load);
+    private static readonly Lazy<IReadOnlyDictionary<string, string?>> _renamed = new(LoadRenamed);
 
     /// <summary>Every built-in rule set: each platform's framework sets by name, then its base set.</summary>
     public static IReadOnlyList<StackingRuleSet> All => _all.Value;
+
+    /// <summary>
+    /// Ids of built-in rules and rule sets that changed, mapped to their current id, or to null for one that was removed.
+    /// Chains are followed, so every entry maps straight to a current id.
+    /// </summary>
+    public static IReadOnlyDictionary<string, string?> Renamed => _renamed.Value;
+
+    /// <summary>
+    /// Parses <c>renamed.txt</c>: one <c>old-id -&gt; new-id</c> (or <c>-&gt; removed</c>) per line, with <c>#</c> comments.
+    /// Chains (a -&gt; b, b -&gt; c) resolve to the last id.
+    /// </summary>
+    public static IReadOnlyDictionary<string, string?> ParseRenamed(string text, List<string> errors)
+    {
+        var direct = new Dictionary<string, string?>(StringComparer.Ordinal);
+        int lineNumber = 0;
+        foreach (string rawLine in text.Split('\n'))
+        {
+            lineNumber++;
+            string line = rawLine.Trim();
+            if (line.Length == 0 || line.StartsWith('#'))
+                continue;
+
+            string[] parts = line.Split("->", 2, StringSplitOptions.TrimEntries);
+            if (parts.Length != 2 || parts[0].Length == 0 || parts[1].Length == 0 || parts[0].Contains(' ') || parts[1].Contains(' '))
+            {
+                errors.Add($"Line {lineNumber}: write each change as old-id -> new-id, or old-id -> {Removed}.");
+                continue;
+            }
+
+            if (!direct.TryAdd(parts[0], parts[1] == Removed ? null : parts[1]))
+                errors.Add($"Line {lineNumber}: {parts[0]} is already renamed.");
+        }
+
+        var resolved = new Dictionary<string, string?>(StringComparer.Ordinal);
+        foreach (string id in direct.Keys)
+        {
+            string? current = id;
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            while (current is not null && direct.TryGetValue(current, out string? next))
+            {
+                if (!seen.Add(current))
+                {
+                    errors.Add($"{id} is renamed in a loop.");
+                    break;
+                }
+
+                current = next;
+            }
+
+            resolved[id] = current;
+        }
+
+        return resolved;
+    }
 
     /// <summary>Parses one rule set file. Built-in rules must parse; tests check every file.</summary>
     public static StackingRuleSet Parse(string platform, string name, string text, List<string> errors)
@@ -100,6 +168,21 @@ public static class BuiltInStackingRules
             .ThenBy(s => s.Name == StackingRuleSet.BaseName ? 1 : 0)
             .ThenBy(s => s.Name, StringComparer.Ordinal)
             .ToList();
+    }
+
+    private static IReadOnlyDictionary<string, string?> LoadRenamed()
+    {
+        using var stream = typeof(BuiltInStackingRules).Assembly.GetManifestResourceStream(RenamedResource);
+        if (stream is null)
+            return new Dictionary<string, string?>(StringComparer.Ordinal);
+
+        using var reader = new StreamReader(stream);
+        var errors = new List<string>();
+        var renamed = ParseRenamed(reader.ReadToEnd().Replace("\r\n", "\n"), errors);
+        if (errors.Count > 0)
+            throw new InvalidOperationException($"The built-in stacking rule renames in renamed.txt are not valid: {String.Join(" ", errors)}");
+
+        return renamed;
     }
 }
 

@@ -14627,6 +14627,8 @@
           "latest_version",
           "disabled_rules",
           "rule_sets",
+          "renamed_rules",
+          "platforms",
           "versions"
         ],
         "type": "object",
@@ -14669,14 +14671,28 @@
             "items": {
               "type": "string"
             },
-            "description": "The ids of the built-in rule sets and rules the project turned off."
+            "description": "The ids of the built-in rule sets and rules the project turned off, as saved. An id from before a rule changed\nis listed in RenamedRules."
           },
           "rule_sets": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/StackingRuleSetInfo"
             },
-            "description": "The built-in rules platform-aware stacking applies after the project\u0027s own, by platform and framework."
+            "description": "The built-in rules platform-aware stacking applies after the project\u0027s own, by platform and framework. They\nimprove over time, and the project picks up every change to a rule it hasn\u0027t turned off or overridden."
+          },
+          "renamed_rules": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Built-in rule ids that changed, mapped to the rule\u0027s current id, or to null for a rule that was removed. A turned\noff or overridden rule whose saved id is here changed since the project saved it."
+          },
+          "platforms": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The platforms of the project\u0027s recent errors, most common first. Empty when it has none."
           },
           "upgrade_rules": {
             "type": [
@@ -15147,7 +15163,7 @@
         "properties": {
           "id": {
             "type": "string",
-            "description": "The rule\u0027s id. It stays the same until the rule\u0027s text changes."
+            "description": "The rule\u0027s id. It changes when the rule\u0027s text does, and RenamedRules maps\nthe old id to the new one."
           },
           "text": {
             "type": "string",

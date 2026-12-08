@@ -102,9 +102,10 @@ public sealed class StackingFixtureTests : TestWithLoggingBase
     public static TheoryData<int> PlatformVersions => new(StackingVersions.All.Where(v => v >= StackingVersions.Platform));
 
     /// <summary>
-    /// A released stacking version must keep every signature it produces, or a server update re-stacks every project on
-    /// it. This pins each fixture's hash for every platform-aware version. A change that is meant to alter signatures
-    /// belongs in a new stacking version; set UPDATE_SNAPSHOTS=true only to add fixtures or a new version's file.
+    /// Pins each fixture's hash for every platform-aware version, so no change alters signatures unnoticed. A parser or
+    /// engine change that alters signatures belongs in a new stacking version, or a server update re-stacks every project
+    /// on it. A built-in rule change ships within the version and may alter the signatures of the errors it's about:
+    /// review the diff and set UPDATE_SNAPSHOTS=true. Also set it to add fixtures or a new version's file.
     /// </summary>
     [Theory]
     [MemberData(nameof(PlatformVersions))]
@@ -128,7 +129,7 @@ public sealed class StackingFixtureTests : TestWithLoggingBase
             if (!expected.TryGetValue(parts[0], out string? expectedHash))
                 Assert.Fail($"{parts[0]} has no released signature for version {version}. Run with UPDATE_SNAPSHOTS=true to add it.");
 
-            Assert.True(expectedHash == parts[1], $"{parts[0]} signature for version {version} changed from {expectedHash} to {parts[1]}. A released stacking version must keep its signatures.");
+            Assert.True(expectedHash == parts[1], $"{parts[0]} signature for version {version} changed from {expectedHash} to {parts[1]}. A parser or engine change must not change a released version's signatures. A built-in rule change may: if this one is intended, run the tests with UPDATE_SNAPSHOTS=true.");
         }
     }
 

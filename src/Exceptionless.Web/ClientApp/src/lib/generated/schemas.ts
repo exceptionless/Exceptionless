@@ -752,6 +752,8 @@ export const ProjectStackingSettingsSchema = object({
   rules: string().min(1, "Rules is required").nullable().optional(),
   disabled_rules: array(string()),
   rule_sets: array(lazy(() => StackingRuleSetInfoSchema)),
+  renamed_rules: record(string(), string()),
+  platforms: array(string()),
   upgrade_rules: string()
     .min(1, "Upgrade rules is required")
     .nullable()

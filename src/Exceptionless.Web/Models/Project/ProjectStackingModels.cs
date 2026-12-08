@@ -28,14 +28,27 @@ public record ProjectStackingSettings
     public string? Rules { get; set; }
 
     /// <summary>
-    /// The ids of the built-in rule sets and rules the project turned off.
+    /// The ids of the built-in rule sets and rules the project turned off, as saved. An id from before a rule changed
+    /// is listed in <see cref="RenamedRules"/>.
     /// </summary>
     public List<string> DisabledRules { get; set; } = [];
 
     /// <summary>
-    /// The built-in rules platform-aware stacking applies after the project's own, by platform and framework.
+    /// The built-in rules platform-aware stacking applies after the project's own, by platform and framework. They
+    /// improve over time, and the project picks up every change to a rule it hasn't turned off or overridden.
     /// </summary>
     public List<StackingRuleSetInfo> RuleSets { get; set; } = [];
+
+    /// <summary>
+    /// Built-in rule ids that changed, mapped to the rule's current id, or to null for a rule that was removed. A turned
+    /// off or overridden rule whose saved id is here changed since the project saved it.
+    /// </summary>
+    public Dictionary<string, string?> RenamedRules { get; set; } = [];
+
+    /// <summary>
+    /// The platforms of the project's recent errors, most common first. Empty when it has none.
+    /// </summary>
+    public List<string> Platforms { get; set; } = [];
 
     /// <summary>
     /// The rules an upgrade to platform-aware stacking adds to the project's rules, converted from its User Namespaces
@@ -74,7 +87,10 @@ public record StackingRuleSetInfo
 
 public record StackingRuleInfo
 {
-    /// <summary>The rule's id. It stays the same until the rule's text changes.</summary>
+    /// <summary>
+    /// The rule's id. It changes when the rule's text does, and <see cref="ProjectStackingSettings.RenamedRules"/> maps
+    /// the old id to the new one.
+    /// </summary>
     public string Id { get; set; } = null!;
 
     /// <summary>The rule, in the same syntax as the project's own rules.</summary>

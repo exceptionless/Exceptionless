@@ -18,8 +18,10 @@ namespace Exceptionless.Core.Stacking;
 /// <remarks>
 /// Platforms are discovered from this assembly; adding one means adding a class in its own folder. Rules live in
 /// <c>.rules</c> files under <c>Stacking/Rules/BuiltIn</c>, where a project admin sees, turns off and overrides them.
-/// Parsers, name normalizers and rules are shared by every stacking version, so a change to them must not change a
-/// released version's signatures: the golden signature tests fail when one does.
+/// Parsers and name normalizers are shared by every stacking version, so a change to them must not change a released
+/// version's signatures: the golden signature tests fail when one does. Built-in rules are data that ships continuously
+/// within a version: a rule change may change the signatures of the errors it's about, which the golden signatures
+/// show for review.
 /// </remarks>
 public sealed class StackingEngine
 {
@@ -30,12 +32,14 @@ public sealed class StackingEngine
     private readonly IReadOnlyList<StackingRuleSet> _ruleSets;
     private readonly FrozenDictionary<string, StackingRuleSet[]> _ruleSetsByPlatform;
     private readonly FrozenSet<string> _ruleIds;
+    private readonly IReadOnlyDictionary<string, string?> _renamedRules;
 
-    public StackingEngine(ITextSerializer serializer) : this(serializer, DiscoverPlatforms(), BuiltInStackingRules.All) { }
+    public StackingEngine(ITextSerializer serializer) : this(serializer, DiscoverPlatforms(), BuiltInStackingRules.All, BuiltInStackingRules.Renamed) { }
 
-    internal StackingEngine(ITextSerializer serializer, IEnumerable<StackingPlatform> platforms, IEnumerable<StackingRuleSet> ruleSets)
+    internal StackingEngine(ITextSerializer serializer, IEnumerable<StackingPlatform> platforms, IEnumerable<StackingRuleSet> ruleSets, IReadOnlyDictionary<string, string?>? renamedRules = null)
     {
         _serializer = serializer;
+        _renamedRules = renamedRules ?? new Dictionary<string, string?>(StringComparer.Ordinal);
         _platforms = platforms.ToList();
         _ruleSets = ruleSets.ToList();
         _ruleSetsByPlatform = _ruleSets.GroupBy(r => r.Platform, StringComparer.OrdinalIgnoreCase)
@@ -67,6 +71,24 @@ public sealed class StackingEngine
 
     /// <summary>True for the id of a built-in rule set or rule, which a project can turn off.</summary>
     public bool IsBuiltInRuleId(string id) => _ruleIds.Contains(id);
+
+    /// <summary>
+    /// True for the current id of a built-in rule set or rule, or an id it had before it changed or was removed. A project
+    /// keeps the ids it saved, so they stay valid.
+    /// </summary>
+    public bool IsKnownBuiltInRuleId(string id) => _ruleIds.Contains(id) || _renamedRules.ContainsKey(id);
+
+    /// <summary>Built-in rule ids that changed, mapped to the current id, or to null for a rule that was removed.</summary>
+    public IReadOnlyDictionary<string, string?> RenamedRules => _renamedRules;
+
+    /// <summary>The current id of a built-in rule set or rule, following changes; null when it was removed or is unknown.</summary>
+    public string? ResolveBuiltInRuleId(string id)
+    {
+        if (_ruleIds.Contains(id))
+            return id;
+
+        return _renamedRules.TryGetValue(id, out string? current) ? current : null;
+    }
 
     public StackingPlatform FallbackPlatform => _platformsByName[GenericPlatform.PlatformName];
 
@@ -805,12 +827,31 @@ public sealed class StackingEngine
         return text.Trim();
     }
 
-    /// <summary>The project's rules followed by the platform's enabled built-in rules.</summary>
+    /// <summary>
+    /// The project's rules followed by the platform's enabled built-in rules: those the project neither turned off nor
+    /// overrides. Ids saved before a built-in rule changed still apply to it.
+    /// </summary>
     private CompiledStackingRules GetRules(StackingPlatform platform, StackingOptions options)
     {
-        var disabled = options.DisabledRules;
+        var disabled = GetTurnedOffRules(options);
         string disabledKey = disabled.Count == 0 ? String.Empty : String.Join('\n', disabled.Order(StringComparer.Ordinal));
         return options.ProjectRules.GetCompiled(platform.Name, disabledKey, () => new CompiledStackingRules(options.ProjectRules.Rules, GetEnabledRules(platform.Name, disabled)));
+    }
+
+    private IReadOnlyCollection<string> GetTurnedOffRules(StackingOptions options)
+    {
+        var overrides = options.ProjectRules.Overrides;
+        if (options.DisabledRules.Count == 0 && overrides.Count == 0)
+            return [];
+
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        foreach (string id in options.DisabledRules.Concat(overrides))
+        {
+            if (ResolveBuiltInRuleId(id) is { } current)
+                ids.Add(current);
+        }
+
+        return ids;
     }
 
     private IEnumerable<StackingRule> GetEnabledRules(string platform, IReadOnlyCollection<string> disabled)

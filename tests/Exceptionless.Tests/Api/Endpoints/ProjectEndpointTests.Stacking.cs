@@ -2,6 +2,7 @@ using Exceptionless.Core.Models;
 using Exceptionless.Core.Models.Data;
 using Exceptionless.Core.Pipeline;
 using Exceptionless.Core.Stacking;
+using Exceptionless.Core.Stacking.Rules;
 using Exceptionless.Core.Utility;
 using Exceptionless.Tests.Extensions;
 using Exceptionless.Tests.Utility;
@@ -416,5 +417,71 @@ public sealed partial class ProjectEndpointTests
         project = await _projectRepository.GetByIdAsync(SampleDataService.TEST_PROJECT_ID);
         Assert.Null(project!.StackingRules);
         Assert.Null(project.DisabledStackingRules);
+    }
+
+    [Fact]
+    public async Task ChangeStackingSettingsAsync_WithOverridesDirective_SavesKnownBuiltInIdsAndRejectsUnknownOnes()
+    {
+        // Arrange
+        string ruleId = GetService<StackingEngine>().RuleSets.Single(s => s.Id == "dotnet/efcore").Rules[0].Id;
+        string rules = $"# overrides {ruleId}\nnamespace:Microsoft.EntityFrameworkCore -> library";
+
+        // Act
+        var saved = await SendRequestAsAsync<ProjectStackingSettings>(r => r
+            .AsTestOrganizationUser()
+            .Put()
+            .AppendPaths("projects", SampleDataService.TEST_PROJECT_ID, StackingPath)
+            .Content(new UpdateProjectStackingSettings { Rules = rules })
+            .StatusCodeShouldBeOk()
+        );
+        var problem = await SendRequestAsAsync<ValidationProblemDetails>(r => r
+            .AsTestOrganizationUser()
+            .Put()
+            .AppendPaths("projects", SampleDataService.TEST_PROJECT_ID, StackingPath)
+            .Content(new UpdateProjectStackingSettings { Rules = "namespace:Acme -> app\n# overrides dotnet/nope:00000000\nnamespace:Polly -> library" })
+            .StatusCodeShouldBeUnprocessableEntity()
+        );
+
+        // Assert
+        Assert.Equal(rules, saved?.Rules);
+        Assert.NotNull(problem);
+        Assert.Contains("Line 3: 'dotnet/nope:00000000' isn't a built-in stacking rule.", problem.Errors["rules"]);
+    }
+
+    [Fact]
+    public async Task GetStackingSettingsAsync_RecentErrors_ListsTheirPlatformsMostCommonFirst()
+    {
+        // Arrange
+        var project = await _projectRepository.GetByIdAsync(SampleDataService.TEST_PROJECT_ID);
+        var organization = await _organizationRepository.GetByIdAsync(project!.OrganizationId);
+        string[] traces =
+        [
+            "   at Acme.Orders.OrderService.Save() in /src/Acme.Orders/OrderService.cs:line 42",
+            "   at Acme.Orders.OrderService.Cancel() in /src/Acme.Orders/OrderService.cs:line 50",
+            "Traceback (most recent call last):\n  File \"/app/orders.py\", line 12, in save\n    raise ValueError(\"bad\")\nValueError: bad"
+        ];
+        var events = traces.Select(trace => new PersistentEvent
+        {
+            Type = Event.KnownTypes.Error,
+            Date = TimeProvider.GetUtcNow(),
+            Data = new DataDictionary
+            {
+                [Event.KnownDataKeys.Error] = new Error { Type = "Exception", Message = "Failed", RawStackTrace = trace, StackTrace = [] }
+            }
+        }).ToList();
+        await GetService<EventPipeline>().RunAsync(events, organization!, project);
+        await RefreshDataAsync();
+
+        // Act
+        var settings = await SendRequestAsAsync<ProjectStackingSettings>(r => r
+            .AsTestOrganizationUser()
+            .AppendPaths("projects", SampleDataService.TEST_PROJECT_ID, StackingPath)
+            .StatusCodeShouldBeOk()
+        );
+
+        // Assert
+        Assert.NotNull(settings);
+        Assert.Equal(["dotnet", "python"], settings.Platforms);
+        Assert.Equal(BuiltInStackingRules.Renamed.Count, settings.RenamedRules.Count);
     }
 }

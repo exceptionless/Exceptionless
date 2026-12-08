@@ -18,6 +18,15 @@
         postProjectStackingTestMutation,
         putProjectStackingMutation
     } from '#features/projects/api.svelte.ts';
+    import {
+        appendOverride,
+        type ChangedBuiltInRule,
+        getChangedBuiltInRules,
+        getOverriddenRuleIds,
+        type RenamedRules,
+        replaceOverride,
+        resolveRuleId
+    } from '#features/projects/stacking-rules.ts';
 
     import StackingBuiltInRules from './stacking-built-in-rules.svelte';
 
@@ -47,6 +56,7 @@
     let ruleErrors = $state<string[]>([]);
     let versionSummary = $state<HTMLElement>();
     let rulesInput = $state<HTMLTextAreaElement | null>(null);
+    let showBuiltIn = $state(false);
     let testResult = $state<{ disabled: string[]; preview: StackingPreview; rules: string }>();
 
     const route = {
@@ -72,7 +82,23 @@
     const rulesChanged = $derived(rules !== savedRules);
     const savedDisabled = $derived([...(stackingQuery.data?.disabled_rules ?? [])].sort());
     const disabledList = $derived(disabledDraft ?? savedDisabled);
-    const disabled = $derived(new Set(disabledList));
+    // Ids saved before a built-in rule changed still apply to it, so everything below works with current ids.
+    const renamed = $derived<RenamedRules>(stackingQuery.data?.renamed_rules ?? {});
+    const disabled = $derived(new Set(disabledList.map((id) => resolveRuleId(id, renamed)).filter((id) => id !== null)));
+    const overridden = $derived(
+        new Set(
+            getOverriddenRuleIds(rules)
+                .map((id) => resolveRuleId(id, renamed))
+                .filter((id) => id !== null)
+        )
+    );
+    const changedRules = $derived(getChangedBuiltInRules(disabledList, rules, renamed));
+    const changedIds = $derived(new Set(changedRules.map((change) => change.currentId).filter((id) => id !== null)));
+    const builtInText = $derived(
+        new Map(
+            stackingQuery.data?.rule_sets.flatMap((set) => [[set.id, `${set.title} rules`] as const, ...set.rules.map((rule) => [rule.id, rule.text] as const)])
+        )
+    );
     const disabledChanged = $derived(disabledList.join('\n') !== savedDisabled.join('\n'));
     const changed = $derived(rulesChanged || disabledChanged);
     const testHits = $derived(testResult ? new Map(testResult.preview.rule_hits.map((hit) => [hit.id, hit.events])) : undefined);
@@ -105,6 +131,37 @@
     );
     const preview = $derived(previewQuery.data);
 
+    // The summary names the platforms the project sends, so most people never need to open the list.
+    const platformTitles = $derived(new Map(stacking?.rule_sets.filter((set) => set.name === 'base').map((set) => [set.platform, set.title]) ?? []));
+    const usedPlatforms = $derived((stacking?.platforms ?? []).filter((platform) => platformTitles.has(platform)));
+    const builtInCount = $derived(
+        stacking?.rule_sets
+            .filter((set) => usedPlatforms.length === 0 || usedPlatforms.includes(set.platform))
+            .reduce((total, set) => total + set.rules.length, 0) ?? 0
+    );
+    const builtInSummary = $derived.by(() => {
+        const rulesText = builtInCount === 1 ? '1 built-in rule' : `${builtInCount.toLocaleString()} built-in rules`;
+        if (usedPlatforms.length === 0) {
+            return `Using ${rulesText} for ${platformTitles.size} platforms.`;
+        }
+
+        const titles = usedPlatforms.map((platform) => platformTitles.get(platform)!);
+        const list = titles.length === 1 ? titles[0] : `${titles.slice(0, -1).join(', ')} and ${titles.at(-1)}`;
+        return `Using ${rulesText} for ${list}.`;
+    });
+    const customizedSummary = $derived.by(() => {
+        const parts = [];
+        if (disabled.size > 0) {
+            parts.push(`${disabled.size} turned off`);
+        }
+
+        if (overridden.size > 0) {
+            parts.push(`${overridden.size} overridden`);
+        }
+
+        return parts.join(', ');
+    });
+
     async function confirm() {
         if (targetVersion === undefined) {
             return;
@@ -123,19 +180,36 @@
         }
     }
 
-    // Editing a built-in rule turns it off and copies it into the project's rules, where it can be changed.
-    function editRule(rule: StackingRuleInfo, ruleSet: StackingRuleSetInfo) {
-        const existing = rules.trimEnd();
-        rulesDraft = `${existing ? `${existing}\n` : ''}# Edited from the built-in ${ruleSet.title} rules\n${rule.text}`;
-        ruleErrors = [];
-        toggleRule(rule.id, false);
-        rulesInput?.focus();
-        toast.success('Rule copied to your stacking rules and the built-in rule turned off.');
+    function describeChange(change: ChangedBuiltInRule) {
+        const name = change.currentId ? (builtInText.get(change.currentId) ?? change.currentId) : change.savedId;
+        if (!change.currentId) {
+            return `The built-in rule you ${change.kind === 'off' ? 'turned off' : 'overrode'} (${change.savedId}) was removed.`;
+        }
+
+        return `${name} changed since you ${change.kind === 'off' ? 'turned it off' : 'overrode it'}.`;
     }
 
     function getLineErrors(error: unknown) {
         const problem = error as ProblemDetails;
         return problem?.status === 422 ? [...(problem.errors?.['rules'] ?? []), ...(problem.errors?.['disabled_rules'] ?? [])] : [];
+    }
+
+    // Acknowledging a change points the saved id at the rule's current one, so it stops showing as changed.
+    function keepChange(change: ChangedBuiltInRule) {
+        if (change.kind === 'off') {
+            const others = disabledList.filter((id) => id !== change.savedId);
+            disabledDraft = (change.currentId && !others.includes(change.currentId) ? [...others, change.currentId] : others).sort();
+        } else {
+            rulesDraft = replaceOverride(rules, change.savedId, change.currentId);
+        }
+    }
+
+    // Overriding a built-in rule copies it into the project's rules, where it replaces the built-in one.
+    function overrideRule(rule: StackingRuleInfo, ruleSet: StackingRuleSetInfo) {
+        rulesDraft = appendOverride(rules, rule.id, rule.text);
+        ruleErrors = [];
+        rulesInput?.focus();
+        toast.success(`Rule copied to your stacking rules. Your version replaces the built-in ${ruleSet.title} rule.`);
     }
 
     function review() {
@@ -209,7 +283,7 @@
     }
 
     function toggleRule(id: string, enabled: boolean) {
-        const others = disabledList.filter((disabledId) => disabledId !== id);
+        const others = disabledList.filter((disabledId) => resolveRuleId(disabledId, renamed) !== id);
         disabledDraft = enabled ? others : [...others, id].sort();
     }
 </script>
@@ -331,13 +405,45 @@
             {/if}
         </Field.Field>
 
-        <div class="space-y-2">
+        <div class="space-y-2" data-slot="stacking-built-in">
             <Large class="block">Built-in Rules</Large>
             <Muted>
-                Rules for each platform and framework, applied after yours. Turn off a rule set or a single rule, or edit a rule to copy it into your rules and
-                change it there.
+                Exceptionless maintains rules for the frameworks and libraries on each platform and improves them over time. Your project gets every improvement
+                automatically, except for rules you turn off or override.
             </Muted>
-            <StackingBuiltInRules {disabled} hits={testIsStale ? undefined : testHits} onedit={editRule} ontoggle={toggleRule} ruleSets={stacking.rule_sets} />
+            <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm" data-slot="stacking-built-in-summary">
+                <span>{builtInSummary}</span>
+                {#if customizedSummary}
+                    <span class="text-muted-foreground">{customizedSummary}</span>
+                {/if}
+                <Button aria-expanded={showBuiltIn} class="h-auto px-0" onclick={() => (showBuiltIn = !showBuiltIn)} variant="link"
+                    >{showBuiltIn ? 'Hide built-in rules' : 'Show built-in rules'}</Button
+                >
+            </div>
+            {#if changedRules.length}
+                <ul class="space-y-2 rounded-md border p-3 text-sm" data-slot="stacking-changed-rules">
+                    {#each changedRules as change (`${change.kind}:${change.savedId}`)}
+                        <li class="flex flex-wrap items-center justify-between gap-2">
+                            <span class="min-w-0 break-all">{describeChange(change)}</span>
+                            <Button class="h-7 shrink-0 px-2 text-xs" onclick={() => keepChange(change)} size="sm" variant="outline"
+                                >{!change.currentId ? 'Dismiss' : change.kind === 'off' ? 'Keep it off' : 'Keep my override'}</Button
+                            >
+                        </li>
+                    {/each}
+                </ul>
+            {/if}
+            {#if showBuiltIn}
+                <StackingBuiltInRules
+                    changed={changedIds}
+                    {disabled}
+                    hits={testIsStale ? undefined : testHits}
+                    onoverride={overrideRule}
+                    ontoggle={toggleRule}
+                    {overridden}
+                    platforms={stacking.platforms ?? []}
+                    ruleSets={stacking.rule_sets}
+                />
+            {/if}
         </div>
 
         <div class="flex flex-wrap gap-2">

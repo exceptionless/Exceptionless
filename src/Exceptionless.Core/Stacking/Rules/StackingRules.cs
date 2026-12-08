@@ -66,6 +66,12 @@ public sealed class StackingRule
     /// <summary>The comment lines right above the rule.</summary>
     public string? Comment { get; init; }
 
+    /// <summary>
+    /// The built-in rule this rule replaces, from an <c># overrides &lt;id&gt;</c> line right above it. The built-in rule
+    /// stops applying, and the project is told when it changes.
+    /// </summary>
+    public string? Overrides { get; init; }
+
     public required StackingRuleAction Action { get; init; }
 
     /// <summary>The code's signature key, the message template, the group key or the parameterize pattern.</summary>
@@ -229,6 +235,7 @@ public static class StackingRuleParser
             return rules;
 
         var comment = new StringBuilder();
+        string? overrides = null;
         int lineNumber = 0;
         foreach (string rawLine in text.Split('\n'))
         {
@@ -237,11 +244,18 @@ public static class StackingRuleParser
             if (line.Length == 0)
             {
                 comment.Clear();
+                overrides = null;
                 continue;
             }
 
             if (line.StartsWith('#'))
             {
+                if (TryParseOverrides(line, out string? overriddenId))
+                {
+                    overrides = overriddenId;
+                    continue;
+                }
+
                 if (comment.Length > 0)
                     comment.Append(' ');
                 comment.Append(line.TrimStart('#').Trim());
@@ -261,6 +275,7 @@ public static class StackingRuleParser
                     Id = createId(lineNumber, normalized),
                     Text = normalized,
                     Comment = comment.Length > 0 ? comment.ToString() : null,
+                    Overrides = overrides,
                     Action = parsed.Action,
                     Argument = parsed.Argument,
                     Function = parsed.Function,
@@ -278,9 +293,33 @@ public static class StackingRuleParser
             }
 
             comment.Clear();
+            overrides = null;
         }
 
         return rules;
+    }
+
+    /// <summary>The comment line that marks the next rule as overriding a built-in rule.</summary>
+    public const string OverridesDirective = "overrides";
+
+    /// <summary>Reads <c># overrides &lt;id&gt;</c>, which links the next rule to the built-in rule it replaces.</summary>
+    public static bool TryParseOverrides(string line, out string? id)
+    {
+        id = null;
+        var text = line.AsSpan().TrimStart('#').Trim();
+        if (!text.StartsWith(OverridesDirective, StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        var rest = text[OverridesDirective.Length..];
+        if (rest.IsEmpty || !Char.IsWhiteSpace(rest[0]))
+            return false;
+
+        rest = rest.Trim();
+        if (rest.IsEmpty || rest.ContainsAny(' ', '\t'))
+            return false;
+
+        id = rest.ToString();
+        return true;
     }
 
     /// <summary>

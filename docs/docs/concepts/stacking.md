@@ -101,8 +101,9 @@ share the stack `GET /products/<n>`, and requests for an old bundle such as `/as
 
 Clients send each error's stack trace as text, exactly as the runtime printed it, in `raw_stack_trace`. The server works
 out the platform from the trace (or from the client's `platform` value or user agent), parses it into frames, and builds
-the signature. Because all of this happens on the server, improvements don't need a client update: they ship as a new
-[stacking version](#stacking-versions) that each project upgrades to when it's ready.
+the signature. Because all of this happens on the server, improvements don't need a client update. Changes to how traces
+are parsed and signatures are built ship as a new [stacking version](#stacking-versions) that each project upgrades to
+when it's ready; improvements to the [built-in rules](#built-in-rules) reach every project as they ship.
 
 The server parses .NET (including Unity, Xamarin and MAUI), JavaScript, Java (and Kotlin, Scala, Clojure, Groovy and
 Android), Python, Go, PHP, Ruby, Rust, Dart and Flutter, Swift and Objective-C crash reports, and Elixir and Erlang
@@ -231,11 +232,16 @@ matches `order-1234-failed`.
 Exceptionless ships rules for each platform and the frameworks on it: .NET, ASP.NET Core, Entity Framework, Hangfire,
 Polly, Unity; Spring, Hibernate, servlet containers, gRPC and Android; React, Angular, Vue, Next.js and bundlers;
 Django, SQLAlchemy and AWS in Python; Rails; Laravel, Symfony, WordPress, Drupal and Magento; and more. They're listed
-under **Built-in Rules**, grouped by platform and framework.
+under **Built-in Rules**: the page sums up the rules for the platforms your project sends, and **Show built-in rules**
+lists them, grouped by platform and framework. Most projects never need to change them.
 
+- Built-in rules improve over time. Your project gets every change automatically, except to rules you turn off or
+  override, and a change can regroup the errors that rule is about.
 - Turn off a whole rule set, such as **Entity Framework Core**, or a single rule.
-- Choose **Edit** on a rule to copy it into your rules and turn the built-in one off, then change your copy.
-- Only your changes are saved. Updates to the built-in rules you haven't turned off reach your project automatically.
+- Choose **Override** on a rule to copy it into your rules, then change your copy. A `# overrides <id>` line above it
+  links it to the built-in rule, which stops applying.
+- Only your changes are saved. When a rule you turned off or override changes, the page says so: keep your choice, or
+  turn the rule back on to get the new version.
 
 ### Which rule wins {#rule-precedence}
 

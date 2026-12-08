@@ -1,0 +1,10 @@
+# Built-in stacking rules and rule sets whose ids changed.
+#
+# A rule's id comes from its text, so changing a rule changes its id. Projects that turned the rule off or override
+# it saved the old id; this file maps it to the current one, so their choice still applies and they're told the rule
+# changed. Write each change as:
+#
+#   old-id -> new-id
+#   old-id -> removed
+#
+# The built-in rule id test fails and names the line to add when an id disappears without one.

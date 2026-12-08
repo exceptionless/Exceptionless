@@ -656,13 +656,15 @@ public class ProjectHandler(
         var errors = new List<ValidationError>();
         if (rules is not null)
         {
-            ProjectStackingRules.Parse(rules, out var lineErrors);
+            var parsed = ProjectStackingRules.Parse(rules, out var lineErrors);
             errors.AddRange(lineErrors.Select(error => ValidationError.Create("rules", error)));
+            foreach (var rule in parsed.Rules.Where(r => r.Overrides is not null && !stackingEngine.IsKnownBuiltInRuleId(r.Overrides)).Take(10))
+                errors.Add(ValidationError.Create("rules", $"Line {rule.Id[ProjectStackingRules.IdPrefix.Length..]}: '{rule.Overrides}' isn't a built-in stacking rule."));
         }
 
         if (disabledRules is not null)
         {
-            foreach (string id in disabledRules.Where(id => !stackingEngine.IsBuiltInRuleId(id)).Take(10))
+            foreach (string id in disabledRules.Where(id => !stackingEngine.IsKnownBuiltInRuleId(id)).Take(10))
                 errors.Add(ValidationError.Create("disabled_rules", $"'{id}' isn't a built-in stacking rule or rule set."));
         }
 
@@ -690,8 +692,10 @@ public class ProjectHandler(
             VersionChangedUtc = project.StackingVersionChangedUtc,
             NotificationsHeldUntilUtc = isHeld ? project.StackingVersionChangedUtc + StackingVersions.NotificationHoldPeriod : null,
             Rules = project.StackingRules,
-            DisabledRules = project.DisabledStackingRules?.Where(stackingEngine.IsBuiltInRuleId).ToList() ?? [],
+            DisabledRules = project.DisabledStackingRules?.Where(stackingEngine.IsKnownBuiltInRuleId).ToList() ?? [],
             RuleSets = GetRuleSetInfos(),
+            RenamedRules = new Dictionary<string, string?>(stackingEngine.RenamedRules, StringComparer.Ordinal),
+            Platforms = [.. await stackingPreviewService.GetRecentPlatformsAsync(project)],
             UpgradeRules = upgradeRules,
             Versions = StackingVersions.Descriptions.Select(v => new StackingVersionInfo { Version = v.Version, Name = v.Name, Description = v.Description }).ToList()
         };
