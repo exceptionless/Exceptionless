@@ -1,7 +1,7 @@
 import { createUsageChartData } from '../../src/lib/features/organizations/components/usage-chart.fixtures';
 import { expect, test } from '../fixtures/e2e-test';
 
-test.use({ locale: 'en-US', timezoneId: 'UTC' });
+test.use({ locale: 'en-US', timezoneId: 'America/Chicago' });
 
 test.afterEach(async ({ page }) => {
     await page.unrouteAll({ behavior: 'wait' });
@@ -68,9 +68,8 @@ test('usage charts preserve labels, hover values, and legend interactions', asyn
 
                 // Assert
                 await expect(tooltip).toBeVisible();
-                await expect(tooltip).toContainText(
-                    datum.date.toLocaleDateString('en-US', { day: 'numeric', month: 'long', timeZone: 'UTC', year: 'numeric' })
-                );
+                const month = datum.date.toLocaleDateString('en-US', { month: 'long', timeZone: 'UTC', year: 'numeric' });
+                await expect(tooltip.getByText(month, { exact: true })).toBeVisible();
                 await expect(tooltip.locator('span.text-muted-foreground')).toHaveText([...expectedLabels].reverse());
                 await expect(tooltip.locator('span.font-mono')).toHaveText(values.reverse().map((value) => value.toLocaleString('en-US')));
             }

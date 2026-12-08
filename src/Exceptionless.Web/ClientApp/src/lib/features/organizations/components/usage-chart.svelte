@@ -6,7 +6,6 @@
     import type { UsageInfo } from '#generated/api.ts';
 
     import * as Chart from '#comp/ui/chart/index.ts';
-    import { formatDateLabel } from '#shared/dates.ts';
 
     let {
         data,
@@ -15,6 +14,12 @@
         data: (Omit<UsageInfo, 'date'> & { date: Date; organization_total?: number })[];
         showOrganizationTotal?: boolean;
     } = $props();
+
+    const billingMonthFormatter = new Intl.DateTimeFormat(undefined, {
+        month: 'long',
+        timeZone: 'UTC',
+        year: 'numeric'
+    });
 
     const chartConfig = {
         blocked: {
@@ -108,7 +113,7 @@
     >
         {#snippet tooltip()}
             <!-- Preserve the tooltip order used by the original stacked charts. -->
-            <Chart.Tooltip reverse class="min-w-57.5" indicator="line" labelFormatter={(v) => formatDateLabel(v as Date)} />
+            <Chart.Tooltip reverse class="min-w-57.5" indicator="line" labelFormatter={(value) => billingMonthFormatter.format(value as Date)} />
         {/snippet}
     </AreaChart>
 </Chart.Container>
