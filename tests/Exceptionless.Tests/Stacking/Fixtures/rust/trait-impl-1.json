@@ -1,0 +1,36 @@
+{
+  "description": "A panic inside a trait impl method: `<PgRepo as Repo>::get_order` stacks as shop::repo::PgRepo::get_order; the message has an id.",
+  "error": {
+    "type": "panic",
+    "message": "order 42 has no customer",
+    "raw_stack_trace": "thread 'main' panicked at src/repo.rs:88:14:\norder 42 has no customer\nstack backtrace:\n   0: rust_begin_unwind\n             at /rustc/82e1608dfa6e0b5569232559e3d385fea5a93112/library/std/src/panicking.rs:665:5\n   1: core::panicking::panic_fmt\n             at /rustc/82e1608dfa6e0b5569232559e3d385fea5a93112/library/core/src/panicking.rs:74:14\n   2: <shop::repo::PgRepo as shop::repo::Repo>::get_order\n             at ./src/repo.rs:88:14\n   3: shop::service::OrderService<R>::checkout\n             at ./src/service.rs:31:21\n   4: shop::main\n             at ./src/main.rs:12:5",
+    "platform": "rust"
+  },
+  "expected": {
+    "platform": "rust",
+    "group": "rust-repo-get-order",
+    "signature": {
+      "ExceptionType": "panic",
+      "Method": "shop::repo::PgRepo::get_order"
+    },
+    "frames": [
+      {
+        "name": "rust_begin_unwind",
+        "file_name": "/rustc/82e1608dfa6e0b5569232559e3d385fea5a93112/library/std/src/panicking.rs",
+        "line_number": 665,
+        "column": 5
+      },
+      {
+        "declaring_namespace": "core::panicking",
+        "name": "panic_fmt"
+      },
+      {
+        "declaring_namespace": "shop::repo::PgRepo",
+        "name": "get_order",
+        "file_name": "./src/repo.rs",
+        "line_number": 88,
+        "column": 14
+      }
+    ]
+  }
+}

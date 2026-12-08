@@ -1,0 +1,20 @@
+{
+  "description": "Legacy plain PHP with the PHP manual's exception_error_handler() turning warnings into ErrorException. Frame #0 is that handler for every warning in the app; the included template is where the warning happened.",
+  "platform": null,
+  "submission_method": null,
+  "message": null,
+  "error": {
+    "type": "ErrorException",
+    "message": "Undefined array key \"qty\"",
+    "platform": "php",
+    "raw_stack_trace": "#0 /var/www/html/templates/cart.php(22): exception_error_handler(2, 'Undefined array...', '/var/www/html/t...', 22)\n#1 /var/www/html/cart.php(40): include('/var/www/html/t...')\n#2 {main}"
+  },
+  "expected": {
+    "platform": "php",
+    "group": "legacy-cart-template-qty",
+    "signature": {
+      "ExceptionType": "ErrorException",
+      "Method": "templates/cart.php"
+    }
+  }
+}

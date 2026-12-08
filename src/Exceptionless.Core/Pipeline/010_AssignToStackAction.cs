@@ -41,15 +41,24 @@ public class AssignToStackAction : EventPipelineActionBase
         {
             if (String.IsNullOrEmpty(ctx.Event.StackId))
             {
-                // only add default signature info if no other signature info has been added
-                if (ctx.StackSignatureData.Count == 0)
+                // Platform stacking computes its own hash; everything else hashes the signature values.
+                string signatureHash;
+                if (!String.IsNullOrEmpty(ctx.SignatureHash))
                 {
-                    ctx.StackSignatureData.AddItemIfNotEmpty("Type", ctx.Event.Type);
-                    ctx.StackSignatureData.AddItemIfNotEmpty("Source", ctx.Event.Source);
+                    signatureHash = ctx.SignatureHash;
                 }
+                else
+                {
+                    // only add default signature info if no other signature info has been added
+                    if (ctx.StackSignatureData.Count == 0)
+                    {
+                        ctx.StackSignatureData.AddItemIfNotEmpty("Type", ctx.Event.Type);
+                        ctx.StackSignatureData.AddItemIfNotEmpty("Source", ctx.Event.Source);
+                    }
 
-                string signatureHash = ctx.StackSignatureData.Values.ToSHA1();
-                ctx.SignatureHash = signatureHash;
+                    signatureHash = ctx.StackSignatureData.Values.ToSHA1();
+                    ctx.SignatureHash = signatureHash;
+                }
 
                 if (stacksBySignatureHash.TryGetValue(signatureHash, out var value))
                 {
@@ -76,7 +85,7 @@ public class AssignToStackAction : EventPipelineActionBase
                         _logger.LogTrace("Creating new event stack");
                         ctx.IsNew = true;
 
-                        string title = _formattingPluginManager.GetStackTitle(ctx.Event);
+                        string title = ctx.StackTitle ?? _formattingPluginManager.GetStackTitle(ctx.Event);
                         var stack = new Stack
                         {
                             OrganizationId = ctx.Event.OrganizationId,
@@ -96,6 +105,10 @@ public class AssignToStackAction : EventPipelineActionBase
 
                         if (ctx.Event.Type == Event.KnownTypes.Session)
                             stack.Status = StackStatus.Ignored;
+
+                        ctx.PreviousStack = await GetPreviousStackAsync(ctx);
+                        if (ctx.PreviousStack is not null)
+                            CarryOver(ctx.PreviousStack, stack);
 
                         ctx.Stack = stack;
                         await _stackRepository.AddAsync(stack, o => o.Cache());
@@ -178,6 +191,50 @@ public class AssignToStackAction : EventPipelineActionBase
         {
             ctx.Event.StackId = ctx.Stack!.Id;
         });
+    }
+
+    /// <summary>
+    /// The stack the error went to with an earlier stacking version, if there is one. A log message or 404 continues
+    /// its old source or path stack only to stay ignored, snoozed or discarded: the old stack held many kinds of
+    /// message, so a new kind is still news.
+    /// </summary>
+    private async Task<Stack?> GetPreviousStackAsync(EventContext ctx)
+    {
+        foreach (string hash in ctx.PreviousSignatureHashes)
+        {
+            var stack = await _stackRepository.GetStackBySignatureHashAsync(ctx.Event.ProjectId, hash);
+            if (stack is null)
+                continue;
+
+            if (ctx.Event.IsError() || stack.Status is StackStatus.Ignored or StackStatus.Discarded or StackStatus.Snoozed)
+                return stack;
+
+            return null;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// A stack that continues one from an earlier stacking version keeps what people decided about that one: its status,
+    /// fix, snooze, criticality, references and description.
+    /// </summary>
+    private static void CarryOver(Stack previous, Stack stack)
+    {
+        stack.Status = previous.Status;
+        stack.DateFixed = previous.DateFixed;
+        stack.FixedInVersion = previous.FixedInVersion;
+        stack.SnoozeUntilUtc = previous.SnoozeUntilUtc;
+        stack.OccurrencesAreCritical = previous.OccurrencesAreCritical;
+        stack.Description = previous.Description;
+        foreach (string reference in previous.References)
+        {
+            if (!stack.References.Contains(reference))
+                stack.References.Add(reference);
+        }
+
+        // People already know about the problem, so the new stack isn't reported as new.
+        stack.IsNewNotificationPending = false;
     }
 
     public override Task ProcessAsync(EventContext ctx)

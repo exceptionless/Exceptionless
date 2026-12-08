@@ -1,5 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <EmbeddedResource Include="Stacking\Rules\BuiltIn\**\*.rules" LogicalName="stacking-rules/%(RecursiveDir)%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Stacking\Rules\BuiltIn\renamed.txt" LogicalName="stacking-rules/renamed.txt" />
+  </ItemGroup>
+  <ItemGroup>
     <None Update="Seed\predefined-saved-views.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>

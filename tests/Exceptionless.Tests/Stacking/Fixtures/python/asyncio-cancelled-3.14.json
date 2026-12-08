@@ -1,0 +1,17 @@
+{
+  "description": "Near miss (Python 3.14): the task awaiting fetch_prices is cancelled (shutdown, client disconnect), with no timeout. A cancellation is a different problem from a timeout at the same await.",
+  "error": {
+    "type": "asyncio.exceptions.CancelledError",
+    "message": "",
+    "raw_stack_trace": "Traceback (most recent call last):\n  File \"/app/worker.py\", line 8, in show\n    fn()\n    ~~^^\n  File \"/app/worker.py\", line 20, in <lambda>\n    \"cancel\": lambda: asyncio.run(prices.refresh_cancelled()),\n                      ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/lib/python3.14/asyncio/runners.py\", line 204, in run\n    return runner.run(main)\n           ~~~~~~~~~~^^^^^^\n  File \"/usr/lib/python3.14/asyncio/runners.py\", line 127, in run\n    return self._loop.run_until_complete(task)\n           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^\n  File \"/usr/lib/python3.14/asyncio/base_events.py\", line 719, in run_until_complete\n    return future.result()\n           ~~~~~~~~~~~~~^^\n  File \"/app/jobs/prices.py\", line 34, in refresh_cancelled\n    await task\n  File \"/app/jobs/prices.py\", line 18, in fetch_prices\n    await asyncio.sleep(10)\n  File \"/usr/lib/python3.14/asyncio/tasks.py\", line 702, in sleep\n    return await future\n           ^^^^^^^^^^^^\nasyncio.exceptions.CancelledError",
+    "platform": "python"
+  },
+  "expected": {
+    "platform": "python",
+    "group": "asyncio-cancelled-fetch-prices",
+    "signature": {
+      "ExceptionType": "asyncio.exceptions.CancelledError",
+      "Method": "jobs/prices.py:fetch_prices"
+    }
+  }
+}

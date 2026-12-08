@@ -1,0 +1,16 @@
+{
+  "description": "MAUI Android: a Java exception surfaces in .NET (Android.Views binding frames), with the Java stack appended after the managed one. Android.*, Java.* and android.* frames are platform code; the app frame is ProbePage.AnimateAsync.",
+  "error": {
+    "type": "Java.Lang.IllegalArgumentException",
+    "message": "Cannot set 'scaleX' to Float.NaN",
+    "raw_stack_trace": "   at Android.Views.View.set_ScaleX(Single)\n   at Microsoft.Maui.Platform.TransformationExtensions.UpdateScaleX(View, IView)\n   at Microsoft.Maui.Handlers.ViewHandler.MapScaleX(IViewHandler handler, IView view)\n   (... 10 lines ...)\n   at Microsoft.Maui.Controls.VisualElement.set_ScaleX(Double value)\n   (... 6 lines ...)\n   at Microsoft.Maui.Controls.Tweener.Step(Int64 step)\n   (... 3 lines ...)\n   at Microsoft.Maui.Animations.AnimationManager.OnFire()\n   at Microsoft.Maui.Animations.PlatformTicker.<.ctor>b__4_0(Object s, AnimatorUpdateEventArgs e)\n   (... 3 lines ...)\n--- End of stack trace from previous location ---\n   (... 2 lines ...)\n   at Android.Animation.Animator.Start()\n   at Microsoft.Maui.Animations.PlatformTicker.Start()\n   at Microsoft.Maui.Animations.AnimationManager.Start()\n   at Microsoft.Maui.Animations.AnimationManager.Add(Animation)\n   (... 2 lines ...)\n   at Microsoft.Maui.Controls.Tweener.Start()\n   (... 10 lines ...)\n   at Microsoft.Maui.Controls.ViewExtensions.ScaleXToAsync(VisualElement, Double, UInt32, Easing , CancellationToken)\n   at Microsoft.Maui.Controls.ViewExtensions.ScaleXToAsync(VisualElement, Double, UInt32 , Easing )\n   at C18Repro.ProbePage.AnimateAsync(BoxView box, String scenario, Double target)\n   (... 2 lines ...)\njava.lang.IllegalArgumentException: Cannot set 'scaleX' to Float.NaN\n\tat android.view.View.sanitizeFloatPropertyValue(View.java:18880)\n   (... 1 line ...)\n\tat android.view.View.setScaleX(View.java:18219)\n   (... 5 lines ...)\n\tat android.animation.ValueAnimator.animateValue(ValueAnimator.java:1645)\n\tat android.animation.ValueAnimator.setCurrentFraction(ValueAnimator.java:771)\n\tat android.animation.ValueAnimator.setCurrentPlayTime(ValueAnimator.java:734)\n\tat android.animation.ValueAnimator.start(ValueAnimator.java:1154)"
+  },
+  "expected": {
+    "platform": "dotnet",
+    "group": "maui-probe-animate-nan",
+    "signature": {
+      "ExceptionType": "Java.Lang.IllegalArgumentException",
+      "Method": "C18Repro.ProbePage.AnimateAsync"
+    }
+  }
+}

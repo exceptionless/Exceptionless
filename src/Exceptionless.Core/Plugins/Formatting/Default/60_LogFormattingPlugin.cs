@@ -1,6 +1,7 @@
 ﻿using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Pipeline;
+using Exceptionless.Core.Stacking;
 using Foundatio.Serializer;
 using Microsoft.Extensions.Logging;
 
@@ -23,7 +24,13 @@ public sealed class LogFormattingPlugin : FormattingPluginBase
 
         var data = new Dictionary<string, object>();
         string? source = stack.SignatureInfo.GetString("Source");
-        if (!String.IsNullOrWhiteSpace(source) && String.Equals(source, stack.Title))
+
+        // With platform-aware stacking a log stack is one kind of message from a source, titled with the message.
+        bool isMessage = stack.SignatureInfo.ContainsKey("Message") || stack.SignatureInfo.ContainsKey("Rule");
+        if (isMessage)
+            data.Add("Pattern", true);
+
+        if (!String.IsNullOrWhiteSpace(source) && (isMessage || String.Equals(source, stack.Title)))
         {
             string[] parts = source.Split(new[] { '.' }, StringSplitOptions.RemoveEmptyEntries);
             if (parts.Length > 1 && !String.Equals(source, parts.Last()) && parts.All(p => p.IsValidIdentifier()))
@@ -31,7 +38,16 @@ public sealed class LogFormattingPlugin : FormattingPluginBase
                 data.Add("Source", source);
                 data.Add("SourceShortName", parts.Last());
             }
+            else if (isMessage)
+            {
+                data.Add("Source", source);
+                data.Add("SourceShortName", source);
+            }
         }
+
+        string? level = stack.SignatureInfo.GetString("Level");
+        if (!String.IsNullOrWhiteSpace(level))
+            data.Add("Level", level);
 
         return new SummaryData { Id = stack.Id, TemplateKey = "stack-log-summary", Data = data };
     }
@@ -75,7 +91,7 @@ public sealed class LogFormattingPlugin : FormattingPluginBase
 
         string notificationType = "Log message";
         if (isNew)
-            notificationType = "New log source";
+            notificationType = project.GetStackingVersion() >= StackingVersions.Platform ? "New log message" : "New log source";
         else if (isRegression)
             notificationType = "Log regression";
 
@@ -107,7 +123,7 @@ public sealed class LogFormattingPlugin : FormattingPluginBase
 
         string notificationType = "log message";
         if (isNew)
-            notificationType = "new log source";
+            notificationType = project.GetStackingVersion() >= StackingVersions.Platform ? "new log message" : "new log source";
         else if (isRegression)
             notificationType = "log regression";
 

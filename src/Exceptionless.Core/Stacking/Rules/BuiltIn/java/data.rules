@@ -1,0 +1,24 @@
+# Data drivers
+# JDBC drivers, connection pools, JDBC proxies and data store clients. One driver exception covers every SQL error, so its message or code tells a unique key violation from a foreign key violation behind the same save.
+
+# id library-postgresql
+namespace:org.postgresql,com.mysql,org.mariadb,oracle.jdbc,oracle.ucp,com.microsoft.sqlserver,org.h2,org.sqlite,org.hsqldb,org.apache.derby,com.zaxxer.hikari,org.apache.commons.dbcp2,com.mchange,net.sf.log4jdbc,com.p6spy,net.ttddyy,redis.clients,io.lettuce,org.redisson,com.mongodb,org.mongodb,org.elasticsearch,co.elastic,com.datastax,org.apache.kafka,com.rabbitmq,software.amazon.awssdk,com.amazonaws,com.google.cloud,com.azure -> library
+# PostgreSQL names the problem and the constraint on the first line: ERROR: duplicate key value violates unique constraint "uk_program_name"
+# id include-message-psql-exception
+type:org.postgresql.util.PSQLException,com.microsoft.sqlserver.jdbc.SQLServerException -> include-message
+# ...except where it quotes the value: ERROR: invalid input syntax for type uuid: "abc"
+# id message-psql-exception
+type:org.postgresql.util.PSQLException message:"ERROR: invalid input syntax for type {code}:*" -> message "ERROR: invalid input syntax for type {code}"
+# id message-psql-exception-2
+type:org.postgresql.util.PSQLException message:"ERROR: invalid input value for enum {code}:*" -> message "ERROR: invalid input value for enum {code}"
+# id parameterize-sql-server-exception
+type:com.microsoft.sqlserver.jdbc.SQLServerException -> parameterize "The duplicate key value is (*)."
+# MySQL and MariaDB raise one error, with one SQLSTATE, for every constraint; the message says which kind failed:
+# Duplicate entry 'a@b.com' for key 'users.email', Cannot add or update a child row: a foreign key constraint fails (...)
+# id split-sql-duplicate-key
+type:java.sql.SQLIntegrityConstraintViolationException,java.sql.BatchUpdateException message:"Duplicate entry *","(conn=*) Duplicate entry *" -> split duplicate-key
+# id split-sql-foreign-key
+type:java.sql.SQLIntegrityConstraintViolationException,java.sql.BatchUpdateException message:"Cannot add or update a child row*","Cannot delete or update a parent row*","(conn=*) Cannot add or update a child row*","(conn=*) Cannot delete or update a parent row*" -> split foreign-key
+# Oracle: ORA-00001: unique constraint (APP.UK_EMAIL) violated
+# id code-oracle-error
+message:"{code}: *" value:ORA-* -> code OracleError

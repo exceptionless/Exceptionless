@@ -6770,6 +6770,247 @@
         }
       }
     },
+    "/api/v2/projects/{id}/stacking": {
+      "get": {
+        "tags": [
+          "Project"
+        ],
+        "summary": "Get stacking settings",
+        "description": "Gets the stacking version the project groups events into stacks with, the versions it can use, the project\u0027s stacking rules, and the built-in rules it can turn off.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The identifier of the project.",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-zA-Z\\d]{24,36}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectStackingSettings"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The project could not be found.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Project"
+        ],
+        "summary": "Change stacking settings",
+        "description": "Upgrades the stacking version, changes the project\u0027s stacking rules, turns built-in rules off or on, or a combination. The version can\u0027t be downgraded. An upgrade to platform-aware stacking adds rules converted from the User Namespaces and Common Methods settings. After an upgrade, new errors go into new stacks that keep the previous stack\u0027s status, critical flag and references, and new stacks don\u0027t send new error notifications for a day. Rules apply to new events.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The identifier of the project.",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-zA-Z\\d]{24,36}$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "The stacking version, rules and disabled built-in rules to use. Omitted settings are unchanged.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateProjectStackingSettings"
+              }
+            },
+            "application/*\u002Bjson": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateProjectStackingSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectStackingSettings"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The project could not be found.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The stacking version is not valid or is older than the project\u0027s version, or a stacking rule or disabled rule id is not valid.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/projects/{id}/stacking/preview": {
+      "get": {
+        "tags": [
+          "Project"
+        ],
+        "summary": "Preview a stacking version",
+        "description": "Restacks the project\u0027s most recent errors with a stacking version and reports how many stacks would be combined or divided, without changing anything.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The identifier of the project.",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-zA-Z\\d]{24,36}$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "description": "The stacking version to preview. Defaults to the newest version.",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StackingPreview"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The project could not be found.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The stacking version is not valid or is older than the project\u0027s version.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/projects/{id}/stacking/test": {
+      "post": {
+        "tags": [
+          "Project"
+        ],
+        "summary": "Test stacking rules",
+        "description": "Restacks the project\u0027s most recent errors with draft stacking rules and reports how many stacks would be combined or divided and how many errors each rule matched, without changing anything. A project on legacy stacking is tested with platform-aware stacking, which rules apply to.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The identifier of the project.",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-zA-Z\\d]{24,36}$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "The draft rules and the built-in rules to turn off.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TestStackingRules"
+              }
+            },
+            "application/*\u002Bjson": {
+              "schema": {
+                "$ref": "#/components/schemas/TestStackingRules"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StackingPreview"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The project could not be found.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A stacking rule or a disabled rule id is not valid.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v2/projects/{id}/environments/discarded": {
       "get": {
         "tags": [
@@ -9700,7 +9941,7 @@
           "Event"
         ],
         "summary": "Submit event by POST",
-        "description": "You can create an event by posting any uncompressed or compressed (gzip or deflate) string or json object. If we know how to handle it we will create a new event. If none of the JSON properties match the event object then we will create a new event and place your JSON object into the events data collection.\n\nYou can also post a multi-line string. We automatically split strings by the \\n character and create a new log event for every line.\n\nSimple event:\n\u0060\u0060\u0060{ \u0022message\u0022: \u0022Exceptionless is amazing!\u0022 }\u0060\u0060\u0060\n\nSimple log event with user identity:\n\u0060\u0060\u0060{ \u0022type\u0022: \u0022log\u0022, \u0022message\u0022: \u0022Exceptionless is amazing!\u0022, \u0022date\u0022:\u00222030-01-01T12:00:00.0000000-05:00\u0022, \u0022@user\u0022:{ \u0022identity\u0022:\u0022123456789\u0022, \u0022name\u0022: \u0022Test User\u0022 } }\u0060\u0060\u0060\n\nMultiple events from string content:\n\u0060\u0060\u0060Exceptionless is amazing!\nExceptionless is really amazing!\u0060\u0060\u0060\n\nSimple error:\n\u0060\u0060\u0060{ \u0022type\u0022: \u0022error\u0022, \u0022date\u0022:\u00222030-01-01T12:00:00.0000000-05:00\u0022, \u0022@simple_error\u0022: { \u0022message\u0022: \u0022Simple Exception\u0022, \u0022type\u0022: \u0022System.Exception\u0022, \u0022stack_trace\u0022: \u0022   at Client.Tests.ExceptionlessClientTests.CanSubmitSimpleException() in ExceptionlessClientTests.cs:line 77\u0022 } }\u0060\u0060\u0060",
+        "description": "You can create an event by posting any uncompressed or compressed (gzip or deflate) string or json object. If we know how to handle it we will create a new event. If none of the JSON properties match the event object then we will create a new event and place your JSON object into the events data collection.\n\nYou can also post a multi-line string. We automatically split strings by the \\n character and create a new log event for every line.\n\nSimple event:\n\u0060\u0060\u0060{ \u0022message\u0022: \u0022Exceptionless is amazing!\u0022 }\u0060\u0060\u0060\n\nSimple log event with user identity:\n\u0060\u0060\u0060{ \u0022type\u0022: \u0022log\u0022, \u0022message\u0022: \u0022Exceptionless is amazing!\u0022, \u0022date\u0022:\u00222030-01-01T12:00:00.0000000-05:00\u0022, \u0022@user\u0022:{ \u0022identity\u0022:\u0022123456789\u0022, \u0022name\u0022: \u0022Test User\u0022 } }\u0060\u0060\u0060\n\nMultiple events from string content:\n\u0060\u0060\u0060Exceptionless is amazing!\nExceptionless is really amazing!\u0060\u0060\u0060\n\nError with a raw stack trace (the server parses it and stacks the error):\n\u0060\u0060\u0060{ \u0022type\u0022: \u0022error\u0022, \u0022date\u0022:\u00222030-01-01T12:00:00.0000000-05:00\u0022, \u0022@error\u0022: { \u0022message\u0022: \u0022Simple Exception\u0022, \u0022type\u0022: \u0022System.Exception\u0022, \u0022raw_stack_trace\u0022: \u0022   at Client.Tests.ExceptionlessClientTests.CanSubmitSimpleException() in ExceptionlessClientTests.cs:line 77\u0022 } }\u0060\u0060\u0060",
         "parameters": [
           {
             "name": "userAgent",
@@ -10062,7 +10303,7 @@
           "Event"
         ],
         "summary": "Submit event by POST for a specific project",
-        "description": "You can create an event by posting any uncompressed or compressed (gzip or deflate) string or json object. If we know how to handle it we will create a new event. If none of the JSON properties match the event object then we will create a new event and place your JSON object into the events data collection.\n\nYou can also post a multi-line string. We automatically split strings by the \\n character and create a new log event for every line.\n\nSimple event:\n\u0060\u0060\u0060{ \u0022message\u0022: \u0022Exceptionless is amazing!\u0022 }\u0060\u0060\u0060\n\nSimple log event with user identity:\n\u0060\u0060\u0060{ \u0022type\u0022: \u0022log\u0022, \u0022message\u0022: \u0022Exceptionless is amazing!\u0022, \u0022date\u0022:\u00222030-01-01T12:00:00.0000000-05:00\u0022, \u0022@user\u0022:{ \u0022identity\u0022:\u0022123456789\u0022, \u0022name\u0022: \u0022Test User\u0022 } }\u0060\u0060\u0060\n\nMultiple events from string content:\n\u0060\u0060\u0060Exceptionless is amazing!\nExceptionless is really amazing!\u0060\u0060\u0060\n\nSimple error:\n\u0060\u0060\u0060{ \u0022type\u0022: \u0022error\u0022, \u0022date\u0022:\u00222030-01-01T12:00:00.0000000-05:00\u0022, \u0022@simple_error\u0022: { \u0022message\u0022: \u0022Simple Exception\u0022, \u0022type\u0022: \u0022System.Exception\u0022, \u0022stack_trace\u0022: \u0022   at Client.Tests.ExceptionlessClientTests.CanSubmitSimpleException() in ExceptionlessClientTests.cs:line 77\u0022 } }\u0060\u0060\u0060",
+        "description": "You can create an event by posting any uncompressed or compressed (gzip or deflate) string or json object. If we know how to handle it we will create a new event. If none of the JSON properties match the event object then we will create a new event and place your JSON object into the events data collection.\n\nYou can also post a multi-line string. We automatically split strings by the \\n character and create a new log event for every line.\n\nSimple event:\n\u0060\u0060\u0060{ \u0022message\u0022: \u0022Exceptionless is amazing!\u0022 }\u0060\u0060\u0060\n\nSimple log event with user identity:\n\u0060\u0060\u0060{ \u0022type\u0022: \u0022log\u0022, \u0022message\u0022: \u0022Exceptionless is amazing!\u0022, \u0022date\u0022:\u00222030-01-01T12:00:00.0000000-05:00\u0022, \u0022@user\u0022:{ \u0022identity\u0022:\u0022123456789\u0022, \u0022name\u0022: \u0022Test User\u0022 } }\u0060\u0060\u0060\n\nMultiple events from string content:\n\u0060\u0060\u0060Exceptionless is amazing!\nExceptionless is really amazing!\u0060\u0060\u0060\n\nError with a raw stack trace (the server parses it and stacks the error):\n\u0060\u0060\u0060{ \u0022type\u0022: \u0022error\u0022, \u0022date\u0022:\u00222030-01-01T12:00:00.0000000-05:00\u0022, \u0022@error\u0022: { \u0022message\u0022: \u0022Simple Exception\u0022, \u0022type\u0022: \u0022System.Exception\u0022, \u0022raw_stack_trace\u0022: \u0022   at Client.Tests.ExceptionlessClientTests.CanSubmitSimpleException() in ExceptionlessClientTests.cs:line 77\u0022 } }\u0060\u0060\u0060",
         "parameters": [
           {
             "name": "projectId",
@@ -14380,6 +14621,95 @@
           }
         }
       },
+      "ProjectStackingSettings": {
+        "required": [
+          "version",
+          "latest_version",
+          "disabled_rules",
+          "rule_sets",
+          "renamed_rules",
+          "platforms",
+          "versions"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "description": "The stacking version the project groups events with.",
+            "format": "int32"
+          },
+          "latest_version": {
+            "type": "integer",
+            "description": "The newest stacking version.",
+            "format": "int32"
+          },
+          "version_changed_utc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "When the stacking version last changed, if it ever did.",
+            "format": "date-time"
+          },
+          "notifications_held_until_utc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Until when new stacks don\u0027t send new-error notifications, after a recent version change. Null otherwise.",
+            "format": "date-time"
+          },
+          "rules": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The project\u0027s own stacking rules, one per line. They apply to platform-aware stacking, before the built-in rules."
+          },
+          "disabled_rules": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The built-in rule sets and rules the project turned off, as saved: a set\u0027s id, or a rule\u0027s id@revision.\nThe rule changed since when its revision differs, or its id is in RenamedRules."
+          },
+          "rule_sets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StackingRuleSetInfo"
+            },
+            "description": "The built-in rules platform-aware stacking applies after the project\u0027s own, by platform and framework. They\nimprove over time, and the project picks up every change to a rule it hasn\u0027t turned off or overridden."
+          },
+          "renamed_rules": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Built-in rule ids that were renamed or moved, mapped to the rule\u0027s current id, or to null for a rule that was\nremoved. A turned off or overridden rule whose saved id is here changed since the project saved it."
+          },
+          "platforms": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The platforms of the project\u0027s recent errors, most common first. Empty when it has none."
+          },
+          "upgrade_rules": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The rule an upgrade to platform-aware stacking adds to the project\u0027s rules, converted from its Common Methods\nsetting. Null when there is nothing to convert. User Namespaces keeps applying, after the built-in rules."
+          },
+          "versions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StackingVersionInfo"
+            },
+            "description": "All stacking versions. A project can only upgrade to a newer one."
+          }
+        }
+      },
       "RecordProductTourResult": {
         "required": [
           "recorded_utc"
@@ -14703,6 +15033,215 @@
           }
         }
       },
+      "StackingPreview": {
+        "required": [
+          "version",
+          "events_sampled",
+          "stacks_before",
+          "stacks_after",
+          "merged_stacks",
+          "split_stacks",
+          "merges",
+          "splits",
+          "rule_hits"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "description": "The stacking version the preview restacked with.",
+            "format": "int32"
+          },
+          "events_sampled": {
+            "type": "integer",
+            "description": "How many recent errors were restacked.",
+            "format": "int32"
+          },
+          "stacks_before": {
+            "type": "integer",
+            "description": "How many stacks the sampled errors are in now.",
+            "format": "int32"
+          },
+          "stacks_after": {
+            "type": "integer",
+            "description": "How many stacks the sampled errors would be in.",
+            "format": "int32"
+          },
+          "merged_stacks": {
+            "type": "integer",
+            "description": "How many current stacks would be combined with another stack.",
+            "format": "int32"
+          },
+          "split_stacks": {
+            "type": "integer",
+            "description": "How many current stacks would be divided into more than one stack.",
+            "format": "int32"
+          },
+          "merges": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/StackingPreviewStack"
+              }
+            },
+            "description": "Examples of current stacks that would be combined, one list per combined stack."
+          },
+          "splits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StackingPreviewSplit"
+            },
+            "description": "Examples of current stacks that would be divided."
+          },
+          "rule_hits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StackingRuleHits"
+            },
+            "description": "When testing rules: how many sampled errors each rule matched, by rule id (custom:line for the project\u0027s\nown rules). Rules that matched nothing are left out."
+          }
+        }
+      },
+      "StackingPreviewSplit": {
+        "required": [
+          "stack",
+          "new_stack_count"
+        ],
+        "type": "object",
+        "properties": {
+          "stack": {
+            "$ref": "#/components/schemas/StackingPreviewStack"
+          },
+          "new_stack_count": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "StackingPreviewStack": {
+        "required": [
+          "id",
+          "title"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "StackingRuleHits": {
+        "required": [
+          "id",
+          "events"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "events": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "description": "How many sampled errors a stacking rule matched."
+      },
+      "StackingRuleInfo": {
+        "required": [
+          "id",
+          "revision",
+          "text"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The rule\u0027s id, such as dotnet/efcore:library-save-changes. It stays the same when the rule changes; when\nthe rule is renamed or moved, RenamedRules maps the old id to the new one."
+          },
+          "revision": {
+            "type": "string",
+            "description": "A hash of the rule\u0027s text, which changes whenever the rule does. Save id@revision to turn the rule off or\noverride it, so a later change can be pointed out."
+          },
+          "text": {
+            "type": "string",
+            "description": "The rule, in the same syntax as the project\u0027s own rules."
+          },
+          "comment": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Why the rule exists."
+          }
+        }
+      },
+      "StackingRuleSetInfo": {
+        "required": [
+          "id",
+          "platform",
+          "name",
+          "title",
+          "rules"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The rule set\u0027s id, such as dotnet/efcore. Add it to the disabled rules to turn off every rule in the set."
+          },
+          "platform": {
+            "type": "string",
+            "description": "The platform the rules apply to, such as dotnet."
+          },
+          "name": {
+            "type": "string",
+            "description": "The set\u0027s name. A platform\u0027s own rules are named base."
+          },
+          "title": {
+            "type": "string"
+          },
+          "description": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "rules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StackingRuleInfo"
+            }
+          }
+        }
+      },
+      "StackingVersionInfo": {
+        "required": [
+          "version",
+          "name",
+          "description"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          }
+        }
+      },
       "StackStatus": {
         "enum": [
           "open",
@@ -14732,6 +15271,28 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "TestStackingRules": {
+        "type": "object",
+        "properties": {
+          "rules": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The draft rules to test, one per line."
+          },
+          "disabled_rules": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The draft built-in rule sets and rules to turn off: set ids, and rule ids or id@revision."
           }
         }
       },
@@ -14919,6 +15480,36 @@
               "boolean"
             ],
             "description": "If true, events from environments that are not listed and events without an environment can send notifications."
+          }
+        }
+      },
+      "UpdateProjectStackingSettings": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "The stacking version to use. Omit to keep the current version; only an upgrade is allowed.",
+            "format": "int32"
+          },
+          "rules": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The project\u0027s stacking rules, one per line. Omit to keep the current rules; send an empty string to remove them."
+          },
+          "disabled_rules": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The built-in rule sets and rules to turn off: set ids, and rule ids or id@revision. Omit to keep the current\nlist; send an empty list to turn every built-in rule on."
           }
         }
       },

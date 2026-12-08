@@ -1,0 +1,16 @@
+{
+  "description": "The same exception printed by the runtime's own ToString() (Program.<Iterator>d__3.MoveNext). Must stack with the demystified one.",
+  "error": {
+    "type": "System.InvalidOperationException",
+    "message": "Collection was modified; enumeration operation may not execute.",
+    "raw_stack_trace": "System.InvalidOperationException: Collection was modified; enumeration operation may not execute.\n   at System.ThrowHelper.ThrowInvalidOperationException_InvalidOperation_EnumFailedVersion()\n   at System.Collections.Generic.List`1.Enumerator.MoveNextRare()\n   at Program.<Iterator>d__3.MoveNext()\n   at System.Linq.Enumerable.SelectEnumerableIterator`2.MoveNext()\n   at System.String.Join(String separator, IEnumerable`1 values)\n   at Program.GenericClass`1.GenericMethod[TSubType](TSubType& value)\n   at Program.<MethodAsync>d__4.MoveNext()\n--- End of stack trace from previous location where exception was thrown ---\n   at System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw()\n   at System.Runtime.CompilerServices.TaskAwaiter.HandleNonSuccessAndDebuggerNotification(Task task)\n   at System.Runtime.CompilerServices.TaskAwaiter`1.GetResult()\n   at Program.<MethodAsync>d__5`1.MoveNext()\n--- End of stack trace from previous location where exception was thrown ---\n   at System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw()\n   at System.Runtime.CompilerServices.TaskAwaiter.HandleNonSuccessAndDebuggerNotification(Task task)\n   at System.Runtime.CompilerServices.TaskAwaiter`1.GetResult()\n   at Program.<>c__DisplayClass8_0.<Method>b__0()\n   at Program.<>c__DisplayClass8_0.<Method>b__1()\n   at Program.RunLambda(Func`1 lambda)\n   at Program.Method(String value)\n   at Program.<RefMethod>g__LocalFuncRefReturn|10_1(<>c__DisplayClass10_0& )\n   at Program.<RefMethod>g__LocalFuncParam|10_0(String val, <>c__DisplayClass10_0& )\n   at Program.RefMethod(String value)\n   at Program.<>c.<.cctor>b__18_1(String s, Boolean b)\n   at Program.<>c.<.cctor>b__18_0(String s, Boolean b)\n   at Program.Start(ValueTuple`2 param)\n   at Program.<Start>g__LocalFunc1|11_0(Int64 l)\n   at Program.<Start>g__LocalFunc2|11_1(Boolean b1, Boolean b2)\n   at Program.Start()\n   at Program.<>c.<.ctor>b__1_0()\n   at Program.<>c__DisplayClass2_0.<.ctor>b__0(Object state)\n   at Program.RunAction(Action`1 lambda, Object state)\n   at Program..ctor(Action action)\n   at Program..ctor()\n   at Program.Main(String[] args)"
+  },
+  "expected": {
+    "platform": "dotnet",
+    "group": "demystifier-iterator",
+    "signature": {
+      "ExceptionType": "System.InvalidOperationException",
+      "Method": "Program.Iterator"
+    }
+  }
+}

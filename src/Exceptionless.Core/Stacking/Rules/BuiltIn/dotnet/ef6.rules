@@ -1,0 +1,5 @@
+# Entity Framework 6
+# Update and command exceptions wrap the database provider's exception, and the execution strategy's retry limit wraps the last transient error.
+
+# id unwrap-db-update-exception
+type:System.Data.Entity.Infrastructure.DbUpdateException,System.Data.Entity.Core.UpdateException,System.Data.Entity.Core.EntityCommandExecutionException,System.Data.Entity.Infrastructure.RetryLimitExceededException -> unwrap

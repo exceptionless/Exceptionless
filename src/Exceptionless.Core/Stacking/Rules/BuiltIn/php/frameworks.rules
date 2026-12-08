@@ -1,0 +1,5 @@
+# Other frameworks
+# CodeIgniter, Yii, Slim, Laminas and Zend Framework, CakePHP and Phalcon.
+
+# id library-code-igniter
+namespace:CodeIgniter,yii,Slim,Laminas,Mezzio,Zend,Cake,Phalcon -> library

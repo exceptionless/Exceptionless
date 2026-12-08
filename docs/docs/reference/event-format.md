@@ -9,7 +9,6 @@ sources:
   - src/Exceptionless.Core/Models/Data/StackFrame.cs
   - src/Exceptionless.Core/Models/Data/Method.cs
   - src/Exceptionless.Core/Models/Data/Module.cs
-  - src/Exceptionless.Core/Models/Data/SimpleError.cs
   - src/Exceptionless.Core/Models/Data/RequestInfo.cs
   - src/Exceptionless.Core/Models/Data/EnvironmentInfo.cs
   - src/Exceptionless.Core/Models/Data/UserInfo.cs
@@ -55,10 +54,10 @@ Property names are `snake_case`. Dates are ISO 8601 strings with a UTC offset.
   "environment": "production",
   "count": 1,
   "data": {
-    "@simple_error": {
+    "@error": {
       "message": "Payment provider timed out",
       "type": "System.TimeoutException",
-      "stack_trace": "   at Payments.Client.ChargeAsync() in Client.cs:line 42"
+      "raw_stack_trace": "   at Payments.Client.ChargeAsync() in Client.cs:line 42"
     },
     "@user": { "identity": "user-1042", "name": "Ana Lopez" },
     "@version": "2.4.1",
@@ -74,7 +73,7 @@ the current time: the server discards events dated more than three days in the p
 
 | Field          | Type             | Description                                                                                                                                                                                                                                            |
 | -------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `type`         | string           | The [event type](#event-types), 1 to 100 characters. When it's missing, the server uses `error` if `data` has `@error` or `@simple_error`, and `log` otherwise.                                                                                        |
+| `type`         | string           | The [event type](#event-types), 1 to 100 characters. When it's missing, the server uses `error` if `data` has `@error`, and `log` otherwise.                                                                                                           |
 | `source`       | string           | Where the event came from: a logger name, a feature name, a request path, or a machine name. Values longer than 2,000 characters are truncated.                                                                                                        |
 | `date`         | string           | When the event happened. When it's missing, the server uses the time it parsed the event. A date in the future is moved to the current time. Events dated more than three days in the past, or older than the organization's retention, are discarded. |
 | `message`      | string           | A short description. Values longer than 2,000 characters are truncated. For errors without a message, the server copies the error's message.                                                                                                           |
@@ -118,7 +117,7 @@ Don't confuse it with the `@environment` data key, which describes the machine a
 
 | Type         | Meaning                                                                                                                                                                          |
 | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `error`      | An error or exception. Put the details in `@error` or `@simple_error`; errors are stacked by their stack trace.                                                                  |
+| `error`      | An error or exception. Put the details in `@error`; errors are [stacked](/docs/concepts/stacking/#how-errors-are-stacked) by where they happened in your code.                   |
 | `log`        | A log message. Put the level in `@level` and the logger name in `source`.                                                                                                        |
 | `usage`      | Feature usage. Put the feature name in `source`. See [Feature usage](/docs/feature-usage/).                                                                                      |
 | `404`        | A resource that wasn't found. Include `@request`; when `source` is empty the server sets it to the request method and path.                                                      |
@@ -137,8 +136,7 @@ value as custom data under the same key prefixed with `_`, for example `_@user`.
 
 | Key                  | Shape                                   | Set by                                                                            |
 | -------------------- | --------------------------------------- | --------------------------------------------------------------------------------- |
-| `@error`             | [Error](#error)                         | Clients that can read the full exception.                                         |
-| `@simple_error`      | [Simple error](#simple-error)           | Clients and scripts that only have a message and a trace.                         |
+| `@error`             | [Error](#error)                         | Clients and scripts, for errors and exceptions.                                   |
 | `@request`           | [Request](#request)                     | Clients running in a web request or a browser.                                    |
 | `@environment`       | [Environment info](#environment-info)   | Clients that can read the machine and process.                                    |
 | `@user`              | [User](#user)                           | The app, to identify the user an event happened to.                               |
@@ -155,18 +153,23 @@ value as custom data under the same key prefixed with `_`, for example `_@user`.
 
 ### Error {#error}
 
-`@error` holds a structured exception. Inner exceptions nest in `inner`.
+`@error` holds an error or exception. Send the stack trace as text in `raw_stack_trace`, exactly as the runtime
+printed it; the server parses it into `stack_trace` frames and [stacks the error](/docs/concepts/stacking/#how-errors-are-stacked).
+Inner exceptions (causes) nest in `inner`, outermost first, each with its own `raw_stack_trace`.
 
-| Field           | Type                            | Description                                                               |
-| --------------- | ------------------------------- | ------------------------------------------------------------------------- |
-| `message`       | string                          | The exception message.                                                    |
-| `type`          | string                          | The full exception type name, such as `System.InvalidOperationException`. |
-| `code`          | string                          | An error code, if the platform has one.                                   |
-| `data`          | object                          | Extra values. `@ext` holds additional exception properties.               |
-| `inner`         | object                          | The inner error, with the same fields except `modules`.                   |
-| `stack_trace`   | array of [frames](#stack-frame) | The stack frames.                                                         |
-| `target_method` | [method](#stack-frame)          | The method that threw.                                                    |
-| `modules`       | array of [modules](#module)     | Loaded assemblies or scripts. Only on the outermost error.                |
+| Field             | Type                            | Description                                                                                                                                                                                                               |
+| ----------------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `message`         | string                          | The error message.                                                                                                                                                                                                        |
+| `type`            | string                          | The full error type name as the runtime reports it, such as `System.InvalidOperationException` or `TypeError`.                                                                                                            |
+| `raw_stack_trace` | string                          | The stack trace exactly as the runtime printed it, such as `error.stack` or `Exception.StackTrace`. Don't trim or reformat it.                                                                                            |
+| `platform`        | string                          | Optional: the platform: `dotnet`, `javascript`, `java`, `python`, `go`, `php`, `ruby`, or another language name. The server detects it from the stack trace; this helps when the trace is ambiguous. Only on the outermost error. |
+| `code`            | string                          | An error code, if the platform has one.                                                                                                                                                                                   |
+| `data`            | object                          | Extra values. `@ext` holds the error's own properties, such as an error code, SQL error number or HTTP status, which can tell errors of one type apart.                                                                   |
+| `inner`           | object                          | The inner error (cause), with the same fields except `modules` and `platform`.                                                                                                                                            |
+| `inner_errors`    | array of objects                | The errors an aggregate error wraps, such as .NET `AggregateException.InnerExceptions` or JavaScript `AggregateError.errors`, each with the same fields as `inner`.                                                       |
+| `stack_trace`     | array of [frames](#stack-frame) | The parsed stack frames. The server fills this from `raw_stack_trace`; clients don't need to send it.                                                                                                                     |
+| `target_method`   | [method](#stack-frame)          | The method that threw.                                                                                                                                                                                                    |
+| `modules`         | array of [modules](#module)     | Loaded assemblies or scripts. Only on the outermost error.                                                                                                                                                                |
 
 #### Stack frame {#stack-frame}
 
@@ -180,7 +183,7 @@ and `column`.
 | `declaring_type`      | string           | The class or type.                                                              |
 | `parameters`          | array            | Objects with `name`, `type`, `type_namespace`, `generic_arguments`, and `data`. |
 | `generic_arguments`   | array of strings | Generic type arguments.                                                         |
-| `is_signature_target` | boolean          | Marks the frame used to build the stack signature.                              |
+| `is_signature_target` | boolean          | Set by the server on the frame the stack signature used.                        |
 | `module_id`           | integer          | The `module_id` of the module the frame belongs to.                             |
 | `file_name`           | string           | The source file or script URL.                                                  |
 | `line_number`         | integer          | The line number.                                                                |
@@ -198,19 +201,6 @@ and `column`.
 | `created_date`  | string  | When the module file was created.       |
 | `modified_date` | string  | When the module file was last modified. |
 | `data`          | object  | Extra values, such as `PublicKeyToken`. |
-
-### Simple error {#simple-error}
-
-`@simple_error` is for errors where you only have text. The server stacks simple errors by `type` and a hash of
-`stack_trace`.
-
-| Field         | Type   | Description                                       |
-| ------------- | ------ | ------------------------------------------------- |
-| `message`     | string | The error message.                                |
-| `type`        | string | The error type or class name.                     |
-| `stack_trace` | string | The stack trace as one string.                    |
-| `data`        | object | Extra values. `@ext` holds additional properties. |
-| `inner`       | object | The inner error, with the same fields.            |
 
 ### Request {#request}
 

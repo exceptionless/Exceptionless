@@ -1,0 +1,15 @@
+{
+  "description": "Same problem: sizes glued to the unit (12.3MB)",
+  "error": {
+    "type": "ApplicationError",
+    "message": "Payload of 48MB exceeds the 10MB limit"
+  },
+  "expected": {
+    "platform": "generic",
+    "group": "msg-payload-size",
+    "signature": {
+      "ExceptionType": "ApplicationError",
+      "Message": "Payload of <n>MB exceeds the <n>MB limit"
+    }
+  }
+}

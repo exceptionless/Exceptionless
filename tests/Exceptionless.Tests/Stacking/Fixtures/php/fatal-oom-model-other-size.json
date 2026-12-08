@@ -1,0 +1,19 @@
+{
+  "description": "The same out-of-memory fatal with another memory_limit and allocation size.",
+  "platform": null,
+  "submission_method": null,
+  "message": null,
+  "error": {
+    "type": "Symfony\\Component\\ErrorHandler\\Error\\FatalError",
+    "message": "Allowed memory size of 268435456 bytes exhausted (tried to allocate 4096 bytes)",
+    "raw_stack_trace": "#0 {main}"
+  },
+  "expected": {
+    "platform": "php",
+    "group": "fatal-oom",
+    "signature": {
+      "ExceptionType": "Symfony\\Component\\ErrorHandler\\Error\\FatalError",
+      "Message": "Allowed memory size of <n> bytes exhausted (tried to allocate <n> bytes)"
+    }
+  }
+}

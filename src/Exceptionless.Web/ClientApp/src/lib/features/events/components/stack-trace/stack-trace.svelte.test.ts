@@ -77,4 +77,111 @@ describe('StackTrace', () => {
 
         expectHorizontalStackTraceScroll(container);
     });
+
+    it('shows the raw stack trace for a level that has no parsed frames', () => {
+        // Arrange
+        const error: ErrorInfo = {
+            message: 'boom',
+            raw_stack_trace: 'at Example.Run() in Example.cs:line 3',
+            type: 'System.Exception'
+        };
+
+        // Act
+        const { container } = render(StackTrace, { error });
+
+        // Assert
+        expect(container.querySelector('[data-slot="raw-stack-trace"]')?.textContent).toBe('at Example.Run() in Example.cs:line 3');
+        expect(container.querySelector('[data-slot="stack-trace-frames"]')).toBeNull();
+    });
+
+    it('shows the raw stack trace the runtime printed over the frames the server parsed from it', () => {
+        // Arrange
+        const error: ErrorInfo = {
+            raw_stack_trace: 'TypeError: x is undefined\n    at submitOrder (checkout.ts:42:13)',
+            stack_trace: [{ column: 13, file_name: 'checkout.ts', line_number: 42, name: 'submitOrder' }],
+            type: 'TypeError'
+        };
+
+        // Act
+        const { container } = render(StackTrace, { error });
+
+        // Assert
+        expect(container.querySelector('[data-slot="raw-stack-trace"]')?.textContent).toContain('at submitOrder (checkout.ts:42:13)');
+        expect(container.querySelector('[data-slot="stack-trace-frames"]')).toBeNull();
+    });
+
+    it('does not repeat the header a raw stack trace already starts with', () => {
+        // Arrange
+        const error: ErrorInfo = {
+            message: 'Connection refused',
+            raw_stack_trace: 'java.net.ConnectException: Connection refused\n\tat sun.nio.ch.Net.connect(Net.java:579)',
+            type: 'java.net.ConnectException'
+        };
+
+        // Act
+        const { container } = render(StackTrace, { error });
+
+        // Assert
+        expect(container.querySelector('pre')?.textContent?.match(/java\.net\.ConnectException/g)).toHaveLength(1);
+        expect(container.querySelector('[data-slot="raw-stack-trace"]')?.textContent).toBe(error.raw_stack_trace);
+    });
+
+    it('shows source-mapped frames instead of the minified raw stack trace', () => {
+        // Arrange
+        const error: ErrorInfo = {
+            raw_stack_trace: '    at a (app.min.js:1:4022)',
+            stack_trace: [{ data: { '@source_map': true }, file_name: 'src/checkout.ts', line_number: 42, name: 'submitOrder' }],
+            type: 'TypeError'
+        };
+
+        // Act
+        const { container } = render(StackTrace, { error });
+
+        // Assert
+        expect(container.querySelectorAll('[data-slot="stack-trace-frame"]')).toHaveLength(1);
+        expect(container.querySelector('[data-slot="raw-stack-trace"]')).toBeNull();
+    });
+
+    it('does not repeat causes the server parsed out of a raw stack trace', () => {
+        // Arrange
+        const error: ErrorInfo = {
+            inner: { message: 'Deadlock found', stack_trace: [{ declaring_type: 'Driver', name: 'Execute' }], type: 'java.sql.SQLException' },
+            message: 'Save failed',
+            raw_stack_trace:
+                'com.acme.SaveException: Save failed\n\tat com.acme.Orders.save(Orders.java:10)\nCaused by: java.sql.SQLException: Deadlock found\n\tat Driver.Execute(Driver.java:5)',
+            stack_trace: [{ declaring_type: 'Orders', name: 'save' }],
+            type: 'com.acme.SaveException'
+        };
+
+        // Act
+        const { container } = render(StackTrace, { error });
+
+        // Assert
+        expect(container.querySelectorAll('[data-slot="raw-stack-trace"]')).toHaveLength(1);
+        expect(container.querySelector('[data-slot="stack-trace-frames"]')).toBeNull();
+        expect(container.textContent).toContain('Caused by: java.sql.SQLException: Deadlock found');
+    });
+
+    it('renders each aggregate child with its own header and frames', () => {
+        // Arrange
+        const error: ErrorInfo = {
+            inner_errors: [
+                { message: 'first failed', stack_trace: [{ declaring_type: 'A', name: 'One' }], type: 'System.IOException' },
+                { message: 'second failed', raw_stack_trace: 'at B.Two()', type: 'System.TimeoutException' }
+            ],
+            message: 'One or more errors occurred.',
+            type: 'System.AggregateException'
+        };
+
+        // Act
+        const { container } = render(StackTrace, { error });
+
+        // Assert
+        const children = container.querySelectorAll('[data-slot="aggregate-child"]');
+        expect(children).toHaveLength(2);
+        expect(children[0]?.textContent).toContain('System.IOException:first failed');
+        expect(children[0]?.textContent).toContain('at A.One');
+        expect(children[1]?.textContent).toContain('System.TimeoutException:second failed');
+        expect(children[1]?.textContent).toContain('at B.Two()');
+    });
 });

@@ -1,0 +1,13 @@
+{
+  "description": "A different errors.New failure in the same handler gets its own stack.",
+  "platform": "go",
+  "error": {
+    "type": "*errors.errorString",
+    "message": "customer is required",
+    "raw_stack_trace": "github.com/acme/shop/internal/orders.(*Handler).Create\n\t/build/internal/orders/handler.go:41\nnet/http.HandlerFunc.ServeHTTP\n\t/usr/local/go/src/net/http/server.go:2171\nruntime.goexit\n\t/usr/local/go/src/runtime/asm_amd64.s:1700"
+  },
+  "expected": {
+    "platform": "go",
+    "group": "orders-create-customer"
+  }
+}

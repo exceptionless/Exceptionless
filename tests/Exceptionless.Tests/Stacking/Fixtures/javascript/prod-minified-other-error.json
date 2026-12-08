@@ -1,0 +1,12 @@
+{
+  "description": "A different error in the same bundle is a different stack.",
+  "error": {
+    "type": "TypeError",
+    "message": "Cannot read properties of null (reading 'length')",
+    "raw_stack_trace": "TypeError: Cannot read properties of null (reading 'length')\n    at Xn (https://shop.example.com/assets/index-BdSh3kQ9.js:1:9120)\n    at HTMLButtonElement.e (https://shop.example.com/assets/index-BdSh3kQ9.js:1:13240)\n    at Ve (https://shop.example.com/assets/vendor-Cq3x9Lm1.js:2:11873)"
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "prod-reading-length"
+  }
+}

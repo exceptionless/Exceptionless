@@ -9,6 +9,7 @@ using Exceptionless.Core.Models.Data;
 using Exceptionless.Core.Plugins.EventProcessor;
 using Exceptionless.Core.Plugins.EventProcessor.Default;
 using Exceptionless.Core.Services.SourceMaps;
+using Exceptionless.Core.Stacking;
 using Foundatio.Caching;
 using Foundatio.Lock;
 using Foundatio.Serializer;
@@ -604,22 +605,34 @@ public sealed class SourceMapServiceTests : TestWithServices
     public async Task SymbolicateAsync_WhenFrameLimitIsReached_RecordsProcessingTruncation()
     {
         var options = GetService<AppOptions>();
-        options.SourceMapOptions.MaximumFramesPerError = 1;
+        options.SourceMapOptions.MaximumFramesPerError = 0;
         var service = GetService<SourceMapService>();
-        var error = CreateError("native");
-        error.StackTrace!.Add(new StackFrame
-        {
-            FileName = GeneratedFileUrl,
-            LineNumber = 1,
-            Column = 1,
-            Name = "b"
-        });
+        var error = CreateError();
 
         Assert.False(await service.SymbolicateAsync(ProjectId, error, TestContext.Current.CancellationToken));
 
         var sourceMapStatus = Assert.IsType<DataDictionary>(error.Data![Error.KnownDataKeys.SourceMap]);
         Assert.True(Assert.IsType<bool>(sourceMapStatus["processing_truncated"]));
         Assert.Empty(Assert.IsType<DataDictionary[]>(sourceMapStatus["failures"]));
+    }
+
+    [Fact]
+    public async Task SymbolicateAsync_ServerFramesBeyondTheFrameLimit_AreNotTruncated()
+    {
+        var options = GetService<AppOptions>();
+        options.SourceMapOptions.MaximumFramesPerError = 1;
+        var service = GetService<SourceMapService>();
+        var error = new Error
+        {
+            Type = "java.net.ConnectException",
+            Message = "Connection refused"
+        };
+        for (int line = 1; line <= 3; line++)
+            error.StackTrace!.Add(new StackFrame { Name = "doFinishConnect", FileName = "NioSocketChannel.java", LineNumber = line, Column = 1 });
+
+        Assert.False(await service.SymbolicateAsync(ProjectId, error, TestContext.Current.CancellationToken));
+
+        Assert.False(error.Data?.ContainsKey(Error.KnownDataKeys.SourceMap) ?? false);
     }
 
     [Fact]
@@ -841,7 +854,7 @@ public sealed class SourceMapServiceTests : TestWithServices
         var serializer = GetService<ITextSerializer>();
         var options = GetService<AppOptions>();
         var sourceMapPlugin = new SourceMapPlugin(service, serializer, GetService<BillingPlans>(), options, GetService<ILoggerFactory>());
-        var errorPlugin = new ErrorPlugin(serializer, options, GetService<ILoggerFactory>());
+        var errorPlugin = new StackingPlugin(GetService<StackingEngine>(), serializer, options, GetService<ILoggerFactory>());
         var persistentEvent = new PersistentEvent { Type = Event.KnownTypes.Error };
         persistentEvent.SetError(CreateError());
         var context = new EventContext(
@@ -1623,7 +1636,7 @@ public sealed class SourceMapServiceTests : TestWithServices
         var options = GetService<AppOptions>();
         var loggerFactory = GetService<ILoggerFactory>();
         var sourceMapPlugin = new SourceMapPlugin(service, serializer, GetService<BillingPlans>(), options, loggerFactory);
-        var errorPlugin = new ErrorPlugin(serializer, options, loggerFactory);
+        var errorPlugin = new StackingPlugin(GetService<StackingEngine>(), serializer, options, loggerFactory);
         var persistentEvent = new PersistentEvent { Type = Event.KnownTypes.Error };
         persistentEvent.SetError(CreateError());
         var context = new EventContext(
@@ -1648,7 +1661,7 @@ public sealed class SourceMapServiceTests : TestWithServices
         var options = GetService<AppOptions>();
         var loggerFactory = GetService<ILoggerFactory>();
         var sourceMapPlugin = new SourceMapPlugin(service, serializer, GetService<BillingPlans>(), options, loggerFactory);
-        var errorPlugin = new ErrorPlugin(serializer, options, loggerFactory);
+        var errorPlugin = new StackingPlugin(GetService<StackingEngine>(), serializer, options, loggerFactory);
         var persistentEvent = new PersistentEvent { Type = Event.KnownTypes.Error };
         persistentEvent.SetError(CreateError());
         var context = new EventContext(

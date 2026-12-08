@@ -1,0 +1,33 @@
+{
+  "description": "TypeORM unique violation from a repository in a monorepo package's ESM build (file:// URLs). TypeORM copies the driver's SQLSTATE onto the error as 'code'.",
+  "error": {
+    "type": "QueryFailedError",
+    "message": "duplicate key value violates unique constraint \"PK_ec87c1e05d0d8cefa233575cfe1\"",
+    "raw_stack_trace": "QueryFailedError: duplicate key value violates unique constraint \"PK_ec87c1e05d0d8cefa233575cfe1\"\n    at PostgresQueryRunner.query (/usr/src/Node.JSRestAPI/node_modules/typeorm/driver/postgres/PostgresQueryRunner.js:219:19)\n    at process.processTicksAndRejections (node:internal/process/task_queues:95:5)\n    at async InsertQueryBuilder.execute (/usr/src/Node.JSRestAPI/node_modules/typeorm/query-builder/InsertQueryBuilder.js:106:33)\n    at async SubjectExecutor.executeInsertOperations (/usr/src/Node.JSRestAPI/node_modules/typeorm/persistence/SubjectExecutor.js:260:42)\n    at async SubjectExecutor.execute (/usr/src/Node.JSRestAPI/node_modules/typeorm/persistence/SubjectExecutor.js:92:9)\n    at async EntityPersistExecutor.execute (/usr/src/Node.JSRestAPI/node_modules/typeorm/persistence/EntityPersistExecutor.js:140:21)\n    at async StudentRepository.Update (file:///usr/src/Node.JSRestAPI/src/infrastructure/build/index.js:107:16)\n    at async StudentRepository.AddTeacher (file:///usr/src/Node.JSRestAPI/src/infrastructure/build/index.js:147:24)\n    at async Promise.allSettled (index 1)\n    at async AddStudentsToTeacherUseCase.Handle (file:///usr/src/Node.JSRestAPI/src/webapi.core/build/index.js:424:50)",
+    "data": {
+      "@ext": {
+        "query": "INSERT INTO \"student_teachers_teacher\"(\"studentId\", \"teacherId\") VALUES ($1, $2)",
+        "parameters": [
+          1,
+          1
+        ],
+        "length": 280,
+        "severity": "ERROR",
+        "code": "23505",
+        "detail": "Key (\"studentId\", \"teacherId\")=(1, 1) already exists.",
+        "schema": "public",
+        "table": "student_teachers_teacher",
+        "constraint": "PK_ec87c1e05d0d8cefa233575cfe1"
+      }
+    }
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "typeorm-update-unique",
+    "signature": {
+      "ExceptionType": "QueryFailedError",
+      "Method": "build/index.js:Update",
+      "SqlState": "23505"
+    }
+  }
+}

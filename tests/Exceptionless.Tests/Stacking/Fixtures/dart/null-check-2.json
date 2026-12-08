@@ -1,0 +1,17 @@
+{
+  "description": "Same error reported with the public type name and after a Flutter upgrade moved framework lines.",
+  "error": {
+    "type": "TypeError",
+    "message": "Null check operator used on a null value",
+    "raw_stack_trace": "#0      _CartPageState.build (package:shop/pages/cart_page.dart:48:35)\n#1      StatefulElement.build (package:flutter/src/widgets/framework.dart:5599:27)\n#2      ComponentElement.performRebuild (package:flutter/src/widgets/framework.dart:5487:15)\n#3      StatefulElement.performRebuild (package:flutter/src/widgets/framework.dart:5643:11)\n#4      Element.rebuild (package:flutter/src/widgets/framework.dart:5196:7)\n#5      BuildOwner.buildScope (package:flutter/src/widgets/framework.dart:2904:19)\n#6      WidgetsBinding.drawFrame (package:flutter/src/widgets/binding.dart:989:21)",
+    "platform": "flutter"
+  },
+  "expected": {
+    "platform": "dart",
+    "group": "dart-cart-build",
+    "signature": {
+      "ExceptionType": "TypeError",
+      "Method": "pages/cart_page.dart:_CartPageState.build"
+    }
+  }
+}

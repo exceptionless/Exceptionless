@@ -1,0 +1,15 @@
+{
+  "description": "SQLSTATE codes (40001 serialization failure vs 57014 query canceled)",
+  "error": {
+    "type": "ApplicationError",
+    "message": "Query failed with SQLSTATE 40001"
+  },
+  "expected": {
+    "platform": "generic",
+    "group": "msg-sqlstate-40001",
+    "signature": {
+      "ExceptionType": "ApplicationError",
+      "Message": "Query failed with SQLSTATE 40001"
+    }
+  }
+}

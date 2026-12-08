@@ -1,0 +1,20 @@
+{
+  "description": "A recover middleware's debug.Stack() on Windows: panic() is in C:/Program Files/Go, and the middleware's deferred func above it must still be skipped.",
+  "platform": "go",
+  "submission_method": null,
+  "message": null,
+  "error": {
+    "type": "runtime.errorString",
+    "message": "runtime error: invalid memory address or nil pointer dereference",
+    "raw_stack_trace": "goroutine 6 [running]:\nruntime/debug.Stack()\n\tC:/Program Files/Go/src/runtime/debug/stack.go:24 +0x5e\nmain.withRecover.func1.1()\n\tC:/Users/dev/code/shop/middleware.go:18 +0x4f\npanic({0x718c00, 0x923ae0})\n\tC:/Program Files/Go/src/runtime/panic.go:890 +0x262\nmain.ordersHandler({0x7c8348, 0xc0001a8000}, 0xc000142000)\n\tC:/Users/dev/code/shop/orders.go:31 +0x58\nnet/http.HandlerFunc.ServeHTTP(0xc00006faf0?, {0x7c8348?, 0xc0001a8000?}, 0x0?)\n\tC:/Program Files/Go/src/net/http/server.go:2109 +0x2f\nmain.withRecover.func1({0x7c8348, 0xc0001a8000}, 0xc000142000)\n\tC:/Users/dev/code/shop/middleware.go:24 +0x7d\nnet/http.HandlerFunc.ServeHTTP(0x0?, {0x7c8348, 0xc0001a8000}, 0xc000142000)\n\tC:/Program Files/Go/src/net/http/server.go:2109 +0x2f\nnet/http.(*ServeMux).ServeHTTP(0x0?, {0x7c8348, 0xc0001a8000}, 0xc000142000)\n\tC:/Program Files/Go/src/net/http/server.go:2487 +0x149\nnet/http.serverHandler.ServeHTTP({0xc0001011a0?}, {0x7c8348, 0xc0001a8000}, 0xc000142000)\n\tC:/Program Files/Go/src/net/http/server.go:2947 +0x30c\nnet/http.(*conn).serve(0xc000000be0, {0x7c8720, 0xc0001010b0})\n\tC:/Program Files/Go/src/net/http/server.go:1991 +0x607\ncreated by net/http.(*Server).Serve\n\tC:/Program Files/Go/src/net/http/server.go:3102 +0x4db\n"
+  },
+  "expected": {
+    "platform": "go",
+    "group": "orders-handler-nil",
+    "signature": {
+      "ExceptionType": "runtime.errorString",
+      "Method": "main.ordersHandler",
+      "Message": "runtime error: invalid memory address or nil pointer dereference"
+    }
+  }
+}

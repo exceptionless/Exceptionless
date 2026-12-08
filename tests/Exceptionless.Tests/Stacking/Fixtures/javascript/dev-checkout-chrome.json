@@ -1,0 +1,34 @@
+{
+  "description": "Chrome on the Vite dev server: unminified, with a cache-busting query string.",
+  "error": {
+    "type": "TypeError",
+    "message": "Cannot read properties of undefined (reading 'id')",
+    "raw_stack_trace": "TypeError: Cannot read properties of undefined (reading 'id')\n    at submitOrder (http://localhost:5173/src/cart/checkout.ts?t=1700000000123:42:31)\n    at HTMLButtonElement.onClick (http://localhost:5173/src/cart/CartPage.tsx?t=1700000000123:88:7)\n    at callCallback (http://localhost:5173/node_modules/.vite/deps/react-dom.js?v=9f3c1a2b:3942:22)\n    at invokeGuardedCallbackDev (http://localhost:5173/node_modules/.vite/deps/react-dom.js?v=9f3c1a2b:3967:24)"
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "checkout-submit-order",
+    "signature": {
+      "ExceptionType": "TypeError",
+      "Method": "src/cart/checkout.ts:submitOrder"
+    },
+    "frames": [
+      {
+        "name": "submitOrder",
+        "file_name": "http://localhost:5173/src/cart/checkout.ts?t=1700000000123",
+        "line_number": 42,
+        "column": 31
+      },
+      {
+        "declaring_type": "HTMLButtonElement",
+        "name": "onClick",
+        "line_number": 88,
+        "column": 7
+      },
+      {
+        "name": "callCallback",
+        "file_name": "http://localhost:5173/node_modules/.vite/deps/react-dom.js?v=9f3c1a2b"
+      }
+    ]
+  }
+}

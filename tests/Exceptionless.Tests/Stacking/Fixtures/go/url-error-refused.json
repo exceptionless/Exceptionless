@@ -1,0 +1,20 @@
+{
+  "description": "Near miss: the same call failing to connect at all.",
+  "platform": "go",
+  "submission_method": null,
+  "message": null,
+  "error": {
+    "type": "*url.Error",
+    "message": "Post \"https://api.payments.example.com/v1/charges\": dial tcp 10.0.12.8:443: connect: connection refused",
+    "raw_stack_trace": "github.com/acme/shop/internal/payments.(*Gateway).Charge\n\t/src/internal/payments/gateway.go:92\ngithub.com/acme/shop/internal/orders.(*Service).Place\n\t/src/internal/orders/service.go:77\ngithub.com/acme/shop/internal/web.(*Server).placeOrder\n\t/src/internal/web/orders.go:30\nnet/http.HandlerFunc.ServeHTTP\n\t/usr/local/go/src/net/http/server.go:2166\nruntime.goexit\n\t/usr/local/go/src/runtime/asm_amd64.s:1695\n"
+  },
+  "expected": {
+    "platform": "go",
+    "group": "payments-charge-refused",
+    "signature": {
+      "ExceptionType": "url.Error",
+      "Method": "github.com/acme/shop/internal/payments.Gateway.Charge",
+      "Message": "Post \"<url>\": dial tcp <ip>: connect: connection refused"
+    }
+  }
+}

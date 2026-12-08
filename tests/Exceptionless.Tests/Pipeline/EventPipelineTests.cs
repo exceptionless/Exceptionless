@@ -31,7 +31,7 @@ using DataDictionary = Exceptionless.Core.Models.DataDictionary;
 
 namespace Exceptionless.Tests.Pipeline;
 
-public sealed class EventPipelineTests : IntegrationTestsBase
+public sealed partial class EventPipelineTests : IntegrationTestsBase
 {
     private readonly EventPipeline _pipeline;
     private readonly EventData _eventData;

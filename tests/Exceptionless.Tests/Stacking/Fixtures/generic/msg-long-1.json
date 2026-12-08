@@ -1,0 +1,15 @@
+{
+  "description": "long messages that differ after 256 characters",
+  "error": {
+    "type": "ApplicationError",
+    "message": "Validation failed: field1 must not be empty; field2 must not be empty; field3 must not be empty; field4 must not be empty; field5 must not be empty; field6 must not be empty; field7 must not be empty; field8 must not be empty; field9 must not be empty; field10 must not be empty; field11 must not be empty; customer note: please call before delivery"
+  },
+  "expected": {
+    "platform": "generic",
+    "group": "msg-long-validation",
+    "signature": {
+      "ExceptionType": "ApplicationError",
+      "Message": "Validation failed: field1 must not be empty; field2 must not be empty; field3 must not be empty; field4 must not be empty; field5 must not be empty; field6 must not be empty; field7 must not be empty; field8 must not be empty; field9 must not be empty; fie"
+    }
+  }
+}

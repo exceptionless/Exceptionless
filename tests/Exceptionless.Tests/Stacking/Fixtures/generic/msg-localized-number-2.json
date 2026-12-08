@@ -1,0 +1,15 @@
+{
+  "description": "Same problem: numbers with thousands separators and locale decimals",
+  "error": {
+    "type": "ApplicationError",
+    "message": "Credit limit of 25,000.00 exceeded by 1.234,5"
+  },
+  "expected": {
+    "platform": "generic",
+    "group": "msg-credit-limit",
+    "signature": {
+      "ExceptionType": "ApplicationError",
+      "Message": "Credit limit of <n> exceeded by <n>"
+    }
+  }
+}

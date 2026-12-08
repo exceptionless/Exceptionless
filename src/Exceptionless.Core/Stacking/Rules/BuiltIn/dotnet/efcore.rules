@@ -1,0 +1,11 @@
+# Entity Framework Core
+# DbUpdateException wraps the database provider's exception, so a unique key violation and a deadlock behind the same save are separate stacks.
+
+# id unwrap-db-update-exception
+type:Microsoft.EntityFrameworkCore.DbUpdateException -> unwrap
+# The execution strategy gives up with the last transient error inside.
+# id unwrap-retry-limit-exceeded-exception
+type:Microsoft.EntityFrameworkCore.Storage.RetryLimitExceededException -> unwrap
+# Every save goes through the app's DbContext, so its SaveChanges overrides are skipped and the stack is grouped by the code that saved.
+# id library-save-changes
+function:*.SaveChanges,*.SaveChangesAsync -> library

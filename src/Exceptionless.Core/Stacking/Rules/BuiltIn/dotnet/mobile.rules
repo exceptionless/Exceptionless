@@ -1,0 +1,8 @@
+# Mobile
+# .NET for Android, iOS and Mac Catalyst bindings, and the Java frames that Android traces include.
+
+# id library-android
+namespace:Android,AndroidX,Java,Javax,Xamarin,UIKit,Foundation,ObjCRuntime,CoreFoundation,CoreGraphics,CoreAnimation,AppKit,WebKit -> library
+# Java frames from the Android runtime, which keep their lowercase package names.
+# id library-android-2
+function:android.*,androidx.*,java.*,javax.*,dalvik.*,com.android.*,kotlin.*,mono.android.* -> library

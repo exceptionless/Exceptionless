@@ -1,8 +1,8 @@
 <script lang="ts">
-    import type { ErrorInfo } from '#features/events/models/event-data.ts';
+    import type { ErrorInfo, InnerErrorInfo } from '#features/events/models/event-data.ts';
 
     import { Code } from '#comp/typography/index.ts';
-    import { getErrors } from '#features/events/persistent-event.ts';
+    import { getDisplayedErrors, rawStackTraceHasHeader, showsRawStackTrace } from '#features/events/persistent-event.ts';
 
     import StackTraceFrames from './stack-trace-frames.svelte';
     import StackTraceHeader from './stack-trace-header.svelte';
@@ -13,10 +13,29 @@
 
     let { error }: Props = $props();
 
-    const errors = $derived(getErrors(error));
+    function chain(root: InnerErrorInfo): InnerErrorInfo[] {
+        return getDisplayedErrors(root as ErrorInfo).toReversed();
+    }
 </script>
 
+{#snippet level(item: InnerErrorInfo)}
+    {@const hasHeader = rawStackTraceHasHeader(item)}{#if !hasHeader}<StackTraceHeader error={item} />{/if}{#if showsRawStackTrace(item)}<div
+            class={['bg-inherit', !hasHeader && 'pl-[10px]']}
+            data-slot="raw-stack-trace"
+        >
+            {item.raw_stack_trace}
+        </div>{:else if item.stack_trace?.length}<StackTraceFrames error={item} />{/if}{#if item.inner_errors?.length}<div
+            class="border-border mt-1 ml-[10px] border-l-2 pl-2"
+            data-slot="aggregate-errors"
+        >
+            {#each item.inner_errors as child, childIndex (childIndex)}<div data-slot="aggregate-child">{@render tree(child)}</div>{/each}
+        </div>{/if}
+{/snippet}
+
+{#snippet tree(root: InnerErrorInfo)}
+    {@const errors = chain(root)}{#each errors as item, index (index)}{@render level(item)}{#if index < errors.length - 1}<br />{/if}{/each}
+{/snippet}
+
 <pre class="bg-muted/50 border-border max-w-full overflow-x-auto rounded-xl border p-2 whitespace-pre"><Code class="bg-transparent px-0 py-0"
-        >{#each errors.reverse() as error, index (index)}<StackTraceHeader {error} /><StackTraceFrames {error} />{#if index < errors.length - 1}<br
-                />{/if}{/each}</Code
+        >{@render tree(error)}</Code
     ></pre>

@@ -1,0 +1,17 @@
+{
+  "description": "Android 7.1 Toast crash: only framework frames, so the message stacks it. The BinderProxy identity hash differs on every occurrence.",
+  "error": {
+    "type": "android.view.WindowManager$BadTokenException",
+    "message": "Unable to add window -- token android.os.BinderProxy@ba9eb53 is not valid; is your activity running?",
+    "raw_stack_trace": "android.view.WindowManager$BadTokenException: Unable to add window -- token android.os.BinderProxy@ba9eb53 is not valid; is your activity running?\n\tat android.view.ViewRootImpl.setView(ViewRootImpl.java:679)\n\tat android.view.WindowManagerGlobal.addView(WindowManagerGlobal.java:342)\n\tat android.view.WindowManagerImpl.addView(WindowManagerImpl.java:94)\n\tat android.widget.Toast$TN.handleShow(Toast.java:459)\n\tat android.widget.Toast$TN$2.handleMessage(Toast.java:342)\n\tat android.os.Handler.dispatchMessage(Handler.java:102)\n\tat android.os.Looper.loop(Looper.java:158)\n\tat android.app.ActivityThread.main(ActivityThread.java:6175)\n\tat java.lang.reflect.Method.invoke(Native Method)\n\tat com.android.internal.os.ZygoteInit$MethodAndArgsCaller.run(ZygoteInit.java:893)\n\tat com.android.internal.os.ZygoteInit.main(ZygoteInit.java:783)"
+  },
+  "expected": {
+    "platform": "java",
+    "group": "toast-badtoken",
+    "signature": {
+      "ExceptionType": "android.view.WindowManager.BadTokenException",
+      "Method": "android.view.ViewRootImpl.setView",
+      "Message": "Unable to add window -- token android.os.BinderProxy@<hex> is not valid; is your activity running?"
+    }
+  }
+}

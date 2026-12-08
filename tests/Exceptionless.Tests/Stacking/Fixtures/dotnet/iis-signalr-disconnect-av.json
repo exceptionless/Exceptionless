@@ -1,0 +1,17 @@
+{
+  "description": "A process crash from the Windows event log (native-ish frame syntax: pointer and ByRef parameters, System.__Canon generics). No app frame; the fault is in CopyOutAddress, below the exception-dispatch frames.",
+  "error": {
+    "type": "System.AccessViolationException",
+    "message": "Attempted to read or write protected memory. This is often an indication that other memory is corrupt.",
+    "raw_stack_trace": "   at System.Runtime.ExceptionServices.InternalCalls.<RhpSfiInit>g____PInvoke|0_0(System.Runtime.StackFrameIterator*, Void*, Byte, Boolean*)\n   at System.Runtime.ExceptionServices.InternalCalls.<RhpSfiInit>g____PInvoke|0_0(System.Runtime.StackFrameIterator*, Void*, Byte, Boolean*)\n   at System.Runtime.EH.DispatchEx(System.Runtime.StackFrameIterator ByRef, ExInfo ByRef)\n   at System.Runtime.EH.RhThrowHwEx(UInt32, ExInfo*)\n   at Microsoft.AspNetCore.HttpSys.Internal.SocketAddress.CopyOutAddress(Windows.Win32.Networking.WinSock.SOCKADDR*)\n   at Microsoft.AspNetCore.Server.IIS.Core.IISHttpContext.InitializeLocalEndpoint()\n   at Microsoft.AspNetCore.Server.IIS.Core.IISHttpContext.Microsoft.AspNetCore.Http.Features.IHttpConnectionFeature.get_LocalIpAddress()\n   at Microsoft.AspNetCore.Server.IIS.Core.IISHttpContext.Microsoft.AspNetCore.Connections.Features.IConnectionEndPointFeature.get_LocalEndPoint()\n   at Microsoft.AspNetCore.Shared.ConnectionEndpointTags.AddConnectionEndpointTags(System.Diagnostics.TagList ByRef, Microsoft.AspNetCore.Http.Features.IFeatureCollection)\n   at Microsoft.AspNetCore.SignalR.Internal.DefaultHubDispatcher1[[System.__Canon, System.Private.CoreLib, Version=11.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]].StartActivity(System.String, System.Diagnostics.ActivityKind, System.Diagnostics.Activity, System.IServiceProvider, System.String, System.Collections.Generic.IDictionary2<System.String,System.String>, Microsoft.Extensions.Logging.ILogger, Microsoft.AspNetCore.SignalR.HubConnectionContext)\n   at Microsoft.AspNetCore.SignalR.Internal.DefaultHubDispatcher1[[System.__Canon, System.Private.CoreLib, Version=11.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]].OnDisconnectedAsync(Microsoft.AspNetCore.SignalR.HubConnectionContext, System.Exception)\n   at Microsoft.AspNetCore.SignalR.HubConnectionHandler1[[System.__Canon, System.Private.CoreLib, Version=11.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]].HubOnDisconnectedAsync(Microsoft.AspNetCore.SignalR.HubConnectionContext, System.Exception)\n   at System.Runtime.CompilerServices.AsyncHelpers+RuntimeAsyncTask`1[[System.Threading.Tasks.VoidTaskResult, System.Private.CoreLib, Version=11.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]].DispatchContinuations()\n   at System.Threading.ThreadPoolWorkQueue.Dispatch()\n   at System.Threading.PortableThreadPool+WorkerThread.WorkerDoWork(System.Threading.PortableThreadPool)\n   at System.Threading.PortableThreadPool+WorkerThread.WorkerThreadStart()\n   at System.Threading.Thread.StartCallback(System.Threading.Thread*)"
+  },
+  "expected": {
+    "platform": "dotnet",
+    "group": "iis-signalr-disconnect-av",
+    "signature": {
+      "ExceptionType": "System.AccessViolationException",
+      "Method": "Microsoft.AspNetCore.HttpSys.Internal.SocketAddress.CopyOutAddress",
+      "Message": "Attempted to read or write protected memory. This is often an indication that other memory is corrupt."
+    }
+  }
+}

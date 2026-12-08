@@ -190,15 +190,16 @@ the [.NET private information](/docs/clients/dotnet/private-information/) page.
 
 ## Error stacking
 
-The **Error Stacking** section of the **Settings** tab controls which stack frame Exceptionless uses to group errors
-into stacks:
+The **Error Stacking** section of the **Settings** tab controls how errors are grouped into stacks:
 
-- **User Namespaces**: a comma-separated list of the namespaces your code is in, such as `Contoso`. When set, only
-  methods in these namespaces are used as stacking targets.
-- **Common Methods**: a comma-separated list of method names, such as `Assert`, that should never be used as stacking
-  targets. Use it for shared helpers that throw for many unrelated reasons.
+- **Stacking version**: how signatures are built. Upgrade to platform-aware stacking with **Upgrade stacking**, which
+  previews the change first.
+- **Stacking rules**: your own rules, one per line, plus every built-in rule grouped by platform and framework. Start a rule
+  from any built-in rule, replace it or turn it off, and choose **Test rules** to restack your recent errors with the draft before you save.
+- **User Namespaces**: the namespaces your code is in; frames in any other namespace are library code. **Common Methods** is shown only on legacy stacking; upgrading turns it into a stacking rule.
 
-Changes apply to new errors. See [Stacking](/docs/concepts/stacking/) for how Exceptionless picks a stack.
+Changes apply to new errors. See [Stacking](/docs/concepts/stacking/) for how Exceptionless picks a stack and the
+[rule syntax](/docs/concepts/stacking/#stacking-rules).
 
 ## Source maps
 

@@ -1,0 +1,20 @@
+{
+  "description": "An anonymous class implementing PaymentGateway, registered in AppServiceProvider, fails in charge(). PHP names it 'App\\Contracts\\PaymentGateway@anonymous' followed by a NUL byte, the declaring file, line and a counter.",
+  "platform": null,
+  "submission_method": null,
+  "message": null,
+  "error": {
+    "type": "Error",
+    "message": "Call to a member function getAmount() on null",
+    "platform": "php",
+    "raw_stack_trace": "Error: Call to a member function getAmount() on null in /var/www/html/app/Providers/AppServiceProvider.php:34\nStack trace:\n#0 /var/www/html/app/Services/CheckoutService.php(51): App\\Contracts\\PaymentGateway@anonymous\u0000/var/www/html/app/Providers/AppServiceProvider.php:28$0->charge(Object(App\\Models\\Order))\n#1 /var/www/html/app/Http/Controllers/CheckoutController.php(30): App\\Services\\CheckoutService->complete(Object(App\\Models\\Order))\n#2 /var/www/html/vendor/laravel/framework/src/Illuminate/Routing/ControllerDispatcher.php(46): App\\Http\\Controllers\\CheckoutController->store(Object(Illuminate\\Http\\Request))\n#3 {main}"
+  },
+  "expected": {
+    "platform": "php",
+    "group": "anon-gateway-charge",
+    "signature": {
+      "ExceptionType": "Error",
+      "Method": "App\\Contracts\\PaymentGateway@anonymous::charge"
+    }
+  }
+}

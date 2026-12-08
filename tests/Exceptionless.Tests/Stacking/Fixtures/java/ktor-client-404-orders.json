@@ -1,0 +1,17 @@
+{
+  "description": "Near miss: a Ktor 404 from a different client in the app.",
+  "error": {
+    "type": "io.ktor.client.plugins.ClientRequestException",
+    "message": "Client request(GET https://api.example.com/orders/981) invalid: 404 Not Found. Text: \"{\"error\":\"not found\"}\"",
+    "raw_stack_trace": "io.ktor.client.plugins.ClientRequestException: Client request(GET https://api.example.com/orders/981) invalid: 404 Not Found. Text: \"{\"error\":\"not found\"}\"\n\tat io.ktor.client.plugins.DefaultResponseValidationKt$addDefaultResponseValidation$1$1.invokeSuspend(DefaultResponseValidation.kt:54)\n\tat io.ktor.client.plugins.DefaultResponseValidationKt$addDefaultResponseValidation$1$1.invoke(DefaultResponseValidation.kt)\n\tat io.ktor.client.plugins.HttpCallValidator.validateResponse(HttpCallValidator.kt:51)\n\tat io.ktor.client.plugins.HttpCallValidator$Companion$install$3.invokeSuspend(HttpCallValidator.kt:152)\n\tat _COROUTINE._BOUNDARY._(CoroutineDebugging.kt:42)\n\tat com.acme.orders.OrderClient.submit(OrderClient.kt:35)\n\tat com.acme.orders.CheckoutService$checkout$1.invokeSuspend(CheckoutService.kt:58)\nCaused by: io.ktor.client.plugins.ClientRequestException: Client request(GET https://api.example.com/orders/981) invalid: 404 Not Found. Text: \"{\"error\":\"not found\"}\"\n\tat io.ktor.client.plugins.DefaultResponseValidationKt$addDefaultResponseValidation$1$1.invokeSuspend(DefaultResponseValidation.kt:54)\n\tat io.ktor.client.plugins.DefaultResponseValidationKt$addDefaultResponseValidation$1$1.invoke(DefaultResponseValidation.kt)\n\tat io.ktor.client.plugins.HttpCallValidator.validateResponse(HttpCallValidator.kt:51)\n\tat io.ktor.client.plugins.HttpCallValidator$Companion$install$3.invokeSuspend(HttpCallValidator.kt:152)\n\tat kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)\n\tat kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:108)\n\tat io.ktor.util.pipeline.SuspendFunctionGun.resumeRootWith(SuspendFunctionGun.kt:138)\n\tat kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.run(CoroutineScheduler.kt:793)"
+  },
+  "expected": {
+    "platform": "java",
+    "group": "ktor-orders-404",
+    "signature": {
+      "ExceptionType": "io.ktor.client.plugins.ClientRequestException",
+      "Method": "com.acme.orders.OrderClient.submit",
+      "HttpStatus": "404"
+    }
+  }
+}

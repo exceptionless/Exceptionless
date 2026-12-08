@@ -1,0 +1,9 @@
+# Database drivers
+# MySQL and SQLite drivers raise one error class for every constraint, so the error number or constraint kind in the message tells problems apart.
+
+# (1062, "Duplicate entry ...") and (1452, 'Cannot add or update a child row ...')
+# id code-mysq-ldb
+type:MySQLdb.*,pymysql.err.*,mysql.connector.errors.* message:"({code}, *" -> code ErrorNumber
+# "UNIQUE constraint failed: users.email", "NOT NULL constraint failed: users.name"
+# id code-integrity-error
+type:sqlite3.IntegrityError message:"*{code} constraint failed*" -> code Constraint

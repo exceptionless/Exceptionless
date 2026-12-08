@@ -1,0 +1,22 @@
+{
+  "description": "Plain PHP with PDO (ERRMODE_EXCEPTION): a duplicate key on insert. (string)$exception: the throw site is the repository line that called PDOStatement::execute(), which is frame #0. The repository method is the app location.",
+  "platform": null,
+  "submission_method": null,
+  "message": null,
+  "error": {
+    "type": "PDOException",
+    "message": "SQLSTATE[23000]: Integrity constraint violation: 1062 Duplicate entry 'jane@example.com' for key 'users.email'",
+    "platform": "php",
+    "raw_stack_trace": "PDOException: SQLSTATE[23000]: Integrity constraint violation: 1062 Duplicate entry 'jane@example.com' for key 'users.email' in /var/www/app/src/Repository/UserRepository.php:58\nStack trace:\n#0 /var/www/app/src/Repository/UserRepository.php(58): PDOStatement->execute(Array)\n#1 /var/www/app/src/Controller/SignupController.php(44): App\\Repository\\UserRepository->create(Array)\n#2 /var/www/app/public/index.php(27): App\\Controller\\SignupController->handle(Array)\n#3 {main}"
+  },
+  "expected": {
+    "platform": "php",
+    "group": "plain-user-create-duplicate",
+    "signature": {
+      "ExceptionType": "PDOException",
+      "Method": "App\\Repository\\UserRepository::create",
+      "SqlState": "23000",
+      "ErrorCode": "1062"
+    }
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "description": "Near miss: a foreign key violation (SQLSTATE 23503) from the same repository method must be its own stack.",
+  "error": {
+    "type": "QueryFailedError",
+    "message": "insert or update on table \"student_teachers_teacher\" violates foreign key constraint \"FK_a9f9e0f4c2c9a8b5e3d6f1b2c3d\"",
+    "raw_stack_trace": "QueryFailedError: insert or update on table \"student_teachers_teacher\" violates foreign key constraint \"FK_a9f9e0f4c2c9a8b5e3d6f1b2c3d\"\n    at PostgresQueryRunner.query (/usr/src/Node.JSRestAPI/node_modules/typeorm/driver/postgres/PostgresQueryRunner.js:219:19)\n    at process.processTicksAndRejections (node:internal/process/task_queues:95:5)\n    at async InsertQueryBuilder.execute (/usr/src/Node.JSRestAPI/node_modules/typeorm/query-builder/InsertQueryBuilder.js:106:33)\n    at async SubjectExecutor.executeInsertOperations (/usr/src/Node.JSRestAPI/node_modules/typeorm/persistence/SubjectExecutor.js:260:42)\n    at async SubjectExecutor.execute (/usr/src/Node.JSRestAPI/node_modules/typeorm/persistence/SubjectExecutor.js:92:9)\n    at async EntityPersistExecutor.execute (/usr/src/Node.JSRestAPI/node_modules/typeorm/persistence/EntityPersistExecutor.js:140:21)\n    at async StudentRepository.Update (file:///usr/src/Node.JSRestAPI/src/infrastructure/build/index.js:107:16)\n    at async StudentRepository.AddTeacher (file:///usr/src/Node.JSRestAPI/src/infrastructure/build/index.js:147:24)\n    at async Promise.allSettled (index 1)\n    at async AddStudentsToTeacherUseCase.Handle (file:///usr/src/Node.JSRestAPI/src/webapi.core/build/index.js:424:50)",
+    "data": {
+      "@ext": {
+        "query": "INSERT INTO \"student_teachers_teacher\"(\"studentId\", \"teacherId\") VALUES ($1, $2)",
+        "parameters": [
+          1,
+          1
+        ],
+        "length": 280,
+        "severity": "ERROR",
+        "code": "23503",
+        "detail": "Key (teacherId)=(99) is not present in table \"teacher\".",
+        "schema": "public",
+        "table": "student_teachers_teacher",
+        "constraint": "FK_a9f9e0f4c2c9a8b5e3d6f1b2c3d"
+      }
+    }
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "typeorm-update-fk",
+    "signature": {
+      "ExceptionType": "QueryFailedError",
+      "Method": "build/index.js:Update",
+      "SqlState": "23503"
+    }
+  }
+}

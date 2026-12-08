@@ -1,0 +1,17 @@
+{
+  "description": "Angular dev-mode error: the component template is the app frame; vendor, framework and zone.js frames are skipped.",
+  "error": {
+    "type": "Error",
+    "message": "NG0100: ExpressionChangedAfterItHasBeenCheckedError: Expression has changed after it was checked. Previous value: 'false'. Current value: 'true'.",
+    "raw_stack_trace": "Error: NG0100: ExpressionChangedAfterItHasBeenCheckedError\n    at throwErrorIfNoChangesMode (http://localhost:4200/vendor.js:1290:11)\n    at bindingUpdated (http://localhost:4200/node_modules/@angular/core/fesm2022/core.mjs:9201:17)\n    at DashboardComponent_Template (http://localhost:4200/src/app/dashboard/dashboard.component.html:3:5)\n    at executeTemplate (http://localhost:4200/node_modules/@angular/core/fesm2022/core.mjs:11268:9)\n    at _ZoneDelegate.invoke (http://localhost:4200/polyfills.js:368:26)"
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "angular-dashboard-ng0100",
+    "signature": {
+      "ExceptionType": "Error",
+      "Method": "src/app/dashboard/dashboard.component.html:DashboardComponent_Template",
+      "AngularError": "NG0100"
+    }
+  }
+}

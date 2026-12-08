@@ -1,0 +1,19 @@
+# HTTP clients
+# OkHttp, Retrofit, Apache HttpClient, Feign, Ktor and others, and the status codes their errors print.
+
+# id library-okhttp3
+namespace:okhttp3,okio,retrofit2,org.apache.http,org.apache.hc,feign,io.github.openfeign,org.asynchttpclient,com.github.tomakehurst.wiremock -> library
+# "java.net.ConnectException: Connection refused" names no host; the client's error around it says which service refused.
+# id use-wrapper-connect-exception
+type:java.net.ConnectException -> use-wrapper
+# Feign: "[412 Precondition Failed] during [POST] to [...]", "[401] during [GET] to [...]"
+# id code-feign-exception
+type:feign.FeignException,feign.FeignException.* message:"[{code} *","[{code}]*" value:1??,2??,3??,4??,5?? -> code HttpStatus
+# Retrofit: "HTTP 401 Unauthorized", or "HTTP 401 " over HTTP/2, which has no reason phrase.
+# id code-http-exception
+type:retrofit2.HttpException,retrofit2.adapter.rxjava2.HttpException,retrofit2.adapter.rxjava3.HttpException message:"HTTP {code}*" value:1??,2??,3??,4??,5?? -> code HttpStatus
+# id message-http-exception
+type:retrofit2.HttpException,retrofit2.adapter.rxjava2.HttpException,retrofit2.adapter.rxjava3.HttpException message:"HTTP *" -> message "HTTP"
+# Ktor: "Client request(GET https://...) invalid: 404 Not Found. Text: ...", "Server error(GET https://...: 500 ..."
+# id code-client-request-exception
+type:io.ktor.client.plugins.ClientRequestException,io.ktor.client.plugins.ServerResponseException,io.ktor.client.plugins.RedirectResponseException,io.ktor.client.plugins.ResponseException message:"*) invalid: {code} *","Server error(*: {code} *","*. Status: {code} *" value:1??,2??,3??,4??,5?? -> code HttpStatus
