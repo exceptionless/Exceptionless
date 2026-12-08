@@ -31,8 +31,10 @@
                 class={buttonVariants({
                     variant: 'destructive'
                 })}
-                onclick={onSubmit}>Reset Project Data</AlertDialog.Action
+                onclick={onSubmit}
             >
+                Reset Project Data
+            </AlertDialog.Action>
         </AlertDialog.Footer>
     </AlertDialog.Content>
 </AlertDialog.Root>

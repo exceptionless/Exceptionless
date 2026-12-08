@@ -292,14 +292,14 @@
                                                 {#if organization.is_suspended}
                                                     <SuspensionIndicator code={organization.suspension_code} notes={organization.suspension_notes} />
                                                 {:else}
-                                                    <Badge class="shrink-0 bg-green-100 text-[10px] text-green-700 dark:bg-green-900/30 dark:text-green-300"
-                                                        >Active</Badge
-                                                    >
+                                                    <Badge class="shrink-0 bg-green-100 text-[10px] text-green-700 dark:bg-green-900/30 dark:text-green-300">
+                                                        Active
+                                                    </Badge>
                                                 {/if}
                                                 {#if isMember}
-                                                    <Badge class="shrink-0 bg-blue-100 text-[10px] text-blue-700 dark:bg-blue-900/30 dark:text-blue-300"
-                                                        >Member</Badge
-                                                    >
+                                                    <Badge class="shrink-0 bg-blue-100 text-[10px] text-blue-700 dark:bg-blue-900/30 dark:text-blue-300">
+                                                        Member
+                                                    </Badge>
                                                 {/if}
                                             </div>
                                             <Muted class="flex items-center gap-1 font-mono text-[11px]">
@@ -319,8 +319,9 @@
                                                         <span class="font-medium">Suspended</span>
                                                         {#if organization.suspension_date}<TimeAgo value={organization.suspension_date} />{/if}
                                                         for
-                                                        <span class="font-medium">{getSuspensionLabel(organization.suspension_code)}</span
-                                                        >{#if organization.suspension_notes}: {organization.suspension_notes}{/if}
+                                                        <span class="font-medium">
+                                                            {getSuspensionLabel(organization.suspension_code)}
+                                                        </span>{#if organization.suspension_notes}: {organization.suspension_notes}{/if}
                                                     </span>
                                                 </Notification>
                                             {/if}
@@ -433,9 +434,9 @@
                             <P class="text-muted-foreground text-sm font-medium">No organizations found</P>
                             <Muted class="text-xs">
                                 {#if hasFilters}
-                                    Try adjusting your search or <button type="button" class="text-primary hover:underline" onclick={resetFilters}
-                                        >reset filters</button
-                                    >
+                                    Try adjusting your search or <button type="button" class="text-primary hover:underline" onclick={resetFilters}>
+                                        reset filters
+                                    </button>
                                 {:else}
                                     Try a different search query
                                 {/if}

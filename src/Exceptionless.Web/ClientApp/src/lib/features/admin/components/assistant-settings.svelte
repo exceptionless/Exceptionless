@@ -174,8 +174,10 @@
                     variant="outline"
                     aria-label="Reset Exie availability to deployment default"
                     disabled={updateEnabledSettings.isPending}
-                    onclick={resetAvailability}>Reset</Button
+                    onclick={resetAvailability}
                 >
+                    Reset
+                </Button>
             {/if}
             <Button
                 type="button"
@@ -270,8 +272,10 @@
                                         variant="outline"
                                         aria-label="Reset Exie model to deployment default"
                                         disabled={updateSettings.isPending}
-                                        onclick={resetModel}>Reset</Button
+                                        onclick={resetModel}
                                     >
+                                        Reset
+                                    </Button>
                                 {/if}
                                 <settingsForm.Subscribe selector={(state) => state.isSubmitting}>
                                     {#snippet children(isSubmitting)}

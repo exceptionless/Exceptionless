@@ -143,8 +143,10 @@
                     type="submit"
                     class={buttonVariants({
                         variant: 'destructive'
-                    })}>Suspend Organization</AlertDialog.Action
+                    })}
                 >
+                    Suspend Organization
+                </AlertDialog.Action>
             </AlertDialog.Footer>
         </form>
     </AlertDialog.Content>
