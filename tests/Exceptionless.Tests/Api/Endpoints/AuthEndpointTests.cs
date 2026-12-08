@@ -624,20 +624,40 @@ public class AuthEndpointTests : IntegrationTestsBase
     }
 
     [Fact]
-    public async Task MicrosoftAsync_WithLinkedIdentity_ReturnsToken()
+    public async Task MicrosoftAsync_WithLinkedIdentity_RefreshesOnlyProviderDisplayDetails()
     {
         // Arrange
         const string code = "microsoft-user";
-        var user = new User { EmailAddress = TestOAuthProviderClient.GetEmailAddress(code), FullName = "Microsoft User" };
+        const string originalEmail = "original@example.test";
+        var user = new User { EmailAddress = originalEmail, FullName = "Original Name", AuthenticationVersion = "initial" };
         user.MarkEmailAddressVerified();
-        user.AddOAuthAccount("Microsoft", code, user.EmailAddress);
+        user.AddOAuthAccount("Microsoft", code, originalEmail, new SettingsDictionary { ["email"] = originalEmail });
+        user.AddOAuthAccount("Google", code, "sibling@example.test");
         await _userRepository.AddAsync(user, o => o.ImmediateConsistency());
 
         // Act
-        var result = await SendExternalLoginAsync("microsoft", code);
+        var first = await SendExternalLoginAsync("microsoft", code);
+        var second = await SendExternalLoginAsync("microsoft", code);
 
         // Assert
-        await AssertExternalLoginAsync(result, "microsoft", code);
+        Assert.NotNull(first);
+        Assert.False(String.IsNullOrEmpty(first.Token));
+        Assert.Equal(first.Token, second?.Token);
+        var saved = await _userRepository.GetByIdAsync(user.Id, o => o.Cache(false));
+        Assert.NotNull(saved);
+        Assert.True(saved.IsEmailAddressVerified);
+        Assert.Equal(originalEmail, saved.EmailAddress);
+        Assert.Equal("Original Name", saved.FullName);
+        Assert.Equal("initial", saved.AuthenticationVersion);
+        var linked = Assert.Single(saved.OAuthAccounts, account => account.Provider == "microsoft");
+        Assert.Equal(code, linked.ProviderUserId);
+        Assert.Equal(originalEmail, linked.Username);
+        Assert.Equal(originalEmail, linked.ExtraData["email"]);
+        Assert.Equal("Microsoft User", linked.ExtraData.GetString("display_name"));
+        Assert.Equal(TestOAuthProviderClient.GetEmailAddress(code), linked.ExtraData.GetString("display_email"));
+        var sibling = Assert.Single(saved.OAuthAccounts, account => account.Provider == "google");
+        Assert.Equal("sibling@example.test", sibling.Username);
+        Assert.Empty(sibling.ExtraData);
     }
 
     [Fact]

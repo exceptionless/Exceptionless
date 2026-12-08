@@ -76,6 +76,40 @@ public class UserRepository : RepositoryBase<User>, IUserRepository
         return updatedUser;
     }
 
+    public async Task UpdateLinkedAccountDisplayAsync(User user, string provider, string providerUserId, string displayName, string displayEmail)
+    {
+        var account = user.OAuthAccounts.FirstOrDefault(a => a.Provider == provider && a.ProviderUserId == providerUserId);
+        if (account is null || (account.ExtraData.GetString("display_name") == displayName && account.ExtraData.GetString("display_email") == displayEmail))
+            return;
+
+        const string script = """
+            ctx.op = 'none';
+            if (ctx._source[params.accounts] == null) return;
+            for (def account : ctx._source[params.accounts]) {
+                if (account.provider != params.provider || account.provider_user_id != params.id) continue;
+                if (account.extra_data == null) account.extra_data = [:];
+                if (account.extra_data.display_name != params.name || account.extra_data.display_email != params.email) {
+                    account.extra_data.display_name = params.name;
+                    account.extra_data.display_email = params.email;
+                    ctx.op = 'index';
+                }
+                break;
+            }
+            """;
+        await PatchAsync(user.Id, new ScriptPatch(script)
+        {
+            Params = new Dictionary<string, object>
+            {
+                ["accounts"] = InferField(u => u.OAuthAccounts),
+                ["provider"] = provider,
+                ["id"] = providerUserId,
+                ["name"] = displayName,
+                ["email"] = displayEmail
+            }
+        });
+        await InvalidateCacheAsync(user);
+    }
+
     public async Task<User?> UpdateProfileAsync(User user, string? fullName, bool? emailNotificationsEnabled)
     {
         var fields = new Dictionary<string, object?>();
