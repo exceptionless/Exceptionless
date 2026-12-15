@@ -221,6 +221,54 @@ public sealed class AuthHandlerTests : TestWithServices
         userRepository.VerifyNoOtherCalls();
     }
 
+    [Theory]
+    [InlineData(" ", "Microsoft", "profile@example.test")]
+    [InlineData("id", " ", "profile@example.test")]
+    [InlineData("id", "Microsoft", " ")]
+    public async Task Handle_IncompleteProviderProfile_RejectsBeforeUserLookup(string id, string provider, string email)
+    {
+        // Arrange
+        var users = new Mock<IUserRepository>(MockBehavior.Strict);
+        var oauthProvider = new Mock<IOAuthProviderClient>(MockBehavior.Strict);
+        oauthProvider.Setup(client => client.GetMicrosoftUserInfoAsync(It.IsAny<ExternalAuthInfo>(), "microsoft-client-id", "microsoft-client-secret"))
+            .ReturnsAsync(new OAuth2.Models.UserInfo { Id = id, ProviderName = provider, Email = email });
+        var handler = CreateHandler(users.Object, GetService<ITokenRepository>(), GetService<IOAuthTokenRepository>(), oauthProvider.Object);
+
+        // Act
+        var exception = await Record.ExceptionAsync(async () => await handler.Handle(new MicrosoftLogin(new ExternalAuthInfo(), new DefaultHttpContext())));
+
+        // Assert
+        Assert.IsType<ArgumentException>(exception);
+        users.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task Handle_LinkedAccountDisplayUpdateFails_ReturnsAuthenticationToken()
+    {
+        // Arrange
+        const string code = "display-unavailable";
+        var user = GetService<UserData>().GenerateUser(id: TestConstants.UserId, emailAddress: TestConstants.UserEmail);
+        user.AddOAuthAccount("microsoft", code, user.EmailAddress);
+        user.MarkEmailAddressVerified();
+        var users = new Mock<IUserRepository>(MockBehavior.Strict);
+        users.Setup(repository => repository.GetUserByOAuthProviderAsync("Microsoft", code)).ReturnsAsync(user);
+        users.Setup(repository => repository.UpdateLinkedAccountDisplayAsync(user, "microsoft", code, "Microsoft User", TestOAuthProviderClient.GetEmailAddress(code)))
+            .ThrowsAsync(new IOException("Display update unavailable."));
+        var tokens = new Mock<ITokenRepository>(MockBehavior.Strict);
+        tokens.Setup(repository => repository.GetByTypeAndUserIdAsync(TokenType.Authentication, user.Id, null)).ReturnsAsync(FindResults<Token>.Empty);
+        tokens.Setup(repository => repository.AddAsync(It.IsAny<Token>(), It.IsAny<CommandOptionsDescriptor<Token>>()))
+            .ReturnsAsync((Token token, CommandOptionsDescriptor<Token> _) => token);
+        var handler = CreateHandler(users.Object, tokens.Object, GetService<IOAuthTokenRepository>(), GetService<IOAuthProviderClient>());
+
+        // Act
+        var result = await handler.Handle(new MicrosoftLogin(new ExternalAuthInfo { Code = code }, new DefaultHttpContext()));
+
+        // Assert
+        Assert.Equal(ResultStatus.Success, result.Status);
+        Assert.False(String.IsNullOrEmpty(result.Value.Token));
+        users.VerifyAll();
+    }
+
     private AuthHandler CreateHandler(IUserRepository userRepository, ITokenRepository tokenRepository, IOAuthTokenRepository oauthTokenRepository, IOAuthProviderClient oauthProvider)
     {
         var appOptions = GetService<AppOptions>();

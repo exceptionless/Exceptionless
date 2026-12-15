@@ -510,9 +510,15 @@ public class AuthHandler(
         }
 
         Result<User> result;
+        User? linkedUser;
         try
         {
-            result = await FromExternalLoginAsync(userInfo, authInfo.InviteToken, httpContext);
+            ArgumentException.ThrowIfNullOrWhiteSpace(userInfo.Id);
+            ArgumentException.ThrowIfNullOrWhiteSpace(userInfo.ProviderName);
+            ArgumentException.ThrowIfNullOrWhiteSpace(userInfo.Email);
+
+            linkedUser = await userRepository.GetUserByOAuthProviderAsync(userInfo.ProviderName, userInfo.Id);
+            result = await FromExternalLoginAsync((userInfo.ProviderName, userInfo.Id, userInfo.Email, userInfo.GetFullName()!), authInfo.InviteToken, httpContext, linkedUser);
         }
         catch (ApplicationException ex)
         {
@@ -538,19 +544,28 @@ public class AuthHandler(
             await mailer.SendUserEmailVerifyAsync(user, isNewAccount: !hasInviteToken);
 
         logger.UserLoggedIn(user.EmailAddress);
-        return new TokenResult { Token = await GetOrCreateAuthenticationTokenAsync(user) };
+        var token = await GetOrCreateAuthenticationTokenAsync(user);
+        if (linkedUser is not null && !hasInviteToken && !httpContext.User.IsUserAuthType())
+        {
+            try
+            {
+                await userRepository.UpdateLinkedAccountDisplayAsync(user, userInfo.ProviderName.ToLowerInvariant(), userInfo.Id,
+                    (userInfo.FirstName + " " + userInfo.LastName).Trim(), userInfo.Email.Trim());
+            }
+            catch (Exception ex) when (!httpContext.RequestAborted.IsCancellationRequested)
+            {
+                logger.LogWarning(ex, "Unable to update linked account display details: {Message}", ex.Message);
+            }
+        }
+
+        return new TokenResult { Token = token };
     }
 
-    private async Task<Result<User>> FromExternalLoginAsync(UserInfo userInfo, string? inviteToken, HttpContext httpContext)
+    private async Task<Result<User>> FromExternalLoginAsync((string ProviderName, string Id, string Email, string FullName) userInfo, string? inviteToken, HttpContext httpContext, User? existingUser)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(userInfo.Id);
-        ArgumentException.ThrowIfNullOrWhiteSpace(userInfo.ProviderName);
-        ArgumentException.ThrowIfNullOrWhiteSpace(userInfo.Email);
-
         // Microsoft Graph profile email is set by the tenant and does not prove mailbox ownership.
         bool isEmailTrusted = !IsMicrosoftProvider(userInfo.ProviderName);
 
-        var existingUser = await userRepository.GetUserByOAuthProviderAsync(userInfo.ProviderName, userInfo.Id);
         using var _ = logger.BeginScope(new ExceptionlessState().Tag("External Login").Tag(userInfo.ProviderName).Identity(userInfo.Email).SetHttpContext(httpContext));
 
         if (String.IsNullOrWhiteSpace(inviteToken) && httpContext.User.IsUserAuthType())
@@ -623,7 +638,7 @@ public class AuthHandler(
             if (!await IsAccountCreationEnabledAsync(inviteToken))
                 throw new ApplicationException("Account Creation is currently disabled.");
 
-            user = new User { FullName = userInfo.GetFullName()!, EmailAddress = userInfo.Email };
+            user = new User { FullName = userInfo.FullName, EmailAddress = userInfo.Email };
             user.Roles.Add(AuthorizationRoles.Client);
             user.Roles.Add(AuthorizationRoles.User);
             await AddGlobalAdminRoleIfFirstUserAsync(user);
