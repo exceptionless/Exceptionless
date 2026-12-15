@@ -28,6 +28,14 @@ public class MessageBusOptions
             options.Provider = options.Data.GetString(nameof(options.Provider));
             string? providerConnectionString = !String.IsNullOrEmpty(options.Provider) ? config.GetConnectionString(options.Provider) : null;
 
+            if (options.Provider is "redis" or "rabbitmq")
+            {
+                options.ConnectionString = !String.IsNullOrWhiteSpace(providerConnectionString)
+                    ? providerConnectionString
+                    : options.Data.GetString("server");
+                return options;
+            }
+
             var providerOptions = providerConnectionString.ParseConnectionString(defaultKey: "server");
             options.Data ??= new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
             options.Data.AddRange(providerOptions);

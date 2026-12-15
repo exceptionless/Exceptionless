@@ -353,13 +353,13 @@ public class Bootstrapper
             "Startup infrastructure: Elasticsearch at {ElasticsearchEndpoint}; cache {CacheProvider} at {CacheEndpoint}; message bus {MessageBusProvider} at {MessageBusEndpoint}; queue {QueueProvider} at {QueueEndpoint}; storage {StorageProvider} at {StorageEndpoint}",
             GetSafeEndpoint(options.ElasticsearchOptions.ServerUrl),
             GetProvider(options.CacheOptions.Provider),
-            GetProviderEndpoint(options.CacheOptions.Data, options.CacheOptions.ConnectionString),
+            GetProviderEndpoint(options.CacheOptions.Provider, options.CacheOptions.Data, options.CacheOptions.ConnectionString),
             GetProvider(options.MessageBusOptions.Provider),
-            GetProviderEndpoint(options.MessageBusOptions.Data, options.MessageBusOptions.ConnectionString),
+            GetProviderEndpoint(options.MessageBusOptions.Provider, options.MessageBusOptions.Data, options.MessageBusOptions.ConnectionString),
             GetProvider(options.QueueOptions.Provider),
-            GetProviderEndpoint(options.QueueOptions.Data, options.QueueOptions.ConnectionString),
+            GetProviderEndpoint(options.QueueOptions.Provider, options.QueueOptions.Data, options.QueueOptions.ConnectionString),
             GetProvider(options.StorageOptions.Provider),
-            GetProviderEndpoint(options.StorageOptions.Data, options.StorageOptions.ConnectionString));
+            GetProviderEndpoint(options.StorageOptions.Provider, options.StorageOptions.Data, options.StorageOptions.ConnectionString));
 
         logger.LogInformation(
             "Startup services: event submission {EventSubmission}; WebSockets {WebSockets}; jobs in process {JobsInProcess}; email {Email}; account creation {AccountCreation}; index configuration {IndexConfiguration}",
@@ -408,9 +408,13 @@ public class Bootstrapper
     }
 
     private static string GetProviderEndpoint(
+        string? provider,
         IDictionary<string, string?>? data,
         string? connectionString)
     {
+        if (provider is "redis" or "rabbitmq")
+            return GetSafeEndpoint(connectionString);
+
         string? endpoint = GetConnectionSetting(
             data,
             "server",

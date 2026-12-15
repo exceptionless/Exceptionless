@@ -46,12 +46,19 @@ public class QueueOptions
             {
                 options.Provider = "redis";
                 options.ConnectionString = redisConnectionString;
-                options.Data = redisConnectionString.ParseConnectionString();
                 return options;
             }
         }
 
         string? providerConnectionString = !String.IsNullOrEmpty(options.Provider) ? config.GetConnectionString(options.Provider) : null;
+        if (options.Provider == "redis")
+        {
+            options.ConnectionString = !String.IsNullOrWhiteSpace(providerConnectionString)
+                ? providerConnectionString
+                : options.Data.GetString("server");
+            return options;
+        }
+
         if (!String.IsNullOrEmpty(providerConnectionString))
             options.Data.AddRange(providerConnectionString.ParseConnectionString());
 
