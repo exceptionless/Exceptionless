@@ -27,6 +27,14 @@ export const StackStatusSchema = zodEnum([
   "ignored",
   "discarded",
 ]);
+export const RateNotificationSubjectSchema = zodEnum(["Project", "Stack"]);
+export const RateNotificationSignalSchema = zodEnum([
+  "AllEvents",
+  "Errors",
+  "CriticalErrors",
+  "NewErrors",
+  "Regressions",
+]);
 export const BulkOperationSelectionKindSchema = zodEnum(["Ids", "Filter"]);
 export const BillingStatusSchema = union([
   literal(0),
@@ -213,7 +221,7 @@ export const CountResultSchema = object({
   aggregations: record(
     string(),
     lazy(() => IAggregateSchema),
-  ),
+  ).nullable(),
   data: record(string(), unknown()).nullable(),
 });
 export type CountResultFormData = Infer<typeof CountResultSchema>;
@@ -375,6 +383,38 @@ export const NewProjectEnvironmentSchema = object({
 });
 export type NewProjectEnvironmentFormData = Infer<
   typeof NewProjectEnvironmentSchema
+>;
+
+export const NewRateNotificationRuleSchema = object({
+  name: string()
+    .min(1, "Name is required")
+    .max(100, "Name must be at most 100 characters"),
+  signal: RateNotificationSignalSchema,
+  subject: RateNotificationSubjectSchema,
+  stack_id: string()
+    .length(24, "Stack id must be exactly 24 characters")
+    .regex(/^[a-fA-F0-9]{24}$/, "Stack id has invalid format")
+    .nullable()
+    .optional(),
+  threshold: int32()
+    .min(1, "Threshold must be at least 1")
+    .max(2147483647, "Threshold must be at most 2147483647"),
+  window: string()
+    .min(1, "Window is required")
+    .regex(
+      /^-?(\d+\.)?\d{2}:\d{2}:\d{2}(\.\d{1,7})?$/,
+      "Window has invalid format",
+    ),
+  cooldown: string()
+    .min(1, "Cooldown is required")
+    .regex(
+      /^-?(\d+\.)?\d{2}:\d{2}:\d{2}(\.\d{1,7})?$/,
+      "Cooldown has invalid format",
+    ),
+  is_enabled: boolean(),
+});
+export type NewRateNotificationRuleFormData = Infer<
+  typeof NewRateNotificationRuleSchema
 >;
 
 export const NewSavedViewSchema = object({
@@ -691,7 +731,7 @@ export const PredefinedSavedViewDefinitionSchema = object({
   filter: string().min(1, "Filter is required").nullable().optional(),
   time: string().min(1, "Time is required").nullable().optional(),
   sort: string().min(1, "Sort is required").nullable().optional(),
-  filterDefinitions: unknown().optional(),
+  filterDefinitions: unknown().nullable().optional(),
   columns: record(
     string(),
     lazy(() => SavedViewColumnSettingsSchema),
@@ -793,6 +833,18 @@ export const SignupSchema = object({
     .optional(),
 });
 export type SignupFormData = Infer<typeof SignupSchema>;
+
+export const SnoozeRateNotificationRuleRequestSchema = object({
+  duration_seconds: int32()
+    .min(1, "Duration seconds must be at least 1")
+    .max(2147483647, "Duration seconds must be at most 2147483647")
+    .nullable()
+    .optional(),
+  until_utc: iso.datetime().nullable().optional(),
+});
+export type SnoozeRateNotificationRuleRequestFormData = Infer<
+  typeof SnoozeRateNotificationRuleRequestSchema
+>;
 
 export const SourceMapArtifactSchema = object({
   id: string().min(1, "Id is required"),
@@ -937,6 +989,46 @@ export const UpdateProjectEnvironmentSettingsSchema = object({
 });
 export type UpdateProjectEnvironmentSettingsFormData = Infer<
   typeof UpdateProjectEnvironmentSettingsSchema
+>;
+
+export const UpdateRateNotificationRuleSchema = object({
+  name: string()
+    .min(1, "Name is required")
+    .max(100, "Name must be at most 100 characters")
+    .nullable()
+    .optional(),
+  signal: RateNotificationSignalSchema.nullable().optional(),
+  subject: RateNotificationSubjectSchema.nullable().optional(),
+  stack_id: string()
+    .length(24, "Stack id must be exactly 24 characters")
+    .regex(/^[a-fA-F0-9]{24}$/, "Stack id has invalid format")
+    .nullable()
+    .optional(),
+  threshold: int32()
+    .min(1, "Threshold must be at least 1")
+    .max(2147483647, "Threshold must be at most 2147483647")
+    .nullable()
+    .optional(),
+  window: string()
+    .min(1, "Window is required")
+    .regex(
+      /^-?(\d+\.)?\d{2}:\d{2}:\d{2}(\.\d{1,7})?$/,
+      "Window has invalid format",
+    )
+    .nullable()
+    .optional(),
+  cooldown: string()
+    .min(1, "Cooldown is required")
+    .regex(
+      /^-?(\d+\.)?\d{2}:\d{2}:\d{2}(\.\d{1,7})?$/,
+      "Cooldown has invalid format",
+    )
+    .nullable()
+    .optional(),
+  is_enabled: boolean().nullable().optional(),
+});
+export type UpdateRateNotificationRuleFormData = Infer<
+  typeof UpdateRateNotificationRuleSchema
 >;
 
 export const UpdateSavedViewSchema = object({
@@ -1116,7 +1208,9 @@ export const ViewBackgroundTaskSchema = object({
   succeeded: int(),
   failed: int(),
   can_cancel: boolean(),
-  selection: lazy(() => ViewBulkOperationSelectionSchema).optional(),
+  selection: lazy(() => ViewBulkOperationSelectionSchema)
+    .nullable()
+    .optional(),
   created_by_user_id: string()
     .length(24, "Created by user id must be exactly 24 characters")
     .regex(/^[a-fA-F0-9]{24}$/, "Created by user id has invalid format"),
@@ -1265,11 +1359,46 @@ export const ViewProjectSchema = object({
   stack_count: int(),
   event_count: int(),
   has_premium_features: boolean(),
+  has_rate_notifications: boolean(),
   has_slack_integration: boolean(),
   usage_hours: array(lazy(() => UsageHourInfoSchema)),
   usage: array(lazy(() => UsageInfoSchema)),
 });
 export type ViewProjectFormData = Infer<typeof ViewProjectSchema>;
+
+export const ViewRateNotificationRuleSchema = object({
+  id: string().min(1, "Id is required"),
+  organization_id: string().min(1, "Organization id is required"),
+  project_id: string().min(1, "Project id is required"),
+  user_id: string().min(1, "User id is required"),
+  version: int32(),
+  name: string().min(1, "Name is required"),
+  is_enabled: boolean(),
+  signal: RateNotificationSignalSchema,
+  subject: RateNotificationSubjectSchema,
+  stack_id: string().min(1, "Stack id is required").nullable().optional(),
+  threshold: int32(),
+  window: string()
+    .min(1, "Window is required")
+    .regex(
+      /^-?(\d+\.)?\d{2}:\d{2}:\d{2}(\.\d{1,7})?$/,
+      "Window has invalid format",
+    ),
+  cooldown: string()
+    .min(1, "Cooldown is required")
+    .regex(
+      /^-?(\d+\.)?\d{2}:\d{2}:\d{2}(\.\d{1,7})?$/,
+      "Cooldown has invalid format",
+    ),
+  snoozed_until_utc: iso.datetime().nullable().optional(),
+  is_snoozed: boolean(),
+  last_fired_utc: iso.datetime().nullable().optional(),
+  created_utc: iso.datetime(),
+  updated_utc: iso.datetime(),
+});
+export type ViewRateNotificationRuleFormData = Infer<
+  typeof ViewRateNotificationRuleSchema
+>;
 
 export const ViewSavedViewSchema = object({
   id: string()
