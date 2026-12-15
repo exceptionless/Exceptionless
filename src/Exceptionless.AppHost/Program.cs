@@ -6,6 +6,17 @@ string? scope = WorktreeScope.Resolve();
 bool isScoped = !String.IsNullOrWhiteSpace(scope);
 var worktreePorts = isScoped ? WorktreeScope.AssignFreePorts() : null;
 var builder = DistributedApplication.CreateBuilder(args);
+const string RedisImageTag = "8.6";
+
+if (HasArgument("--test-redis"))
+{
+    builder.AddRedis("Redis", port: null)
+        .WithImageTag(RedisImageTag)
+        .WithEndpointProxySupport(false);
+    await builder.Build().RunAsync();
+    return;
+}
+
 IResourceBuilder<ParameterResource>? assistantApiKey = !String.IsNullOrWhiteSpace(builder.Configuration["Parameters:assistant-api-key"])
     ? builder.AddParameter("assistant-api-key", secret: true)
     : null;
@@ -57,7 +68,7 @@ var storageQueues = storage.AddQueues("StorageQueues");
 
 // Aspire reserves 6380 for Redis's secondary non-TLS endpoint when proxying is disabled.
 var cache = builder.AddRedis("Redis", port: ciE2E ? null : 6381)
-    .WithImageTag("8.6")
+    .WithImageTag(RedisImageTag)
     .WithEndpointProxySupport(false)
     .WithClearCommand()
     .WithUrls(c =>
