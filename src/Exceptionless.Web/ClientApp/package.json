@@ -62,7 +62,7 @@
         "eslint-plugin-perfectionist": "^5.14.0",
         "eslint-plugin-storybook": "^10.6.9",
         "eslint-plugin-svelte": "^3.24.1",
-        "globals": "^17.14.0",
+        "globals": "^17.15.0",
         "jsdom": "^31.0.1",
         "magic-string": "^1.4.5",
         "prettier": "^3.10.1",
