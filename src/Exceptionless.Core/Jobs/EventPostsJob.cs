@@ -204,7 +204,7 @@ public class EventPostsJob : QueueJobBase<EventPost>
 
             // increment the plan usage counters (note: OverageHandler already incremented usage by 1)
             int processedEvents = contexts.Count(c => c.IsProcessed);
-            await _usageService.IncrementTotalAsync(organization.Id, project.Id, processedEvents);
+            await _usageService.IncrementTotalAsync(organization, project.Id, processedEvents);
 
             int discardedEvents = contexts.Count(c => c.IsDiscarded);
             await _usageService.IncrementDiscardedAsync(organization.Id, project.Id, discardedEvents);

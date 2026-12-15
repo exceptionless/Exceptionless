@@ -7144,12 +7144,12 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/NewOrganization"
+                "$ref": "#/components/schemas/UpdateOrganization"
               }
             },
             "application/*\u002Bjson": {
               "schema": {
-                "$ref": "#/components/schemas/NewOrganization"
+                "$ref": "#/components/schemas/UpdateOrganization"
               }
             }
           },
@@ -7220,12 +7220,12 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/NewOrganization"
+                "$ref": "#/components/schemas/UpdateOrganization"
               }
             },
             "application/*\u002Bjson": {
               "schema": {
-                "$ref": "#/components/schemas/NewOrganization"
+                "$ref": "#/components/schemas/UpdateOrganization"
               }
             }
           },
@@ -14033,6 +14033,27 @@
           }
         }
       },
+      "OrganizationBudgetAlertSettings": {
+        "required": [
+          "enabled",
+          "thresholds"
+        ],
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "thresholds": {
+            "uniqueItems": true,
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "description": "Percentage thresholds of the organization\u0027s effective monthly event allowance.\nExample: [50, 80, 90]."
+          }
+        }
+      },
       "PersistentEvent": {
         "required": [
           "organization_id",
@@ -14859,6 +14880,25 @@
             ]
           }
         }
+      },
+      "UpdateOrganization": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "budget_alert_settings": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/OrganizationBudgetAlertSettings"
+              }
+            ]
+          }
+        },
+        "description": "A class the tracks changes (i.e. the Delta) for a particular TEntityType."
       },
       "UpdateProject": {
         "type": "object",
@@ -15952,6 +15992,16 @@
           },
           "is_over_request_limit": {
             "type": "boolean"
+          },
+          "budget_alert_settings": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/OrganizationBudgetAlertSettings"
+              }
+            ]
           }
         }
       },
