@@ -12,7 +12,7 @@ sources:
   - src/Exceptionless.Web/ClientApp/src/lib/features/stacks/components/stack-options-dropdown-menu.svelte
   - src/Exceptionless.Web/ClientApp/src/lib/features/stacks/components/stacks-bulk-actions-dropdown-menu.svelte
   - src/Exceptionless.Web/ClientApp/src/lib/features/stacks/components/dialogs/confirm-matching-stacks-dialog.svelte
-  - src/Exceptionless.Web/ClientApp/src/lib/features/shared/components/select-all-banner.svelte
+  - src/Exceptionless.Web/ClientApp/src/lib/features/shared/components/data-table/data-table-bulk-selection.svelte
   - src/Exceptionless.Core/Services/BulkOperations/StackBulkSelectionResolver.cs
   - src/Exceptionless.Core/Services/StackActionService.cs
   - src/Exceptionless.Web/ClientApp/src/lib/features/stacks/components/dialogs/mark-stack-fixed-in-version-dialog.svelte

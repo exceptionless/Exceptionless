@@ -1,5 +1,4 @@
 using System.Net.WebSockets;
-using System.Text;
 using Exceptionless.Core;
 using Exceptionless.Web.Hubs;
 using Foundatio.Serializer;
@@ -12,88 +11,109 @@ public sealed class WebSocketConnectionManagerTests : TestWithServices
     public WebSocketConnectionManagerTests(ITestOutputHelper output) : base(output) { }
 
     [Fact]
-    public void AddWebSocket_NewSocket_CanLookupAndEnumerateConnection()
+    public void AddConnection_NewSocket_CanLookupAndEnumerateConnection()
     {
         // Arrange
         using var manager = CreateManager();
         var socket = new TestWebSocket();
 
         // Act
-        string connectionId = manager.AddWebSocket(socket);
+        string connectionId = manager.AddConnection(socket);
 
         // Assert
         Assert.False(String.IsNullOrEmpty(connectionId));
-        Assert.Same(socket, manager.GetWebSocketById(connectionId));
+        Assert.Same(socket, manager.GetConnectionById(connectionId));
         Assert.Equal(connectionId, manager.GetConnectionId(socket));
         Assert.Same(socket, Assert.Single(manager.GetAll()));
     }
 
     [Fact]
-    public async Task RemoveWebSocketAsync_ExistingConnection_RemovesAndClosesSocket()
+    public async Task RemoveConnectionAsync_ExistingConnection_RemovesAndClosesSocket()
     {
         // Arrange
         using var manager = CreateManager();
         var socket = new TestWebSocket();
-        string connectionId = manager.AddWebSocket(socket);
+        string connectionId = manager.AddConnection(socket);
 
         // Act
-        await manager.RemoveWebSocketAsync(connectionId);
+        await manager.RemoveConnectionAsync(connectionId);
 
         // Assert
-        Assert.Null(manager.GetWebSocketById(connectionId));
+        Assert.Null(manager.GetConnectionById(connectionId));
         Assert.Empty(manager.GetAll());
         Assert.Equal(1, socket.CloseCount);
         Assert.Equal(WebSocketState.Closed, socket.State);
     }
 
     [Fact]
-    public async Task RemoveWebSocketAsync_ClosedSocket_RemovesWithoutClosingAgain()
+    public async Task RemoveConnectionAsync_ClosedSocket_RemovesWithoutClosingAgain()
     {
         // Arrange
         using var manager = CreateManager();
         var socket = new TestWebSocket(WebSocketState.Closed);
-        string connectionId = manager.AddWebSocket(socket);
+        string connectionId = manager.AddConnection(socket);
 
         // Act
-        await manager.RemoveWebSocketAsync(connectionId);
+        await manager.RemoveConnectionAsync(connectionId);
 
         // Assert
-        Assert.Null(manager.GetWebSocketById(connectionId));
+        Assert.Null(manager.GetConnectionById(connectionId));
         Assert.Empty(manager.GetAll());
         Assert.Equal(0, socket.CloseCount);
     }
 
     [Fact]
-    public async Task RemoveWebSocketAsync_UnknownConnection_DoesNothing()
+    public async Task RemoveConnectionAsync_UnknownConnection_DoesNothing()
     {
         // Arrange
         using var manager = CreateManager();
 
         // Act
-        await manager.RemoveWebSocketAsync("missing");
+        await manager.RemoveConnectionAsync("missing");
 
         // Assert
         Assert.Empty(manager.GetAll());
     }
 
     [Fact]
-    public async Task SendMessageToAllAsync_ClosedSockets_DoesNotSend()
+    public void SendMessageToAll_ClosedSockets_DoesNotSend()
     {
         // Arrange
         using var manager = CreateManager();
         var socket = new TestWebSocket(WebSocketState.Closed);
-        manager.AddWebSocket(socket);
+        manager.AddConnection(socket);
 
         // Act
-        await manager.SendMessageToAllAsync(new { type = "test" });
+        manager.SendMessageToAll(new { type = "test" });
 
         // Assert
         Assert.Empty(socket.SentMessages);
     }
 
+    [Fact]
+    public void SendMessageToAll_SerializationFailure_PropagatesException()
+    {
+        // Arrange
+        using var manager = CreateManager();
+        manager.AddConnection(new TestWebSocket());
+        var message = new CyclicMessage();
+        message.Self = message;
+
+        // Act
+        var exception = Record.Exception(() => manager.SendMessageToAll(message));
+
+        // Assert
+        Assert.NotNull(exception);
+    }
+
     private WebSocketConnectionManager CreateManager()
     {
-        var options = new AppOptions { EnableWebSockets = false };
+        var options = new AppOptions { EnablePush = false };
         return new WebSocketConnectionManager(options, GetService<ITextSerializer>(), Log);
+    }
+
+    private sealed class CyclicMessage
+    {
+        public CyclicMessage? Self { get; set; }
     }
 }

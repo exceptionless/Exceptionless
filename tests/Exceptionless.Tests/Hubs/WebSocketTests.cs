@@ -1,4 +1,6 @@
 using System.Net.WebSockets;
+using System.Security.Claims;
+using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Messaging.Models;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Utility;
@@ -10,50 +12,147 @@ using Xunit;
 namespace Exceptionless.Tests.Hubs;
 
 /// <summary>
-/// Tests for <see cref="MessageBusBroker"/> WebSocket behavior.  Calls
+/// Tests for <see cref="MessageBusBroker"/> WebSocket behavior. Calls
 /// <see cref="MessageBusBroker.OnEntityChangedAsync"/> directly so they do not depend on
-/// message bus wiring or <c>EnableWebSockets</c> in test host configuration.
+/// message bus wiring or <c>EnablePush</c> in test host configuration.
 /// </summary>
 public sealed class WebSocketTests : TestWithServices
 {
     private readonly MessageBusBroker _broker;
-    private readonly IConnectionMapping _connectionMapping;
     private readonly WebSocketConnectionManager _connectionManager;
+    private readonly PushConnectionRegistry _connectionRegistry;
 
     public WebSocketTests(ITestOutputHelper output) : base(output)
     {
         _broker = GetService<MessageBusBroker>();
-        _connectionMapping = GetService<IConnectionMapping>();
         _connectionManager = GetService<WebSocketConnectionManager>();
+        _connectionRegistry = GetService<PushConnectionRegistry>();
     }
 
     [Fact]
     public async Task Invoke_UnauthenticatedPushRequest_ClosesWithExplicitUnauthorizedStatus()
     {
+        // Arrange
         var socket = new TestWebSocket();
         var feature = new TestWebSocketFeature(socket);
         var context = new DefaultHttpContext();
         context.Request.Path = "/api/v2/push";
         context.Features.Set<IHttpWebSocketFeature>(feature);
         bool calledNext = false;
-        var middleware = new MessageBusBrokerMiddleware(
+        var middleware = CreateMiddleware(
             _ =>
             {
                 calledNext = true;
                 return Task.CompletedTask;
-            },
-            _connectionManager,
-            _connectionMapping,
-            GetService<ILogger<MessageBusBrokerMiddleware>>());
+            });
 
+        // Act
         await middleware.Invoke(context);
 
+        // Assert
         Assert.False(calledNext);
         Assert.True(feature.WasAccepted);
         Assert.Equal(0, socket.CloseCount);
         Assert.Equal(1, socket.CloseOutputCount);
         Assert.Equal((WebSocketCloseStatus)4401, socket.RequestedCloseStatus);
         Assert.Equal("Unauthorized", socket.RequestedCloseStatusDescription);
+    }
+
+    [Fact]
+    public async Task Invoke_TokenRevokedWhileAccepting_DoesNotLeaveUntrackedConnection()
+    {
+        // Arrange
+        const string userId = "accept-race-user";
+        const string tokenId = "accept-race-token";
+        const string organizationId = "accept-race-organization";
+        using var requestAborted = new CancellationTokenSource();
+        var socket = new TestWebSocket(blockReceive: true);
+        var feature = new BlockingTestWebSocketFeature(socket);
+        var context = new DefaultHttpContext
+        {
+            RequestAborted = requestAborted.Token,
+            User = new ClaimsPrincipal(new ClaimsIdentity(
+            [
+                new Claim(ClaimTypes.NameIdentifier, userId),
+                new Claim(IdentityUtils.LoggedInUsersTokenId, tokenId),
+                new Claim(IdentityUtils.OrganizationIdsClaim, organizationId)
+            ], IdentityUtils.UserAuthenticationType))
+        };
+        context.Request.Path = "/api/v2/push";
+        context.Features.Set<IHttpWebSocketFeature>(feature);
+        var middleware = CreateMiddleware(_ => Task.CompletedTask);
+
+        // Act
+        Task invokeTask = middleware.Invoke(context);
+        await feature.WaitUntilAcceptingAsync();
+
+        var entityChanged = new EntityChanged
+        {
+            Id = tokenId,
+            Type = nameof(Token),
+            ChangeType = ChangeType.Removed
+        };
+        entityChanged.Data[ExtendedEntityChanged.KnownKeys.UserId] = userId;
+        entityChanged.Data[ExtendedEntityChanged.KnownKeys.IsAuthenticationToken] = true;
+        await _broker.OnEntityChangedAsync(entityChanged, CancellationToken.None);
+
+        feature.CompleteAccept();
+
+        try
+        {
+            await invokeTask.WaitAsync(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken);
+
+            // Assert
+            Assert.Empty(_connectionManager.GetAll());
+            Assert.Empty(_connectionRegistry.GetUserConnections(userId));
+            Assert.Equal((WebSocketCloseStatus)4401, socket.RequestedCloseStatus);
+        }
+        finally
+        {
+            await requestAborted.CancelAsync();
+            await invokeTask;
+        }
+    }
+
+    [Fact]
+    public async Task Invoke_TokenPrincipal_PreservesOrganizationOnlyCompatibilityConnection()
+    {
+        // Arrange
+        const string tokenId = "project-access-token";
+        const string organizationId = "token-organization";
+        using var requestAborted = new CancellationTokenSource();
+        var socket = new TestWebSocket(blockReceive: true);
+        var feature = new TestWebSocketFeature(socket);
+        var context = new DefaultHttpContext
+        {
+            RequestAborted = requestAborted.Token,
+            User = new ClaimsPrincipal(new ClaimsIdentity(
+            [
+                new Claim(ClaimTypes.NameIdentifier, tokenId),
+                new Claim(IdentityUtils.OrganizationIdsClaim, organizationId)
+            ], IdentityUtils.TokenAuthenticationType))
+        };
+        context.Request.Path = "/api/v2/push";
+        context.Features.Set<IHttpWebSocketFeature>(feature);
+        var middleware = CreateMiddleware(_ => Task.CompletedTask);
+
+        // Act
+        Task invokeTask = middleware.Invoke(context);
+        await socket.WaitUntilReceivingAsync();
+
+        try
+        {
+            // Assert
+            Assert.False(invokeTask.IsCompleted);
+            Assert.Same(socket, Assert.Single(_connectionManager.GetAll()));
+            Assert.Single(_connectionRegistry.GetGroupConnections(organizationId));
+            Assert.Empty(_connectionRegistry.GetUserConnections(tokenId));
+        }
+        finally
+        {
+            await requestAborted.CancelAsync();
+            await invokeTask;
+        }
     }
 
     [Fact]
@@ -66,18 +165,15 @@ public sealed class WebSocketTests : TestWithServices
         var socket2 = new TestWebSocket();
         var unrelatedSocket = new TestWebSocket();
 
-        string connectionId1 = _connectionManager.AddWebSocket(socket1);
-        string connectionId2 = _connectionManager.AddWebSocket(socket2);
-        string unrelatedConnectionId = _connectionManager.AddWebSocket(unrelatedSocket);
+        string connectionId1 = _connectionManager.AddConnection(socket1);
+        string connectionId2 = _connectionManager.AddConnection(socket2);
+        string unrelatedConnectionId = _connectionManager.AddConnection(unrelatedSocket);
+        Assert.True(_connectionRegistry.TryRegister(connectionId1, userId, "test-token-id", [organizationId]));
+        Assert.True(_connectionRegistry.TryRegister(connectionId2, userId, "test-token-id", [organizationId]));
+        Assert.True(_connectionRegistry.TryRegister(unrelatedConnectionId, "unrelated-user", "unrelated-token-id", [organizationId]));
 
         try
         {
-            await _connectionMapping.UserIdAddAsync(userId, connectionId1);
-            await _connectionMapping.UserIdAddAsync(userId, connectionId2);
-            await _connectionMapping.GroupAddAsync(organizationId, connectionId1);
-            await _connectionMapping.GroupAddAsync(organizationId, connectionId2);
-            await _connectionMapping.GroupAddAsync(organizationId, unrelatedConnectionId);
-
             var entityChanged = new EntityChanged
             {
                 Id = "test-token-id",
@@ -88,30 +184,30 @@ public sealed class WebSocketTests : TestWithServices
             entityChanged.Data[ExtendedEntityChanged.KnownKeys.UserId] = userId;
             entityChanged.Data[ExtendedEntityChanged.KnownKeys.IsAuthenticationToken] = true;
 
-            // Act — call the broker directly; no message bus or EnableWebSockets dependency
+            // Act
             await _broker.OnEntityChangedAsync(entityChanged, CancellationToken.None);
 
-            // Assert – sockets closed and removed from manager
-            Assert.Null(_connectionManager.GetWebSocketById(connectionId1));
-            Assert.Null(_connectionManager.GetWebSocketById(connectionId2));
-            Assert.Same(unrelatedSocket, _connectionManager.GetWebSocketById(unrelatedConnectionId));
+            // Assert
+            Assert.Null(_connectionManager.GetConnectionById(connectionId1));
+            Assert.Null(_connectionManager.GetConnectionById(connectionId2));
+            Assert.Same(unrelatedSocket, _connectionManager.GetConnectionById(unrelatedConnectionId));
 
             Assert.Equal(1, socket1.CloseCount);
             Assert.Equal(1, socket2.CloseCount);
             Assert.Equal(0, unrelatedSocket.CloseCount);
 
-            // Assert – user-id mapping removed by broker
-            var remaining = await _connectionMapping.GetUserIdConnectionsAsync(userId);
-            Assert.Empty(remaining);
-            var organizationConnections = await _connectionMapping.GetGroupConnectionsAsync(organizationId);
+            Assert.Empty(_connectionRegistry.GetUserConnections(userId));
+            var organizationConnections = _connectionRegistry.GetGroupConnections(organizationId);
             Assert.DoesNotContain(connectionId1, organizationConnections);
             Assert.DoesNotContain(connectionId2, organizationConnections);
             Assert.Contains(unrelatedConnectionId, organizationConnections);
         }
         finally
         {
-            await _connectionMapping.GroupRemoveAsync(organizationId, unrelatedConnectionId);
-            await _connectionManager.RemoveWebSocketAsync(unrelatedConnectionId);
+            await _connectionManager.RemoveConnectionAsync(unrelatedConnectionId);
+            _connectionRegistry.Unregister(connectionId1);
+            _connectionRegistry.Unregister(connectionId2);
+            _connectionRegistry.Unregister(unrelatedConnectionId);
         }
     }
 
@@ -121,12 +217,11 @@ public sealed class WebSocketTests : TestWithServices
         // Arrange
         const string userId = "test-user-id-2";
         var socket = new TestWebSocket();
-        string connectionId = _connectionManager.AddWebSocket(socket);
+        string connectionId = _connectionManager.AddConnection(socket);
+        Assert.True(_connectionRegistry.TryRegister(connectionId, userId, "authentication-token", []));
 
         try
         {
-            await _connectionMapping.UserIdAddAsync(userId, connectionId);
-
             var entityChanged = new EntityChanged
             {
                 Id = "test-api-token-id",
@@ -134,19 +229,18 @@ public sealed class WebSocketTests : TestWithServices
                 ChangeType = ChangeType.Removed
             };
             entityChanged.Data[ExtendedEntityChanged.KnownKeys.UserId] = userId;
-            // IsAuthenticationToken intentionally omitted (defaults false)
 
             // Act
             await _broker.OnEntityChangedAsync(entityChanged, CancellationToken.None);
 
-            // Assert – socket should NOT be closed for a non-auth token removal
+            // Assert
             Assert.Equal(0, socket.CloseCount);
-            Assert.Same(socket, _connectionManager.GetWebSocketById(connectionId));
+            Assert.Same(socket, _connectionManager.GetConnectionById(connectionId));
         }
         finally
         {
-            await _connectionMapping.UserIdRemoveAsync(userId, connectionId);
-            await _connectionManager.RemoveWebSocketAsync(connectionId);
+            await _connectionManager.RemoveConnectionAsync(connectionId);
+            _connectionRegistry.Unregister(connectionId);
         }
     }
 
@@ -160,15 +254,14 @@ public sealed class WebSocketTests : TestWithServices
         const string organizationId = "membership-organization-id";
         var userSocket = new TestWebSocket();
         var memberSocket = new TestWebSocket();
-        string userConnectionId = _connectionManager.AddWebSocket(userSocket);
-        string memberConnectionId = _connectionManager.AddWebSocket(memberSocket);
+        string userConnectionId = _connectionManager.AddConnection(userSocket);
+        string memberConnectionId = _connectionManager.AddConnection(memberSocket);
 
         try
         {
-            await _connectionMapping.UserIdAddAsync(userId, userConnectionId);
-            await _connectionMapping.GroupAddAsync(organizationId, memberConnectionId);
-            if (changeType is ChangeType.Removed)
-                await _connectionMapping.GroupAddAsync(organizationId, userConnectionId);
+            Assert.True(_connectionRegistry.TryRegister(userConnectionId, userId, "membership-user-token",
+                changeType is ChangeType.Removed ? [organizationId] : []));
+            Assert.True(_connectionRegistry.TryRegister(memberConnectionId, "membership-member-id", "membership-member-token", [organizationId]));
 
             var message = new UserMembershipChanged { ChangeType = changeType, UserId = userId, OrganizationId = organizationId };
 
@@ -187,11 +280,10 @@ public sealed class WebSocketTests : TestWithServices
         }
         finally
         {
-            await _connectionMapping.GroupRemoveAsync(organizationId, memberConnectionId);
-            await _connectionMapping.GroupRemoveAsync(organizationId, userConnectionId);
-            await _connectionMapping.UserIdRemoveAsync(userId, userConnectionId);
-            await _connectionManager.RemoveWebSocketAsync(memberConnectionId);
-            await _connectionManager.RemoveWebSocketAsync(userConnectionId);
+            _connectionRegistry.Unregister(memberConnectionId);
+            _connectionRegistry.Unregister(userConnectionId);
+            await _connectionManager.RemoveConnectionAsync(memberConnectionId);
+            await _connectionManager.RemoveConnectionAsync(userConnectionId);
         }
     }
 
@@ -214,5 +306,46 @@ public sealed class WebSocketTests : TestWithServices
             WasAccepted = true;
             return Task.FromResult(socket);
         }
+    }
+
+    private sealed class BlockingTestWebSocketFeature(WebSocket socket) : IHttpWebSocketFeature
+    {
+        private readonly TaskCompletionSource _accepting = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource _completeAccept = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public bool IsWebSocketRequest => true;
+
+        public async Task<WebSocket> AcceptAsync(WebSocketAcceptContext context)
+        {
+            _accepting.TrySetResult();
+            await _completeAccept.Task;
+            return socket;
+        }
+
+        public void CompleteAccept() => _completeAccept.TrySetResult();
+        public Task WaitUntilAcceptingAsync() => _accepting.Task;
+    }
+
+    private sealed class TestHostApplicationLifetime : IHostApplicationLifetime
+    {
+        private readonly CancellationTokenSource _stopping = new();
+
+        public CancellationToken ApplicationStarted => CancellationToken.None;
+        public CancellationToken ApplicationStopping => _stopping.Token;
+        public CancellationToken ApplicationStopped => CancellationToken.None;
+
+        public void StopApplication() => _stopping.Cancel();
+    }
+
+    private WebSocketPushMiddleware CreateMiddleware(RequestDelegate next)
+    {
+        return new WebSocketPushMiddleware(
+            next,
+            _connectionManager,
+            new ConnectionLeaseStore(TimeProvider),
+            _connectionRegistry,
+            TimeProvider,
+            new TestHostApplicationLifetime(),
+            GetService<ILogger<WebSocketPushMiddleware>>());
     }
 }

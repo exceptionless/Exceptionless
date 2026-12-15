@@ -137,7 +137,7 @@
 
     const event = $derived(eventQuery.data?.event);
     const navigation = $derived(eventQuery.data?.navigation);
-    const currentNavigation = $derived(event?.id === id ? navigation : undefined);
+    const currentNavigation = $derived(event?.id.toLowerCase() === id.toLowerCase() ? navigation : undefined);
 
     const projectQuery = getProjectQuery({
         route: {

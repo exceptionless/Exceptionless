@@ -72,7 +72,7 @@
     import { getGravatarFromCurrentUser } from '#features/users/gravatar.svelte.ts';
     import { invalidateWebhookQueries } from '#features/webhooks/api.svelte.ts';
     import { ChangeType, isEntityChangedType, isPlanOverageType, isUserMembershipChangedType, type WebSocketMessageType } from '#features/websockets/models.ts';
-    import { WebSocketClient } from '#features/websockets/web-socket-client.svelte.ts';
+    import { SseClient } from '#features/websockets/sse-client.svelte.ts';
     import { Telemetry } from '#lib/telemetry/index.ts';
 
     import { type NavigationItemContext, routes } from '../routes.svelte';
@@ -530,7 +530,7 @@
         }
     });
 
-    // WebSocket + keyboard shortcuts — only depends on token, not navigation
+    // SSE + keyboard shortcuts — only depends on token, not navigation
     $effect(() => {
         const currentToken = accessToken.current;
 
@@ -600,17 +600,17 @@
             capture: true
         });
 
+        const sse = new SseClient();
         const organizationEventRefresher = createOrganizationEventNotificationRefresher(queryClient);
         const projectStackRefresher = createProjectStackNotificationRefresher(queryClient);
-        const ws = new WebSocketClient();
-        ws.onMessage = (message) => void onMessage(message, organizationEventRefresher, projectStackRefresher);
-        ws.onOpen = (_, isReconnect) => {
+        sse.onMessage = (message) => void onMessage(message, organizationEventRefresher, projectStackRefresher);
+        sse.onOpen = (isReconnect) => {
             if (isReconnect) {
                 queryClient.invalidateQueries();
                 document.dispatchEvent(
                     new CustomEvent('refresh', {
                         bubbles: true,
-                        detail: 'WebSocket Connected'
+                        detail: 'SSE Connected'
                     })
                 );
             }
@@ -622,7 +622,7 @@
             });
             organizationEventRefresher.cancel();
             projectStackRefresher.cancel();
-            ws?.close();
+            sse?.close();
         };
     });
 

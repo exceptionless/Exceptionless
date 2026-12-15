@@ -225,17 +225,17 @@ public class BackgroundTaskEndpointTests : IntegrationTestsBase
     {
         // Arrange
         var broker = GetService<MessageBusBroker>();
-        var connectionMapping = GetService<IConnectionMapping>();
+        var connectionRegistry = GetService<PushConnectionRegistry>();
         var connectionManager = GetService<WebSocketConnectionManager>();
         var ownSocket = new TestWebSocket();
         var otherSocket = new TestWebSocket();
-        string ownConnection = connectionManager.AddWebSocket(ownSocket);
-        string otherConnection = connectionManager.AddWebSocket(otherSocket);
-        await connectionMapping.GroupAddAsync(SampleDataService.TEST_ORG_ID, ownConnection);
-        await connectionMapping.GroupAddAsync(SampleDataService.FREE_ORG_ID, otherConnection);
-
+        string ownConnection = connectionManager.AddConnection(ownSocket);
+        string otherConnection = connectionManager.AddConnection(otherSocket);
         try
         {
+            Assert.True(connectionRegistry.TryRegister(ownConnection, null, null, [SampleDataService.TEST_ORG_ID]));
+            Assert.True(connectionRegistry.TryRegister(otherConnection, null, null, [SampleDataService.FREE_ORG_ID]));
+
             // Act
             await broker.OnBackgroundTaskUpdatedAsync(new BackgroundTaskUpdated
             {
@@ -248,21 +248,21 @@ public class BackgroundTaskEndpointTests : IntegrationTestsBase
                 CanCancel = false
             }, TestCancellationToken);
 
-            await WaitForAsync(() => ownSocket.SentMessages.Count > 0);
+            await WaitForAsync(() => ownSocket.SentMessages.Any(message => message != "{}"));
 
             // Assert
-            string sent = Assert.Single(ownSocket.SentMessages);
+            string sent = Assert.Single(ownSocket.SentMessages, message => message != "{}");
             Assert.Contains("\"type\":\"BackgroundTaskUpdated\"", sent);
             Assert.Contains("\"progress\":40", sent);
             Assert.Contains("\"can_cancel\":false", sent);
-            Assert.Empty(otherSocket.SentMessages);
+            Assert.DoesNotContain(otherSocket.SentMessages, message => message != "{}");
         }
         finally
         {
-            await connectionMapping.GroupRemoveAsync(SampleDataService.TEST_ORG_ID, ownConnection);
-            await connectionMapping.GroupRemoveAsync(SampleDataService.FREE_ORG_ID, otherConnection);
-            await connectionManager.RemoveWebSocketAsync(ownConnection);
-            await connectionManager.RemoveWebSocketAsync(otherConnection);
+            connectionRegistry.Unregister(ownConnection);
+            connectionRegistry.Unregister(otherConnection);
+            await connectionManager.RemoveConnectionAsync(ownConnection);
+            await connectionManager.RemoveConnectionAsync(otherConnection);
         }
     }
 
@@ -294,10 +294,10 @@ public class BackgroundTaskEndpointTests : IntegrationTestsBase
         return task;
     }
 
-    private static async Task WaitForAsync(Func<bool> condition)
+    private async Task WaitForAsync(Func<bool> condition)
     {
         var deadline = DateTime.UtcNow.AddSeconds(10);
         while (!condition() && DateTime.UtcNow < deadline)
-            await Task.Delay(25);
+            await Task.Delay(25, TestCancellationToken);
     }
 }

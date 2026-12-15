@@ -141,6 +141,20 @@ spec:
 
 ---
 {{- if .Values.ingress.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ template "exceptionless.fullname" . }}-app-push
+spec:
+  type: ClusterIP
+  ports:
+    - port: 80
+      targetPort: http
+      protocol: TCP
+      name: http
+  selector:
+    component: {{ template "exceptionless.fullname" . }}-app
+
 ---
 apiVersion: alb.networking.azure.io/v1
 kind: IngressExtension
@@ -170,6 +184,13 @@ spec:
         # Exie allows up to two minutes for provider and tool rounds. Use an explicit
         # bounded timeout with enough headroom for the response to finish cleanly.
         requestTimeout: {{ .Values.ingress.appRequestTimeout }}
+    - service: {{ template "exceptionless.fullname" . }}-app-push
+      ports:
+        - port: 80
+          protocol: HTTP
+      timeouts:
+        # SSE connections stay open while the client is connected.
+        requestTimeout: 0s
 
 ---
 apiVersion: networking.k8s.io/v1
@@ -195,6 +216,13 @@ spec:
   - host: {{ . }}
     http:
       paths:
+      - path: /api/v2/push
+        pathType: Exact
+        backend:
+          service:
+            name: {{ template "exceptionless.fullname" $ }}-app-push
+            port:
+              number: 80
       - path: /
         pathType: Prefix
         backend:
