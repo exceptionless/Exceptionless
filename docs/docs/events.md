@@ -21,7 +21,7 @@ sources:
   - src/Exceptionless.Web/ClientApp/src/lib/features/events/components/views/session-events.svelte
   - src/Exceptionless.Web/ClientApp/src/lib/features/events/components/table/options.svelte.ts
   - src/Exceptionless.Web/ClientApp/src/lib/features/events/components/table/events-bulk-actions-dropdown-menu.svelte
-  - src/Exceptionless.Web/ClientApp/src/lib/features/shared/components/select-all-banner.svelte
+  - src/Exceptionless.Web/ClientApp/src/lib/features/shared/components/data-table/data-table-bulk-selection.svelte
   - src/Exceptionless.Web/ClientApp/src/lib/features/shared/all-matching-selection.svelte.ts
   - src/Exceptionless.Web/ClientApp/src/lib/features/events/components/dialogs/remove-event-dialog.svelte
   - src/Exceptionless.Web/ClientApp/src/lib/features/tasks/models.ts

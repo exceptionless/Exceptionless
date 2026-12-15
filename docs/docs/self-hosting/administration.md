@@ -169,3 +169,14 @@ name from the **Name** column. With the [Docker Compose setup](/docs/self-hostin
 ```bash
 docker compose run --rm jobs Migration --rerun MIGRATION_NAME
 ```
+
+### Recover older orphaned events
+
+Scheduled cleanup checks events ingested in the last three days for missing stacks, projects, and organizations.
+After a longer outage, or if a parent disappeared later, run a one-time cleanup across all retained event indexes
+with the same configuration as your jobs process. The command discovers missing parents and deletes their orphaned
+events. It can scan considerably more data than a scheduled run.
+
+```bash
+docker compose run --rm jobs CleanupOrphanedData --all-history
+```
