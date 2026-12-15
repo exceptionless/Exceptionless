@@ -40,7 +40,7 @@
         "@iconify-json/lucide": "^1.2.161",
         "@playwright/test": "^1.65.1",
         "@shadcn/lint": "0.2.5",
-        "@storybook/addon-a11y": "^10.6.9",
+        "@storybook/addon-a11y": "^11.0.1",
         "@storybook/addon-docs": "^10.6.9",
         "@storybook/addon-svelte-csf": "^5.1.6",
         "@storybook/sveltekit": "^10.6.9",
