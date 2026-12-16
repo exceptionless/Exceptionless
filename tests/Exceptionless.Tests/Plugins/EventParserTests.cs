@@ -1,5 +1,7 @@
+using System.Text;
 using System.Text.Json;
 using Exceptionless.Core.Models;
+using Exceptionless.Core.Models.Data;
 using Exceptionless.Core.Plugins.EventParser;
 using Exceptionless.Tests.Utility;
 using Foundatio.Serializer;
@@ -77,6 +79,166 @@ public sealed class EventParserTests : TestWithServices
 
         var ev = _serializer.Deserialize<PersistentEvent>(json);
         Assert.NotNull(ev);
+    }
+
+    [Fact]
+    public void ParseEvents_Utf8SpanWithKnownDataObjects_BindsTypedModelsDirectly()
+    {
+        // Arrange
+        /* language=json */
+        const string json = """
+        {
+            "type": "error",
+            "message": "Boom",
+            "data": {
+                "@error": {
+                    "Message": "Boom",
+                    "Type": "System.InvalidOperationException",
+                    "StackTrace": [
+                        {
+                            "DeclaringNamespace": "MyApp",
+                            "DeclaringType": "Worker",
+                            "Name": "Execute",
+                            "LineNumber": 42
+                        }
+                    ]
+                },
+                "@request": {
+                    "HttpMethod": "POST",
+                    "ClientIpAddress": "203.0.113.10",
+                    "IsSecure": true,
+                    "Path": "/api/orders"
+                },
+                "@environment": {
+                    "MachineName": "SRV-01",
+                    "ProcessorCount": 8,
+                    "OSName": "Linux",
+                    "OSVersion": "6.8"
+                }
+            },
+            "@user": {
+                "identity": "user@example.com",
+                "name": "Ada"
+            },
+            "@location": {
+                "country": "US",
+                "locality": "Austin"
+            }
+        }
+        """;
+        byte[] utf8 = Encoding.UTF8.GetBytes(json);
+
+        // Act
+        var events = _parser.ParseEvents(utf8.AsSpan(), 2, "exceptionless/2.0.0.0");
+
+        // Assert
+        var ev = Assert.Single(events);
+        Assert.NotNull(ev.Data);
+
+        var error = Assert.IsType<Error>(ev.Data[Event.KnownDataKeys.Error]);
+        Assert.Equal("Boom", error.Message);
+        Assert.Equal("System.InvalidOperationException", error.Type);
+        Assert.NotNull(error.StackTrace);
+        var frame = Assert.Single(error.StackTrace);
+        Assert.Equal("MyApp", frame.DeclaringNamespace);
+        Assert.Equal("Worker", frame.DeclaringType);
+        Assert.Equal("Execute", frame.Name);
+        Assert.Equal(42, frame.LineNumber);
+
+        var request = Assert.IsType<RequestInfo>(ev.Data[Event.KnownDataKeys.RequestInfo]);
+        Assert.Equal("POST", request.HttpMethod);
+        Assert.Equal("203.0.113.10", request.ClientIpAddress);
+        Assert.True(request.IsSecure);
+        Assert.Equal("/api/orders", request.Path);
+
+        var environment = Assert.IsType<EnvironmentInfo>(ev.Data[Event.KnownDataKeys.EnvironmentInfo]);
+        Assert.Equal("SRV-01", environment.MachineName);
+        Assert.Equal(8, environment.ProcessorCount);
+        Assert.Equal("Linux", environment.OSName);
+        Assert.Equal("6.8", environment.OSVersion);
+
+        var user = Assert.IsType<UserInfo>(ev.Data[Event.KnownDataKeys.UserInfo]);
+        Assert.Equal("user@example.com", user.Identity);
+        Assert.Equal("Ada", user.Name);
+
+        var location = Assert.IsType<Location>(ev.Data[Event.KnownDataKeys.Location]);
+        Assert.Equal("US", location.Country);
+        Assert.Equal("Austin", location.Locality);
+    }
+
+    [Theory]
+    [InlineData("""{"type":"log","message":"bom object"}""", 1)]
+    [InlineData("""[{"type":"log","message":"first"},{"type":"log","message":"second"}]""", 2)]
+    public void ParseEvents_Utf8SpanWithBom_ParsesEvents(string json, int expectedCount)
+    {
+        // Arrange
+        byte[] payload = Encoding.UTF8.GetBytes(json);
+        byte[] withBom = new byte[3 + payload.Length];
+        withBom[0] = 0xEF;
+        withBom[1] = 0xBB;
+        withBom[2] = 0xBF;
+        payload.CopyTo(withBom, 3);
+
+        // Act
+        var events = _parser.ParseEvents(withBom.AsSpan(), 2, "exceptionless/2.0.0.0");
+
+        // Assert
+        Assert.Equal(expectedCount, events.Count);
+    }
+
+    [Theory]
+    [InlineData("""{"data":{"@error":{"message":"DataError","type":"System.ArgumentException"}},"@error":{"message":"RootError","type":"System.InvalidOperationException"}}""")]
+    [InlineData("""{"@error":{"message":"RootError","type":"System.InvalidOperationException"},"data":{"@error":{"message":"DataError","type":"System.ArgumentException"}}}""")]
+    public void ParseEvents_RootAndDataCollision_PreservesBothTypedValues(string json)
+    {
+        // Arrange
+        byte[] utf8 = Encoding.UTF8.GetBytes(json);
+
+        // Act
+        var events = _parser.ParseEvents(utf8.AsSpan(), 2, "exceptionless/2.0.0.0");
+
+        // Assert
+        var ev = Assert.Single(events);
+        Assert.NotNull(ev.Data);
+        var primary = Assert.IsType<Error>(ev.Data[Event.KnownDataKeys.Error]);
+        var secondary = Assert.IsType<Error>(ev.Data["_@error"]);
+        Assert.Equal("DataError", primary.Message);
+        Assert.Equal("RootError", secondary.Message);
+    }
+
+    [Fact]
+    public void ParseEvents_MalformedAndInvalidKnownDataObjects_FallsBackSafely()
+    {
+        // Arrange
+        /* language=json */
+        const string json = """{"type":"error","data":{"@request":{"port":"not-an-int","path":"/fallback"},"@user":42}}""";
+        byte[] utf8 = Encoding.UTF8.GetBytes(json);
+
+        // Act
+        var events = _parser.ParseEvents(utf8.AsSpan(), 2, "exceptionless/2.0.0.0");
+
+        // Assert
+        var ev = Assert.Single(events);
+        Assert.NotNull(ev.Data);
+        var fallbackRequest = Assert.IsType<Dictionary<string, object?>>(ev.Data[Event.KnownDataKeys.RequestInfo]);
+        Assert.Equal("/fallback", fallbackRequest["path"]);
+        Assert.False(ev.Data.ContainsKey(Event.KnownDataKeys.UserInfo));
+        Assert.Equal(42, ev.Data["_@user"]);
+    }
+
+    [Fact]
+    public void ParseEvents_Utf8PlainTextFallback_DecodesAndParsesLines()
+    {
+        // Arrange
+        byte[] utf8 = Encoding.UTF8.GetBytes("line one\r\nline two");
+
+        // Act
+        var events = _parser.ParseEvents(utf8.AsSpan(), 2, "exceptionless/2.0.0.0");
+
+        // Assert
+        Assert.Equal(2, events.Count);
+        Assert.Equal("line one", events[0].Message);
+        Assert.Equal("line two", events[1].Message);
     }
 
     public static TheoryData<string> Events

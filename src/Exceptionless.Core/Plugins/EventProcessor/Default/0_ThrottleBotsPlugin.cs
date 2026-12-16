@@ -51,24 +51,16 @@ public sealed class ThrottleBotsPlugin : EventProcessorPluginBase
             }
 
             var clientIpContexts = clientIpAddressGroup.ToList();
-            string throttleCacheKey = CacheKey(scope.OrganizationId, scope.ProjectId, scope.ClientIpAddress, _timeProvider.GetUtcNow().UtcDateTime.Floor(_throttlingPeriod).Ticks);
-            int? requestCount = await _cache.GetAsync<int?>(throttleCacheKey, null);
-            if (requestCount.HasValue)
-            {
-                await _cache.IncrementAsync(throttleCacheKey, clientIpContexts.Count);
-                requestCount += clientIpContexts.Count;
-            }
-            else
-            {
-                await _cache.SetAsync(throttleCacheKey, clientIpContexts.Count, _timeProvider.GetUtcNow().UtcDateTime.Ceiling(_throttlingPeriod));
-                requestCount = clientIpContexts.Count;
-            }
+            var nowUtc = _timeProvider.GetUtcNow().UtcDateTime;
+            var periodStartUtc = nowUtc.Floor(_throttlingPeriod);
+            var periodEndUtc = nowUtc.Ceiling(_throttlingPeriod);
+            string throttleCacheKey = CacheKey(scope.OrganizationId, scope.ProjectId, scope.ClientIpAddress, periodStartUtc.Ticks);
+            long requestCount = await _cache.IncrementAsync(throttleCacheKey, clientIpContexts.Count, periodEndUtc);
 
             if (requestCount < _options.BotThrottleLimit)
                 continue;
 
-            var nowUtc = _timeProvider.GetUtcNow().UtcDateTime;
-            _logger.LogInformation("Bot throttle triggered. IP: {IP} Time: {ThrottlingPeriod} Organization: {OrganizationId} Project: {ProjectId}", scope.ClientIpAddress, nowUtc.Floor(_throttlingPeriod), scope.OrganizationId, scope.ProjectId);
+            _logger.LogInformation("Bot throttle triggered. IP: {IP} Time: {ThrottlingPeriod} Organization: {OrganizationId} Project: {ProjectId}", scope.ClientIpAddress, periodStartUtc, scope.OrganizationId, scope.ProjectId);
 
             // The throttle was triggered, go and delete all the errors that triggered the throttle to reduce bot noise in the system
             await _workItemQueue.EnqueueAsync(new RemoveBotEventsWorkItem
@@ -76,15 +68,15 @@ public sealed class ThrottleBotsPlugin : EventProcessorPluginBase
                 OrganizationId = scope.OrganizationId,
                 ProjectId = scope.ProjectId,
                 ClientIpAddress = scope.ClientIpAddress,
-                UtcStartDate = nowUtc.Floor(_throttlingPeriod),
-                UtcEndDate = nowUtc.Ceiling(_throttlingPeriod)
+                UtcStartDate = periodStartUtc,
+                UtcEndDate = periodEndUtc
             });
 
-            clientIpContexts.ForEach(c =>
+            foreach (var context in clientIpContexts)
             {
-                c.IsDiscarded = true;
-                c.IsCancelled = true;
-            });
+                context.IsDiscarded = true;
+                context.IsCancelled = true;
+            }
         }
     }
 

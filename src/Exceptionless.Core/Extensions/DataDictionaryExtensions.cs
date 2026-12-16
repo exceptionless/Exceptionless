@@ -1,4 +1,5 @@
-﻿using System.Collections;
+﻿using System.Buffers;
+using System.Collections;
 using System.Collections.Concurrent;
 using System.Reflection;
 using System.Text.Json;
@@ -17,7 +18,68 @@ public static class DataDictionaryExtensions
     /// </summary>
     public static T? GetValue<T>(this DataDictionary extendedData, string key, JsonSerializerOptions options)
     {
-        return extendedData.GetValue<T>(key, new SystemTextJsonSerializer(options));
+        if (!extendedData.TryGetValue(key, out object? data))
+            throw new KeyNotFoundException($"Key \"{key}\" not found in the dictionary.");
+
+        if (data is T value)
+            return value;
+
+        if (data is JsonDocument jsonDocument)
+            data = jsonDocument.RootElement;
+
+        if (data is JsonElement jsonElement)
+        {
+            try
+            {
+                if (typeof(T) == typeof(string))
+                    return (T?)(object?)GetJsonElementString(jsonElement);
+
+                return jsonElement.Deserialize<T>(options);
+            }
+            catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException)
+            {
+                // Ignored - fall through to next handler.
+            }
+        }
+
+        if (data is JsonNode jsonNode)
+        {
+            try
+            {
+                return jsonNode.Deserialize<T>(options);
+            }
+            catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException)
+            {
+                // Ignored - fall through to next handler.
+            }
+        }
+
+        if (data is Dictionary<string, object?> or List<object?>)
+        {
+            try
+            {
+                object? normalizedValue = NormalizeValueForType(data, typeof(T));
+                return DeserializeViaUtf8Buffer<T>(normalizedValue, options);
+            }
+            catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException)
+            {
+                // Ignored - fall through to next handler.
+            }
+        }
+
+        if (data is string json && json.IsJson())
+        {
+            try
+            {
+                return JsonSerializer.Deserialize<T>(json, options);
+            }
+            catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException or ArgumentException)
+            {
+                // Ignored - fall through to direct type conversion.
+            }
+        }
+
+        return ConvertFallback<T>(data);
     }
 
     /// <summary>
@@ -40,19 +102,7 @@ public static class DataDictionaryExtensions
             try
             {
                 if (typeof(T) == typeof(string))
-                {
-                    object? s = jsonElement.ValueKind switch
-                    {
-                        JsonValueKind.String => jsonElement.GetString(),
-                        JsonValueKind.Number => jsonElement.GetRawText(),
-                        JsonValueKind.True => "true",
-                        JsonValueKind.False => "false",
-                        JsonValueKind.Null => null,
-                        _ => jsonElement.GetRawText()
-                    };
-
-                    return (T?)s;
-                }
+                    return (T?)(object?)GetJsonElementString(jsonElement);
 
                 string elementJson = jsonElement.GetRawText();
                 return serializer.Deserialize<T>(elementJson);
@@ -77,30 +127,18 @@ public static class DataDictionaryExtensions
             }
         }
 
-        if (data is Dictionary<string, object?> dictionary)
+        if (data is Dictionary<string, object?> or List<object?>)
         {
             try
             {
-                object? normalizedDictionary = NormalizeValueForType(dictionary, typeof(T));
-                string? dictJson = serializer.SerializeToString(normalizedDictionary);
-                if (dictJson is not null)
-                    return serializer.Deserialize<T>(dictJson);
-            }
-            catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException)
-            {
-                // Ignored - fall through to next handler.
-            }
-        }
-
-        // List<object?> from ObjectToInferredTypesConverter (for array values)
-        if (data is List<object?> list)
-        {
-            try
-            {
-                object? normalizedList = NormalizeValueForType(list, typeof(T));
-                string? listJson = serializer.SerializeToString(normalizedList);
-                if (listJson is not null)
-                    return serializer.Deserialize<T>(listJson);
+                object? normalizedValue = NormalizeValueForType(data, typeof(T));
+                if (normalizedValue is not null)
+                {
+                    using var stream = new MemoryStream();
+                    serializer.Serialize(normalizedValue, stream);
+                    stream.Position = 0;
+                    return (T?)serializer.Deserialize(stream, typeof(T));
+                }
             }
             catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException)
             {
@@ -121,10 +159,40 @@ public static class DataDictionaryExtensions
             }
         }
 
+        return ConvertFallback<T>(data);
+    }
+
+    private static string? GetJsonElementString(JsonElement jsonElement)
+    {
+        return jsonElement.ValueKind switch
+        {
+            JsonValueKind.String => jsonElement.GetString(),
+            JsonValueKind.Number => jsonElement.GetRawText(),
+            JsonValueKind.True => "true",
+            JsonValueKind.False => "false",
+            JsonValueKind.Null => null,
+            _ => jsonElement.GetRawText()
+        };
+    }
+
+    private static T? DeserializeViaUtf8Buffer<T>(object? value, JsonSerializerOptions options)
+    {
+        if (value is null)
+            return default;
+
+        var buffer = new ArrayBufferWriter<byte>(256);
+        using (var writer = new Utf8JsonWriter(buffer))
+            JsonSerializer.Serialize(writer, value, value.GetType(), options);
+
+        return JsonSerializer.Deserialize<T>(buffer.WrittenSpan, options);
+    }
+
+    private static T? ConvertFallback<T>(object? data)
+    {
         // Fallback: attempt direct type conversion
         try
         {
-            if (data != null)
+            if (data is not null)
                 return data.ToType<T>();
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException or InvalidCastException or ArgumentException)
@@ -138,6 +206,8 @@ public static class DataDictionaryExtensions
     private sealed record JsonPropertyBinding(string JsonName, Type PropertyType);
 
     private static readonly ConcurrentDictionary<Type, Dictionary<string, JsonPropertyBinding>> _propertyMaps = new();
+    private static readonly ConcurrentDictionary<Type, bool> _preserveDictionaryKeysCache = new();
+    private static readonly ConcurrentDictionary<Type, Type?> _enumerableElementTypeCache = new();
     private static readonly JsonSerializerOptions _propertyNameOptions = new JsonSerializerOptions().ConfigureExceptionlessDefaults();
 
     private static object? NormalizeValueForType(object? value, Type targetType)
@@ -156,7 +226,25 @@ public static class DataDictionaryExtensions
             if (elementType is null || elementType == typeof(object))
                 return list;
 
-            return list.Select(item => NormalizeValueForType(item, elementType)).ToList();
+            List<object?>? normalized = null;
+            for (int i = 0; i < list.Count; i++)
+            {
+                object? item = list[i];
+                object? normalizedItem = NormalizeValueForType(item, elementType);
+                if (normalized is null)
+                {
+                    if (ReferenceEquals(item, normalizedItem))
+                        continue;
+
+                    normalized = new List<object?>(list.Count);
+                    for (int j = 0; j < i; j++)
+                        normalized.Add(list[j]);
+                }
+
+                normalized.Add(normalizedItem);
+            }
+
+            return normalized ?? list;
         }
 
         return value;
@@ -164,15 +252,42 @@ public static class DataDictionaryExtensions
 
     private static object NormalizeDictionaryForType(Dictionary<string, object?> dictionary, Type targetType)
     {
-        if (ShouldPreserveDictionaryKeys(targetType))
+        if (dictionary.Count == 0 || ShouldPreserveDictionaryKeys(targetType))
             return dictionary;
 
         Dictionary<string, JsonPropertyBinding> propertyMap = _propertyMaps.GetOrAdd(targetType, CreatePropertyMap);
         if (propertyMap.Count == 0)
             return dictionary;
 
-        var normalized = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
-        var currentFormatKeys = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+        // Fast path: check if all keys already use canonical JSON names and no child needs rewriting.
+        bool needsRewrite = false;
+        foreach ((string key, object? value) in dictionary)
+        {
+            if (!propertyMap.TryGetValue(key, out JsonPropertyBinding? property))
+                continue;
+
+            if (!String.Equals(key, property.JsonName, StringComparison.OrdinalIgnoreCase))
+            {
+                needsRewrite = true;
+                break;
+            }
+
+            if (value is Dictionary<string, object?> or List<object?>)
+            {
+                object? normalizedChild = NormalizeValueForType(value, property.PropertyType);
+                if (!ReferenceEquals(value, normalizedChild))
+                {
+                    needsRewrite = true;
+                    break;
+                }
+            }
+        }
+
+        if (!needsRewrite)
+            return dictionary;
+
+        var normalized = new Dictionary<string, object?>(dictionary.Count, StringComparer.OrdinalIgnoreCase);
+        var currentFormatKeys = new Dictionary<string, bool>(dictionary.Count, StringComparer.OrdinalIgnoreCase);
 
         foreach ((string key, object? value) in dictionary)
         {
@@ -185,7 +300,7 @@ public static class DataDictionaryExtensions
             object? normalizedValue = NormalizeValueForType(value, property.PropertyType);
             bool isCurrentFormatKey = String.Equals(key, property.JsonName, StringComparison.OrdinalIgnoreCase);
 
-            if (normalized.TryGetValue(property.JsonName, out _) && currentFormatKeys.TryGetValue(property.JsonName, out bool existingIsCurrentFormatKey) && existingIsCurrentFormatKey && !isCurrentFormatKey)
+            if (normalized.ContainsKey(property.JsonName) && currentFormatKeys.TryGetValue(property.JsonName, out bool existingIsCurrentFormatKey) && existingIsCurrentFormatKey && !isCurrentFormatKey)
                 continue;
 
             normalized[property.JsonName] = normalizedValue;
@@ -221,36 +336,50 @@ public static class DataDictionaryExtensions
     private static bool ShouldPreserveDictionaryKeys(Type targetType)
     {
         targetType = Nullable.GetUnderlyingType(targetType) ?? targetType;
+        return _preserveDictionaryKeysCache.GetOrAdd(targetType, static type =>
+        {
+            if (type == typeof(object) || type == typeof(DataDictionary))
+                return true;
 
-        if (targetType == typeof(object) || targetType == typeof(DataDictionary))
-            return true;
+            if (typeof(IDictionary).IsAssignableFrom(type))
+                return true;
 
-        if (typeof(IDictionary).IsAssignableFrom(targetType))
-            return true;
-
-        return targetType.GetInterfaces().Any(i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IDictionary<,>));
+            return type.GetInterfaces().Any(i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IDictionary<,>));
+        });
     }
 
     private static Type? GetEnumerableElementType(Type targetType)
     {
-        if (targetType == typeof(string) || ShouldPreserveDictionaryKeys(targetType))
-            return null;
+        return _enumerableElementTypeCache.GetOrAdd(targetType, static type =>
+        {
+            if (type == typeof(string) || ShouldPreserveDictionaryKeys(type))
+                return null;
 
-        if (targetType.IsArray)
-            return targetType.GetElementType();
+            if (type.IsArray)
+                return type.GetElementType();
 
-        if (targetType.IsGenericType && targetType.GetGenericTypeDefinition() == typeof(IEnumerable<>))
-            return targetType.GetGenericArguments()[0];
+            if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(IEnumerable<>))
+                return type.GetGenericArguments()[0];
 
-        return targetType.GetInterfaces()
-            .Where(i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IEnumerable<>))
-            .Select(i => i.GetGenericArguments()[0])
-            .FirstOrDefault();
+            return type.GetInterfaces()
+                .Where(i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IEnumerable<>))
+                .Select(i => i.GetGenericArguments()[0])
+                .FirstOrDefault();
+        });
     }
 
     public static void RemoveSensitiveData(this DataDictionary extendedData)
     {
-        string[] removeKeys = [.. extendedData.Keys.Where(k => k.StartsWith('-'))];
+        List<string>? removeKeys = null;
+        foreach (string key in extendedData.Keys)
+        {
+            if (key.StartsWith('-'))
+                (removeKeys ??= []).Add(key);
+        }
+
+        if (removeKeys is null)
+            return;
+
         foreach (string key in removeKeys)
             extendedData.Remove(key);
     }

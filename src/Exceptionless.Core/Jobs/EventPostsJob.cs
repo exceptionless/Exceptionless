@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text;
 using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Models;
@@ -97,51 +98,69 @@ public class EventPostsJob : QueueJobBase<EventPost>
         }
 
         long maxEventPostSize = _appOptions.MaximumEventPostSize;
-        byte[] uncompressedData = payload;
-        if (!String.IsNullOrEmpty(ep.ContentEncoding))
+        var createdUtc = _timeProvider.GetUtcNow().UtcDateTime;
+        List<PersistentEvent>? events;
+        PooledBuffer decompressedBuffer = default;
+        try
         {
+            ReadOnlyMemory<byte> uncompressedData = payload;
+            if (!String.IsNullOrEmpty(ep.ContentEncoding))
+            {
+                if (!isInternalProject && isDebugLogLevelEnabled)
+                {
+                    using (_logger.BeginScope(new ExceptionlessState().Tag("decompressing").Tag(ep.ContentEncoding)))
+                        _logger.LogDebug("Decompressing EventPost: {QueueEntryId} ({CompressedBytes} bytes)", entry.Id, payload.Length);
+                }
+
+                maxEventPostSize = _maximumUncompressedEventPostSize;
+                try
+                {
+                    long decompressionStart = Stopwatch.GetTimestamp();
+                    try
+                    {
+                        decompressedBuffer = payload.DecompressPooled(ep.ContentEncoding, maxEventPostSize);
+                    }
+                    finally
+                    {
+                        AppDiagnostics.PostsDecompressionTime.RecordElapsed(decompressionStart);
+                    }
+
+                    uncompressedData = decompressedBuffer.Memory;
+                }
+                catch (Exception ex)
+                {
+                    AppDiagnostics.PostsDecompressionErrors.Add(1);
+                    await Task.WhenAll(CompleteEntryAsync(entry, ep, _timeProvider.GetUtcNow().UtcDateTime), organizationTask);
+                    return JobResult.FailedWithMessage($"Unable to decompress EventPost data '{payloadPath}' ({payload.Length} bytes compressed): {ex.Message}");
+                }
+            }
+
+            AppDiagnostics.PostsUncompressedSize.Record(uncompressedData.Length);
+            if (decompressedBuffer.ExceededLimit || uncompressedData.Length > maxEventPostSize)
+            {
+                var tooBigOrganization = await organizationTask;
+                if (tooBigOrganization is not null)
+                    await _usageService.IncrementTooBigAsync(tooBigOrganization.Id, project.Id);
+                else
+                    _logger.LogWarning("Organization {OrganizationId} not found, skipping too-big usage increment for event post {EventPostId}", ep.OrganizationId, entry.Id);
+                await CompleteEntryAsync(entry, ep, _timeProvider.GetUtcNow().UtcDateTime);
+                return JobResult.FailedWithMessage($"Unable to process decompressed EventPost data '{payloadPath}' ({payload.Length} bytes compressed, {uncompressedData.Length} bytes): Maximum uncompressed event post size limit ({maxEventPostSize} bytes) reached.");
+            }
+
             if (!isInternalProject && isDebugLogLevelEnabled)
             {
-                using (_logger.BeginScope(new ExceptionlessState().Tag("decompressing").Tag(ep.ContentEncoding)))
-                    _logger.LogDebug("Decompressing EventPost: {QueueEntryId} ({CompressedBytes} bytes)", entry.Id, payload.Length);
+                using (_logger.BeginScope(new ExceptionlessState().Tag("uncompressed").Value(uncompressedData.Length)))
+                    _logger.LogDebug("Processing uncompressed EventPost: {QueueEntryId}  ({UncompressedBytes} bytes)", entry.Id, uncompressedData.Length);
             }
 
-            maxEventPostSize = _maximumUncompressedEventPostSize;
-            try
-            {
-                AppDiagnostics.PostsDecompressionTime.Time(() =>
-                {
-                    uncompressedData = uncompressedData.Decompress(ep.ContentEncoding);
-                });
-            }
-            catch (Exception ex)
-            {
-                AppDiagnostics.PostsDecompressionErrors.Add(1);
-                await Task.WhenAll(CompleteEntryAsync(entry, ep, _timeProvider.GetUtcNow().UtcDateTime), organizationTask);
-                return JobResult.FailedWithMessage($"Unable to decompress EventPost data '{payloadPath}' ({payload.Length} bytes compressed): {ex.Message}");
-            }
+            createdUtc = _timeProvider.GetUtcNow().UtcDateTime;
+            events = ParseEventPost(ep, createdUtc, uncompressedData.Span, entry.Id, isInternalProject);
         }
-
-        AppDiagnostics.PostsUncompressedSize.Record(payload.LongLength);
-        if (uncompressedData.Length > maxEventPostSize)
+        finally
         {
-            var org = await organizationTask;
-            if (org is not null)
-                await _usageService.IncrementTooBigAsync(org.Id, project.Id);
-            else
-                _logger.LogWarning("Organization {OrganizationId} not found, skipping too-big usage increment for event post {EventPostId}", ep.OrganizationId, entry.Id);
-            await CompleteEntryAsync(entry, ep, _timeProvider.GetUtcNow().UtcDateTime);
-            return JobResult.FailedWithMessage($"Unable to process decompressed EventPost data '{payloadPath}' ({payload.Length} bytes compressed, {uncompressedData.Length} bytes): Maximum uncompressed event post size limit ({maxEventPostSize} bytes) reached.");
+            decompressedBuffer.Dispose();
         }
 
-        if (!isInternalProject && isDebugLogLevelEnabled)
-        {
-            using (_logger.BeginScope(new ExceptionlessState().Tag("uncompressed").Value(uncompressedData.Length)))
-                _logger.LogDebug("Processing uncompressed EventPost: {QueueEntryId}  ({UncompressedBytes} bytes)", entry.Id, uncompressedData.Length);
-        }
-
-        var createdUtc = _timeProvider.GetUtcNow().UtcDateTime;
-        var events = ParseEventPost(ep, createdUtc, uncompressedData, entry.Id, isInternalProject);
         if (events is null || events.Count == 0)
         {
             await Task.WhenAll(CompleteEntryAsync(entry, ep, createdUtc), organizationTask);
@@ -258,7 +277,7 @@ public class EventPostsJob : QueueJobBase<EventPost>
         return JobResult.Success;
     }
 
-    private List<PersistentEvent>? ParseEventPost(EventPostInfo ep, DateTime createdUtc, byte[] uncompressedData, string queueEntryId, bool isInternalProject)
+    private List<PersistentEvent>? ParseEventPost(EventPostInfo ep, DateTime createdUtc, ReadOnlySpan<byte> uncompressedData, string queueEntryId, bool isInternalProject)
     {
         using (_logger.BeginScope(new ExceptionlessState().Tag("parsing")))
         {
@@ -268,16 +287,19 @@ public class EventPostsJob : QueueJobBase<EventPost>
             var events = new List<PersistentEvent>();
             try
             {
-                var encoding = Encoding.UTF8;
-                if (!String.IsNullOrEmpty(ep.CharSet))
-                    encoding = Encoding.GetEncoding(ep.CharSet);
+                bool isUtf8 = IsUtf8CharSet(ep.CharSet);
+                Encoding? nonUtf8Encoding = isUtf8 ? null : Encoding.GetEncoding(ep.CharSet!);
 
-                AppDiagnostics.PostsParsingTime.Time(() =>
+                long parseStart = Stopwatch.GetTimestamp();
+                try
                 {
-                    string input = encoding.GetString(uncompressedData);
-                    events = _eventParserPluginManager.ParseEvents(input, ep.ApiVersion, ep.UserAgent);
-                    foreach (var ev in events)
+                    events = isUtf8
+                        ? _eventParserPluginManager.ParseEvents(uncompressedData, ep.ApiVersion, ep.UserAgent)
+                        : _eventParserPluginManager.ParseEvents(nonUtf8Encoding!.GetString(uncompressedData), ep.ApiVersion, ep.UserAgent);
+
+                    for (int i = 0; i < events.Count; i++)
                     {
+                        var ev = events[i];
                         ev.CreatedUtc = createdUtc;
                         ev.OrganizationId = ep.OrganizationId;
                         ev.ProjectId = ep.ProjectId;
@@ -289,7 +311,12 @@ public class EventPostsJob : QueueJobBase<EventPost>
                         // the event id and stack id should never be set for posted events
                         ev.Id = ev.StackId = null!;
                     }
-                });
+                }
+                finally
+                {
+                    AppDiagnostics.PostsParsingTime.RecordElapsed(parseStart);
+                }
+
                 AppDiagnostics.PostsParsed.Add(1);
                 AppDiagnostics.PostsEventCount.Record(events.Count);
             }
@@ -305,6 +332,13 @@ public class EventPostsJob : QueueJobBase<EventPost>
 
             return events;
         }
+    }
+
+    private static bool IsUtf8CharSet(string? charSet)
+    {
+        return String.IsNullOrEmpty(charSet)
+            || String.Equals(charSet, "utf-8", StringComparison.OrdinalIgnoreCase)
+            || String.Equals(charSet, "utf8", StringComparison.OrdinalIgnoreCase);
     }
 
     private async Task RetryEventsAsync(List<PersistentEvent> eventsToRetry, EventPostInfo ep, IQueueEntry<EventPost> queueEntry, Project project, bool isInternalProject)

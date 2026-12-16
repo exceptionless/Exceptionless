@@ -32,7 +32,10 @@ public abstract class PluginManagerBase<TPlugin> where TPlugin : class, IPlugin
 
         var plugin = _serviceProvider.GetService(pluginType) as TPlugin;
         Plugins.Add(priority, plugin ?? throw new ArgumentException($"Unable to resolve service for plugin type: {pluginType.Name}"));
+        OnPluginsChanged();
     }
+
+    protected virtual void OnPluginsChanged() { }
 
     private void LoadDefaultPlugins()
     {

@@ -1,4 +1,6 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Diagnostics.Metrics;
 using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Helpers;
 using Microsoft.Extensions.DependencyInjection;
@@ -22,7 +24,7 @@ public abstract class PipelineBase<TContext, TAction> where TAction : class, IPi
     protected static readonly ConcurrentDictionary<Type, IList<Type>> _actionTypeCache = new();
     private readonly IServiceProvider _serviceProvider;
     private readonly AppOptions _options;
-    private readonly IList<IPipelineAction<TContext>> _actions;
+    private readonly ActionEntry[] _actions;
     protected readonly string _metricPrefix;
     protected readonly ILogger _logger;
 
@@ -32,7 +34,7 @@ public abstract class PipelineBase<TContext, TAction> where TAction : class, IPi
         _options = options;
 
         var type = GetType();
-        _metricPrefix = String.Concat(type.Name.ToLower(), ".");
+        _metricPrefix = String.Concat(type.Name.ToLowerInvariant(), ".");
         _logger = loggerFactory.CreateLogger(type);
 
         _actions = LoadDefaultActions();
@@ -44,7 +46,7 @@ public abstract class PipelineBase<TContext, TAction> where TAction : class, IPi
     /// <param name="context">The context to run the actions with.</param>
     public virtual async Task<TContext> RunAsync(TContext context)
     {
-        await RunAsync(new[] { context });
+        await RunAsync([context]);
         return context;
     }
 
@@ -56,19 +58,73 @@ public abstract class PipelineBase<TContext, TAction> where TAction : class, IPi
     {
         PipelineRunning(contexts);
 
-        foreach (var action in _actions)
+        for (int i = 0; i < _actions.Length; i++)
         {
-            string metricName = String.Concat(_metricPrefix, action.Name.ToLower());
-            var contextsToProcess = contexts.Where(c => c.IsCancelled == false && !c.HasError).ToList();
-            await AppDiagnostics.TimeAsync(() => action.ProcessBatchAsync(contextsToProcess), metricName);
-            if (contextsToProcess.All(c => c.IsCancelled || c.HasError))
+            var contextsToProcess = GetActiveContexts(contexts);
+            if (contextsToProcess is null)
+                break;
+
+            var entry = _actions[i];
+            long startTimestamp = Stopwatch.GetTimestamp();
+            try
+            {
+                await entry.Action.ProcessBatchAsync(contextsToProcess);
+            }
+            finally
+            {
+                entry.Timer.RecordElapsed(startTimestamp);
+            }
+
+            if (!HasActiveContext(contextsToProcess))
                 break;
         }
 
-        contexts.ForEach(c => c.IsProcessed = c.IsCancelled == false && c.HasError == false);
+        foreach (var ctx in contexts)
+            ctx.IsProcessed = !ctx.IsCancelled && !ctx.HasError;
+
         PipelineCompleted(contexts);
 
         return contexts;
+    }
+
+    private static ICollection<TContext>? GetActiveContexts(ICollection<TContext> contexts)
+    {
+        int totalCount = contexts.Count;
+        if (totalCount == 0)
+            return null;
+
+        int activeCount = 0;
+        foreach (var ctx in contexts)
+        {
+            if (!ctx.IsCancelled && !ctx.HasError)
+                activeCount++;
+        }
+
+        if (activeCount == 0)
+            return null;
+
+        if (activeCount == totalCount)
+            return contexts;
+
+        var active = new List<TContext>(activeCount);
+        foreach (var ctx in contexts)
+        {
+            if (!ctx.IsCancelled && !ctx.HasError)
+                active.Add(ctx);
+        }
+
+        return active;
+    }
+
+    private static bool HasActiveContext(ICollection<TContext> contexts)
+    {
+        foreach (var ctx in contexts)
+        {
+            if (!ctx.IsCancelled && !ctx.HasError)
+                return true;
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -92,10 +148,11 @@ public abstract class PipelineBase<TContext, TAction> where TAction : class, IPi
         return _actionTypeCache.GetOrAdd(typeof(TAction), t => TypeHelper.GetDerivedTypes<TAction>().SortByPriority());
     }
 
-    private List<IPipelineAction<TContext>> LoadDefaultActions()
+    private ActionEntry[] LoadDefaultActions()
     {
-        var actions = new List<IPipelineAction<TContext>>();
-        foreach (var type in GetActionTypes())
+        var actionTypes = GetActionTypes();
+        var actions = new List<ActionEntry>(actionTypes.Count);
+        foreach (var type in actionTypes)
         {
             if (_options.DisabledPipelineActions.Contains(type.Name, StringComparer.InvariantCultureIgnoreCase))
             {
@@ -105,7 +162,9 @@ public abstract class PipelineBase<TContext, TAction> where TAction : class, IPi
 
             try
             {
-                actions.Add((IPipelineAction<TContext>)_serviceProvider.GetRequiredService(type));
+                var action = (IPipelineAction<TContext>)_serviceProvider.GetRequiredService(type);
+                var timer = AppDiagnostics.GetOrCreateTimer(String.Concat(_metricPrefix, action.Name.ToLowerInvariant()));
+                actions.Add(new ActionEntry(action, timer));
             }
             catch (Exception ex)
             {
@@ -114,6 +173,8 @@ public abstract class PipelineBase<TContext, TAction> where TAction : class, IPi
             }
         }
 
-        return actions;
+        return actions.ToArray();
     }
+
+    private readonly record struct ActionEntry(IPipelineAction<TContext> Action, Histogram<double> Timer);
 }
