@@ -22,12 +22,7 @@ internal static class ClrPropertyNameAliasModifier
         typeof(Models.Data.Module),
         typeof(SimpleError),
         typeof(RequestInfo),
-        typeof(EnvironmentInfo),
-        typeof(UserInfo),
-        typeof(UserDescription),
-        typeof(Location),
-        typeof(ManualStackingInfo),
-        typeof(SubmissionClient)
+        typeof(EnvironmentInfo)
     }.ToFrozenSet();
 
     public static void AddClrPropertyNameAliases(JsonTypeInfo typeInfo)

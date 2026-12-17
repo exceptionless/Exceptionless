@@ -104,9 +104,6 @@ public static class HashExtensions
     /// <returns>Hexadecimal string of the byte array.</returns>
     public static string ToHex(this IEnumerable<byte> bytes)
     {
-        if (bytes is byte[] byteArray)
-            return Convert.ToHexStringLower(byteArray);
-
         var sb = new StringBuilder();
         foreach (byte b in bytes)
             sb.Append(b.ToString("x2"));
