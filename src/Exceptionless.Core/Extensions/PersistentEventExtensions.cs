@@ -12,72 +12,106 @@ public static class PersistentEventExtensions
 
     public static void CopyDataToIndex(this PersistentEvent ev, string[]? keysToCopy = null)
     {
-        if (ev.Data is null)
+        if (ev.Data is null || ev.Data.Count == 0)
             return;
 
         ev.Idx ??= new DataDictionary();
 
-        keysToCopy = keysToCopy?.Length > 0 ? keysToCopy : ev.Data.Keys.ToArray();
-
-        foreach (string key in keysToCopy.Where(k => !String.IsNullOrEmpty(k) && ev.Data.ContainsKey(k)))
+        if (keysToCopy is { Length: > 0 })
         {
-            string field = key.Trim().ToLowerInvariant();
-
-            if (field.StartsWith("@ref:"))
+            for (int i = 0; i < keysToCopy.Length; i++)
             {
-                field = field.Substring(5);
-                if (!field.IsValidFieldName())
-                    continue;
-
-                ev.Idx[field + "-r"] = ev.Data[key]?.ToString();
-                continue;
+                string key = keysToCopy[i];
+                if (!String.IsNullOrEmpty(key) && ev.Data.TryGetValue(key, out object? rawValue))
+                    CopyEntryToIndex(ev.Idx, key, rawValue);
             }
+        }
+        else
+        {
+            foreach (var (key, rawValue) in ev.Data)
+            {
+                if (!String.IsNullOrEmpty(key))
+                    CopyEntryToIndex(ev.Idx, key, rawValue);
+            }
+        }
+    }
 
-            if (field.StartsWith('@') || ev.Data[key] is null)
-                continue;
+    private static void CopyEntryToIndex(DataDictionary idx, string key, object? rawValue)
+    {
+        string field = key.Trim().ToLowerInvariant();
 
+        if (field.StartsWith("@ref:", StringComparison.Ordinal))
+        {
+            field = field.Substring(5);
             if (!field.IsValidFieldName())
-                continue;
+                return;
 
-            var dataType = ev.Data[key]?.GetType();
-            if (dataType is null)
-                continue;
+            idx[field + "-r"] = rawValue?.ToString();
+            return;
+        }
 
-            if (dataType == typeof(bool))
+        if (field.Length == 0 || field[0] == '@' || rawValue is null)
+            return;
+
+        if (!field.IsValidFieldName())
+            return;
+
+        if (rawValue is bool)
+        {
+            idx[field + "-b"] = rawValue;
+        }
+        else if (rawValue is DateTime or DateTimeOffset)
+        {
+            idx[field + "-d"] = rawValue;
+        }
+        else if (rawValue is string input)
+        {
+            if (input.Length == 0 || input.Length >= 1000)
+                return;
+
+            if (input.GetJsonType() != JsonType.None)
+                return;
+
+            if (input[0] == '"')
+                input = input.TrimStart('"').TrimEnd('"');
+
+            ReadOnlySpan<char> trimmed = input.AsSpan().Trim();
+            if (trimmed.Length is 4 or 5 && trimmed[0] is 't' or 'T' or 'f' or 'F' && Boolean.TryParse(trimmed, out bool boolValue))
             {
-                ev.Idx[field + "-b"] = ev.Data[key];
+                idx[field + "-b"] = boolValue;
+                return;
             }
-            else if (dataType.IsNumeric())
-            {
-                ev.Idx[field + "-n"] = ev.Data[key];
-            }
-            else if (dataType == typeof(DateTime) || dataType == typeof(DateTimeOffset))
-            {
-                ev.Idx[field + "-d"] = ev.Data[key];
-            }
-            else if (dataType == typeof(string))
-            {
-                string? input = ev.Data[key]?.ToString();
-                if (String.IsNullOrEmpty(input) || input.Length >= 1000)
-                    continue;
 
-                if (input.GetJsonType() != JsonType.None)
-                    continue;
+            if (trimmed.Length > 0 && trimmed.ContainsAnyInRange('0', '9'))
+            {
+                if (trimmed.Length is >= 3 and <= 64 && DateTimeOffset.TryParse(input, out var dtoValue))
+                {
+                    idx[field + "-d"] = dtoValue;
+                    return;
+                }
 
-                if (input[0] == '"')
-                    input = input.TrimStart('"').TrimEnd('"');
+                char first = trimmed[0];
+                if (first is (>= '0' and <= '9') or '-' or '+' or '.' or ',')
+                {
+                    if (Decimal.TryParse(input, out decimal decValue))
+                    {
+                        idx[field + "-n"] = decValue;
+                        return;
+                    }
 
-                if (Boolean.TryParse(input, out bool value))
-                    ev.Idx[field + "-b"] = value;
-                else if (DateTimeOffset.TryParse(input, out var dtoValue))
-                    ev.Idx[field + "-d"] = dtoValue;
-                else if (Decimal.TryParse(input, out decimal decValue))
-                    ev.Idx[field + "-n"] = decValue;
-                else if (Double.TryParse(input, out double dblValue) && !Double.IsNaN(dblValue) && !Double.IsInfinity(dblValue))
-                    ev.Idx[field + "-n"] = dblValue;
-                else
-                    ev.Idx[field + "-s"] = input;
+                    if (Double.TryParse(input, out double dblValue) && !Double.IsNaN(dblValue) && !Double.IsInfinity(dblValue))
+                    {
+                        idx[field + "-n"] = dblValue;
+                        return;
+                    }
+                }
             }
+
+            idx[field + "-s"] = input;
+        }
+        else if (rawValue.GetType().IsNumeric())
+        {
+            idx[field + "-n"] = rawValue;
         }
     }
 

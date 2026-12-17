@@ -46,36 +46,62 @@ public static class AppDiagnostics
 
     public static void Timer(string name, int milliseconds)
     {
-        if (!_timers.TryGetValue(_metricsPrefix + name, out var timer))
-            timer = _timers.GetOrAdd(_metricsPrefix + name, key => Meter.CreateHistogram<double>(key, "ms"));
-
-        timer.Record(milliseconds);
+        GetOrCreateTimer(name).Record(milliseconds);
     }
 
     public static IDisposable StartTimer(string name)
     {
-        if (!_timers.TryGetValue(_metricsPrefix + name, out var timer))
-            timer = _timers.GetOrAdd(_metricsPrefix + name, key => Meter.CreateHistogram<double>(key, "ms"));
+        return GetOrCreateTimer(name).StartTimer();
+    }
 
-        return timer.StartTimer();
+    internal static Histogram<double> GetOrCreateTimer(string name)
+    {
+        string fullName = _metricsPrefix + name;
+        return _timers.TryGetValue(fullName, out var timer)
+            ? timer
+            : _timers.GetOrAdd(fullName, static key => Meter.CreateHistogram<double>(key, "ms"));
     }
 
     public static async Task TimeAsync(Func<Task> action, string name)
     {
-        using (StartTimer(name))
+        var timer = GetOrCreateTimer(name);
+        long startTimestamp = Stopwatch.GetTimestamp();
+        try
+        {
             await action();
+        }
+        finally
+        {
+            timer.RecordElapsed(startTimestamp);
+        }
     }
 
     public static void Time(Action action, string name)
     {
-        using (StartTimer(name))
+        var timer = GetOrCreateTimer(name);
+        long startTimestamp = Stopwatch.GetTimestamp();
+        try
+        {
             action();
+        }
+        finally
+        {
+            timer.RecordElapsed(startTimestamp);
+        }
     }
 
     public static async Task<T> TimeAsync<T>(Func<Task<T>> func, string name)
     {
-        using (StartTimer(name))
+        var timer = GetOrCreateTimer(name);
+        long startTimestamp = Stopwatch.GetTimestamp();
+        try
+        {
             return await func();
+        }
+        finally
+        {
+            timer.RecordElapsed(startTimestamp);
+        }
     }
 
     private class GaugeInfo
@@ -146,35 +172,61 @@ public static class MetricsClientExtensions
         return new HistogramTimer(histogram);
     }
 
+    internal static void RecordElapsed(this Histogram<double> histogram, long startTimestamp)
+    {
+        histogram.Record((int)Stopwatch.GetElapsedTime(startTimestamp).TotalMilliseconds);
+    }
+
     public static async Task TimeAsync(this Histogram<double> histogram, Func<Task> action)
     {
-        using (histogram.StartTimer())
+        long startTimestamp = Stopwatch.GetTimestamp();
+        try
+        {
             await action();
+        }
+        finally
+        {
+            histogram.RecordElapsed(startTimestamp);
+        }
     }
 
     public static void Time(this Histogram<double> histogram, Action action)
     {
-        using (histogram.StartTimer())
+        long startTimestamp = Stopwatch.GetTimestamp();
+        try
+        {
             action();
+        }
+        finally
+        {
+            histogram.RecordElapsed(startTimestamp);
+        }
     }
 
     public static async Task<T> TimeAsync<T>(this Histogram<double> histogram, Func<Task<T>> func)
     {
-        using (histogram.StartTimer())
+        long startTimestamp = Stopwatch.GetTimestamp();
+        try
+        {
             return await func();
+        }
+        finally
+        {
+            histogram.RecordElapsed(startTimestamp);
+        }
     }
 }
 
 public class HistogramTimer : IDisposable
 {
-    private readonly Stopwatch _stopWatch;
+    private readonly long _startTimestamp;
     private bool _disposed;
     private readonly Histogram<double> _histogram;
 
     public HistogramTimer(Histogram<double> histogram)
     {
         _histogram = histogram;
-        _stopWatch = Stopwatch.StartNew();
+        _startTimestamp = Stopwatch.GetTimestamp();
     }
 
     public void Dispose()
@@ -183,8 +235,7 @@ public class HistogramTimer : IDisposable
             return;
 
         _disposed = true;
-        _stopWatch.Stop();
-        _histogram.Record((int)_stopWatch.ElapsedMilliseconds);
+        _histogram.RecordElapsed(_startTimestamp);
 
         GC.SuppressFinalize(this);
     }

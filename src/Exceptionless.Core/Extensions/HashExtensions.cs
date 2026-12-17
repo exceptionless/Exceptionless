@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -15,7 +16,7 @@ public static class HashExtensions
 
         byte[] data = algorithm.ComputeHash(Encoding.Unicode.GetBytes(input));
 
-        return ToHex(data);
+        return Convert.ToHexStringLower(data);
     }
 
     /// <summary>Compute SHA1 hash on input string</summary>
@@ -23,7 +24,8 @@ public static class HashExtensions
     /// <returns>The hash as a hexadecimal String.</returns>
     public static string ToSHA1(this string input)
     {
-        return ComputeHash(input, SHA1.Create());
+        ArgumentException.ThrowIfNullOrEmpty(input);
+        return ComputeSha1(input.AsSpan());
     }
 
     /// <summary>Compute SHA1 hash on a collection of input string</summary>
@@ -31,17 +33,41 @@ public static class HashExtensions
     /// <returns>The hash as a hexadecimal String.</returns>
     public static string ToSHA1(this IEnumerable<string?> inputs)
     {
-        var builder = new StringBuilder();
+        Span<char> stackBuffer = stackalloc char[256];
+        int offset = 0;
+        StringBuilder? overflowBuilder = null;
 
         foreach (string? input in inputs)
         {
-            if (input is null)
+            if (String.IsNullOrEmpty(input))
                 continue;
 
-            builder.Append(input);
+            if (overflowBuilder is not null)
+            {
+                overflowBuilder.Append(input);
+                continue;
+            }
+
+            if (offset + input.Length <= stackBuffer.Length)
+            {
+                input.AsSpan().CopyTo(stackBuffer.Slice(offset));
+                offset += input.Length;
+            }
+            else
+            {
+                overflowBuilder = new StringBuilder(offset + input.Length + 64);
+                overflowBuilder.Append(stackBuffer.Slice(0, offset));
+                overflowBuilder.Append(input);
+            }
         }
 
-        return builder.ToString().ToSHA1();
+        if (overflowBuilder is not null)
+            return overflowBuilder.ToString().ToSHA1();
+
+        if (offset == 0)
+            ArgumentException.ThrowIfNullOrEmpty(String.Empty, nameof(inputs));
+
+        return ComputeSha1(stackBuffer.Slice(0, offset));
     }
 
     /// <summary>Compute SHA256 hash on input string</summary>
@@ -49,7 +75,26 @@ public static class HashExtensions
     /// <returns>The hash as a hexadecimal String.</returns>
     public static string ToSHA256(this string input)
     {
-        return ComputeHash(input, SHA256.Create());
+        ArgumentException.ThrowIfNullOrEmpty(input);
+
+        Span<byte> hash = stackalloc byte[SHA256.HashSizeInBytes];
+        ReadOnlySpan<byte> bytes = BitConverter.IsLittleEndian
+            ? MemoryMarshal.AsBytes(input.AsSpan())
+            : Encoding.Unicode.GetBytes(input);
+
+        SHA256.HashData(bytes, hash);
+        return Convert.ToHexStringLower(hash);
+    }
+
+    private static string ComputeSha1(ReadOnlySpan<char> input)
+    {
+        Span<byte> hash = stackalloc byte[SHA1.HashSizeInBytes];
+        ReadOnlySpan<byte> bytes = BitConverter.IsLittleEndian
+            ? MemoryMarshal.AsBytes(input)
+            : Encoding.Unicode.GetBytes(input.ToString());
+
+        SHA1.HashData(bytes, hash);
+        return Convert.ToHexStringLower(hash);
     }
 
     /// <summary>

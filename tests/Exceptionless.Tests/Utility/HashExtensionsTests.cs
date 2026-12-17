@@ -131,4 +131,47 @@ public class HashExtensionsTests : TestWithLoggingBase
         Assert.Equal(40, sha1.Length);
         Assert.Equal(64, sha256.Length);
     }
+
+    [Fact]
+    public void ToSHA1_EnumerableShortInputs_MatchesConcatenatedStringHash()
+    {
+        // Arrange
+        string?[] inputs = ["error", null, "", "System.InvalidOperationException", "MyApp.Worker.Run"];
+
+        // Act
+        string enumerableHash = inputs.ToSHA1();
+        string stringHash = "errorSystem.InvalidOperationExceptionMyApp.Worker.Run".ToSHA1();
+
+        // Assert
+        Assert.Equal(stringHash, enumerableHash);
+    }
+
+    [Fact]
+    public void ToSHA1_EnumerableOverflowInputs_MatchesConcatenatedStringHash()
+    {
+        // Arrange
+        string part1 = new('a', 200);
+        string part2 = new('b', 200);
+        string?[] inputs = [part1, null, part2];
+
+        // Act
+        string enumerableHash = inputs.ToSHA1();
+        string stringHash = (part1 + part2).ToSHA1();
+
+        // Assert
+        Assert.Equal(stringHash, enumerableHash);
+    }
+
+    [Fact]
+    public void ToSHA1_EnumerableAllNullOrEmpty_ThrowsArgumentException()
+    {
+        // Arrange
+        string?[] inputs = [null, ""];
+
+        // Act
+        var exception = Record.Exception(() => inputs.ToSHA1());
+
+        // Assert
+        Assert.IsType<ArgumentException>(exception);
+    }
 }

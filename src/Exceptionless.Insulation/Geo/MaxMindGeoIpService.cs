@@ -23,7 +23,7 @@ public class MaxMindGeoIpService : IGeoIpService, IDisposable
     {
         _storage = storage;
         _timeProvider = timeProvider;
-        _localCache = new InMemoryCacheClient(new InMemoryCacheClientOptions { MaxItems = 250, CloneValues = true, TimeProvider = timeProvider, LoggerFactory = loggerFactory });
+        _localCache = new InMemoryCacheClient(new InMemoryCacheClientOptions { MaxItems = 4096, CloneValues = false, TimeProvider = timeProvider, LoggerFactory = loggerFactory });
         _logger = loggerFactory.CreateLogger<MaxMindGeoIpService>();
     }
 

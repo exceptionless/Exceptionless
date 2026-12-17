@@ -40,6 +40,61 @@ public class EventRepository : RepositoryOwnedByOrganizationAndProject<Persisten
         AddRequiredField(e => e.Date);
     }
 
+    protected override Task ValidateAndThrowAsync(PersistentEvent document)
+    {
+        if (IsValidFast(document, _timeProvider))
+            return Task.CompletedTask;
+
+        return base.ValidateAndThrowAsync(document);
+    }
+
+    internal static bool IsValidFast(PersistentEvent? document, TimeProvider timeProvider)
+    {
+        if (document is null || document.GetType() != typeof(PersistentEvent))
+            return false;
+
+        if (document.Id is not null && document.Id.Length != 24)
+            return false;
+
+        if (String.IsNullOrWhiteSpace(document.OrganizationId) || document.OrganizationId.Length != 24)
+            return false;
+
+        if (String.IsNullOrWhiteSpace(document.ProjectId) || document.ProjectId.Length != 24)
+            return false;
+
+        if (String.IsNullOrWhiteSpace(document.StackId) || document.StackId.Length != 24)
+            return false;
+
+        if (String.IsNullOrWhiteSpace(document.Type) || document.Type.Length > 100)
+            return false;
+
+        if (document.Source is not null && (document.Source.Length < 1 || document.Source.Length > 2000))
+            return false;
+
+        if (document.Message is not null && (document.Message.Length < 1 || document.Message.Length > 2000))
+            return false;
+
+        if (document.Environment is not null && document.Environment.Length > 64)
+            return false;
+
+        if (document.Date == DateTimeOffset.MinValue || document.Date.UtcDateTime > timeProvider.GetUtcNow().UtcDateTime.AddHours(1))
+            return false;
+
+        if (!document.HasValidReferenceId())
+            return false;
+
+        if (document.Tags is not null)
+        {
+            foreach (string? tag in document.Tags)
+            {
+                if (String.IsNullOrEmpty(tag) || tag.Length > 255)
+                    return false;
+            }
+        }
+
+        return true;
+    }
+
     public Task<FindResults<PersistentEvent>> GetOpenSessionsAsync(DateTime createdBeforeUtc, CommandOptionsDescriptor<PersistentEvent>? options = null)
     {
         var query = new RepositoryQuery<PersistentEvent>()

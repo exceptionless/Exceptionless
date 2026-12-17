@@ -142,10 +142,12 @@ public sealed class ExceptionlessElasticConfiguration : ElasticConfiguration, IS
     protected override void ConfigureSettings(ElasticsearchClientSettings settings)
     {
         if (_appOptions.AppMode == AppMode.Development)
+        {
             settings.EnableDebugMode();
+            settings.DisableDirectStreaming();
+        }
 
         settings.ServerCertificateValidationCallback((_, _, _, _) => true);
-        settings.DisableDirectStreaming();
         settings.EnableTcpKeepAlive(TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(2));
         settings.DefaultFieldNameInferrer(p => p.ToLowerUnderscoredWords());
         settings.MaximumRetries(5);

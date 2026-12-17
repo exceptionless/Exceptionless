@@ -98,6 +98,14 @@ public partial class Event : IData, IJsonOnDeserialized
     [JsonInclude]
     internal Dictionary<string, JsonElement>? ExtensionData { get; set; }
 
+    private List<KeyValuePair<string, object?>>? _rootDataEntries;
+
+    internal void AddRootDataEntry(string key, object? value)
+    {
+        _rootDataEntries ??= new List<KeyValuePair<string, object?>>(4);
+        _rootDataEntries.Add(new KeyValuePair<string, object?>(key, value));
+    }
+
     /// <summary>
     /// An optional identifier to be used for referencing this event instance at a later time.
     /// </summary>
@@ -111,6 +119,15 @@ public partial class Event : IData, IJsonOnDeserialized
     void IJsonOnDeserialized.OnDeserialized()
     {
         EventDataNormalizer.Normalize(Data);
+
+        if (_rootDataEntries is { Count: > 0 })
+        {
+            Data ??= [];
+            foreach (var kvp in _rootDataEntries)
+                EventDataNormalizer.Set(Data, kvp.Key, kvp.Value);
+
+            _rootDataEntries = null;
+        }
 
         if (ExtensionData is { Count: > 0 })
         {

@@ -1,5 +1,5 @@
 using System.Collections;
-using System.Linq;
+using System.Linq.Expressions;
 using System.Reflection;
 using System.Text.Json.Serialization.Metadata;
 
@@ -20,9 +20,9 @@ public static class EmptyCollectionModifier
             // For properties typed as IEnumerable (but not string), check at compile time
             if (typeof(IEnumerable).IsAssignableFrom(property.PropertyType) && property.PropertyType != typeof(string))
             {
-                // Pre-resolve Count accessor at setup time to avoid reflection during serialization.
-                // Handles types like HashSet<T> that implement ICollection<T> but not non-generic ICollection.
-                var countAccessor = GetCountAccessor(property.PropertyType);
+                // Compile a zero-boxing Count accessor at setup time to avoid reflection during serialization.
+                // Handles types like HashSet<T> / TagSet that implement ICollection<T> but not non-generic ICollection.
+                var countGetter = GetCountGetter(property.PropertyType);
                 var originalShouldSerialize = property.ShouldSerialize;
 
                 property.ShouldSerialize = (obj, value) =>
@@ -30,7 +30,7 @@ public static class EmptyCollectionModifier
                     if (originalShouldSerialize is not null && !originalShouldSerialize(obj, value))
                         return false;
 
-                    return !IsEmptyCollection(value, countAccessor);
+                    return !IsEmptyCollection(value, countGetter);
                 };
             }
             // For object-typed properties, check the runtime value
@@ -50,7 +50,7 @@ public static class EmptyCollectionModifier
         }
     }
 
-    private static bool IsEmptyCollection(object? value, PropertyInfo? countAccessor)
+    private static bool IsEmptyCollection(object? value, Func<object, int>? countGetter)
     {
         return value switch
         {
@@ -59,28 +59,38 @@ public static class EmptyCollectionModifier
             null => true,
             string => false, // strings are IEnumerable but should not be treated as collections
             ICollection { Count: 0 } => true, // List<T>, Dictionary<K,V>, arrays
-            _ => countAccessor is not null && (int)countAccessor.GetValue(value)! == 0
+            ICollection<string?> { Count: 0 } => true, // TagSet / HashSet<string?>
+            _ => countGetter is not null && countGetter(value) == 0
         };
     }
 
     /// <summary>
-    /// Resolves a Count property accessor for types that implement ICollection{T} but not ICollection.
-    /// Called once at type-info setup time; the PropertyInfo is reused for all serializations.
+    /// Compiles a Count property getter for types that implement ICollection{T} but not ICollection.
+    /// Called once at type-info setup time; the compiled delegate is reused for all serializations.
     /// </summary>
-    private static PropertyInfo? GetCountAccessor(Type propertyType)
+    private static Func<object, int>? GetCountGetter(Type propertyType)
     {
-        // If it already implements non-generic ICollection, the pattern match handles it fast.
-        if (typeof(ICollection).IsAssignableFrom(propertyType))
+        // Fast pattern matches already handle ICollection and ICollection<string?> (e.g., TagSet).
+        if (typeof(ICollection).IsAssignableFrom(propertyType) || typeof(ICollection<string?>).IsAssignableFrom(propertyType))
             return null;
+
+        PropertyInfo? countProperty = null;
 
         // Check if it implements ICollection<T> (e.g., HashSet<T>)
         var genericCollectionInterface = propertyType.GetInterfaces()
             .FirstOrDefault(iface => iface.IsGenericType && iface.GetGenericTypeDefinition() == typeof(ICollection<>));
 
         if (genericCollectionInterface is not null)
-            return genericCollectionInterface.GetProperty("Count");
+            countProperty = genericCollectionInterface.GetProperty("Count");
+        else
+            countProperty = propertyType.GetProperty("Count");
 
-        // Fallback: any IEnumerable with a public Count property (custom collections)
-        return propertyType.GetProperty("Count");
+        if (countProperty is null || countProperty.PropertyType != typeof(int) || countProperty.DeclaringType is null)
+            return null;
+
+        var parameter = Expression.Parameter(typeof(object), "collection");
+        var cast = Expression.Convert(parameter, countProperty.DeclaringType);
+        var propertyAccess = Expression.Property(cast, countProperty);
+        return Expression.Lambda<Func<object, int>>(propertyAccess, parameter).Compile();
     }
 }

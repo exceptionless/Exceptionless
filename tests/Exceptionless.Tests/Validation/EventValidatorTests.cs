@@ -1,5 +1,6 @@
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Plugins.EventParser;
+using Exceptionless.Core.Repositories;
 using Exceptionless.Core.Validation;
 using Xunit;
 
@@ -512,5 +513,50 @@ public sealed class EventValidatorTests : TestWithServices
 
         // Assert
         Assert.True(isValid);
+    }
+
+    public static TheoryData<string, Action<PersistentEvent, DateTimeOffset>> FastValidationParityCases => new()
+    {
+        { "valid-default", (_, _) => { } },
+        { "valid-null-id", (ev, _) => ev.Id = null! },
+        { "invalid-short-id", (ev, _) => ev.Id = "short" },
+        { "invalid-empty-id", (ev, _) => ev.Id = "" },
+        { "invalid-null-organization", (ev, _) => ev.OrganizationId = null! },
+        { "invalid-whitespace-organization", (ev, _) => ev.OrganizationId = new string(' ', 24) },
+        { "invalid-short-project", (ev, _) => ev.ProjectId = "123" },
+        { "invalid-long-stack", (ev, _) => ev.StackId = ValidObjectId + "0" },
+        { "invalid-null-type", (ev, _) => ev.Type = null },
+        { "invalid-whitespace-type", (ev, _) => ev.Type = "   " },
+        { "invalid-long-type", (ev, _) => ev.Type = new string('t', 101) },
+        { "invalid-empty-source", (ev, _) => ev.Source = "" },
+        { "invalid-long-source", (ev, _) => ev.Source = new string('s', 2001) },
+        { "invalid-empty-message", (ev, _) => ev.Message = "" },
+        { "invalid-long-message", (ev, _) => ev.Message = new string('m', 2001) },
+        { "invalid-min-date", (ev, _) => ev.Date = DateTimeOffset.MinValue },
+        { "invalid-future-date", (ev, now) => ev.Date = now.AddMinutes(61) },
+        { "valid-future-date-boundary", (ev, now) => ev.Date = now.AddMinutes(59) },
+        { "invalid-short-reference-id", (ev, _) => ev.ReferenceId = "1234567" },
+        { "invalid-chars-reference-id", (ev, _) => ev.ReferenceId = "invalid!reference" },
+        { "invalid-empty-tag", (ev, _) => ev.Tags = [""] },
+        { "invalid-long-tag", (ev, _) => ev.Tags = [new string('a', 256)] },
+        { "valid-tags", (ev, _) => ev.Tags = ["Critical", "api"] }
+    };
+
+    [Theory]
+    [MemberData(nameof(FastValidationParityCases))]
+    public async Task IsValidFast_ParityWithMiniValidation_MatchesAcrossValidAndInvalidEvents(string caseName, Action<PersistentEvent, DateTimeOffset> mutate)
+    {
+        // Arrange
+        var now = TimeProvider.GetUtcNow();
+        var ev = CreateValidEvent();
+        ev.Date = now;
+        mutate(ev, now);
+
+        // Act
+        bool fastResult = EventRepository.IsValidFast(ev, TimeProvider);
+        var (miniValidationResult, _) = await _validator.ValidateAsync(ev);
+
+        // Assert
+        Assert.True(fastResult == miniValidationResult, $"Parity mismatch for case '{caseName}': fast={fastResult}, miniValidation={miniValidationResult}");
     }
 }

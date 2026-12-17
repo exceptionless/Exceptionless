@@ -1,30 +1,40 @@
+using System.Collections.Frozen;
+using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Models;
+using Exceptionless.Core.Models.Data;
 
 namespace Exceptionless.Core.Serialization;
 
 internal static class EventDataNormalizer
 {
-    private static readonly HashSet<string> _mappedObjectDataKeys = new(StringComparer.OrdinalIgnoreCase)
+    private static readonly FrozenDictionary<string, Type> _mappedObjectDataTypes = new Dictionary<string, Type>(StringComparer.OrdinalIgnoreCase)
     {
-        Event.KnownDataKeys.Error,
-        Event.KnownDataKeys.EnvironmentInfo,
-        Event.KnownDataKeys.Location,
-        Event.KnownDataKeys.RequestInfo,
-        Event.KnownDataKeys.SimpleError,
-        Event.KnownDataKeys.SubmissionClient,
-        Event.KnownDataKeys.UserDescription,
-        Event.KnownDataKeys.UserInfo,
-        Event.KnownDataKeys.ManualStackingInfo
-    };
+        [Event.KnownDataKeys.Error] = typeof(Error),
+        [Event.KnownDataKeys.EnvironmentInfo] = typeof(EnvironmentInfo),
+        [Event.KnownDataKeys.Location] = typeof(Location),
+        [Event.KnownDataKeys.RequestInfo] = typeof(RequestInfo),
+        [Event.KnownDataKeys.SimpleError] = typeof(SimpleError),
+        [Event.KnownDataKeys.SubmissionClient] = typeof(SubmissionClient),
+        [Event.KnownDataKeys.UserDescription] = typeof(UserDescription),
+        [Event.KnownDataKeys.UserInfo] = typeof(UserInfo),
+        [Event.KnownDataKeys.ManualStackingInfo] = typeof(ManualStackingInfo)
+    }.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
+
+    public static IReadOnlyDictionary<string, Type> MappedObjectDataTypes => _mappedObjectDataTypes;
+
+    public static bool TryGetMappedObjectType(string key, [NotNullWhen(true)] out Type? type)
+    {
+        return _mappedObjectDataTypes.TryGetValue(key, out type);
+    }
 
     public static void Normalize(DataDictionary? data)
     {
         if (data is null || data.Count is 0)
             return;
 
-        foreach (string key in _mappedObjectDataKeys)
+        foreach (string key in _mappedObjectDataTypes.Keys)
         {
             if (!data.TryGetValue(key, out object? value))
                 continue;
@@ -52,10 +62,10 @@ internal static class EventDataNormalizer
     {
         canUseMappedKey = true;
 
-        if (!_mappedObjectDataKeys.Contains(key))
+        if (!_mappedObjectDataTypes.TryGetValue(key, out Type? expectedType))
             return value;
 
-        if (value is null || value is Dictionary<string, object?>)
+        if (value is null || value is Dictionary<string, object?> || expectedType.IsInstanceOfType(value))
             return value;
 
         if (value is string json && TryParseJsonObjectStringAsDictionary(json, out Dictionary<string, object?>? dictionary))

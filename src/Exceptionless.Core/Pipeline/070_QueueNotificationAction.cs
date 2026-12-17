@@ -31,7 +31,56 @@ public class QueueNotificationAction : EventPipelineActionBase
         ContinueOnError = true;
     }
 
-    public override async Task ProcessAsync(EventContext ctx)
+    public override async Task ProcessBatchAsync(ICollection<EventContext> contexts)
+    {
+        if (contexts.Count == 0)
+            return;
+
+        Dictionary<(string OrganizationId, string ProjectId), IReadOnlyCollection<WebHook>>? webHooksByProject = null;
+
+        foreach (var ctx in contexts)
+        {
+            try
+            {
+                await ProcessContextAsync(ctx, async (organizationId, projectId) =>
+                {
+                    webHooksByProject ??= new Dictionary<(string OrganizationId, string ProjectId), IReadOnlyCollection<WebHook>>();
+                    var key = (organizationId, projectId);
+                    if (!webHooksByProject.TryGetValue(key, out var documents))
+                    {
+                        var results = await _webHookRepository.GetByOrganizationIdOrProjectIdAsync(organizationId, projectId);
+                        documents = results.Documents;
+                        webHooksByProject[key] = documents;
+                    }
+
+                    return documents;
+                });
+            }
+            catch (Exception ex)
+            {
+                bool cont = false;
+                try
+                {
+                    cont = HandleError(ex, ctx);
+                }
+                catch { }
+
+                if (!cont)
+                    ctx.SetError(ex.Message, ex);
+            }
+        }
+    }
+
+    public override Task ProcessAsync(EventContext ctx)
+    {
+        return ProcessContextAsync(ctx, async (organizationId, projectId) =>
+        {
+            var results = await _webHookRepository.GetByOrganizationIdOrProjectIdAsync(organizationId, projectId);
+            return results.Documents;
+        });
+    }
+
+    private async Task ProcessContextAsync(EventContext ctx, Func<string, string, Task<IReadOnlyCollection<WebHook>>> getWebHooksAsync)
     {
         // if they don't have premium features, then we don't need to queue notifications
         if (!ctx.Organization.HasPremiumFeatures)
@@ -70,8 +119,12 @@ public class QueueNotificationAction : EventPipelineActionBase
             }
         }
 
-        var webHooks = await _webHookRepository.GetByOrganizationIdOrProjectIdAsync(ctx.Event.OrganizationId, ctx.Event.ProjectId);
-        foreach (var hook in webHooks.Documents)
+        // Every webhook event type requires a new stack, a regression, or a critical event.
+        if (!isNew && !isRegression && !ctx.Event.IsCritical())
+            return;
+
+        var webHooks = await getWebHooksAsync(ctx.Event.OrganizationId, ctx.Event.ProjectId);
+        foreach (var hook in webHooks)
         {
             if (!ShouldCallWebHook(hook, ctx, isNew, isRegression))
                 continue;
