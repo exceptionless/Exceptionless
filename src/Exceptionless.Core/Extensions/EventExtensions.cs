@@ -196,8 +196,14 @@ public static class EventExtensions
     /// </summary>
     public static UserInfo? GetUserIdentity(this Event ev, ITextSerializer serializer, ILogger logger)
     {
-        if (ev.Data is null || !ev.Data.ContainsKey(Event.KnownDataKeys.UserInfo))
+        if (ev.Data is null || !ev.Data.TryGetValue(Event.KnownDataKeys.UserInfo, out object? rawValue))
             return null;
+
+        if (rawValue is UserInfo userInfo)
+            return userInfo;
+
+        if (rawValue is Dictionary<string, object?> dictionary && TryCreateUserInfoFromDictionary(dictionary, out var parsedUserInfo))
+            return parsedUserInfo;
 
         try
         {
@@ -209,6 +215,49 @@ public static class EventExtensions
         }
 
         return null;
+    }
+
+    private static bool TryCreateUserInfoFromDictionary(Dictionary<string, object?> dictionary, out UserInfo? userInfo)
+    {
+        userInfo = null;
+        string? identity = null;
+        string? name = null;
+        DataDictionary? data = null;
+
+        foreach (var (key, value) in dictionary)
+        {
+            if (String.Equals(key, nameof(UserInfo.Identity), StringComparison.OrdinalIgnoreCase))
+            {
+                if (value is not null && value is not string)
+                    return false;
+
+                identity = (string?)value;
+            }
+            else if (String.Equals(key, nameof(UserInfo.Name), StringComparison.OrdinalIgnoreCase))
+            {
+                if (value is not null && value is not string)
+                    return false;
+
+                name = (string?)value;
+            }
+            else if (String.Equals(key, nameof(UserInfo.Data), StringComparison.OrdinalIgnoreCase))
+            {
+                if (value is DataDictionary existingData)
+                    data = existingData;
+                else if (value is Dictionary<string, object?> rawData)
+                    data = new DataDictionary(rawData);
+                else if (value is not null)
+                    return false;
+            }
+        }
+
+        userInfo = new UserInfo
+        {
+            Identity = identity,
+            Name = name,
+            Data = data ?? new DataDictionary()
+        };
+        return true;
     }
 
     public static string? GetVersion(this Event ev)

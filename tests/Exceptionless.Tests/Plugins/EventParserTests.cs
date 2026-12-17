@@ -241,6 +241,53 @@ public sealed class EventParserTests : TestWithServices
         Assert.Equal("line two", events[1].Message);
     }
 
+    [Fact]
+    public void ParseEvents_PascalCaseUserInfo_PreservesOriginalKeyCasingAndSupportsTypedLookup()
+    {
+        // Arrange
+        /* language=json */
+        const string json = """
+        {
+            "Type": "log",
+            "Message": "Response format test",
+            "@user": {
+                "Identity": "pascal-user@example.com",
+                "Name": "Pascal User",
+                "Data": {
+                    "PlanName": "premium"
+                }
+            }
+        }
+        """;
+        byte[] utf8 = Encoding.UTF8.GetBytes(json);
+
+        // Act
+        var events = _parser.ParseEvents(utf8.AsSpan(), 2, "exceptionless/2.0.0.0");
+        var ev = events[0];
+        var userInfo = ev.GetUserIdentity(_serializer, _logger);
+        string serialized = JsonSerializer.Serialize(ev, _jsonOptions);
+        using var doc = JsonDocument.Parse(serialized);
+
+        // Assert
+        Assert.Single(events);
+        Assert.NotNull(userInfo);
+        Assert.Equal("pascal-user@example.com", userInfo.Identity);
+        Assert.Equal("Pascal User", userInfo.Name);
+        Assert.NotNull(userInfo.Data);
+        Assert.Equal("premium", userInfo.Data["PlanName"]);
+
+        var userProp = doc.RootElement.GetProperty("data").GetProperty("@user");
+        Assert.True(userProp.TryGetProperty("Identity", out var identityProp));
+        Assert.Equal("pascal-user@example.com", identityProp.GetString());
+        Assert.True(userProp.TryGetProperty("Name", out var nameProp));
+        Assert.Equal("Pascal User", nameProp.GetString());
+        Assert.True(userProp.TryGetProperty("Data", out var dataProp));
+        Assert.Equal("premium", dataProp.GetProperty("PlanName").GetString());
+        Assert.False(userProp.TryGetProperty("identity", out _));
+        Assert.False(userProp.TryGetProperty("name", out _));
+        Assert.False(userProp.TryGetProperty("data", out _));
+    }
+
     public static TheoryData<string> Events
     {
         get

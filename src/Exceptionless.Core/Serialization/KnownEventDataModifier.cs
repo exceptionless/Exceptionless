@@ -80,7 +80,7 @@ internal static class KnownEventDataModifier
                     if (!reader.Read())
                         throw new JsonException($"Unexpected end of JSON while reading {nameof(DataDictionary)}.");
 
-                    data[knownKey!] = targetTypeInfo is not null && reader.TokenType == JsonTokenType.StartObject
+                    data[knownKey!] = targetTypeInfo is not null && reader.TokenType == JsonTokenType.StartObject && ShouldBindDirectly(ref reader, targetTypeInfo.Type)
                         ? ReadTypedOrFallback(ref reader, targetTypeInfo, objectConverter, options)
                         : objectConverter.Read(ref reader, typeof(object), options);
                     continue;
@@ -93,7 +93,8 @@ internal static class KnownEventDataModifier
                 if (reader.TokenType == JsonTokenType.StartObject
                     && key.Length > 0
                     && key[0] == '@'
-                    && EventDataNormalizer.TryGetMappedObjectType(key, out Type? targetType))
+                    && EventDataNormalizer.TryGetMappedObjectType(key, out Type? targetType)
+                    && ShouldBindDirectly(ref reader, targetType))
                 {
                     data[key] = ReadTypedOrFallback(ref reader, options.GetTypeInfo(targetType), objectConverter, options);
                     continue;
@@ -182,7 +183,7 @@ internal static class KnownEventDataModifier
 
         public override object? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
         {
-            if (reader.TokenType == JsonTokenType.StartObject)
+            if (reader.TokenType == JsonTokenType.StartObject && ShouldBindDirectly(ref reader, targetType))
                 return ReadTypedOrFallback(ref reader, _typeInfo ??= options.GetTypeInfo(targetType), objectConverter, options);
 
             return objectConverter.Read(ref reader, typeof(object), options);
@@ -192,6 +193,63 @@ internal static class KnownEventDataModifier
         {
             objectConverter.Write(writer, value, options);
         }
+    }
+
+    private delegate bool ReaderPredicate(ref Utf8JsonReader reader);
+
+    /// <summary>
+    /// Keys that pipeline plugins do not rewrite (<c>@user</c>, <c>@user_description</c>, <c>@stack</c>)
+    /// must preserve client-submitted non-canonical key casing (e.g., legacy PascalCase <c>Identity</c>)
+    /// when stored and returned by the API. Bind directly to the typed model only when all top-level keys
+    /// are already canonical lowercase; otherwise preserve the original dictionary representation.
+    /// </summary>
+    private static bool ShouldBindDirectly(ref Utf8JsonReader reader, Type targetType)
+    {
+        if (targetType == typeof(UserInfo))
+        {
+            return HasOnlyTopLevelKeys(reader, static (ref Utf8JsonReader r) =>
+                r.ValueTextEquals("identity"u8) || r.ValueTextEquals("name"u8) || r.ValueTextEquals("data"u8));
+        }
+
+        if (targetType == typeof(UserDescription))
+        {
+            return HasOnlyTopLevelKeys(reader, static (ref Utf8JsonReader r) =>
+                r.ValueTextEquals("email_address"u8) || r.ValueTextEquals("description"u8) || r.ValueTextEquals("data"u8));
+        }
+
+        if (targetType == typeof(ManualStackingInfo))
+        {
+            return HasOnlyTopLevelKeys(reader, static (ref Utf8JsonReader r) =>
+                r.ValueTextEquals("title"u8) || r.ValueTextEquals("signature_data"u8));
+        }
+
+        return true;
+    }
+
+    private static bool HasOnlyTopLevelKeys(Utf8JsonReader reader, ReaderPredicate isAllowedKey)
+    {
+        if (reader.TokenType != JsonTokenType.StartObject)
+            return false;
+
+        while (reader.Read())
+        {
+            if (reader.TokenType == JsonTokenType.EndObject)
+                return true;
+
+            if (reader.TokenType != JsonTokenType.PropertyName)
+                return false;
+
+            if (!isAllowedKey(ref reader))
+                return false;
+
+            if (!reader.Read())
+                return false;
+
+            if (reader.TokenType is JsonTokenType.StartObject or JsonTokenType.StartArray && !reader.TrySkip())
+                return false;
+        }
+
+        return false;
     }
 
     private static object? ReadTypedOrFallback(
