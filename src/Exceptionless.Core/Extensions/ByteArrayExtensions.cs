@@ -37,7 +37,7 @@ public static class ByteArrayExtensions
         if (encoding is not ("gzip" or "deflate"))
             throw new InvalidOperationException($"Unsupported encoding type \"{encoding}\".");
 
-        int maxBytesToRead = maxUncompressedSize >= Int32.MaxValue ? Int32.MaxValue : Math.Max(1, (int)maxUncompressedSize + 1);
+        int maxBytesToRead = maxUncompressedSize >= Array.MaxLength ? Array.MaxLength : Math.Max(1, (int)maxUncompressedSize + 1);
         int initialSize = (int)Math.Min(Math.Max((long)data.Length * 4, 4096L), Math.Min(maxBytesToRead, 256 * 1024));
         byte[] buffer = ArrayPool<byte>.Shared.Rent(initialSize);
         int totalRead = 0;

@@ -198,9 +198,10 @@ internal static class KnownEventDataModifier
     private delegate bool ReaderPredicate(ref Utf8JsonReader reader);
 
     /// <summary>
-    /// Keys that pipeline plugins do not rewrite (<c>@user</c>, <c>@user_description</c>, <c>@stack</c>)
-    /// must preserve client-submitted non-canonical key casing (e.g., legacy PascalCase <c>Identity</c>)
-    /// when stored and returned by the API. Bind directly to the typed model only when all top-level keys
+    /// Keys that pipeline plugins may leave unrewritten (<c>@user</c>, <c>@user_description</c>,
+    /// <c>@stack</c>, <c>@location</c>, <c>@submission_client</c>) must preserve client-submitted
+    /// non-canonical key casing (e.g., legacy PascalCase <c>Identity</c>) and extra fields when
+    /// stored and returned by the API. Bind directly to the typed model only when all top-level keys
     /// are already canonical lowercase; otherwise preserve the original dictionary representation.
     /// </summary>
     private static bool ShouldBindDirectly(ref Utf8JsonReader reader, Type targetType)
@@ -221,6 +222,18 @@ internal static class KnownEventDataModifier
         {
             return HasOnlyTopLevelKeys(reader, static (ref Utf8JsonReader r) =>
                 r.ValueTextEquals("title"u8) || r.ValueTextEquals("signature_data"u8));
+        }
+
+        if (targetType == typeof(Location))
+        {
+            return HasOnlyTopLevelKeys(reader, static (ref Utf8JsonReader r) =>
+                r.ValueTextEquals("country"u8) || r.ValueTextEquals("level1"u8) || r.ValueTextEquals("level2"u8) || r.ValueTextEquals("locality"u8));
+        }
+
+        if (targetType == typeof(SubmissionClient))
+        {
+            return HasOnlyTopLevelKeys(reader, static (ref Utf8JsonReader r) =>
+                r.ValueTextEquals("ip_address"u8) || r.ValueTextEquals("user_agent"u8) || r.ValueTextEquals("version"u8));
         }
 
         return true;

@@ -254,7 +254,7 @@ public class AssignToStackAction : EventPipelineActionBase
         // Set stack ids after they have been saved and created
         foreach (var ctx in contexts)
         {
-            if (ctx.Stack is not null)
+            if (!ctx.HasError && ctx.Stack is not null)
                 ctx.Event.StackId = ctx.Stack.Id;
         }
     }

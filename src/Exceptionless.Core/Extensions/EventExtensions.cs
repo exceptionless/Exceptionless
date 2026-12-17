@@ -196,7 +196,7 @@ public static class EventExtensions
     /// </summary>
     public static UserInfo? GetUserIdentity(this Event ev, ITextSerializer serializer, ILogger logger)
     {
-        if (ev.Data is null || !ev.Data.TryGetValue(Event.KnownDataKeys.UserInfo, out object? rawValue))
+        if (ev.Data is null || !ev.Data.TryGetValue(Event.KnownDataKeys.UserInfo, out object? rawValue) || rawValue is null)
             return null;
 
         if (rawValue is UserInfo userInfo)
@@ -220,6 +220,9 @@ public static class EventExtensions
     private static bool TryCreateUserInfoFromDictionary(Dictionary<string, object?> dictionary, out UserInfo? userInfo)
     {
         userInfo = null;
+        if (!ReferenceEquals(dictionary.Comparer, StringComparer.OrdinalIgnoreCase))
+            return false;
+
         string? identity = null;
         string? name = null;
         DataDictionary? data = null;
