@@ -1,5 +1,5 @@
 <script module lang="ts">
-    import { defineMeta } from '@storybook/addon-svelte-csf';
+    import { defineMeta } from '@storybook/sveltekit';
 
     import type { ViewOrganization } from '#features/organizations/models.ts';
     import type { ViewProject } from '#features/projects/models.ts';

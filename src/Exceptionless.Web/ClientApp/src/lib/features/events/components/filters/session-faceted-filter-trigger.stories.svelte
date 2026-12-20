@@ -1,6 +1,6 @@
 <script lang="ts" module>
     import Filter from '@lucide/svelte/icons/filter';
-    import { defineMeta } from '@storybook/addon-svelte-csf';
+    import { defineMeta } from '@storybook/sveltekit';
 
     import SessionTrigger from './session-faceted-filter-trigger.svelte';
 
