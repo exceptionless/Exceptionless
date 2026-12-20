@@ -6,6 +6,7 @@ ConnectionStrings:
   #  MessageBus: provider=redis;
   #  Queue: provider=redis;
   Storage: provider=folder;path=..\..\..\..\..\src\Exceptionless.Web\storage
+  OAuth: ""
 
 # Base url for the ui used to build links in emails and other places.
 BaseURL: "http://localhost:7110"
@@ -14,6 +15,9 @@ AppMode: Development
 AppScope: test
 EnableSampleData: false
 MaximumRetentionDays: 3650
+StripeApiKey: ""
+StripePublishableApiKey: ""
+StripeWebHookSigningSecret: ""
 
 # Controls whether daily summary emails are sent
 EnableDailySummary: false
