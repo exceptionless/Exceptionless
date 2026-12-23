@@ -6,7 +6,7 @@ namespace Exceptionless.Web.Mcp;
 
 /// <summary>
 /// Builds the filter chips the app shows for a saved view, along with the filter string they produce. The app treats
-/// a view as modified when the two disagree, so <see cref="ToFilter"/> must match toFilter in the app's filter models.
+/// a view as modified when the two disagree, so <see cref="ToFilter(JsonArray)"/> must match toFilter in the app's filter models.
 /// filter-definition-contract.json in the saved-views feature is tested against both.
 /// </summary>
 internal static partial class SavedViewFilterDefinitions
@@ -58,8 +58,11 @@ internal static partial class SavedViewFilterDefinitions
 
     /// <summary>Chips are rewritten when a view changes, so a filter they do not produce would otherwise be lost.</summary>
     /// <remarks>A null filter means the chips are the view's only criteria, while an empty one means its filter was cleared.</remarks>
+    /// <remarks>Views saved before search OR chips were grouped store the ungrouped filter, which still agrees with its chips.</remarks>
     private static bool AgreesWithFilter(JsonArray definitions, string? filter)
-        => filter is null || String.Equals(ToFilter(definitions) ?? String.Empty, filter.Trim(), StringComparison.Ordinal);
+        => filter is null
+            || String.Equals(ToFilter(definitions) ?? String.Empty, filter.Trim(), StringComparison.Ordinal)
+            || String.Equals(ToFilter(definitions, groupOr: false) ?? String.Empty, filter.Trim(), StringComparison.Ordinal);
 
     private static JsonArray ReplaceWithSearch(JsonArray definitions, string filter)
     {
@@ -113,14 +116,51 @@ internal static partial class SavedViewFilterDefinitions
             definitions.RemoveAt(index);
     }
 
-    public static string? ToFilter(JsonArray definitions)
+    public static string? ToFilter(JsonArray definitions) => ToFilter(definitions, groupOr: true);
+
+    private static string? ToFilter(JsonArray definitions, bool groupOr)
     {
-        string filter = String.Join(' ', definitions
+        string[] clauses = definitions
             .OfType<JsonObject>()
             .Select(ToClause)
-            .Where(clause => clause.Length > 0)).Trim();
+            .Where(clause => clause.Length > 0)
+            .ToArray();
 
+        // Each chip is its own AND clause, so an ungrouped OR in a search chip must not reach into its neighbours.
+        string filter = String.Join(' ', groupOr && clauses.Length > 1 ? clauses.Select(GroupOrExpression) : clauses).Trim();
         return filter.Length > 0 ? filter : null;
+    }
+
+    private static string GroupOrExpression(string expression)
+    {
+        string unquoted = QuotedTextRegex().Replace(expression, "\"\"");
+        if (!OrOperatorRegex().IsMatch(unquoted) || IsWrappedInParentheses(unquoted.Trim()))
+            return expression;
+
+        return $"({expression.Trim()})";
+    }
+
+    private static bool IsWrappedInParentheses(string expression)
+    {
+        if (!expression.StartsWith('(') || !expression.EndsWith(')'))
+            return false;
+
+        int depth = 0;
+        for (int index = 0; index < expression.Length; index++)
+        {
+            if (expression[index] == '(')
+            {
+                depth++;
+            }
+            else if (expression[index] == ')')
+            {
+                depth--;
+                if (depth == 0 && index < expression.Length - 1)
+                    return false;
+            }
+        }
+
+        return depth == 0;
     }
 
     private static int Find(JsonArray definitions, string type, string? term)
@@ -226,4 +266,10 @@ internal static partial class SavedViewFilterDefinitions
 
     [GeneratedRegex(@"[+\-&|!(){}\[\]^""~*?:\\/\s]", RegexOptions.CultureInvariant)]
     private static partial Regex SpecialCharacterRegex();
+
+    [GeneratedRegex(@"""(?:\\.|[^""\\])*""", RegexOptions.CultureInvariant)]
+    private static partial Regex QuotedTextRegex();
+
+    [GeneratedRegex(@"(^|\s)(OR|\|\|)(\s|$)", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    private static partial Regex OrOperatorRegex();
 }

@@ -30,8 +30,10 @@
                 class={buttonVariants({
                     variant: 'destructive'
                 })}
-                onclick={onSubmit}>Delete Reference Link</AlertDialog.Action
+                onclick={onSubmit}
             >
+                Delete Reference Link
+            </AlertDialog.Action>
         </AlertDialog.Footer>
     </AlertDialog.Content>
 </AlertDialog.Root>

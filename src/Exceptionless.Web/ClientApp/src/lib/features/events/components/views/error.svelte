@@ -58,8 +58,8 @@
                 <Table.Cell class="w-4 pr-0"></Table.Cell>
                 <Table.Cell>{submissionMethod}</Table.Cell>
             </Table.Row>
-        {/if}</Table.Body
-    >
+        {/if}
+    </Table.Body>
 </Table.Root>
 
 <div class="mt-4 mb-2 flex justify-between">
@@ -106,7 +106,7 @@
                     <Table.Cell class="whitespace-nowrap">{module.name}</Table.Cell>
                     <Table.Cell>{module.version}</Table.Cell>
                 </Table.Row>
-            {/each}</Table.Body
-        >
+            {/each}
+        </Table.Body>
     </Table.Root>
 {/if}

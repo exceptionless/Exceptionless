@@ -238,21 +238,21 @@
 <div class="space-y-6">
     <section class="space-y-2">
         <H4>Default Log Level</H4>
-        <Muted
-            >The default log level controls the minimum log level that should be accepted for log events. Log levels can also be overridden at the log stack
-            level.</Muted
-        >
+        <Muted>
+            The default log level controls the minimum log level that should be accepted for log events. Log levels can also be overridden at the log stack
+            level.
+        </Muted>
 
         <ProjectLogLevel source="*" {projectId} />
     </section>
 
     <section class="space-y-2">
         <H4>Data Exclusions</H4>
-        <Muted
-            >A comma delimited list of field names that should be removed from any error report data (e.g., extended data properties, form fields, cookies and
+        <Muted>
+            A comma delimited list of field names that should be removed from any error report data (e.g., extended data properties, form fields, cookies and
             query parameters). You can also specify a <A href="https://exceptionless.com/docs/security/" target="_blank">field name with wildcards (*)</A> to specify
-            starts with, ends with, or contains just to be extra safe.</Muted
-        >
+            starts with, ends with, or contains just to be extra safe.
+        </Muted>
         <Input type="text" placeholder="Example: *Password*, CreditCard*, SSN" bind:value={dataExclusions} onchange={debouncedSaveDataExclusion} />
 
         <div class="flex items-center space-x-2 pt-1">
@@ -272,15 +272,15 @@
                 <div class="space-y-2">
                     <Large>User Namespaces</Large>
                     {#if usesLegacyStacking}
-                        <Muted
-                            >A comma delimited list of the namespace names that your applications code belongs to. If this value is set, only methods inside of
-                            these namespaces will be considered as stacking targets.</Muted
-                        >
+                        <Muted>
+                            A comma delimited list of the namespace names that your applications code belongs to. If this value is set, only methods inside of
+                            these namespaces will be considered as stacking targets.
+                        </Muted>
                     {:else}
-                        <Muted
-                            >A comma delimited list of the namespaces your application's code is in, such as Contoso. When set, frames in these namespaces are
-                            your code and frames in any other namespace are library code. Built-in rules and your stacking rules still apply first.</Muted
-                        >
+                        <Muted>
+                            A comma delimited list of the namespaces your application's code is in, such as Contoso. When set, frames in these namespaces are
+                            your code and frames in any other namespace are library code. Built-in rules and your stacking rules still apply first.
+                        </Muted>
                     {/if}
                     <Input type="text" placeholder="Example: Contoso" bind:value={userNamespaces} onchange={debouncedSaveUserNamespaces} />
                 </div>
@@ -289,10 +289,10 @@
             {#if usesLegacyStacking}
                 <div class="space-y-2">
                     <Large>Common Methods</Large>
-                    <Muted
-                        >A comma delimited list of common method names that should not be used as stacking targets. This is useful when your code contains
-                        shared utility methods that throw a lot of errors.</Muted
-                    >
+                    <Muted>
+                        A comma delimited list of common method names that should not be used as stacking targets. This is useful when your code contains shared
+                        utility methods that throw a lot of errors.
+                    </Muted>
                     <Input type="text" placeholder="Example: Assert, Writeline" bind:value={commonMethods} onchange={debouncedSaveCommonMethods} />
                     <Muted>Upgrading to Platform-aware stacking turns Common Methods into stacking rules. User Namespaces keeps applying.</Muted>
                 </div>
@@ -308,8 +308,10 @@
                     href={resolve('/(app)/project/[projectId]/source-maps', {
                         projectId
                     })}
-                    variant="outline">Manage source maps</Button
+                    variant="outline"
                 >
+                    Manage source maps
+                </Button>
             </div>
         </div>
     </section>

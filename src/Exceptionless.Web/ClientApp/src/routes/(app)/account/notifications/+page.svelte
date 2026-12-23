@@ -143,11 +143,11 @@
             <AlertTitle>Email notifications are currently disabled</AlertTitle>
             {#if !isEmailAddressVerified}
                 <AlertDescription>
-                    <span
-                        >To enable email notifications you must first verify your email address. <A class="inline" onclick={handleResendVerificationEmail}
-                            >Resend verification email.</A
-                        ></span
-                    >
+                    <span>
+                        To enable email notifications you must first verify your email address. <A class="inline" onclick={handleResendVerificationEmail}>
+                            Resend verification email.
+                        </A>
+                    </span>
                 </AlertDescription>
             {/if}
         </Alert>

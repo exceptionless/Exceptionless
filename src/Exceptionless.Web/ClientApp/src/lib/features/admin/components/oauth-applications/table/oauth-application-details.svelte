@@ -59,7 +59,9 @@
             size="sm"
             href={resolve('/(app)/system/oauth-applications/[id=objectid]', {
                 id: application.id
-            })}>Edit application</Button
+            })}
         >
+            Edit application
+        </Button>
     </div>
 </div>

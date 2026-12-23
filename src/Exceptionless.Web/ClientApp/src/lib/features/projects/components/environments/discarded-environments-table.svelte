@@ -57,14 +57,13 @@
             {#if isLoading}
                 <Table.Row><Table.Cell colspan={4} class="h-24 text-center"><Spinner /></Table.Cell></Table.Row>
             {:else if isError}
-                <Table.Row
-                    ><Table.Cell colspan={4} class="h-24 text-center"><ErrorMessage message="Unable to load discarded environments." /></Table.Cell></Table.Row
-                >
+                <Table.Row>
+                    <Table.Cell colspan={4} class="h-24 text-center"><ErrorMessage message="Unable to load discarded environments." /></Table.Cell>
+                </Table.Row>
             {:else if !hasRows}
-                <Table.Row
-                    ><Table.Cell colspan={4} class="text-muted-foreground h-24 text-center">Nothing discarded in the last {retentionDays} days.</Table.Cell
-                    ></Table.Row
-                >
+                <Table.Row>
+                    <Table.Cell colspan={4} class="text-muted-foreground h-24 text-center">Nothing discarded in the last {retentionDays} days.</Table.Cell>
+                </Table.Row>
             {:else}
                 {#each named as environment (environment.key)}
                     <Table.Row>

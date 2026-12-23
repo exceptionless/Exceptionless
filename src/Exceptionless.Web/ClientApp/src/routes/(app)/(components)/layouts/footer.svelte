@@ -26,13 +26,13 @@
                 <A class="mr-4 md:mr-6" href="https://exceptionless.com/privacy/" variant="navigation" target="_blank">Privacy</A>
             </li>
             <li>
-                <A href="https://github.com/exceptionless/Exceptionless/releases" variant="navigation" target="_blank"
-                    >{#if aboutQuery.isSuccess}
+                <A href="https://github.com/exceptionless/Exceptionless/releases" variant="navigation" target="_blank">
+                    {#if aboutQuery.isSuccess}
                         {version}
                     {:else}
                         Releases
-                    {/if}</A
-                >
+                    {/if}
+                </A>
             </li>
         </ul>
         <div class="flex space-x-6 sm:justify-center">

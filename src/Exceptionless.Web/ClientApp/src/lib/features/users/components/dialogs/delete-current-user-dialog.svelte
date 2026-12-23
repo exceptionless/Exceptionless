@@ -29,8 +29,10 @@
                 class={buttonVariants({
                     variant: 'destructive'
                 })}
-                onclick={onSubmit}>Delete Account</AlertDialog.Action
+                onclick={onSubmit}
             >
+                Delete Account
+            </AlertDialog.Action>
         </AlertDialog.Footer>
     </AlertDialog.Content>
 </AlertDialog.Root>

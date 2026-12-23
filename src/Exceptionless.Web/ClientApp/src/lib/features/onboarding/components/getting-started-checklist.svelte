@@ -311,8 +311,10 @@
                                         href={nextCopy.href}
                                         onclick={() => recordVisit(nextItem)}
                                         rel={nextCopy.external ? 'noopener noreferrer' : undefined}
-                                        target={nextCopy.external ? '_blank' : undefined}>{nextCopy.label}</a
+                                        target={nextCopy.external ? '_blank' : undefined}
                                     >
+                                        {nextCopy.label}
+                                    </a>
                                 {:else if nextCopy.action}
                                     {@const action = nextCopy.action}
                                     <button
@@ -321,14 +323,18 @@
                                             recordVisit(nextItem);
                                             action();
                                         }}
-                                        type="button">{nextCopy.label}</button
+                                        type="button"
                                     >
+                                        {nextCopy.label}
+                                    </button>
                                 {:else}
                                     <button
                                         class="text-foreground font-medium underline-offset-4 hover:underline"
                                         onclick={() => layoutPreference.set(true)}
-                                        type="button">{nextCopy.label}</button
+                                        type="button"
                                     >
+                                        {nextCopy.label}
+                                    </button>
                                 {/if}
                             {:else}
                                 You're all set!

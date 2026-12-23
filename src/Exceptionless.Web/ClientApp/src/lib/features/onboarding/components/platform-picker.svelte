@@ -161,9 +161,9 @@
         {#if popular.length === 0 && legacy.length === 0}
             <p class="text-muted-foreground text-sm" role="status">
                 No match for “{query.trim()}”. Pick
-                <button class="text-primary underline-offset-4 hover:underline" onclick={() => choose(findPlatform('curl')!)} type="button"
-                    >REST API (curl)</button
-                >; it works from any language that can send HTTP.
+                <button class="text-primary underline-offset-4 hover:underline" onclick={() => choose(findPlatform('curl')!)} type="button">
+                    REST API (curl)
+                </button>; it works from any language that can send HTTP.
             </p>
         {/if}
 

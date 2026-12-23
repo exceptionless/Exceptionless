@@ -104,6 +104,7 @@ jobs:
           PREVIEW_HEAD_REF: ${{ (github.event_name == 'repository_dispatch' && github.event.client_payload.head_ref) || '' }}
         run: |
           branch=${PREVIEW_HEAD_REF:-${GITHUB_HEAD_REF:-${GITHUB_REF##*/}}}
+          branch=${branch//_/-}
           branch=${branch//\//.}.
           if [[ "$branch" = "main." || "$branch" = "master." || "${GITHUB_REF}" = refs/tags* ]]; then
             branch=""
@@ -114,7 +115,7 @@ jobs:
       - name: Setup .NET Core
         uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: 11.0.100
+          dotnet-version: 11.0.101
 
       - name: Version
         id: version
@@ -156,7 +157,7 @@ jobs:
       - name: Setup .NET Core
         uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: 11.0.100
+          dotnet-version: 11.0.101
 
       - uses: actions/cache@v6
         with:
@@ -215,7 +216,7 @@ jobs:
       - name: Setup .NET Core
         uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: 11.0.100
+          dotnet-version: 11.0.101
 
       - name: Merge coverage
         run: |
@@ -324,15 +325,15 @@ jobs:
       - name: Setup .NET Core
         uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: 11.0.100
+          dotnet-version: 11.0.101
 
       - name: Install Aspire CLI
         run: |
           export PATH="$HOME/.dotnet/tools:$PATH"
           if dotnet tool list --global | grep -Eiq '^aspire\.cli[[:space:]]'; then
-            dotnet tool update --global Aspire.Cli --version 17.0.0
+            dotnet tool update --global Aspire.Cli --version 17.0.2
           else
-            dotnet tool install --global Aspire.Cli --version 17.0.0
+            dotnet tool install --global Aspire.Cli --version 17.0.2
           fi
           echo "$HOME/.dotnet/tools" >> "$GITHUB_PATH"
           aspire --version

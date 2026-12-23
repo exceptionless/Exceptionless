@@ -4,6 +4,14 @@ import { beforeEach, vi } from 'vitest';
 // jsdom does not implement scrolling used by Bits UI command menus.
 Element.prototype.scrollIntoView = vi.fn();
 
+// jsdom does not implement ResizeObserver, which Bits UI floating content measures with.
+class ResizeObserverStub implements ResizeObserver {
+    public disconnect(): void {}
+    public observe(): void {}
+    public unobserve(): void {}
+}
+window.ResizeObserver ??= ResizeObserverStub;
+
 // required for svelte5 + jsdom as jsdom does not support matchMedia
 Object.defineProperty(window, 'matchMedia', {
     enumerable: true,

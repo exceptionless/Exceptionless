@@ -120,8 +120,10 @@
                     onclick={() => {
                         onConfirm();
                         onClose();
-                    }}>Open link</AlertDialog.Action
+                    }}
                 >
+                    Open link
+                </AlertDialog.Action>
             </AlertDialog.Footer>
         </AlertDialog.Content>
     </AlertDialog.Root>

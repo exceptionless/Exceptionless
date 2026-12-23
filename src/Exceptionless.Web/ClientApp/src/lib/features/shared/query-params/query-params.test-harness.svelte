@@ -33,6 +33,8 @@
             {
                 history: 'replace'
             }
-        )}>Hydrate</button
+        )}
 >
+    Hydrate
+</button>
 <output>{queryParameters[key]}</output>

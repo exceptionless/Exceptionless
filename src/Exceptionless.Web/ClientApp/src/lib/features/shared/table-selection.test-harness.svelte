@@ -52,8 +52,10 @@
                 id: 'name'
             }
         ])}
-    type="button">Sort descending</button
+    type="button"
 >
+    Sort descending
+</button>
 <button onclick={() => (queryParameters.page = 2)} type="button">Restore page from URL</button>
 <button onclick={() => (queryParameters.sort = '-name')} type="button">Restore sort from URL</button>
 <span aria-label="Selected rows">{selectedCount}</span>

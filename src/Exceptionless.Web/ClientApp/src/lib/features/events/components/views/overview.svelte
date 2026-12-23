@@ -84,9 +84,9 @@
         {#if event.environment}
             <Table.Row>
                 <Table.Head class="w-40 font-semibold whitespace-nowrap">Environment</Table.Head>
-                <Table.Cell class="w-4 pr-0"
-                    ><EventsFacetedFilter.EnvironmentTrigger changed={filterChanged} label={environmentDisplay.name} value={event.environment} /></Table.Cell
-                >
+                <Table.Cell class="w-4 pr-0">
+                    <EventsFacetedFilter.EnvironmentTrigger changed={filterChanged} label={environmentDisplay.name} value={event.environment} />
+                </Table.Cell>
                 <Table.Cell><EnvironmentName environment={event.environment} projectId={event.project_id} /></Table.Cell>
             </Table.Row>
         {/if}
@@ -108,13 +108,15 @@
                     <Table.Head class="w-40 font-semibold whitespace-nowrap">Reference</Table.Head>
                     <Table.Cell class="w-4 pr-0"><EventsFacetedFilter.ReferenceTrigger changed={filterChanged} value={event.reference_id} /></Table.Cell>
                 {/if}
-                <Table.Cell
-                    ><A
+                <Table.Cell>
+                    <A
                         href={resolve('/(app)/event/by-ref/[referenceId]', {
                             referenceId: event.reference_id
-                        })}>{event.reference_id}</A
-                    ></Table.Cell
-                >
+                        })}
+                    >
+                        {event.reference_id}
+                    </A>
+                </Table.Cell>
             </Table.Row>
         {/if}
         {#each references as reference (reference.id)}
@@ -126,13 +128,15 @@
                     <Table.Head class="w-40 font-semibold whitespace-nowrap">{reference.name}</Table.Head>
                     <Table.Cell class="w-4 pr-0"><EventsFacetedFilter.ReferenceTrigger changed={filterChanged} value={reference.id} /></Table.Cell>
                 {/if}
-                <Table.Cell
-                    ><A
+                <Table.Cell>
+                    <A
                         href={resolve('/(app)/event/by-ref/[referenceId]', {
                             referenceId: reference.id
-                        })}>{reference.id}</A
-                    ></Table.Cell
-                >
+                        })}
+                    >
+                        {reference.id}
+                    </A>
+                </Table.Cell>
             </Table.Row>
         {/each}
         {#if level}
@@ -204,17 +208,19 @@
             <Table.Row class="group">
                 <Table.Head class="w-40 font-semibold whitespace-nowrap">URL</Table.Head>
                 <Table.Cell class="w-4 pr-0"><EventsFacetedFilter.StringTrigger changed={filterChanged} term="path" value={requestUrlPath} /></Table.Cell>
-                <Table.Cell class="wrap-anywhere whitespace-normal"
-                    >{requestUrl}<Button
+                <Table.Cell class="wrap-anywhere whitespace-normal">
+                    {requestUrl}<Button
                         class="ml-1"
                         href={requestUrl}
                         rel="noopener noreferrer"
                         size="sm"
                         target="_blank"
                         title="Open in new window"
-                        variant="ghost"><ExternalLink /></Button
-                    ></Table.Cell
-                >
+                        variant="ghost"
+                    >
+                        <ExternalLink />
+                    </Button>
+                </Table.Cell>
             </Table.Row>
         {/if}
     </Table.Body>
@@ -248,13 +254,13 @@
             {#if userDescription}
                 <Table.Row class="group">
                     <Table.Head class="w-40 font-semibold whitespace-nowrap">User Description</Table.Head>
-                    <Table.Cell class="w-4 pr-0"
-                        ><EventsFacetedFilter.StringTrigger changed={filterChanged} term="user.description" value={userDescription} /></Table.Cell
-                    >
+                    <Table.Cell class="w-4 pr-0">
+                        <EventsFacetedFilter.StringTrigger changed={filterChanged} term="user.description" value={userDescription} />
+                    </Table.Cell>
                     <Table.Cell>{userDescription}</Table.Cell>
                 </Table.Row>
-            {/if}</Table.Body
-        >
+            {/if}
+        </Table.Body>
     </Table.Root>
 {/if}
 

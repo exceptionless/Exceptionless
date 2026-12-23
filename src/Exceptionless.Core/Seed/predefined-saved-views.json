@@ -8,12 +8,12 @@
         "sort": "-date",
         "filterDefinitions": [
             {
+                "type": "project"
+            },
+            {
                 "type": "date",
                 "term": "date",
                 "value": "[now-7d TO now]"
-            },
-            {
-                "type": "project"
             }
         ],
         "columns": {
@@ -41,6 +41,11 @@
                 "value": []
             },
             {
+                "type": "date",
+                "term": "date",
+                "value": "[now-7d TO now]"
+            },
+            {
                 "type": "type",
                 "value": ["error"],
                 "hidden": true
@@ -49,11 +54,6 @@
                 "type": "status",
                 "value": ["open", "regressed"],
                 "hidden": true
-            },
-            {
-                "type": "date",
-                "term": "date",
-                "value": "[now-7d TO now]"
             }
         ],
         "columns": {
@@ -82,14 +82,14 @@
                 "value": []
             },
             {
-                "type": "type",
-                "value": ["log"],
-                "hidden": true
-            },
-            {
                 "type": "date",
                 "term": "date",
                 "value": "[now-7d TO now]"
+            },
+            {
+                "type": "type",
+                "value": ["log"],
+                "hidden": true
             },
             {
                 "type": "status",
@@ -118,13 +118,13 @@
         "sort": "-date",
         "filterDefinitions": [
             {
+                "type": "project",
+                "value": []
+            },
+            {
                 "type": "date",
                 "term": "date",
                 "value": "[now-7d TO now]"
-            },
-            {
-                "type": "project",
-                "value": []
             }
         ],
         "columns": {
@@ -142,14 +142,14 @@
         "time": "[now-7d TO now]",
         "filterDefinitions": [
             {
-                "type": "status",
-                "value": ["open", "regressed"],
-                "hidden": true
-            },
-            {
                 "type": "date",
                 "term": "date",
                 "value": "[now-7d TO now]"
+            },
+            {
+                "type": "status",
+                "value": ["open", "regressed"],
+                "hidden": true
             }
         ],
         "columns": {
@@ -168,12 +168,12 @@
         "sort": "-events",
         "filterDefinitions": [
             {
+                "type": "project"
+            },
+            {
                 "type": "date",
                 "term": "date",
                 "value": "[now-7d TO now]"
-            },
-            {
-                "type": "project"
             },
             {
                 "type": "status",
@@ -202,12 +202,12 @@
         "sort": "-events",
         "filterDefinitions": [
             {
+                "type": "project"
+            },
+            {
                 "type": "date",
                 "term": "date",
                 "value": "[now-7d TO now]"
-            },
-            {
-                "type": "project"
             },
             {
                 "type": "type",
@@ -240,14 +240,14 @@
                 "value": []
             },
             {
-                "type": "type",
-                "value": ["usage"],
-                "hidden": true
-            },
-            {
                 "type": "date",
                 "term": "date",
                 "value": "[now-7d TO now]"
+            },
+            {
+                "type": "type",
+                "value": ["usage"],
+                "hidden": true
             },
             {
                 "type": "status",

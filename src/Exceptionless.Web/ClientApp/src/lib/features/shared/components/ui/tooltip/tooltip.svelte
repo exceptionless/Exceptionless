@@ -1,4 +1,4 @@
-<script lang="ts">
+<script lang="ts" generics="T = never">
 	import { browser } from "$app/env";
 	import { Tooltip as TooltipPrimitive } from "bits-ui";
 	import { onDestroy } from "svelte";
@@ -8,7 +8,7 @@
 		open = $bindable(false),
 		suppressWhenOverlayOpen = false,
 		...restProps
-	}: TooltipPrimitive.RootProps & { suppressWhenOverlayOpen?: boolean } = $props();
+	}: TooltipPrimitive.RootProps<T> & { suppressWhenOverlayOpen?: boolean } = $props();
 
 	function setOpen(nextOpen: boolean): void {
 		open = nextOpen && !(suppressWhenOverlayOpen && hasOpenInteractiveOverlay());

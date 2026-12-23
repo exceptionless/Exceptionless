@@ -171,4 +171,39 @@ describe('createAllMatchingSelection', () => {
         // Assert
         expect(selection.active?.count).toBe(5);
     });
+
+    it('keeps the selection when only the form of the query changed', () => {
+        // Arrange
+        let identity = 'tag:a reference:b';
+        const selection = createAllMatchingSelection(
+            () => identity,
+            () => new Promise<undefined>(() => {})
+        );
+        selection.select(5);
+        const previousIdentity = selection.identity;
+
+        // Act
+        identity = 'reference:b tag:a';
+        selection.keep(previousIdentity);
+
+        // Assert
+        expect(selection.active?.count).toBe(5);
+    });
+
+    it('does not keep a selection made for a different query', () => {
+        // Arrange
+        let identity = 'first';
+        const selection = createAllMatchingSelection(
+            () => identity,
+            () => new Promise<undefined>(() => {})
+        );
+        selection.select(5);
+
+        // Act
+        identity = 'second';
+        selection.keep('other');
+
+        // Assert
+        expect(selection.active).toBeUndefined();
+    });
 });

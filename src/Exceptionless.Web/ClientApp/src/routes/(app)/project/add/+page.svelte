@@ -125,9 +125,9 @@
                                     required
                                     value={field.state.value}
                                 />
-                                <Field.Description id="project-name-description"
-                                    >Projects are the apps you monitor. Each gets its own API key.</Field.Description
-                                >
+                                <Field.Description id="project-name-description">
+                                    Projects are the apps you monitor. Each gets its own API key.
+                                </Field.Description>
                                 <Field.Error errors={mapFieldErrors(field.state.meta.errors)} />
                             </Field.Field>
                         {/snippet}

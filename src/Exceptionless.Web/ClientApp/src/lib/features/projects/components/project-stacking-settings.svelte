@@ -374,8 +374,9 @@
             <ul class="list-disc space-y-1 pl-5" data-slot="stacking-merges">
                 {#each shownMerges as group, index (index)}
                     <li>
-                        {#each group as stack, stackIndex (stack.id)}{#if stackIndex > 0}<span class="text-muted-foreground">&#32;and&#32;</span
-                                >{/if}{@render stackLink(stack)}{/each}
+                        {#each group as stack, stackIndex (stack.id)}{#if stackIndex > 0}<span class="text-muted-foreground">
+                                    &#32;and&#32;
+                                </span>{/if}{@render stackLink(stack)}{/each}
                     </li>
                 {/each}
             </ul>
@@ -399,8 +400,10 @@
         href={resolve('/(app)/stack/[stackId=objectid]', {
             stackId: stack.id
         })}
-        target="_blank">{stack.title || stack.id}</A
+        target="_blank"
     >
+        {stack.title || stack.id}
+    </A>
 {/snippet}
 
 <div class="space-y-4" data-slot="project-stacking-settings">
@@ -420,8 +423,9 @@
     {:else if stacking}
         <div bind:this={versionSummary} class="outline-none" tabindex="-1">
             <Muted>
-                <span class="text-foreground font-medium">{current?.name ?? `Version ${stacking.version}`}</span
-                >{#if current?.description}{`: ${current.description}`}{/if}
+                <span class="text-foreground font-medium">
+                    {current?.name ?? `Version ${stacking.version}`}
+                </span>{#if current?.description}{`: ${current.description}`}{/if}
             </Muted>
         </div>
         {#if canUpgrade}
@@ -496,18 +500,18 @@
                 {#if customizedSummary}
                     <span class="text-muted-foreground">{customizedSummary}</span>
                 {/if}
-                <Button aria-expanded={showBuiltIn} class="h-auto px-0" onclick={() => (showBuiltIn = !showBuiltIn)} variant="link"
-                    >{showBuiltIn ? 'Hide built-in rules' : 'Show built-in rules'}</Button
-                >
+                <Button aria-expanded={showBuiltIn} class="h-auto px-0" onclick={() => (showBuiltIn = !showBuiltIn)} variant="link">
+                    {showBuiltIn ? 'Hide built-in rules' : 'Show built-in rules'}
+                </Button>
             </div>
             {#if changedRules.length}
                 <ul class="space-y-2 rounded-md border p-3 text-sm" data-slot="stacking-changed-rules">
                     {#each changedRules as change (`${change.kind}:${change.savedRef}`)}
                         <li class="flex flex-wrap items-center justify-between gap-2">
                             <span class="min-w-0 break-all">{describeChange(change)}</span>
-                            <Button class="h-7 shrink-0 px-2 text-xs" onclick={() => keepChange(change)} size="sm" variant="outline"
-                                >{!change.currentId ? 'Dismiss' : change.kind === 'off' ? 'Keep it off' : 'Keep my replacement'}</Button
-                            >
+                            <Button class="h-7 shrink-0 px-2 text-xs" onclick={() => keepChange(change)} size="sm" variant="outline">
+                                {!change.currentId ? 'Dismiss' : change.kind === 'off' ? 'Keep it off' : 'Keep my replacement'}
+                            </Button>
                         </li>
                     {/each}
                 </ul>
@@ -549,9 +553,9 @@
                                 {#each testedLines as line (line.line)}
                                     <li class="flex items-start justify-between gap-3">
                                         <code class="min-w-0 font-mono text-xs break-all">{line.text}</code>
-                                        <span class={line.hits > 0 ? 'shrink-0' : 'text-muted-foreground shrink-0'}
-                                            >{line.hits > 0 ? `${line.hits.toLocaleString()} matched` : 'No matches'}</span
-                                        >
+                                        <span class={line.hits > 0 ? 'shrink-0' : 'text-muted-foreground shrink-0'}>
+                                            {line.hits > 0 ? `${line.hits.toLocaleString()} matched` : 'No matches'}
+                                        </span>
                                     </li>
                                 {/each}
                             </ul>

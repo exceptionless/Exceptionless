@@ -100,8 +100,10 @@
                             variant="outline"
                             aria-label="Reset event submission to deployment default"
                             disabled={updateSettings.isPending}
-                            onclick={resetEventSubmission}>Reset</Button
+                            onclick={resetEventSubmission}
                         >
+                            Reset
+                        </Button>
                     {/if}
                     <Button
                         type="button"

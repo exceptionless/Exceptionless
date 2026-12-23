@@ -728,8 +728,10 @@
                                     <div class="text-right whitespace-nowrap">
                                         <div>
                                             <span class="text-sm font-semibold"><Currency value={price.amount} /></span><Muted
-                                                class="inline text-xs font-medium">{price.period}</Muted
+                                                class="inline text-xs font-medium"
                                             >
+                                                {price.period}
+                                            </Muted>
                                         </div>
                                         {#if price.subAmount !== null}
                                             <Muted class="text-[11px]">~<Currency value={price.subAmount} />{price.subPeriod}</Muted>
@@ -922,34 +924,34 @@
                                         <Small class="text-foreground text-xs">Free</Small>
                                         · ends your trial now
                                     {:else if isFreeSelected}
-                                        <Small class="text-foreground text-xs"
-                                            >{planLabel(organization.plan_id, {
+                                        <Small class="text-foreground text-xs">
+                                            {planLabel(organization.plan_id, {
                                                 includeInterval: true
-                                            })}</Small
-                                        >
+                                            })}
+                                        </Small>
                                         <span class="text-muted-foreground/60 mx-1">→</span>
                                         <Small class="text-foreground text-xs">Free</Small>
                                         · immediate, prorated credit
                                     {:else if isFreeOrTrialCurrent}
-                                        Start <Small class="text-foreground text-xs"
-                                            >{planLabel(selectedPlanId, {
+                                        Start <Small class="text-foreground text-xs">
+                                            {planLabel(selectedPlanId, {
                                                 includeInterval: true
-                                            })}</Small
-                                        >
+                                            })}
+                                        </Small>
                                         {#if selectedPlan}· <Currency value={selectedPlan.price} />{interval === 'year' ? '/yr' : '/mo'}{/if}
                                         {#if isTrialCurrent}· your trial ends now and billing starts today{/if}
                                     {:else}
-                                        <Small class="text-foreground text-xs"
-                                            >{planLabel(organization.plan_id, {
+                                        <Small class="text-foreground text-xs">
+                                            {planLabel(organization.plan_id, {
                                                 includeInterval: includeInt
-                                            })}</Small
-                                        >
+                                            })}
+                                        </Small>
                                         <span class="text-muted-foreground/60 mx-1">→</span>
-                                        <Small class="text-foreground text-xs"
-                                            >{planLabel(selectedPlanId, {
+                                        <Small class="text-foreground text-xs">
+                                            {planLabel(selectedPlanId, {
                                                 includeInterval: includeInt
-                                            })}</Small
-                                        >
+                                            })}
+                                        </Small>
                                         {#if selectedPlan}· <Currency value={selectedPlan.price} />{interval === 'year' ? '/yr' : '/mo'} · prorated today{/if}
                                     {/if}
                                 </Muted>

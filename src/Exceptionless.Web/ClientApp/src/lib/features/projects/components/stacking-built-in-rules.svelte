@@ -151,15 +151,19 @@
                                                 class="h-6 px-2 text-xs"
                                                 onclick={() => onadd(rule, ruleSet)}
                                                 size="sm"
-                                                variant="ghost">Add a rule like this</Button
+                                                variant="ghost"
                                             >
+                                                Add a rule like this
+                                            </Button>
                                             <Button
                                                 aria-label={`Replace rule: ${rule.text}`}
                                                 class="text-muted-foreground h-6 px-2 text-xs"
                                                 onclick={() => onreplace(rule, ruleSet)}
                                                 size="sm"
-                                                variant="ghost">Replace</Button
+                                                variant="ghost"
                                             >
+                                                Replace
+                                            </Button>
                                         </div>
                                     {/if}
                                 </li>
