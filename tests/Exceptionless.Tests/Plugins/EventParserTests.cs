@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Plugins.EventParser;
@@ -67,6 +68,27 @@ public sealed class EventParserTests : TestWithServices
         string expectedContent = File.ReadAllText(eventsFilePath);
         string actualContent = JsonSerializer.Serialize(ev, _jsonOptions);
         JsonAssert.AssertJsonEquivalent(expectedContent, actualContent);
+
+        // Other charsets are decoded first and must produce the same event as the direct UTF-8 path.
+        var decodedEvents = _parser.ParseEvents(Encoding.Unicode.GetBytes(json), Encoding.Unicode, 2, "exceptionless/2.0.0.0");
+        Assert.Equal(actualContent, JsonSerializer.Serialize(Assert.Single(decodedEvents), _jsonOptions));
+    }
+
+    [Theory]
+    [InlineData("utf-8", "caf\uFFFD")]
+    [InlineData("iso-8859-1", "caf\u00E9")]
+    public void ParseEvents_JsonWithNonUtf8Bytes_DecodesUsingCharSet(string charSet, string expectedMessage)
+    {
+        // Arrange
+        byte[] input = Encoding.Latin1.GetBytes("""{"message":"café","data":{"kept":true}}""");
+
+        // Act
+        var events = _parser.ParseEvents(input, Encoding.GetEncoding(charSet), 2, "exceptionless/2.0.0.0");
+
+        // Assert
+        var ev = Assert.Single(events);
+        Assert.Equal(expectedMessage, ev.Message);
+        Assert.Equal(true, ev.Data?["kept"]);
     }
 
     [Theory]

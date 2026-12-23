@@ -1455,8 +1455,7 @@ public sealed class EventPipelineTests : IntegrationTestsBase
             if (!String.IsNullOrEmpty(eventPostInfo.CharSet))
                 encoding = Encoding.GetEncoding(eventPostInfo.CharSet);
 
-            string input = encoding.GetString(data);
-            var events = parserPluginManager.ParseEvents(input, eventPostInfo.ApiVersion, eventPostInfo.UserAgent);
+            var events = parserPluginManager.ParseEvents(data, encoding, eventPostInfo.ApiVersion, eventPostInfo.UserAgent);
 
             foreach (var ev in events)
             {

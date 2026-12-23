@@ -277,8 +277,7 @@ public class EventPostsJob : QueueJobBase<EventPost>
 
                 AppDiagnostics.PostsParsingTime.Time(() =>
                 {
-                    string input = encoding.GetString(uncompressedData);
-                    events = _eventParserPluginManager.ParseEvents(input, ep.ApiVersion, ep.UserAgent);
+                    events = _eventParserPluginManager.ParseEvents(uncompressedData, encoding, ep.ApiVersion, ep.UserAgent);
                     foreach (var ev in events)
                     {
                         ev.CreatedUtc = createdUtc;
