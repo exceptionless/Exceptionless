@@ -1,3 +1,6 @@
+using System.IO.Compression;
+using System.Net;
+using System.Text;
 using System.Text.Json;
 using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Jobs;
@@ -8,6 +11,7 @@ using Foundatio.Jobs;
 using Foundatio.Repositories;
 using Foundatio.Serializer;
 using Xunit;
+using MediaTypeHeaderValue = System.Net.Http.Headers.MediaTypeHeaderValue;
 
 namespace Exceptionless.Tests.Api.Endpoints;
 
@@ -361,5 +365,75 @@ public partial class EventEndpointTests
 
         Assert.True(doc.RootElement.TryGetProperty("value", out var valueProp));
         Assert.Equal("0", valueProp.GetRawText());
+    }
+
+    [Theory]
+    [InlineData("api/v1/error", "utf-8", "gzip")]
+    [InlineData("api/v1/error", "iso-8859-1", "deflate")]
+    [InlineData("api/v2/events", "utf-8", "deflate")]
+    [InlineData("api/v2/events", "iso-8859-1", "gzip")]
+    public async Task PostEvent_CompressedOldSdkPayload_ReturnsDecodedEventFromApi(string path, string charSet, string contentEncoding)
+    {
+        // Arrange
+        string recentDate = FormatDate(GetRecentDate());
+        string requestJson = path.Contains("v1", StringComparison.Ordinal)
+            ? $$"""
+            {
+                "Id": "old-sdk-001",
+                "OccurrenceDate": "{{recentDate}}",
+                "Message": "Café failed",
+                "Type": "System.InvalidOperationException",
+                "RequestInfo": { "HttpMethod": "GET", "Host": "example.com", "Path": "/café" },
+                "UserName": "josé",
+                "ExceptionlessClientInfo": { "Version": "1.1.1477 ea024e2775" }
+            }
+            """
+            : $$"""
+            {
+                "Type": "error",
+                "ReferenceId": "old-sdk-001",
+                "Date": "{{recentDate}}",
+                "@error": { "Message": "Café failed", "Type": "System.InvalidOperationException" },
+                "@request": { "HttpMethod": "GET", "Host": "example.com", "Path": "/café" },
+                "@user": { "Identity": "josé" }
+            }
+            """;
+
+        using var body = new MemoryStream();
+        await using (Stream compression = contentEncoding == "gzip"
+            ? new GZipStream(body, CompressionMode.Compress, leaveOpen: true)
+            : new DeflateStream(body, CompressionMode.Compress, leaveOpen: true))
+        {
+            await compression.WriteAsync(Encoding.GetEncoding(charSet).GetBytes(requestJson), TestCancellationToken);
+        }
+
+        using var content = new ByteArrayContent(body.ToArray());
+        content.Headers.ContentType = new MediaTypeHeaderValue("application/json", charSet);
+        content.Headers.ContentEncoding.Add(contentEncoding);
+        using var client = CreateHttpClient();
+        client.DefaultRequestHeaders.Add("Authorization", "Bearer " + TestConstants.ApiKey);
+        var job = GetService<EventPostsJob>();
+
+        // Act
+        using var postResponse = await client.PostAsync($"/{path}", content, TestCancellationToken);
+        await job.RunAsync(TestCancellationToken);
+        await RefreshDataAsync();
+        var ev = (await _eventRepository.GetAllAsync()).Documents.Single(e => e.ReferenceId == "old-sdk-001");
+        var response = await SendRequestAsync(r => r
+            .AsGlobalAdminUser()
+            .AppendPath("events")
+            .AppendPath(ev.Id)
+            .StatusCodeShouldBeOk()
+        );
+        using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestCancellationToken));
+
+        // Assert
+        Assert.Equal(HttpStatusCode.Accepted, postResponse.StatusCode);
+        Assert.Equal("error", doc.RootElement.GetProperty("type").GetString());
+        var data = doc.RootElement.GetProperty("data");
+        Assert.Equal("Café failed", data.GetProperty("@error").GetProperty("message").GetString());
+        Assert.Equal("GET", data.GetProperty("@request").GetProperty("http_method").GetString());
+        Assert.Equal("/café", data.GetProperty("@request").GetProperty("path").GetString());
+        Assert.Equal("josé", data.GetProperty("@user").GetProperty("Identity").GetString());
     }
 }

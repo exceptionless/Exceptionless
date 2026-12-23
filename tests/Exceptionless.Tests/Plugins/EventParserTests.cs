@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Plugins.EventParser;
@@ -31,6 +32,7 @@ public sealed class EventParserTests : TestWithServices
         ],
         ["[null]", 1, new [] { "[null]" }, Event.KnownTypes.Log],
         ["[null, { \"message\": \"simple string\" }]", 1, new [] { "simple string" }, Event.KnownTypes.Log],
+        ["[null, { \"message\": \"first\" }, null, { \"message\": \"second\" }, null]", 2, new [] { "first", "second" }, Event.KnownTypes.Log],
         ["[simple string", 1, new [] { "[simple string" }, Event.KnownTypes.Log], ["[simple string,simple string]", 1, new [] { "[simple string,simple string]" }, Event.KnownTypes.Log
         ],
             new object?[] { "simple string\r\nsimple string", 2, new [] { "simple string", "simple string" }, Event.KnownTypes.Log }
@@ -67,6 +69,40 @@ public sealed class EventParserTests : TestWithServices
         string expectedContent = File.ReadAllText(eventsFilePath);
         string actualContent = JsonSerializer.Serialize(ev, _jsonOptions);
         JsonAssert.AssertJsonEquivalent(expectedContent, actualContent);
+    }
+
+    [Theory]
+    [MemberData(nameof(Events))]
+    public void ParseEvents_Utf16Input_ReturnsSameEventsAsUtf8(string eventsFilePath)
+    {
+        // Arrange
+        string json = File.ReadAllText(eventsFilePath);
+        var utf8Events = _parser.ParseEvents(Encoding.UTF8.GetBytes(json), Encoding.UTF8, 2, "exceptionless/2.0.0.0");
+        string expectedContent = JsonSerializer.Serialize(utf8Events, _jsonOptions);
+
+        // Act
+        var events = _parser.ParseEvents(Encoding.Unicode.GetBytes(json), Encoding.Unicode, 2, "exceptionless/2.0.0.0");
+
+        // Assert
+        Assert.Single(events);
+        Assert.Equal(expectedContent, JsonSerializer.Serialize(events, _jsonOptions));
+    }
+
+    [Theory]
+    [InlineData("utf-8", "caf\uFFFD")]
+    [InlineData("iso-8859-1", "caf\u00E9")]
+    public void ParseEvents_JsonWithNonUtf8Bytes_DecodesUsingCharSet(string charSet, string expectedMessage)
+    {
+        // Arrange
+        byte[] input = Encoding.Latin1.GetBytes("""{"message":"café","data":{"kept":true}}""");
+
+        // Act
+        var events = _parser.ParseEvents(input, Encoding.GetEncoding(charSet), 2, "exceptionless/2.0.0.0");
+
+        // Assert
+        var ev = Assert.Single(events);
+        Assert.Equal(expectedMessage, ev.Message);
+        Assert.Equal(true, ev.Data?["kept"]);
     }
 
     [Theory]
