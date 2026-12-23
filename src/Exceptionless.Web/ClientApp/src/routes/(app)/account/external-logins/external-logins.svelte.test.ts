@@ -1,12 +1,14 @@
 import { fireEvent, render, screen } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { OAuthAccount } from '#generated/api.ts';
+
 const { googleLogin, state } = vi.hoisted(() => ({
     googleLogin: vi.fn(),
     state: {
         enableOAuthLogin: false,
         hasLocalAccount: true,
-        oauthAccounts: [{ provider: 'facebook', provider_user_id: 'legacy-facebook-id', username: 'legacy-user' }]
+        oauthAccounts: [{ provider: 'facebook', provider_user_id: 'legacy-facebook-id', username: 'legacy-user' }] as Partial<OAuthAccount>[]
     }
 }));
 
@@ -78,6 +80,30 @@ describe('external logins', () => {
         render(ExternalLogins);
 
         expect(screen.getByRole('button', { name: 'Remove google account' })).toBeEnabled();
+    });
+
+    it('shows refreshed provider details and keeps the legacy label for other and duplicate links', () => {
+        // Arrange
+        state.enableOAuthLogin = true;
+        state.oauthAccounts = [
+            {
+                extra_data: { display_email: 'new@example.test', display_name: 'Provider Name' },
+                provider: 'google',
+                provider_user_id: 'shared-id',
+                username: 'original@example.test'
+            },
+            // Older accounts can have the same link stored twice.
+            { provider: 'google', provider_user_id: 'shared-id', username: 'original@example.test' },
+            { provider: 'github', provider_user_id: 'shared-id', username: 'legacy-user' }
+        ];
+
+        // Act
+        render(ExternalLogins);
+
+        // Assert
+        expect(screen.getByText('Google (Provider Name · new@example.test)')).toBeVisible();
+        expect(screen.getByText('Google (original@example.test)')).toBeVisible();
+        expect(screen.getByText('GitHub (legacy-user)')).toBeVisible();
     });
 
     it('links the provider to the signed-in user', async () => {

@@ -19,6 +19,7 @@ using Foundatio.Mediator;
 using Foundatio.Repositories;
 using Foundatio.Repositories.Models;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Logging;
 using Moq;
 using Xunit;
 
@@ -62,6 +63,8 @@ public sealed class AuthHandlerTests : TestWithServices
             }).ReturnsAsync(displaced);
         users.Setup(repository => repository.SaveAsync(current, It.IsAny<CommandOptionsDescriptor<User>>()))
             .Callback(() => calls.Add("save-current")).ReturnsAsync(current);
+        users.Setup(repository => repository.UpdateLinkedAccountDisplayAsync(current, provider, providerId, String.Empty, displaced.EmailAddress))
+            .Callback(() => calls.Add("update-current-display")).Returns(Task.CompletedTask);
         var tokens = new Mock<ITokenRepository>(MockBehavior.Strict);
         tokens.Setup(repository => repository.RemoveAllByUserIdAsync(displaced.Id, null)).Returns(() =>
         {
@@ -89,7 +92,7 @@ public sealed class AuthHandlerTests : TestWithServices
         Assert.Equal(ResultStatus.Success, result.Status);
         Assert.False(String.IsNullOrEmpty(persistedVersion));
         Assert.False(String.Equals(previousVersion, persistedVersion, StringComparison.Ordinal));
-        Assert.Equal(["save-displaced", "remove-tokens", "remove-oauth-tokens", "save-current"], calls);
+        Assert.Equal(["save-displaced", "remove-tokens", "remove-oauth-tokens", "save-current", "update-current-display"], calls);
         Assert.DoesNotContain(displaced.OAuthAccounts, account => String.Equals(account.ProviderUserId, providerId, StringComparison.Ordinal));
         Assert.Contains(current.OAuthAccounts, account => String.Equals(account.ProviderUserId, providerId, StringComparison.Ordinal));
         Assert.Equal(currentVersion, current.AuthenticationVersion);
@@ -219,6 +222,41 @@ public sealed class AuthHandlerTests : TestWithServices
         // Assert
         Assert.IsType<InvalidOperationException>(exception);
         userRepository.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task Handle_LinkedAccountDisplayUpdateFails_ReturnsAuthenticationToken()
+    {
+        // Arrange
+        const string code = "display-unavailable";
+        string providerEmail = TestOAuthProviderClient.GetEmailAddress(code);
+        var userData = GetService<UserData>();
+        var oauthTokenRepository = GetService<IOAuthTokenRepository>();
+        var oauthProvider = GetService<IOAuthProviderClient>();
+        var user = userData.GenerateUser(id: TestConstants.UserId, emailAddress: TestConstants.UserEmail);
+        user.AddOAuthAccount("microsoft", code, user.EmailAddress);
+        user.MarkEmailAddressVerified();
+        var users = new Mock<IUserRepository>(MockBehavior.Strict);
+        users.Setup(repository => repository.GetUserByOAuthProviderAsync("Microsoft", code)).ReturnsAsync(user);
+        users.Setup(repository => repository.UpdateLinkedAccountDisplayAsync(user, "Microsoft", code, "Microsoft User", providerEmail))
+            .ThrowsAsync(new IOException($"Unable to save {providerEmail}"));
+        var tokens = new Mock<ITokenRepository>(MockBehavior.Strict);
+        tokens.Setup(repository => repository.GetByTypeAndUserIdAsync(TokenType.Authentication, user.Id, null)).ReturnsAsync(FindResults<Token>.Empty);
+        tokens.Setup(repository => repository.AddAsync(It.IsAny<Token>(), It.IsAny<CommandOptionsDescriptor<Token>>()))
+            .ReturnsAsync((Token token, CommandOptionsDescriptor<Token> _) => token);
+        var handler = CreateHandler(users.Object, tokens.Object, oauthTokenRepository, oauthProvider);
+
+        // Act
+        var result = await handler.Handle(new MicrosoftLogin(new ExternalAuthInfo { Code = code }, new DefaultHttpContext()));
+
+        // Assert
+        Assert.Equal(ResultStatus.Success, result.Status);
+        Assert.False(String.IsNullOrEmpty(result.Value.Token));
+        users.VerifyAll();
+        var warning = Assert.Single(Log.LogEntries, entry => entry.LogLevel is LogLevel.Warning);
+        Assert.Contains(nameof(IOException), warning.Message, StringComparison.Ordinal);
+        Assert.Contains(nameof(IUserRepository.UpdateLinkedAccountDisplayAsync), warning.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(providerEmail, $"{warning.Message} {warning.Exception}", StringComparison.Ordinal);
     }
 
     private AuthHandler CreateHandler(IUserRepository userRepository, ITokenRepository tokenRepository, IOAuthTokenRepository oauthTokenRepository, IOAuthProviderClient oauthProvider)
