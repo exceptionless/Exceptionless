@@ -1,12 +1,11 @@
 namespace Exceptionless.Core.Models;
 
-public class OrganizationBudgetAlertSettings
+public record OrganizationBudgetAlertSettings
 {
     public bool Enabled { get; set; }
 
     /// <summary>
-    /// Percentage thresholds of the organization's effective monthly event allowance.
-    /// Example: [50, 80, 90].
+    /// Percentages (1-99) of the monthly event allowance, including bonus events.
     /// </summary>
     public SortedSet<int> Thresholds { get; set; } = [];
 }

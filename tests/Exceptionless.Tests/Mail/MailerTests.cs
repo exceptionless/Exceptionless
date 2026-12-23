@@ -124,7 +124,6 @@ public sealed class MailerTests : TestWithServices
             ("organization/organization-1/upgrade", appUrls.OrganizationUpgrade("organization-1")),
             ("organization/organization-1/dashboard?view=stacks", appUrls.OrganizationFrequent("organization-1")),
             ("organization/organization-1/usage", appUrls.OrganizationManage("organization-1")),
-            ("organization/organization-1/usage", appUrls.OrganizationUsage("organization-1")),
             ("organization/organization-1/billing", appUrls.OrganizationBilling("organization-1")),
             ("project/project-1/dashboard?type=error", appUrls.ProjectTimeline("project-1")),
             ("project/project-1/configure", appUrls.ProjectConfigure("project-1")),
@@ -633,28 +632,31 @@ public sealed class MailerTests : TestWithServices
     }
 
     [Fact]
-    public async Task SendOrganizationBudgetAlertAsync_WithHtmlName_RendersCountsAndSafeUsageLinks()
+    public async Task SendOrganizationBudgetAlertAsync_WithHtmlName_RendersUsageAndSafeLinks()
     {
         // Arrange
         var user = _userData.GenerateSampleUser();
         var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
-        organization.Id = "organization-budget";
         organization.Name = "<Budget & \"Team\">";
+        var alert = new OrganizationBudgetAlert
+        {
+            MonthUtc = new DateTime(2026, 5, 1, 0, 0, 0, DateTimeKind.Utc),
+            Threshold = 80,
+            CurrentEventCount = 825,
+            EventLimit = 1000
+        };
 
         // Act
-        await _mailer.SendOrganizationBudgetAlertAsync(user, organization, 80, 800, 825, 1000);
+        await _mailer.SendOrganizationBudgetAlertAsync(user, organization, alert);
         var body = await RunMailJobAsync();
 
         // Assert
-        Assert.Contains(WebUtility.HtmlEncode(organization.Name), body, StringComparison.Ordinal);
-        Assert.Contains("View Usage", body, StringComparison.Ordinal);
-        Assert.Contains("The organization has accepted 825 events", body, StringComparison.Ordinal);
-        Assert.Contains("The 80% alert is 800 events", body, StringComparison.Ordinal);
-        Assert.Contains("the current allowance is 1000, and 175 events remain", body, StringComparison.Ordinal);
         string baseUrl = _options.BaseURL.TrimEnd('/');
-        Assert.Contains($"{baseUrl}/organization/organization-budget/usage", body, StringComparison.Ordinal);
+        Assert.Contains($"{WebUtility.HtmlEncode(organization.Name)} has reached 80% of its monthly event allowance", body, StringComparison.Ordinal);
+        Assert.Contains("used 825 of the 1000 events", body, StringComparison.Ordinal);
+        Assert.Contains($"{baseUrl}/organization/{organization.Id}/usage", body, StringComparison.Ordinal);
         Assert.Contains($"{baseUrl}/account/notifications", body, StringComparison.Ordinal);
-        Assert.DoesNotContain("<Budget & \"Team\">", body, StringComparison.Ordinal);
+        Assert.DoesNotContain(organization.Name, body, StringComparison.Ordinal);
     }
 
     [Fact]

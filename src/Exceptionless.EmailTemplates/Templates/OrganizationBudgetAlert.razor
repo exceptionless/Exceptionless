@@ -4,7 +4,7 @@
 <EmailLayout Model="Model">
     <EmailSection>
         <p style="@EmailStyles.Lead">@Model.OrganizationName has reached @Model.Threshold% of its monthly event allowance.</p>
-        <p style="@EmailStyles.Paragraph">The organization has accepted @Model.CurrentEventCount events. The @Model.Threshold% alert is @Model.ThresholdEventCount events, the current allowance is @Model.EventLimit, and @Model.RemainingEventCount events remain.</p>
+        <p style="@EmailStyles.Paragraph">The organization has used @Model.CurrentEventCount of the @Model.EventLimit events in its allowance this month. New events are blocked when the allowance runs out.</p>
         <EmailButton Url="@Model.Action!.Url">View Usage</EmailButton>
     </EmailSection>
     <ActionsFooter Links="NotificationLinks" />

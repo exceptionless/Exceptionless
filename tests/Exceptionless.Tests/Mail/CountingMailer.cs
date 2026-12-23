@@ -6,11 +6,11 @@ namespace Exceptionless.Tests.Mail;
 public class CountingMailer : IMailer
 {
     private int _organizationNoticeCount;
-    private int _organizationBudgetAlertAttemptCount;
 
     public int OrganizationNoticeCount => _organizationNoticeCount;
 
     public List<OrganizationNoticeCall> OrganizationNoticeCalls { get; } = [];
+
     public List<OrganizationBudgetAlertCall> OrganizationBudgetAlertCalls { get; } = [];
 
     public List<OrganizationTrialEndingCall> OrganizationTrialEndingCalls { get; } = [];
@@ -22,12 +22,17 @@ public class CountingMailer : IMailer
     /// Reset by <see cref="Reset"/>.
     /// </summary>
     public bool ShouldThrow { get; set; }
-    public int? ThrowOnOrganizationBudgetAlertAttempt { get; set; }
 
     /// <summary>
     /// Runs after each recorded <see cref="SendOrganizationTrialEndingAsync"/> call. Reset by <see cref="Reset"/>.
     /// </summary>
     public Action? OnOrganizationTrialEnding { get; set; }
+
+    /// <summary>
+    /// Runs before each <see cref="SendOrganizationBudgetAlertAsync"/> call is recorded. Throw to fail the delivery.
+    /// Reset by <see cref="Reset"/>.
+    /// </summary>
+    public Func<Task>? OnOrganizationBudgetAlert { get; set; }
 
     public Task<bool> SendContactRequestAsync(string name, string emailAddress, string? company, string? subject, string message, string? clientIpAddress, string? userAgent, string? referrer)
     {
@@ -74,17 +79,15 @@ public class CountingMailer : IMailer
         return Task.CompletedTask;
     }
 
-    public Task SendOrganizationBudgetAlertAsync(User user, Organization organization, int threshold, int thresholdEventCount, int currentEventCount, int eventLimit)
+    public async Task SendOrganizationBudgetAlertAsync(User user, Organization organization, OrganizationBudgetAlert alert)
     {
-        int attempt = Interlocked.Increment(ref _organizationBudgetAlertAttemptCount);
-        if (ThrowOnOrganizationBudgetAlertAttempt == attempt)
-            throw new InvalidOperationException("Simulated budget alert mailer failure.");
+        if (OnOrganizationBudgetAlert is not null)
+            await OnOrganizationBudgetAlert();
 
         lock (OrganizationBudgetAlertCalls)
         {
-            OrganizationBudgetAlertCalls.Add(new OrganizationBudgetAlertCall(user.Id, organization.Id, threshold, thresholdEventCount, currentEventCount, eventLimit));
+            OrganizationBudgetAlertCalls.Add(new OrganizationBudgetAlertCall(user.Id, organization.Id, alert));
         }
-        return Task.CompletedTask;
     }
 
     public Task SendOrganizationTrialEndingAsync(User user, Organization organization)
@@ -121,21 +124,19 @@ public class CountingMailer : IMailer
     public void Reset()
     {
         Interlocked.Exchange(ref _organizationNoticeCount, 0);
-        Interlocked.Exchange(ref _organizationBudgetAlertAttemptCount, 0);
         lock (OrganizationNoticeCalls)
         {
             OrganizationNoticeCalls.Clear();
         }
 
-        lock (OrganizationBudgetAlertCalls)
-        {
-            OrganizationBudgetAlertCalls.Clear();
-        }
-        ThrowOnOrganizationBudgetAlertAttempt = null;
-
         lock (EventNoticeCalls)
         {
             EventNoticeCalls.Clear();
+        }
+
+        lock (OrganizationBudgetAlertCalls)
+        {
+            OrganizationBudgetAlertCalls.Clear();
         }
 
         lock (OrganizationTrialEndingCalls)
@@ -149,15 +150,16 @@ public class CountingMailer : IMailer
         }
 
         ShouldThrow = false;
+        OnOrganizationBudgetAlert = null;
         OnOrganizationTrialEnding = null;
     }
 }
 
 public record OrganizationNoticeCall(string UserId, string OrganizationId, bool IsOverMonthlyLimit, bool IsOverHourlyLimit);
 
-public record OrganizationBudgetAlertCall(string UserId, string OrganizationId, int Threshold, int ThresholdEventCount, int CurrentEventCount, int EventLimit);
-
 public record EventNoticeCall(string UserId, string EventId, bool IsNew, bool IsRegression);
+
+public record OrganizationBudgetAlertCall(string UserId, string OrganizationId, OrganizationBudgetAlert Alert);
 
 public record OrganizationTrialEndingCall(string UserId, string OrganizationId);
 

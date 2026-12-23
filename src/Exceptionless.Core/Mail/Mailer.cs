@@ -270,19 +270,17 @@ public class Mailer : IMailer
         }, template);
     }
 
-    public async Task SendOrganizationBudgetAlertAsync(User user, Organization organization, int threshold, int thresholdEventCount, int currentEventCount, int eventLimit)
+    public async Task SendOrganizationBudgetAlertAsync(User user, Organization organization, OrganizationBudgetAlert alert)
     {
         const string template = "organization-budget-alert";
-        string subject = $"[{organization.Name}] Budget Alert: {threshold}% of monthly event allowance used";
+        string subject = $"[{organization.Name}] Budget Alert: {alert.Threshold}% of monthly event allowance used";
         var message = new OrganizationBudgetAlertEmail(
             subject,
             organization.Name,
-            threshold,
-            thresholdEventCount,
-            currentEventCount,
-            eventLimit,
-            Math.Max(0, eventLimit - currentEventCount),
-            _appUrls.OrganizationUsage(organization.Id),
+            alert.Threshold,
+            alert.CurrentEventCount,
+            alert.EventLimit,
+            _appUrls.OrganizationManage(organization.Id),
             _appUrls.AccountNotifications());
 
         await QueueMessageAsync(new MailMessage

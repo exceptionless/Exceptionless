@@ -143,39 +143,40 @@ public class OrganizationSerializerTests : TestWithServices
     }
 
     [Fact]
-    public void Deserialize_LegacyJsonWithoutBudgetSettings_DefaultsToNull()
+    public void RoundTrip_WithoutBudgetAlertSettings_KeepsLegacyRecordUnchanged()
     {
-        var result = _serializer.Deserialize<Organization>("""{"id":"550000000000000000000005","name":"Legacy"}""");
+        // Arrange
+        const string legacyJson = """{"id":"550000000000000000000005","name":"Legacy"}""";
 
-        Assert.NotNull(result);
-        Assert.Null(result.BudgetAlertSettings);
+        // Act
+        var organization = _serializer.Deserialize<Organization>(legacyJson);
+        string? json = _serializer.SerializeToString(organization);
+
+        // Assert
+        Assert.NotNull(organization);
+        Assert.Null(organization.BudgetAlertSettings);
+        Assert.DoesNotContain("budget_alert_settings", json);
     }
 
     [Fact]
-    public void RoundTrip_WithBudgetSettings_PreservesSnakeCaseValues()
+    public void RoundTrip_WithBudgetAlertSettings_PreservesValues()
     {
+        // Arrange
         var organization = new Organization
         {
             Id = "550000000000000000000006",
             Name = "Budgeted",
-            BudgetAlertSettings = new OrganizationBudgetAlertSettings { Enabled = true, Thresholds = [50, 80] }
+            BudgetAlertSettings = new OrganizationBudgetAlertSettings { Enabled = true, Thresholds = [80, 50] }
         };
 
-        string json = _serializer.SerializeToString(organization);
+        // Act
+        string? json = _serializer.SerializeToString(organization);
         var result = _serializer.Deserialize<Organization>(json);
 
-        Assert.Contains("\"budget_alert_settings\"", json);
+        // Assert
+        Assert.Contains("\"budget_alert_settings\":{\"enabled\":true,\"thresholds\":[50,80]}", json);
         Assert.NotNull(result?.BudgetAlertSettings);
         Assert.True(result.BudgetAlertSettings.Enabled);
         Assert.Equal([50, 80], result.BudgetAlertSettings.Thresholds);
-    }
-
-    [Fact]
-    public void RoundTrip_WithNullBudgetSettings_OmitsPersistedField()
-    {
-        string json = _serializer.SerializeToString(new Organization { Id = "550000000000000000000007", Name = "Default" });
-
-        Assert.DoesNotContain("budget_alert_settings", json);
-        Assert.Null(_serializer.Deserialize<Organization>(json)?.BudgetAlertSettings);
     }
 }

@@ -4,25 +4,26 @@ import { SuspensionCode } from './models';
 
 export { type NewOrganizationFormData, NewOrganizationSchema } from '#generated/schemas.ts';
 
-export const BudgetAlertCardSchema = object({
+export const BudgetAlertSchema = object({
     enabled: boolean(),
     thresholds: string()
-}).superRefine((settings, context) => {
-    const values = settings.thresholds
-        .split(',')
-        .map((value) => value.trim())
-        .filter(Boolean);
-
-    if (settings.enabled && values.length === 0) {
-        context.addIssue({ code: 'custom', message: 'Enter at least one threshold.', path: ['thresholds'] });
-        return;
-    }
-
-    if (values.some((value) => !/^\d+$/.test(value) || Number(value) < 1 || Number(value) > 99)) {
-        context.addIssue({ code: 'custom', message: 'Use whole-number percentages from 1 to 99.', path: ['thresholds'] });
-    }
+        .refine((value) => parseBudgetAlertThresholds(value).length > 0, 'Enter at least one threshold.')
+        .refine(
+            (value) => parseBudgetAlertThresholds(value).every((threshold) => Number.isInteger(threshold) && threshold >= 1 && threshold <= 99),
+            'Use whole-number percentages from 1 to 99.'
+        )
 });
-export type BudgetAlertCardFormData = Infer<typeof BudgetAlertCardSchema>;
+export type BudgetAlertFormData = Infer<typeof BudgetAlertSchema>;
+
+/** Reads a comma-separated list such as "80, 50" as sorted, unique numbers. Text that is not a number becomes NaN. */
+export function parseBudgetAlertThresholds(value: string): number[] {
+    const thresholds = value
+        .split(',')
+        .map((threshold) => threshold.trim())
+        .filter(Boolean)
+        .map(Number);
+    return [...new Set(thresholds)].sort((left, right) => left - right);
+}
 
 export const SetBonusOrganizationSchema = object({
     bonusEvents: number().int('Bonus events must be a whole number'),

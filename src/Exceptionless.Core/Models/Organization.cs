@@ -215,7 +215,7 @@ public class Organization : IData, IOwnedByOrganizationWithIdentity, IHaveDates,
     public DataDictionary? Data { get; set; }
 
     /// <summary>
-    /// Budget alert settings for this organization. Null means disabled.
+    /// Emails members when usage reaches a share of the monthly allowance. Null means the alerts were never set up.
     /// </summary>
     public OrganizationBudgetAlertSettings? BudgetAlertSettings { get; set; }
 
@@ -314,17 +314,16 @@ public class Organization : IData, IOwnedByOrganizationWithIdentity, IHaveDates,
             }
         }
 
-        if (BudgetAlertSettings is not null)
+        if (BudgetAlertSettings is { Enabled: true, Thresholds.Count: 0 })
         {
-            if (BudgetAlertSettings.Enabled && BudgetAlertSettings.Thresholds is not { Count: > 0 })
-            {
-                yield return new ValidationResult("At least one threshold is required when budget alerts are enabled.",
-                    [nameof(BudgetAlertSettings)]);
-            }
+            yield return new ValidationResult("At least one threshold is required when budget alerts are enabled.",
+                [nameof(BudgetAlertSettings)]);
+        }
 
-            if (BudgetAlertSettings.Thresholds?.Any(t => t <= 0 || t >= 100) is true)
-                yield return new ValidationResult("Budget alert thresholds must be between 1 and 99.",
-                    [nameof(BudgetAlertSettings)]);
+        if (BudgetAlertSettings is not null && BudgetAlertSettings.Thresholds.Any(t => t is < 1 or > 99))
+        {
+            yield return new ValidationResult("Budget alert thresholds must be between 1 and 99.",
+                [nameof(BudgetAlertSettings)]);
         }
     }
 }

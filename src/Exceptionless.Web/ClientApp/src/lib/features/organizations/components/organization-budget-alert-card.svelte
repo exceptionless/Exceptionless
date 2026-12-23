@@ -5,7 +5,6 @@
     import type { ViewOrganization } from '#features/organizations/models.ts';
 
     import ErrorMessage from '#comp/error-message.svelte';
-    import NumberFormatter from '#comp/formatters/number.svelte';
     import { Button } from '#comp/ui/button/index.ts';
     import * as Card from '#comp/ui/card/index.ts';
     import * as Field from '#comp/ui/field/index.ts';
@@ -13,12 +12,15 @@
     import { Spinner } from '#comp/ui/spinner/index.ts';
     import { Switch } from '#comp/ui/switch/index.ts';
     import { patchOrganization } from '#features/organizations/api.svelte.ts';
-    import { getBudgetThresholdEventCount, parseBudgetThresholds } from '#features/organizations/budget-utils.ts';
-    import { type BudgetAlertCardFormData, BudgetAlertCardSchema } from '#features/organizations/schemas.ts';
-    import { getEffectiveEventLimit } from '#features/organizations/utils.ts';
+    import { type BudgetAlertFormData, BudgetAlertSchema, parseBudgetAlertThresholds } from '#features/organizations/schemas.ts';
     import { ariaInvalid, getFormErrorMessages, getProblemMessage, mapFieldErrors } from '#features/shared/validation.ts';
 
-    let { organization }: { organization: ViewOrganization } = $props();
+    interface Props {
+        organization: ViewOrganization;
+    }
+
+    let { organization }: Props = $props();
+    let toastId = $state<number | string>();
 
     const update = patchOrganization({
         route: {
@@ -27,36 +29,27 @@
             }
         }
     });
-    const organizationLimit = $derived(getEffectiveEventLimit(organization));
-    const isUnlimited = $derived(organizationLimit < 0);
 
     const form = createForm(() => ({
         defaultValues: {
             enabled: organization.budget_alert_settings?.enabled ?? false,
-            thresholds: organization.budget_alert_settings?.thresholds.join(', ') ?? '50, 80'
-        } as BudgetAlertCardFormData,
+            thresholds: organization.budget_alert_settings?.thresholds.join(', ') || '50, 80'
+        } as BudgetAlertFormData,
         validators: {
-            onSubmit: BudgetAlertCardSchema,
+            onSubmit: BudgetAlertSchema,
             onSubmitAsync: async ({ value }) => {
-                if (value.enabled && isUnlimited) {
-                    return {
-                        form: 'Budget alerts require a finite monthly event allowance.'
-                    };
-                }
-
-                const thresholds = parseBudgetThresholds(value.thresholds);
-
+                toast.dismiss(toastId);
                 try {
                     await update.mutateAsync({
                         budget_alert_settings: {
                             enabled: value.enabled,
-                            thresholds
+                            thresholds: parseBudgetAlertThresholds(value.thresholds)
                         }
                     });
-                    toast.success('Budget alert settings saved.');
+                    toastId = toast.success('Successfully updated budget alerts.');
                     return null;
                 } catch (error: unknown) {
-                    toast.error('Unable to save budget alert settings.');
+                    toastId = toast.error('Error saving budget alerts. Please try again.');
                     return {
                         form: getProblemMessage(error, 'An unexpected error occurred.')
                     };
@@ -64,25 +57,12 @@
             }
         }
     }));
-
-    async function clearSettings() {
-        try {
-            await update.mutateAsync({
-                budget_alert_settings: null
-            });
-            form.setFieldValue('enabled', false);
-            form.setFieldValue('thresholds', '50, 80');
-            toast.success('Budget alert settings cleared.');
-        } catch {
-            toast.error('Unable to clear budget alert settings.');
-        }
-    }
 </script>
 
 <Card.Root>
     <Card.Header>
         <Card.Title>Budget alerts</Card.Title>
-        <Card.Description>Receive an email when accepted organization usage crosses selected percentages of the monthly allowance.</Card.Description>
+        <Card.Description>Email verified members once a month when usage reaches each percentage of the monthly event allowance.</Card.Description>
     </Card.Header>
     <form
         onsubmit={(event) => {
@@ -102,16 +82,8 @@
                 <form.Field name="enabled">
                     {#snippet children(field)}
                         <Field.Field orientation="horizontal">
-                            <Field.Content>
-                                <Field.Label for={field.name}>Enable budget alerts</Field.Label>
-                                <Field.Description>Alerts are sent once per threshold per monthly usage period.</Field.Description>
-                            </Field.Content>
-                            <Switch
-                                id={field.name}
-                                checked={field.state.value}
-                                onCheckedChange={(checked) => field.handleChange(checked)}
-                                disabled={update.isPending || isUnlimited}
-                            />
+                            <Field.Label for={field.name}>Send budget alerts</Field.Label>
+                            <Switch id={field.name} checked={field.state.value} onCheckedChange={(checked) => field.handleChange(checked)} />
                         </Field.Field>
                     {/snippet}
                 </form.Field>
@@ -123,49 +95,25 @@
                             <Input
                                 id={field.name}
                                 name={field.name}
-                                inputmode="numeric"
                                 placeholder="50, 80, 90"
                                 value={field.state.value}
                                 onblur={field.handleBlur}
                                 oninput={(event) => field.handleChange(event.currentTarget.value)}
                                 aria-invalid={ariaInvalid(field)}
-                                aria-describedby="budget-threshold-help"
-                                disabled={update.isPending}
+                                aria-describedby="budget-alert-thresholds-help"
                             />
-                            <Field.Description id="budget-threshold-help">Comma-separated whole numbers from 1 to 99.</Field.Description>
+                            <Field.Description id="budget-alert-thresholds-help">Comma-separated whole numbers from 1 to 99.</Field.Description>
                             <Field.Error errors={mapFieldErrors(field.state.meta.errors)} />
-
-                            <p class="text-muted-foreground text-sm" aria-live="polite">
-                                Current allowance:
-                                {#if isUnlimited}
-                                    unlimited; percentage alerts are inactive.
-                                {:else}
-                                    <NumberFormatter value={organizationLimit} /> events.
-                                {/if}
-                            </p>
-                            {#if !isUnlimited}
-                                <ul class="text-muted-foreground grid gap-1 text-sm" aria-live="polite">
-                                    {#each parseBudgetThresholds(field.state.value).filter((threshold) => Number.isInteger(threshold) && threshold >= 1 && threshold <= 99) as threshold (threshold)}
-                                        <li>
-                                            {threshold}% =
-                                            <NumberFormatter value={getBudgetThresholdEventCount(organizationLimit, threshold)!} /> events
-                                        </li>
-                                    {/each}
-                                </ul>
-                            {/if}
                         </Field.Field>
                     {/snippet}
                 </form.Field>
             </Field.Group>
         </Card.Content>
-        <Card.Footer class="justify-between gap-3">
-            <Button type="button" variant="ghost" onclick={clearSettings} disabled={update.isPending || !organization.budget_alert_settings}
-                >Clear settings</Button
-            >
+        <Card.Footer>
             <form.Subscribe selector={(state) => state.isSubmitting}>
                 {#snippet children(isSubmitting)}
-                    <Button type="submit" disabled={isSubmitting || update.isPending}>
-                        {#if isSubmitting || update.isPending}<Spinner />{/if}
+                    <Button type="submit" disabled={isSubmitting}>
+                        {#if isSubmitting}<Spinner />{/if}
                         Save budget alerts
                     </Button>
                 {/snippet}

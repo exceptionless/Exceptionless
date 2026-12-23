@@ -91,15 +91,15 @@
             <UsageChart data={chartData} />
 
             <Small class="text-xs">The usage data above is refreshed periodically and may not reflect current totals.</Small>
+
+            {#if organizationQuery.data}
+                {#key organizationQuery.data.id}
+                    <OrganizationBudgetAlertCard organization={organizationQuery.data} />
+                {/key}
+            {/if}
         </div>
     {/if}
 </div>
-
-{#if organizationQuery.data}
-    {#key organizationQuery.data.id}
-        <OrganizationBudgetAlertCard organization={organizationQuery.data} />
-    {/key}
-{/if}
 
 {#if changePlanDialogOpen && organizationQuery.data}
     <ChangePlanDialog organization={organizationQuery.data} onclose={() => (changePlanDialogOpen = false)} />

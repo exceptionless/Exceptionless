@@ -344,8 +344,7 @@ const buildZodField = (field) => {
     }
 
     // Handle nullable (adds .nullable())
-    const allowsNull = field.name === 'budget_alert_settings' && field.oneOf?.some((alternative) => alternative.type === 'null');
-    if ((isNullableUnion || allowsNull) && !zodType.includes('.nullable()')) {
+    if (isNullableUnion && !zodType.includes('.nullable()')) {
         zodType = zodType + '.nullable()';
     }
 

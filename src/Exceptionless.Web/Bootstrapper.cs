@@ -41,9 +41,5 @@ public class Bootstrapper
 
         services.AddSingleton<EnqueueOrganizationNotificationOnPlanOverage>();
         services.AddStartupAction<EnqueueOrganizationNotificationOnPlanOverage>();
-
-        services.AddSingleton<EnqueueOrganizationBudgetAlertOnUsageThreshold>();
-        services.AddStartupAction<EnqueueOrganizationBudgetAlertOnUsageThreshold>();
-
     }
 }

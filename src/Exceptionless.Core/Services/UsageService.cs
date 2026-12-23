@@ -10,7 +10,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Exceptionless.Core.Services;
 
-public partial class UsageService : IAssistantUsageRecorder
+public class UsageService : IAssistantUsageRecorder
 {
     private static class AssistantUsageMetrics
     {
@@ -51,12 +51,14 @@ public partial class UsageService : IAssistantUsageRecorder
     private readonly ICacheClient _cache;
     private readonly IMessagePublisher _messagePublisher;
     private readonly NotificationService _notificationService;
+    private readonly BudgetAlertService _budgetAlertService;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger _logger;
     private readonly TimeSpan _bucketSize = TimeSpan.FromMinutes(5);
 
     public UsageService(IOrganizationRepository organizationRepository, IProjectRepository projectRepository, ICacheClient cache, IMessagePublisher messagePublisher,
         NotificationService notificationService,
+        BudgetAlertService budgetAlertService,
         TimeProvider timeProvider,
         ILoggerFactory loggerFactory)
     {
@@ -65,6 +67,7 @@ public partial class UsageService : IAssistantUsageRecorder
         _cache = cache;
         _messagePublisher = messagePublisher;
         _notificationService = notificationService;
+        _budgetAlertService = budgetAlertService;
         _timeProvider = timeProvider;
         _logger = loggerFactory.CreateLogger<UsageService>();
     }
@@ -270,6 +273,7 @@ public partial class UsageService : IAssistantUsageRecorder
                         GetHourlyThrottleTransitionKey(bucketUtc, organizationId)
                     ]);
                     await _cache.SetAsync(GetTotalCacheKey(utcNow, organizationId), usageTotal, TimeSpan.FromHours(8));
+                    await _budgetAlertService.EnqueueDueAlertsAsync(organization);
                 }
 
                 await _cache.RemoveAsync(GetOrganizationSetKey(bucketUtc));
@@ -579,13 +583,7 @@ public partial class UsageService : IAssistantUsageRecorder
         return Math.Max(eventsLeftInBucket, 0);
     }
 
-    public Task IncrementTotalAsync(string organizationId, string projectId, int eventCount = 1) =>
-        IncrementTotalAsync(organizationId, projectId, eventCount, null);
-
-    public Task IncrementTotalAsync(Organization organization, string projectId, int eventCount = 1) =>
-        IncrementTotalAsync(organization.Id, projectId, eventCount, organization);
-
-    private async Task IncrementTotalAsync(string organizationId, string projectId, int eventCount, Organization? organization)
+    public async Task IncrementTotalAsync(string organizationId, string projectId, int eventCount = 1)
     {
         if (eventCount <= 0)
             return;
@@ -616,20 +614,6 @@ public partial class UsageService : IAssistantUsageRecorder
             await _cache.SetAsync(GetHourlyThrottleTransitionKey(utcNow, organizationId), true, TimeSpan.FromHours(8));
             await _cache.SetAsync(GetHourlyOveragePendingKey(utcNow, organizationId), true, TimeSpan.FromHours(8));
             await PublishPendingHourlyOverageAsync(utcNow, organizationId);
-        }
-
-        if (maxEventsPerMonth > 0)
-        {
-            try
-            {
-                organization ??= await _organizationRepository.GetByIdAsync(organizationId, o => o.Cache());
-                if (organization?.BudgetAlertSettings is { Enabled: true })
-                    await EvaluateBudgetAlertsAsync(organization, utcNow, maxEventsPerMonth, checked((int)bucketTotal));
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Failed to evaluate budget alerts for organization {OrganizationId}: {Message}", organizationId, ex.Message);
-            }
         }
     }
 

@@ -9,7 +9,6 @@ using Exceptionless.Core.Models.Billing;
 using Exceptionless.Core.Repositories;
 using Exceptionless.Core.Repositories.Queries;
 using Exceptionless.Core.Services;
-using Exceptionless.Core.Validation;
 using Exceptionless.Web.Api.Infrastructure;
 using Exceptionless.Web.Api.Messages;
 using Exceptionless.Web.Api.Results;
@@ -145,49 +144,17 @@ public class OrganizationHandler(
         if (!message.Changes.GetChangedPropertyNames().Any())
             return await MapToViewAsync(original);
 
-        var error = CanUpdate(original, message.Changes);
+        var error = CanUpdate(message.Changes);
         if (error is not null)
             return error;
 
-        var changed = message.Changes.GetEntity();
-        bool budgetSettingsChanged = message.Changes.ContainsChangedProperty(p => p.BudgetAlertSettings!);
-        bool wereAlertsEnabled = original.BudgetAlertSettings is { Enabled: true };
-        var previousThresholds = original.BudgetAlertSettings?.Thresholds?.ToHashSet() ?? [];
-
         message.Changes.Patch(original);
-        if (budgetSettingsChanged)
-            original.BudgetAlertSettings = changed.BudgetAlertSettings;
+        // Patch skips null values, but null is how a client clears these settings.
+        if (message.Changes.ContainsChangedProperty(p => p.BudgetAlertSettings!))
+            original.BudgetAlertSettings = message.Changes.GetEntity().BudgetAlertSettings;
 
-        Organization saved;
-        try
-        {
-            saved = await repository.SaveAsync(original, o => o.Cache());
-        }
-        catch (MiniValidatorException ex)
-        {
-            return ex.ToValidationResult<ViewOrganization>();
-        }
-
-        if (budgetSettingsChanged && saved.BudgetAlertSettings is { Enabled: true, Thresholds: not null })
-        {
-            int[] thresholdsToEvaluate = wereAlertsEnabled
-                ? saved.BudgetAlertSettings.Thresholds.Except(previousThresholds).ToArray()
-                : saved.BudgetAlertSettings.Thresholds.ToArray();
-
-            if (thresholdsToEvaluate.Length > 0)
-            {
-                try
-                {
-                    await usageService.EvaluateBudgetAlertsAfterSettingsChangeAsync(saved, thresholdsToEvaluate);
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogError(ex, "Failed to evaluate newly enabled budget alerts for organization {OrganizationId}: {Message}", saved.Id, ex.Message);
-                }
-            }
-        }
-
-        return await MapToViewAsync(saved);
+        await repository.SaveAsync(original, o => o.Cache());
+        return await MapToViewAsync(original);
     }
 
     public async Task<Result<ProfileImageUpdate<ViewOrganization>>> Handle(SetOrganizationIcon message)
@@ -967,16 +934,10 @@ public class OrganizationHandler(
         return organization;
     }
 
-    private Result<ViewOrganization>? CanUpdate(Organization original, Delta<UpdateOrganization> changes)
+    private static Result<ViewOrganization>? CanUpdate(Delta<UpdateOrganization> changes)
     {
-        var changed = changes.GetEntity();
-        if (changes.ContainsChangedProperty(p => p.Name) && String.IsNullOrEmpty(changed.Name))
+        if (changes.ContainsChangedProperty(p => p.Name) && String.IsNullOrEmpty(changes.GetEntity().Name))
             return Result.BadRequest("Organization name is required.");
-
-        if (changes.ContainsChangedProperty(p => p.BudgetAlertSettings!) &&
-            changed.BudgetAlertSettings is { Enabled: true } &&
-            original.GetMaxEventsPerMonthWithBonus(timeProvider) < 0)
-            return Result.BadRequest("Budget alerts cannot be enabled for an organization with an unlimited event allowance.");
 
         if (changes.GetChangedPropertyNames().Contains("OrganizationId"))
             return Result.BadRequest("OrganizationId cannot be modified.");
@@ -1157,6 +1118,7 @@ public class OrganizationHandler(
 
         return Result.Forbidden(permission.Message ?? "Access denied.");
     }
+
     private static User GetCurrentUser(HttpContext httpContext) => httpContext.Request.GetUser();
     private static bool IsStatsMode(string? mode) => !String.IsNullOrEmpty(mode) && String.Equals(mode, "stats", StringComparison.OrdinalIgnoreCase);
     private static bool messageIsGlobalAdmin(HttpContext httpContext) => httpContext.Request.IsGlobalAdmin();

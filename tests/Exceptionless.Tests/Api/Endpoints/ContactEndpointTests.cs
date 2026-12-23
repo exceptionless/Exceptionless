@@ -181,7 +181,7 @@ public sealed class ContactEndpointTests : IntegrationTestsBase
             return Task.CompletedTask;
         }
 
-        public Task SendOrganizationBudgetAlertAsync(User user, Organization organization, int threshold, int thresholdEventCount, int currentEventCount, int eventLimit)
+        public Task SendOrganizationBudgetAlertAsync(User user, Organization organization, OrganizationBudgetAlert alert)
         {
             return Task.CompletedTask;
         }

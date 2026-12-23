@@ -57,10 +57,8 @@ public sealed record OrganizationBudgetAlertEmail(
     string Subject,
     string OrganizationName,
     int Threshold,
-    int ThresholdEventCount,
     int CurrentEventCount,
     int EventLimit,
-    int RemainingEventCount,
     string UsageUrl,
     string NotificationSettingsUrl)
     : EmailTemplate(Subject, new EmailAction("View Usage", UsageUrl));
