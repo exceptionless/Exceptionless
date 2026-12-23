@@ -24,7 +24,7 @@ public class StorageOptions
         string? cs = config.GetConnectionString("Storage");
         if (!String.IsNullOrWhiteSpace(cs))
         {
-            options.Data = cs.ParseConnectionString();
+            options.Data = config.ParseConnectionString("Storage");
             options.Provider = options.Data.GetString(nameof(options.Provider));
         }
         else
@@ -34,14 +34,14 @@ public class StorageOptions
             {
                 options.Provider = "azurestorage";
                 options.ConnectionString = azureStorageConnectionString;
-                options.Data = azureStorageConnectionString.ParseConnectionString();
+                options.Data = config.ParseConnectionString("AzureStorage");
                 return options;
             }
         }
 
         string? providerConnectionString = !String.IsNullOrEmpty(options.Provider) ? config.GetConnectionString(options.Provider) : null;
         if (!String.IsNullOrEmpty(providerConnectionString))
-            options.Data.AddRange(providerConnectionString.ParseConnectionString());
+            options.Data.AddRange(config.ParseConnectionString(options.Provider!));
 
         options.ConnectionString = options.Data.BuildConnectionString(new HashSet<string> { nameof(options.Provider) });
         return options;

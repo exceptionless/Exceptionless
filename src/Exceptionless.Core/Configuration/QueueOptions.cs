@@ -27,8 +27,15 @@ public class QueueOptions
         string? cs = config.GetConnectionString("Queue");
         if (!String.IsNullOrWhiteSpace(cs))
         {
-            options.Data = cs.ParseConnectionString();
-            options.Provider = options.Data.GetString(nameof(options.Provider));
+            var data = config.ParseConnectionString("Queue");
+            options.Provider = data.GetString(nameof(options.Provider));
+            if (options.Provider == "redis")
+            {
+                options.ConnectionString = config.GetNativeConnectionString(options.Provider, data);
+                return options;
+            }
+
+            options.Data = data;
         }
         else
         {
@@ -37,7 +44,7 @@ public class QueueOptions
             {
                 options.Provider = "azurestorage";
                 options.ConnectionString = azureStorageConnectionString;
-                options.Data = azureStorageConnectionString.ParseConnectionString();
+                options.Data = config.ParseConnectionString("AzureQueues");
                 return options;
             }
 
@@ -46,14 +53,13 @@ public class QueueOptions
             {
                 options.Provider = "redis";
                 options.ConnectionString = redisConnectionString;
-                options.Data = redisConnectionString.ParseConnectionString();
                 return options;
             }
         }
 
         string? providerConnectionString = !String.IsNullOrEmpty(options.Provider) ? config.GetConnectionString(options.Provider) : null;
         if (!String.IsNullOrEmpty(providerConnectionString))
-            options.Data.AddRange(providerConnectionString.ParseConnectionString());
+            options.Data.AddRange(config.ParseConnectionString(options.Provider!));
 
         options.ConnectionString = options.Data.BuildConnectionString(new HashSet<string> { nameof(options.Provider) });
         return options;

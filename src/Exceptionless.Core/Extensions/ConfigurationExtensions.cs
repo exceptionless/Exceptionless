@@ -1,4 +1,5 @@
-﻿using Microsoft.Extensions.Configuration;
+﻿using Foundatio.Utility;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Exceptionless.Core.Extensions;
@@ -42,6 +43,41 @@ public static class ConfigurationExtensions
 
         separators ??= [','];
         return value.Split(separators, StringSplitOptions.RemoveEmptyEntries).Select(s => s.Trim()).ToList();
+    }
+
+    /// <summary>
+    /// Parses a key=value connection string. Errors name the setting but not its value, which can contain credentials.
+    /// </summary>
+    public static Dictionary<string, string?> ParseConnectionString(this IConfiguration config, string name)
+    {
+        try
+        {
+            return config.GetConnectionString(name).ParseConnectionString();
+        }
+        catch (ArgumentException)
+        {
+            throw new ArgumentException($"ConnectionStrings:{name} must contain key=value pairs separated by semicolons.");
+        }
+    }
+
+    /// <summary>
+    /// Gets a connection string in the driver's own format. An inline value wins over the one named after the provider,
+    /// and an inline server=... is only the fallback.
+    /// </summary>
+    public static string? GetNativeConnectionString(this IConfiguration config, string provider, Dictionary<string, string?> inline)
+    {
+        var shared = config.GetConnectionString(provider).ParseConnectionString(defaultKey: "server");
+        return JoinNativeConnectionString(inline)
+            ?? JoinNativeConnectionString(shared)
+            ?? shared.GetValueOrDefault("server")
+            ?? inline.GetValueOrDefault("server");
+    }
+
+    // The key=value parser splits a native value at its first "=", or returns it whole as "server" when it can't.
+    private static string? JoinNativeConnectionString(Dictionary<string, string?> data)
+    {
+        string native = String.Join(';', data.Where(p => p.Key.ToLowerInvariant() is not ("provider" or "server")).Select(p => $"{p.Key}={p.Value}"));
+        return native.Length > 0 ? native : null;
     }
 
     public static Dictionary<string, object> ToDictionary(this IConfiguration section, params string[] sectionsToSkip)

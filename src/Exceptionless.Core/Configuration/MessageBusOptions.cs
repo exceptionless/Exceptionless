@@ -24,8 +24,15 @@ public class MessageBusOptions
 
         if (cs != null)
         {
-            options.Data = cs.ParseConnectionString();
-            options.Provider = options.Data.GetString(nameof(options.Provider));
+            var data = config.ParseConnectionString("MessageBus");
+            options.Provider = data.GetString(nameof(options.Provider));
+            if (options.Provider is "redis" or "rabbitmq")
+            {
+                options.ConnectionString = config.GetNativeConnectionString(options.Provider, data);
+                return options;
+            }
+
+            options.Data = data;
             string? providerConnectionString = !String.IsNullOrEmpty(options.Provider) ? config.GetConnectionString(options.Provider) : null;
 
             var providerOptions = providerConnectionString.ParseConnectionString(defaultKey: "server");
