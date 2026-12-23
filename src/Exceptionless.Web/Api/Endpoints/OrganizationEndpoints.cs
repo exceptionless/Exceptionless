@@ -341,6 +341,7 @@ public static class OrganizationEndpoints
         .Produces(StatusCodes.Status200OK)
         .ProducesProblem(StatusCodes.Status400BadRequest)
         .ProducesProblem(StatusCodes.Status404NotFound)
+        .ProducesProblem(StatusCodes.Status409Conflict)
         .WithSummary("Add custom data")
         .WithMetadata(new EndpointDocumentation {
             RequestBodyDescription = "Any string value.",
@@ -350,6 +351,7 @@ public static class OrganizationEndpoints
             },
             ResponseDescriptions = new() {
                 ["404"] = "The organization was not found.",
+                ["409"] = "Too many concurrent changes to the organization. Retry the request.",
             }
         });
 
@@ -357,6 +359,7 @@ public static class OrganizationEndpoints
             => (await mediator.InvokeAsync<Result>(new OrganizationMessages.DeleteOrganizationData(id, key, httpContext))).ToHttpResult(resultMapper))
         .Produces(StatusCodes.Status200OK)
         .ProducesProblem(StatusCodes.Status404NotFound)
+        .ProducesProblem(StatusCodes.Status409Conflict)
         .WithSummary("Remove custom data")
         .WithMetadata(new EndpointDocumentation {
             ParameterDescriptions = new() {
@@ -365,6 +368,7 @@ public static class OrganizationEndpoints
             },
             ResponseDescriptions = new() {
                 ["404"] = "The organization was not found.",
+                ["409"] = "Too many concurrent changes to the organization. Retry the request.",
             }
         });
 
