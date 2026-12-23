@@ -260,8 +260,8 @@ public sealed class EventRepositoryTests : IntegrationTestsBase
     {
         // Arrange
         const string clientIpAddress = "203.0.113.10";
-        var startUtc = TimeProvider.GetUtcNow().UtcDateTime.Date.AddHours(1);
-        var endUtc = startUtc.AddMinutes(5);
+        var endUtc = TimeProvider.GetUtcNow().UtcDateTime.AddMinutes(-5);
+        var startUtc = endUtc.AddMinutes(-5);
         var insideUtc = startUtc.AddMinutes(1);
 
         PersistentEvent CreateEvent(string organizationId, string projectId, string ip, DateTime dateUtc)
