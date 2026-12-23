@@ -76,6 +76,51 @@ public class UserRepository : RepositoryBase<User>, IUserRepository
         return updatedUser;
     }
 
+    public async Task UpdateLinkedAccountDisplayAsync(User user, string provider, string providerUserId, string displayName, string displayEmail)
+    {
+        provider = provider.ToLowerInvariant();
+        var account = user.OAuthAccounts.FirstOrDefault(a => String.Equals(a.Provider, provider, StringComparison.Ordinal) && String.Equals(a.ProviderUserId, providerUserId, StringComparison.Ordinal));
+        if (account is null)
+            return;
+
+        if (String.Equals(account.ExtraData.GetString("display_name"), displayName, StringComparison.Ordinal)
+            && String.Equals(account.ExtraData.GetString("display_email"), displayEmail, StringComparison.Ordinal))
+            return;
+
+        const string script = """
+            ctx.op = 'none';
+            if (ctx._source.o_auth_accounts == null) {
+                return;
+            }
+            for (def account : ctx._source.o_auth_accounts) {
+                if (account.provider != params.provider || account.provider_user_id != params.provider_user_id) {
+                    continue;
+                }
+                if (account.extra_data == null) {
+                    account.extra_data = [:];
+                }
+                if (account.extra_data.display_name != params.display_name || account.extra_data.display_email != params.display_email) {
+                    account.extra_data.display_name = params.display_name;
+                    account.extra_data.display_email = params.display_email;
+                    ctx.op = 'index';
+                }
+            }
+            """;
+
+        await PatchAsync(user.Id, new ScriptPatch(script)
+        {
+            Params = new Dictionary<string, object>
+            {
+                ["provider"] = provider,
+                ["provider_user_id"] = providerUserId,
+                ["display_name"] = displayName,
+                ["display_email"] = displayEmail
+            }
+        });
+        // Server-side patches invalidate by ID; also clear the email lookup cache.
+        await InvalidateCacheAsync(user);
+    }
+
     public async Task<User?> UpdateProfileAsync(User user, string? fullName, bool? emailNotificationsEnabled)
     {
         var fields = new Dictionary<string, object?>();

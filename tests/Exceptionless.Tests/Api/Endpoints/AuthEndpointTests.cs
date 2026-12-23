@@ -624,20 +624,89 @@ public class AuthEndpointTests : IntegrationTestsBase
     }
 
     [Fact]
-    public async Task MicrosoftAsync_WithLinkedIdentity_ReturnsToken()
+    public async Task MicrosoftAsync_WithLinkedIdentity_RefreshesOnlyDisplayDetails()
     {
         // Arrange
         const string code = "microsoft-user";
-        var user = new User { EmailAddress = TestOAuthProviderClient.GetEmailAddress(code), FullName = "Microsoft User" };
+        const string accountEmail = "original@example.test";
+        string providerEmail = TestOAuthProviderClient.GetEmailAddress(code);
+        var user = new User { EmailAddress = accountEmail, FullName = "Original Name", AuthenticationVersion = "initial" };
         user.MarkEmailAddressVerified();
-        user.AddOAuthAccount("Microsoft", code, user.EmailAddress);
+        user.AddOAuthAccount("Microsoft", code, "original-login");
+        user.AddOAuthAccount("Google", code, "sibling@example.test");
         await _userRepository.AddAsync(user, o => o.ImmediateConsistency());
 
         // Act
+        TimeProvider.Advance(TimeSpan.FromMinutes(1));
         var result = await SendExternalLoginAsync("microsoft", code);
+        var refreshed = await _userRepository.GetByIdAsync(user.Id, o => o.Cache(false));
+        TimeProvider.Advance(TimeSpan.FromMinutes(1));
+        var repeated = await SendExternalLoginAsync("microsoft", code);
+        var unchanged = await _userRepository.GetByIdAsync(user.Id, o => o.Cache(false));
 
         // Assert
-        await AssertExternalLoginAsync(result, "microsoft", code);
+        Assert.NotNull(result);
+        Assert.False(String.IsNullOrEmpty(result.Token));
+        Assert.Equal(result.Token, repeated?.Token);
+        Assert.NotNull(refreshed);
+        Assert.Equal(accountEmail, refreshed.EmailAddress);
+        Assert.Equal("Original Name", refreshed.FullName);
+        Assert.Equal("initial", refreshed.AuthenticationVersion);
+        Assert.True(refreshed.IsEmailAddressVerified);
+
+        var linked = Assert.Single(refreshed.OAuthAccounts, account => account.Provider == "microsoft");
+        Assert.Equal(code, linked.ProviderUserId);
+        Assert.Equal("original-login", linked.Username);
+        Assert.Equal("Microsoft User", linked.ExtraData.GetString("display_name"));
+        Assert.Equal(providerEmail, linked.ExtraData.GetString("display_email"));
+        Assert.Empty(Assert.Single(refreshed.OAuthAccounts, account => account.Provider == "google").ExtraData);
+
+        // The refreshed address is only a label: it proves no ownership and finds no account.
+        Assert.Null(linked.EmailAddress());
+        Assert.Null(await _userRepository.GetByEmailAddressAsync(providerEmail));
+
+        // Signing in again with the same details writes nothing.
+        Assert.NotNull(unchanged);
+        Assert.True(refreshed.UpdatedUtc > user.UpdatedUtc);
+        Assert.Equal(refreshed.UpdatedUtc, unchanged.UpdatedUtc);
+    }
+
+    [Fact]
+    public async Task UpdateLinkedAccountDisplayAsync_AccountChangedAfterRead_PreservesNewerChanges()
+    {
+        // Arrange
+        const string providerUserId = "shared-id";
+        var snapshot = new User { EmailAddress = "linked@example.test", FullName = "Original Name", AuthenticationVersion = "initial" };
+        snapshot.MarkEmailAddressVerified();
+        snapshot.AddOAuthAccount("google", providerUserId, snapshot.EmailAddress);
+        snapshot.AddOAuthAccount("github", providerUserId, snapshot.EmailAddress);
+        await _userRepository.AddAsync(snapshot, o => o.ImmediateConsistency());
+
+        var newer = await _userRepository.GetByIdAsync(snapshot.Id, o => o.Cache(false));
+        Assert.NotNull(newer);
+        newer.FullName = "Newer Name";
+        newer.AuthenticationVersion = "rotated";
+        newer.OAuthAccounts.Remove(newer.OAuthAccounts.Single(account => account.Provider == "github"));
+        await _userRepository.SaveAsync(newer, o => o.ImmediateConsistency().Cache());
+
+        // Act: refresh both links from the copy that was read before the change.
+        await _userRepository.UpdateLinkedAccountDisplayAsync(snapshot, "google", providerUserId, "Provider Name", "provider@example.test");
+        await _userRepository.UpdateLinkedAccountDisplayAsync(snapshot, "github", providerUserId, "Provider Name", "provider@example.test");
+        var persisted = await _userRepository.GetByIdAsync(snapshot.Id, o => o.Cache(false));
+        var byId = await _userRepository.GetByIdAsync(snapshot.Id, o => o.Cache());
+        var byEmail = await _userRepository.GetByEmailAddressAsync(snapshot.EmailAddress);
+
+        // Assert
+        foreach (var user in new[] { persisted, byId, byEmail })
+        {
+            Assert.NotNull(user);
+            Assert.Equal("Newer Name", user.FullName);
+            Assert.Equal("rotated", user.AuthenticationVersion);
+            var account = Assert.Single(user.OAuthAccounts);
+            Assert.Equal("google", account.Provider);
+            Assert.Equal("Provider Name", account.ExtraData.GetString("display_name"));
+            Assert.Equal("provider@example.test", account.ExtraData.GetString("display_email"));
+        }
     }
 
     [Fact]
