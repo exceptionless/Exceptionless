@@ -103,3 +103,11 @@ export async function waitForWebSocketConnection(page: Page): Promise<void> {
         );
     });
 }
+
+export async function waitForWebSocketDisconnection(page: Page): Promise<void> {
+    await page.waitForFunction(() =>
+        ((window as TrackedWebSocketWindow).__exceptionlessE2EWebSockets ?? [])
+            .filter((socket) => socket.url.includes('/api/v2/push'))
+            .every((socket) => socket.readyState === WebSocket.CLOSED)
+    );
+}

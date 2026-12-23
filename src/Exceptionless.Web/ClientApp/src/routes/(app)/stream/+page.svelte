@@ -38,7 +38,7 @@
     import { organization } from '#features/organizations/context.svelte.ts';
     import SavedViewPicker from '#features/saved-views/components/saved-view-picker.svelte';
     import { isSavedViewHydrationPending, isSavedViewUnavailable, useSavedViews } from '#features/saved-views/use-saved-views.svelte.ts';
-    import { getSharedTableOptions, isTableEmpty, removeTableData } from '#features/shared/table.svelte.ts';
+    import { getSharedTableOptions } from '#features/shared/table.svelte.ts';
     import { StackStatus } from '#features/stacks/models.ts';
     import { ChangeType, type WebSocketMessageValue } from '#features/websockets/models.ts';
     import { DEFAULT_LIMIT, DEFAULT_OFFSET, useFetchClientStatus } from '#shared/api/api.svelte.ts';
@@ -270,6 +270,18 @@
     );
 
     let loadDataRequestId = 0;
+    // Stays set until the latest page replaces the rows, so pausing or a newer request cannot lose a refresh.
+    let refreshPending = false;
+    watch(
+        [() => organization.current, () => queryParams.filter, () => queryParams.limit],
+        () => {
+            refreshPending = true;
+        },
+        {
+            lazy: true
+        }
+    );
+
     let paused = $state(false);
     function handleToggle() {
         paused = !paused;
@@ -278,7 +290,7 @@
         }
     }
 
-    async function loadData(filterChanged: boolean = false) {
+    async function loadData(refresh: boolean = false) {
         if (isSavedViewPending) {
             loadDataRequestId++;
             before = undefined;
@@ -287,10 +299,7 @@
             return;
         }
 
-        if (client.isLoading && filterChanged && !before) {
-            return;
-        }
-
+        refreshPending ||= refresh;
         const requestId = ++loadDataRequestId;
         if (paused) {
             return;
@@ -300,15 +309,12 @@
             return;
         }
 
-        if (filterChanged) {
-            before = undefined;
-        }
-
+        const replaceRows = refreshPending;
         const response = await client.getJSON<EventSummaryModel<SummaryTemplateKeys>[]>(`organizations/${organization.current}/events`, {
             expectedStatusCodes: [426],
             params: {
                 ...eventsQueryParameters,
-                before
+                before: replaceRows ? undefined : before
             }
         });
         if (requestId !== loadDataRequestId) {
@@ -322,11 +328,13 @@
         }
 
         if (clientResponse.ok) {
-            if (clientResponse.meta.links.previous?.before) {
-                before = clientResponse.meta.links.previous?.before;
+            if (replaceRows) {
+                refreshPending = false;
             }
 
-            const data = filterChanged ? [] : queryData;
+            before = clientResponse.meta.links.previous?.before ?? (replaceRows ? undefined : before);
+
+            const data = replaceRows ? [] : queryData;
             for (const summary of clientResponse.data?.reverse() || []) {
                 data.push(summary);
             }
@@ -341,14 +349,12 @@
         debouncedLoadData.cancel();
     });
     function onPersistentEventChanged(message: WebSocketMessageValue<'PersistentEventChanged'>) {
-        if (message.id && message.change_type === ChangeType.Removed) {
-            if (removeTableData(table, (doc) => doc.id === message.id)) {
-                // If the grid data is empty from all events being removed, we should refresh the data.
-                if (isTableEmpty(table) && !paused) {
-                    debouncedLoadData();
-                    return;
-                }
-            }
+        if (message.change_type === ChangeType.Removed && queryData.some((event) => event.id === message.id)) {
+            // Update the source rows, or the next load would put the event back in the table.
+            queryData = queryData.filter((event) => event.id !== message.id);
+
+            // Events after the cursor cannot refill an emptied table, so load the latest page.
+            refreshPending ||= !queryData.length;
         }
 
         if (paused) {

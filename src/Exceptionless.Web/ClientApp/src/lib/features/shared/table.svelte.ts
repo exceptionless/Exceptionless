@@ -329,10 +329,6 @@ export function getSharedTableOptions<TData extends RowData, TPaginationStrategy
     return resolveConfiguredTableOptions(tableOptions, configuration.configureOptions?.(tableOptions));
 }
 
-export function isTableEmpty<TData extends RowData>(table: Table<StockFeatures, TData>): boolean {
-    return table.options.data.length === 0;
-}
-
 /***
  * Removes data from the table.
  * @param table The table to remove data from.
