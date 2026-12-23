@@ -100,11 +100,26 @@ public static class ViewOrganizationExtensions
         usage = new UsageInfo
         {
             Date = startOfMonth,
-            Limit = organization.GetMaxEventsPerMonthWithBonus(timeProvider)
+            Limit = organization.EstimateLimit(startOfMonth, timeProvider)
         };
         organization.Usage.Add(usage);
 
         return usage;
+    }
+
+    /// <summary>
+    /// Plan and bonus changes always record their month, so a month without a record had the same limit as the month before it.
+    /// </summary>
+    private static int EstimateLimit(this ViewOrganization organization, DateTime monthUtc, TimeProvider timeProvider)
+    {
+        var nearestUsage = organization.Usage.Where(u => u.Date < monthUtc).MaxBy(u => u.Date) ?? organization.Usage.MinBy(u => u.Date);
+        if (nearestUsage is null)
+            return organization.GetMaxEventsPerMonthWithBonus(timeProvider);
+
+        // The end of a bonus is the only limit change that isn't recorded.
+        bool hasBonusEnded = organization.BonusExpiration <= monthUtc
+            && nearestUsage.Limit == organization.MaxEventsPerMonth + organization.BonusEventsPerMonth;
+        return hasBonusEnded ? organization.MaxEventsPerMonth : nearestUsage.Limit;
     }
 
     public static int GetMaxEventsPerMonthWithBonus(this ViewOrganization organization, TimeProvider timeProvider)
