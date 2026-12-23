@@ -15,5 +15,7 @@
     <PackageReference Include="Aspire.Hosting.JavaScript" Version="17.0.2" />
     <PackageReference Include="Aspire.Hosting.Redis" Version="17.0.2" />
     <PackageReference Include="AspNetCore.HealthChecks.Elasticsearch" Version="9.0.0" />
+    <!-- Override Aspire's vulnerable transitive YamlDotNet 18.1.0. Remove once Aspire.Hosting requires 18.1.2 or later. -->
+    <PackageReference Include="YamlDotNet" Version="18.1.2" />
   </ItemGroup>
 </Project>
