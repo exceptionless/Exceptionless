@@ -11,7 +11,7 @@
     "signature": {
       "ExceptionType": "org.springframework.web.reactive.function.client.WebClientRequestException",
       "Method": "org.springframework.web.reactive.function.client.ExchangeFunctions.DefaultExchangeFunction.wrapException.lambda",
-      "Message": "Connection refused: inventory.prod.svc.cluster.local/<ip>; nested exception is io.netty.channel.AbstractChannel$AnnotatedConnectException: Connection refused: inventory.prod.svc.cluster.local/<ip>"
+      "Message": "Connection refused: inventory.prod.svc.cluster.local/<ip>:8080; nested exception is io.netty.channel.AbstractChannel$AnnotatedConnectException: Connection refused: inventory.prod.svc.cluster.local/<ip>:8080"
     }
   }
 }

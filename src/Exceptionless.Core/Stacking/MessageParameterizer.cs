@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
 
 namespace Exceptionless.Core.Stacking;
@@ -5,12 +6,15 @@ namespace Exceptionless.Core.Stacking;
 /// <summary>
 /// Replaces the parts of an error message that change between occurrences of the same problem (ids, numbers, URLs,
 /// emails, addresses, dates, paths) with placeholders, so "Order 1234 not found" and "Order 5678 not found" stack
-/// together. Numbers that name the problem, such as a status code, SQL state, exit code or signal, are kept. Only the
-/// first line is used.
+/// together. Numbers that name the problem, such as a status code, SQL state, exit code, signal or the port of a service,
+/// are kept. Only the first line is used.
 /// </summary>
 public static partial class MessageParameterizer
 {
     public const int MaximumLength = 256;
+
+    /// <summary>Linux hands out ports from here up to outgoing connections, so they change every time.</summary>
+    private const int FirstTemporaryPort = 32768;
 
     /// <summary>
     /// The first line of a message, at most four times <see cref="MaximumLength"/> long. A first line that only
@@ -75,7 +79,8 @@ public static partial class MessageParameterizer
             value = GuidRegex().Replace(value, "<guid>");
             value = UlidRegex().Replace(value, "<id>");
             value = DateTimeRegex().Replace(value, "<date>");
-            value = IpAddressRegex().Replace(value, "<ip>");
+            string addresses = value;
+            value = IpAddressRegex().Replace(addresses, match => ReplaceAddress(addresses, match));
             value = PathRegex().Replace(value, "<path>/");
             value = TempFileRegex().Replace(value, "tmp<hex>.tmp");
             value = ShortHexRegex().Replace(value, "<hex>");
@@ -84,7 +89,7 @@ public static partial class MessageParameterizer
             value = PodSuffixRegex().Replace(value, "<id>");
             value = PrefixedIdRegex().Replace(value, "<id>");
             string input = value;
-            value = NumberRegex().Replace(input, match => IsCode(input, match.Index) ? match.Value : "<n>");
+            value = NumberRegex().Replace(input, match => IsCode(input, match.Index) || IsAddressPort(input, match) ? match.Value : "<n>");
             value = PreReleaseRegex().Replace(value, String.Empty);
             value = NumberListRegex().Replace(value, "<n>");
             value = WhitespaceRegex().Replace(value, " ");
@@ -161,6 +166,30 @@ public static partial class MessageParameterizer
         return CodeKeywordRegex().IsMatch(value.AsSpan(start, index - start));
     }
 
+    private static string ReplaceAddress(string value, Match address)
+    {
+        // The client's own port is different for every connection, and a load balancer can pick a low one: Go's
+        // "http: panic serving 10.0.0.5:2041" and "read tcp 10.0.0.5:2041->10.0.0.1:5432".
+        bool isClient = value.AsSpan(0, address.Index).EndsWith("serving ", StringComparison.Ordinal)
+            || value.AsSpan(address.Index + address.Length).StartsWith("->", StringComparison.Ordinal);
+
+        var port = address.Groups["port"];
+        return !isClient && IsServicePort(port.ValueSpan) ? String.Concat("<ip>:", port.Value) : "<ip>";
+    }
+
+    /// <summary>
+    /// True for the port in "&lt;ip&gt;:5432" or "localhost:5432". It's all that tells a database that is down from a cache that
+    /// is down. Other hosts keep their name in the message, so their port isn't needed.
+    /// </summary>
+    private static bool IsAddressPort(string value, Match number)
+    {
+        var before = value.AsSpan(0, number.Index);
+        return (before.EndsWith("<ip>:", StringComparison.Ordinal) || before.EndsWith("localhost:", StringComparison.OrdinalIgnoreCase)) && IsServicePort(number.ValueSpan);
+    }
+
+    private static bool IsServicePort(ReadOnlySpan<char> port)
+        => Int32.TryParse(port, NumberStyles.None, CultureInfo.InvariantCulture, out int number) && number is > 0 and < FirstTemporaryPort;
+
     [GeneratedRegex(@"\b[a-zA-Z][a-zA-Z0-9+.\-]{1,20}://[^\s'""<>()\[\]{}]+", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 250)]
     private static partial Regex UrlRegex();
 
@@ -184,11 +213,11 @@ public static partial class MessageParameterizer
     // IPv4 (with a port), bracketed IPv6 (with a port), a full IPv6 address with a port as Java prints it
     // (/0:0:0:0:0:0:0:1:8080), and bare IPv6 such as ::1 or fe80::1:2. An IPv6 address needs a digit and two colons, so
     // SQLSTATE[23000] and Ruby's Foo::Bar aren't addresses.
-    [GeneratedRegex(@"\b(?:\d{1,3}\.){3}\d{1,3}(?::\d{1,5})?\b" +
-        @"|\[(?=[0-9a-fA-F]*:[0-9a-fA-F]*:)[0-9a-fA-F:]{2,}\](?::\d{1,5})?" +
-        @"|(?<![\w:])(?=[0-9a-fA-F:]*\d)(?:[0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}:\d{1,5}(?![\w:])" +
+    [GeneratedRegex(@"\b(?:\d{1,3}\.){3}\d{1,3}(?::(?<port>\d{1,5}))?\b" +
+        @"|\[(?=[0-9a-fA-F]*:[0-9a-fA-F]*:)[0-9a-fA-F:]{2,}\](?::(?<port>\d{1,5}))?" +
+        @"|(?<![\w:])(?=[0-9a-fA-F:]*\d)(?:[0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}:(?<port>\d{1,5})(?![\w:])" +
         @"|(?<![\w:])(?=[0-9a-fA-F:]*\d)(?:[0-9a-fA-F]{1,4}:){2,7}[0-9a-fA-F]{1,4}(?![\w:])" +
-        @"|(?<![\w:])(?=[0-9a-fA-F:]*\d)(?:[0-9a-fA-F]{1,4}(?::[0-9a-fA-F]{1,4}){0,6})?::(?:[0-9a-fA-F]{1,4}(?::[0-9a-fA-F]{1,4}){0,6}(?::\d{5})?)?(?![\w:])", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 250)]
+        @"|(?<![\w:])(?=[0-9a-fA-F:]*\d)(?:[0-9a-fA-F]{1,4}(?::[0-9a-fA-F]{1,4}){0,6})?::(?:[0-9a-fA-F]{1,4}(?::[0-9a-fA-F]{1,4}){0,6}(?::(?<port>\d{5}))?)?(?![\w:])", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 250)]
     private static partial Regex IpAddressRegex();
 
     // The folders of an absolute path (temp folders, home folders, deploy folders); the file name is kept.

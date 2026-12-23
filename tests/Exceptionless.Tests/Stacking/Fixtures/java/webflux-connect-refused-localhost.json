@@ -11,7 +11,7 @@
     "signature": {
       "ExceptionType": "org.springframework.web.reactive.function.client.WebClientRequestException",
       "Method": "org.springframework.web.reactive.function.client.ExchangeFunctions.DefaultExchangeFunction.wrapException.lambda",
-      "Message": "Connection refused: /<ip>; nested exception is io.netty.channel.AbstractChannel$AnnotatedConnectException: Connection refused: /<ip>"
+      "Message": "Connection refused: /<ip>:80; nested exception is io.netty.channel.AbstractChannel$AnnotatedConnectException: Connection refused: /<ip>:80"
     }
   }
 }

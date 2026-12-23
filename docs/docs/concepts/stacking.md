@@ -161,7 +161,8 @@ The signature is the error type plus the place in your code where the error happ
 6. **Add the message when the location can't tell problems apart:** when the error has no stack trace, no frame in your
    code, only minified frames without a source map, or a type that carries nothing but its message, such as Go's
    `errors.New`. Ids, numbers, GUIDs, URLs, emails, IP addresses and dates are replaced with placeholders first, so
-   `Order 1234 not found` and `Order 5678 not found` stack together.
+   `Order 1234 not found` and `Order 5678 not found` stack together. The port after an IP address or `localhost` is kept
+   when it's below 32768, so a database and a cache that refuse connections on the same address are separate stacks.
 
 An aggregate error with several children stacks with the child whose signature sorts first, so the order of the children
 doesn't matter.

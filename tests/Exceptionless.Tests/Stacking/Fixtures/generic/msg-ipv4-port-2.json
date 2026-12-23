@@ -9,7 +9,7 @@
     "group": "msg-conn-refused-v4",
     "signature": {
       "ExceptionType": "ApplicationError",
-      "Message": "Connection to <ip> timed out"
+      "Message": "Connection to <ip>:5432 timed out"
     }
   }
 }

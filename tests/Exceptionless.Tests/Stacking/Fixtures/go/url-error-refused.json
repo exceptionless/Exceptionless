@@ -14,7 +14,7 @@
     "signature": {
       "ExceptionType": "url.Error",
       "Method": "github.com/acme/shop/internal/payments.Gateway.Charge",
-      "Message": "Post \"<url>\": dial tcp <ip>: connect: connection refused"
+      "Message": "Post \"<url>\": dial tcp <ip>:443: connect: connection refused"
     }
   }
 }
