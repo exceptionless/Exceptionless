@@ -100,8 +100,7 @@ export async function invalidatePersistentEventQueries(queryClient: QueryClient,
 
 export const queryKeys = {
     deleteEvent: (ids: string[] | undefined) => [...queryKeys.type, 'delete', ...(ids ?? [])] as const,
-    eventsByReference: (referenceId: string | undefined, projectId?: string | undefined, params?: GetEventsByReferenceRequest['params']) =>
-        [...queryKeys.type, 'by-ref', referenceId, projectId, params] as const,
+    eventsByReference: (referenceId: string | undefined) => [...queryKeys.type, 'by-ref', referenceId] as const,
     id: (id: string | undefined) => [...queryKeys.type, id] as const,
     organizations: (id: string | undefined) => [...queryKeys.type, 'organizations', id] as const,
     organizationsCount: (id: string | undefined, params?: GetOrganizationCountRequest['params']) => [...queryKeys.organizations(id), 'count', params] as const,
@@ -139,6 +138,13 @@ export interface EventNavigation {
     previousId: null | string;
 }
 
+export interface EventsByReference {
+    events: EventSummaryModel<SummaryTemplateKeys>[];
+    /** True when no event has the reference ID, so these are the events that name it as their parent. */
+    isParentReference: boolean;
+    total: number;
+}
+
 export interface EventWithNavigation {
     event: PersistentEvent;
     navigation: EventNavigation;
@@ -156,16 +162,7 @@ export interface GetEventRequest {
 }
 
 export interface GetEventsByReferenceRequest {
-    params?: {
-        after?: string;
-        before?: string;
-        limit?: number;
-        mode?: 'summary';
-        offset?: string;
-        page?: number;
-    };
     route: {
-        projectId?: string | undefined;
         referenceId: string | undefined;
     };
 }
@@ -398,30 +395,51 @@ export function getEventQuery(request: GetEventRequest) {
 }
 
 export function getEventsByReferenceQuery(request: GetEventsByReferenceRequest) {
-    return createQuery<EventSummaryModel<SummaryTemplateKeys>[], ProblemDetails>(() => ({
+    return createQuery<EventsByReference, ProblemDetails>(() => ({
         enabled: () => !!accessToken.current && !!request.route.referenceId,
         queryFn: async () => {
             const client = useFetchClient();
-            const path = request.route.projectId
-                ? `projects/${request.route.projectId}/events/by-ref/${encodeURIComponent(request.route.referenceId ?? '')}`
-                : `events/by-ref/${encodeURIComponent(request.route.referenceId ?? '')}`;
-            const response = await client.getJSON<EventSummaryModel<SummaryTemplateKeys>[]>(path, {
+            const { referenceId } = request.route;
+            const params = {
+                ...(DEFAULT_OFFSET
+                    ? {
+                          offset: DEFAULT_OFFSET
+                      }
+                    : {}),
+                limit: 20,
+                mode: 'summary',
+                page: 1
+            };
+
+            const response = await client.getJSON<EventSummaryModel<SummaryTemplateKeys>[]>(`events/by-ref/${encodeURIComponent(referenceId ?? '')}`, {
+                params
+            });
+            const events = response.data!;
+            if (events.length > 0) {
+                return {
+                    events,
+                    isParentReference: false,
+                    total: events.length
+                };
+            }
+
+            // Some parents, such as .NET logging scopes, are never sent as events, so look for their children instead.
+            // The lookup above rejects anything but letters, digits, and dashes, so the ID can't close the quotes.
+            const childResponse = await client.getJSON<EventSummaryModel<SummaryTemplateKeys>[]>('events', {
                 params: {
-                    ...(DEFAULT_OFFSET
-                        ? {
-                              offset: DEFAULT_OFFSET
-                          }
-                        : {}),
-                    limit: 20,
-                    mode: 'summary',
-                    page: 1,
-                    ...request.params
+                    ...params,
+                    filter: `ref.parent:"${referenceId}"`,
+                    include: 'total'
                 }
             });
-
-            return response.data!;
+            const childEvents = childResponse.data!;
+            return {
+                events: childEvents,
+                isParentReference: childEvents.length > 0,
+                total: (childResponse.meta.total as number | undefined) ?? childEvents.length
+            };
         },
-        queryKey: queryKeys.eventsByReference(request.route.referenceId, request.route.projectId, request.params)
+        queryKey: queryKeys.eventsByReference(request.route.referenceId)
     }));
 }
 

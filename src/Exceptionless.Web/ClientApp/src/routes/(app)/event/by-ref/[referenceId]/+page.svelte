@@ -10,6 +10,8 @@
     import { buildEventDetailsHref } from '#features/events/components/summary/index.ts';
     import Summary from '#features/events/components/summary/summary.svelte';
 
+    import { ALL_TIME_QUERY_VALUE } from '../../../redirect-to-events.svelte.ts';
+
     const referenceId = $derived(page.params.referenceId || '');
     const eventsQuery = getEventsByReferenceQuery({
         route: {
@@ -18,11 +20,16 @@
             }
         }
     });
-    const eventListHref = $derived(`${resolve('/(app)/event')}?filter=${encodeURIComponent(`reference:${referenceId}`)}&limit=20`);
+    const events = $derived(eventsQuery.data?.events ?? []);
+    const isParentReference = $derived(eventsQuery.data?.isParentReference ?? false);
+    const total = $derived(eventsQuery.data?.total ?? 0);
+    const eventListFilter = $derived(`${isParentReference ? 'ref.parent' : 'reference'}:"${referenceId}"`);
+    const eventListHref = $derived(`${resolve('/(app)/event')}?filter=${encodeURIComponent(eventListFilter)}&limit=20&time=${ALL_TIME_QUERY_VALUE}`);
     let redirectedEventId = $state<string>();
 
     $effect(() => {
-        const event = eventsQuery.data?.length === 1 ? eventsQuery.data[0] : undefined;
+        // Opening the only child would send people straight back to the event whose Parent link they followed.
+        const event = !isParentReference && events.length === 1 ? events[0] : undefined;
         if (event?.id && event.id !== redirectedEventId) {
             redirectedEventId = event.id;
             void goto(buildEventDetailsHref(event.id), {
@@ -49,19 +56,26 @@
         </div>
     {:else if eventsQuery.error}
         <div class="border-destructive/40 bg-destructive/5 text-destructive rounded-md border p-4 text-sm">Unable to load events for this reference.</div>
-    {:else if (eventsQuery.data?.length ?? 0) === 0}
+    {:else if events.length === 0}
         <div class="space-y-3">
             <Muted>No events were found for this reference.</Muted>
             <Button variant="secondary" href={eventListHref}>Search Events</Button>
         </div>
-    {:else if (eventsQuery.data?.length ?? 0) > 1}
+    {:else if isParentReference || events.length > 1}
         <div class="flex items-center justify-between gap-4">
-            <Muted>Found {eventsQuery.data?.length} events for this reference.</Muted>
+            <Muted>
+                {#if isParentReference}
+                    No event has this reference ID. Showing {total > events.length ? `the latest ${events.length} of ${total} ` : ''}events that name it as
+                    their parent.
+                {:else}
+                    Found {events.length} events for this reference.
+                {/if}
+            </Muted>
             <Button variant="secondary" href={eventListHref}>View In Events</Button>
         </div>
 
         <div class="space-y-3">
-            {#each eventsQuery.data ?? [] as event (event.id)}
+            {#each events as event (event.id)}
                 <div class="rounded-md border p-4">
                     <Summary summary={event} />
                     <A class="mt-2 inline-block" href={buildEventDetailsHref(event.id)}>Open Event</A>
