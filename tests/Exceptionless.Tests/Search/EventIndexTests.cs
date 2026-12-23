@@ -76,7 +76,7 @@ public sealed class EventIndexTests : IntegrationTestsBase
 
     [Theory]
     [InlineData("_exists_:submission", 1)]
-    [InlineData("NOT _exists_:submission", 6)]
+    [InlineData("NOT _exists_:submission", 7)]
     [InlineData("submission:UnobservedTaskException", 1)]
     public async Task GetBySubmissionMethodAsync(string filter, int count)
     {
@@ -115,7 +115,7 @@ public sealed class EventIndexTests : IntegrationTestsBase
     }
 
     [Theory]
-    [InlineData(false, 6)]
+    [InlineData(false, 7)]
     [InlineData(true, 1)]
     public async Task GetByFirstAsync(bool first, int count)
     {
@@ -134,7 +134,7 @@ public sealed class EventIndexTests : IntegrationTestsBase
     }
 
     [Theory]
-    [InlineData("NOT _exists_:value", 6)]
+    [InlineData("NOT _exists_:value", 7)]
     [InlineData("_exists_:value", 1)]
     [InlineData("value:1", 1)]
     [InlineData("value:>0", 1)]
@@ -305,7 +305,7 @@ public sealed class EventIndexTests : IntegrationTestsBase
 
     [Theory]
     [InlineData("bot:false", 1)]
-    [InlineData("-bot:true", 6)]
+    [InlineData("-bot:true", 7)]
     [InlineData("bot:true", 1)]
     public async Task GetByBotAsync(string filter, int count)
     {
@@ -374,6 +374,22 @@ public sealed class EventIndexTests : IntegrationTestsBase
     public async Task GetByErrorTypeAsync(string filter, int count)
     {
         var result = await GetByFilterAsync(filter);
+        Assert.NotNull(result);
+        Assert.Equal(count, result.Total);
+    }
+
+    [Theory]
+    [InlineData("error.type:Acme.Sync.AggregateFailure", 1)]
+    [InlineData("error.type:Acme.Sync.InventoryTimeout", 1)]
+    [InlineData("error.type:Acme.Sync.PriceRejected", 1)]
+    [InlineData("error.code:4011", 1)]
+    [InlineData("error.message:\"Price feed rejected the token.\"", 1)]
+    public async Task GetByAggregateChildErrorAsync(string filter, int count)
+    {
+        // Act
+        var result = await GetByFilterAsync(filter);
+
+        // Assert
         Assert.NotNull(result);
         Assert.Equal(count, result.Total);
     }

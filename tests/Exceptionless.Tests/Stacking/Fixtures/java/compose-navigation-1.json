@@ -1,0 +1,17 @@
+{
+  "description": "Navigation lifecycle error with only androidx frames: the message stacks it, without the back stack entry's UUID or the destination id.",
+  "error": {
+    "type": "java.lang.IllegalStateException",
+    "message": "no event down from INITIALIZED in component NavBackStackEntry(424f7fd8-c853-473e-a959-d5a14f1e3b48) destination=Destination(0x71c279e0) route=splash_route",
+    "raw_stack_trace": "java.lang.IllegalStateException: no event down from INITIALIZED in component NavBackStackEntry(424f7fd8-c853-473e-a959-d5a14f1e3b48) destination=Destination(0x71c279e0) route=splash_route\n\tat androidx.lifecycle.LifecycleRegistry.moveToState(LifecycleRegistry.kt:126)\n\tat androidx.lifecycle.LifecycleRegistry.setCurrentState(LifecycleRegistry.kt:106)\n\tat androidx.navigation.NavBackStackEntry.updateState(NavBackStackEntry.kt:193)\n\tat androidx.navigation.NavBackStackEntry.setMaxLifecycle(NavBackStackEntry.kt:166)\n\tat androidx.navigation.NavController.updateBackStackLifecycle$navigation_runtime_release(NavController.kt:1087)\n\tat androidx.navigation.NavController.dispatchOnDestinationChanged(NavController.kt:991)\n\tat androidx.navigation.NavController.navigate(NavController.kt:1843)\n\tat androidx.navigation.NavController.navigate(NavController.kt:1785)\n\tat androidx.navigation.NavController.navigate(NavController.kt:2186)\n\tat androidx.navigation.NavController.navigate$default(NavController.kt:2181)"
+  },
+  "expected": {
+    "platform": "java",
+    "group": "compose-nav-initialized",
+    "signature": {
+      "ExceptionType": "java.lang.IllegalStateException",
+      "Method": "androidx.lifecycle.LifecycleRegistry.moveToState",
+      "Message": "no event down from INITIALIZED in component NavBackStackEntry(<guid>) destination=Destination(<hex>) route=splash_route"
+    }
+  }
+}

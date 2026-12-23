@@ -1,0 +1,16 @@
+{
+  "description": "Top-level programs compile Main as <Main>$.",
+  "error": {
+    "type": "System.IO.FileNotFoundException",
+    "message": "Could not find file '/app/settings.json'.",
+    "raw_stack_trace": "   at Microsoft.Win32.SafeHandles.SafeFileHandle.Open(String fullPath, FileMode mode, FileAccess access, FileShare share, FileOptions options, Int64 preallocationSize)\n   at System.IO.File.ReadAllText(String path)\n   at Program.<Main>$(String[] args) in /src/Tool/Program.cs:line 8"
+  },
+  "expected": {
+    "platform": "dotnet",
+    "group": "top-level-main",
+    "signature": {
+      "ExceptionType": "System.IO.FileNotFoundException",
+      "Method": "Program.Main"
+    }
+  }
+}

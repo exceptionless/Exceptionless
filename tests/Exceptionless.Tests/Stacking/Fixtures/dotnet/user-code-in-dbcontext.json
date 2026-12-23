@@ -1,0 +1,16 @@
+{
+  "description": "An error thrown inside the app's own SaveChanges override stacks by the caller, since every save goes through it.",
+  "error": {
+    "type": "Acme.Data.AuditException",
+    "message": "Audit user is missing.",
+    "raw_stack_trace": "   at Acme.Data.AppDbContext.WriteAuditEntries() in /src/Acme.Data/AppDbContext.cs:line 70\n   at Acme.Data.AppDbContext.SaveChangesAsync(CancellationToken cancellationToken) in /src/Acme.Data/AppDbContext.cs:line 28\n   at Acme.Billing.InvoiceService.IssueAsync(Int32 invoiceId) in /src/Acme.Billing/InvoiceService.cs:line 90"
+  },
+  "expected": {
+    "platform": "dotnet",
+    "group": "audit-write",
+    "signature": {
+      "ExceptionType": "Acme.Data.AuditException",
+      "Method": "Acme.Data.AppDbContext.WriteAuditEntries"
+    }
+  }
+}

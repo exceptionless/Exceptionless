@@ -1,0 +1,18 @@
+{
+  "description": "A GenServer.call timeout in a LiveView mount: the exit's reason is in the message; the first app frame is MyApp.Cache.get.",
+  "error": {
+    "type": "exit",
+    "message": "exited in: GenServer.call(MyApp.Cache, {:get, \"user:42\"}, 5000)\n    ** (EXIT) time out",
+    "raw_stack_trace": "    (elixir 1.16.0) lib/gen_server.ex:1114: GenServer.call/3\n    (my_app 0.1.0) lib/my_app/cache.ex:22: MyApp.Cache.get/1\n    (my_app 0.1.0) lib/my_app_web/live/dashboard_live.ex:31: MyAppWeb.DashboardLive.mount/3\n    (phoenix_live_view 0.20.2) lib/phoenix_live_view/utils.ex:342: anonymous fn/6 in Phoenix.LiveView.Utils.maybe_call_live_view_mount!/5",
+    "platform": "elixir"
+  },
+  "expected": {
+    "platform": "elixir",
+    "group": "elixir-cache-get-timeout",
+    "signature": {
+      "ExceptionType": "exit",
+      "Method": "MyApp.Cache.get",
+      "Message": "exited in: GenServer.call: time out"
+    }
+  }
+}

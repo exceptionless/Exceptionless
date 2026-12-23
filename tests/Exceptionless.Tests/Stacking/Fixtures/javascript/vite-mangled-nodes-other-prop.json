@@ -1,0 +1,17 @@
+{
+  "description": "Near miss: same chunk and minified function, but a different property is missing, which is a different bug.",
+  "error": {
+    "type": "TypeError",
+    "message": "Cannot read properties of undefined (reading 'attrs')",
+    "raw_stack_trace": "TypeError: Cannot read properties of undefined (reading 'attrs')\n    at Ms (https://notes.example.com/static/assets/nodes.DMohZ7oM.js:253:4102)\n    at Mo (https://notes.example.com/static/assets/vendor-react.ViTgrzW6.js:5:52553)\n    at ul (https://notes.example.com/static/assets/vendor-react.ViTgrzW6.js:9:8641)"
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "vite-mangled-nodes-attrs",
+    "signature": {
+      "ExceptionType": "TypeError",
+      "Method": "static/assets/nodes.js",
+      "Message": "Cannot read properties of undefined (reading 'attrs')"
+    }
+  }
+}

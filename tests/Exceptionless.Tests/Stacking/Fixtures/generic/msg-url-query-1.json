@@ -1,0 +1,15 @@
+{
+  "description": "URLs that differ only in ids and query string",
+  "error": {
+    "type": "ApplicationError",
+    "message": "GET https://api.example.com/v1/orders/123?expand=items failed"
+  },
+  "expected": {
+    "platform": "generic",
+    "group": "msg-url-same-endpoint",
+    "signature": {
+      "ExceptionType": "ApplicationError",
+      "Message": "GET <url> failed"
+    }
+  }
+}

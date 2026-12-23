@@ -1,0 +1,17 @@
+{
+  "description": "Celery task raising a plain Exception whose message carries the task id. Celery's tracer frames are library code; the task function is the location.",
+  "error": {
+    "type": "Exception",
+    "message": "Duplicated task e28e6760-1371-49c9-af87-d196c59375e9",
+    "raw_stack_trace": "Traceback (most recent call last):\n  File \"/code/virtualenv/CURRENT/lib/python3.5/site-packages/celery/app/trace.py\", line 374, in trace_task\n    R = retval = fun(*args, **kwargs)\n  File \"/code/virtualenv/CURRENT/lib/python3.5/site-packages/celery/app/trace.py\", line 629, in __protected_call__\n    return self.run(*args, **kwargs)\n  File \"/code/scp/python/my_proj/tasks.py\", line 33, in test_1\n    raise Exception('Duplicated task {}'.format(self.request.id))\nException: Duplicated task e28e6760-1371-49c9-af87-d196c59375e9",
+    "platform": "python"
+  },
+  "expected": {
+    "platform": "python",
+    "group": "celery-duplicate-task",
+    "signature": {
+      "ExceptionType": "Exception",
+      "Method": "my_proj/tasks.py:test_1"
+    }
+  }
+}

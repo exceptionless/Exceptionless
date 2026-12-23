@@ -1,0 +1,12 @@
+{
+  "description": "Angular production app: an HttpClient call fails (status 0) and nobody catches the promise, so zone.js wraps it as `Error: Uncaught (in promise): <class>: <JSON>`. The class name is HttpErrorResponse minified to `Se`, all frames are zone.js and Angular.",
+  "error": {
+    "type": "Error",
+    "message": "Uncaught (in promise): Se: {\"headers\":{\"normalizedNames\":{},\"lazyUpdate\":null,\"headers\":{}},\"status\":0,\"statusText\":\"Unknown Error\",\"url\":\"https://sso.example.com/auth/realms/management/.well-known/openid-configuration\",\"ok\":false,\"name\":\"HttpErrorResponse\",\"message\":\"Http failure response for https://sso.example.com/auth/realms/management/.well-known/openid-configuration: 0 Unknown Error\",\"error\":{\"isTrusted\":true}}",
+    "raw_stack_trace": "Error: Uncaught (in promise): Se: {\"headers\":{\"normalizedNames\":{},\"lazyUpdate\":null,\"headers\":{}},\"status\":0,\"statusText\":\"Unknown Error\",\"url\":\"https://sso.example.com/auth/realms/management/.well-known/openid-configuration\",\"ok\":false,\"name\":\"HttpErrorResponse\",\"message\":\"Http failure response for https://sso.example.com/auth/realms/management/.well-known/openid-configuration: 0 Unknown Error\",\"error\":{\"isTrusted\":true}}\n    at z (https://admin.example.com/polyfills.974e56a2f7b98a12.js:1:16026)\n    at z (https://admin.example.com/polyfills.974e56a2f7b98a12.js:1:15561)\n    at https://admin.example.com/polyfills.974e56a2f7b98a12.js:1:16874\n    at v.invokeTask (https://admin.example.com/polyfills.974e56a2f7b98a12.js:1:7223)\n    at Object.onInvokeTask (https://admin.example.com/main.9f1d51fe6882ab72.js:1:640761)\n    at v.invokeTask (https://admin.example.com/polyfills.974e56a2f7b98a12.js:1:7144)\n    at M.runTask (https://admin.example.com/polyfills.974e56a2f7b98a12.js:1:2618)\n    at _ (https://admin.example.com/polyfills.974e56a2f7b98a12.js:1:9238)\n    at p.invokeTask [as invoke] (https://admin.example.com/polyfills.974e56a2f7b98a12.js:1:8304)\n    at Z (https://admin.example.com/polyfills.974e56a2f7b98a12.js:1:20793)"
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "angular-oidc-status0"
+  }
+}

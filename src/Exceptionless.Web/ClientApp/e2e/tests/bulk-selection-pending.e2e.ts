@@ -6,14 +6,16 @@ test.use({ e2eUseGeneratedUser: true });
 for (const kind of ['event', 'stack'] as const) {
     test(`selecting all matching ${kind}s takes effect while the count refreshes`, async ({ e2eApi, e2eScenario, page }) => {
         // Arrange
-        for (let index = 0; index < 5; index++) {
+        // Ids in a message don't split stacks, so each event names a different problem to get one stack per event.
+        const problems = ['alpha', 'bravo', 'charlie', 'delta', 'echo'];
+        for (const [index, problem] of problems.entries()) {
             const referenceId = `${e2eScenario.referenceId}-pending-${index}`;
             await e2eApi.submitEvent(
                 e2eScenario.projectId,
                 e2eScenario.projectToken,
                 createRepresentativeEvent({
                     appUrl: e2eApi.environment.appUrl,
-                    message: `${e2eScenario.message} ${referenceId}`,
+                    message: `${e2eScenario.message} ${referenceId} ${problem}`,
                     referenceId,
                     runId: e2eApi.environment.runId
                 })

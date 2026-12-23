@@ -1,0 +1,16 @@
+{
+  "description": "workerd's validation trace format 'at worker.js:LINE:COL in FUNCTION' for a bundled Worker (esbuild output keeps node_modules paths as function context).",
+  "error": {
+    "type": "TypeError",
+    "message": "Invalid Version:",
+    "raw_stack_trace": "Uncaught TypeError: Invalid Version:\n    at worker.js:4918:17 in SemVer\n    at worker.js:5128:16 in compare5\n    at worker.js:5168:16 in gte\n    at worker.js:5629:18 in node_modules/utf7/utf7.js\n    at worker.js:13:52 in __require\n    at worker.js:11282:18 in node_modules/imap/lib/Connection.js\n    at worker.js:13:52 in __require"
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "workers-invalid-version",
+    "signature": {
+      "ExceptionType": "TypeError",
+      "Method": "worker.js:SemVer"
+    }
+  }
+}

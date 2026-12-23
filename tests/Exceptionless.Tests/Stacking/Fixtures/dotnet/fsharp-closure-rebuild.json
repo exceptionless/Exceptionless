@@ -1,0 +1,16 @@
+{
+  "description": "Same closure after an edit moved it to line 131.",
+  "error": {
+    "type": "System.NullReferenceException",
+    "message": "Object reference not set to an instance of an object.",
+    "raw_stack_trace": "   at Internal.Utilities.Library.PervasiveAutoOpens.reportTime@131.Invoke(String descr) in ...\\src\\Compiler\\Utilities\\illib.fs:line 133\n   at FSharp.Compiler.AbstractIL.ILBinaryWriter.generateIL(...) in ...\\ilwrite.fs:line 3208\n   at FSharp.Compiler.AbstractIL.ILBinaryWriter.writeILMetadataAndCode(...)\n   at FSharp.Compiler.AbstractIL.ILBinaryWriter.writeBinaryAux(...) in ...\\ilwrite.fs:line 3948\n   at FSharp.Compiler.AbstractIL.ILBinaryWriter.writeBinaryFiles(...) in ...\\ilwrite.fs:line 4552\n   at FSharp.Compiler.AbstractIL.ILBinaryWriter.WriteILBinaryFile(...) in ...\\ilwrite.fs:line 4618\n   at FSharp.Compiler.Driver.main6(...) in ...\\fsc.fs:line 1111\n   at FSharp.Compiler.Driver.CompileFromCommandLineArguments(...)\n   at FSharp.Compiler.CodeAnalysis.CompileHelpers.tryCompile(...) in ...\\service.fs:line 57"
+  },
+  "expected": {
+    "platform": "dotnet",
+    "group": "fsharp-reporttime",
+    "signature": {
+      "ExceptionType": "System.NullReferenceException",
+      "Method": "Internal.Utilities.Library.PervasiveAutoOpens.reportTime.Invoke"
+    }
+  }
+}

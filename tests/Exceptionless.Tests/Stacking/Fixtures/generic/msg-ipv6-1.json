@@ -1,0 +1,15 @@
+{
+  "description": "bare IPv6 addresses",
+  "error": {
+    "type": "ApplicationError",
+    "message": "Connection refused by 2001:db8::8a2e:370:7334 on port 5432"
+  },
+  "expected": {
+    "platform": "generic",
+    "group": "msg-conn-refused-v6",
+    "signature": {
+      "ExceptionType": "ApplicationError",
+      "Message": "Connection refused by <ip> on port <n>"
+    }
+  }
+}

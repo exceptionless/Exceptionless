@@ -1,0 +1,23 @@
+{
+  "description": "Same handler deployed in a Docker image under /usr/src/app (a different layout); must stack with the VPS copy.",
+  "error": {
+    "type": "TypeError",
+    "message": "The \"path\" argument must be of type string. Received type undefined",
+    "raw_stack_trace": "TypeError [ERR_INVALID_ARG_TYPE]: The \"path\" argument must be of type string. Received type undefined\nat validateString (internal/validators.js:120:11)\nat Object.join (path.js:1039:7)\nat /usr/src/app/server.js:74:26\nat Layer.handle [as handle_request] (/usr/src/app/node_modules/express/lib/router/layer.js:95:5)\nat next (/usr/src/app/node_modules/express/lib/router/route.js:144:13)\nat Route.dispatch (/usr/src/app/node_modules/express/lib/router/route.js:114:3)\nat Layer.handle [as handle_request] (/usr/src/app/node_modules/express/lib/router/layer.js:95:5)\nat /usr/src/app/node_modules/express/lib/router/index.js:284:15\nat Function.process_params (/usr/src/app/node_modules/express/lib/router/index.js:346:12)\nat next (/usr/src/app/node_modules/express/lib/router/index.js:280:10)",
+    "data": {
+      "@ext": {
+        "code": "ERR_INVALID_ARG_TYPE"
+      }
+    }
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "express-path-join",
+    "signature": {
+      "ExceptionType": "TypeError",
+      "Method": "server.js",
+      "Code": "ERR_INVALID_ARG_TYPE",
+      "Message": "The \"path\" argument must be of type string. Received type undefined"
+    }
+  }
+}

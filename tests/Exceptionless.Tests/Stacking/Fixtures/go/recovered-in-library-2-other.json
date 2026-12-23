@@ -1,0 +1,18 @@
+{
+  "description": "A panic in another library, recovered by the same handler.",
+  "error": {
+    "type": "runtime.Error",
+    "message": "invalid memory address or nil pointer dereference",
+    "platform": "go",
+    "raw_stack_trace": "goroutine 1 [running]:\nmain.recoverHandler.func1()\n\t/app/main.go:20 +0x5e\npanic({0x4a1f20?, 0x5b8a10?})\n\t/usr/local/go/src/runtime/panic.go:770 +0x132\ngopkg.in/yaml%2ev3.Unmarshal(...)\n\t/root/go/pkg/mod/gopkg.in/yaml.v3@v3.0.1/yaml.go:42 +0x1d"
+  },
+  "expected": {
+    "platform": "go",
+    "group": "go-recovered-yaml",
+    "signature": {
+      "ExceptionType": "runtime.Error",
+      "Method": "gopkg.in/yaml%2ev3.Unmarshal",
+      "Message": "invalid memory address or nil pointer dereference"
+    }
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "description": "A Scala closure on an object: the trailing $ and the closure name fold into the method.",
+  "platform": "scala",
+  "error": {
+    "type": "java.lang.ArithmeticException",
+    "message": "/ by zero",
+    "raw_stack_trace": "java.lang.ArithmeticException: / by zero\n\tat com.acme.pricing.Discounts$.$anonfun$average$1(Discounts.scala:12)\n\tat scala.collection.immutable.List.map(List.scala:250)\n\tat com.acme.pricing.Discounts$.average(Discounts.scala:11)"
+  },
+  "expected": {
+    "platform": "java",
+    "group": "scala-average",
+    "signature": {
+      "ExceptionType": "java.lang.ArithmeticException",
+      "Method": "com.acme.pricing.Discounts.average.lambda"
+    }
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "description": "Same error for another order id and after the app's lines moved.",
+  "error": {
+    "type": "ClientException",
+    "message": "Connection closed before full header was received, uri=https://api.example.com/orders/98765",
+    "raw_stack_trace": "#0      IOClient.send (package:http/src/io_client.dart:94:7)\n<asynchronous suspension>\n#1      BaseClient._sendUnstreamed (package:http/src/base_client.dart:93:32)\n<asynchronous suspension>\n#2      ApiClient.getOrder (package:myapp/api/api_client.dart:61:20)\n<asynchronous suspension>\n#3      OrderRepository.load (package:myapp/data/order_repository.dart:21:18)\n<asynchronous suspension>\n#4      _OrderPageState._load (package:myapp/pages/order_page.dart:35:20)\n<asynchronous suspension>",
+    "platform": "dart"
+  },
+  "expected": {
+    "platform": "dart",
+    "group": "dart-http-getorder",
+    "signature": {
+      "ExceptionType": "ClientException",
+      "Method": "api/api_client.dart:ApiClient.getOrder"
+    }
+  }
+}

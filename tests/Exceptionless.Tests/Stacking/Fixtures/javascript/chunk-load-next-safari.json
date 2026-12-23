@@ -1,0 +1,15 @@
+{
+  "description": "Next.js pages-router chunk that failed to load, Safari format: the frames are webpack runtime and React's flight client (no app code). Same problem as the existing Chrome chunk-load fixture.",
+  "error": {
+    "type": "ChunkLoadError",
+    "message": "Loading chunk 707 failed.\n(error: https://www.example.com/_next/static/chunks/707-e73a4e529df34709.js)",
+    "raw_stack_trace": "@https://www.example.com/_next/static/chunks/webpack-aaa2a25000886b98.js:1:3378\n@https://www.example.com/_next/static/chunks/webpack-aaa2a25000886b98.js:1:1427\nreduce@[native code]\n@https://www.example.com/_next/static/chunks/webpack-aaa2a25000886b98.js:1:1399\nc@https://www.example.com/_next/static/chunks/main-app-0f1e2d3c4b5a6978.js:11:96\npromiseReactionJob@[native code]"
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "chunk-load",
+    "signature": {
+      "Rule": "chunk-load"
+    }
+  }
+}

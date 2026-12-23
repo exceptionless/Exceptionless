@@ -18,4 +18,11 @@ public interface IProjectRepository : IRepositoryOwnedByOrganization<Project>
     Task<bool> SetEnvironmentNotifyAsync(Project project, string name, bool notify);
     Task<bool> RemoveEnvironmentAsync(Project project, string name);
     Task<bool> SetEnvironmentSettingsAsync(Project project, bool? discardUnlistedEnvironments, bool? discardEventsWithoutEnvironment, bool? notifyOtherEnvironments);
+
+    /// <summary>
+    /// Changes the project's stacking version, its stacking rules and the built-in rules it turned off, in one update. A null
+    /// argument keeps that setting.
+    /// New events stack with the new settings; existing stacks and events don't change. Whitespace rules remove them.
+    /// </summary>
+    Task<bool> SetStackingSettingsAsync(Project project, int? version, string? rules, IReadOnlyCollection<string>? disabledRules = null);
 }

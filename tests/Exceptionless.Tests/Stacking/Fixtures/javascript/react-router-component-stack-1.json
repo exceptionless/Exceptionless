@@ -1,0 +1,21 @@
+{
+  "description": "React 18 in Vite dev: React Router throws from its own code (no app frame). The component stack starts with the library's components (`DataRoutes`, `Router`, `RouterProvider`) before the app's `Routes`; the app component is the useful one.",
+  "error": {
+    "type": "Error",
+    "message": "Could not find a matching route for errors on route IDs: 2",
+    "raw_stack_trace": "Error: Could not find a matching route for errors on route IDs: 2\n    at invariant (http://localhost:5173/node_modules/.vite/deps/react-router-dom.js?v=7652cf65:202:11)\n    at _renderMatches (http://localhost:5173/node_modules/.vite/deps/react-router-dom.js?v=7652cf65:3167:33)\n    at useRoutesImpl (http://localhost:5173/node_modules/.vite/deps/react-router-dom.js?v=7652cf65:3033:25)\n    at DataRoutes (http://localhost:5173/node_modules/.vite/deps/react-router-dom.js?v=7652cf65:3422:10)\n    at renderWithHooks (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=7652cf65:12171:26)\n    at updateFunctionComponent (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=7652cf65:14577:28)\n    at beginWork (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=7652cf65:15912:22)",
+    "data": {
+      "@component_stack": "\n    at DataRoutes (http://localhost:5173/node_modules/.vite/deps/react-router-dom.js?v=7652cf65:3419:5)\n    at Router (http://localhost:5173/node_modules/.vite/deps/react-router-dom.js?v=7652cf65:3491:15)\n    at RouterProvider (http://localhost:5173/node_modules/.vite/deps/react-router-dom.js?v=7652cf65:3375:5)\n    at Routes (http://localhost:5173/src/routes/index.jsx?t=1712483351401:26:7)\n    at AuthProvider (http://localhost:5173/src/provider/authProvider.jsx:21:3)\n    at App"
+    }
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "rr-no-matching-route",
+    "signature": {
+      "ExceptionType": "Error",
+      "Method": "node_modules/.vite/deps/react-router-dom.js:invariant",
+      "Message": "Could not find a matching route for errors on route IDs: <n>",
+      "Component": "Routes"
+    }
+  }
+}

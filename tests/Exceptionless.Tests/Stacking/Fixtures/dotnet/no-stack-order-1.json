@@ -1,0 +1,16 @@
+{
+  "description": "No stack trace: type plus the message with ids removed.",
+  "error": {
+    "type": "Acme.Orders.OrderNotFoundException",
+    "message": "Order 12345 was not found."
+  },
+  "expected": {
+    "platform": "dotnet",
+    "group": "order-not-found",
+    "signature": {
+      "ExceptionType": "Acme.Orders.OrderNotFoundException",
+      "Message": "Order <n> was not found."
+    }
+  },
+  "platform": "dotnet"
+}

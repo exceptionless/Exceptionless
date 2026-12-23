@@ -1,0 +1,16 @@
+{
+  "description": "Same timeout for another key after a rebuild (closure DisplayClass19_0, lambda b__1).",
+  "error": {
+    "type": "StackExchange.Redis.RedisTimeoutException",
+    "message": "Timeout performing GET User:42:Profile, inst: 1, queue: 2, qu: 0, qs: 2, qc: 0, wr: 0, wq: 0, in: 0, ar: 0, clientName: , serverEndpoint: 127.0.0.1:6379, keyHashSlot: 1203 (Please take a look at this article for some common client-side issues that can cause timeouts: http://stackexchange.github.io/StackExchange.Redis/Timeouts)",
+    "raw_stack_trace": "   at StackExchange.Redis.ConnectionMultiplexer.ExecuteSyncImpl[T](Message message, ResultProcessor`1 processor, ServerEndPoint server) in c:\\code\\StackExchange.Redis\\StackExchange.Redis\\StackExchange\\Redis\\ConnectionMultiplexer.cs:line 2120\n   at StackExchange.Redis.RedisBase.ExecuteSync[T](Message message, ResultProcessor`1 processor, ServerEndPoint server) in c:\\code\\StackExchange.Redis\\StackExchange.Redis\\StackExchange\\Redis\\RedisBase.cs:line 81\n   at StackExchange.Redis.RedisDatabase.StringGet(RedisKey key, CommandFlags flags) in c:\\code\\StackExchange.Redis\\StackExchange.Redis\\StackExchange\\Redis\\RedisDatabase.cs:line 1647\n   at VQCore.Cache.RedisCache.<>c__DisplayClass19_0.<GetValue>b__1() in /Users/dev/src/vq/src/VQCore/Cache/RedisCache.cs:line 151\n   at Polly.Policy.<>c__DisplayClass71_0`1.<Execute>b__0(CancellationToken ct)\n   at Polly.Policy.<>c__DisplayClass27_0`1.<Execute>b__0(CancellationToken ct)\n   at Polly.RetrySyntax.<>c__DisplayClass3_0.<Retry>b__1(CancellationToken ct)"
+  },
+  "expected": {
+    "platform": "dotnet",
+    "group": "redis-getvalue-timeout",
+    "signature": {
+      "ExceptionType": "StackExchange.Redis.RedisTimeoutException",
+      "Method": "VQCore.Cache.RedisCache.GetValue.lambda"
+    }
+  }
+}

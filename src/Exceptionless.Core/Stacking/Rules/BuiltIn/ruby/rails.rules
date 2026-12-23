@@ -1,0 +1,14 @@
+# Rails
+# Rails' cleaned backtraces, the Active Record errors that only wrap the database driver's error, and routing errors for paths that don't exist.
+
+# Rails' backtrace cleaner prints gems as "activerecord (8.0.1) lib/active_record/core.rb".
+# id library
+path:"* (*) **" -> library
+# The driver's error (PG::UniqueViolation, Mysql2::Error) says what went wrong; Active Record raises it again as its cause.
+# id unwrap-statement-invalid
+type:ActiveRecord::StatementInvalid,ActiveRecord::RecordNotUnique,ActiveRecord::InvalidForeignKey,ActiveRecord::NotNullViolation -> unwrap
+# id unwrap-deadlocked
+type:ActiveRecord::Deadlocked,ActiveRecord::LockWaitTimeout,ActiveRecord::QueryCanceled,ActiveRecord::SerializationFailure -> unwrap
+# "No route matches [GET] "/wp-login.php"": one stack for each HTTP method, not one for every path a scanner tries.
+# id message-routing-error
+type:ActionController::RoutingError message:"No route matches [{code}]*" -> message "No route matches [{code}]"

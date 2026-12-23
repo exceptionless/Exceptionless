@@ -1,0 +1,7 @@
+# Hangfire
+# Job runner frames, and the exception Hangfire wraps job failures in.
+
+# id library-hangfire
+namespace:Hangfire -> library
+# id unwrap-job-performance-exception
+type:Hangfire.Server.JobPerformanceException -> unwrap

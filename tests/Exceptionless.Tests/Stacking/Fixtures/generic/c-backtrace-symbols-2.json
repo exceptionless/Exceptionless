@@ -1,0 +1,18 @@
+{
+  "description": "Same, from a PIE build at another load address and deeper recursion (one more myfunc frame).",
+  "error": {
+    "type": "SIGABRT",
+    "message": "Aborted",
+    "raw_stack_trace": "./prog(myfunc3+0x5c) [0x5612a3c0487f0]\n./prog [0x5612a3c048871]\n./prog(myfunc+0x21) [0x5612a3c048894]\n./prog(myfunc+0x1a) [0x5612a3c04888d]\n./prog(myfunc+0x1a) [0x5612a3c04888d]\n./prog(myfunc+0x1a) [0x5612a3c04888d]\n./prog(main+0x65) [0x5612a3c0488fb]\n/lib/libc.so.6(__libc_start_main+0xdc) [0x7f1e2a229d90]\n./prog [0x5612a3c048711]",
+    "platform": "c"
+  },
+  "expected": {
+    "platform": "generic",
+    "group": "c-myfunc3",
+    "signature": {
+      "ExceptionType": "SIGABRT",
+      "Message": "Aborted",
+      "TraceShape": "13b347395325d387c6db8ec9c081a8d65ff0ae2a"
+    }
+  }
+}

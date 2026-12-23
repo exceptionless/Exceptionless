@@ -1,0 +1,19 @@
+{
+  "description": "gin Recovery output for a reflect panic deep in gin's binding package: gin prints the anonymous route handler main.main.func1 without its package, as main.func1. Standard library frames are recognized by their GOROOT path.",
+  "platform": "go",
+  "submission_method": null,
+  "message": null,
+  "error": {
+    "type": "*reflect.ValueError",
+    "message": "reflect: call of reflect.Value.Interface on zero Value",
+    "raw_stack_trace": "/usr/local/go/src/reflect/value.go:1495 (0x102812f3b)\n\tvalueInterface: panic(&ValueError{\"reflect.Value.Interface\", Invalid})\n/usr/local/go/src/reflect/value.go:1490 (0x102a4b357)\n\tValue.Interface: return valueInterface(v, true)\n/Users/dev/go/pkg/mod/github.com/gin-gonic/gin@v1.9.1/binding/default_validator.go:57 (0x102a4b340)\n\t(*defaultValidator).ValidateStruct: return v.ValidateStruct(value.Elem().Interface())\n/Users/dev/go/pkg/mod/github.com/gin-gonic/gin@v1.9.1/binding/default_validator.go:57 (0x102a4b367)\n\t(*defaultValidator).ValidateStruct: return v.ValidateStruct(value.Elem().Interface())\n/Users/dev/go/pkg/mod/github.com/gin-gonic/gin@v1.9.1/binding/binding.go:120 (0x102a4dd97)\n\tvalidate: return Validator.ValidateStruct(obj)\n/Users/dev/go/pkg/mod/github.com/gin-gonic/gin@v1.9.1/binding/query.go:20 (0x102a4dd7c)\n\tqueryBinding.Bind: return validate(obj)\n/Users/dev/go/pkg/mod/github.com/gin-gonic/gin@v1.9.1/context.go:741 (0x102a7f9ff)\n\t(*Context).ShouldBindWith: return b.Bind(c.Request, obj)\n/Users/dev/go/pkg/mod/github.com/gin-gonic/gin@v1.9.1/context.go:711 (0x102a7f9e4)\n\t(*Context).ShouldBindQuery: return c.ShouldBindWith(obj, binding.Query)\n/Users/dev/Desktop/gin-bug/main.go:20 (0x102a7fa00)\n\tmain.func1: if err := c.ShouldBindQuery(&params); err != nil {\n/Users/dev/go/pkg/mod/github.com/gin-gonic/gin@v1.9.1/context.go:174 (0x102a7a6ef)\n\t(*Context).Next: c.handlers[c.index](c)\n/Users/dev/go/pkg/mod/github.com/gin-gonic/gin@v1.9.1/recovery.go:102 (0x102a7a6d4)\n\tCustomRecoveryWithWriter.func1: c.Next()\n/Users/dev/go/pkg/mod/github.com/gin-gonic/gin@v1.9.1/context.go:174 (0x102a79a8f)\n\t(*Context).Next: c.handlers[c.index](c)\n/Users/dev/go/pkg/mod/github.com/gin-gonic/gin@v1.9.1/logger.go:240 (0x102a79a60)\n\tLoggerWithConfig.func1: c.Next()\n/Users/dev/go/pkg/mod/github.com/gin-gonic/gin@v1.9.1/context.go:174 (0x102a78bc3)\n\t(*Context).Next: c.handlers[c.index](c)\n/Users/dev/go/pkg/mod/github.com/gin-gonic/gin@v1.9.1/gin.go:620 (0x102a788ec)\n\t(*Engine).handleHTTPRequest: c.Next()\n/Users/dev/go/pkg/mod/github.com/gin-gonic/gin@v1.9.1/gin.go:576 (0x102a7863f)\n\t(*Engine).ServeHTTP: engine.handleHTTPRequest(c)\n/usr/local/go/src/net/http/server.go:2938 (0x10294a40b)\n\tserverHandler.ServeHTTP: handler.ServeHTTP(rw, req)\n/usr/local/go/src/net/http/server.go:2009 (0x102947587)\n\t(*conn).serve: serverHandler{c.server}.ServeHTTP(w, w.req)\n/usr/local/go/src/runtime/asm_arm64.s:1197 (0x1027cc953)\n\tgoexit: MOVD\tR0, R0\t// NOP"
+  },
+  "expected": {
+    "platform": "go",
+    "group": "gin-search-bind-recovery",
+    "signature": {
+      "ExceptionType": "reflect.ValueError",
+      "Method": "main.func"
+    }
+  }
+}

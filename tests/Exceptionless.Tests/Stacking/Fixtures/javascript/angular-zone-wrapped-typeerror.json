@@ -1,0 +1,16 @@
+{
+  "description": "Angular 8 production build (Chrome without column numbers): an unhandled rejection wrapped by zone.js. The wrapper's message embeds the original error and its frames, so `error.stack` starts with the app frames.",
+  "error": {
+    "type": "Error",
+    "message": "Uncaught (in promise): TypeError: Cannot read property 'routeConfig' of undefined\nTypeError: Cannot read property 'routeConfig' of undefined\n    at Qd.shouldReuseRoute (https://app.example.com/main.1414f458336b0098f411.js:1)",
+    "raw_stack_trace": "Error: Uncaught (in promise): TypeError: Cannot read property 'routeConfig' of undefined\nTypeError: Cannot read property 'routeConfig' of undefined\n    at Qd.shouldReuseRoute (https://app.example.com/main.1414f458336b0098f411.js:1)\n    at https://app.example.com/main.1414f458336b0098f411.js:1\n    at Array.map (<anonymous>)\n    at https://app.example.com/main.1414f458336b0098f411.js:1\n    at e (https://app.example.com/main.1414f458336b0098f411.js:1)\n    at j.project (https://app.example.com/main.1414f458336b0098f411.js:1)\n    at j._next (https://app.example.com/main.1414f458336b0098f411.js:1)\n    at j (https://app.example.com/polyfills.12f318da3477f20d33b8.js:1)\n    at e.invokeTask (https://app.example.com/polyfills.12f318da3477f20d33b8.js:1)\n    at Object.onInvokeTask (https://app.example.com/main.1414f458336b0098f411.js:1)\n    at t.runTask (https://app.example.com/polyfills.12f318da3477f20d33b8.js:1)"
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "angular-routeconfig",
+    "signature": {
+      "ExceptionType": "TypeError",
+      "Method": "main.js:shouldReuseRoute"
+    }
+  }
+}

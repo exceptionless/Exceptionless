@@ -1,0 +1,17 @@
+{
+  "description": "A Kotlin coroutine lambda: the continuation class names the function that launched it.",
+  "platform": "kotlin",
+  "error": {
+    "type": "java.lang.IllegalStateException",
+    "message": "Inventory unavailable",
+    "raw_stack_trace": "java.lang.IllegalStateException: Inventory unavailable\n\tat com.acme.orders.OrderService$process$1.invokeSuspend(OrderService.kt:20)\n\tat kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)\n\tat kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:108)\n\tat kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.run(CoroutineScheduler.kt:793)"
+  },
+  "expected": {
+    "platform": "java",
+    "group": "kotlin-process",
+    "signature": {
+      "ExceptionType": "java.lang.IllegalStateException",
+      "Method": "com.acme.orders.OrderService.process.lambda"
+    }
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "description": "Laravel 12 served by Herd: Livewire streaming writes output, then Symfony's Response::sendHeaders() calls header() and the warning becomes an ErrorException. Only framework frames, plus Herd's router script, which require()s public/index.php. The message names the problem; the file path in it differs per machine.",
+  "platform": null,
+  "submission_method": null,
+  "message": null,
+  "error": {
+    "type": "ErrorException",
+    "message": "Cannot modify header information - headers already sent by (output started at /Users/dev/Herd/shop/vendor/livewire/livewire/src/Features/SupportStreaming/SupportStreaming.php:37)",
+    "platform": "php",
+    "raw_stack_trace": "#0 /Users/dev/Herd/shop/vendor/laravel/framework/src/Illuminate/Foundation/Bootstrap/HandleExceptions.php(256): Illuminate\\Foundation\\Bootstrap\\HandleExceptions->handleError(2, 'Cannot modify h...', '/Users/dev/Her...', 322)\n#1 [internal function]: Illuminate\\Foundation\\Bootstrap\\HandleExceptions->Illuminate\\Foundation\\Bootstrap\\{closure}(2, 'Cannot modify h...', '/Users/dev/Her...', 322)\n#2 /Users/dev/Herd/shop/vendor/symfony/http-foundation/Response.php(322): header('HTTP/1.1 200 OK', true, 200)\n#3 /Users/dev/Herd/shop/vendor/symfony/http-foundation/Response.php(401): Symfony\\Component\\HttpFoundation\\Response->sendHeaders()\n#4 /Users/dev/Herd/shop/vendor/laravel/framework/src/Illuminate/Foundation/Application.php(1168): Symfony\\Component\\HttpFoundation\\Response->send()\n#5 /Users/dev/Herd/shop/public/index.php(17): Illuminate\\Foundation\\Application->handleRequest(Object(Illuminate\\Http\\Request))\n#6 /Applications/Herd.app/Contents/Resources/valet/server.php(167): require('/Users/dev/Her...')\n#7 {main}"
+  },
+  "expected": {
+    "platform": "php",
+    "group": "headers-already-sent",
+    "signature": {
+      "ExceptionType": "ErrorException",
+      "Method": "Symfony\\Component\\HttpFoundation\\Response::sendHeaders",
+      "Message": "Cannot modify header information - headers already sent by (output started at <path>/SupportStreaming.php:<n>)"
+    }
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "description": "Same error with other addresses and arguments, line moved.",
+  "error": {
+    "type": "error",
+    "message": "Can't call method \"name\" on an undefined value at /app/lib/MyApp/Order.pm line 45.",
+    "raw_stack_trace": "Can't call method \"name\" on an undefined value at /app/lib/MyApp/Order.pm line 45.\n\tMyApp::Order::customer_name(MyApp::Order=HASH(0x5612ffa0c118)) called at /app/lib/MyApp/Controller.pm line 17\n\tMyApp::Controller::show(MyApp::Controller=HASH(0x5612ff9d2e40), 1077) called at script.pl line 9",
+    "platform": "perl"
+  },
+  "expected": {
+    "platform": "generic",
+    "group": "perl-customer-name",
+    "signature": {
+      "ExceptionType": "error",
+      "Message": "Can't call method \"name\" on an undefined value at <path>/Order.pm line <n>.",
+      "TraceShape": "2000ff16cbc9bdab1517e601c142947d120c5b7a"
+    }
+  }
+}

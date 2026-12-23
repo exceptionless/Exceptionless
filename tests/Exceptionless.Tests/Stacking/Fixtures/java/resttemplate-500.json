@@ -1,0 +1,12 @@
+{
+  "description": "A 500 from the same call is another stack.",
+  "error": {
+    "type": "org.springframework.web.client.HttpServerErrorException",
+    "message": "500 Internal Server Error on GET request for \"https://inventory.acme.test/stock\": \"upstream\"",
+    "raw_stack_trace": "org.springframework.web.client.HttpServerErrorException: 500 Internal Server Error on GET request for \"https://inventory.acme.test/stock\": \"upstream\"\n\tat org.springframework.web.client.HttpServerErrorException.create(HttpServerErrorException.java:102)\n\tat org.springframework.web.client.RestTemplate.getForObject(RestTemplate.java:378)\n\tat com.acme.inventory.StockClient.fetch(StockClient.java:22)"
+  },
+  "expected": {
+    "platform": "java",
+    "group": "stock-fetch-500"
+  }
+}

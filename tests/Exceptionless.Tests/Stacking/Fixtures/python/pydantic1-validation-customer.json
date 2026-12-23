@@ -1,0 +1,17 @@
+{
+  "description": "Near miss: a different parser function validating a different model. Must not stack with parse_order just because both end in pydantic's compiled __init__.",
+  "error": {
+    "type": "pydantic.error_wrappers.ValidationError",
+    "message": "1 validation error for Customer\ndetail\n  field required (type=value_error.missing)",
+    "raw_stack_trace": "Traceback (most recent call last):\n  File \"/app/api/handlers.py\", line 88, in handle_post\n    result = parse_customer(payload)\n  File \"/app/api/parsing.py\", line 57, in parse_customer\n    return Customer(**payload)\n  File \"pydantic/main.py\", line 341, in pydantic.main.BaseModel.__init__\npydantic.error_wrappers.ValidationError: 1 validation error for Customer\ndetail\n  field required (type=value_error.missing)",
+    "platform": "python"
+  },
+  "expected": {
+    "platform": "python",
+    "group": "pydantic1-parse-customer",
+    "signature": {
+      "ExceptionType": "pydantic.error_wrappers.ValidationError",
+      "Method": "api/parsing.py:parse_customer"
+    }
+  }
+}

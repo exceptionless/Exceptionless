@@ -1,0 +1,16 @@
+{
+  "description": "Chrome before 105: the benign ResizeObserver loop error, raised as an error event with no error object and no stack.",
+  "platform": "javascript",
+  "submission_method": "onerror",
+  "error": {
+    "type": "Error",
+    "message": "ResizeObserver loop limit exceeded"
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "resize-observer-loop",
+    "signature": {
+      "Rule": "resize-observer-loop"
+    }
+  }
+}

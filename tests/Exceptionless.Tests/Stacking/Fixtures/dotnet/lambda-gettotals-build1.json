@@ -1,0 +1,23 @@
+{
+  "description": "An exception inside a LINQ lambda stacks under the method that declared the lambda.",
+  "error": {
+    "type": "System.DivideByZeroException",
+    "message": "Attempted to divide by zero.",
+    "raw_stack_trace": "   at Acme.Billing.InvoiceCalculator.<>c__DisplayClass3_0.<GetTotals>b__0(InvoiceLine line) in /src/Acme.Billing/InvoiceCalculator.cs:line 27\n   at System.Linq.Enumerable.SelectListIterator`2.MoveNext()\n   at System.Linq.Enumerable.Sum(IEnumerable`1 source)\n   at Acme.Billing.InvoiceCalculator.GetTotals(Invoice invoice) in /src/Acme.Billing/InvoiceCalculator.cs:line 25"
+  },
+  "expected": {
+    "platform": "dotnet",
+    "group": "lambda-gettotals",
+    "signature": {
+      "ExceptionType": "System.DivideByZeroException",
+      "Method": "Acme.Billing.InvoiceCalculator.GetTotals.lambda"
+    },
+    "frames": [
+      {
+        "declaring_namespace": "Acme.Billing",
+        "declaring_type": "InvoiceCalculator+<>c__DisplayClass3_0",
+        "name": "<GetTotals>b__0"
+      }
+    ]
+  }
+}

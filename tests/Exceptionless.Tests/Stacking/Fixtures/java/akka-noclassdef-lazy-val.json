@@ -1,0 +1,16 @@
+{
+  "description": "Akka actor touches the object whose initializer failed earlier: NoClassDefFoundError from a Scala lazy val accessor (repo$lzycompute).",
+  "error": {
+    "type": "java.lang.NoClassDefFoundError",
+    "message": "Could not initialize class services.NarthexConfig$",
+    "raw_stack_trace": "java.lang.NoClassDefFoundError: Could not initialize class services.NarthexConfig$\n\tat org.OrgRepo$.repo$lzycompute(OrgRepo.scala:41)\n\tat org.OrgRepo$.repo(OrgRepo.scala:41)\n\tat harvest.PeriodicHarvest$$anonfun$receive$1.applyOrElse(PeriodicHarvest.scala:46)\n\tat akka.actor.Actor$class.aroundReceive(Actor.scala:465)\n\tat harvest.PeriodicHarvest.aroundReceive(PeriodicHarvest.scala:39)\n\tat akka.actor.ActorCell.receiveMessage(ActorCell.scala:516)\n\tat akka.actor.ActorCell.invoke(ActorCell.scala:487)\n\tat akka.dispatch.Mailbox.processMailbox(Mailbox.scala:238)\n\tat akka.dispatch.Mailbox.run(Mailbox.scala:220)\n\tat akka.dispatch.ForkJoinExecutorConfigurator$AkkaForkJoinTask.exec(AbstractDispatcher.scala:393)\n\tat scala.concurrent.forkjoin.ForkJoinTask.doExec(ForkJoinTask.java:260)\n\tat scala.concurrent.forkjoin.ForkJoinPool$WorkQueue.runTask(ForkJoinPool.java:1339)\n\tat scala.concurrent.forkjoin.ForkJoinPool.runWorker(ForkJoinPool.java:1979)\n\tat scala.concurrent.forkjoin.ForkJoinWorkerThread.run(ForkJoinWorkerThread.java:107)"
+  },
+  "expected": {
+    "platform": "java",
+    "group": "akka-orgrepo-noclassdef",
+    "signature": {
+      "ExceptionType": "java.lang.NoClassDefFoundError",
+      "Method": "org.OrgRepo.repo"
+    }
+  }
+}

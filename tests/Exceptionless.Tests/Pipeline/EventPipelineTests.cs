@@ -31,7 +31,7 @@ using DataDictionary = Exceptionless.Core.Models.DataDictionary;
 
 namespace Exceptionless.Tests.Pipeline;
 
-public sealed class EventPipelineTests : IntegrationTestsBase
+public sealed partial class EventPipelineTests : IntegrationTestsBase
 {
     private readonly EventPipeline _pipeline;
     private readonly EventData _eventData;
@@ -860,7 +860,7 @@ public sealed class EventPipelineTests : IntegrationTestsBase
         var publisher = GetService<IMessagePublisher>();
         var options = GetService<AppOptions>();
         var lockProvider = GetService<ILockProvider>();
-        var action = new AssignToStackAction(repository.Object, formatting, publisher, options, lockProvider, Log);
+        var action = new AssignToStackAction(repository.Object, formatting, publisher, options, lockProvider, GetService<Foundatio.Caching.ICacheClient>(), Log);
         var utcNow = TimeProvider.GetUtcNow();
         var firstEvent = _eventData.GenerateEvent(organizationId: organization.Id, projectId: project.Id, occurrenceDate: utcNow, generateTags: false, generateData: false, type: Event.KnownTypes.Log, source: source);
         var secondEvent = _eventData.GenerateEvent(organizationId: organization.Id, projectId: project.Id, occurrenceDate: utcNow, generateTags: false, generateData: false, type: Event.KnownTypes.Log, source: source);

@@ -242,15 +242,26 @@ def types = [];
 def messages = [];
 def codes = [];
 def err = ctx.data.containsKey('@error') ? ctx.data['@error'] : ctx.data['@simple_error'];
-def curr = err;
-while (curr != null) {
+def pending = new ArrayList();
+pending.add(err);
+int visited = 0;
+while (!pending.isEmpty() && visited < 100) {
+  def curr = pending.remove(pending.size() - 1);
+  if (curr == null)
+    continue;
+  visited++;
   if (curr.containsKey('type'))
     types.add(curr.type);
   if (curr.containsKey('message'))
     messages.add(curr.message);
   if (curr.containsKey('code'))
     codes.add(curr.code);
-  curr = curr.inner;
+  if (curr.containsKey('inner_errors') && curr.inner_errors != null) {
+    for (int i = curr.inner_errors.size() - 1; i >= 0; i--)
+      pending.add(curr.inner_errors[i]);
+  }
+  if (curr.containsKey('inner'))
+    pending.add(curr.inner);
 }
 
 if (ctx.error == null)

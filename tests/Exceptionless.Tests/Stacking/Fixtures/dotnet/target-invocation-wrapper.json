@@ -1,0 +1,21 @@
+{
+  "description": "Reflection wraps the real exception in TargetInvocationException.",
+  "error": {
+    "type": "System.Reflection.TargetInvocationException",
+    "message": "Exception has been thrown by the target of an invocation.",
+    "raw_stack_trace": "   at System.RuntimeMethodHandle.InvokeMethod(Object target, Void** arguments, Signature sig, Boolean isConstructor)\n   at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)\n   at Acme.Plugins.PluginHost.Execute(String name) in /src/Acme.Plugins/PluginHost.cs:line 44",
+    "inner": {
+      "type": "System.ArgumentException",
+      "message": "Plugin 'export' requires a target.",
+      "raw_stack_trace": "   at Acme.Plugins.ExportPlugin.Start() in /src/Acme.Plugins/ExportPlugin.cs:line 12"
+    }
+  },
+  "expected": {
+    "platform": "dotnet",
+    "group": "plugin-export-start",
+    "signature": {
+      "ExceptionType": "System.ArgumentException",
+      "Method": "Acme.Plugins.ExportPlugin.Start"
+    }
+  }
+}

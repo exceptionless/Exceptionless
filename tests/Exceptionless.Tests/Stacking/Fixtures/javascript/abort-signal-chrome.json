@@ -1,0 +1,18 @@
+{
+  "description": "Unhandled rejection of an AbortError when a GraphQL request is torn down (Vite app served under a tenant path). The top frame is an anonymous arrow function.",
+  "submission_method": "onunhandledrejection",
+  "error": {
+    "type": "AbortError",
+    "message": "signal is aborted without reason",
+    "raw_stack_trace": "AbortError: signal is aborted without reason\n    at https://phoenix.example.com/s/acme/assets/index-BeUAedO-.js:4868:3648\n    at o (https://phoenix.example.com/s/acme/assets/vendor-DJDccbaX.js:12:14613)\n    at Object.complete (https://phoenix.example.com/s/acme/assets/vendor-DJDccbaX.js:12:15084)\n    at https://phoenix.example.com/s/acme/assets/index-BeUAedO-.js:4868:3570"
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "abort-teardown",
+    "signature": {
+      "ExceptionType": "AbortError",
+      "Method": "assets/index.js",
+      "Message": "The operation was aborted"
+    }
+  }
+}

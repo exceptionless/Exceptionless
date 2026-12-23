@@ -1,0 +1,17 @@
+{
+  "description": "asyncio timeout() expiring (Python 3.14): TimeoutError raised from the CancelledError that interrupted fetch_prices. The CancelledError 'cause' is how asyncio implements timeouts, not the error: the stack should be TimeoutError at the function that set the timeout, the same on every Python version.",
+  "error": {
+    "type": "TimeoutError",
+    "message": "",
+    "raw_stack_trace": "Traceback (most recent call last):\n  File \"/app/jobs/prices.py\", line 23, in refresh_with_timeout\n    await fetch_prices()\n  File \"/app/jobs/prices.py\", line 18, in fetch_prices\n    await asyncio.sleep(10)\n  File \"/usr/lib/python3.14/asyncio/tasks.py\", line 702, in sleep\n    return await future\n           ^^^^^^^^^^^^\nasyncio.exceptions.CancelledError\n\nThe above exception was the direct cause of the following exception:\n\nTraceback (most recent call last):\n  File \"/app/worker.py\", line 8, in show\n    fn()\n    ~~^^\n  File \"/app/worker.py\", line 18, in <lambda>\n    \"timeout\": lambda: asyncio.run(prices.refresh_with_timeout()),\n                       ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/lib/python3.14/asyncio/runners.py\", line 204, in run\n    return runner.run(main)\n           ~~~~~~~~~~^^^^^^\n  File \"/usr/lib/python3.14/asyncio/runners.py\", line 127, in run\n    return self._loop.run_until_complete(task)\n           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^\n  File \"/usr/lib/python3.14/asyncio/base_events.py\", line 719, in run_until_complete\n    return future.result()\n           ~~~~~~~~~~~~~^^\n  File \"/app/jobs/prices.py\", line 22, in refresh_with_timeout\n    async with asyncio.timeout(0.01):\n               ~~~~~~~~~~~~~~~^^^^^^\n  File \"/usr/lib/python3.14/asyncio/timeouts.py\", line 114, in __aexit__\n    raise TimeoutError from exc_val\nTimeoutError",
+    "platform": "python"
+  },
+  "expected": {
+    "platform": "python",
+    "group": "asyncio-timeout-refresh",
+    "signature": {
+      "ExceptionType": "TimeoutError",
+      "Method": "jobs/prices.py:refresh_with_timeout"
+    }
+  }
+}

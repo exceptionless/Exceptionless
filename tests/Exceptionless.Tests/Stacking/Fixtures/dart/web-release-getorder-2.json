@@ -1,0 +1,21 @@
+{
+  "description": "Next deploy: dart2js line numbers and minified names changed.",
+  "platform": null,
+  "submission_method": null,
+  "message": null,
+  "error": {
+    "type": "ClientException",
+    "message": "XMLHttpRequest error., uri=https://api.example.com/orders/456",
+    "raw_stack_trace": "Error: ClientException: XMLHttpRequest error., uri=https://api.example.com/orders/456\n    at Object.akz (https://app.example.com/main.dart.js:4180:19)\n    at https://app.example.com/main.dart.js:53501:23\n    at aZ4.a (https://app.example.com/main.dart.js:5122:63)\n    at aZ4.$2 (https://app.example.com/main.dart.js:47990:14)\n    at Object.ab (https://app.example.com/main.dart.js:5108:10)\n    at a7c.getOrder$1 (https://app.example.com/main.dart.js:53522:15)",
+    "platform": "dart"
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "dart-web-getorder",
+    "signature": {
+      "ExceptionType": "ClientException",
+      "Method": "main.dart.js",
+      "Message": "XMLHttpRequest error., uri=<url>"
+    }
+  }
+}

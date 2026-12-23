@@ -1,0 +1,17 @@
+{
+  "description": "A template (.phtml) that throws: the include frame runs in the template.",
+  "error": {
+    "type": "TypeError",
+    "message": "Unsupported operand types",
+    "platform": "php",
+    "raw_stack_trace": "TypeError: Unsupported operand types in /var/www/shop/app/views/cart/show.phtml:12\nStack trace:\n#0 /var/www/shop/app/View.php(30): include()\n#1 /var/www/shop/app/Kernel.php(18): App\\View->render('cart/show')\n#2 {main}"
+  },
+  "expected": {
+    "platform": "php",
+    "group": "php-phtml-show",
+    "signature": {
+      "ExceptionType": "TypeError",
+      "Method": "cart/show.phtml"
+    }
+  }
+}

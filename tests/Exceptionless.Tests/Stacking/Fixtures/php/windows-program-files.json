@@ -1,0 +1,17 @@
+{
+  "description": "Paths with spaces and parentheses.",
+  "error": {
+    "type": "RuntimeException",
+    "message": "Cannot open store",
+    "platform": "php",
+    "raw_stack_trace": "RuntimeException: Cannot open store in C:\\Program Files (x86)\\Shop\\src\\Store.php:42\nStack trace:\n#0 C:\\Program Files (x86)\\Shop\\src\\Cart.php(18): App\\Store->open('main')\n#1 {main}"
+  },
+  "expected": {
+    "platform": "php",
+    "group": "php-store-open",
+    "signature": {
+      "ExceptionType": "RuntimeException",
+      "Method": "App\\Store::open"
+    }
+  }
+}

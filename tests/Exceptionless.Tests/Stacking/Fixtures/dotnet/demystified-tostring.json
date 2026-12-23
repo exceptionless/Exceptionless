@@ -1,0 +1,16 @@
+{
+  "description": "Exception.ToStringDemystified() (Ben.Demystifier, used by some loggers): C# signatures with return types, \"async\", \"+MoveNext()\" and \"+()=>{}\" lambdas. The app frame is the iterator Program.Iterator.",
+  "error": {
+    "type": "System.InvalidOperationException",
+    "message": "Collection was modified; enumeration operation may not execute.",
+    "raw_stack_trace": "System.InvalidOperationException: Collection was modified; enumeration operation may not execute.\n   at bool System.Collections.Generic.List<T>+Enumerator.MoveNextRare()\n   at IEnumerable<string> Program.Iterator(int startAt)+MoveNext()\n   at bool System.Linq.Enumerable+SelectEnumerableIterator<TSource, TResult>.MoveNext()\n   at string string.Join(string separator, IEnumerable<string> values)\n   at string Program+GenericClass<TSuperType>.GenericMethod<TSubType>(ref TSubType value)\n   at async Task<string> Program.MethodAsync(int value)\n   at async Task<string> Program.MethodAsync<TValue>(TValue value)\n   at string Program.Method(string value)+()=>{} [0]\n   at string Program.Method(string value)+()=>{} [1]\n   at string Program.RunLambda(Func<string> lambda)\n   at (string val, bool) Program.Method(string value)\n   at ref string Program.RefMethod(in string value)+LocalFuncRefReturn()\n   at int Program.RefMethod(in string value)+LocalFuncParam(string val)\n   at string Program.RefMethod(in string value)\n   at (string val, bool) static Program()+(string s, bool b)=>{}\n   at void static Program()+(string s, bool b)=>{}\n   at void Program.Start((string val, bool) param)\n   at void Program.Start((string val, bool) param)+LocalFunc1(long l)\n   at bool Program.Start((string val, bool) param)+LocalFunc2(bool b1, bool b2)\n   at string Program.Start()\n   at void Program()+()=>{}\n   at void Program(Action action)+(object state)=>{}\n   at void Program.RunAction(Action<object> lambda, object state)\n   at new Program(Action action)\n   at new Program()\n   at void Program.Main(String[] args)"
+  },
+  "expected": {
+    "platform": "dotnet",
+    "group": "demystifier-iterator",
+    "signature": {
+      "ExceptionType": "System.InvalidOperationException",
+      "Method": "Program.Iterator"
+    }
+  }
+}

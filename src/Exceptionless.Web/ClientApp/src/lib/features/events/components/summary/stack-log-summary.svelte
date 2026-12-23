@@ -23,14 +23,19 @@
     {/if}
 
     {#if showType}
-        <strong>Log source:</strong>&nbsp;
+        <strong>{source.data?.Pattern ? 'Log message:' : 'Log source:'}</strong>&nbsp;
     {/if}
 
     <A class="inline" href={buildStackDetailsHref(source.id)}>
-        {#if source.data?.Source}
+        {#if !source.data?.Pattern && source.data?.Source}
             <abbr title={source.data.Source}>{source.data.SourceShortName}</abbr>
         {:else}
             {source.title}
         {/if}
     </A>
+    {#if source.data?.Pattern && source.data?.Source}
+        <span class="text-muted-foreground">
+            &middot; <abbr title={source.data.Source}>{source.data.SourceShortName}</abbr>
+        </span>
+    {/if}
 </div>

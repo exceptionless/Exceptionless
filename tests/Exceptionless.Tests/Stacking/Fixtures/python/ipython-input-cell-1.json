@@ -1,0 +1,17 @@
+{
+  "description": "Classic IPython (< 7.? / older ipykernel) names the cell '<ipython-input-<execution count>-<hash>>'; the count changes on every run.",
+  "error": {
+    "type": "ZeroDivisionError",
+    "message": "division by zero",
+    "raw_stack_trace": "Traceback (most recent call last):\n  File \"<ipython-input-6-729c3e87d98c>\", line 4, in <module>\n    total = summary[\"revenue\"] / summary[\"orders\"]\n            ~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~\nZeroDivisionError: division by zero",
+    "platform": "python"
+  },
+  "expected": {
+    "platform": "python",
+    "group": "ipython-cell-division",
+    "signature": {
+      "ExceptionType": "ZeroDivisionError",
+      "Method": "<ipython-input-729c3e87d98c>:module"
+    }
+  }
+}

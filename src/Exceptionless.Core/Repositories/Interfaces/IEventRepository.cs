@@ -8,6 +8,9 @@ namespace Exceptionless.Core.Repositories;
 public interface IEventRepository : IRepositoryOwnedByOrganizationAndProject<PersistentEvent>
 {
     Task<FindResults<PersistentEvent>> GetByReferenceIdAsync(string projectId, string referenceId);
+
+    /// <summary>The project's most recent error events, newest first.</summary>
+    Task<IReadOnlyCollection<PersistentEvent>> GetRecentErrorsAsync(string projectId, int limit);
     Task<PreviousAndNextEventIdResult> GetPreviousAndNextEventIdsAsync(PersistentEvent ev, AppFilter? systemFilter = null, DateTime? utcStart = null, DateTime? utcEnd = null);
     Task<FindResults<PersistentEvent>> GetOpenSessionsAsync(DateTime createdBeforeUtc, CommandOptionsDescriptor<PersistentEvent>? options = null);
     Task<bool> UpdateSessionStartLastActivityAsync(string id, DateTime lastActivityUtc, bool isSessionEnd = false, bool hasError = false, bool sendNotifications = true);

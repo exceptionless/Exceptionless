@@ -1,0 +1,17 @@
+{
+  "description": "Near miss: same type and message from a different function, 'kotlin' hint.",
+  "error": {
+    "type": "kotlin.IllegalStateException",
+    "message": "Order not loaded",
+    "raw_stack_trace": "Uncaught Kotlin exception: kotlin.IllegalStateException: Order not loaded\n    at 0   app.kexe                            0x10a0c5c3f        kfun:kotlin.Throwable#<init>(kotlin.String?){} + 95\n    at 1   app.kexe                            0x10a0be8e1        kfun:kotlin.Exception#<init>(kotlin.String?){} + 93\n    at 2   app.kexe                            0x10a0bea51        kfun:kotlin.RuntimeException#<init>(kotlin.String?){} + 93\n    at 3   app.kexe                            0x10a0bf0a1        kfun:kotlin.IllegalStateException#<init>(kotlin.String?){} + 93\n    at 4   app.kexe                            0x10a0f8b6e        kfun:com.acme.cart.CartRepository#refresh(){} + 210\n    at 5   app.kexe                            0x10a0f8c47        kfun:#main(){} + 71\n    at 6   app.kexe                            0x10a0f9001        Konan_start + 145",
+    "platform": "kotlin"
+  },
+  "expected": {
+    "platform": "apple",
+    "group": "kn-cart-load",
+    "signature": {
+      "ExceptionType": "kotlin.IllegalStateException",
+      "Method": "com.acme.cart.CartRepository#refresh"
+    }
+  }
+}

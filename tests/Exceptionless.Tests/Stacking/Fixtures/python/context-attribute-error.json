@@ -1,0 +1,14 @@
+{
+  "description": "A different error raised while handling the same KeyError stacks apart from the first.",
+  "platform": "python",
+  "error": {
+    "type": "AttributeError",
+    "message": "'NoneType' object has no attribute 'fetch'",
+    "raw_stack_trace": "Traceback (most recent call last):\n  File \"/srv/shop/users/cache.py\", line 12, in get_user\n    return _cache[user_id]\nKeyError: 'user_id'\n\nDuring handling of the above exception, another exception occurred:\n\nTraceback (most recent call last):\n  File \"/srv/shop/users/views.py\", line 40, in profile\n    user = get_user(request.user_id)\n  File \"/srv/shop/users/cache.py\", line 15, in get_user\n    return _db.fetch(user_id)\nAttributeError: 'NoneType' object has no attribute 'fetch'"
+  },
+  "expected": {
+    "platform": "python",
+    "group": "context-attribute-error",
+    "inner_types": []
+  }
+}

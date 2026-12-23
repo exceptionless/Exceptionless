@@ -1,0 +1,12 @@
+{
+  "description": "A message that starts with a bracketed tag isn't an AngularJS error code.",
+  "error": {
+    "type": "Error",
+    "message": "[checkout:payment] Card declined for order 81723",
+    "raw_stack_trace": "Error: [checkout:payment] Card declined for order 81723\n    at submitPayment (https://shop.example.com/src/checkout/payment.ts:42:11)\n    at async onSubmit (https://shop.example.com/src/checkout/form.ts:18:5)"
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "checkout-payment"
+  }
+}

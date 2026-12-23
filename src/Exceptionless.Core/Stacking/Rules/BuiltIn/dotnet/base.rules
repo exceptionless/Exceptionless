@@ -1,0 +1,30 @@
+# .NET
+# The runtime and framework, the exceptions that only wrap the real error, and the properties that classify an error.
+
+# id library-system
+namespace:System,Microsoft,Windows,Mono,MS.Internal,Internal.Runtime -> library
+# Expression trees, dynamic methods and P/Invoke glue.
+# id library-lambda-method
+function:lambda_method*,DynamicClass.*,Interop.* -> library
+# id unwrap-target-invocation-exception
+type:System.Reflection.TargetInvocationException,System.TypeInitializationException,System.AggregateException -> unwrap
+# A timeout wraps the TimeoutException that says so; a plain cancellation has no inner error and stays as it is.
+# id unwrap-task-canceled-exception
+type:System.Threading.Tasks.TaskCanceledException -> unwrap
+# The native ErrorCode differs by OS for the same failure, so the portable SocketErrorCode claims the key first.
+# id code-socket-exception
+type:System.Net.Sockets.SocketException property:SocketErrorCode -> code ErrorCode
+# Properties that classify an error rather than describe one occurrence of it.
+# id code-number
+property:Number -> code Number
+# id code-error-code
+property:ErrorCode -> code ErrorCode
+# id code-sql-state
+property:SqlState -> code SqlState
+# id code-socket-error-code
+property:SocketErrorCode -> code SocketErrorCode
+# id code-status-code
+property:StatusCode -> code StatusCode
+# Clients older than .NET 5 have no StatusCode property, but the message carries it.
+# id code-http-request-exception
+type:System.Net.Http.HttpRequestException message:"Response status code does not indicate success: {code}*" -> code StatusCode

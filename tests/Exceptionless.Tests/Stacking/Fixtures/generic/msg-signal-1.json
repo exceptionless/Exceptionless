@@ -1,0 +1,15 @@
+{
+  "description": "signals (SIGSEGV vs SIGKILL) given as numbers",
+  "error": {
+    "type": "ApplicationError",
+    "message": "Child terminated by signal 11"
+  },
+  "expected": {
+    "platform": "generic",
+    "group": "msg-signal-11",
+    "signature": {
+      "ExceptionType": "ApplicationError",
+      "Message": "Child terminated by signal 11"
+    }
+  }
+}

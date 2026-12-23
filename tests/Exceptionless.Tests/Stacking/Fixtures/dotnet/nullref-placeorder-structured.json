@@ -1,0 +1,43 @@
+{
+  "description": "The same bug sent by an older .NET client as structured frames instead of a raw trace.",
+  "error": {
+    "type": "System.NullReferenceException",
+    "message": "Object reference not set to an instance of an object.",
+    "stack_trace": [
+      {
+        "declaring_namespace": "Acme.Orders",
+        "declaring_type": "OrderService+<PlaceOrderAsync>d__5",
+        "name": "MoveNext",
+        "file_name": "/src/Acme.Orders/OrderService.cs",
+        "line_number": 42
+      },
+      {
+        "declaring_namespace": "Acme.Web.Controllers",
+        "declaring_type": "OrdersController",
+        "name": "Create",
+        "parameters": [
+          {
+            "name": "request",
+            "type": "CreateOrderRequest"
+          }
+        ]
+      },
+      {
+        "declaring_namespace": "Microsoft.AspNetCore.Authorization",
+        "declaring_type": "AuthorizationMiddleware",
+        "name": "Invoke"
+      }
+    ],
+    "modules": [
+      {
+        "module_id": 1,
+        "name": "Acme.Orders",
+        "version": "1.0.0.0"
+      }
+    ]
+  },
+  "expected": {
+    "platform": "dotnet",
+    "group": "nullref-placeorder"
+  }
+}

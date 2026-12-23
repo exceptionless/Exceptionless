@@ -1,0 +1,11 @@
+# Cloud SDKs
+# Azure, AWS and Google Cloud SDKs. Their error codes come from the .NET code rules.
+
+# id library-azure
+namespace:Azure,Amazon,Google -> library
+# The AWS SDK's internal transport error says nothing ("Exception of type ... was thrown."); the service error that wraps it names the problem.
+# id use-wrapper-http-error-response-exception
+type:Amazon.Runtime.Internal.HttpErrorResponseException -> use-wrapper
+# Azure SDK errors carry the HTTP status as Status, and the error code alone is often empty.
+# id code-request-failed-exception
+type:Azure.RequestFailedException property:Status -> code StatusCode

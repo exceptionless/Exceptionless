@@ -82,6 +82,23 @@ describe('client setup platforms', () => {
         ]);
     });
 
+    it.each(['curl', 'powershell'])('%s test error uses @error with a raw stack trace instead of @simple_error', (id) => {
+        // Arrange
+        const platform = findPlatform(id)!;
+
+        // Act
+        const code = platform
+            .steps(context)
+            .flatMap((step) => step.blocks ?? [])
+            .map((block) => block.code)
+            .join('\n');
+
+        // Assert
+        expect(code).toContain('@error');
+        expect(code).toContain('raw_stack_trace');
+        expect(code).not.toContain('@simple_error');
+    });
+
     it.each(PLATFORMS.map((platform) => [platform.id, platform] as const))('%s includes the API key and a test error', (_id, platform) => {
         // Act
         const code = platform

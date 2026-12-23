@@ -1,0 +1,17 @@
+{
+  "description": "A Django management command run as `python manage.py sync_orders`: Order.DoesNotExist in the command's handle(). The entry point must not matter.",
+  "error": {
+    "type": "orders.models.Order.DoesNotExist",
+    "message": "Order matching query does not exist.",
+    "raw_stack_trace": "Traceback (most recent call last):\n  File \"/app/manage.py\", line 22, in <module>\n    main()\n  File \"/app/manage.py\", line 18, in main\n    execute_from_command_line(sys.argv)\n  File \"/usr/local/lib/python3.12/site-packages/django/core/management/__init__.py\", line 442, in execute_from_command_line\n    utility.execute()\n  File \"/usr/local/lib/python3.12/site-packages/django/core/management/__init__.py\", line 436, in execute\n    self.fetch_command(subcommand).run_from_argv(self.argv)\n  File \"/usr/local/lib/python3.12/site-packages/django/core/management/base.py\", line 413, in run_from_argv\n    self.execute(*args, **cmd_options)\n  File \"/usr/local/lib/python3.12/site-packages/django/core/management/base.py\", line 459, in execute\n    output = self.handle(*args, **options)\n             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/app/orders/management/commands/sync_orders.py\", line 37, in handle\n    order = Order.objects.get(external_id=row[\"id\"])\n            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.12/site-packages/django/db/models/manager.py\", line 87, in manager_method\n    return getattr(self.get_queryset(), name)(*args, **kwargs)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.12/site-packages/django/db/models/query.py\", line 649, in get\n    raise self.model.DoesNotExist(\norders.models.Order.DoesNotExist: Order matching query does not exist.",
+    "platform": "python"
+  },
+  "expected": {
+    "platform": "python",
+    "group": "django-sync-orders-dne",
+    "signature": {
+      "ExceptionType": "orders.models.Order.DoesNotExist",
+      "Method": "commands/sync_orders.py:handle"
+    }
+  }
+}

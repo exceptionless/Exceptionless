@@ -1,0 +1,20 @@
+{
+  "description": "A Sinatra route is a block in the class body: its label is 'block in <class:ShopApp>', which says nothing about which route failed.",
+  "platform": null,
+  "submission_method": null,
+  "message": null,
+  "error": {
+    "type": "KeyError",
+    "message": "key not found: \"sku\"",
+    "raw_stack_trace": "/app/app.rb:27:in 'block in <class:ShopApp>'\n/usr/local/bundle/gems/sinatra-4.0.0/lib/sinatra/base.rb:1793:in 'Sinatra::Base.compile!'\n/usr/local/bundle/gems/sinatra-4.0.0/lib/sinatra/base.rb:1093:in 'block (3 levels) in Sinatra::Base#route!'"
+  },
+  "expected": {
+    "platform": "ruby",
+    "group": "sinatra-route-sku",
+    "signature": {
+      "ExceptionType": "KeyError",
+      "Method": "app/app.rb:<class:ShopApp>",
+      "Message": "key not found: \"sku\""
+    }
+  }
+}

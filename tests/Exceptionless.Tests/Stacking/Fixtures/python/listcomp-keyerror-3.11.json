@@ -1,0 +1,17 @@
+{
+  "description": "KeyError inside a list comprehension (Python 3.11). 3.11 prints a separate <listcomp> frame; 3.12+ inlines comprehensions (PEP 709) and prints only build_totals. Upgrading Python must not split the stack.",
+  "error": {
+    "type": "KeyError",
+    "message": "'amount'",
+    "raw_stack_trace": "Traceback (most recent call last):\n  File \"/app/worker.py\", line 8, in show\n    fn()\n  File \"/app/worker.py\", line 21, in <lambda>\n    \"listcomp\": lambda: totals.build_totals([{\"amount\": 1}, {}]),\n                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/app/reports/totals.py\", line 5, in build_totals\n    totals = [row[\"amount\"] for row in rows]\n             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/app/reports/totals.py\", line 5, in <listcomp>\n    totals = [row[\"amount\"] for row in rows]\n              ~~~^^^^^^^^^^\nKeyError: 'amount'",
+    "platform": "python"
+  },
+  "expected": {
+    "platform": "python",
+    "group": "listcomp-build-totals",
+    "signature": {
+      "ExceptionType": "KeyError",
+      "Method": "reports/totals.py:build_totals"
+    }
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "description": "The same error from a Mono-backend build after a rebuild (local function ordinal 71 instead of 69), sent as Exception.StackTrace in Mono format (\"  at ... [0x0003a] in <mvid>:0\").",
+  "error": {
+    "type": "System.ArgumentNullException",
+    "message": "Value cannot be null.\nParameter name: array",
+    "raw_stack_trace": "  at System.ArraySegment`1[T]..ctor (T[] array, System.Int32 offset, System.Int32 count) [0x00012] in <c2a97e0383e8404c9fc0ae19d58f57f1>:0\n  at FishNet.Managing.Transporting.TransportManager.<IterateOutgoing>g__ProcessPacketBundle|71_2 (FishNet.Connection.PacketBundle ppb, System.Boolean isLast, FishNet.Managing.Transporting.TransportManager+<>c__DisplayClass71_0& , FishNet.Managing.Transporting.TransportManager+<>c__DisplayClass71_1& , FishNet.Managing.Transporting.TransportManager+<>c__DisplayClass71_2& ) [0x0003a] in <5d1f3b7e2c8a4f0e9b6d7a1c3e5f7a9b>:0\n  at FishNet.Managing.Transporting.TransportManager.<IterateOutgoing>g__SendAsServer|71_0 (FishNet.Managing.Transporting.TransportManager+<>c__DisplayClass71_0& ) [0x00104] in <5d1f3b7e2c8a4f0e9b6d7a1c3e5f7a9b>:0\n  at FishNet.Managing.Transporting.TransportManager.IterateOutgoing (System.Boolean asServer) [0x00061] in <5d1f3b7e2c8a4f0e9b6d7a1c3e5f7a9b>:0\n  at FishNet.Managing.Timing.TimeManager.IncreaseTick () [0x000d5] in <5d1f3b7e2c8a4f0e9b6d7a1c3e5f7a9b>:0\n  at FishNet.Managing.Timing.TimeManager.TickUpdate () [0x0003c] in <5d1f3b7e2c8a4f0e9b6d7a1c3e5f7a9b>:0"
+  },
+  "expected": {
+    "platform": "dotnet",
+    "group": "unity-fishnet-processpacketbundle",
+    "signature": {
+      "ExceptionType": "System.ArgumentNullException",
+      "Method": "FishNet.Managing.Transporting.TransportManager.IterateOutgoing.ProcessPacketBundle"
+    }
+  }
+}

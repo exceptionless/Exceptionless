@@ -1,0 +1,26 @@
+{
+  "description": "The same duplicate key from a client that sends only getTraceAsString() and the PDOException's code in @ext.",
+  "platform": null,
+  "submission_method": null,
+  "message": null,
+  "error": {
+    "type": "PDOException",
+    "message": "SQLSTATE[23000]: Integrity constraint violation: 1062 Duplicate entry 'joe@example.com' for key 'users.email'",
+    "raw_stack_trace": "#0 /var/www/app/src/Repository/UserRepository.php(58): PDOStatement->execute(Array)\n#1 /var/www/app/src/Controller/SignupController.php(44): App\\Repository\\UserRepository->create(Array)\n#2 /var/www/app/public/index.php(27): App\\Controller\\SignupController->handle(Array)\n#3 {main}",
+    "data": {
+      "@ext": {
+        "code": "23000"
+      }
+    }
+  },
+  "expected": {
+    "platform": "php",
+    "group": "plain-user-create-duplicate",
+    "signature": {
+      "ExceptionType": "PDOException",
+      "Method": "App\\Repository\\UserRepository::create",
+      "SqlState": "23000",
+      "ErrorCode": "1062"
+    }
+  }
+}

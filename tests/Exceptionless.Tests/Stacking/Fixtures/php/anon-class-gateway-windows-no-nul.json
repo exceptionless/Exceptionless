@@ -1,0 +1,20 @@
+{
+  "description": "The same anonymous class on Windows, from a client that stripped the NUL byte, so the declaring path (with backslashes) follows '@anonymous' directly.",
+  "platform": null,
+  "submission_method": null,
+  "message": null,
+  "error": {
+    "type": "Error",
+    "message": "Call to a member function getAmount() on null",
+    "platform": "php",
+    "raw_stack_trace": "Error: Call to a member function getAmount() on null in C:\\inetpub\\shop\\app\\Providers\\AppServiceProvider.php:34\nStack trace:\n#0 C:\\inetpub\\shop\\app\\Services\\CheckoutService.php(51): App\\Contracts\\PaymentGateway@anonymousC:\\inetpub\\shop\\app\\Providers\\AppServiceProvider.php:28$0->charge(Object(App\\Models\\Order))\n#1 C:\\inetpub\\shop\\app\\Http\\Controllers\\CheckoutController.php(30): App\\Services\\CheckoutService->complete(Object(App\\Models\\Order))\n#2 C:\\inetpub\\shop\\vendor\\laravel\\framework\\src\\Illuminate\\Routing\\ControllerDispatcher.php(46): App\\Http\\Controllers\\CheckoutController->store(Object(Illuminate\\Http\\Request))\n#3 {main}"
+  },
+  "expected": {
+    "platform": "php",
+    "group": "anon-gateway-charge",
+    "signature": {
+      "ExceptionType": "Error",
+      "Method": "App\\Contracts\\PaymentGateway@anonymous::charge"
+    }
+  }
+}

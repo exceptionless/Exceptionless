@@ -1,0 +1,12 @@
+{
+  "description": "Another rejected value.",
+  "platform": "javascript",
+  "submission_method": "$exceptionHandler",
+  "error": {
+    "type": "Error",
+    "message": "Possibly unhandled rejection: {\"status\":0,\"data\":null}"
+  },
+  "expected": {
+    "group": "angularjs-rejection"
+  }
+}

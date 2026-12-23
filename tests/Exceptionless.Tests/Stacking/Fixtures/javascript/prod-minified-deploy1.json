@@ -1,0 +1,17 @@
+{
+  "description": "A minified production bundle without source maps: names and columns change every build, so the stack uses the bundle path (hash removed) and the message.",
+  "error": {
+    "type": "TypeError",
+    "message": "Cannot read properties of undefined (reading 'id')",
+    "raw_stack_trace": "TypeError: Cannot read properties of undefined (reading 'id')\n    at Xn (https://shop.example.com/assets/index-BdSh3kQ9.js:1:48211)\n    at HTMLButtonElement.e (https://shop.example.com/assets/index-BdSh3kQ9.js:1:52331)\n    at Ve (https://shop.example.com/assets/vendor-Cq3x9Lm1.js:2:11873)"
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "prod-reading-id",
+    "signature": {
+      "ExceptionType": "TypeError",
+      "Method": "assets/index.js",
+      "Message": "Cannot read properties of undefined (reading 'id')"
+    }
+  }
+}

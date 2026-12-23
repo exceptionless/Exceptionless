@@ -1,0 +1,17 @@
+{
+  "description": "Same crash on another device where it happened on thread 6 with other addresses.",
+  "error": {
+    "type": "EXC_BREAKPOINT",
+    "message": "Fatal error: Unexpectedly found nil while unwrapping an Optional value",
+    "raw_stack_trace": "Thread 0 name:   Dispatch queue: com.apple.main-thread\nThread 0:\n0   libsystem_kernel.dylib        \t0x00000001e5a2e1b0 mach_msg2_trap + 8\n1   CoreFoundation                \t0x00000001a0a6f2c4 __CFRunLoopServiceMachPort + 160\n\nThread 6 Crashed:\n0   libswiftCore.dylib            \t0x00000001a0f3c8a4 _assertionFailure(_:_:file:line:flags:) + 1420\n1   MyApp                         \t0x0000000102b10b10 closure #1 in OrderService.fetch(id:) + 236 (OrderService.swift:59)\n2   MyApp                         \t0x0000000102b10c40 partial apply for closure #1 in OrderService.fetch(id:) + 28 (<compiler-generated>:0)\n3   MyApp                         \t0x0000000104a1f2a8 thunk for @escaping @callee_guaranteed (@guaranteed Data?, @guaranteed NSURLResponse?, @guaranteed Error?) -> () + 132 (<compiler-generated>:0)\n4   CFNetwork                     \t0x00000001a1e4c1d8 0x1a1e2b000 + 135640\n5   libdispatch.dylib             \t0x00000001a7c9a320 _dispatch_call_block_and_release + 32\n\nThread 4:\n0   libsystem_pthread.dylib       \t0x00000001f26f40c4 start_wqthread + 0",
+    "platform": "ios"
+  },
+  "expected": {
+    "platform": "apple",
+    "group": "apple-orderservice-fetch",
+    "signature": {
+      "ExceptionType": "EXC_BREAKPOINT",
+      "Method": "OrderService.fetch(id:)"
+    }
+  }
+}

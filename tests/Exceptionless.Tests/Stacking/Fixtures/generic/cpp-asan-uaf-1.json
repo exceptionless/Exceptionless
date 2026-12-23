@@ -1,0 +1,18 @@
+{
+  "description": "AddressSanitizer heap-use-after-free report (sanitizers wiki example). User frame: main in example_UseAfterFree.cc.",
+  "error": {
+    "type": "heap-use-after-free",
+    "message": "AddressSanitizer: heap-use-after-free on address 0x603e0001fc64 at pc 0x417f6a bp 0x7fff626b3250 sp 0x7fff626b3248",
+    "raw_stack_trace": "==6254== ERROR: AddressSanitizer: heap-use-after-free on address 0x603e0001fc64 at pc 0x417f6a bp 0x7fff626b3250 sp 0x7fff626b3248\nREAD of size 4 at 0x603e0001fc64 thread T0\n    #0 0x417f69 in main example_UseAfterFree.cc:5\n    #1 0x7fae62b5076c (/lib/x86_64-linux-gnu/libc.so.6+0x2176c)\n    #2 0x417e54 (a.out+0x417e54)\n0x603e0001fc64 is located 4 bytes inside of 400-byte region [0x603e0001fc60,0x603e0001fdf0)\nfreed by thread T0 here:\n    #0 0x40d4d2 in operator delete[](void*) /home/kcc/llvm/projects/compiler-rt/lib/asan/asan_new_delete.cc:61\n    #1 0x417f2e in main example_UseAfterFree.cc:4\npreviously allocated by thread T0 here:\n    #0 0x40d312 in operator new[](unsigned long) /home/kcc/llvm/projects/compiler-rt/lib/asan/asan_new_delete.cc:46\n    #1 0x417f1e in main example_UseAfterFree.cc:3",
+    "platform": "c++"
+  },
+  "expected": {
+    "platform": "generic",
+    "group": "cpp-asan-uaf-main",
+    "signature": {
+      "ExceptionType": "heap-use-after-free",
+      "Message": "AddressSanitizer: heap-use-after-free on address <hex> at pc <hex> bp <hex> sp <hex>",
+      "TraceShape": "cac127e6432cd855afe56453f24b3d0e2b0fc3f0"
+    }
+  }
+}

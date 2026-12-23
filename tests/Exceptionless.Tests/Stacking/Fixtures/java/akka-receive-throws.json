@@ -1,0 +1,16 @@
+{
+  "description": "An Akka classic actor's receive partial function throws. The partial function is a class (PeriodicHarvest$$anonfun$receive$1) holding the app's code.",
+  "error": {
+    "type": "java.lang.IllegalStateException",
+    "message": "Harvest already running for dataset 4411",
+    "raw_stack_trace": "java.lang.IllegalStateException: Harvest already running for dataset 4411\n\tat harvest.PeriodicHarvest$$anonfun$receive$1.applyOrElse(PeriodicHarvest.scala:52)\n\tat akka.actor.Actor$class.aroundReceive(Actor.scala:465)\n\tat harvest.PeriodicHarvest.aroundReceive(PeriodicHarvest.scala:39)\n\tat akka.actor.ActorCell.receiveMessage(ActorCell.scala:516)\n\tat akka.actor.ActorCell.invoke(ActorCell.scala:487)\n\tat akka.dispatch.Mailbox.processMailbox(Mailbox.scala:238)\n\tat akka.dispatch.Mailbox.run(Mailbox.scala:220)\n\tat akka.dispatch.ForkJoinExecutorConfigurator$AkkaForkJoinTask.exec(AbstractDispatcher.scala:393)\n\tat scala.concurrent.forkjoin.ForkJoinTask.doExec(ForkJoinTask.java:260)\n\tat scala.concurrent.forkjoin.ForkJoinPool$WorkQueue.runTask(ForkJoinPool.java:1339)\n\tat scala.concurrent.forkjoin.ForkJoinPool.runWorker(ForkJoinPool.java:1979)\n\tat scala.concurrent.forkjoin.ForkJoinWorkerThread.run(ForkJoinWorkerThread.java:107)"
+  },
+  "expected": {
+    "platform": "java",
+    "group": "akka-harvest-receive",
+    "signature": {
+      "ExceptionType": "java.lang.IllegalStateException",
+      "Method": "harvest.PeriodicHarvest.receive.lambda"
+    }
+  }
+}

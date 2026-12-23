@@ -1,0 +1,16 @@
+{
+  "description": ".NET Framework on a German Windows install localizes 'at', 'in' and 'line'.",
+  "error": {
+    "type": "System.InvalidOperationException",
+    "message": "Der Vorgang ist aufgrund des aktuellen Zustands des Objekts ung\u00fcltig.",
+    "raw_stack_trace": "   bei Acme.Inventory.StockService.Reserve(Int32 productId, Int32 quantity) in D:\\build\\Acme.Inventory\\StockService.cs:Zeile 73.\n   bei Acme.Inventory.StockController.Post(ReserveRequest request) in D:\\build\\Acme.Inventory\\StockController.cs:Zeile 19."
+  },
+  "expected": {
+    "platform": "dotnet",
+    "group": "stock-reserve",
+    "signature": {
+      "ExceptionType": "System.InvalidOperationException",
+      "Method": "Acme.Inventory.StockService.Reserve"
+    }
+  }
+}

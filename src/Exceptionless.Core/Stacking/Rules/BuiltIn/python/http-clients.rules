@@ -1,0 +1,15 @@
+# HTTP clients
+# requests, httpx and aiohttp: the response status, and the socket error behind a failed connection, so a 404, a 503 and a refused connection from the same call are separate stacks.
+
+# "404 Client Error: Not Found for url: ..."
+# id code-http-error
+type:requests.exceptions.HTTPError message:"{code} * Error*" value:1??,2??,3??,4??,5?? -> code HttpStatus
+# "Client error '404 Not Found' for url '...'"
+# id code-http-status-error
+type:httpx.HTTPStatusError message:"* '{code} *" value:1??,2??,3??,4??,5?? -> code HttpStatus
+# "404, message='Not Found', url=URL('...')"
+# id code-client-response-error
+type:aiohttp.ClientResponseError,aiohttp.client_exceptions.ClientResponseError message:"{code}, message=*" value:1??,2??,3??,4??,5?? -> code HttpStatus
+# "... Failed to establish a new connection: [Errno 111] Connection refused"
+# id code-connection-error
+type:requests.exceptions.ConnectionError,urllib3.exceptions.* message:"*[Errno {code}]*" -> code Errno

@@ -1,0 +1,25 @@
+{
+  "description": "Near miss: the same race on the daily stats table is another code path and its own stack.",
+  "error": {
+    "type": "Error",
+    "message": "insert into `stat_daily` (`down`, `monitor_id`, `ping`, `ping_max`, `ping_min`, `timestamp`, `up`) values (219, 14, 0, 0, 0, 1733270400, 580) - Duplicate entry '14-1733270400' for key 'stat_daily_monitor_id_timestamp_unique'",
+    "raw_stack_trace": "Error: insert into `stat_daily` (`down`, `monitor_id`, `ping`, `ping_max`, `ping_min`, `timestamp`, `up`) values (219, 14, 0, 0, 0, 1733270400, 580) - Duplicate entry '14-1733270400' for key 'stat_daily_monitor_id_timestamp_unique'\n    at Packet.asError (/app/node_modules/mysql2/lib/packets/packet.js:738:17)\n    at Query.execute (/app/node_modules/mysql2/lib/commands/command.js:29:26)\n    at Connection.handlePacket (/app/node_modules/mysql2/lib/connection.js:481:34)\n    at PacketParser.onPacket (/app/node_modules/mysql2/lib/connection.js:97:12)\n    at PacketParser.executeStart (/app/node_modules/mysql2/lib/packet_parser.js:75:16)\n    at Socket.<anonymous> (/app/node_modules/mysql2/lib/connection.js:104:25)\n    at Socket.emit (node:events:519:28)\n    at addChunk (node:internal/streams/readable:559:12)\n    at readableAddChunkPushByteMode (node:internal/streams/readable:510:3)\n    at Readable.push (node:internal/streams/readable:390:5)",
+    "data": {
+      "@ext": {
+        "code": "ER_DUP_ENTRY",
+        "errno": 1062,
+        "sqlState": "23000"
+      }
+    }
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "knex-dup-stat-daily",
+    "signature": {
+      "ExceptionType": "Error",
+      "Method": "node_modules/mysql2/lib/packets/packet.js:asError",
+      "Code": "ER_DUP_ENTRY",
+      "Message": "insert into stat_daily"
+    }
+  }
+}

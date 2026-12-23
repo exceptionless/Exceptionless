@@ -1,0 +1,16 @@
+{
+  "description": "Chrome/Edge `Failed to fetch` whose top frame is a script that patched `window.fetch` (instrumentation/polyfill in a numbered webpack chunk); the caller is a plugin method; a Cloudflare Rocket Loader frame sits at the bottom.",
+  "error": {
+    "type": "TypeError",
+    "message": "Failed to fetch",
+    "raw_stack_trace": "TypeError: Failed to fetch\n    at window.fetch (https://app.example.space/js/7794.966d4f57d9986bf4.js:1:334095)\n    at CatalogBrowserPlugin.fetchAndLoadCatalog_ (https://app.example.space/js/7754.bfe9306618522426.js:140:567)\n    at Object.callback (https://app.example.space/js/7754.bfe9306618522426.js:139:10176)\n    at CommandPalettePlugin.executeCommand_ (https://app.example.space/js/2166.09e5c878e445e4a3.js:120:3682)\n    at HTMLDivElement.<anonymous> (https://app.example.space/js/2166.09e5c878e445e4a3.js:120:3419)\n    at HTMLDivElement.c (https://app.example.space/cdn-cgi/scripts/7d0fa10a/cloudflare-static/rocket-loader.min.js:1:9405)"
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "fetch-catalog",
+    "signature": {
+      "ExceptionType": "TypeError",
+      "Method": "js/chunk.js:fetchAndLoadCatalog_"
+    }
+  }
+}

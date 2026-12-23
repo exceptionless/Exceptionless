@@ -1,0 +1,12 @@
+{
+  "description": "The same bug in Safari.",
+  "error": {
+    "type": "TypeError",
+    "message": "undefined is not an object (evaluating 'order.customer.id')",
+    "raw_stack_trace": "submitOrder@http://localhost:5173/src/cart/checkout.ts:42:40\nonClick@http://localhost:5173/src/cart/CartPage.tsx:88:15\n@http://localhost:5173/node_modules/.vite/deps/react-dom.js?v=9f3c1a2b:3942:22\n[native code]"
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "checkout-submit-order"
+  }
+}

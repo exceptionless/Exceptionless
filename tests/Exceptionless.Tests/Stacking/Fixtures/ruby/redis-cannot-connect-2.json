@@ -1,0 +1,19 @@
+{
+  "description": "The same failure from another host after failover.",
+  "platform": null,
+  "submission_method": null,
+  "message": null,
+  "error": {
+    "type": "RedisClient::CannotConnectError",
+    "message": "Connection refused - connect(2) for 10.0.4.19:6379 (redis://10.0.4.19:6379)",
+    "raw_stack_trace": "/usr/local/bundle/gems/redis-client-0.22.1/lib/redis_client/ruby_connection.rb:142:in `rescue in connect'\n/usr/local/bundle/gems/redis-client-0.22.1/lib/redis_client/ruby_connection.rb:126:in `connect'\n/usr/local/bundle/gems/redis-client-0.22.1/lib/redis_client.rb:794:in `block in connect'\n/usr/local/bundle/gems/redis-client-0.22.1/lib/redis_client.rb:743:in `ensure_connected'\n/usr/local/bundle/gems/redis-client-0.22.1/lib/redis_client.rb:295:in `call_v'\n/usr/local/bundle/gems/sidekiq-7.2.4/lib/sidekiq/client.rb:280:in `atomic_push'\n/usr/local/bundle/gems/sidekiq-7.2.4/lib/sidekiq/client.rb:91:in `push'\n/usr/local/bundle/gems/sidekiq-7.2.4/lib/sidekiq/job.rb:372:in `client_push'\n/usr/local/bundle/gems/sidekiq-7.2.4/lib/sidekiq/job.rb:209:in `perform_async'\n/app/app/controllers/invoices_controller.rb:29:in `send_reminder'"
+  },
+  "expected": {
+    "platform": "ruby",
+    "group": "redis-send-reminder",
+    "signature": {
+      "ExceptionType": "RedisClient::CannotConnectError",
+      "Method": "controllers/invoices_controller.rb:send_reminder"
+    }
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "description": "Near miss: the same unhandled call fails with 503 instead of a network error (status 0). A different HTTP status is a different problem.",
+  "error": {
+    "type": "Error",
+    "message": "Uncaught (in promise): Se: {\"headers\":{\"normalizedNames\":{},\"lazyUpdate\":null,\"headers\":{}},\"status\":503,\"statusText\":\"Service Unavailable\",\"url\":\"https://sso.example.com/auth/realms/management/.well-known/openid-configuration\",\"ok\":false,\"name\":\"HttpErrorResponse\",\"message\":\"Http failure response for https://sso.example.com/auth/realms/management/.well-known/openid-configuration: 503 Service Unavailable\",\"error\":null}",
+    "raw_stack_trace": "Error: Uncaught (in promise): Se: {\"headers\":{\"normalizedNames\":{},\"lazyUpdate\":null,\"headers\":{}},\"status\":503,\"statusText\":\"Service Unavailable\",\"url\":\"https://sso.example.com/auth/realms/management/.well-known/openid-configuration\",\"ok\":false,\"name\":\"HttpErrorResponse\",\"message\":\"Http failure response for https://sso.example.com/auth/realms/management/.well-known/openid-configuration: 503 Service Unavailable\",\"error\":null}\n    at z (https://admin.example.com/polyfills.974e56a2f7b98a12.js:1:16026)\n    at z (https://admin.example.com/polyfills.974e56a2f7b98a12.js:1:15561)\n    at https://admin.example.com/polyfills.974e56a2f7b98a12.js:1:16874\n    at v.invokeTask (https://admin.example.com/polyfills.974e56a2f7b98a12.js:1:7223)\n    at Object.onInvokeTask (https://admin.example.com/main.9f1d51fe6882ab72.js:1:640761)\n    at v.invokeTask (https://admin.example.com/polyfills.974e56a2f7b98a12.js:1:7144)\n    at M.runTask (https://admin.example.com/polyfills.974e56a2f7b98a12.js:1:2618)\n    at _ (https://admin.example.com/polyfills.974e56a2f7b98a12.js:1:9238)\n    at p.invokeTask [as invoke] (https://admin.example.com/polyfills.974e56a2f7b98a12.js:1:8304)\n    at Z (https://admin.example.com/polyfills.974e56a2f7b98a12.js:1:20793)"
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "angular-oidc-status503"
+  }
+}

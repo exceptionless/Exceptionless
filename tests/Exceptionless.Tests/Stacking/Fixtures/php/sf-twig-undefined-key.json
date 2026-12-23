@@ -1,0 +1,25 @@
+{
+  "description": "Symfony + Twig: a warning in a template. Twig wraps it in RuntimeError naming the template; the warning itself runs in Twig's compiled cache class __TwigTemplate_<hash> under var/cache. The compiled class name changes whenever Twig or its extensions are upgraded, so the controller that rendered the template is the stable app location.",
+  "platform": null,
+  "submission_method": null,
+  "message": null,
+  "error": {
+    "type": "Twig\\Error\\RuntimeError",
+    "message": "An exception has been thrown during the rendering of a template (\"Warning: Undefined array key \"price\"\") in \"product/show.html.twig\" at line 12.",
+    "platform": "php",
+    "raw_stack_trace": "#0 /var/www/app/vendor/twig/twig/src/Template.php(358): Twig\\Template->yield(Array, Array)\n#1 /var/www/app/vendor/twig/twig/src/Template.php(373): Twig\\Template->display(Array)\n#2 /var/www/app/vendor/twig/twig/src/TemplateWrapper.php(51): Twig\\Template->render(Array, Array)\n#3 /var/www/app/vendor/twig/twig/src/Environment.php(333): Twig\\TemplateWrapper->render(Array)\n#4 /var/www/app/vendor/symfony/framework-bundle/Controller/AbstractController.php(448): Twig\\Environment->render('product/show.ht...', Array)\n#5 /var/www/app/vendor/symfony/framework-bundle/Controller/AbstractController.php(453): Symfony\\Bundle\\FrameworkBundle\\Controller\\AbstractController->doRenderView('product/show.ht...', NULL, Array, 'render')\n#6 /var/www/app/src/Controller/ProductController.php(42): Symfony\\Bundle\\FrameworkBundle\\Controller\\AbstractController->render('product/show.ht...', Array)\n#7 /var/www/app/vendor/symfony/http-kernel/HttpKernel.php(181): App\\Controller\\ProductController->show(Object(App\\Entity\\Product))\n#8 /var/www/app/vendor/symfony/http-kernel/HttpKernel.php(76): Symfony\\Component\\HttpKernel\\HttpKernel->handleRaw(Object(Symfony\\Component\\HttpFoundation\\Request), 1)\n#9 /var/www/app/vendor/symfony/http-kernel/Kernel.php(197): Symfony\\Component\\HttpKernel\\HttpKernel->handle(Object(Symfony\\Component\\HttpFoundation\\Request), 1, true)\n#10 /var/www/app/vendor/symfony/runtime/Runner/Symfony/HttpKernelRunner.php(35): Symfony\\Component\\HttpKernel\\Kernel->handle(Object(Symfony\\Component\\HttpFoundation\\Request))\n#11 /var/www/app/vendor/autoload_runtime.php(29): Symfony\\Component\\Runtime\\Runner\\Symfony\\HttpKernelRunner->run()\n#12 /var/www/app/public/index.php(5): require_once('/var/www/app/ve...')\n#13 {main}",
+    "inner": {
+      "type": "ErrorException",
+      "message": "Warning: Undefined array key \"price\"",
+      "raw_stack_trace": "#0 /var/www/app/var/cache/prod/twig/8c/8c1e4a2b7d9f0e3c5a6b8d1f2e4c7a90.php(58): Symfony\\Component\\ErrorHandler\\ErrorHandler->handleError(2, 'Undefined array...', '/var/www/app/va...', 58)\n#1 /var/www/app/vendor/twig/twig/src/Template.php(402): __TwigTemplate_8c1e4a2b7d9f0e3c5a6b8d1f2e4c7a90->doDisplay(Array, Array)\n#2 /var/www/app/vendor/twig/twig/src/Template.php(358): Twig\\Template->yield(Array, Array)\n#3 /var/www/app/vendor/twig/twig/src/Template.php(373): Twig\\Template->display(Array)\n#2 /var/www/app/vendor/twig/twig/src/TemplateWrapper.php(51): Twig\\Template->render(Array, Array)\n#3 /var/www/app/vendor/twig/twig/src/Environment.php(333): Twig\\TemplateWrapper->render(Array)\n#4 /var/www/app/vendor/symfony/framework-bundle/Controller/AbstractController.php(448): Twig\\Environment->render('product/show.ht...', Array)\n#5 /var/www/app/vendor/symfony/framework-bundle/Controller/AbstractController.php(453): Symfony\\Bundle\\FrameworkBundle\\Controller\\AbstractController->doRenderView('product/show.ht...', NULL, Array, 'render')\n#6 /var/www/app/src/Controller/ProductController.php(42): Symfony\\Bundle\\FrameworkBundle\\Controller\\AbstractController->render('product/show.ht...', Array)\n#7 /var/www/app/vendor/symfony/http-kernel/HttpKernel.php(181): App\\Controller\\ProductController->show(Object(App\\Entity\\Product))\n#8 /var/www/app/vendor/symfony/http-kernel/HttpKernel.php(76): Symfony\\Component\\HttpKernel\\HttpKernel->handleRaw(Object(Symfony\\Component\\HttpFoundation\\Request), 1)\n#9 /var/www/app/vendor/symfony/http-kernel/Kernel.php(197): Symfony\\Component\\HttpKernel\\HttpKernel->handle(Object(Symfony\\Component\\HttpFoundation\\Request), 1, true)\n#10 /var/www/app/vendor/symfony/runtime/Runner/Symfony/HttpKernelRunner.php(35): Symfony\\Component\\HttpKernel\\Kernel->handle(Object(Symfony\\Component\\HttpFoundation\\Request))\n#11 /var/www/app/vendor/autoload_runtime.php(29): Symfony\\Component\\Runtime\\Runner\\Symfony\\HttpKernelRunner->run()\n#12 /var/www/app/public/index.php(5): require_once('/var/www/app/ve...')\n#13 {main}"
+    }
+  },
+  "expected": {
+    "platform": "php",
+    "group": "twig-product-show-price",
+    "signature": {
+      "ExceptionType": "ErrorException",
+      "Method": "App\\Controller\\ProductController::show"
+    }
+  }
+}

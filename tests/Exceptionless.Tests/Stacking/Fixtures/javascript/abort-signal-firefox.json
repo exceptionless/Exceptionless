@@ -1,0 +1,18 @@
+{
+  "description": "The same teardown abort in Firefox, which words AbortError as `The operation was aborted. ` (with a trailing space) and prints the anonymous frame as `@url`.",
+  "submission_method": "onunhandledrejection",
+  "error": {
+    "type": "AbortError",
+    "message": "The operation was aborted. ",
+    "raw_stack_trace": "@https://phoenix.example.com/s/acme/assets/index-BeUAedO-.js:4868:3648\no@https://phoenix.example.com/s/acme/assets/vendor-DJDccbaX.js:12:14613\ncomplete@https://phoenix.example.com/s/acme/assets/vendor-DJDccbaX.js:12:15084\n@https://phoenix.example.com/s/acme/assets/index-BeUAedO-.js:4868:3570"
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "abort-teardown",
+    "signature": {
+      "ExceptionType": "AbortError",
+      "Method": "assets/index.js",
+      "Message": "The operation was aborted"
+    }
+  }
+}

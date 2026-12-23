@@ -1,0 +1,27 @@
+{
+  "description": "Rails: gem frames are skipped and the block label folds into its method.",
+  "error": {
+    "type": "ActiveRecord::RecordInvalid",
+    "message": "Validation failed: Email has already been taken",
+    "raw_stack_trace": "/usr/local/bundle/gems/activerecord-7.1.3/lib/active_record/persistence.rb:612:in 'ActiveRecord::Persistence#save!'\n/app/app/services/order_placer.rb:18:in 'block in OrderPlacer#call'\n/usr/local/bundle/gems/activerecord-7.1.3/lib/active_record/transactions.rb:209:in 'transaction'\n/app/app/services/order_placer.rb:12:in 'OrderPlacer#call'\n/app/app/controllers/orders_controller.rb:9:in 'OrdersController#create'"
+  },
+  "expected": {
+    "platform": "ruby",
+    "group": "order-placer-call",
+    "signature": {
+      "ExceptionType": "ActiveRecord::RecordInvalid",
+      "Method": "services/order_placer.rb:call"
+    },
+    "frames": [
+      {
+        "name": "save!",
+        "declaring_type": "ActiveRecord::Persistence"
+      },
+      {
+        "name": "block in OrderPlacer#call",
+        "file_name": "/app/app/services/order_placer.rb",
+        "line_number": 18
+      }
+    ]
+  }
+}

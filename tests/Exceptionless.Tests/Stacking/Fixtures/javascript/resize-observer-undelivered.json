@@ -1,0 +1,16 @@
+{
+  "description": "Chrome 105+, Firefox and Safari word the same ResizeObserver loop notice as the spec does.",
+  "platform": "javascript",
+  "submission_method": "onerror",
+  "error": {
+    "type": "Error",
+    "message": "ResizeObserver loop completed with undelivered notifications."
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "resize-observer-loop",
+    "signature": {
+      "Rule": "resize-observer-loop"
+    }
+  }
+}

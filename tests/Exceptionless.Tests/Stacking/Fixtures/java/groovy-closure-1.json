@@ -1,0 +1,17 @@
+{
+  "description": "A Groovy closure is named after the method it's in, so its number doesn't split stacks.",
+  "error": {
+    "type": "java.lang.NullPointerException",
+    "message": "Cannot invoke method total() on null object",
+    "platform": "groovy",
+    "raw_stack_trace": "java.lang.NullPointerException: Cannot invoke method total() on null object\n\tat com.acme.orders.OrderService$_summarize_closure1.doCall(OrderService.groovy:21)\n\tat com.acme.orders.OrderService.summarize(OrderService.groovy:20)\n\tat com.acme.orders.OrderController.show(OrderController.groovy:12)"
+  },
+  "expected": {
+    "platform": "java",
+    "group": "groovy-summarize",
+    "signature": {
+      "ExceptionType": "java.lang.NullPointerException",
+      "Method": "com.acme.orders.OrderService.summarize.lambda"
+    }
+  }
+}

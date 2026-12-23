@@ -1,0 +1,17 @@
+{
+  "description": "Xamarin.Forms iOS (Mono format, [0x..] offsets, managed-to-native wrapper line). No app frame except Application.Main, which every UI callback runs under, so the library throw site and the message identify it.",
+  "error": {
+    "type": "System.NullReferenceException",
+    "message": "Object reference not set to an instance of an object",
+    "raw_stack_trace": "  at Xamarin.Forms.Platform.iOS.ListViewRenderer+ListViewDataSource.NumberOfSections (UIKit.UITableView tableView) [0x00000] in D:\\agent_work\\1\\s\\Xamarin.Forms.Platform.iOS\\Renderers\\ListViewRenderer.cs:944\n  at (wrapper managed-to-native) UIKit.UIApplication:UIApplicationMain (int,string[],intptr,intptr)\n  at UIKit.UIApplication.Main (System.String[] args, System.IntPtr principal, System.IntPtr delegate) [0x00005] in /Users/builder/data/lanes/5665/db807ec9/source/xamarin-macios/src/UIKit/UIApplication.cs:79\n  at UIKit.UIApplication.Main (System.String[] args, System.String principalClassName, System.String delegateClassName) [0x00038] in /Users/builder/data/lanes/5665/db807ec9/source/xamarin-macios/src/UIKit/UIApplication.cs:63\n  at UIKit.UIApplication.Main (System.String[] args, System.Type principalClass, System.Type delegateClass) [0x00000] in /Users/builder/data/lanes/5665/db807ec9/source/xamarin-macios/src/UIKit/UIApplication.cs:68\n  at Acme.Mobile.iOS.Application.Main (System.String[] args) [0x00001] in Acme.Mobile.iOS\\Application.cs:26"
+  },
+  "expected": {
+    "platform": "dotnet",
+    "group": "xf-ios-listview-nre",
+    "signature": {
+      "ExceptionType": "System.NullReferenceException",
+      "Method": "Xamarin.Forms.Platform.iOS.ListViewRenderer.ListViewDataSource.NumberOfSections",
+      "Message": "Object reference not set to an instance of an object"
+    }
+  }
+}

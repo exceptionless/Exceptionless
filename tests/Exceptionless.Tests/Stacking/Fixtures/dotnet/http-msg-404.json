@@ -1,0 +1,17 @@
+{
+  "description": ".NET Core 3.1 / .NET Framework HttpRequestException has no StatusCode property: the status is only in the message. 404 at the carrier client.",
+  "error": {
+    "type": "System.Net.Http.HttpRequestException",
+    "message": "Response status code does not indicate success: 404 (Not Found).",
+    "raw_stack_trace": "   at System.Net.Http.HttpResponseMessage.EnsureSuccessStatusCode()\n   at Acme.Shipping.CarrierClient.GetRatesAsync(Shipment shipment) in /src/Acme.Shipping/CarrierClient.cs:line 40\n   at Acme.Shipping.RateService.QuoteAsync(Order order) in /src/Acme.Shipping/RateService.cs:line 22"
+  },
+  "expected": {
+    "platform": "dotnet",
+    "group": "carrier-404-msg",
+    "signature": {
+      "ExceptionType": "System.Net.Http.HttpRequestException",
+      "Method": "Acme.Shipping.CarrierClient.GetRatesAsync",
+      "StatusCode": "404"
+    }
+  }
+}

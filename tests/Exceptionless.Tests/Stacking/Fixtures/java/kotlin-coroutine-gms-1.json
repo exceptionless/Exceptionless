@@ -1,0 +1,16 @@
+{
+  "description": "A coroutine lambda calls Task.getResult() on an unfinished Play services Task. Obfuscated Play services frames (zzu.zzb, Unknown Source:121) are library code.",
+  "error": {
+    "type": "java.lang.IllegalStateException",
+    "message": "Task is not yet complete",
+    "raw_stack_trace": "java.lang.IllegalStateException: Task is not yet complete\n\tat com.google.android.gms.common.internal.Preconditions.checkState(Unknown Source:29)\n\tat com.google.android.gms.tasks.zzu.zzb(Unknown Source:121)\n\tat com.google.android.gms.tasks.zzu.getResult(Unknown Source:12)\n\tat com.acme.maps.model.Repository$getOwner$1.invokeSuspend(Repository.kt:53)"
+  },
+  "expected": {
+    "platform": "java",
+    "group": "coroutine-get-owner",
+    "signature": {
+      "ExceptionType": "java.lang.IllegalStateException",
+      "Method": "com.acme.maps.model.Repository.getOwner.lambda"
+    }
+  }
+}

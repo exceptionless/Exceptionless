@@ -1,0 +1,17 @@
+{
+  "description": "The same worker error on another page load: a different blob UUID.",
+  "error": {
+    "type": "Error",
+    "message": "Uncaught ReferenceError: un is not defined",
+    "raw_stack_trace": "Error: Uncaught ReferenceError: un is not defined\n    at blob:https://maps.example.com/0d9e8f7a-6b5c-4d3e-8f2a-9b8c7d6e5f4a:7:640456"
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "blob-worker-un",
+    "signature": {
+      "ExceptionType": "Error",
+      "Method": "blob",
+      "Message": "Uncaught ReferenceError: un is not defined"
+    }
+  }
+}

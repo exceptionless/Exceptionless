@@ -1,0 +1,17 @@
+{
+  "description": "The same script on pandas 2.x / Python 3.12 under pyenv: newer pandas prints the Cython index file without its directory and other line numbers; another missing label.",
+  "error": {
+    "type": "KeyError",
+    "message": "'float32'",
+    "raw_stack_trace": "Traceback (most recent call last):\n  File \"/home/dev/.pyenv/versions/3.12.1/lib/python3.12/site-packages/pandas/core/indexes/base.py\", line 3790, in get_loc\n    return self._engine.get_loc(casted_key)\n  File \"index.pyx\", line 152, in pandas._libs.index.IndexEngine.get_loc\n  File \"index.pyx\", line 181, in pandas._libs.index.IndexEngine.get_loc\n  File \"pandas/_libs/hashtable_class_helper.pxi\", line 7080, in pandas._libs.hashtable.PyObjectHashTable.get_item\n  File \"pandas/_libs/hashtable_class_helper.pxi\", line 7088, in pandas._libs.hashtable.PyObjectHashTable.get_item\nKeyError: 'float32'\n\nThe above exception was the direct cause of the following exception:\n\nTraceback (most recent call last):\n  File \"/home/dev/stepik/test.py\", line 9, in <module>\n    print(dt['float32'])\n  File \"/home/dev/.pyenv/versions/3.12.1/lib/python3.12/site-packages/pandas/core/series.py\", line 942, in __getitem__\n    return self._get_value(key)\n  File \"/home/dev/.pyenv/versions/3.12.1/lib/python3.12/site-packages/pandas/core/series.py\", line 1051, in _get_value\n    loc = self.index.get_loc(label)\n  File \"/home/dev/.pyenv/versions/3.12.1/lib/python3.12/site-packages/pandas/core/indexes/base.py\", line 3792, in get_loc\n    raise KeyError(key) from err\nKeyError: 'float32'",
+    "platform": "python"
+  },
+  "expected": {
+    "platform": "python",
+    "group": "pandas-series-label",
+    "signature": {
+      "ExceptionType": "KeyError",
+      "Method": "stepik/test.py:module"
+    }
+  }
+}

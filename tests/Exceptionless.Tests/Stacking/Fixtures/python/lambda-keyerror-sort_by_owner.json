@@ -1,0 +1,17 @@
+{
+  "description": "KeyError inside a sort-key lambda in sort_by_owner. Two different lambdas in one file are different code; both print '<lambda>' as the function, so the lambda should be named after the function that defines it.",
+  "error": {
+    "type": "KeyError",
+    "message": "'owner'",
+    "raw_stack_trace": "Traceback (most recent call last):\n  File \"/app/worker.py\", line 8, in show\n    fn()\n    ~~^^\n  File \"/app/worker.py\", line 23, in <lambda>\n    \"lambda2\": lambda: totals.sort_by_owner([{\"owner\": 1}, {}]),\n                       ~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^\n  File \"/app/reports/totals.py\", line 14, in sort_by_owner\n    return sorted(rows, key=lambda r: r[\"owner\"])\n  File \"/app/reports/totals.py\", line 14, in <lambda>\n    return sorted(rows, key=lambda r: r[\"owner\"])\n                                      ~^^^^^^^^^\nKeyError: 'owner'",
+    "platform": "python"
+  },
+  "expected": {
+    "platform": "python",
+    "group": "lambda-sort-by-owner",
+    "signature": {
+      "ExceptionType": "KeyError",
+      "Method": "reports/totals.py:sort_by_owner"
+    }
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "description": "The same error in Chrome, which prints the method with its receiver class.",
+  "error": {
+    "type": "TypeError",
+    "message": "Cannot read properties of undefined (reading 'length')",
+    "raw_stack_trace": "TypeError: Cannot read properties of undefined (reading 'length')\n    at ChartEngine.createDataSet (https://charts.example.com/js/chartiq.3120ae4c09da7892a808.js:2:263885)\n    at ChartEngine.setTimeZone (https://charts.example.com/js/chartiq.3120ae4c09da7892a808.js:2:153316)\n    at loadChart (https://charts.example.com/js/common-756fe656.bba6ef11f11f4183f8f7.js:2:6314)"
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "chartiq-createdataset",
+    "signature": {
+      "ExceptionType": "TypeError",
+      "Method": "js/chartiq.js:createDataSet"
+    }
+  }
+}

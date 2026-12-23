@@ -1,0 +1,17 @@
+{
+  "description": "AngularJS unhandled rejections have no stack and embed the rejected value.",
+  "platform": "javascript",
+  "submission_method": "$exceptionHandler",
+  "error": {
+    "type": "Error",
+    "message": "Possibly unhandled rejection: {\"status\":500,\"config\":{\"url\":\"/api/orders/1234\"}}"
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "angularjs-rejection",
+    "signature": {
+      "ExceptionType": "Error",
+      "Message": "Possibly unhandled rejection"
+    }
+  }
+}

@@ -2105,6 +2105,62 @@
   },
   {
     "method": "GET",
+    "route": "/api/v2/projects/{id:objectid}/stacking",
+    "displayName": "HTTP: GET api/v2/projects/{id:objectid}/stacking",
+    "tags": [
+      "Project"
+    ],
+    "allowAnonymous": false,
+    "authorizationPolicies": [
+      "UserPolicy"
+    ],
+    "authorizationRoles": [],
+    "authenticationSchemes": []
+  },
+  {
+    "method": "PUT",
+    "route": "/api/v2/projects/{id:objectid}/stacking",
+    "displayName": "HTTP: PUT api/v2/projects/{id:objectid}/stacking",
+    "tags": [
+      "Project"
+    ],
+    "allowAnonymous": false,
+    "authorizationPolicies": [
+      "UserPolicy"
+    ],
+    "authorizationRoles": [],
+    "authenticationSchemes": []
+  },
+  {
+    "method": "GET",
+    "route": "/api/v2/projects/{id:objectid}/stacking/preview",
+    "displayName": "HTTP: GET api/v2/projects/{id:objectid}/stacking/preview",
+    "tags": [
+      "Project"
+    ],
+    "allowAnonymous": false,
+    "authorizationPolicies": [
+      "UserPolicy"
+    ],
+    "authorizationRoles": [],
+    "authenticationSchemes": []
+  },
+  {
+    "method": "POST",
+    "route": "/api/v2/projects/{id:objectid}/stacking/test",
+    "displayName": "HTTP: POST api/v2/projects/{id:objectid}/stacking/test",
+    "tags": [
+      "Project"
+    ],
+    "allowAnonymous": false,
+    "authorizationPolicies": [
+      "UserPolicy"
+    ],
+    "authorizationRoles": [],
+    "authenticationSchemes": []
+  },
+  {
+    "method": "GET",
     "route": "/api/v2/projects/{id:objectid}/{integration:minlength(1)}/notifications",
     "displayName": "HTTP: GET api/v2/projects/{id:objectid}/{integration:minlength(1)}/notifications",
     "tags": [

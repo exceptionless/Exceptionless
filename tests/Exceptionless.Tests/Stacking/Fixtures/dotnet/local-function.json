@@ -1,0 +1,16 @@
+{
+  "description": "Local functions stack as Method.LocalFunction.",
+  "error": {
+    "type": "System.InvalidOperationException",
+    "message": "Sequence contains no elements",
+    "raw_stack_trace": "   at System.Linq.ThrowHelper.ThrowNoElementsException()\n   at System.Linq.Enumerable.First[TSource](IEnumerable`1 source)\n   at Acme.Import.Importer.<ProcessAsync>g__Validate|4_0(Row row) in /src/Acme.Import/Importer.cs:line 61\n   at Acme.Import.Importer.ProcessAsync(Stream stream) in /src/Acme.Import/Importer.cs:line 40"
+  },
+  "expected": {
+    "platform": "dotnet",
+    "group": "local-function",
+    "signature": {
+      "ExceptionType": "System.InvalidOperationException",
+      "Method": "Acme.Import.Importer.ProcessAsync.Validate"
+    }
+  }
+}

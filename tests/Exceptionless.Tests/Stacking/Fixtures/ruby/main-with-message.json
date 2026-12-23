@@ -1,0 +1,16 @@
+{
+  "description": "Ruby's first line carries the message and type; a script's top level is <main>.",
+  "error": {
+    "type": "ArgumentError",
+    "message": "bad row",
+    "raw_stack_trace": "/app/lib/importer.rb:12:in 'Importer#run': bad row (ArgumentError)\n\tfrom /app/bin/import.rb:5:in '<main>'"
+  },
+  "expected": {
+    "platform": "ruby",
+    "group": "importer-run",
+    "signature": {
+      "ExceptionType": "ArgumentError",
+      "Method": "lib/importer.rb:run"
+    }
+  }
+}

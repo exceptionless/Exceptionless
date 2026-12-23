@@ -1,0 +1,25 @@
+{
+  "description": ".NET 5+ HttpClient timeout: TaskCanceledException with an inner TimeoutException. A slow dependency, which is a real problem worth its own stack.",
+  "error": {
+    "type": "System.Threading.Tasks.TaskCanceledException",
+    "message": "The request was canceled due to the configured HttpClient.Timeout of 100 seconds elapsing.",
+    "raw_stack_trace": "   at System.Net.Http.HttpClient.HandleFailure(Exception e, Boolean telemetryStarted, HttpResponseMessage response, CancellationTokenSource cts, CancellationToken cancellationToken, CancellationTokenSource pendingRequestsCts)\n   at System.Net.Http.HttpClient.<SendAsync>g__Core|83_0(HttpRequestMessage request, HttpCompletionOption completionOption, CancellationTokenSource cts, Boolean disposeCts, CancellationTokenSource pendingRequestsCts, CancellationToken originalCancellationToken)\n   at Acme.Inventory.InventoryClient.PullAsync(String sku) in /src/Acme.Inventory/InventoryClient.cs:line 27\n   at Acme.Web.Controllers.StockController.Get(String sku) in /src/Acme.Web/Controllers/StockController.cs:line 15",
+    "inner": {
+      "type": "System.TimeoutException",
+      "message": "A task was canceled.",
+      "inner": {
+        "type": "System.Threading.Tasks.TaskCanceledException",
+        "message": "A task was canceled.",
+        "raw_stack_trace": "   at System.Threading.Tasks.TaskCompletionSourceWithCancellation`1.WaitWithCancellationAsync(CancellationToken cancellationToken)\n   at System.Net.Http.HttpConnectionPool.GetHttp11ConnectionAsync(HttpRequestMessage request, Boolean async, CancellationToken cancellationToken)\n   at System.Net.Http.HttpConnectionPool.SendWithVersionDetectionAndRetryAsync(HttpRequestMessage request, Boolean async, Boolean doRequestAuth, CancellationToken cancellationToken)\n   at System.Net.Http.DiagnosticsHandler.SendAsyncCore(HttpRequestMessage request, Boolean async, CancellationToken cancellationToken)\n   at System.Net.Http.RedirectHandler.SendAsync(HttpRequestMessage request, Boolean async, CancellationToken cancellationToken)\n   at System.Net.Http.HttpClient.<SendAsync>g__Core|83_0(HttpRequestMessage request, HttpCompletionOption completionOption, CancellationTokenSource cts, Boolean disposeCts, CancellationTokenSource pendingRequestsCts, CancellationToken originalCancellationToken)"
+      }
+    }
+  },
+  "expected": {
+    "platform": "dotnet",
+    "group": "inventory-http-timeout",
+    "signature": {
+      "ExceptionType": "System.TimeoutException",
+      "Method": "Acme.Inventory.InventoryClient.PullAsync"
+    }
+  }
+}

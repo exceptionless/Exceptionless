@@ -1,0 +1,17 @@
+{
+  "description": "R8 release build: the activity keeps its class name (it's in the manifest) but its methods are renamed (n) and the DAO class is renamed (l2.b). Method names change every build.",
+  "error": {
+    "type": "java.lang.IllegalStateException",
+    "message": "Could not execute method for android:onClick",
+    "raw_stack_trace": "java.lang.IllegalStateException: Could not execute method for android:onClick\n\tat android.support.v7.app.AppCompatViewInflater$DeclaredOnClickListener.onClick(AppCompatViewInflater.java:293)\n\tat android.view.View.performClick(View.java:5612)\n\tat android.view.View$PerformClick.run(View.java:22288)\n\tat android.os.Handler.handleCallback(Handler.java:751)\n\tat android.os.Handler.dispatchMessage(Handler.java:95)\n\tat android.os.Looper.loop(Looper.java:154)\n\tat android.app.ActivityThread.main(ActivityThread.java:6123)\n\tat java.lang.reflect.Method.invoke(Native Method)\n\tat com.android.internal.os.ZygoteInit$MethodAndArgsCaller.run(ZygoteInit.java:867)\n\tat com.android.internal.os.ZygoteInit.main(ZygoteInit.java:757)\nCaused by: java.lang.reflect.InvocationTargetException\n\tat java.lang.reflect.Method.invoke(Native Method)\n\tat android.support.v7.app.AppCompatViewInflater$DeclaredOnClickListener.onClick(AppCompatViewInflater.java:288)\n\tat android.view.View.performClick(View.java:5612)\n\tat android.view.View$PerformClick.run(View.java:22288)\n\tat android.os.Handler.handleCallback(Handler.java:751)\n\tat android.os.Handler.dispatchMessage(Handler.java:95)\n\tat android.os.Looper.loop(Looper.java:154)\n\tat android.app.ActivityThread.main(ActivityThread.java:6123)\n\tat java.lang.reflect.Method.invoke(Native Method)\n\tat com.android.internal.os.ZygoteInit$MethodAndArgsCaller.run(ZygoteInit.java:867)\n\tat com.android.internal.os.ZygoteInit.main(ZygoteInit.java:757)\nCaused by: java.lang.IllegalStateException: Cannot access database on the main thread since it may potentially lock the UI for a long periods of time.\n\tat androidx.room.RoomDatabase.assertNotMainThread(RoomDatabase.java:137)\n\tat androidx.room.RoomDatabase.query(RoomDatabase.java:165)\n\tat l2.b.a(SourceFile:12)\n\tat com.acme.app.View.SignUpActivity.n(SourceFile:3)\n\tat java.lang.reflect.Method.invoke(Native Method)\n\tat android.support.v7.app.AppCompatViewInflater$DeclaredOnClickListener.onClick(AppCompatViewInflater.java:288)\n\tat android.view.View.performClick(View.java:5612)\n\tat android.view.View$PerformClick.run(View.java:22288)\n\tat android.os.Handler.handleCallback(Handler.java:751)\n\tat android.os.Handler.dispatchMessage(Handler.java:95)\n\tat android.os.Looper.loop(Looper.java:154)\n\tat android.app.ActivityThread.main(ActivityThread.java:6123)\n\tat java.lang.reflect.Method.invoke(Native Method)\n\tat com.android.internal.os.ZygoteInit$MethodAndArgsCaller.run(ZygoteInit.java:867)\n\tat com.android.internal.os.ZygoteInit.main(ZygoteInit.java:757)"
+  },
+  "expected": {
+    "platform": "java",
+    "group": "r8-room-main",
+    "signature": {
+      "ExceptionType": "java.lang.IllegalStateException",
+      "Method": "<obfuscated>",
+      "Message": "Cannot access database on the main thread since it may potentially lock the UI for a long periods of time."
+    }
+  }
+}

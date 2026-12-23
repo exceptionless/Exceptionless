@@ -1,0 +1,21 @@
+{
+  "description": "Guzzle ClientException: the CRM returned 404 for a contact. The message carries the method, URL, status and a body excerpt; the status code tells problems apart.",
+  "platform": null,
+  "submission_method": null,
+  "message": null,
+  "error": {
+    "type": "GuzzleHttp\\Exception\\ClientException",
+    "message": "Client error: `GET https://crm.example.com/api/contacts/48213` resulted in a `404 Not Found` response:\n{\"error\":\"contact not found\"}\n",
+    "platform": "php",
+    "raw_stack_trace": "#0 /var/www/html/vendor/guzzlehttp/guzzle/src/Middleware.php(72): GuzzleHttp\\Exception\\RequestException::create(Object(GuzzleHttp\\Psr7\\Request), Object(GuzzleHttp\\Psr7\\Response), NULL, Array, NULL)\n#1 /var/www/html/vendor/guzzlehttp/promises/src/Promise.php(209): GuzzleHttp\\Middleware::GuzzleHttp\\{closure}(Object(GuzzleHttp\\Psr7\\Response))\n#2 /var/www/html/vendor/guzzlehttp/promises/src/Promise.php(158): GuzzleHttp\\Promise\\Promise::callHandler(1, Object(GuzzleHttp\\Psr7\\Response), NULL)\n#3 /var/www/html/vendor/guzzlehttp/promises/src/TaskQueue.php(52): GuzzleHttp\\Promise\\Promise::GuzzleHttp\\Promise\\{closure}()\n#4 /var/www/html/vendor/guzzlehttp/promises/src/Promise.php(251): GuzzleHttp\\Promise\\TaskQueue->run(true)\n#5 /var/www/html/vendor/guzzlehttp/promises/src/Promise.php(227): GuzzleHttp\\Promise\\Promise->invokeWaitFn()\n#6 /var/www/html/vendor/guzzlehttp/promises/src/Promise.php(272): GuzzleHttp\\Promise\\Promise->waitIfPending()\n#7 /var/www/html/vendor/guzzlehttp/promises/src/Promise.php(229): GuzzleHttp\\Promise\\Promise->invokeWaitList()\n#8 /var/www/html/vendor/guzzlehttp/promises/src/Promise.php(69): GuzzleHttp\\Promise\\Promise->waitIfPending()\n#9 /var/www/html/vendor/guzzlehttp/guzzle/src/Client.php(189): GuzzleHttp\\Promise\\Promise->wait()\n#10 /var/www/html/app/Services/CrmClient.php(34): GuzzleHttp\\Client->request('GET', 'contacts/48213', Array)\n#11 /var/www/html/app/Jobs/SyncContact.php(27): App\\Services\\CrmClient->contact('48213')\n#12 /var/www/html/vendor/laravel/framework/src/Illuminate/Container/BoundMethod.php(36): App\\Jobs\\SyncContact->handle(Object(App\\Services\\CrmClient))\n#13 {main}"
+  },
+  "expected": {
+    "platform": "php",
+    "group": "crm-contact-404",
+    "signature": {
+      "ExceptionType": "GuzzleHttp\\Exception\\ClientException",
+      "Method": "App\\Services\\CrmClient::contact",
+      "HttpStatus": "404"
+    }
+  }
+}

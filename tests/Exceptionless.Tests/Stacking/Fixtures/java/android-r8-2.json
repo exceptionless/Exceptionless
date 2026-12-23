@@ -1,0 +1,12 @@
+{
+  "description": "The next build renamed the classes; the same message with another id: the same stack.",
+  "error": {
+    "type": "java.lang.IllegalStateException",
+    "message": "Cart 99120 has no items",
+    "raw_stack_trace": "java.lang.IllegalStateException: Cart 99120 has no items\n\tat a.b.f.b(SourceFile:12)\n\tat a.b.c.onClick(SourceFile:4)\n\tat android.view.View.performClick(View.java:7448)\n\tat android.os.Handler.handleCallback(Handler.java:938)"
+  },
+  "expected": {
+    "platform": "java",
+    "group": "android-cart-empty"
+  }
+}

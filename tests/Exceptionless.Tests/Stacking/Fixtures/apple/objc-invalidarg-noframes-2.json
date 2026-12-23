@@ -1,0 +1,16 @@
+{
+  "description": "Same unrecognized selector with a heap address.",
+  "error": {
+    "type": "NSInvalidArgumentException",
+    "message": "-[__NSCFNumber length]: unrecognized selector sent to instance 0xa3c1f2b9e10",
+    "platform": "objective-c"
+  },
+  "expected": {
+    "platform": "apple",
+    "group": "objc-unrecognized-selector",
+    "signature": {
+      "ExceptionType": "NSInvalidArgumentException",
+      "Message": "-[__NSCFNumber length]: unrecognized selector sent to instance <hex>"
+    }
+  }
+}

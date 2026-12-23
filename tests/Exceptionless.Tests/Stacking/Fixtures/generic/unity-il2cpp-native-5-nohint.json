@@ -1,0 +1,17 @@
+{
+  "description": "unity-il2cpp-native-1 without a hint.",
+  "error": {
+    "type": "SIGSEGV",
+    "message": "signal 11 (SIGSEGV), code 1 (SEGV_MAPERR), fault addr 0x0000000000000018",
+    "raw_stack_trace": "#00 pc 00000000004a3f1c  /data/app/~~Xk2b8a9QwLmN3==/com.acme.game-1/lib/arm64/libil2cpp.so (PlayerController_Update_m1A2B3C4D5E6F7A8B9 + 132) (BuildId: 5c1f2e8a9b0d3c4f)\n#01 pc 00000000004a2e00  /data/app/~~Xk2b8a9QwLmN3==/com.acme.game-1/lib/arm64/libil2cpp.so (RuntimeInvoker_TrueVoid_t700C6383A2A510C2CF4DD86DABD5CA9FF70ADAC5 + 20) (BuildId: 5c1f2e8a9b0d3c4f)\n#02 pc 00000000003c1b2c  /data/app/~~Xk2b8a9QwLmN3==/com.acme.game-1/lib/arm64/libil2cpp.so (il2cpp::vm::Runtime::Invoke(MethodInfo const*, void*, void**, Il2CppException**) + 120) (BuildId: 5c1f2e8a9b0d3c4f)\n#03 pc 0000000000a1b2c4  /data/app/~~Xk2b8a9QwLmN3==/com.acme.game-1/lib/arm64/libunity.so (BuildId: 0f9e8d7c6b5a4932)"
+  },
+  "expected": {
+    "platform": "generic",
+    "group": "unity-player-update-native",
+    "signature": {
+      "ExceptionType": "SIGSEGV",
+      "Message": "signal 11 (SIGSEGV), code <n> (SEGV_MAPERR), fault addr <hex>",
+      "TraceShape": "7b865ce18f97639a21e6865268e2ba84b2cc0806"
+    }
+  }
+}

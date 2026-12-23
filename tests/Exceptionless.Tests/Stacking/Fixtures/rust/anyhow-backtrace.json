@@ -1,0 +1,17 @@
+{
+  "description": "anyhow error printed with {:?} and RUST_BACKTRACE=1: context, causes, then the backtrace captured where the error was created.",
+  "error": {
+    "type": "anyhow::Error",
+    "message": "failed to load config",
+    "raw_stack_trace": "Error: failed to load config\n\nCaused by:\n    No such file or directory (os error 2)\n\nStack backtrace:\n   0: anyhow::error::<impl anyhow::Error>::msg\n             at /home/app/.cargo/registry/src/index.crates.io-6f17d22bba15001f/anyhow-1.0.79/src/error.rs:83:36\n   1: shop::config::load\n             at ./src/config.rs:14:9\n   2: shop::main\n             at ./src/main.rs:6:18\n   3: core::ops::function::FnOnce::call_once\n             at /rustc/82e1608dfa6e0b5569232559e3d385fea5a93112/library/core/src/ops/function.rs:250:5",
+    "platform": "rust"
+  },
+  "expected": {
+    "platform": "rust",
+    "group": "rust-config-load",
+    "signature": {
+      "ExceptionType": "anyhow::Error",
+      "Method": "shop::config::load"
+    }
+  }
+}

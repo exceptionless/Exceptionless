@@ -1,0 +1,15 @@
+{
+  "description": "Same problem: durations in seconds with decimals glued to the unit",
+  "error": {
+    "type": "ApplicationError",
+    "message": "Request to inventory timed out after 30.25s"
+  },
+  "expected": {
+    "platform": "generic",
+    "group": "msg-timeout-seconds",
+    "signature": {
+      "ExceptionType": "ApplicationError",
+      "Message": "Request to inventory timed out after <n>s"
+    }
+  }
+}

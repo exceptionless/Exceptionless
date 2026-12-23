@@ -1,0 +1,18 @@
+{
+  "description": "Near miss: a 404 from Retrofit.",
+  "error": {
+    "type": "retrofit2.HttpException",
+    "message": "HTTP 404 Not Found",
+    "raw_stack_trace": "retrofit2.HttpException: HTTP 404 Not Found\n\tat com.jakewharton.retrofit2.adapter.kotlin.coroutines.CoroutineCallAdapterFactory$BodyCallAdapter$adapt$2.onResponse(CoroutineCallAdapterFactory.kt:104)\n\tat retrofit2.OkHttpCall$1.onResponse(OkHttpCall.java:129)\n\tat okhttp3.RealCall$AsyncCall.execute(RealCall.java:206)\n\tat okhttp3.internal.NamedRunnable.run(NamedRunnable.java:32)\n\tat java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1162)\n\tat java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:636)\n\tat java.lang.Thread.run(Thread.java:764)"
+  },
+  "expected": {
+    "platform": "java",
+    "group": "retrofit-404",
+    "signature": {
+      "ExceptionType": "retrofit2.HttpException",
+      "Method": "com.jakewharton.retrofit2.adapter.kotlin.coroutines.CoroutineCallAdapterFactory.BodyCallAdapter.adapt.lambda",
+      "HttpStatus": "404",
+      "Message": "HTTP"
+    }
+  }
+}

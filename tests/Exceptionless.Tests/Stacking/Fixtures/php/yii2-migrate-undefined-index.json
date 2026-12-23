@@ -1,0 +1,21 @@
+{
+  "description": "Yii 2 console: yii\\base\\ErrorException 'Undefined index: version' inside the framework's MigrateController. getTraceAsString() only; every frame is the framework (vendor/yiisoft), so the message decides.",
+  "platform": null,
+  "submission_method": null,
+  "message": null,
+  "error": {
+    "type": "yii\\base\\ErrorException",
+    "message": "Undefined index: version",
+    "platform": "php",
+    "raw_stack_trace": "#0 /home/dev/shop/vendor/yiisoft/yii2/console/controllers/MigrateController.php(336): yii\\base\\ErrorHandler->handleError(8, 'Undefined index...', '/home/dev/shop/...', 336, Array)\n#1 /home/dev/shop/vendor/yiisoft/yii2/console/controllers/BaseMigrateController.php(631): yii\\console\\controllers\\MigrateController->getMigrationNameLimit()\n#2 [internal function]: yii\\console\\controllers\\BaseMigrateController->actionCreate('migration_name')\n#3 /home/dev/shop/vendor/yiisoft/yii2/base/InlineAction.php(57): call_user_func_array(Array, Array)\n#4 /home/dev/shop/vendor/yiisoft/yii2/base/Controller.php(157): yii\\base\\InlineAction->runWithParams(Array)\n#5 /home/dev/shop/vendor/yiisoft/yii2/console/Controller.php(135): yii\\base\\Controller->runAction('create', Array)\n#6 /home/dev/shop/vendor/yiisoft/yii2/base/Module.php(528): yii\\console\\Controller->runAction('create', Array)\n#7 /home/dev/shop/vendor/yiisoft/yii2/console/Application.php(180): yii\\base\\Module->runAction('migrate/create', Array)\n#8 /home/dev/shop/vendor/yiisoft/yii2/console/Application.php(147): yii\\console\\Application->runAction('migrate/create', Array)\n#9 /home/dev/shop/vendor/yiisoft/yii2/base/Application.php(386): yii\\console\\Application->handleRequest(Object(yii\\console\\Request))\n#10 /home/dev/shop/yii(27): yii\\base\\Application->run()\n#11 {main}"
+  },
+  "expected": {
+    "platform": "php",
+    "group": "yii2-migrate-version",
+    "signature": {
+      "ExceptionType": "yii\\base\\ErrorException",
+      "Method": "yii\\console\\controllers\\MigrateController::getMigrationNameLimit",
+      "Message": "Undefined index: version"
+    }
+  }
+}

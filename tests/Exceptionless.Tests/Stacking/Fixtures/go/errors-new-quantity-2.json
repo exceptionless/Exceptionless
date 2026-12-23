@@ -1,0 +1,13 @@
+{
+  "description": "The same check failing with other numbers stacks with the first.",
+  "platform": "go",
+  "error": {
+    "type": "*errors.errorString",
+    "message": "quantity 4 exceeds stock 0 for sku 99120",
+    "raw_stack_trace": "github.com/acme/shop/internal/orders.(*Handler).Create\n\t/build/internal/orders/handler.go:48\nnet/http.HandlerFunc.ServeHTTP\n\t/usr/local/go/src/net/http/server.go:2171\nruntime.goexit\n\t/usr/local/go/src/runtime/asm_amd64.s:1700"
+  },
+  "expected": {
+    "platform": "go",
+    "group": "orders-create-quantity"
+  }
+}

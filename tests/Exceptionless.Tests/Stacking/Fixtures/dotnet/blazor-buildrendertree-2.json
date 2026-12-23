@@ -1,0 +1,16 @@
+{
+  "description": "Same render error after the app moved to .razor files on Linux (Microsoft.AspNetCore.Components frames, other line).",
+  "error": {
+    "type": "System.ArgumentOutOfRangeException",
+    "message": "Index was out of range. Must be non-negative and less than the size of the collection. (Parameter 'chunkLength')",
+    "raw_stack_trace": "   at System.Text.StringBuilder.ToString()\n   at Microsoft.AspNetCore.Components.RenderTree.RenderTreeBuilder.AddContent(Int32 sequence, Object textContent)\n   at Benchmarks.UI.App.Pages.Index.BuildRenderTree(RenderTreeBuilder builder) in /home/app/Benchmarks/src/Benchmarks.UI.App/Pages/Index.razor:line 263\n   at Microsoft.AspNetCore.Components.Rendering.ComponentState.RenderIntoBatch(RenderBatchBuilder batchBuilder, RenderFragment renderFragment)\n   at Microsoft.AspNetCore.Components.Rendering.Renderer.RenderInExistingBatch(RenderQueueEntry renderQueueEntry)\n   at Microsoft.AspNetCore.Components.Rendering.Renderer.ProcessRenderQueue()\n   at Microsoft.AspNetCore.Components.Rendering.Renderer.AddToRenderQueue(Int32 componentId, RenderFragment renderFragment)\n   at Microsoft.AspNetCore.Components.Server.Circuits.CircuitSynchronizationContext.ExecuteSynchronously(TaskCompletionSource`1 completion, SendOrPostCallback d, Object state)\n   at System.Threading.ExecutionContext.RunInternal(ExecutionContext executionContext, ContextCallback callback, Object state)"
+  },
+  "expected": {
+    "platform": "dotnet",
+    "group": "blazor-index-render",
+    "signature": {
+      "ExceptionType": "System.ArgumentOutOfRangeException",
+      "Method": "Benchmarks.UI.App.Pages.Index.BuildRenderTree"
+    }
+  }
+}

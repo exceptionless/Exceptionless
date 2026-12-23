@@ -1,0 +1,13 @@
+{
+  "description": "A real .NET Framework AggregateException.ToString(): the first child on the header line, then every child numbered from #0.",
+  "error": {
+    "type": "System.AggregateException",
+    "message": "One or more errors occurred.",
+    "raw_stack_trace": "System.AggregateException: One or more errors occurred. ---> System.TimeoutException: The operation has timed out.\r\n   at Acme.Sync.InventorySync.PullAsync() in C:\\src\\Acme.Sync\\InventorySync.cs:line 20\r\n   --- End of inner exception stack trace ---\r\n   at System.Threading.Tasks.Task.WaitAll(Task[] tasks)\r\n   at Acme.Sync.SyncRunner.Run() in C:\\src\\Acme.Sync\\SyncRunner.cs:line 12\r\n---> (Inner Exception #0) System.TimeoutException: The operation has timed out.\r\n   at Acme.Sync.InventorySync.PullAsync() in C:\\src\\Acme.Sync\\InventorySync.cs:line 20<---\r\n\r\n---> (Inner Exception #1) System.Net.Http.HttpRequestException: Connection refused (api.acme.test:443)\r\n   at Acme.Sync.PriceSync.PullAsync() in C:\\src\\Acme.Sync\\PriceSync.cs:line 31<---\r\n"
+  },
+  "expected": {
+    "platform": "dotnet",
+    "group": "aggregate-sync",
+    "inner_error_count": 2
+  }
+}

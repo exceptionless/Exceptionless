@@ -1,0 +1,17 @@
+{
+  "description": "Near miss: a different bug in a different Babel class method of the same bundle. V8 prints it as `n.value` too, so the name says nothing; it must not share a stack with the `.map` bug.",
+  "error": {
+    "type": "TypeError",
+    "message": "Cannot read properties of undefined (reading 'length')",
+    "raw_stack_trace": "TypeError: Cannot read properties of undefined (reading 'length')\n    at n.value (https://exchange.example.com/static/js/commons.a4a3da59.js:38:98012)\n    at Bo (https://exchange.example.com/static/js/commons.a4a3da59.js:120:69876)\n    at Ro (https://exchange.example.com/static/js/commons.a4a3da59.js:120:69671)\n    at ms (https://exchange.example.com/static/js/commons.a4a3da59.js:120:105470)"
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "babel-orderbook-length",
+    "signature": {
+      "ExceptionType": "TypeError",
+      "Method": "static/js/commons.js",
+      "Message": "Cannot read properties of undefined (reading 'length')"
+    }
+  }
+}

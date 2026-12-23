@@ -1,0 +1,13 @@
+{
+  "description": "The same error from an English install.",
+  "platform": "dotnet",
+  "error": {
+    "type": "System.InvalidOperationException",
+    "message": "Operation is not valid due to the current state of the object.",
+    "raw_stack_trace": "   at Acme.Inventory.StockService.Reserve(Int32 productId, Int32 quantity) in D:\\build\\Acme.Inventory\\StockService.cs:line 75\n   at Acme.Inventory.StockController.Post(ReserveRequest request) in D:\\build\\Acme.Inventory\\StockController.cs:line 19"
+  },
+  "expected": {
+    "platform": "dotnet",
+    "group": "stock-reserve"
+  }
+}

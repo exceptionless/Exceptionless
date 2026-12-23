@@ -1,0 +1,13 @@
+{
+  "description": "An aggregate stacks with the child whose signature sorts first.",
+  "error": {
+    "type": "System.AggregateException",
+    "message": "One or more errors occurred.",
+    "raw_stack_trace": "System.AggregateException: One or more errors occurred. (The operation has timed out.) (Connection refused (api.acme.test:443))\n ---> (Inner Exception #0) System.TimeoutException: The operation has timed out.\n   at Acme.Sync.InventorySync.PullAsync() in /src/Acme.Sync/InventorySync.cs:line 20<---\n\n ---> (Inner Exception #1) System.Net.Http.HttpRequestException: Connection refused (api.acme.test:443)\n   at Acme.Sync.PriceSync.PullAsync() in /src/Acme.Sync/PriceSync.cs:line 31<---\n"
+  },
+  "expected": {
+    "platform": "dotnet",
+    "group": "aggregate-sync",
+    "inner_error_count": 2
+  }
+}

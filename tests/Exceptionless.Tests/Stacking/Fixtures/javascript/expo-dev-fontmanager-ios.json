@@ -1,0 +1,18 @@
+{
+  "description": "Same error on the iOS simulator (localhost Metro URL, other query parameters and offsets).",
+  "error": {
+    "type": "Error",
+    "message": "There is no FontManager in module registry. Are you sure all the dependencies of expo-font are installed and linked?",
+    "raw_stack_trace": "Error: There is no FontManager in module registry. Are you sure all the dependencies of expo-font are installed and linked?\n    at promiseMethodWrapper (http://localhost:8081/index.bundle?platform=ios&dev=true&hot=false&lazy=true&transform.engine=hermes:2176:45)\n    at anonymous (http://localhost:8081/index.bundle?platform=ios&dev=true&hot=false&lazy=true&transform.engine=hermes:167611:40)\n    at loadSingleFontAsync$ (http://localhost:8081/index.bundle?platform=ios&dev=true&hot=false&lazy=true&transform.engine=hermes:168151:80)\n    at call (native)\n    at tryCatch (http://localhost:8081/index.bundle?platform=ios&dev=true&hot=false&lazy=true&transform.engine=hermes:24976:23)\n    at invoke (http://localhost:8081/index.bundle?platform=ios&dev=true&hot=false&lazy=true&transform.engine=hermes:25149:32)\n    at anonymous (http://localhost:8081/index.bundle?platform=ios&dev=true&hot=false&lazy=true&transform.engine=hermes:25019:30)",
+    "platform": "react-native"
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "expo-fontmanager",
+    "signature": {
+      "ExceptionType": "Error",
+      "Method": "index.bundle",
+      "Message": "There is no FontManager in module registry. Are you sure all the dependencies of expo-font are installed and linked?"
+    }
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "description": "The same error after an edit, with a different closure name.",
+  "error": {
+    "type": "Illuminate\\Database\\QueryException",
+    "message": "SQLSTATE[23000]: Integrity constraint violation: 1062 Duplicate entry 'b@example.org' for key 'users_email_unique'",
+    "data": {
+      "@ext": {
+        "code": "23000"
+      }
+    },
+    "raw_stack_trace": "#0 /var/www/vendor/laravel/framework/src/Illuminate/Database/Connection.php(783): Illuminate\\Database\\Connection->runQueryCallback()\n#1 /var/www/app/Repositories/OrderRepository.php(47): Illuminate\\Database\\Connection->insert()\n#2 /var/www/app/Http/Controllers/CheckoutController.php(57): App\\Repositories\\OrderRepository->create()\n#3 [internal function]: App\\Http\\Controllers\\CheckoutController->{closure:/var/www/app/Http/Controllers/CheckoutController.php:60}()\n#4 /var/www/vendor/laravel/framework/src/Illuminate/Routing/Controller.php(54): call_user_func_array()\n#5 {main}"
+  },
+  "expected": {
+    "platform": "php",
+    "group": "order-create-duplicate"
+  }
+}

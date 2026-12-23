@@ -1,0 +1,18 @@
+{
+  "description": "Perl die with Carp::confess-style backtrace; object addresses printed as HASH(0x...).",
+  "error": {
+    "type": "error",
+    "message": "Can't call method \"name\" on an undefined value at /app/lib/MyApp/Order.pm line 42.",
+    "raw_stack_trace": "Can't call method \"name\" on an undefined value at /app/lib/MyApp/Order.pm line 42.\n\tMyApp::Order::customer_name(MyApp::Order=HASH(0x55d5c8a3e2a0)) called at /app/lib/MyApp/Controller.pm line 17\n\tMyApp::Controller::show(MyApp::Controller=HASH(0x55d5c8a1f0b8), 42) called at script.pl line 9",
+    "platform": "perl"
+  },
+  "expected": {
+    "platform": "generic",
+    "group": "perl-customer-name",
+    "signature": {
+      "ExceptionType": "error",
+      "Message": "Can't call method \"name\" on an undefined value at <path>/Order.pm line <n>.",
+      "TraceShape": "2000ff16cbc9bdab1517e601c142947d120c5b7a"
+    }
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "description": "json.loads on an HTML body: JSONDecodeError raised inside the standard library's json package. The app frame is load_feed.",
+  "error": {
+    "type": "json.decoder.JSONDecodeError",
+    "message": "Expecting value: line 1 column 1 (char 0)",
+    "raw_stack_trace": "Traceback (most recent call last):\n  File \"/app/worker.py\", line 8, in show\n    fn()\n  File \"/app/worker.py\", line 24, in <lambda>\n    \"json\": lambda: totals.load_feed(\"<html>\"),\n                    ^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/app/reports/totals.py\", line 18, in load_feed\n    return json.loads(text)\n           ^^^^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.11/json/__init__.py\", line 346, in loads\n    return _default_decoder.decode(s)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.11/json/decoder.py\", line 337, in decode\n    obj, end = self.raw_decode(s, idx=_w(s, 0).end())\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.11/json/decoder.py\", line 355, in raw_decode\n    raise JSONDecodeError(\"Expecting value\", s, err.value) from None\njson.decoder.JSONDecodeError: Expecting value: line 1 column 1 (char 0)",
+    "platform": "python"
+  },
+  "expected": {
+    "platform": "python",
+    "group": "json-load-feed",
+    "signature": {
+      "ExceptionType": "json.decoder.JSONDecodeError",
+      "Method": "reports/totals.py:load_feed"
+    }
+  }
+}

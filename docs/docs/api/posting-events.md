@@ -80,8 +80,9 @@ directly isn't filtered by level. See [Logs and log levels](/docs/setting-log-le
 
 ## Send an error {#error}
 
-When you only have a message and a stack trace as text, use `@simple_error`. Exceptionless groups simple errors into
-stacks by `type` and stack trace.
+Put the error in `@error`, with the stack trace as text in `raw_stack_trace`, exactly as the runtime printed it. The
+server parses the trace and [stacks the error](/docs/concepts/stacking/#how-errors-are-stacked) by where it happened in
+your code.
 
 ```bash
 curl https://api.exceptionless.io/api/v2/events \
@@ -91,18 +92,18 @@ curl https://api.exceptionless.io/api/v2/events \
   --data '{
     "type": "error",
     "data": {
-      "@simple_error": {
+      "@error": {
         "message": "Payment provider timed out",
         "type": "TimeoutError",
-        "stack_trace": "TimeoutError: Payment provider timed out\n    at charge (payments.py:42)\n    at checkout (orders.py:118)"
+        "raw_stack_trace": "TimeoutError: Payment provider timed out\n    at charge (/app/src/payments.js:42:11)\n    at checkout (/app/src/orders.js:118:5)"
       },
       "@version": "2.4.1"
     }
   }'
 ```
 
-For structured stack frames, use `@error` instead; see [Error](/docs/reference/event-format/#error). Set `@version` to
-your app's version so a fixed stack can [regress](/docs/versioning/) when the error returns in the fixed version or
+Send an error's cause as `inner`, with its own `raw_stack_trace`; see [Error](/docs/reference/event-format/#error). Set
+`@version` to your app's version so a fixed stack can [regress](/docs/versioning/) when the error returns in the fixed version or
 later.
 
 ## Send feature usage {#feature-usage}
@@ -199,5 +200,5 @@ A `202` means the server stored the request, not that every event was kept. Chec
 ## Use a coding agent {#coding-agent}
 
 ```prompt agent
-Add a small Exceptionless reporter to this project that posts unhandled errors to https://api.exceptionless.io/api/v2/events with the API key from the EXCEPTIONLESS_API_KEY environment variable, using @simple_error with the error type, message, and stack trace, and never blocking or crashing the app if the request fails.
+Add a small Exceptionless reporter to this project that posts unhandled errors to https://api.exceptionless.io/api/v2/events with the API key from the EXCEPTIONLESS_API_KEY environment variable, using @error with the error type, message, and the stack trace as text in raw_stack_trace, and never blocking or crashing the app if the request fails.
 ```

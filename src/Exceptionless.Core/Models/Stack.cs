@@ -116,6 +116,13 @@ public class Stack : IOwnedByOrganizationAndProjectWithIdentity, IHaveDates, ISu
     public bool IsRegressionNotificationPending { get; set; }
 
     /// <summary>
+    /// The stack of an earlier stacking version this one took its status from, such as ignored or discarded. When an error that
+    /// belonged to a different stack with another status arrives, this stack reopens. Changing the stack's status clears it.
+    /// </summary>
+    [ObjectId]
+    public string? PreviousStackId { get; set; }
+
+    /// <summary>
     /// A list of references.
     /// </summary>
     public ICollection<string> References { get; set; } = new Collection<string>();

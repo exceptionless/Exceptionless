@@ -1,0 +1,15 @@
+{
+  "description": "Chunk load failures come from the bundler runtime; every chunk number is one stack.",
+  "error": {
+    "type": "ChunkLoadError",
+    "message": "Loading chunk 537 failed.\n(error: https://shop.example.com/_next/static/chunks/537.8a2b3c4d5e6f7a8b.js)",
+    "raw_stack_trace": "ChunkLoadError: Loading chunk 537 failed.\n(error: https://shop.example.com/_next/static/chunks/537.8a2b3c4d5e6f7a8b.js)\n    at d.f.j (https://shop.example.com/_next/static/chunks/webpack-59c5c889f52620d6.js:1:3631)\n    at https://shop.example.com/_next/static/chunks/webpack-59c5c889f52620d6.js:1:1428"
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "chunk-load",
+    "signature": {
+      "Rule": "chunk-load"
+    }
+  }
+}

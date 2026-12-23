@@ -1,0 +1,15 @@
+{
+  "description": "An inner exception header with an error code, like a socket error's number or an HRESULT, still starts an inner error.",
+  "error": {
+    "type": "System.Net.Http.HttpRequestException",
+    "message": "Connection refused (inventory:443)",
+    "raw_stack_trace": "System.Net.Http.HttpRequestException: Connection refused (inventory:443)\n ---> System.Net.Sockets.SocketException (111): Connection refused\n   at System.Net.Sockets.Socket.AwaitableSocketAsyncEventArgs.ThrowException(SocketError error, CancellationToken cancellationToken)\n   at System.Net.Http.HttpConnectionPool.ConnectToTcpHostAsync(String host, Int32 port, HttpRequestMessage initialRequest, Boolean async, CancellationToken cancellationToken)\n   --- End of inner exception stack trace ---\n   at System.Net.Http.HttpConnectionPool.ConnectToTcpHostAsync(String host, Int32 port, HttpRequestMessage initialRequest, Boolean async, CancellationToken cancellationToken)\n   at Acme.Inventory.InventoryClient.PullAsync(String sku) in /src/Acme.Inventory/InventoryClient.cs:line 27\n   at Acme.Web.Controllers.StockController.Get(String sku) in /src/Acme.Web/Controllers/StockController.cs:line 15"
+  },
+  "expected": {
+    "platform": "dotnet",
+    "group": "inventory-connect-refused",
+    "inner_types": [
+      "System.Net.Sockets.SocketException"
+    ]
+  }
+}

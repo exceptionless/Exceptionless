@@ -1,0 +1,11 @@
+# Unity
+# The Unity engine and the libraries most Unity projects add.
+
+# id library-unity-engine
+namespace:UnityEngine,UnityEditor,Unity,Cysharp,TMPro,DG.Tweening -> library
+# A failed web request is classified by its HTTP status, not by the URL in its message.
+# id code-unity-web-request-exception
+type:*UnityWebRequestException property:ResponseCode -> code StatusCode
+# Packages the Unity Package Manager installed.
+# id library-package-cache
+path:**/Library/PackageCache/** -> library

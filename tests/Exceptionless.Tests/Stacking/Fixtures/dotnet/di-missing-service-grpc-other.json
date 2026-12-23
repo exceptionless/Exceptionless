@@ -1,0 +1,18 @@
+{
+  "description": "Near miss: another missing registration behind the same frames.",
+  "error": {
+    "type": "System.InvalidOperationException",
+    "message": "Unable to resolve service for type 'Acme.Caching.ICache' while attempting to activate 'Acme.Grpc.CatalogService'.",
+    "raw_stack_trace": "   at Microsoft.Extensions.DependencyInjection.ActivatorUtilities.ThrowHelperUnableToResolveService(Type type, Type requiredBy)\n   at lambda_method4900(Closure, IServiceProvider, Object[])\n   at Grpc.AspNetCore.Server.Internal.DefaultGrpcServiceActivator1.Create(IServiceProvider serviceProvider)\n   at Grpc.Shared.Server.UnaryServerMethodInvoker3.Invoke(HttpContext httpContext, ServerCallContext serverCallContext, TRequest request)\n--- End of stack trace from previous location ---\n   at Grpc.AspNetCore.Server.Internal.CallHandlers.UnaryServerCallHandler3.HandleCallAsyncCore(HttpContext httpContext, HttpContextServerCallContext serverCallContext)\n   at Grpc.AspNetCore.Server.Internal.CallHandlers.ServerCallHandlerBase3.<HandleCallAsync>g__AwaitHandleCall|8_0(HttpContextServerCallContext serverCallContext, Method2 method, Task handleCall)"
+  },
+  "expected": {
+    "platform": "dotnet",
+    "group": "grpc-di-icache",
+    "signature": {
+      "ExceptionType": "System.InvalidOperationException",
+      "Method": "Microsoft.Extensions.DependencyInjection.ActivatorUtilities.ThrowHelperUnableToResolveService",
+      "MissingService": "Acme.Caching.ICache",
+      "Message": "Unable to resolve service for type 'Acme.Caching.ICache' while attempting to activate 'Acme.Grpc.CatalogService'."
+    }
+  }
+}

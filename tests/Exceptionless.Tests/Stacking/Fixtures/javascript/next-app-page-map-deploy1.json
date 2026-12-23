@@ -1,0 +1,17 @@
+{
+  "description": "Next.js App Router production build: a page component (`page-[hash].js`) calls `.map` on a non-array while React (in the `4bd1b696-[hash].js` chunk) renders it. Minified name `m`, and the message names the minifier's variable `s`.",
+  "error": {
+    "type": "TypeError",
+    "message": "s.map is not a function",
+    "raw_stack_trace": "TypeError: s.map is not a function\n    at m (https://hangar.example.com/_next/static/chunks/app/software/page-f1951add2ce101d6.js:1:758)\n    at l2 (https://hangar.example.com/_next/static/chunks/4bd1b696-22a36082b0e1bc15.js:1:50093)\n    at ox (https://hangar.example.com/_next/static/chunks/4bd1b696-22a36082b0e1bc15.js:1:69884)\n    at oU (https://hangar.example.com/_next/static/chunks/4bd1b696-22a36082b0e1bc15.js:1:81079)\n    at ic (https://hangar.example.com/_next/static/chunks/4bd1b696-22a36082b0e1bc15.js:1:112384)\n    at https://hangar.example.com/_next/static/chunks/4bd1b696-22a36082b0e1bc15.js:1:112229\n    at is (https://hangar.example.com/_next/static/chunks/4bd1b696-22a36082b0e1bc15.js:1:112237)\n    at u5 (https://hangar.example.com/_next/static/chunks/4bd1b696-22a36082b0e1bc15.js:1:109320)\n    at iV (https://hangar.example.com/_next/static/chunks/4bd1b696-22a36082b0e1bc15.js:1:130098)\n    at MessagePort.w (https://hangar.example.com/_next/static/chunks/684-de9d74ebdf369da0.js:1:25809)"
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "next-page-map",
+    "signature": {
+      "ExceptionType": "TypeError",
+      "Method": "_next/static/chunks/app/software/page.js",
+      "Message": "map is not a function"
+    }
+  }
+}

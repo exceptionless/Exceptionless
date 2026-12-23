@@ -1,0 +1,16 @@
+{
+  "description": "A MediatR pipeline behavior in the app fails (package version mismatch) inside an isolated-worker function, with the generated DirectFunctionExecutor and an app middleware below. The behavior itself is where it broke.",
+  "error": {
+    "type": "System.MissingMethodException",
+    "message": "Method not found: 'System.Threading.Tasks.Task`1<System.__Canon> MediatR.RequestHandlerDelegate`1.Invoke()'.",
+    "raw_stack_trace": "   at Acme.Shared.Kernel.Core.Behaviours.ValidationBehaviour`2.Handle(TRequest request, RequestHandlerDelegate`1 next, CancellationToken cancellationToken)\n   at System.Runtime.CompilerServices.AsyncMethodBuilderCore.Start[TStateMachine](TStateMachine& stateMachine)\n   at Acme.Shared.Kernel.Core.Behaviours.ValidationBehaviour`2.Handle(TRequest request, RequestHandlerDelegate`1 next, CancellationToken cancellationToken)\n   at MediatR.Wrappers.RequestHandlerWrapperImpl`2.<>c__DisplayClass1_1.<Handle>b__2(CancellationToken t)\n   at MediatR.Pipeline.RequestPostProcessorBehavior`2.Handle(TRequest request, RequestHandlerDelegate`1 next, CancellationToken cancellationToken)\n   at MediatR.Pipeline.RequestPreProcessorBehavior`2.Handle(TRequest request, RequestHandlerDelegate`1 next, CancellationToken cancellationToken)\n   at Acme.Member.Card.Printing.FunctionTrigger.Functions.MonitorFilesTrigger.Run(TimerInfo myTimer) in /src/Acme.Member.Card.Printing.FunctionTrigger/Functions/MonitorFilesTrigger.cs:line 28\n   at Acme.Member.Card.Printing.FunctionTrigger.DirectFunctionExecutor.ExecuteAsync(FunctionContext context) in /src/Acme.Member.Card.Printing.FunctionTrigger/obj/Release/net8.0/Microsoft.Azure.Functions.Worker.Sdk.Generators/Microsoft.Azure.Functions.Worker.Sdk.Generators.FunctionExecutorGenerator/GeneratedFunctionExecutor.g.cs:line 38\n   at Microsoft.Azure.Functions.Worker.OutputBindings.OutputBindingsMiddleware.Invoke(FunctionContext context, FunctionExecutionDelegate next) in D:\\a\\_work\\1\\s\\src\\DotNetWorker.Core\\OutputBindings\\OutputBindingsMiddleware.cs:line 13\n   at Acme.Member.Card.Printing.FunctionTrigger.Middleware.ExceptionHandlingMiddleware.Invoke(FunctionContext context, FunctionExecutionDelegate next) in /src/Acme.Member.Card.Printing.FunctionTrigger/Middleware/ExceptionHandlingMiddleware.cs:line 26\n   at Microsoft.Azure.Functions.Worker.FunctionsApplication.InvokeFunctionAsync(FunctionContext context) in D:\\a\\_work\\1\\s\\src\\DotNetWorker.Core\\FunctionsApplication.cs:line 96\n   at Microsoft.Azure.Functions.Worker.Handlers.InvocationHandler.InvokeAsync(InvocationRequest request) in D:\\a\\_work\\1\\s\\src\\DotNetWorker.Grpc\\Handlers\\InvocationHandler.cs:line 89"
+  },
+  "expected": {
+    "platform": "dotnet",
+    "group": "mediatr-validation-behaviour",
+    "signature": {
+      "ExceptionType": "System.MissingMethodException",
+      "Method": "Acme.Shared.Kernel.Core.Behaviours.ValidationBehaviour.Handle"
+    }
+  }
+}

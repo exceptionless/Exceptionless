@@ -1,0 +1,16 @@
+{
+  "description": "A Spanish Windows machine prints localized frame words; it stacks with the English trace.",
+  "error": {
+    "type": "System.InvalidOperationException",
+    "message": "Der Vorgang ist aufgrund des aktuellen Zustands des Objekts ungültig.",
+    "raw_stack_trace": "   en Acme.Inventory.StockService.Reserve(Int32 productId, Int32 quantity) en D:\\build\\Acme.Inventory\\StockService.cs:línea 73\n   en Acme.Inventory.StockController.Post(ReserveRequest request) en D:\\build\\Acme.Inventory\\StockController.cs:línea 19"
+  },
+  "expected": {
+    "platform": "dotnet",
+    "group": "stock-reserve",
+    "signature": {
+      "ExceptionType": "System.InvalidOperationException",
+      "Method": "Acme.Inventory.StockService.Reserve"
+    }
+  }
+}

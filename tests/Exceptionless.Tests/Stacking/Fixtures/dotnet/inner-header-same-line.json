@@ -1,0 +1,15 @@
+{
+  "description": ".NET Framework prints the inner exception on the outer header line, after ' ---> '.",
+  "error": {
+    "type": "System.InvalidOperationException",
+    "message": "Saving the order failed.",
+    "raw_stack_trace": "System.InvalidOperationException: Saving the order failed. ---> System.IO.IOException: The disk is full.\r\n   at System.IO.FileStream.Write(Byte[] array, Int32 offset, Int32 count)\r\n   at Acme.Orders.OrderArchive.Write(Order order) in C:\\src\\Acme.Orders\\OrderArchive.cs:line 41\r\n   --- End of inner exception stack trace ---\r\n   at Acme.Orders.OrderService.Place(Order order) in C:\\src\\Acme.Orders\\OrderService.cs:line 77\r\n"
+  },
+  "expected": {
+    "platform": "dotnet",
+    "group": "order-archive-disk-full",
+    "inner_types": [
+      "System.IO.IOException"
+    ]
+  }
+}

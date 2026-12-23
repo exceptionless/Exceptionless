@@ -1,0 +1,11 @@
+# Data providers
+# ADO.NET providers, ORMs and data stores outside the System and Microsoft namespaces. Their error numbers and SQL states come from the .NET code rules.
+
+# id library-npgsql
+namespace:Npgsql,MySqlConnector,MySql.Data,Oracle.ManagedDataAccess,Dapper,LinqToDB,NHibernate,RepoDb,StackExchange.Redis,MongoDB,Elastic,Elasticsearch,Nest,Couchbase,Cassandra,Raven,Marten,Foundatio -> library
+# SQLite's error code is the broad class (19 for every constraint), and the extended code tells NOT NULL from UNIQUE.
+# id code-sqlite-exception
+type:Microsoft.Data.Sqlite.SqliteException property:SqliteExtendedErrorCode -> code SqliteExtendedErrorCode
+# Clients that drop the SqlState property still start the message with it.
+# id code-postgres-exception
+type:Npgsql.PostgresException message:"{code}: *" -> code SqlState

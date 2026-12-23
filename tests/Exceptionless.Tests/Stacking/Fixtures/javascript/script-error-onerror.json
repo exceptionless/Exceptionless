@@ -1,0 +1,18 @@
+{
+  "description": "A cross-origin script error as the browser client sends it from window.onerror: no error object, so it builds a one-line stack from the empty filename and line 0.",
+  "platform": "javascript",
+  "submission_method": "onerror",
+  "error": {
+    "type": "Error",
+    "message": "Script error.",
+    "raw_stack_trace": "at :0:0"
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "script-error",
+    "signature": {
+      "ExceptionType": "Error",
+      "Message": "Script error."
+    }
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "description": "The comprehension KeyError as Python 3.13+ prints it to a terminal with PYTHON_COLORS=1 (ANSI escapes left in, e.g. from a captured container log). Should stack with the plain-text occurrences.",
+  "error": {
+    "type": "KeyError",
+    "message": "'amount'",
+    "raw_stack_trace": "Traceback (most recent call last):\n  File \u001b[35m\"<string>\"\u001b[0m, line \u001b[35m4\u001b[0m, in \u001b[35m<module>\u001b[0m\n    \u001b[31mtotals.build_totals\u001b[0m\u001b[1;31m([{\"amount\": 1}, {}])\u001b[0m\n    \u001b[31m~~~~~~~~~~~~~~~~~~~\u001b[0m\u001b[1;31m^^^^^^^^^^^^^^^^^^^^^\u001b[0m\n  File \u001b[35m\"/app/reports/totals.py\"\u001b[0m, line \u001b[35m5\u001b[0m, in \u001b[35mbuild_totals\u001b[0m\n    totals = [\u001b[31mrow\u001b[0m\u001b[1;31m[\"amount\"]\u001b[0m for row in rows]\n              \u001b[31m~~~\u001b[0m\u001b[1;31m^^^^^^^^^^\u001b[0m\n\u001b[1;35mKeyError\u001b[0m: \u001b[35m'amount'\u001b[0m",
+    "platform": "python"
+  },
+  "expected": {
+    "platform": "python",
+    "group": "listcomp-build-totals",
+    "signature": {
+      "ExceptionType": "KeyError",
+      "Method": "reports/totals.py:build_totals"
+    }
+  }
+}

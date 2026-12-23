@@ -1,0 +1,12 @@
+{
+  "description": "An R8-obfuscated release build: obfuscated names change every build, so the message tells problems apart.",
+  "error": {
+    "type": "java.lang.IllegalStateException",
+    "message": "Cart 81723 has no items",
+    "raw_stack_trace": "java.lang.IllegalStateException: Cart 81723 has no items\n\tat a.b.d.a(SourceFile:12)\n\tat a.b.c.onClick(SourceFile:4)\n\tat android.view.View.performClick(View.java:7448)\n\tat android.os.Handler.handleCallback(Handler.java:938)"
+  },
+  "expected": {
+    "platform": "java",
+    "group": "android-cart-empty"
+  }
+}

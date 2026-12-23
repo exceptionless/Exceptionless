@@ -1,0 +1,17 @@
+{
+  "description": "Same tool on Windows (file:///C:/... paths).",
+  "error": {
+    "type": "FileSystemException",
+    "message": "Cannot open file, path = 'config.yaml' (OS Error: The system cannot find the file specified., errno = 2)",
+    "raw_stack_trace": "#0      _readConfig (file:///C:/Users/dev/tool/bin/sync.dart:41:5)\n#1      main (file:///C:/Users/dev/tool/bin/sync.dart:12:3)\n#2      _delayEntrypointInvocation.<anonymous closure> (dart:isolate-patch/isolate_patch.dart:297:19)\n#3      _RawReceivePort._handleMessage (dart:isolate-patch/isolate_patch.dart:184:12)",
+    "platform": "dart"
+  },
+  "expected": {
+    "platform": "dart",
+    "group": "dart-cli-read-config",
+    "signature": {
+      "ExceptionType": "FileSystemException",
+      "Method": "bin/sync.dart:_readConfig"
+    }
+  }
+}

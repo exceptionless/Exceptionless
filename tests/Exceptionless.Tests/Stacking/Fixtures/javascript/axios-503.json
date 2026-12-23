@@ -1,0 +1,27 @@
+{
+  "description": "HTTP client errors are told apart by status.",
+  "error": {
+    "type": "AxiosError",
+    "message": "Request failed with status code 503",
+    "data": {
+      "@ext": {
+        "code": "ERR_BAD_RESPONSE",
+        "status": 503,
+        "config": {
+          "url": "/api/orders"
+        }
+      }
+    },
+    "raw_stack_trace": "AxiosError: Request failed with status code 503\n    at settle (http://localhost:5173/node_modules/.vite/deps/axios.js?v=1a2b3c4d:1218:12)\n    at XMLHttpRequest.onloadend (http://localhost:5173/node_modules/.vite/deps/axios.js?v=1a2b3c4d:1550:7)\n    at Axios.request (http://localhost:5173/node_modules/.vite/deps/axios.js?v=1a2b3c4d:2108:41)\n    at async fetchOrders (http://localhost:5173/src/api/orders.ts:14:20)"
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "orders-503",
+    "signature": {
+      "ExceptionType": "AxiosError",
+      "Method": "src/api/orders.ts:fetchOrders",
+      "HttpStatus": "503",
+      "Code": "ERR_BAD_RESPONSE"
+    }
+  }
+}

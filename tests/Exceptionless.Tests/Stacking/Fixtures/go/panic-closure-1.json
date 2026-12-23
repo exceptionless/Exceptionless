@@ -1,0 +1,28 @@
+{
+  "description": "A Go panic inside a closure: pointer receivers and closure numbers are folded away.",
+  "error": {
+    "type": "runtime.Error",
+    "message": "runtime error: invalid memory address or nil pointer dereference",
+    "raw_stack_trace": "goroutine 34 [running]:\nruntime/debug.Stack()\n\t/usr/local/go/src/runtime/debug/stack.go:26 +0x5e\ngithub.com/acme/shop/internal/orders.(*Service).Place.func1(0xc00012a400)\n\t/build/internal/orders/service.go:44 +0x1d\ngithub.com/acme/shop/internal/orders.(*Service).Place(0xc0001a2000, {0x10a4c80, 0xc00012e0c0})\n\t/build/internal/orders/service.go:58 +0x2bd\nnet/http.HandlerFunc.ServeHTTP(0x0?, {0x10a6bd8?, 0xc0001c2000?}, 0x0?)\n\t/usr/local/go/src/net/http/server.go:2171 +0x29\ncreated by net/http.(*Server).Serve in goroutine 1\n\t/usr/local/go/src/net/http/server.go:3285 +0x4b4"
+  },
+  "expected": {
+    "platform": "go",
+    "group": "orders-place",
+    "signature": {
+      "ExceptionType": "runtime.Error",
+      "Method": "github.com/acme/shop/internal/orders.Service.Place.func"
+    },
+    "frames": [
+      {
+        "declaring_namespace": "runtime/debug",
+        "name": "Stack"
+      },
+      {
+        "declaring_namespace": "github.com/acme/shop/internal/orders",
+        "name": "(*Service).Place.func1",
+        "file_name": "/build/internal/orders/service.go",
+        "line_number": 44
+      }
+    ]
+  }
+}

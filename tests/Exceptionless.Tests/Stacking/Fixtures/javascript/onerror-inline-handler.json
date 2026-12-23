@@ -1,0 +1,18 @@
+{
+  "description": "An error event without an error object from an inline handler on a page: the client builds `at <page url>:<line>:<col>`. The page URL has a product slug and query string.",
+  "submission_method": "onerror",
+  "error": {
+    "type": "ReferenceError",
+    "message": "trackClick is not defined",
+    "raw_stack_trace": "at https://shop.example.com/products/blue-widget-xl?utm_source=mail:212:41"
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "inline-trackclick",
+    "signature": {
+      "ExceptionType": "ReferenceError",
+      "Method": "(page)",
+      "Message": "trackClick is not defined"
+    }
+  }
+}

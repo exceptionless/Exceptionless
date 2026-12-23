@@ -1,0 +1,18 @@
+{
+  "description": "Near miss: a different explicit panic!(\"crash and burn\") with no backtrace.",
+  "error": {
+    "type": "panic",
+    "message": "crash and burn",
+    "raw_stack_trace": "thread 'main' panicked at src/main.rs:2:5:\ncrash and burn\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace",
+    "platform": "rust"
+  },
+  "expected": {
+    "platform": "rust",
+    "group": "rust-crash-and-burn",
+    "signature": {
+      "ExceptionType": "panic",
+      "Method": "src/main.rs",
+      "Message": "crash and burn"
+    }
+  }
+}

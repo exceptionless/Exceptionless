@@ -1,0 +1,20 @@
+{
+  "description": "The same gin Recovery output after a gin upgrade and a rebuild in a container: module cache path, versions, PCs and line numbers changed.",
+  "platform": "go",
+  "submission_method": null,
+  "message": null,
+  "error": {
+    "type": "runtime.errorString",
+    "message": "runtime error: invalid memory address or nil pointer dereference",
+    "raw_stack_trace": "/usr/local/go/src/runtime/panic.go:260 (0x44c51c)\n        panicmem: panic(memoryError)\n/usr/local/go/src/runtime/signal_unix.go:837 (0x44c4ec)\n        sigpanic: panicmem()\n/root/go/pkg/mod/github.com/gin-gonic/gin@v1.9.1/context.go:954 (0x7a0e22)\n        (*Context).HTML: instance := c.engine.HTMLRender.Instance(name, obj)\n/src/main.go:11 (0x7a19fb)\n        Index: c.HTML(http.StatusOK, \"index.tmpl\", gin.H{\n/root/go/pkg/mod/github.com/gin-gonic/gin@v1.9.1/context.go:174 (0x74fd81)\n        (*Context).Next: c.handlers[c.index](c)\n/root/go/pkg/mod/github.com/gin-gonic/gin@v1.9.1/recovery.go:102 (0x74fd6c)\n        CustomRecoveryWithWriter.func1: c.Next()\n/root/go/pkg/mod/github.com/gin-gonic/gin@v1.9.1/context.go:174 (0x74eea6)\n        (*Context).Next: c.handlers[c.index](c)\n/root/go/pkg/mod/github.com/gin-gonic/gin@v1.9.1/logger.go:240 (0x74ee89)\n        LoggerWithConfig.func1: c.Next()\n/root/go/pkg/mod/github.com/gin-gonic/gin@v1.9.1/context.go:174 (0x74df2a)\n        (*Context).Next: c.handlers[c.index](c)\n/root/go/pkg/mod/github.com/gin-gonic/gin@v1.9.1/gin.go:620 (0x74dbb1)\n        (*Engine).handleHTTPRequest: c.Next()\n/root/go/pkg/mod/github.com/gin-gonic/gin@v1.9.1/gin.go:576 (0x74d85c)\n        (*Engine).ServeHTTP: engine.handleHTTPRequest(c)\n/usr/local/go/src/net/http/server.go:2936 (0x6309f5)\n        serverHandler.ServeHTTP: handler.ServeHTTP(rw, req)\n/usr/local/go/src/net/http/server.go:1995 (0x62d311)\n        (*conn).serve: serverHandler{c.server}.ServeHTTP(w, w.req)\n/usr/local/go/src/runtime/asm_amd64.s:1650 (0x468220)\n        goexit: BYTE    $0x90   // NOP"
+  },
+  "expected": {
+    "platform": "go",
+    "group": "gin-index-html-recovery",
+    "signature": {
+      "ExceptionType": "runtime.errorString",
+      "Method": "Index",
+      "Message": "runtime error: invalid memory address or nil pointer dereference"
+    }
+  }
+}

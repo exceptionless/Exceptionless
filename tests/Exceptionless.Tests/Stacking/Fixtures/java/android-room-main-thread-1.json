@@ -1,0 +1,16 @@
+{
+  "description": "Room query on the main thread from an android:onClick handler (wrapped twice). The generated AgentDao_Impl is not code the developer wrote; the activity method that queried on the main thread is.",
+  "error": {
+    "type": "java.lang.IllegalStateException",
+    "message": "Could not execute method for android:onClick",
+    "raw_stack_trace": "java.lang.IllegalStateException: Could not execute method for android:onClick\n\tat android.support.v7.app.AppCompatViewInflater$DeclaredOnClickListener.onClick(AppCompatViewInflater.java:293)\n\tat android.view.View.performClick(View.java:5612)\n\tat android.view.View$PerformClick.run(View.java:22288)\n\tat android.os.Handler.handleCallback(Handler.java:751)\n\tat android.os.Handler.dispatchMessage(Handler.java:95)\n\tat android.os.Looper.loop(Looper.java:154)\n\tat android.app.ActivityThread.main(ActivityThread.java:6123)\n\tat java.lang.reflect.Method.invoke(Native Method)\n\tat com.android.internal.os.ZygoteInit$MethodAndArgsCaller.run(ZygoteInit.java:867)\n\tat com.android.internal.os.ZygoteInit.main(ZygoteInit.java:757)\nCaused by: java.lang.reflect.InvocationTargetException\n\tat java.lang.reflect.Method.invoke(Native Method)\n\tat android.support.v7.app.AppCompatViewInflater$DeclaredOnClickListener.onClick(AppCompatViewInflater.java:288)\n\tat android.view.View.performClick(View.java:5612)\n\tat android.view.View$PerformClick.run(View.java:22288)\n\tat android.os.Handler.handleCallback(Handler.java:751)\n\tat android.os.Handler.dispatchMessage(Handler.java:95)\n\tat android.os.Looper.loop(Looper.java:154)\n\tat android.app.ActivityThread.main(ActivityThread.java:6123)\n\tat java.lang.reflect.Method.invoke(Native Method)\n\tat com.android.internal.os.ZygoteInit$MethodAndArgsCaller.run(ZygoteInit.java:867)\n\tat com.android.internal.os.ZygoteInit.main(ZygoteInit.java:757)\nCaused by: java.lang.IllegalStateException: Cannot access database on the main thread since it may potentially lock the UI for a long periods of time.\n\tat android.arch.persistence.room.RoomDatabase.assertNotMainThread(RoomDatabase.java:137)\n\tat android.arch.persistence.room.RoomDatabase.query(RoomDatabase.java:165)\n\tat com.acme.app.RoomDb.Dao.AgentDao_Impl.agentsCount(AgentDao_Impl.java:94)\n\tat com.acme.app.View.SignUpActivity.signUpAction(SignUpActivity.java:58)\n\tat java.lang.reflect.Method.invoke(Native Method)\n\tat android.support.v7.app.AppCompatViewInflater$DeclaredOnClickListener.onClick(AppCompatViewInflater.java:288)\n\tat android.view.View.performClick(View.java:5612)\n\tat android.view.View$PerformClick.run(View.java:22288)\n\tat android.os.Handler.handleCallback(Handler.java:751)\n\tat android.os.Handler.dispatchMessage(Handler.java:95)\n\tat android.os.Looper.loop(Looper.java:154)\n\tat android.app.ActivityThread.main(ActivityThread.java:6123)\n\tat java.lang.reflect.Method.invoke(Native Method)\n\tat com.android.internal.os.ZygoteInit$MethodAndArgsCaller.run(ZygoteInit.java:867)\n\tat com.android.internal.os.ZygoteInit.main(ZygoteInit.java:757)"
+  },
+  "expected": {
+    "platform": "java",
+    "group": "room-main-signup",
+    "signature": {
+      "ExceptionType": "java.lang.IllegalStateException",
+      "Method": "com.acme.app.View.SignUpActivity.signUpAction"
+    }
+  }
+}

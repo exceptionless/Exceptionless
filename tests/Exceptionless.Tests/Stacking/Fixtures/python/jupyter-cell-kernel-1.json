@@ -1,0 +1,17 @@
+{
+  "description": "An error in the notebook cell's own code: the cell file name carries the kernel's pid (directory) and a hash of the cell source.",
+  "error": {
+    "type": "ZeroDivisionError",
+    "message": "division by zero",
+    "raw_stack_trace": "Traceback (most recent call last):\n  File \"/tmp/ipykernel_27400/2248173011.py\", line 4, in <module>\n    total = summary[\"revenue\"] / summary[\"orders\"]\n            ~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~\nZeroDivisionError: division by zero",
+    "platform": "python"
+  },
+  "expected": {
+    "platform": "python",
+    "group": "jupyter-cell-division",
+    "signature": {
+      "ExceptionType": "ZeroDivisionError",
+      "Method": "ipykernel/2248173011.py:module"
+    }
+  }
+}

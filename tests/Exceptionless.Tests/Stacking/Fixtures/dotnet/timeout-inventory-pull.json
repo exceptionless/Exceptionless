@@ -1,0 +1,12 @@
+{
+  "description": "The same timeout thrown on its own.",
+  "error": {
+    "type": "System.TimeoutException",
+    "message": "The operation has timed out.",
+    "raw_stack_trace": "   at Acme.Sync.InventorySync.PullAsync() in /src/Acme.Sync/InventorySync.cs:line 20"
+  },
+  "expected": {
+    "platform": "dotnet",
+    "group": "aggregate-single-timeout"
+  }
+}

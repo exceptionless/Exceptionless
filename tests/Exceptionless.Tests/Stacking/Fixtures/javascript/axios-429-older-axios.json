@@ -1,0 +1,27 @@
+{
+  "description": "Near miss: a 429 rate limit at the same call, from an older Axios that only has the status under response.status.",
+  "error": {
+    "type": "AxiosError",
+    "message": "Request failed with status code 429",
+    "raw_stack_trace": "AxiosError: Request failed with status code 429\n    at settle (D:\\test\\DeepResearch\\node_modules\\axios\\lib\\core\\settle.js:19:12)\n    at IncomingMessage.handleStreamEnd (D:\\test\\DeepResearch\\node_modules\\axios\\lib\\adapters\\http.js:599:11)\n    at IncomingMessage.emit (node:events:519:35)\n    at IncomingMessage.emit (node:domain:489:12)\n    at endReadableNT (node:internal/streams/readable:1696:12)\n    at processTicksAndRejections (node:internal/process/task_queues:90:21)\n    at Axios.request (D:\\test\\DeepResearch\\node_modules\\axios\\lib\\core\\Axios.js:45:41)\n    at processTicksAndRejections (node:internal/process/task_queues:105:5)\n    at async getEmbeddings (D:\\test\\DeepResearch\\src\\tools\\jina-dedup.ts:65:22)\n    at async dedupQueries (D:\\test\\DeepResearch\\src\\tools\\jina-dedup.ts:121:49)\n    at async getResponse (D:\\test\\DeepResearch\\src\\agent.ts:757:34)\n    at async D:\\test\\DeepResearch\\src\\app.ts:551:9",
+    "data": {
+      "@ext": {
+        "code": "ERR_BAD_REQUEST",
+        "response": {
+          "status": 429,
+          "statusText": "Too Many Requests"
+        }
+      }
+    }
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "embeddings-429",
+    "signature": {
+      "ExceptionType": "AxiosError",
+      "Method": "src/tools/jina-dedup.ts:getEmbeddings",
+      "HttpStatus": "429",
+      "Code": "ERR_BAD_REQUEST"
+    }
+  }
+}

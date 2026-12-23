@@ -1,0 +1,21 @@
+{
+  "description": "stripe-php: an HTML error page instead of JSON when detaching a payment method. The quoted trace is cut after the app frame. Legacy non-namespaced app file classes/payments/payment-stripe.php calls the SDK.",
+  "platform": null,
+  "submission_method": null,
+  "message": null,
+  "error": {
+    "type": "Stripe\\Exception\\UnexpectedValueException",
+    "message": "Invalid response body from API: <html>\r\n<head><title>400 Request Header Or Cookie Too Large</title></head>\r\n<body>\r\n<center><h1>400 Bad Request</h1></center>\r\n<center>Request Header Or Cookie Too Large</center>\r\n<hr><center>nginx</center>\r\n</body>\r\n</html>\r\n (HTTP response code was 400, json_last_error() was 4)",
+    "platform": "php",
+    "raw_stack_trace": "Stripe\\Exception\\UnexpectedValueException: Invalid response body from API: <html> (HTTP response code was 400, json_last_error() was 4) in /var/www/shop/vendor/stripe/stripe-php/lib/ApiRequestor.php:639\nStack trace:\n#0 /var/www/shop/vendor/stripe/stripe-php/lib/ApiRequestor.php(136): Stripe\\ApiRequestor->_interpretResponse('<html>\\r\\n<head><...', 400, Object(Stripe\\Util\\CaseInsensitiveArray), 'v1')\n#1 /var/www/shop/vendor/stripe/stripe-php/lib/BaseStripeClient.php(184): Stripe\\ApiRequestor->request('post', '/v1/payment_met...', Array, Array, 'v1', Array)\n#2 /var/www/shop/vendor/stripe/stripe-php/lib/Service/AbstractService.php(75): Stripe\\BaseStripeClient->request('post', '/v1/payment_met...', NULL, Object(Stripe\\Util\\RequestOptions))\n#3 /var/www/shop/vendor/stripe/stripe-php/lib/Service/PaymentMethodService.php(101): Stripe\\Service\\AbstractService->request('post', '/v1/payment_met...', NULL, NULL)\n#4 /var/www/shop/classes/payments/payment-stripe.php(584): Stripe\\Service\\PaymentMethodService->detach('pm_1Qt000000000...')"
+  },
+  "expected": {
+    "platform": "php",
+    "group": "stripe-detach-invalid-body",
+    "signature": {
+      "ExceptionType": "Stripe\\Exception\\UnexpectedValueException",
+      "Method": "Stripe\\ApiRequestor::_interpretResponse",
+      "Message": "Invalid response body from API: <html>"
+    }
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "description": "Flutter web debug build (dev compiler) in the terse format: 'file line:col  function'.",
+  "error": {
+    "type": "ClientException",
+    "message": "XMLHttpRequest error., uri=https://api.example.com/orders/123",
+    "raw_stack_trace": "dart-sdk/lib/_internal/js_dev_runtime/private/ddc_runtime/errors.dart 296:3  throw_\npackages/shop/api/api_client.dart 57:7                                        getOrder\ndart-sdk/lib/_internal/js_dev_runtime/patch/async_patch.dart 45:50            <fn>\ndart-sdk/lib/async/zone.dart 1661:54                                          runUnary",
+    "platform": "flutter"
+  },
+  "expected": {
+    "platform": "dart",
+    "group": "dart-ddc-getorder",
+    "signature": {
+      "ExceptionType": "ClientException",
+      "Method": "api/api_client.dart:getOrder"
+    },
+    "frames": [
+      {
+        "name": "throw_",
+        "file_name": "dart-sdk/lib/_internal/js_dev_runtime/private/ddc_runtime/errors.dart",
+        "line_number": 296,
+        "column": 3
+      },
+      {
+        "name": "getOrder",
+        "file_name": "packages/shop/api/api_client.dart",
+        "line_number": 57,
+        "column": 7
+      }
+    ]
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "description": "Near miss: the same kind of rejection with status 500, a different problem from the 404.",
+  "platform": "javascript",
+  "submission_method": "onunhandledrejection",
+  "error": {
+    "type": "Error",
+    "message": "{\"status\":500,\"statusText\":\"Internal Server Error\",\"url\":\"https://api.example.com/v1/orders/90211\"}"
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "rejection-object-500",
+    "signature": {
+      "ExceptionType": "Error",
+      "HttpStatus": "500",
+      "Message": "{\"status\":<n>,\"statusText\":\"Internal Server Error\",\"url\":\"<url>\"}"
+    }
+  }
+}

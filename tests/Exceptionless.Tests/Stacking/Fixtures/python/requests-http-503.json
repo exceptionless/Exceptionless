@@ -1,0 +1,18 @@
+{
+  "description": "requests raise_for_status() with HTTP 503 from the catalog API in get_product. A missing product (404) and an outage (503) at the same call are different problems; the status is only in the message (requests' HTTPError has no status attribute of its own).",
+  "error": {
+    "type": "requests.exceptions.HTTPError",
+    "message": "503 Server Error: Service Unavailable for url: https://catalog.example.com/api/products/8812?include=prices",
+    "raw_stack_trace": "Traceback (most recent call last):\n  File \"/app/clients/catalog.py\", line 27, in get_product\n    resp.raise_for_status()\n  File \"/usr/local/lib/python3.11/site-packages/requests/models.py\", line 1021, in raise_for_status\n    raise HTTPError(http_error_msg, response=self)\nrequests.exceptions.HTTPError: 503 Server Error: Service Unavailable for url: https://catalog.example.com/api/products/8812?include=prices",
+    "platform": "python"
+  },
+  "expected": {
+    "platform": "python",
+    "group": "catalog-503",
+    "signature": {
+      "ExceptionType": "requests.exceptions.HTTPError",
+      "Method": "clients/catalog.py:get_product",
+      "HttpStatus": "503"
+    }
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "description": "WordPress REST fatal on PHP 8.4 with an elided ('...') trace: a file-scope closure in the plugin's extras.php, bound to the plugin's WP_Widget_Options class, calls the failing function.",
+  "platform": null,
+  "submission_method": null,
+  "message": null,
+  "error": {
+    "type": "Error",
+    "message": "Cannot modify readonly property Vendor\\Enum\\AnalyticsAge::$name",
+    "platform": "php",
+    "raw_stack_trace": "PHP Fatal error: Uncaught Error: Cannot modify readonly property Vendor\\Enum\\AnalyticsAge::$name in wp-content/plugins/widget-options/includes/extras.php:629\nStack trace:\n#0 wp-content/plugins/widget-options/includes/extras.php(695): widgetopts_rest_scrub_legacy_logic(Vendor\\Enum\\AnalyticsAge::U, false)\n#1 wp-includes/class-wp-hook.php(353): WP_Widget_Options->{closure:wp-content/plugins/widget-options/includes/extras.php:676}(NULL, Array, Object(WP_REST_Request))\n#2 wp-includes/plugin.php(206): WP_Hook->apply_filters(NULL, Array)\n#3 wp-includes/rest-api/class-wp-rest-server.php(1256): apply_filters('rest_request_be...', NULL, Array, Object(WP_REST_Request))\n#4 wp-includes/rest-api/class-wp-rest-server.php(1126): WP_REST_Server->respond_to_request(Object(WP_REST_Request), '/vendor/v1/...', Array, NULL)\n#5 wp-includes/rest-api/class-wp-rest-server.php(441): WP_REST_Server->dispatch(Object(WP_REST_Request))\n...\nthrown in wp-content/plugins/widget-options/includes/extras.php on line 629"
+  },
+  "expected": {
+    "platform": "php",
+    "group": "wp-widgetopts-scrub",
+    "signature": {
+      "ExceptionType": "Error",
+      "Method": "widgetopts_rest_scrub_legacy_logic"
+    }
+  }
+}

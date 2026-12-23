@@ -1,0 +1,18 @@
+{
+  "description": "A promise rejected with a plain response-like object (status 404); the client stringifies it to JSON.",
+  "platform": "javascript",
+  "submission_method": "onunhandledrejection",
+  "error": {
+    "type": "Error",
+    "message": "{\"status\":404,\"statusText\":\"Not Found\",\"url\":\"https://api.example.com/v1/orders/90211\"}"
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "rejection-object-404",
+    "signature": {
+      "ExceptionType": "Error",
+      "HttpStatus": "404",
+      "Message": "{\"status\":<n>,\"statusText\":\"Not Found\",\"url\":\"<url>\"}"
+    }
+  }
+}

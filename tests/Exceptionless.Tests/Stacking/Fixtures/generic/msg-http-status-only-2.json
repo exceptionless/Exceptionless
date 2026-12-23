@@ -1,0 +1,15 @@
+{
+  "description": "Near miss: an HTTP status as the only distinguishing token (axios-style message, no stack, no properties)",
+  "error": {
+    "type": "ApplicationError",
+    "message": "Request failed with status code 500"
+  },
+  "expected": {
+    "platform": "generic",
+    "group": "msg-http-404-b",
+    "signature": {
+      "ExceptionType": "ApplicationError",
+      "Message": "Request failed with status code 500"
+    }
+  }
+}

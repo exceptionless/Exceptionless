@@ -1,0 +1,18 @@
+{
+  "description": "An expired credential at the same call.",
+  "error": {
+    "type": "System.Net.Http.HttpRequestException",
+    "message": "Response status code does not indicate success: 401.",
+    "data": {
+      "@ext": {
+        "StatusCode": 401,
+        "HttpRequestError": "Unknown"
+      }
+    },
+    "raw_stack_trace": "   at System.Net.Http.HttpResponseMessage.EnsureSuccessStatusCode()\n   at Acme.Shipping.CarrierClient.GetRatesAsync(Shipment shipment) in /src/Acme.Shipping/CarrierClient.cs:line 40"
+  },
+  "expected": {
+    "platform": "dotnet",
+    "group": "carrier-401"
+  }
+}

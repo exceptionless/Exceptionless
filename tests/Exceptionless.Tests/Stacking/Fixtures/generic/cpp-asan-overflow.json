@@ -1,0 +1,18 @@
+{
+  "description": "Near miss: heap-buffer-overflow in the same function.",
+  "error": {
+    "type": "heap-buffer-overflow",
+    "message": "AddressSanitizer: heap-buffer-overflow on address 0x603e0001fdf0 at pc 0x417f6a bp 0x7fff626b3250 sp 0x7fff626b3248",
+    "raw_stack_trace": "==6254== ERROR: AddressSanitizer: heap-buffer-overflow on address 0x603e0001fc64 at pc 0x417f6a bp 0x7fff626b3250 sp 0x7fff626b3248\nREAD of size 4 at 0x603e0001fc64 thread T0\n    #0 0x417f69 in main example_UseAfterFree.cc:5\n    #1 0x7fae62b5076c (/lib/x86_64-linux-gnu/libc.so.6+0x2176c)\n    #2 0x417e54 (a.out+0x417e54)\n0x603e0001fc64 is located 0 bytes to the right of 400-byte region [0x603e0001fc60,0x603e0001fdf0)\nly allocated by thread T0 here:\n    #0 0x40d312 in operator new[](unsigned long) /home/kcc/llvm/projects/compiler-rt/lib/asan/asan_new_delete.cc:46\n    #1 0x417f1e in main example_UseAfterFree.cc:3",
+    "platform": "c++"
+  },
+  "expected": {
+    "platform": "generic",
+    "group": "cpp-asan-overflow-main",
+    "signature": {
+      "ExceptionType": "heap-buffer-overflow",
+      "Message": "AddressSanitizer: heap-buffer-overflow on address <hex> at pc <hex> bp <hex> sp <hex>",
+      "TraceShape": "4ccb77996f2d06291c5d4349ebb967f190ade12f"
+    }
+  }
+}

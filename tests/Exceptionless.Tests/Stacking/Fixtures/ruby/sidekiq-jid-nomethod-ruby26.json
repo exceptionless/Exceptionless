@@ -1,0 +1,20 @@
+{
+  "description": "Sidekiq 6 calling an ActiveJob class as a Sidekiq worker: NoMethodError raised in Sidekiq itself, no app frame, so the message (with an object address) decides.",
+  "platform": null,
+  "submission_method": null,
+  "message": null,
+  "error": {
+    "type": "NoMethodError",
+    "message": "undefined method `jid=' for #<TestJob:0x00007fd2a1b0c3e8>",
+    "raw_stack_trace": "/Users/dev/.rbenv/versions/2.6.3/lib/ruby/gems/2.6.0/gems/sidekiq-6.1.3/lib/sidekiq/processor.rb:134:in `block (5 levels) in dispatch'\n/Users/dev/.rbenv/versions/2.6.3/lib/ruby/gems/2.6.0/gems/sidekiq-6.1.3/lib/sidekiq/rails.rb:14:in `block in call'\n/Users/dev/.rbenv/versions/2.6.3/lib/ruby/gems/2.6.0/gems/activesupport-6.0.3.4/lib/active_support/execution_wrapper.rb:88:in `wrap'\n/Users/dev/.rbenv/versions/2.6.3/lib/ruby/gems/2.6.0/gems/activesupport-6.0.3.4/lib/active_support/reloader.rb:72:in `block in wrap'\n/Users/dev/.rbenv/versions/2.6.3/lib/ruby/gems/2.6.0/gems/activesupport-6.0.3.4/lib/active_support/execution_wrapper.rb:88:in `wrap'\n/Users/dev/.rbenv/versions/2.6.3/lib/ruby/gems/2.6.0/gems/activesupport-6.0.3.4/lib/active_support/reloader.rb:71:in `wrap'\n/Users/dev/.rbenv/versions/2.6.3/lib/ruby/gems/2.6.0/gems/sidekiq-6.1.3/lib/sidekiq/rails.rb:13:in `call'\n/Users/dev/.rbenv/versions/2.6.3/lib/ruby/gems/2.6.0/gems/sidekiq-6.1.3/lib/sidekiq/processor.rb:131:in `block (4 levels) in dispatch'\n/Users/dev/.rbenv/versions/2.6.3/lib/ruby/gems/2.6.0/gems/sidekiq-6.1.3/lib/sidekiq/processor.rb:257:in `stats'\n/Users/dev/.rbenv/versions/2.6.3/lib/ruby/gems/2.6.0/gems/sidekiq-6.1.3/lib/sidekiq/processor.rb:126:in `block (3 levels) in dispatch'\n/Users/dev/.rbenv/versions/2.6.3/lib/ruby/gems/2.6.0/gems/sidekiq-6.1.3/lib/sidekiq/job_logger.rb:13:in `call'\n/Users/dev/.rbenv/versions/2.6.3/lib/ruby/gems/2.6.0/gems/sidekiq-6.1.3/lib/sidekiq/processor.rb:125:in `block (2 levels) in dispatch'\n/Users/dev/.rbenv/versions/2.6.3/lib/ruby/gems/2.6.0/gems/sidekiq-6.1.3/lib/sidekiq/job_retry.rb:79:in `global'\n/Users/dev/.rbenv/versions/2.6.3/lib/ruby/gems/2.6.0/gems/sidekiq-6.1.3/lib/sidekiq/processor.rb:124:in `block in dispatch'\n/Users/dev/.rbenv/versions/2.6.3/lib/ruby/gems/2.6.0/gems/sidekiq-6.1.3/lib/sidekiq/logger.rb:11:in `with'\n/Users/dev/.rbenv/versions/2.6.3/lib/ruby/gems/2.6.0/gems/sidekiq-6.1.3/lib/sidekiq/job_logger.rb:33:in `prepare'\n/Users/dev/.rbenv/versions/2.6.3/lib/ruby/gems/2.6.0/gems/sidekiq-6.1.3/lib/sidekiq/processor.rb:123:in `dispatch'\n/Users/dev/.rbenv/versions/2.6.3/lib/ruby/gems/2.6.0/gems/sidekiq-6.1.3/lib/sidekiq/processor.rb:162:in `process'\n/Users/dev/.rbenv/versions/2.6.3/lib/ruby/gems/2.6.0/gems/sidekiq-6.1.3/lib/sidekiq/processor.rb:78:in `process_one'\n/Users/dev/.rbenv/versions/2.6.3/lib/ruby/gems/2.6.0/gems/sidekiq-6.1.3/lib/sidekiq/processor.rb:68:in `run'\n/Users/dev/.rbenv/versions/2.6.3/lib/ruby/gems/2.6.0/gems/sidekiq-6.1.3/lib/sidekiq/util.rb:15:in `watchdog'\n/Users/dev/.rbenv/versions/2.6.3/lib/ruby/gems/2.6.0/gems/sidekiq-6.1.3/lib/sidekiq/util.rb:24:in `block in safe_thread'"
+  },
+  "expected": {
+    "platform": "ruby",
+    "group": "sidekiq-jid",
+    "signature": {
+      "ExceptionType": "NoMethodError",
+      "Method": "sidekiq/processor.rb:dispatch",
+      "Message": "undefined method 'jid=' for an instance of TestJob"
+    }
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "description": "Near miss: a different nil in the same handler.",
+  "error": {
+    "type": "error",
+    "message": "/usr/local/openresty/nginx/lua/handler.lua:120: attempt to index local 'token' (a nil value)",
+    "raw_stack_trace": "/usr/local/openresty/nginx/lua/handler.lua:120: attempt to index local 'token' (a nil value)\nstack traceback:\ncoroutine 0:\n\t/usr/local/openresty/nginx/lua/handler.lua: in function 'check_auth'\n\t/usr/local/openresty/nginx/lua/handler.lua:88: in function </usr/local/openresty/nginx/lua/handler.lua:80>",
+    "platform": "lua"
+  },
+  "expected": {
+    "platform": "generic",
+    "group": "lua-handle-auth",
+    "signature": {
+      "ExceptionType": "error",
+      "Message": "<path>/handler.lua:<n>: attempt to index local 'token' (a nil value)",
+      "TraceShape": "3db8c517492fb351fa67fd828a690178d8206928"
+    }
+  }
+}

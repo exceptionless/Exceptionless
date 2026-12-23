@@ -1,0 +1,17 @@
+{
+  "description": "The same 401 as logback prints it (~[feign-core-13.1.jar:na]), with another proxy number.",
+  "error": {
+    "type": "feign.FeignException$Unauthorized",
+    "message": "[401 Unauthorized] during [POST] to [https://auth.example.com/oauth/token] [AuthClient#getAuthToken(AuthFormData)]: []",
+    "raw_stack_trace": "feign.FeignException$Unauthorized: [401 Unauthorized] during [POST] to [https://auth.example.com/oauth/token] [AuthClient#getAuthToken(AuthFormData)]: []\n\tat feign.FeignException.clientErrorStatus(FeignException.java:224) ~[feign-core-13.1.jar:na]\n\tat feign.FeignException.errorStatus(FeignException.java:203) ~[feign-core-13.1.jar:na]\n\tat feign.FeignException.errorStatus(FeignException.java:194) ~[feign-core-13.1.jar:na]\n\tat feign.codec.ErrorDecoder$Default.decode(ErrorDecoder.java:103) ~[feign-core-13.1.jar:na]\n\tat feign.InvocationContext.decodeError(InvocationContext.java:126) ~[feign-core-13.1.jar:na]\n\tat feign.InvocationContext.proceed(InvocationContext.java:72) ~[feign-core-13.1.jar:na]\n\tat feign.ResponseHandler.handleResponse(ResponseHandler.java:63) ~[feign-core-13.1.jar:na]\n\tat feign.SynchronousMethodHandler.executeAndDecode(SynchronousMethodHandler.java:114) ~[feign-core-13.1.jar:na]\n\tat feign.SynchronousMethodHandler.invoke(SynchronousMethodHandler.java:70) ~[feign-core-13.1.jar:na]\n\tat feign.ReflectiveFeign$FeignInvocationHandler.invoke(ReflectiveFeign.java:99) ~[feign-core-13.1.jar:na]\n\tat jdk.proxy2/jdk.proxy2.$Proxy120.getAuthToken(Unknown Source) ~[na:na]\n\tat com.acme.payments.AuthenticationTokenProvider.getToken(AuthenticationTokenProvider.java:34) ~[classes/:0.0.1-SNAPSHOT]"
+  },
+  "expected": {
+    "platform": "java",
+    "group": "feign-auth-401",
+    "signature": {
+      "ExceptionType": "feign.FeignException.Unauthorized",
+      "Method": "com.acme.payments.AuthenticationTokenProvider.getToken",
+      "HttpStatus": "401"
+    }
+  }
+}

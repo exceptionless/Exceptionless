@@ -1,0 +1,12 @@
+# Next.js
+# Framework, runtime and polyfill chunks, and the control-flow errors Next.js throws for redirects and not-found pages.
+
+# id library-framework
+path:**/_next/static/chunks/framework**,**/_next/static/chunks/main**,**/_next/static/chunks/webpack**,**/_next/static/chunks/polyfills**,**/_next/static/chunks/react-refresh**,**/next/dist/**,**next-server/** -> library
+# Turbopack names a chunk of installed packages after their path: "node_modules_next_dist_compiled_react-dom_1f4e2a._.js".
+# id library-node-modules
+file:node_modules_* -> library
+# id code-next-error
+message:{code}* value:NEXT_*,DYNAMIC_SERVER_USAGE,BAILOUT_TO_CLIENT_SIDE_RENDERING -> code NextError
+# id message-next-error
+message:{code}* value:NEXT_*,DYNAMIC_SERVER_USAGE,BAILOUT_TO_CLIENT_SIDE_RENDERING -> message "{code}"

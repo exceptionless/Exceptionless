@@ -1,0 +1,18 @@
+{
+  "description": "A panic in a library with no app frame below the recover handler: the handler is not where it happened.",
+  "error": {
+    "type": "runtime.Error",
+    "message": "invalid memory address or nil pointer dereference",
+    "platform": "go",
+    "raw_stack_trace": "goroutine 1 [running]:\nmain.recoverHandler.func1()\n\t/app/main.go:20 +0x5e\npanic({0x4a1f20?, 0x5b8a10?})\n\t/usr/local/go/src/runtime/panic.go:770 +0x132\ngithub.com/lib/pq.(*conn).query(...)\n\t/root/go/pkg/mod/github.com/lib/pq@v1.10.9/conn.go:42 +0x1d"
+  },
+  "expected": {
+    "platform": "go",
+    "group": "go-recovered-pq",
+    "signature": {
+      "ExceptionType": "runtime.Error",
+      "Method": "github.com/lib/pq.conn.query",
+      "Message": "invalid memory address or nil pointer dereference"
+    }
+  }
+}

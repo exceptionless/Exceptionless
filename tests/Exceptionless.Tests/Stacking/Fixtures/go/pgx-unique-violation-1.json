@@ -1,0 +1,20 @@
+{
+  "description": "pgx's *pgconn.PgError prints the SQLSTATE in its message: a unique violation reported where the insert failed.",
+  "platform": "go",
+  "submission_method": null,
+  "message": null,
+  "error": {
+    "type": "*pgconn.PgError",
+    "message": "ERROR: duplicate key value violates unique constraint \"users_email_key\" (SQLSTATE 23505)",
+    "raw_stack_trace": "github.com/acme/shop/internal/store.(*Users).Create\n\t/src/internal/store/users.go:64\ngithub.com/acme/shop/internal/users.(*Service).Register\n\t/src/internal/users/service.go:41\ngithub.com/acme/shop/internal/web.(*Server).register\n\t/src/internal/web/users.go:22\nnet/http.HandlerFunc.ServeHTTP\n\t/usr/local/go/src/net/http/server.go:2166\nruntime.goexit\n\t/usr/local/go/src/runtime/asm_amd64.s:1695\n"
+  },
+  "expected": {
+    "platform": "go",
+    "group": "pgx-users-create-unique",
+    "signature": {
+      "ExceptionType": "pgconn.PgError",
+      "Method": "github.com/acme/shop/internal/store.Users.Create",
+      "SqlState": "23505"
+    }
+  }
+}

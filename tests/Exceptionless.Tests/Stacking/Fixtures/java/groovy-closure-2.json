@@ -1,0 +1,13 @@
+{
+  "description": "The same closure after another closure was added above it in the file.",
+  "error": {
+    "type": "java.lang.NullPointerException",
+    "message": "Cannot invoke method total() on null object",
+    "platform": "groovy",
+    "raw_stack_trace": "java.lang.NullPointerException: Cannot invoke method total() on null object\n\tat com.acme.orders.OrderService$_summarize_closure2.doCall(OrderService.groovy:25)\n\tat com.acme.orders.OrderService.summarize(OrderService.groovy:24)\n\tat com.acme.orders.OrderController.show(OrderController.groovy:12)"
+  },
+  "expected": {
+    "platform": "java",
+    "group": "groovy-summarize"
+  }
+}

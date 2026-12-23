@@ -1,0 +1,12 @@
+{
+  "description": "Exception.ToString() of a gRPC error: the header line has parentheses but is not a frame.",
+  "error": {
+    "type": "Grpc.Core.RpcException",
+    "message": "Status(StatusCode=\"NotFound\", Detail=\"Order not found\")",
+    "raw_stack_trace": "Grpc.Core.RpcException: Status(StatusCode=\"NotFound\", Detail=\"Order not found\")\n   at Acme.Orders.OrderClient.GetAsync(Int32 id) in /src/Acme/Client.cs:line 42"
+  },
+  "expected": {
+    "platform": "dotnet",
+    "group": "grpc-order-client"
+  }
+}

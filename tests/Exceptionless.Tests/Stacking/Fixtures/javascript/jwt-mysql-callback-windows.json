@@ -1,0 +1,17 @@
+{
+  "description": "jwt.verify inside an anonymous mysql query callback in controllers/auth.js (no src/ directory).",
+  "error": {
+    "type": "JsonWebTokenError",
+    "message": "jwt malformed",
+    "raw_stack_trace": "JsonWebTokenError: jwt malformed\n    at Object.module.exports [as verify] (C:\\Users\\dev\\Desktop\\SecureSoftware\\Secure-Software-02\\node_modules\\jsonwebtoken\\verify.js:63:17)\n    at Query.<anonymous> (C:\\Users\\dev\\Desktop\\SecureSoftware\\Secure-Software-02\\controllers\\auth.js:497:29)\n    at Query.<anonymous> (C:\\Users\\dev\\Desktop\\SecureSoftware\\Secure-Software-02\\node_modules\\mysql\\lib\\Connection.js:526:10)\n    at Query._callback (C:\\Users\\dev\\Desktop\\SecureSoftware\\Secure-Software-02\\node_modules\\mysql\\lib\\Connection.js:488:16)\n    at Query.Sequence.end (C:\\Users\\dev\\Desktop\\SecureSoftware\\Secure-Software-02\\node_modules\\mysql\\lib\\protocol\\sequences\\Sequence.js:83:24)"
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "jwt-auth-controller",
+    "signature": {
+      "ExceptionType": "JsonWebTokenError",
+      "Method": "controllers/auth.js",
+      "Message": "jwt malformed"
+    }
+  }
+}

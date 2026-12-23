@@ -1,0 +1,13 @@
+{
+  "description": "The same failure after the file changed.",
+  "platform": "python",
+  "error": {
+    "type": "billing.errors.PaymentFailed",
+    "message": "Card declined",
+    "raw_stack_trace": "Traceback (most recent call last):\n  File \"/app/billing/stripe_client.py\", line 63, in charge\n    response.raise_for_status()\n  File \"/usr/local/lib/python3.12/site-packages/requests/models.py\", line 1024, in raise_for_status\n    raise HTTPError(http_error_msg, response=self)\nrequests.exceptions.HTTPError: 402 Client Error: Payment Required for url: https://api.stripe.com/v1/charges\n\nThe above exception was the direct cause of the following exception:\n\nTraceback (most recent call last):\n  File \"/app/orders/views.py\", line 88, in checkout\n    billing.charge(order)\n  File \"/app/billing/service.py\", line 31, in charge\n    raise PaymentFailed(\"Card declined\") from error\nbilling.errors.PaymentFailed: Card declined"
+  },
+  "expected": {
+    "platform": "python",
+    "group": "stripe-charge"
+  }
+}

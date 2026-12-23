@@ -1,0 +1,16 @@
+{
+  "description": "Quarkus REST resource with an interceptor: ArC generates SimpleResource_Subclass (with $$superforward and $$function$$ methods) and the REST invoker class. The resource method is the frame.",
+  "error": {
+    "type": "java.lang.RuntimeException",
+    "message": "Exception!",
+    "raw_stack_trace": "java.lang.RuntimeException: Exception!\n\tat com.acme.otel.SimpleResource.exception(SimpleResource.java:146)\n\tat com.acme.otel.SimpleResource_Subclass.exception$$superforward(Unknown Source)\n\tat com.acme.otel.SimpleResource_Subclass$$function$$5.apply(Unknown Source)\n\tat io.quarkus.arc.impl.AroundInvokeInvocationContext.proceed(AroundInvokeInvocationContext.java:73)\n\tat io.quarkus.opentelemetry.runtime.tracing.cdi.WithSpanInterceptor.span(WithSpanInterceptor.java:94)\n\tat io.quarkus.arc.impl.InterceptedMethodMetadata.aroundInvoke(InterceptedMethodMetadata.java:33)\n\tat com.acme.otel.SimpleResource_Subclass.exception(Unknown Source)\n\tat com.acme.otel.SimpleResource$quarkusrestinvoker$exception_3c87e7d1a4e9b2f05d1c6a8e4b7f2d9c0a3e5f61.invoke(Unknown Source)\n\tat org.jboss.resteasy.reactive.server.handlers.InvocationHandler.handle(InvocationHandler.java:29)\n\tat io.quarkus.resteasy.reactive.server.runtime.QuarkusResteasyReactiveRequestContext.invokeHandler(QuarkusResteasyReactiveRequestContext.java:141)\n\tat org.jboss.resteasy.reactive.common.core.AbstractResteasyReactiveContext.run(AbstractResteasyReactiveContext.java:147)\n\tat io.quarkus.vertx.core.runtime.VertxCoreRecorder$14.runWith(VertxCoreRecorder.java:635)\n\tat org.jboss.threads.EnhancedQueueExecutor$Task.doRunWith(EnhancedQueueExecutor.java:2516)\n\tat org.jboss.threads.JBossThread.run(JBossThread.java:483)"
+  },
+  "expected": {
+    "platform": "java",
+    "group": "quarkus-simple-resource",
+    "signature": {
+      "ExceptionType": "java.lang.RuntimeException",
+      "Method": "com.acme.otel.SimpleResource.exception"
+    }
+  }
+}

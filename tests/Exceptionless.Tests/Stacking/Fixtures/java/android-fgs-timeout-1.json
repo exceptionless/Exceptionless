@@ -1,0 +1,16 @@
+{
+  "description": "Android 12+: the foreground service didn't call startForeground in time. The cause is a pseudo-exception (android.app.StackTrace) that only records where startForegroundService was called: its frame is the right place, but the error type is the outer one.",
+  "error": {
+    "type": "android.app.RemoteServiceException$ForegroundServiceDidNotStartInTimeException",
+    "message": "Context.startForegroundService() did not then call Service.startForeground(): ServiceRecord{ecbbdfb u0 com.acme.tracker/.service.FgService}",
+    "raw_stack_trace": "android.app.RemoteServiceException$ForegroundServiceDidNotStartInTimeException: Context.startForegroundService() did not then call Service.startForeground(): ServiceRecord{ecbbdfb u0 com.acme.tracker/.service.FgService}\n\tat android.app.ActivityThread.generateForegroundServiceDidNotStartInTimeException(ActivityThread.java:2006)\n\tat android.app.ActivityThread.throwRemoteServiceException(ActivityThread.java:1977)\n\tat android.app.ActivityThread.-$$Nest$mthrowRemoteServiceException(Unknown Source:0)\n\tat android.app.ActivityThread$H.handleMessage(ActivityThread.java:2242)\n\tat android.os.Handler.dispatchMessage(Handler.java:106)\n\tat android.os.Looper.loopOnce(Looper.java:201)\n\tat android.os.Looper.loop(Looper.java:288)\n\tat android.app.ActivityThread.main(ActivityThread.java:7898)\n\tat java.lang.reflect.Method.invoke(Native Method)\n\tat com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:548)\n\tat com.android.internal.os.ZygoteInit.main(ZygoteInit.java:936)\nCaused by: android.app.StackTrace: Last startServiceCommon() call for this service was made here\n\tat android.app.ContextImpl.startServiceCommon(ContextImpl.java:1915)\n\tat android.app.ContextImpl.startForegroundService(ContextImpl.java:1870)\n\tat android.content.ContextWrapper.startForegroundService(ContextWrapper.java:822)\n\tat com.acme.tracker.MainActivity.startTaskWithFgService(MainActivity.kt:30)\n\tat kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)\n\tat kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:106)\n\tat kotlinx.coroutines.scheduling.CoroutineScheduler.runSafely(CoroutineScheduler.kt:570)\n\tat kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.executeTask(CoroutineScheduler.kt:749)\n\tat kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.runWorker(CoroutineScheduler.kt:677)\n\tat kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.run(CoroutineScheduler.kt:664)"
+  },
+  "expected": {
+    "platform": "java",
+    "group": "fgs-timeout-tracker",
+    "signature": {
+      "ExceptionType": "android.app.RemoteServiceException.ForegroundServiceDidNotStartInTimeException",
+      "Method": "com.acme.tracker.MainActivity.startTaskWithFgService"
+    }
+  }
+}

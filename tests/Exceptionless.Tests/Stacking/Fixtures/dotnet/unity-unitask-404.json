@@ -1,0 +1,25 @@
+{
+  "description": "Near miss: the same call gets a 404.",
+  "error": {
+    "type": "Cysharp.Threading.Tasks.UnityWebRequestException",
+    "message": "HTTP/1.1 404 Not Found",
+    "raw_stack_trace": "Cysharp.Threading.Tasks.UnityAsyncExtensions+UnityWebRequestAsyncOperationAwaiter.GetResult () (at Library/PackageCache/com.cysharp.unitask@f9fd769be7/Runtime/UnityAsyncExtensions.cs:792)\nDioARtsServer.GetAccessToken () (at Assets/Thirdparties/DioARtsServer/DioARtsServer.cs:218)\nCysharp.Threading.Tasks.CompilerServices.AsyncUniTask`2[TStateMachine,T].GetResult (System.Int16 token) (at Library/PackageCache/com.cysharp.unitask@f9fd769be7/Runtime/CompilerServices/StateMachineRunner.cs:342)\nMainController.ShowPrivacyPolicyBoard () (at Assets/Projects/Scenes/Template/Main/MainController.cs:96)\nSystem.Runtime.CompilerServices.AsyncMethodBuilderCore+<>c.<ThrowAsync>b__7_0 (System.Object state) (at <c2a97e0383e8404c9fc0ae19d58f57f1>:0)\nUnityEngine.UnitySynchronizationContext+WorkRequest.Invoke () (at <c6b52566f59b49fc861a7812a1ea2f6b>:0)\nUnityEngine.UnitySynchronizationContext.Exec () (at <c6b52566f59b49fc861a7812a1ea2f6b>:0)\nUnityEngine.UnitySynchronizationContext.ExecuteTasks () (at <c6b52566f59b49fc861a7812a1ea2f6b>:0)",
+    "platform": "unity",
+    "data": {
+      "@ext": {
+        "ResponseCode": 404,
+        "Error": "HTTP/1.1 404 Not Found",
+        "Text": ""
+      }
+    }
+  },
+  "expected": {
+    "platform": "dotnet",
+    "group": "unity-accesstoken-404",
+    "signature": {
+      "ExceptionType": "Cysharp.Threading.Tasks.UnityWebRequestException",
+      "Method": "DioARtsServer.GetAccessToken",
+      "StatusCode": "404"
+    }
+  }
+}

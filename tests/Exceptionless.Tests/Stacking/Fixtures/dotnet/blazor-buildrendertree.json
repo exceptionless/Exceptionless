@@ -1,0 +1,16 @@
+{
+  "description": "Server-side Razor Components: an exception while building the render tree of a page. The page component's BuildRenderTree is the app frame.",
+  "error": {
+    "type": "System.ArgumentOutOfRangeException",
+    "message": "Index was out of range. Must be non-negative and less than the size of the collection.\nParameter name: chunkLength",
+    "raw_stack_trace": "   at System.Text.StringBuilder.ToString()\n   at Microsoft.AspNetCore.Blazor.RenderTree.RenderTreeBuilder.AddContent(Int32 sequence, Object textContent)\n   at Benchmarks.UI.App.Pages.Index.BuildRenderTree(RenderTreeBuilder builder) in C:\\dev\\git\\Benchmarks\\src\\Benchmarks.UI.App\\Pages\\Index.cshtml:line 251\n   at Microsoft.AspNetCore.Blazor.Rendering.ComponentState.RenderIntoBatch(RenderBatchBuilder batchBuilder, RenderFragment renderFragment)\n   at Microsoft.AspNetCore.Blazor.Rendering.Renderer.RenderInExistingBatch(RenderQueueEntry renderQueueEntry)\n   at Microsoft.AspNetCore.Blazor.Rendering.Renderer.ProcessRenderQueue()\n   at Microsoft.AspNetCore.Blazor.Rendering.Renderer.AddToRenderQueue(Int32 componentId, RenderFragment renderFragment)\n   at Microsoft.AspNetCore.Blazor.Server.Circuits.CircuitSynchronizationContext.ExecuteSynchronously(TaskCompletionSource`1 completion, SendOrPostCallback d, Object state)\n   at System.Threading.ExecutionContext.RunInternal(ExecutionContext executionContext, ContextCallback callback, Object state)"
+  },
+  "expected": {
+    "platform": "dotnet",
+    "group": "blazor-index-render",
+    "signature": {
+      "ExceptionType": "System.ArgumentOutOfRangeException",
+      "Method": "Benchmarks.UI.App.Pages.Index.BuildRenderTree"
+    }
+  }
+}

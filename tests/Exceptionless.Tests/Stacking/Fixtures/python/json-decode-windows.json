@@ -1,0 +1,17 @@
+{
+  "description": "The same JSONDecodeError on a Windows server with the python.org installer: the standard library lives in C:\\Python311\\Lib (capital L), not lib/python3.x.",
+  "error": {
+    "type": "json.decoder.JSONDecodeError",
+    "message": "Expecting value: line 1 column 1 (char 0)",
+    "raw_stack_trace": "Traceback (most recent call last):\n  File \"C:\\inetpub\\acme\\worker.py\", line 8, in show\n    fn()\n  File \"C:\\inetpub\\acme\\worker.py\", line 24, in <lambda>\n    \"json\": lambda: totals.load_feed(\"<html>\"),\n                    ^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\inetpub\\acme\\reports\\totals.py\", line 18, in load_feed\n    return json.loads(text)\n           ^^^^^^^^^^^^^^^^\n  File \"C:\\Python311\\Lib\\json\\__init__.py\", line 346, in loads\n    return _default_decoder.decode(s)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\Python311\\Lib\\json\\decoder.py\", line 337, in decode\n    obj, end = self.raw_decode(s, idx=_w(s, 0).end())\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\Python311\\Lib\\json\\decoder.py\", line 355, in raw_decode\n    raise JSONDecodeError(\"Expecting value\", s, err.value) from None\njson.decoder.JSONDecodeError: Expecting value: line 1 column 1 (char 0)",
+    "platform": "python"
+  },
+  "expected": {
+    "platform": "python",
+    "group": "json-load-feed",
+    "signature": {
+      "ExceptionType": "json.decoder.JSONDecodeError",
+      "Method": "reports/totals.py:load_feed"
+    }
+  }
+}

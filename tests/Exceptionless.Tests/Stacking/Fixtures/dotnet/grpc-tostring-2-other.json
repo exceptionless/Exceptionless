@@ -1,0 +1,12 @@
+{
+  "description": "Another gRPC error with the same status, from other code.",
+  "error": {
+    "type": "Grpc.Core.RpcException",
+    "message": "Status(StatusCode=\"NotFound\", Detail=\"Customer not found\")",
+    "raw_stack_trace": "Grpc.Core.RpcException: Status(StatusCode=\"NotFound\", Detail=\"Customer not found\")\n   at Acme.Customers.CustomerClient.FindAsync(Int32 id) in /src/Acme/Client.cs:line 17"
+  },
+  "expected": {
+    "platform": "dotnet",
+    "group": "grpc-customer-client"
+  }
+}

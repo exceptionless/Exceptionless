@@ -1,0 +1,8 @@
+# gRPC
+# The gRPC runtime, and the status code, which StatusRuntimeException prints first in its message. Generated stubs are in the base set.
+
+# id library-grpc
+namespace:io.grpc -> library
+# "UNAVAILABLE: io exception", "DEADLINE_EXCEEDED: deadline exceeded after 4.99s", "CANCELLED"
+# id code-status-runtime-exception
+type:io.grpc.StatusRuntimeException,io.grpc.StatusException message:"{code}: *","{code}" value:CANCELLED,UNKNOWN,INVALID_ARGUMENT,DEADLINE_EXCEEDED,NOT_FOUND,ALREADY_EXISTS,PERMISSION_DENIED,RESOURCE_EXHAUSTED,FAILED_PRECONDITION,ABORTED,OUT_OF_RANGE,UNIMPLEMENTED,INTERNAL,UNAVAILABLE,DATA_LOSS,UNAUTHENTICATED -> code StatusCode

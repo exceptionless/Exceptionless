@@ -1,0 +1,16 @@
+{
+  "description": "The same after another init lambda was added above it ($1 -> $2) and lines moved.",
+  "error": {
+    "type": "java.lang.IllegalStateException",
+    "message": "Reading a state that was created after the snapshot was taken or in a snapshot that has not yet been applied",
+    "raw_stack_trace": "java.lang.IllegalStateException: Reading a state that was created after the snapshot was taken or in a snapshot that has not yet been applied\n\tat androidx.compose.runtime.snapshots.SnapshotKt.readError(Snapshot.kt:1524)\n\tat androidx.compose.runtime.snapshots.SnapshotKt.current(Snapshot.kt:1764)\n\tat androidx.compose.runtime.SnapshotMutableStateImpl.setValue(SnapshotState.kt:797)\n\tat com.acme.shop.ui.category.CategoryListViewModel$2.invokeSuspend(CategoryListViewModel.kt:42)\n\tat kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)\n\tat kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:104)\n\tat kotlinx.coroutines.scheduling.CoroutineScheduler.runSafely(CoroutineScheduler.kt:571)\n\tat kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.executeTask(CoroutineScheduler.kt:738)\n\tat kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.runWorker(CoroutineScheduler.kt:678)\n\tat kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.run(CoroutineScheduler.kt:665)"
+  },
+  "expected": {
+    "platform": "java",
+    "group": "compose-category-vm",
+    "signature": {
+      "ExceptionType": "java.lang.IllegalStateException",
+      "Method": "com.acme.shop.ui.category.CategoryListViewModel.lambda"
+    }
+  }
+}

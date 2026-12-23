@@ -1,0 +1,20 @@
+{
+  "description": "A permissions problem at the same line is a different stack.",
+  "error": {
+    "type": "Error",
+    "message": "EACCES: permission denied, open '/etc/shop/config.json'",
+    "data": {
+      "@ext": {
+        "errno": -13,
+        "code": "EACCES",
+        "syscall": "open",
+        "path": "/etc/shop/config.json"
+      }
+    },
+    "raw_stack_trace": "Error: EACCES: permission denied, open '/etc/shop/config.json'\n    at async open (node:internal/fs/promises:639:25)\n    at async Object.readFile (node:internal/fs/promises:1242:14)\n    at async loadConfig (/app/src/config.js:12:18)\n    at async main (/app/src/index.js:5:3)"
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "config-eacces"
+  }
+}

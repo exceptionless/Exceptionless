@@ -4,7 +4,7 @@ import type { ViewProject } from '#features/projects/models.ts';
 
 import type { IPersistentEventData, PersistentEvent } from './models';
 
-import { getErrorData, getExtendedDataItems } from './persistent-event';
+import { getAllErrors, getErrorData, getErrorInfoStackTrace, getExtendedDataItems } from './persistent-event';
 
 function createEvent(data: IPersistentEventData): PersistentEvent {
     return {
@@ -97,5 +97,91 @@ describe('getExtendedDataItems', () => {
         // Assert
         expect(items.map((item) => item.title)).toEqual(['gamma', 'alpha', 'beta']);
         expect(items.map((item) => item.promoted)).toEqual([true, true, false]);
+    });
+});
+
+describe('aggregate errors', () => {
+    it('flattens the inner chain and aggregate children depth first per level', () => {
+        // Arrange
+        const error = {
+            inner: { type: 'Inner' },
+            inner_errors: [{ inner_errors: [{ type: 'Grandchild' }], type: 'Child' }],
+            type: 'Root'
+        };
+
+        // Act
+        const types = getAllErrors(error).map((e) => e.type);
+
+        // Assert
+        expect(types).toEqual(['Root', 'Child', 'Grandchild', 'Inner']);
+    });
+
+    it('collects extended data from aggregate children', () => {
+        // Arrange
+        const event = createEvent({
+            '@error': { inner_errors: [{ data: { source: 'child' }, type: 'Child' }], type: 'Root' }
+        });
+
+        // Act
+        const data = getErrorData(event);
+
+        // Assert
+        expect(data).toHaveLength(1);
+        expect(data[0]?.type).toBe('Child');
+    });
+
+    it('includes raw stack traces and children in the copied stack trace', () => {
+        // Arrange
+        const error = {
+            inner_errors: [{ message: 'child failed', raw_stack_trace: 'at Child.Run()', type: 'ChildError' }],
+            raw_stack_trace: 'at Root.Run()',
+            type: 'Root'
+        };
+
+        // Act
+        const text = getErrorInfoStackTrace(error);
+
+        // Assert
+        expect(text).toContain('at Root.Run()');
+        expect(text).toContain('ChildError: child failed');
+        expect(text).toContain('at Child.Run()');
+    });
+
+    it('copies a raw trace once, without a second header or the children it already prints', () => {
+        // Arrange
+        const raw = 'ExceptionGroup: two failed\n  +---- 1 ----\n  | ValueError: bad value\n  +---- 2 ----\n  | KeyError: missing';
+        const error = {
+            inner_errors: [
+                { message: 'bad value', stack_trace: [{ name: 'parse' }], type: 'ValueError' },
+                { message: 'missing', stack_trace: [{ name: 'lookup' }], type: 'KeyError' }
+            ],
+            message: 'two failed',
+            raw_stack_trace: raw,
+            type: 'ExceptionGroup'
+        };
+
+        // Act
+        const text = getErrorInfoStackTrace(error);
+
+        // Assert
+        expect(text).toBe(`${raw}\r\n`);
+    });
+
+    it('copies a cause the raw trace does not print', () => {
+        // Arrange
+        const error = {
+            inner: { message: 'Timeout expired', stack_trace: [{ declaring_type: 'SqlCommand', name: 'Execute' }], type: 'SqlException' },
+            message: 'Save failed',
+            raw_stack_trace: 'at Orders.Save() in Orders.cs:line 10',
+            type: 'SaveException'
+        };
+
+        // Act
+        const text = getErrorInfoStackTrace(error);
+
+        // Assert
+        expect(text).toContain('SqlException: Timeout expired');
+        expect(text).toContain('at SqlCommand.Execute()');
+        expect(text).toContain('at Orders.Save()');
     });
 });

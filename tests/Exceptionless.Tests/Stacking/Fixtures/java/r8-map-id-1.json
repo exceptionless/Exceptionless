@@ -1,0 +1,18 @@
+{
+  "description": "R8 writes the build's map id instead of a source file.",
+  "error": {
+    "type": "java.lang.IllegalStateException",
+    "message": "Order is missing",
+    "platform": "android",
+    "raw_stack_trace": "java.lang.IllegalStateException: Order is missing\n\tat a.b.c.d(r8-map-id-1f2e3d4c5b6a:30)\n\tat a.b.d.a(r8-map-id-1f2e3d4c5b6a:11)"
+  },
+  "expected": {
+    "platform": "java",
+    "group": "r8-map-id-order",
+    "signature": {
+      "ExceptionType": "java.lang.IllegalStateException",
+      "Method": "<obfuscated>",
+      "Message": "Order is missing"
+    }
+  }
+}

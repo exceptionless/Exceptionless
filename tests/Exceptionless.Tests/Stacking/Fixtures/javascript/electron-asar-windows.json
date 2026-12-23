@@ -1,0 +1,16 @@
+{
+  "description": "Same packaged app on Windows: resources\\app.asar with a lowercase 'resources'; must stack with the Mac install.",
+  "error": {
+    "type": "TypeError",
+    "message": "Cannot read properties of undefined (reading 'webContents')",
+    "raw_stack_trace": "TypeError: Cannot read properties of undefined (reading 'webContents')\n    at createWindow (C:\\Users\\dev\\AppData\\Local\\Programs\\acme\\resources\\app.asar\\main.js:22:15)\n    at App.<anonymous> (C:\\Users\\dev\\AppData\\Local\\Programs\\acme\\resources\\app.asar\\main.js:41:3)\n    at App.emit (node:events:517:28)"
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "electron-create-window",
+    "signature": {
+      "ExceptionType": "TypeError",
+      "Method": "main.js:createWindow"
+    }
+  }
+}

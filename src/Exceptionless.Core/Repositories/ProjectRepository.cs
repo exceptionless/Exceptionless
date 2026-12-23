@@ -2,6 +2,7 @@
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Repositories.Configuration;
 using Exceptionless.Core.Repositories.Queries;
+using Exceptionless.Core.Stacking;
 using Exceptionless.Core.Validation;
 using Foundatio.Repositories;
 using Foundatio.Repositories.Models;
@@ -17,7 +18,18 @@ public class ProjectRepository : RepositoryOwnedByOrganization<Project>, IProjec
         : base(configuration.Projects, validator, options)
     {
         _timeProvider = configuration.TimeProvider;
+        DocumentsAdding.AddSyncHandler(OnDocumentsAdding);
         DocumentsChanging.AddSyncHandler(OnDocumentsChanging);
+    }
+
+    /// <summary>
+    /// New projects start on the latest stacking version, however they are created. Only projects created before
+    /// stacking versions existed have none, and they use the legacy version.
+    /// </summary>
+    private static void OnDocumentsAdding(object sender, DocumentsEventArgs<Project> args)
+    {
+        foreach (var project in args.Documents)
+            project.StackingVersion ??= StackingVersions.Latest;
     }
 
     private void OnDocumentsChanging(object sender, DocumentsChangeEventArgs<Project> args)
@@ -134,7 +146,7 @@ if (ctx._source.environments.size() >= params.maximumCount) {
 ctx._source.environments.add(params.environment);
 ctx._source.updated_utc = params.updatedUtc;";
 
-        return PatchEnvironmentsAsync(project, new ScriptPatch(script.TrimScript())
+        return PatchSettingsAsync(project, new ScriptPatch(script.TrimScript())
         {
             Params = new Dictionary<string, object>(4)
             {
@@ -167,7 +179,7 @@ if (changed) {
   ctx.op = 'noop';
 }";
 
-        return PatchEnvironmentsAsync(project, new ScriptPatch(script.TrimScript())
+        return PatchSettingsAsync(project, new ScriptPatch(script.TrimScript())
         {
             Params = new Dictionary<string, object>(3)
             {
@@ -189,7 +201,7 @@ if (ctx._source.environments != null && ctx._source.environments.removeIf(enviro
   ctx.op = 'noop';
 }";
 
-        return PatchEnvironmentsAsync(project, new ScriptPatch(script.TrimScript())
+        return PatchSettingsAsync(project, new ScriptPatch(script.TrimScript())
         {
             Params = new Dictionary<string, object>(2)
             {
@@ -215,10 +227,52 @@ if (ctx._source.environments != null && ctx._source.environments.removeIf(enviro
             return Task.FromResult(false);
 
         changes["updated_utc"] = _timeProvider.GetUtcNow().UtcDateTime;
-        return PatchEnvironmentsAsync(project, new PartialPatch(changes));
+        return PatchSettingsAsync(project, new PartialPatch(changes));
     }
 
-    private async Task<bool> PatchEnvironmentsAsync(Project project, IPatchOperation operation)
+    public Task<bool> SetStackingSettingsAsync(Project project, int? version, string? rules, IReadOnlyCollection<string>? disabledRules = null)
+    {
+        ArgumentNullException.ThrowIfNull(project);
+
+        var now = _timeProvider.GetUtcNow().UtcDateTime;
+        var changes = new Dictionary<string, object?>();
+        if (version is { } newVersion && newVersion != project.GetStackingVersion())
+        {
+            project.StackingVersion = newVersion;
+            project.StackingVersionChangedUtc = now;
+            changes["stacking_version"] = newVersion;
+            changes["stacking_version_changed_utc"] = now;
+        }
+
+        if (rules is not null)
+        {
+            string? normalized = String.IsNullOrWhiteSpace(rules) ? null : rules.Replace("\r\n", "\n").Trim();
+            if (!String.Equals(project.StackingRules, normalized, StringComparison.Ordinal))
+            {
+                project.StackingRules = normalized;
+                changes["stacking_rules"] = normalized;
+            }
+        }
+
+        if (disabledRules is not null)
+        {
+            var normalized = disabledRules.Where(id => !String.IsNullOrWhiteSpace(id)).Select(id => id.Trim()).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
+            List<string>? value = normalized.Count == 0 ? null : normalized;
+            if (!(project.DisabledStackingRules ?? []).SequenceEqual(normalized, StringComparer.Ordinal))
+            {
+                project.DisabledStackingRules = value;
+                changes["disabled_stacking_rules"] = value;
+            }
+        }
+
+        if (changes.Count is 0)
+            return Task.FromResult(false);
+
+        changes["updated_utc"] = now;
+        return PatchSettingsAsync(project, new PartialPatch(changes));
+    }
+
+    private async Task<bool> PatchSettingsAsync(Project project, IPatchOperation operation)
     {
         // Like SetIsConfiguredAsync: an id-only patch notification has no organization id, so publish with the project's ownership.
         bool modified = await PatchAsync(project.Id, operation, o => o.ImmediateConsistency().Notifications(false));

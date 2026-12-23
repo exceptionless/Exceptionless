@@ -1,0 +1,9 @@
+# Servers
+# Servlet containers, application servers, web servers, view engines and the request pipeline around a controller. A servlet or EJB exception wraps the controller's error.
+
+# id library-catalina
+namespace:org.apache.catalina,org.apache.coyote,org.apache.tomcat,org.eclipse.jetty,io.undertow,org.glassfish,org.jboss,org.wildfly,jakarta.servlet,jakarta.ws.rs,jakarta.inject,jakarta.enterprise,jakarta.validation,jakarta.transaction,org.apache.cxf,com.sun.jersey,org.apache.struts,org.apache.struts2,com.opensymphony,fish.payara,com.ibm.ws,io.openliberty,weblogic,org.apache.tomee,org.apache.openejb,org.ocpsoft,org.primefaces,com.sun.faces,org.apache.myfaces,org.thymeleaf,freemarker,org.apache.velocity -> library
+# id unwrap-servlet-exception
+type:jakarta.servlet.ServletException,javax.servlet.ServletException -> unwrap
+# id unwrap-ejb-exception
+type:javax.ejb.EJBException,jakarta.ejb.EJBException,javax.ejb.EJBTransactionRolledbackException,jakarta.ejb.EJBTransactionRolledbackException -> unwrap

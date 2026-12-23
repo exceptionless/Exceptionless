@@ -1,0 +1,17 @@
+{
+  "description": "An error reported where it was handled, with the stack recorded by runtime.Callers.",
+  "platform": "go",
+  "error": {
+    "type": "*fs.PathError",
+    "message": "open /etc/shop/config.yaml: no such file or directory",
+    "raw_stack_trace": "github.com/acme/shop/internal/config.Load\n\t/build/internal/config/load.go:31\nmain.main\n\t/build/cmd/shop/main.go:18\nruntime.main\n\t/usr/local/go/src/runtime/proc.go:283"
+  },
+  "expected": {
+    "platform": "go",
+    "group": "config-load",
+    "signature": {
+      "ExceptionType": "fs.PathError",
+      "Method": "github.com/acme/shop/internal/config.Load"
+    }
+  }
+}

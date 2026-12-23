@@ -1,0 +1,20 @@
+{
+  "description": "A pricing rule engine eval()s rule code; a function defined in the eval'd code throws. PHP prints that frame's file as 'RuleEngine.php(27) : eval()'d code(3)'. The rule engine call (and the eval'd function) is the app code; the frame must not be dropped or shift the files of the frames after it.",
+  "platform": null,
+  "submission_method": null,
+  "message": null,
+  "error": {
+    "type": "DivisionByZeroError",
+    "message": "Division by zero",
+    "platform": "php",
+    "raw_stack_trace": "DivisionByZeroError: Division by zero in /var/www/app/src/Pricing/RuleEngine.php(27) : eval()'d code:3\nStack trace:\n#0 /var/www/app/src/Pricing/RuleEngine.php(27) : eval()'d code(7): discount_rule_42(Array)\n#1 /var/www/app/src/Pricing/RuleEngine.php(27): eval()\n#2 /var/www/app/src/Checkout/CartTotals.php(88): App\\Pricing\\RuleEngine->apply(Array)\n#3 /var/www/app/public/index.php(31): App\\Checkout\\CartTotals->compute(Array)\n#4 {main}"
+  },
+  "expected": {
+    "platform": "php",
+    "group": "eval-discount-rule",
+    "signature": {
+      "ExceptionType": "DivisionByZeroError",
+      "Method": "discount_rule_42"
+    }
+  }
+}

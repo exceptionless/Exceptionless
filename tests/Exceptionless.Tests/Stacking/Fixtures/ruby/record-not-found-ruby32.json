@@ -1,0 +1,19 @@
+{
+  "description": "Ruby 3.2: RecordNotFound raised by find in a block inside reorder_versions; a single-file script with a relative path.",
+  "platform": null,
+  "submission_method": null,
+  "message": null,
+  "error": {
+    "type": "ActiveRecord::RecordNotFound",
+    "message": "Couldn't find Version with 'id'=1 [WHERE \"versions\".\"api_key_id\" = ?]",
+    "raw_stack_trace": "/Users/dev/.gem/ruby/3.2.2/gems/activerecord-7.1.0/lib/active_record/relation/finder_methods.rb:416:in `raise_record_not_found_exception!'\n/Users/dev/.gem/ruby/3.2.2/gems/activerecord-7.1.0/lib/active_record/relation/finder_methods.rb:522:in `find_one'\n/Users/dev/.gem/ruby/3.2.2/gems/activerecord-7.1.0/lib/active_record/relation/finder_methods.rb:499:in `find_with_ids'\n/Users/dev/.gem/ruby/3.2.2/gems/activerecord-7.1.0/lib/active_record/relation/finder_methods.rb:92:in `find'\n/Users/dev/.gem/ruby/3.2.2/gems/activerecord-7.1.0/lib/active_record/querying.rb:23:in `find'\n/Users/dev/.gem/ruby/3.2.2/gems/activerecord-7.1.0/lib/active_record/core.rb:245:in `find'\nUntitled.rb:59:in `block in reorder_versions'\nUntitled.rb:58:in `each_value'\nUntitled.rb:58:in `reorder_versions'\nUntitled.rb:46:in `reorder_versions'"
+  },
+  "expected": {
+    "platform": "ruby",
+    "group": "reorder-versions-not-found",
+    "signature": {
+      "ExceptionType": "ActiveRecord::RecordNotFound",
+      "Method": "Untitled.rb:reorder_versions"
+    }
+  }
+}

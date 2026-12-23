@@ -1,0 +1,19 @@
+{
+  "description": "The same failure sent as Exception#backtrace (no message line, no 'from').",
+  "platform": null,
+  "submission_method": null,
+  "message": null,
+  "error": {
+    "type": "Faraday::ConnectionFailed",
+    "message": "Failed to open TCP connection to api.flights.example.com:443 (getaddrinfo: Name or service not known)",
+    "raw_stack_trace": "/usr/local/lib/ruby/2.3.0/net/http.rb:882:in `rescue in block in connect'\n/usr/local/lib/ruby/2.3.0/net/http.rb:879:in `block in connect'\n/usr/local/lib/ruby/2.3.0/timeout.rb:91:in `block in timeout'\n/usr/local/lib/ruby/2.3.0/timeout.rb:101:in `timeout'\n/usr/local/lib/ruby/2.3.0/net/http.rb:878:in `connect'\n/usr/local/lib/ruby/2.3.0/net/http.rb:863:in `do_start'\n/usr/local/lib/ruby/2.3.0/net/http.rb:852:in `start'\n/usr/local/lib/ruby/2.3.0/net/http.rb:1398:in `request'\n/usr/local/lib/ruby/2.3.0/net/http.rb:1156:in `get'\n/usr/local/bundle/gems/faraday-0.12.1/lib/faraday/adapter/net_http.rb:78:in `perform_request'\n/usr/local/bundle/gems/faraday-0.12.1/lib/faraday/adapter/net_http.rb:38:in `block in call'\n/usr/local/bundle/gems/faraday-0.12.1/lib/faraday/adapter/net_http.rb:85:in `with_net_http_connection'\n/usr/local/bundle/gems/faraday-0.12.1/lib/faraday/adapter/net_http.rb:33:in `call'\n/app/app/services/flight_lookup.rb:22:in `fetch'\n/app/app/controllers/flights_controller.rb:9:in `show'"
+  },
+  "expected": {
+    "platform": "ruby",
+    "group": "flight-lookup-connection-failed",
+    "signature": {
+      "ExceptionType": "Faraday::ConnectionFailed",
+      "Method": "services/flight_lookup.rb:fetch"
+    }
+  }
+}

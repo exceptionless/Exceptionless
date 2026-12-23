@@ -1,0 +1,19 @@
+{
+  "description": "Go 1.26 'fatal error: fault' in a generic method's closure ((*Box[...]).Call.func1, Twice[...]); the header carries gp=/m=/mp= and every frame fp=/sp=/pc=; built in a temp dir.",
+  "platform": "go",
+  "submission_method": null,
+  "message": null,
+  "error": {
+    "type": null,
+    "message": "fault",
+    "raw_stack_trace": "unexpected fault address 0x100000000\nfatal error: fault\n[signal SIGSEGV: segmentation violation code=0x1 addr=0x100000000 pc=0x100000000]\n\ngoroutine 8 gp=0x3ce30249a40 m=0 mp=0x575220 [running]:\nruntime.throw({0x49b242?, 0x0?})\n\t/usr/local/go-faketime/src/runtime/panic.go:1245 +0x48 fp=0x3ce302cde58 sp=0x3ce302cde28 pc=0x478c68\nruntime.sigpanic()\n\t/usr/local/go-faketime/src/runtime/signal_unix.go:945 +0x285 fp=0x3ce302cdeb8 sp=0x3ce302cde58 pc=0x47a125\nexample.com/dupok/p.(*Box[...]).Call.func1()\n\t/tmp/sandbox2429320449/src/p/p.go:16 +0x67 fp=0x3ce302d1ee8 sp=0x3ce302cdeb8 pc=0x49a267\nexample.com/dupok/q.Twice[...].func1()\n\t/tmp/sandbox2429320449/src/q/q.go:7 +0x2b fp=0x3ce302d1f08 sp=0x3ce302d1ee8 pc=0x49a2cb\nexample.com/dupok/q.ind.func1(0x28?)\n\t/tmp/sandbox2429320449/src/q/q.go:12 +0x12 fp=0x3ce302d1f18 sp=0x3ce302d1f08 pc=0x49a1d2\nexample.com/dupok/q.Twice[...](0x3ce30254048)\n\t/tmp/sandbox2429320449/src/q/q.go:7 +0x70 fp=0x3ce302d1f68 sp=0x3ce302d1f18 pc=0x49a450\nexample.com/dupok/p.(*Box[...]).Call(0x4a4f70)\n\t/tmp/sandbox2429320449/src/p/p.go:12 +0x7a fp=0x3ce302d1f98 sp=0x3ce302d1f68 pc=0x49a3ba\nmain.main.func1()\n\t/tmp/sandbox2429320449/src/main.go:23 +0x5b fp=0x3ce302d1fe0 sp=0x3ce302d1f98 pc=0x49a69b\nruntime.goexit({})\n\t/usr/local/go-faketime/src/runtime/asm_amd64.s:1264 +0x1 fp=0x3ce302d1fe8 sp=0x3ce302d1fe0 pc=0x47e401\ncreated by main.main in goroutine 1\n\t/tmp/sandbox2429320449/src/main.go:20 +0x45"
+  },
+  "expected": {
+    "platform": "go",
+    "group": "generic-box-call",
+    "signature": {
+      "Method": "example.com/dupok/p.Box.Call.func",
+      "Message": "fault"
+    }
+  }
+}

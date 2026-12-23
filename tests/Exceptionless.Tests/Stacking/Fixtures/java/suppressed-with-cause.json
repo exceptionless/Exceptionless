@@ -1,0 +1,19 @@
+{
+  "description": "A suppressed error with its own cause: the suppressed block's cause isn't the main error's cause.",
+  "error": {
+    "type": "java.io.UncheckedIOException",
+    "message": "Export failed",
+    "raw_stack_trace": "java.io.UncheckedIOException: Export failed\n\tat com.acme.reports.Exporter.write(Exporter.java:33)\n\tat com.acme.reports.ReportJob.run(ReportJob.java:18)\n\tSuppressed: java.io.IOException: Stream closed\n\t\tat com.acme.reports.CsvWriter.close(CsvWriter.java:61)\n\t\tat com.acme.reports.Exporter.write(Exporter.java:30)\n\t\t... 1 more\n\tCaused by: java.lang.IllegalStateException: Writer already closed\n\t\tat com.acme.reports.CsvWriter.ensureOpen(CsvWriter.java:70)\n\t\tat com.acme.reports.CsvWriter.close(CsvWriter.java:59)\n\t\t... 2 more\nCaused by: java.io.IOException: No space left on device\n\tat java.base/java.io.FileOutputStream.writeBytes(Native Method)\n\tat com.acme.reports.CsvWriter.flush(CsvWriter.java:48)\n\tat com.acme.reports.Exporter.write(Exporter.java:32)\n\t... 1 more"
+  },
+  "expected": {
+    "platform": "java",
+    "group": "exporter-disk-full",
+    "signature": {
+      "ExceptionType": "java.io.IOException",
+      "Method": "com.acme.reports.CsvWriter.flush"
+    },
+    "inner_types": [
+      "java.io.IOException"
+    ]
+  }
+}

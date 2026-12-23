@@ -1,0 +1,20 @@
+{
+  "description": "Another probe path: each scanned path would otherwise be a stack of its own.",
+  "platform": null,
+  "submission_method": null,
+  "message": null,
+  "error": {
+    "type": "ActionController::RoutingError",
+    "message": "No route matches [GET] \"/.env\"",
+    "raw_stack_trace": "/usr/local/bundle/gems/actionpack-7.1.3/lib/action_dispatch/middleware/debug_exceptions.rb:35:in `call'\n/usr/local/bundle/gems/actionpack-7.1.3/lib/action_dispatch/middleware/show_exceptions.rb:31:in `call'\n/usr/local/bundle/gems/railties-7.1.3/lib/rails/rack/logger.rb:37:in `call_app'\n/usr/local/bundle/gems/railties-7.1.3/lib/rails/rack/logger.rb:24:in `call'\n/usr/local/bundle/gems/actionpack-7.1.3/lib/action_dispatch/middleware/remote_ip.rb:92:in `call'\n/usr/local/bundle/gems/actionpack-7.1.3/lib/action_dispatch/middleware/request_id.rb:28:in `call'\n/usr/local/bundle/gems/rack-3.0.9/lib/rack/method_override.rb:28:in `call'\n/usr/local/bundle/gems/rack-3.0.9/lib/rack/runtime.rb:24:in `call'\n/usr/local/bundle/gems/actionpack-7.1.3/lib/action_dispatch/middleware/executor.rb:14:in `call'\n/usr/local/bundle/gems/actionpack-7.1.3/lib/action_dispatch/middleware/static.rb:25:in `call'\n/usr/local/bundle/gems/rack-3.0.9/lib/rack/sendfile.rb:114:in `call'\n/usr/local/bundle/gems/railties-7.1.3/lib/rails/engine.rb:529:in `call'\n/usr/local/bundle/gems/puma-6.4.2/lib/puma/configuration.rb:272:in `call'\n/usr/local/bundle/gems/puma-6.4.2/lib/puma/request.rb:100:in `block in handle_request'\n/usr/local/bundle/gems/puma-6.4.2/lib/puma/thread_pool.rb:155:in `block in spawn_thread'"
+  },
+  "expected": {
+    "platform": "ruby",
+    "group": "routing-get",
+    "signature": {
+      "ExceptionType": "ActionController::RoutingError",
+      "Method": "middleware/debug_exceptions.rb:call",
+      "Message": "No route matches [GET]"
+    }
+  }
+}

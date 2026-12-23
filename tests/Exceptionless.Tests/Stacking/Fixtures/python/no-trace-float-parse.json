@@ -1,0 +1,16 @@
+{
+  "description": "A ValueError reported without a traceback (logged with logger.error(str(e)) style integrations or exc_info lost): stacks by type and parameterized message; the quoted user input must not split the stack.",
+  "error": {
+    "type": "ValueError",
+    "message": "could not convert string to float: 'n/a'",
+    "platform": "python"
+  },
+  "expected": {
+    "platform": "python",
+    "group": "no-trace-float-parse",
+    "signature": {
+      "ExceptionType": "ValueError",
+      "Message": "could not convert string to float: <param>"
+    }
+  }
+}

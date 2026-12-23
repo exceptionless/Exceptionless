@@ -1,0 +1,17 @@
+{
+  "description": "pydantic v2 ValidationError when constructing a model: the user's line, not pydantic's __init__.",
+  "error": {
+    "type": "pydantic_core._pydantic_core.ValidationError",
+    "message": "2 validation errors for Command\nchan\n  Input should be a valid integer [type=int_type, input_value=(0,), input_type=tuple]\n    For further information visit https://errors.pydantic.dev/2.7/v/int_type\nval\n  Input should be a valid integer, unable to parse string as an integer [type=int_parsing, input_value='f', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.7/v/int_parsing",
+    "raw_stack_trace": "Traceback (most recent call last):\n  File \"/home/pi/blinka/BugTest.py\", line 11, in <module>\n    validated = Command(val = 'f')\n                ^^^^^^^^^^^^^^^^^^\n  File \"/home/pi/blinka/lib/python3.11/site-packages/pydantic/main.py\", line 176, in __init__\n    self.__pydantic_validator__.validate_python(data, self_instance=self)\npydantic_core._pydantic_core.ValidationError: 2 validation errors for Command\nchan\n  Input should be a valid integer [type=int_type, input_value=(0,), input_type=tuple]\n    For further information visit https://errors.pydantic.dev/2.7/v/int_type\nval\n  Input should be a valid integer, unable to parse string as an integer [type=int_parsing, input_value='f', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.7/v/int_parsing",
+    "platform": "python"
+  },
+  "expected": {
+    "platform": "python",
+    "group": "pydantic2-command",
+    "signature": {
+      "ExceptionType": "pydantic_core._pydantic_core.ValidationError",
+      "Method": "blinka/BugTest.py:module"
+    }
+  }
+}

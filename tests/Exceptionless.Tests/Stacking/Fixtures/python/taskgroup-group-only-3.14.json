@@ -1,0 +1,17 @@
+{
+  "description": "asyncio.TaskGroup (Python 3.14) re-raises a failing child as ExceptionGroup. The client sends only the group's traceback.format_exception text, whose frames are all inside the '|' boxes. With one child, the stack should be the child's: ValueError in fetch_one.",
+  "error": {
+    "type": "ExceptionGroup",
+    "message": "unhandled errors in a TaskGroup (1 sub-exception)",
+    "raw_stack_trace": "  + Exception Group Traceback (most recent call last):\n  |   File \"/app/worker.py\", line 8, in show\n  |     fn()\n  |     ~~^^\n  |   File \"/app/worker.py\", line 17, in <lambda>\n  |     \"taskgroup\": lambda: asyncio.run(prices.refresh_all([\"A\", \"BAD\"])),\n  |                          ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  |   File \"/usr/lib/python3.14/asyncio/runners.py\", line 204, in run\n  |     return runner.run(main)\n  |            ~~~~~~~~~~^^^^^^\n  |   File \"/usr/lib/python3.14/asyncio/runners.py\", line 127, in run\n  |     return self._loop.run_until_complete(task)\n  |            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^\n  |   File \"/usr/lib/python3.14/asyncio/base_events.py\", line 719, in run_until_complete\n  |     return future.result()\n  |            ~~~~~~~~~~~~~^^\n  |   File \"/app/jobs/prices.py\", line 12, in refresh_all\n  |     async with asyncio.TaskGroup() as tg:\n  |                ~~~~~~~~~~~~~~~~~^^\n  |   File \"/usr/lib/python3.14/asyncio/taskgroups.py\", line 72, in __aexit__\n  |     return await self._aexit(et, exc)\n  |            ^^^^^^^^^^^^^^^^^^^^^^^^^^\n  |   File \"/usr/lib/python3.14/asyncio/taskgroups.py\", line 174, in _aexit\n  |     raise BaseExceptionGroup(\n  |     ...<2 lines>...\n  |     ) from None\n  | ExceptionGroup: unhandled errors in a TaskGroup (1 sub-exception)\n  +-+---------------- 1 ----------------\n    | Traceback (most recent call last):\n    |   File \"/app/jobs/prices.py\", line 7, in fetch_one\n    |     raise ValueError(f\"unknown symbol {symbol!r}\")\n    | ValueError: unknown symbol 'BAD'\n    +------------------------------------",
+    "platform": "python"
+  },
+  "expected": {
+    "platform": "python",
+    "group": "taskgroup-fetch-one",
+    "signature": {
+      "ExceptionType": "ValueError",
+      "Method": "jobs/prices.py:fetch_one"
+    }
+  }
+}

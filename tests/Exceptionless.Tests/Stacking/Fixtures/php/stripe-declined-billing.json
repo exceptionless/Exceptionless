@@ -1,0 +1,17 @@
+{
+  "description": "A card error from the Stripe SDK, called by BillingService: Stripe's own code is library code wherever it was called from, so the service method is the stack.",
+  "error": {
+    "type": "Stripe\\Exception\\CardException",
+    "message": "Your card was declined.",
+    "platform": "php",
+    "raw_stack_trace": "#0 /var/www/vendor/stripe/stripe-php/lib/ApiRequestor.php(196): Stripe\\Exception\\CardException::factory('Your card was d...', 402)\n#1 /var/www/vendor/stripe/stripe-php/lib/ApiRequestor.php(156): Stripe\\ApiRequestor::_specificAPIError('{\\n  \"error\": {\\n...', 402)\n#2 /var/www/vendor/stripe/stripe-php/lib/ApiOperations/Create.php(25): Stripe\\ApiRequestor->request('post', '/v1/charges', Array, Array)\n#3 /var/www/app/Services/BillingService.php(61): Stripe\\Charge::create(Array)\n#4 /var/www/app/Http/Controllers/CheckoutController.php(40): App\\Services\\BillingService->charge(Object(App\\Models\\Order))\n#5 {main}"
+  },
+  "expected": {
+    "platform": "php",
+    "group": "billing-charge-declined",
+    "signature": {
+      "ExceptionType": "Stripe\\Exception\\CardException",
+      "Method": "App\\Services\\BillingService::charge"
+    }
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "description": "*url.Error from net/http's client: the method and URL are in the message; a timeout.",
+  "platform": "go",
+  "submission_method": null,
+  "message": null,
+  "error": {
+    "type": "*url.Error",
+    "message": "Post \"https://api.payments.example.com/v1/charges\": context deadline exceeded (Client.Timeout exceeded while awaiting headers)",
+    "raw_stack_trace": "github.com/acme/shop/internal/payments.(*Gateway).Charge\n\t/src/internal/payments/gateway.go:92\ngithub.com/acme/shop/internal/orders.(*Service).Place\n\t/src/internal/orders/service.go:77\ngithub.com/acme/shop/internal/web.(*Server).placeOrder\n\t/src/internal/web/orders.go:30\nnet/http.HandlerFunc.ServeHTTP\n\t/usr/local/go/src/net/http/server.go:2166\nruntime.goexit\n\t/usr/local/go/src/runtime/asm_amd64.s:1695\n"
+  },
+  "expected": {
+    "platform": "go",
+    "group": "payments-charge-timeout",
+    "signature": {
+      "ExceptionType": "url.Error",
+      "Method": "github.com/acme/shop/internal/payments.Gateway.Charge",
+      "Message": "Post \"<url>\": context deadline exceeded (Client.Timeout exceeded while awaiting headers)"
+    }
+  }
+}

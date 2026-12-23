@@ -1,0 +1,15 @@
+{
+  "description": "SQL with variable-length IN lists",
+  "error": {
+    "type": "ApplicationError",
+    "message": "Deadlock found when trying to get lock; query: UPDATE stock SET qty = qty - 1 WHERE sku_id IN (12, 13, 14)"
+  },
+  "expected": {
+    "platform": "generic",
+    "group": "msg-sql-deadlock",
+    "signature": {
+      "ExceptionType": "ApplicationError",
+      "Message": "Deadlock found when trying to get lock; query: UPDATE stock SET qty = qty - <n> WHERE sku_id IN (<n>)"
+    }
+  }
+}

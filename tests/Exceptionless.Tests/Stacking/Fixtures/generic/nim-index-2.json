@@ -1,0 +1,18 @@
+{
+  "description": "Same, built on Windows (C:\\Users\\builder\\app\\src).",
+  "error": {
+    "type": "IndexDefect",
+    "message": "index 2 not in 0 .. 1",
+    "raw_stack_trace": "Traceback (most recent call last)\nC:\\Users\\builder\\app\\src\\app.nim(20) app\nC:\\Users\\builder\\app\\src\\orders.nim(12) loadOrder\nC:\\nim\\lib\\system\\fatal.nim(53) sysFatal",
+    "platform": "nim"
+  },
+  "expected": {
+    "platform": "generic",
+    "group": "nim-load-order",
+    "signature": {
+      "ExceptionType": "IndexDefect",
+      "Message": "index <n> not in <n> .. <n>",
+      "TraceShape": "4d3f3cfc9a1d37177db682e373447c1592a67416"
+    }
+  }
+}
