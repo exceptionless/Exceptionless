@@ -1075,7 +1075,13 @@ export function useSavedViews(options: UseSavedViewsOptions): UseSavedViewsRetur
         }
 
         const draftKey = `${identity.userId}:${identity.organizationId}:${identity.savedViewId}`;
-        if (appliedDraftKey === draftKey || (pendingDraftKey === draftKey && pendingDraftGeneration === generation)) {
+        if (appliedDraftKey === draftKey) {
+            // Renaming the view's URL briefly leaves the route without a match, which clears the hydrated ID.
+            hydratedSavedViewId = view.id;
+            return;
+        }
+
+        if (pendingDraftKey === draftKey && pendingDraftGeneration === generation) {
             return;
         }
 
