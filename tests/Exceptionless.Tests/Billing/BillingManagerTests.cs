@@ -18,6 +18,90 @@ public class BillingManagerTests : TestWithServices
     }
 
     [Fact]
+    public void ApplyBillingPlanAndApplyBonus_QuietLastMonth_RecordOutgoingLimit()
+    {
+        // Arrange
+        TimeProvider.SetUtcNow(new DateTime(2026, 6, 15, 0, 0, 0, DateTimeKind.Utc));
+        var organization = new Organization
+        {
+            CreatedUtc = new DateTime(2025, 1, 15, 0, 0, 0, DateTimeKind.Utc),
+            PlanId = _plans.SmallPlan.Id,
+            MaxEventsPerMonth = _plans.SmallPlan.MaxEventsPerMonth
+        };
+
+        // Act
+        _billingManager.ApplyBonus(organization, 5_000, new DateTime(2026, 9, 1, 0, 0, 0, DateTimeKind.Utc));
+
+        // Assert
+        Assert.Equal([(5, 15_000), (6, 20_000)], GetRecordedLimits(organization));
+
+        // Arrange
+        TimeProvider.SetUtcNow(new DateTime(2026, 8, 15, 0, 0, 0, DateTimeKind.Utc));
+
+        // Act
+        _billingManager.ApplyBillingPlan(organization, _plans.FreePlan);
+
+        // Assert
+        Assert.Equal([(5, 15_000), (6, 20_000), (7, 20_000), (8, 8_000)], GetRecordedLimits(organization));
+    }
+
+    [Fact]
+    public void ApplyBillingPlan_BonusEndedThisMonth_DoesNotRecordLastMonthWithoutBonus()
+    {
+        // Arrange
+        TimeProvider.SetUtcNow(new DateTime(2026, 4, 15, 0, 0, 0, DateTimeKind.Utc));
+        var organization = new Organization
+        {
+            CreatedUtc = new DateTime(2026, 4, 1, 0, 0, 0, DateTimeKind.Utc),
+            PlanId = _plans.SmallPlan.Id,
+            MaxEventsPerMonth = _plans.SmallPlan.MaxEventsPerMonth
+        };
+        _billingManager.ApplyBonus(organization, 5_000, new DateTime(2026, 6, 1, 5, 0, 0, DateTimeKind.Utc));
+        TimeProvider.SetUtcNow(new DateTime(2026, 6, 15, 0, 0, 0, DateTimeKind.Utc));
+
+        // Act
+        _billingManager.ApplyBillingPlan(organization, _plans.FreePlan);
+
+        // Assert: May still had the bonus, so its limit is read from April's record.
+        Assert.Equal([(4, 20_000), (6, 3_000)], GetRecordedLimits(organization));
+    }
+
+    [Fact]
+    public void ApplyBillingPlan_SameLimit_DoesNotRecordLastMonth()
+    {
+        // Arrange: plan maintenance reapplies the plan, which may have changed earlier this month.
+        TimeProvider.SetUtcNow(new DateTime(2026, 6, 15, 0, 0, 0, DateTimeKind.Utc));
+        var organization = new Organization
+        {
+            CreatedUtc = new DateTime(2025, 1, 15, 0, 0, 0, DateTimeKind.Utc),
+            PlanId = _plans.SmallPlan.Id,
+            MaxEventsPerMonth = _plans.SmallPlan.MaxEventsPerMonth
+        };
+
+        // Act
+        _billingManager.ApplyBillingPlan(organization, _plans.SmallPlan);
+
+        // Assert
+        Assert.Equal([(6, 15_000)], GetRecordedLimits(organization));
+    }
+
+    [Fact]
+    public void ApplyBillingPlan_OrganizationCreatedThisMonth_DoesNotRecordEarlierMonth()
+    {
+        // Arrange
+        TimeProvider.SetUtcNow(new DateTime(2026, 6, 15, 0, 0, 0, DateTimeKind.Utc));
+        var organization = new Organization();
+        _billingManager.ApplyBillingPlan(organization, _plans.FreePlan);
+        organization.CreatedUtc = TimeProvider.GetUtcNow().UtcDateTime;
+
+        // Act
+        _billingManager.ApplyBillingPlan(organization, _plans.SmallPlan);
+
+        // Assert
+        Assert.Equal([(6, 15_000)], GetRecordedLimits(organization));
+    }
+
+    [Fact]
     public void GetBillingPlan()
     {
         Assert.Equal(_plans.FreePlan.Id, _billingManager.GetBillingPlan(_plans.FreePlan.Id)?.Id);
@@ -149,4 +233,7 @@ public class BillingManagerTests : TestWithServices
         Assert.True(options.StripeOptions.EnableBilling);
         Assert.Equal(14, options.BillingOptions.TrialDays);
     }
+
+    private static IEnumerable<(int Month, int Limit)> GetRecordedLimits(Organization organization) =>
+        organization.Usage.OrderBy(usage => usage.Date).Select(usage => (usage.Date.Month, usage.Limit));
 }

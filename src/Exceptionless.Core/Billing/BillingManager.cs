@@ -328,6 +328,9 @@ public class BillingManager
 
     public void ApplyBillingPlan(Organization organization, BillingPlan plan, User? user = null, bool updateBillingPrice = true)
     {
+        if (organization.MaxEventsPerMonth != plan.MaxEventsPerMonth)
+            EnsureLastMonthLimitRecorded(organization);
+
         organization.PlanId = plan.Id;
         organization.PlanName = plan.Name;
         organization.PlanDescription = plan.Description;
@@ -350,9 +353,26 @@ public class BillingManager
 
     public void ApplyBonus(Organization organization, int bonusEvents, DateTime? expires = null)
     {
+        EnsureLastMonthLimitRecorded(organization);
+
         organization.BonusEventsPerMonth = bonusEvents;
         organization.BonusExpiration = expires;
         organization.GetCurrentUsage(_timeProvider).Limit = organization.GetMaxEventsPerMonthWithBonus(_timeProvider);
+    }
+
+    /// <summary>
+    /// A month without events has no usage record. Call this before changing the limit, while last month's limit is still known.
+    /// </summary>
+    private void EnsureLastMonthLimitRecorded(Organization organization)
+    {
+        var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
+        var currentMonthUtc = utcNow.StartOfMonth();
+        bool hadLimitLastMonth = organization.MaxEventsPerMonth != 0 && organization.CreatedUtc < currentMonthUtc;
+
+        // Last month still had a bonus that ended this month. The month the bonus was applied has the right limit.
+        bool hasBonusEndedThisMonth = organization.BonusExpiration >= currentMonthUtc && organization.BonusExpiration <= utcNow;
+        if (hadLimitLastMonth && !hasBonusEndedThisMonth)
+            organization.GetUsage(currentMonthUtc.AddMonths(-1), _timeProvider);
     }
 
     internal void SetStripeSubscriptionId(Organization organization, string? subscriptionId)

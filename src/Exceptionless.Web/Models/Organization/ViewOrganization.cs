@@ -94,17 +94,33 @@ public static class ViewOrganizationExtensions
     {
         var startOfMonth = date.ToUniversalTime().StartOfMonth();
         var usage = organization.Usage.FirstOrDefault(o => o.Date.Year == startOfMonth.Year && o.Date.Month == startOfMonth.Month);
-        if (usage is not null)
-            return usage;
-
-        usage = new UsageInfo
+        if (usage is null)
         {
-            Date = startOfMonth,
-            Limit = organization.GetMaxEventsPerMonthWithBonus(timeProvider)
-        };
-        organization.Usage.Add(usage);
+            usage = new UsageInfo { Date = startOfMonth };
+            organization.Usage.Add(usage);
+        }
+
+        // Unlimited is recorded as -1, so 0 means that no limit was recorded.
+        if (usage.Limit == 0)
+            usage.Limit = organization.EstimateLimit(startOfMonth, timeProvider);
 
         return usage;
+    }
+
+    /// <summary>
+    /// Plan and bonus changes always record their month, so a month without a recorded limit had the same limit as the month before it.
+    /// </summary>
+    private static int EstimateLimit(this ViewOrganization organization, DateTime monthUtc, TimeProvider timeProvider)
+    {
+        var recordedUsage = organization.Usage.Where(u => u.Limit != 0).OrderBy(u => u.Date).ToList();
+        var nearestUsage = recordedUsage.LastOrDefault(u => u.Date < monthUtc) ?? recordedUsage.FirstOrDefault();
+        if (nearestUsage is null)
+            return organization.GetMaxEventsPerMonthWithBonus(timeProvider);
+
+        // The end of a bonus is the only limit change that isn't recorded.
+        bool hasBonusEndedSince = organization.BonusExpiration > nearestUsage.Date && organization.BonusExpiration < monthUtc.AddMonths(1);
+        bool isBonusIncluded = nearestUsage.Limit == organization.MaxEventsPerMonth + organization.BonusEventsPerMonth;
+        return hasBonusEndedSince && isBonusIncluded ? organization.MaxEventsPerMonth : nearestUsage.Limit;
     }
 
     public static int GetMaxEventsPerMonthWithBonus(this ViewOrganization organization, TimeProvider timeProvider)
