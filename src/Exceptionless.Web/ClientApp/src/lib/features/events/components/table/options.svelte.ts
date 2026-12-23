@@ -12,6 +12,7 @@ import type { EventSummaryModel, StackSummaryModel, SummaryModel, SummaryTemplat
 
 import LogLevel from '../log-level.svelte';
 import Summary from '../summary/summary.svelte';
+import EventDateCell from './event-date-cell.svelte';
 import EventEnvironmentCell from './event-environment-cell.svelte';
 import EventTagsSummaryCell from './event-tags-summary-cell.svelte';
 import EventsUserIdentitySummaryCell from './events-user-identity-summary-cell.svelte';
@@ -138,17 +139,17 @@ export function getColumns<TSummaryModel extends SummaryModel<SummaryTemplateKey
             {
                 accessorKey: nameof<EventSummaryModel<SummaryTemplateKeys>>('date'),
                 cell: (prop) =>
-                    renderComponent(TimeAgo, {
+                    renderComponent(EventDateCell, {
                         value: prop.getValue<string>()
                     }),
                 header: 'Date',
                 id: 'date',
                 maxSize: 480,
                 meta: {
-                    class: 'w-36'
+                    class: 'w-52'
                 },
                 minSize: 96,
-                size: 144
+                size: 208
             },
             {
                 accessorKey: nameof<EventSummaryModel<SummaryTemplateKeys>>('tags'),
