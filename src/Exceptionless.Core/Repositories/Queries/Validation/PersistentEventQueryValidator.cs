@@ -13,6 +13,7 @@ public sealed class PersistentEventQueryValidator : AppQueryValidator
             "type",
             EventIndex.Alias.ReferenceId,
             "reference_id",
+            "idx.parent-r", // ref.parent
             EventIndex.Alias.OrganizationId,
             "organization_id",
             EventIndex.Alias.ProjectId,

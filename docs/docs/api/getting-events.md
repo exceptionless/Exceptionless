@@ -105,9 +105,9 @@ The session routes need a paid plan or an active trial and return `426` on the F
 | `include`         | `total` adds the total number of matches in the `X-Result-Count` header.                                                                             |
 | `mode`            | `summary` returns short summaries instead of full events.                                                                                            |
 
-On the free plan, `filter` can only use `type`, `environment`, `date`, `reference_id`, `status`, and organization,
-project, and stack IDs. Other fields, such as tags and custom data, need a paid plan or an active trial and return `426`
-on the Free plan.
+On the free plan, `filter` can only use `type`, `environment`, `date`, `reference_id`, `ref.parent`, `status`, and
+organization, project, and stack IDs. Other fields, such as tags and custom data, need a paid plan or an active trial and
+return `426` on the Free plan.
 
 ## Get one event {#get-event}
 
