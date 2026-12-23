@@ -1449,7 +1449,7 @@ public sealed class EventPipelineTests : IntegrationTestsBase
             Assert.NotNull(data);
             var eventPostInfo = await storage.GetObjectAsync<EventPostInfo>(file.Path, TestCancellationToken);
             if (!String.IsNullOrEmpty(eventPostInfo.ContentEncoding))
-                data = data.Decompress(eventPostInfo.ContentEncoding);
+                data = data.Decompress(eventPostInfo.ContentEncoding, Int32.MaxValue)!;
 
             var encoding = Encoding.UTF8;
             if (!String.IsNullOrEmpty(eventPostInfo.CharSet))
