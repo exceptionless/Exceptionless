@@ -3,6 +3,7 @@ import type { QueryClient } from '@tanstack/svelte-query';
 import { type FetchClientResponse, type ProblemDetails, useFetchClient } from '@foundatiofx/fetchclient';
 import { createMutation, createQuery, useQueryClient } from '@tanstack/svelte-query';
 
+import type { StringValueFromBody } from '#features/shared/models/index.ts';
 import type { BillingPlan, ChangePlanRequest, ChangePlanResult } from '#lib/generated/api.ts';
 
 import { accessToken } from '#features/auth/index.svelte.ts';
@@ -139,7 +140,8 @@ export const queryKeys = {
     setFeature: (id: string | undefined) => [...queryKeys.type, id, 'set-feature'] as const,
     suspendOrganization: (id: string | undefined) => [...queryKeys.type, id, 'suspend'] as const,
     type: ['Organization'] as const,
-    unsuspendOrganization: (id: string | undefined) => [...queryKeys.type, id, 'unsuspend'] as const
+    unsuspendOrganization: (id: string | undefined) => [...queryKeys.type, id, 'unsuspend'] as const,
+    updateData: (id: string | undefined) => [...queryKeys.type, id, 'update-data'] as const
 };
 
 export interface AddOrganizationUserRequest {
@@ -262,6 +264,12 @@ export interface PostSuspendOrganizationRequest {
 }
 
 export interface SetOrganizationFeatureRequest {
+    route: {
+        id: string | undefined;
+    };
+}
+
+export interface UpdateOrganizationDataRequest {
     route: {
         id: string | undefined;
     };
@@ -756,6 +764,34 @@ export function setOrganizationFeature(request: SetOrganizationFeatureRequest) {
             });
             queryClient.invalidateQueries({
                 queryKey: queryKeys.list(undefined)
+            });
+        }
+    }));
+}
+
+/** Saves custom data values by key. An empty value removes its key. */
+export function updateOrganizationData(request: UpdateOrganizationDataRequest) {
+    const queryClient = useQueryClient();
+
+    return createMutation<void, ProblemDetails, Record<string, string>>(() => ({
+        enabled: () => !!accessToken.current && !!request.route.id,
+        mutationFn: async (values) => {
+            const client = useFetchClient();
+            const dataUrl = `organizations/${request.route.id}/data`;
+            for (const [key, value] of Object.entries(values)) {
+                const url = `${dataUrl}/${encodeURIComponent(key)}`;
+                await (value
+                    ? client.post(url, <StringValueFromBody>{
+                          value
+                      })
+                    : client.delete(url));
+            }
+        },
+        mutationKey: queryKeys.updateData(request.route.id),
+        onSettled: () => {
+            queryClient.invalidateQueries({
+                exact: true,
+                queryKey: queryKeys.id(request.route.id, undefined)
             });
         }
     }));
