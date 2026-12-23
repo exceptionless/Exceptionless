@@ -162,7 +162,10 @@ public class UsageService : IAssistantUsageRecorder
                     if (hasEventUsage)
                     {
                         var usage = organization.GetUsage(bucketUtc, _timeProvider);
-                        usage.Limit = organization.GetMaxEventsPerMonthWithBonus(_timeProvider);
+                        // The plan or bonus may have changed since a finished month ended, so keep the limit recorded for it.
+                        if (bucketUtc.StartOfMonth() == utcNow.StartOfMonth())
+                            usage.Limit = organization.GetMaxEventsPerMonthWithBonus(_timeProvider);
+
                         usage.Total += bucketTotal?.Value ?? 0;
                         usage.Blocked += bucketBlocked?.Value ?? 0;
                         usage.Discarded += bucketDiscarded?.Value ?? 0;
@@ -328,11 +331,17 @@ public class UsageService : IAssistantUsageRecorder
                     if (hasIngestion)
                         project.LastEventDateUtc = _timeProvider.GetUtcNow().UtcDateTime;
 
-                    (string OrganizationId, Organization? Organization) context = (OrganizationId: project.OrganizationId, Organization: null);
-                    int maxEventsPerMonth = await GetMaxEventsPerMonthAsync(context);
-
                     var usage = project.GetUsage(bucketUtc);
-                    usage.Limit = maxEventsPerMonth;
+                    if (bucketUtc.StartOfMonth() == utcNow.StartOfMonth())
+                    {
+                        usage.Limit = await GetMaxEventsPerMonthAsync((project.OrganizationId, null));
+                    }
+                    else if (usage.Limit == 0)
+                    {
+                        var organization = await _organizationRepository.GetByIdAsync(project.OrganizationId, o => o.Cache());
+                        usage.Limit = organization?.GetUsage(bucketUtc, _timeProvider).Limit ?? 0;
+                    }
+
                     usage.Total += bucketTotal?.Value ?? 0;
                     usage.Blocked += bucketBlocked?.Value ?? 0;
                     usage.Discarded += bucketDiscarded?.Value ?? 0;
