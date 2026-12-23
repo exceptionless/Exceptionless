@@ -1,3 +1,5 @@
+import type { UpdateProject as GeneratedUpdateProject } from '#generated/api.ts';
+
 export type {
     ClientConfiguration,
     DiscardedEnvironment,
@@ -7,12 +9,13 @@ export type {
     ProjectDiscardedEnvironments,
     ProjectEnvironment,
     ProjectEnvironmentSettings,
-    UpdateProject,
+    ProjectIngestLimit,
     UpdateProjectEnvironment,
     UpdateProjectEnvironmentSettings,
     ViewProject
 } from '#generated/api.ts';
 
+export { ProjectIngestLimitType } from '#generated/api.ts';
 export interface ClientConfigurationSetting {
     key: string;
     value: string;
@@ -28,3 +31,5 @@ export interface SourceMapArtifact {
     size: number;
     source_map_url?: string;
 }
+
+export type UpdateProject = Partial<GeneratedUpdateProject>;

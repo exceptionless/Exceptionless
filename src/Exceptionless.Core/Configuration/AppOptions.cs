@@ -45,6 +45,10 @@ public class AppOptions
 
     public bool EventSubmissionDisabled { get; internal set; }
 
+    /// <summary>
+    /// Operational kill switch for automatic project-level sampling. Explicit project limits are unaffected.
+    /// </summary>
+
     internal List<string> DisabledPipelineActions { get; set; } = null!;
     internal List<string> DisabledPlugins { get; set; } = null!;
 

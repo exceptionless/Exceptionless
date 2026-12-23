@@ -18,6 +18,7 @@ public partial class ProjectMapper
     [MapperIgnoreTarget(nameof(ViewProject.OrganizationName))]
     [MapperIgnoreTarget(nameof(ViewProject.StackCount))]
     [MapperIgnoreTarget(nameof(ViewProject.EventCount))]
+    [MapperIgnoreTarget(nameof(ViewProject.EffectiveIngestLimit))]
     private partial ViewProject MapToViewProjectCore(Project source);
 
     public ViewProject MapToViewProject(Project source)

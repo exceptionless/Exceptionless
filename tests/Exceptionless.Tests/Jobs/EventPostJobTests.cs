@@ -349,4 +349,28 @@ public class EventPostJobTests : IntegrationTestsBase
         occurrenceDate ??= DateTimeOffset.Now;
         return _eventData.GenerateEvent(projectId: TestConstants.ProjectId, organizationId: TestConstants.OrganizationId, generateTags: false, generateData: false, occurrenceDate: occurrenceDate, userIdentity: userIdentity, type: type, source: source, sessionId: sessionId);
     }
+
+    [Fact]
+    public async Task CanRunJob_WhenProjectOverLimit_BlocksEvents()
+    {
+        var project = await _projectRepository.GetByIdAsync(TestConstants.ProjectId);
+        Assert.NotNull(project);
+        project.IngestLimit = new ProjectIngestLimit { Type = ProjectIngestLimitType.Fixed, FixedLimit = 1 };
+        project.GetCurrentUsage(TimeProvider).Total = 1;
+        await _projectRepository.SaveAsync(project, o => o.ImmediateConsistency().Cache());
+
+        Assert.NotNull(await EnqueueEventPostAsync(GenerateEvent()));
+        Assert.Equal(1, (await _eventQueue.GetQueueStatsAsync()).Enqueued);
+
+        var result = await _job.RunAsync(TestCancellationToken);
+        Assert.True(result.IsSuccess);
+
+        await RefreshDataAsync();
+        Assert.Equal(0, await _eventRepository.CountAsync());
+
+        var usage = await _usageService.GetUsageAsync(TestConstants.OrganizationId, TestConstants.ProjectId);
+        Assert.Equal(1, usage.CurrentUsage.Blocked);
+    }
+
+
 }
