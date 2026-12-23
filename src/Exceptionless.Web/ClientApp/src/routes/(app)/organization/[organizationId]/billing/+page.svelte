@@ -14,6 +14,7 @@
     import { getTableOptions } from '#features/billing/components/table/invoices-options.svelte.ts';
     import { ChangePlanDialog } from '#features/billing/index.ts';
     import { getInvoicesQuery, getOrganizationQuery } from '#features/organizations/api.svelte.ts';
+    import OrganizationBillingInformationForm from '#features/organizations/components/organization-billing-information-form.svelte';
     import { createQueryParameters } from '#shared/query-params/index.ts';
 
     const organizationQuery = getOrganizationQuery({
@@ -121,6 +122,12 @@
                     <A onclick={handleChangePlan}>Change your plan or billing information.</A>
                 {/if}
             </p>
+
+            {#if organizationQuery.data}
+                {#key organizationQuery.data.id}
+                    <OrganizationBillingInformationForm organization={organizationQuery.data} />
+                {/key}
+            {/if}
 
             {#if invoicesQuery.error}
                 <ErrorMessage message="Unable to load invoice data." />
