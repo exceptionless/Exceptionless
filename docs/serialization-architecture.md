@@ -431,9 +431,8 @@ Every code path that calls `GetValue<T>()`, mutates the result, and needs to per
 
 | Plugin | Mutation | Write-back |
 |--------|----------|------------|
-| ErrorPlugin | `SetTargetInfo()` | `Data[Error] = error` ✓ |
-| SimpleErrorPlugin | `SetTargetInfo()` | `Data[SimpleError] = error` ✓ |
-| AngularPlugin | `SetTargetInfo()` | `Data[Error] = error` ✓ |
+| ErrorParsingPlugin | Parse raw traces into frames | `Data[Error] = error` ✓ |
+| StackingPlugin | `SetTargetInfo()` | `Data[Error] = error` ✓ |
 | RequestInfoPlugin | Strip PII, apply exclusions | `AddRequestInfo(request)` ✓ |
 | EnvironmentInfoPlugin | Strip IP/machine name | `SetEnvironmentInfo(env)` ✓ |
 | RemovePrivateInformationPlugin | Clear email | `SetUserDescription(desc)` ✓ |

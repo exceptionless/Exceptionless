@@ -13,7 +13,7 @@
     "group": "omniauth-enetunreach",
     "signature": {
       "ExceptionType": "Errno::ENETUNREACH",
-      "Method": "net/http.rb:initialize",
+      "Method": "net/http.rb:connect",
       "Message": "Network is unreachable - connect(<n>) for \"graph.example.com\" port <n>"
     }
   }

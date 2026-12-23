@@ -9,7 +9,7 @@ namespace Exceptionless.Core.Stacking;
 
 /// <summary>
 /// Computes the error signature hash an event would get with any stacking version, without changing the event. Used to
-/// preview what changing a project's stacking version would do.
+/// preview a version or rules, and to find the stack an error went to before the project upgraded.
 /// </summary>
 public sealed class StackSignatureCalculator
 {
@@ -71,6 +71,21 @@ public sealed class StackSignatureCalculator
         return _engine.GetSignature(error, options)?.Hash;
     }
 
+    /// <summary>The distinct hashes the event's error had with each stacking version before the project's, newest first.</summary>
+    public IReadOnlyList<string> GetPreviousErrorSignatureHashes(PersistentEvent ev, Organization? organization, Project project)
+    {
+        var settings = GetSettings(organization, project);
+        var hashes = new List<string>();
+        for (int version = project.GetStackingVersion() - 1; version >= StackingVersions.Legacy; version--)
+        {
+            string? hash = GetErrorSignatureHash(ev, version, settings);
+            if (hash is not null && !hashes.Contains(hash))
+                hashes.Add(hash);
+        }
+
+        return hashes;
+    }
+
     /// <summary>The platform the event's error stacks with, or null when it has no error.</summary>
     public string? GetPlatform(PersistentEvent ev)
     {
@@ -105,8 +120,8 @@ public sealed class StackSignatureCalculator
 
 /// <summary>
 /// A project's stacking settings: user namespaces (applied after the built-in rules by platform-aware stacking) and
-/// common methods (legacy stacking only) as comma-separated lists,
-/// its own stacking rules, and the built-in rules it turned off.
+/// common methods (legacy stacking only) as comma-separated lists, its own stacking rules, and the built-in rules it
+/// turned off.
 /// </summary>
 public sealed record StackingSettings(string? UserNamespaces, string? CommonMethods, string? Rules = null, IReadOnlyCollection<string>? DisabledRules = null)
 {

@@ -1,4 +1,5 @@
 using Exceptionless.Core.Extensions;
+using Exceptionless.Core.Models;
 using Exceptionless.Core.Pipeline;
 using Exceptionless.Core.Stacking;
 using Microsoft.Extensions.Logging;
@@ -7,8 +8,9 @@ namespace Exceptionless.Core.Plugins.EventProcessor.Default;
 
 /// <summary>
 /// For a project that upgraded its stacking version, computes the signature hashes the error had with each earlier
-/// version, before the error is parsed. When the error starts a new stack, <see cref="AssignToStackAction"/> uses them
-/// to find the stack it used to go to and carries its status over.
+/// version. When the error starts a new stack, <see cref="AssignToStackAction"/> uses them to find the stack it used to
+/// go to and carries its status over. A <c>@simple_error</c> is hashed here, before it becomes an <c>@error</c>;
+/// <see cref="PreviousErrorStackSignaturePlugin"/> does the same for an <c>@error</c>.
 /// </summary>
 [Priority(11)]
 public sealed class PreviousStackSignaturePlugin : EventProcessorPluginBase
@@ -43,22 +45,9 @@ public sealed class PreviousStackSignaturePlugin : EventProcessorPluginBase
             return Task.CompletedTask;
         }
 
-        if (!context.Event.IsError())
-            return Task.CompletedTask;
+        if (context.Event.IsError() && context.Event.Data?.ContainsKey(Event.KnownDataKeys.Error) != true)
+            context.PreviousSignatureHashes = _calculator.GetPreviousErrorSignatureHashes(context.Event, context.Organization, context.Project);
 
-        var settings = new StackingSettings(GetStringProperty(context, StackSignatureCalculator.UserNamespacesKey), GetStringProperty(context, StackSignatureCalculator.CommonMethodsKey), context.Project.StackingRules, context.Project.DisabledStackingRules);
-        var hashes = new List<string>();
-        for (int version = context.Project.GetStackingVersion() - 1; version >= StackingVersions.Legacy; version--)
-        {
-            string? hash = _calculator.GetErrorSignatureHash(context.Event, version, settings);
-            if (hash is not null && !hashes.Contains(hash))
-                hashes.Add(hash);
-        }
-
-        context.PreviousSignatureHashes = hashes;
         return Task.CompletedTask;
     }
-
-    private static string? GetStringProperty(EventContext context, string name)
-        => context.HasProperty(name) ? context.GetProperty(name)?.ToString() : null;
 }

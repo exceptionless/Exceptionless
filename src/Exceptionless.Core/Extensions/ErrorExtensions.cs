@@ -7,6 +7,9 @@ namespace Exceptionless.Core.Extensions;
 
 public static class ErrorExtensions
 {
+    /// <summary>The most errors looked at in one event, over every inner and aggregate error.</summary>
+    internal const int MaximumErrors = 100;
+
     public static void SetTargetInfo(this Error error, SettingsDictionary targetInfo)
     {
         error.Data ??= new DataDictionary();
@@ -19,13 +22,45 @@ public static class ErrorExtensions
         error.Data[Error.KnownDataKeys.TargetInfo] = targetInfo;
     }
 
-    public static StackingTarget GetStackingTarget(this Error error)
+    /// <summary>The error, its inner errors and its aggregate errors, depth first.</summary>
+    internal static IEnumerable<InnerError> EnumerateErrors(this InnerError error)
+    {
+        var stack = new Stack<InnerError>();
+        var visited = new HashSet<InnerError>(ReferenceEqualityComparer.Instance);
+        stack.Push(error);
+        int count = 0;
+        while (stack.Count > 0 && count++ < MaximumErrors)
+        {
+            var current = stack.Pop();
+            if (!visited.Add(current))
+                continue;
+
+            yield return current;
+
+            if (current.InnerErrors is { Count: > 0 } children)
+            {
+                for (int index = children.Count - 1; index >= 0; index--)
+                    stack.Push(children[index]);
+            }
+
+            if (current.Inner is not null)
+                stack.Push(current.Inner);
+        }
+    }
+
+    /// <summary>
+    /// The error and frame the event is stacked by. An aggregate's child without frames has no frame to mark, so it's
+    /// found by the target information saved with the error, which needs a <paramref name="serializer"/> to read.
+    /// </summary>
+    public static StackingTarget GetStackingTarget(this Error error, ITextSerializer? serializer = null)
     {
         ArgumentNullException.ThrowIfNull(error);
 
-        InnerError? targetError = error;
-        while (targetError is not null)
+        bool isAggregate = false;
+        foreach (var targetError in error.EnumerateErrors())
         {
+            isAggregate |= targetError.InnerErrors is { Count: > 1 };
+
             var frame = targetError.StackTrace?.FirstOrDefault(st => st.IsSignatureTarget.GetValueOrDefault());
             if (frame is not null)
                 return new StackingTarget
@@ -40,9 +75,16 @@ public static class ErrorExtensions
                     Error = targetError,
                     Method = targetError.TargetMethod
                 };
-
-            targetError = targetError.Inner;
         }
+
+        if (isAggregate && serializer is not null && error.Data?.ContainsKey(Error.KnownDataKeys.TargetInfo) == true
+            && error.Data.GetValue<SettingsDictionary>(Error.KnownDataKeys.TargetInfo, serializer) is { } targetInfo && targetInfo.TryGetValue("Message", out string? message)
+            && error.EnumerateErrors().FirstOrDefault(e => String.Equals(e.Message, message, StringComparison.Ordinal)) is { } child)
+            return new StackingTarget
+            {
+                Error = child,
+                Method = child.StackTrace?.FirstOrDefault()
+            };
 
         // fallback to default
         var defaultError = error.GetInnermostError();
@@ -63,7 +105,7 @@ public static class ErrorExtensions
     public static StackingTarget? GetStackingTarget(this Event ev, ITextSerializer serializer, ILogger logger)
     {
         var error = ev.GetError(serializer, logger);
-        return error?.GetStackingTarget();
+        return error?.GetStackingTarget(serializer);
     }
 
     /// <summary>

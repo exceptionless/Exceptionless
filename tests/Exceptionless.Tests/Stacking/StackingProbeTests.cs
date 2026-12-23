@@ -6,6 +6,7 @@ using Exceptionless.Core.Serialization;
 using Exceptionless.Core.Stacking;
 using Exceptionless.Core.Stacking.Rules;
 using Foundatio.Serializer;
+using Foundatio.Xunit;
 using Xunit;
 
 namespace Exceptionless.Tests.Stacking;
@@ -16,13 +17,16 @@ namespace Exceptionless.Tests.Stacking;
 /// writes <c>_probe.txt</c> to that folder: each error's platform, signature, target frame, parsed frames and the rules
 /// that matched, and which groups stacked apart or together.
 /// </summary>
-public sealed class StackingProbeTests
+public sealed class StackingProbeTests : TestWithLoggingBase
 {
     private static readonly ITextSerializer Serializer = new SystemTextJsonSerializer(new JsonSerializerOptions().ConfigureExceptionlessDefaults());
+
+    public StackingProbeTests(ITestOutputHelper output) : base(output) { }
 
     [Fact]
     public void Probe_Directory_WritesTheReport()
     {
+        // Arrange
         string? directory = Environment.GetEnvironmentVariable("STACKING_PROBE_DIR");
         if (String.IsNullOrEmpty(directory))
             Assert.Skip("Set STACKING_PROBE_DIR to a folder of fixture files to probe them.");
@@ -31,6 +35,7 @@ public sealed class StackingProbeTests
         string? rulesText = Environment.GetEnvironmentVariable("STACKING_PROBE_RULES") is { Length: > 0 } rulesPath ? File.ReadAllText(rulesPath) : null;
         var projectRules = ProjectStackingRules.Parse(rulesText, out var ruleErrors);
 
+        // Act
         var report = new StringBuilder();
         foreach (string error in ruleErrors)
             report.AppendLine($"RULE ERROR: {error}");
@@ -143,7 +148,11 @@ public sealed class StackingProbeTests
             report.AppendLine($"   MERGED (different groups): {String.Join(", ", collision.Select(c => $"{c.Name} [{c.Group}]"))}");
 
         report.AppendLine($"== {results.Count} errors, {mismatches} signature mismatches");
-        File.WriteAllText(Path.Combine(directory, "_probe.txt"), report.ToString());
+        string reportPath = Path.Combine(directory, "_probe.txt");
+        File.WriteAllText(reportPath, report.ToString());
+
+        // Assert: the report is for reading; mismatches in it don't fail the run.
+        Assert.True(File.Exists(reportPath));
     }
 
     private static IEnumerable<InnerError> GetErrors(InnerError root)

@@ -270,6 +270,39 @@ ctx._source.is_regression_notification_pending = params.notificationPending;";
         }
     }
 
+    public async Task<bool> ReopenAsync(Stack stack)
+    {
+        // Does nothing when someone changed the status since the stack was read, which clears previous_stack_id.
+        const string script = @"
+if (ctx._source.previous_stack_id == null || ctx._source.previous_stack_id != params.previousStackId) {
+    ctx.op = 'noop';
+    return;
+}
+ctx._source.status = 'open';
+ctx._source.snooze_until_utc = null;
+ctx._source.fixed_in_version = null;
+ctx._source.date_fixed = null;
+ctx._source.is_new_notification_pending = false;
+ctx._source.is_regression_notification_pending = false;
+ctx._source.previous_stack_id = null;";
+
+        try
+        {
+            bool modified = await PatchAsync(stack.Id, new ScriptPatch(script.TrimScript())
+            {
+                Params = new Dictionary<string, object>(1) { { "previousStackId", stack.PreviousStackId! } }
+            });
+
+            await InvalidateStackCacheAsync(stack);
+            return modified;
+        }
+        catch (DocumentNotFoundException)
+        {
+            _logger.LogWarning("Stack {StackId} not found when reopening it", stack.Id);
+            return false;
+        }
+    }
+
     public Task UpdateStateAsync(IReadOnlyCollection<Stack> stacks)
     {
         // Only the fields a status change owns are written. Whole-document saves of a copy that was read earlier would roll back counters
@@ -280,7 +313,8 @@ if (ctx._source.status == params.status &&
     ctx._source.fixed_in_version == params.fixedInVersion &&
     ctx._source.date_fixed == params.dateFixed &&
     ctx._source.is_new_notification_pending == params.isNewNotificationPending &&
-    ctx._source.is_regression_notification_pending == params.isRegressionNotificationPending) {
+    ctx._source.is_regression_notification_pending == params.isRegressionNotificationPending &&
+    ctx._source.previous_stack_id == params.previousStackId) {
     ctx.op = 'noop';
     return;
 }
@@ -289,20 +323,22 @@ ctx._source.snooze_until_utc = params.snoozeUntilUtc;
 ctx._source.fixed_in_version = params.fixedInVersion;
 ctx._source.date_fixed = params.dateFixed;
 ctx._source.is_new_notification_pending = params.isNewNotificationPending;
-ctx._source.is_regression_notification_pending = params.isRegressionNotificationPending;";
+ctx._source.is_regression_notification_pending = params.isRegressionNotificationPending;
+ctx._source.previous_stack_id = params.previousStackId;";
 
         return PatchStacksAsync(stacks,
-            stack => (stack.Status, stack.SnoozeUntilUtc, stack.FixedInVersion, stack.DateFixed, stack.IsNewNotificationPending, stack.IsRegressionNotificationPending),
+            stack => (stack.Status, stack.SnoozeUntilUtc, stack.FixedInVersion, stack.DateFixed, stack.IsNewNotificationPending, stack.IsRegressionNotificationPending, stack.PreviousStackId),
             stack => new ScriptPatch(script.TrimScript())
             {
-                Params = new Dictionary<string, object>(6)
+                Params = new Dictionary<string, object>(7)
                 {
                     { "status", stack.Status.ToString().ToLowerInvariant() },
                     { "snoozeUntilUtc", stack.SnoozeUntilUtc!},
                     { "fixedInVersion", stack.FixedInVersion! },
                     { "dateFixed", stack.DateFixed! },
                     { "isNewNotificationPending", stack.IsNewNotificationPending },
-                    { "isRegressionNotificationPending", stack.IsRegressionNotificationPending }
+                    { "isRegressionNotificationPending", stack.IsRegressionNotificationPending },
+                    { "previousStackId", stack.PreviousStackId! }
                 }
             });
     }

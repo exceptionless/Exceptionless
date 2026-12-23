@@ -110,9 +110,9 @@ public class QueueNotificationAction : EventPipelineActionBase
     private async Task<bool> IsNewForNotificationAsync(EventContext ctx)
     {
         bool isHeld = (ctx.Event.IsError() || ctx.Event.IsLog() || ctx.Event.IsNotFound()) && ctx.Project.IsInNotificationHold(_timeProvider.GetUtcNow().UtcDateTime);
-        // A stack that continues one from an earlier stacking version isn't new to anyone.
+        // A stack that continues one from an earlier stacking version isn't new to anyone, unless that one was never reported.
         if (ctx.IsNew)
-            return !isHeld && ctx.PreviousStack is null;
+            return !isHeld && ctx.PreviousStack is null or { IsNewNotificationPending: true };
 
         // A stack created during the hold in an environment that doesn't notify is claimed without a notification too.
         return await ClaimPendingAsync(ctx, PendingStackNotification.New) && !isHeld;

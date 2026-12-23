@@ -7,6 +7,14 @@ import { buildUrl } from '#shared/url.ts';
 import type { PersistentEvent } from './models';
 import type { ErrorInfo, InnerErrorInfo, ParameterInfo, SimpleErrorInfo, StackFrameInfo } from './models/event-data';
 
+export interface DisplayedError {
+    error: ErrorInfo;
+    /** The aggregate children to show under the error, without those its raw trace already prints. */
+    innerErrors: InnerErrorInfo[];
+    /** The raw traces shown so far, which may print the error's children too. */
+    printed: string;
+}
+
 export type ErrorData = {
     data: Record<string, unknown>;
     message: string;
@@ -33,19 +41,23 @@ export function getAllErrors<T extends ErrorInfo | InnerErrorInfo>(error: T | un
 }
 
 /**
- * The error and its inner chain whose stack traces are shown, outermost first. A raw trace already prints the causes the
- * server parsed out of it (Exception.ToString(), Java's "Caused by:", a Python traceback), so those aren't repeated.
+ * The error and its inner chain whose stack traces are shown, outermost first. A raw trace often prints the causes and
+ * children the server parsed out of it (Exception.ToString(), Java's "Caused by:", a Python traceback), so those aren't
+ * repeated. Pass the raw traces already shown around the error as `printed`.
  */
-export function getDisplayedErrors(error: ErrorInfo | undefined): ErrorInfo[] {
-    const errors: ErrorInfo[] = [];
-    let isInRawTrace = false;
+export function getDisplayedErrors(error: ErrorInfo | undefined, printed = ''): DisplayedError[] {
+    const errors: DisplayedError[] = [];
     for (const current of getErrors(error)) {
-        if (isInRawTrace && !current.raw_stack_trace) {
+        if (isPrintedIn(printed, current)) {
             continue;
         }
 
-        errors.push(current);
-        isInRawTrace ||= showsRawStackTrace(current);
+        if (showsRawStackTrace(current)) {
+            printed += `${current.raw_stack_trace}\n`;
+        }
+
+        const innerErrors = (current.inner_errors ?? []).filter((child) => !isTreePrintedIn(printed, child));
+        errors.push({ error: current, innerErrors, printed });
     }
 
     return errors;
@@ -100,7 +112,7 @@ export function getErrorData(event: PersistentEvent): ErrorData[] {
         .filter((errorData) => !!errorData) as ErrorData[];
 }
 
-export function getErrorInfoStackTrace(error: ErrorInfo): string {
+export function getErrorInfoStackTrace(error: ErrorInfo, printed = ''): string {
     function buildStackFrames(errors: ErrorInfo[]) {
         let frames = '';
         errors.forEach((error, index) => {
@@ -125,13 +137,14 @@ export function getErrorInfoStackTrace(error: ErrorInfo): string {
         return frames;
     }
 
-    const errors = getDisplayedErrors(error);
+    const displayed = getDisplayedErrors(error, printed);
+    const errors = displayed.map((current) => current.error);
     // Any error in the chain can carry inner_errors, not just the outermost one.
-    const aggregate = errors
-        .flatMap((current) => current.inner_errors ?? [])
-        .map((child) => `\r\n--- Inner error ---\r\n${getErrorInfoStackTrace(child as ErrorInfo)}`)
+    const aggregate = displayed
+        .flatMap((current) => current.innerErrors.map((child) => getErrorInfoStackTrace(child as ErrorInfo, current.printed)))
+        .map((child) => `\r\n--- Inner error ---\r\n${child}`)
         .join('');
-    return getStackTraceHeader(errors) + buildStackFrames(errors.reverse()) + aggregate;
+    return getStackTraceHeader(errors.filter((current) => !rawStackTraceHasHeader(current))) + buildStackFrames(errors.reverse()) + aggregate;
 }
 
 export function getErrors<T extends ErrorInfo | SimpleErrorInfo>(error: T | undefined): T[] {
@@ -402,4 +415,22 @@ function getStackTraceHeader<T extends ErrorInfo | SimpleErrorInfo>(errors: T[])
     });
 
     return header;
+}
+
+/** Whether the raw text already prints the error's type and message, and those of its aggregate children. */
+function isPrintedIn(rawText: string, error: InnerErrorInfo): boolean {
+    if (!rawText || error.raw_stack_trace) {
+        return false;
+    }
+
+    const message = error.message?.trim().split('\n')[0]?.trim();
+    return (
+        (!error.type || rawText.includes(error.type)) &&
+        (!message || rawText.includes(message)) &&
+        (error.inner_errors ?? []).every((child) => isTreePrintedIn(rawText, child))
+    );
+}
+
+function isTreePrintedIn(rawText: string, error: InnerErrorInfo): boolean {
+    return getErrors(error as ErrorInfo).every((current) => isPrintedIn(rawText, current));
 }

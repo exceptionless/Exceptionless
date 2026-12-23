@@ -162,6 +162,45 @@ describe('StackTrace', () => {
         expect(container.textContent).toContain('Caused by: java.sql.SQLException: Deadlock found');
     });
 
+    it('shows a cause the raw stack trace does not print', () => {
+        // Arrange
+        const error: ErrorInfo = {
+            inner: { message: 'Timeout expired', stack_trace: [{ declaring_type: 'SqlCommand', name: 'Execute' }], type: 'SqlException' },
+            message: 'Save failed',
+            raw_stack_trace: 'at Orders.Save() in Orders.cs:line 10',
+            type: 'SaveException'
+        };
+
+        // Act
+        const { container } = render(StackTrace, { error });
+
+        // Assert
+        expect(container.textContent).toContain('Timeout expired');
+        expect(container.textContent).toContain('at SqlCommand.Execute');
+        expect(container.querySelector('[data-slot="raw-stack-trace"]')?.textContent).toBe(error.raw_stack_trace);
+    });
+
+    it('shows only the aggregate children the raw stack trace does not print', () => {
+        // Arrange
+        const error: ErrorInfo = {
+            inner_errors: [
+                { message: 'bad value', stack_trace: [{ name: 'parse' }], type: 'ValueError' },
+                { message: 'added later', stack_trace: [{ name: 'lookup' }], type: 'KeyError' }
+            ],
+            message: 'two failed',
+            raw_stack_trace: 'ExceptionGroup: two failed\n  +---- 1 ----\n  | ValueError: bad value',
+            type: 'ExceptionGroup'
+        };
+
+        // Act
+        const { container } = render(StackTrace, { error });
+
+        // Assert
+        const children = container.querySelectorAll('[data-slot="aggregate-child"]');
+        expect(children).toHaveLength(1);
+        expect(children[0]?.textContent).toContain('added later');
+    });
+
     it('renders each aggregate child with its own header and frames', () => {
         // Arrange
         const error: ErrorInfo = {

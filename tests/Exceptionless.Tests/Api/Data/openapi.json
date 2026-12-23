@@ -6817,7 +6817,7 @@
           "Project"
         ],
         "summary": "Change stacking settings",
-        "description": "Upgrades the stacking version, changes the project\u0027s stacking rules, turns built-in rules off or on, or a combination. The version can\u0027t be downgraded. An upgrade to platform-aware stacking adds rules converted from the User Namespaces and Common Methods settings. After an upgrade, new errors go into new stacks that keep the previous stack\u0027s status, critical flag and references, and new stacks don\u0027t send new error notifications for a day. Rules apply to new events.",
+        "description": "Upgrades the stacking version, changes the project\u0027s stacking rules, turns built-in rules off or on, or a combination. The version can\u0027t be downgraded. An upgrade to platform-aware stacking adds a rule converted from the Common Methods setting; the User Namespaces setting keeps applying. After an upgrade, new errors go into new stacks that keep the previous stack\u0027s status, critical flag and references, and new stacks don\u0027t send new error notifications for a day. Rules apply to new events.",
         "parameters": [
           {
             "name": "id",
@@ -14996,6 +14996,16 @@
           "is_regression_notification_pending": {
             "type": "boolean",
             "description": "True when the stack regressed from an environment that does not send notifications and no notifying environment has\nreported the regression yet. The first notifying occurrence clears this and is reported as the regression.\nChanging the stack\u0027s status clears it."
+          },
+          "previous_stack_id": {
+            "maxLength": 24,
+            "minLength": 24,
+            "pattern": "^[a-fA-F0-9]{24}$",
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The stack of an earlier stacking version this one took its status from, such as ignored or discarded. When an error that\nbelonged to a different stack with another status arrives, this stack reopens. Changing the stack\u0027s status clears it."
           },
           "references": {
             "type": "array",

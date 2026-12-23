@@ -268,7 +268,7 @@
         <div class="space-y-4">
             <ProjectStackingSettings {projectId} />
 
-            {#if stackingQuery.data}
+            {#if stackingQuery.data || stackingQuery.isError}
                 <div class="space-y-2">
                     <Large>User Namespaces</Large>
                     {#if usesLegacyStacking}
@@ -278,8 +278,9 @@
                         </Muted>
                     {:else}
                         <Muted>
-                            A comma delimited list of the namespaces your application's code is in, such as Contoso. When set, frames in these namespaces are
-                            your code and frames in any other namespace are library code. Built-in rules and your stacking rules still apply first.
+                            A comma delimited list of the namespaces your application's code is in, such as Contoso. When set, frames whose namespace starts
+                            with one of these are your code and frames in any other namespace are library code. Built-in rules and your stacking rules still
+                            apply first.
                         </Muted>
                     {/if}
                     <Input type="text" placeholder="Example: Contoso" bind:value={userNamespaces} onchange={debouncedSaveUserNamespaces} />

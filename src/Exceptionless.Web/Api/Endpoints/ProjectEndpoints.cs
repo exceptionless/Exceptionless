@@ -583,7 +583,7 @@ public static class ProjectEndpoints
         .ProducesProblem(StatusCodes.Status404NotFound)
         .ProducesValidationProblem(StatusCodes.Status422UnprocessableEntity)
         .WithSummary("Change stacking settings")
-        .WithDescription("Upgrades the stacking version, changes the project's stacking rules, turns built-in rules off or on, or a combination. The version can't be downgraded. An upgrade to platform-aware stacking adds rules converted from the User Namespaces and Common Methods settings. After an upgrade, new errors go into new stacks that keep the previous stack's status, critical flag and references, and new stacks don't send new error notifications for a day. Rules apply to new events.")
+        .WithDescription("Upgrades the stacking version, changes the project's stacking rules, turns built-in rules off or on, or a combination. The version can't be downgraded. An upgrade to platform-aware stacking adds a rule converted from the Common Methods setting; the User Namespaces setting keeps applying. After an upgrade, new errors go into new stacks that keep the previous stack's status, critical flag and references, and new stacks don't send new error notifications for a day. Rules apply to new events.")
         .WithMetadata(new EndpointDocumentation {
             RequestBodyRequired = true,
             RequestBodyDescription = "The stacking version, rules and disabled built-in rules to use. Omitted settings are unchanged.",

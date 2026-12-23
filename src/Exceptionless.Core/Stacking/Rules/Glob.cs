@@ -76,6 +76,10 @@ public sealed class Glob
         if (value.Length > MaximumValueLength)
             value = value[..MaximumValueLength];
 
+        // Comparing strings directly takes far less than one step for each character.
+        if (_shape != Shape.Pattern)
+            StackingRuleWork.Add(8 + value.Length / 16);
+
         var comparison = _ignoreCase ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         return _shape switch
         {
@@ -86,6 +90,33 @@ public sealed class Glob
             Shape.Contains => value.Contains(_literal, comparison),
             _ => Run(_tokens, value, _ignoreCase, reverse: false, accepts: default)
         };
+    }
+
+    /// <summary>
+    /// Whether the pattern matches the value or any of its parents: the parts of it that end at a separator. Reads the
+    /// value once, however many parts it has.
+    /// </summary>
+    public bool IsMatchOrParent(ReadOnlySpan<char> value, char separator)
+    {
+        if (IsMatch(value))
+            return true;
+
+        // These match the whole value whenever they match the start of it.
+        if (_shape is Shape.Any or Shape.Prefix or Shape.Contains)
+            return false;
+
+        if (value.Length > MaximumValueLength)
+            value = value[..MaximumValueLength];
+
+        Span<bool> accepts = value.Length < 1024 ? stackalloc bool[value.Length + 1] : new bool[value.Length + 1];
+        MatchPrefixes(value, accepts);
+        for (int index = 0; index < value.Length; index++)
+        {
+            if (accepts[index] && value[index] == separator)
+                return true;
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -148,7 +179,10 @@ public sealed class Glob
             }
 
             if (!any)
+            {
+                StackingRuleWork.Add((step + 1L) * count);
                 return false;
+            }
 
             AddEmptyMatches(tokens, next);
             var swap = current;
@@ -159,6 +193,7 @@ public sealed class Glob
                 accepts[reverse ? length - 1 - step : step + 1] = current[count];
         }
 
+        StackingRuleWork.Add((long)length * count);
         return current[count];
     }
 
@@ -271,6 +306,7 @@ public sealed class GlobSet
 public sealed class NamespaceMatcher
 {
     private readonly FrozenSet<string> _exact;
+    private readonly int _longestExact;
     private readonly Glob[] _patterns;
 
     public NamespaceMatcher(IReadOnlyList<string> values)
@@ -279,6 +315,7 @@ public sealed class NamespaceMatcher
         MatchesMissing = values.Any(v => v.Length == 0);
         var globs = values.Where(v => v.Length > 0).Select(v => new Glob(v)).ToList();
         _exact = globs.Where(g => g.IsLiteral).Select(g => g.Pattern).ToFrozenSet(StringComparer.Ordinal);
+        _longestExact = _exact.Count > 0 ? _exact.Max(e => e.Length) : 0;
         _patterns = globs.Where(g => !g.IsLiteral).ToArray();
     }
 
@@ -291,22 +328,27 @@ public sealed class NamespaceMatcher
         if (String.IsNullOrEmpty(@namespace))
             return MatchesMissing;
 
-        var lookup = _exact.Count > 0 ? _exact.GetAlternateLookup<ReadOnlySpan<char>>() : default;
         var span = @namespace.AsSpan();
+        foreach (var pattern in _patterns)
+        {
+            if (pattern.IsMatchOrParent(span, separator))
+                return true;
+        }
+
+        if (_exact.Count == 0)
+            return false;
+
+        var lookup = _exact.GetAlternateLookup<ReadOnlySpan<char>>();
         int end = 0;
         while (end <= span.Length)
         {
             int next = span[end..].IndexOf(separator);
             end = next < 0 ? span.Length : end + next;
-            var part = span[..end];
-            if (_exact.Count > 0 && lookup.Contains(part))
-                return true;
+            if (end > _longestExact)
+                return false;
 
-            foreach (var pattern in _patterns)
-            {
-                if (pattern.IsMatch(part))
-                    return true;
-            }
+            if (lookup.Contains(span[..end]))
+                return true;
 
             end++;
         }
@@ -358,8 +400,9 @@ public sealed class MessageGlob
     /// </summary>
     public string? Match(string? message, GlobSet? codeFilter)
     {
+        // Like the other matchers, only "" matches a missing message.
         if (message is null)
-            return null;
+            return Pattern.Length == 0 ? String.Empty : null;
 
         var value = message.AsSpan();
         if (value.Length > Glob.MaximumValueLength)

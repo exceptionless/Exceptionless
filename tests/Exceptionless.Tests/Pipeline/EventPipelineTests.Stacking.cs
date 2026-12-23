@@ -1,9 +1,11 @@
 using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Models.Data;
+using Exceptionless.Core.Pipeline;
 using Exceptionless.Core.Queues.Models;
 using Exceptionless.Core.Stacking;
 using Exceptionless.Tests.Utility;
+using Foundatio.Caching;
 using Foundatio.Queues;
 using Foundatio.Repositories;
 using Xunit;
@@ -198,6 +200,40 @@ public sealed partial class EventPipelineTests
     }
 
     [Fact]
+    public async Task RunAsync_AfterVersionChange_ReportsAnErrorOnlySeenInAnEnvironmentThatDoesNotNotify()
+    {
+        // Arrange
+        var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
+        var project = CreateProject(stackingVersion: null);
+        project.Environments = [new ProjectEnvironment { Name = "dev", Notify = false }, new ProjectEnvironment { Name = "production", Notify = true }];
+        project.NotificationSettings[TestConstants.UserId] = new NotificationSettings { ReportNewErrors = true };
+        var legacyEvent = CreateRawError("System.NullReferenceException", "Object reference not set to an instance of an object.", PlaceOrderBuild1);
+        legacyEvent.Environment = "dev";
+        await _pipeline.RunAsync(legacyEvent, organization, project);
+        await RefreshDataAsync();
+        project.StackingVersion = StackingVersions.Platform;
+        project.StackingVersionChangedUtc = TimeProvider.GetUtcNow().UtcDateTime - TimeSpan.FromDays(3);
+        var queue = GetService<IQueue<EventNotification>>();
+        long before = (await queue.GetQueueStatsAsync()).Enqueued;
+        var first = CreateRawError("System.NullReferenceException", "Object reference not set to an instance of an object.", PlaceOrderBuild1);
+        first.Environment = "production";
+        var second = CreateRawError("System.NullReferenceException", "Object reference not set to an instance of an object.", PlaceOrderBuild1);
+        second.Environment = "production";
+
+        // Act
+        var firstContext = await _pipeline.RunAsync(first, organization, project);
+        long afterFirst = (await queue.GetQueueStatsAsync()).Enqueued;
+        await RefreshDataAsync();
+        await _pipeline.RunAsync(second, organization, project);
+        long afterSecond = (await queue.GetQueueStatsAsync()).Enqueued;
+
+        // Assert
+        Assert.NotNull(firstContext.PreviousStack);
+        Assert.Equal(1, afterFirst - before);
+        Assert.Equal(afterFirst, afterSecond);
+    }
+
+    [Fact]
     public async Task RunAsync_AfterVersionChange_DiscardsErrorsWhoseOldStackWasDiscarded()
     {
         // Arrange
@@ -224,6 +260,107 @@ public sealed partial class EventPipelineTests
         // Assert
         Assert.True(context.IsDiscarded);
         Assert.Equal(0, (await queue.GetQueueStatsAsync()).Enqueued - before);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task RunAsync_AfterVersionChangeCombinesADiscardedAndAnOpenStack_KeepsTheOpenOnesErrors(bool discardedRecursFirst)
+    {
+        // Arrange
+        var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
+        var project = CreateProject(stackingVersion: null);
+        var discarded = CreateRawError("System.NullReferenceException", "Object reference not set to an instance of an object.", PlaceOrderBuild1);
+        var open = CreateRawError("System.NullReferenceException", "Object reference not set to an instance of an object.", PlaceOrderBuild2);
+        await _pipeline.RunAsync([discarded, open], organization, project);
+        await RefreshDataAsync();
+        Assert.NotEqual(discarded.StackId, open.StackId);
+        var legacyStack = await _stackRepository.GetByIdAsync(discarded.StackId);
+        Assert.NotNull(legacyStack);
+        legacyStack.SetStatus(StackStatus.Discarded);
+        await _stackRepository.SaveAsync(legacyStack, o => o.ImmediateConsistency());
+        project.StackingVersion = StackingVersions.Platform;
+        project.StackingVersionChangedUtc = TimeProvider.GetUtcNow().UtcDateTime;
+        string[] traces = discardedRecursFirst ? [PlaceOrderBuild1, PlaceOrderBuild2] : [PlaceOrderBuild2, PlaceOrderBuild1];
+
+        // Act
+        var first = await _pipeline.RunAsync(CreateRawError("System.NullReferenceException", "Object reference not set to an instance of an object.", traces[0]), organization, project);
+        await RefreshDataAsync();
+        var second = await _pipeline.RunAsync(CreateRawError("System.NullReferenceException", "Object reference not set to an instance of an object.", traces[1]), organization, project);
+        await RefreshDataAsync();
+
+        // Assert
+        Assert.Equal(discardedRecursFirst, first.IsDiscarded);
+        Assert.False(second.IsDiscarded);
+        Assert.Equal(first.Stack?.Id, second.Stack?.Id);
+        var combined = await _stackRepository.GetByIdAsync(second.Stack!.Id);
+        Assert.Equal(StackStatus.Open, combined?.Status);
+        Assert.Null(combined?.PreviousStackId);
+        Assert.NotNull(await _eventRepository.GetByIdAsync(second.Event.Id));
+    }
+
+    [Fact]
+    public async Task RunAsync_CombinedStackDiscardedAfterTheVersionChange_StaysDiscarded()
+    {
+        // Arrange
+        var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
+        var project = CreateProject(stackingVersion: null);
+        var ignored = CreateRawError("System.NullReferenceException", "Object reference not set to an instance of an object.", PlaceOrderBuild1);
+        var open = CreateRawError("System.NullReferenceException", "Object reference not set to an instance of an object.", PlaceOrderBuild2);
+        await _pipeline.RunAsync([ignored, open], organization, project);
+        await RefreshDataAsync();
+        var legacyStack = await _stackRepository.GetByIdAsync(ignored.StackId);
+        Assert.NotNull(legacyStack);
+        legacyStack.SetStatus(StackStatus.Ignored);
+        await _stackRepository.SaveAsync(legacyStack, o => o.ImmediateConsistency());
+        project.StackingVersion = StackingVersions.Platform;
+        project.StackingVersionChangedUtc = TimeProvider.GetUtcNow().UtcDateTime;
+        var first = await _pipeline.RunAsync(CreateRawError("System.NullReferenceException", "Object reference not set to an instance of an object.", PlaceOrderBuild1), organization, project);
+        await RefreshDataAsync();
+        var combined = await _stackRepository.GetByIdAsync(first.Stack!.Id);
+        Assert.NotNull(combined);
+        Assert.Equal(legacyStack.Id, combined.PreviousStackId);
+        combined.SetStatus(StackStatus.Discarded);
+        await _stackRepository.UpdateStateAsync([combined]);
+
+        // Act
+        var second = await _pipeline.RunAsync(CreateRawError("System.NullReferenceException", "Object reference not set to an instance of an object.", PlaceOrderBuild2), organization, project);
+
+        // Assert
+        Assert.Equal(combined.Id, second.Stack?.Id);
+        Assert.True(second.IsDiscarded);
+    }
+
+    [Fact]
+    public async Task RunAsync_LogSourceWithTooManyMessageStacks_StacksNewMessagesBySource()
+    {
+        // Arrange
+        var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
+        var project = CreateProject(StackingVersions.Platform);
+        var last = CreateLog("Acme.Search", "Info", "Search for apples");
+        last.ProjectId = project.Id;
+        await GetService<ICacheClient>().SetAsync(AssignToStackAction.GetLogMessageStacksKey(last), AssignToStackAction.MaximumLogMessageStacks - 1L);
+        var events = new List<PersistentEvent>
+        {
+            last,
+            CreateLog("Acme.Search", "Info", "Search for pears"),
+            CreateLog("Acme.Search", "Warn", "Search for plums"),
+            CreateLog("Acme.Search", "Info", "Search for apples"),
+            CreateLog("Acme.Billing", "Info", "Search for pears")
+        };
+
+        // Act
+        var contexts = await _pipeline.RunAsync(events, organization, project);
+
+        // Assert
+        Assert.All(contexts, c => Assert.False(c.HasError, c.ErrorMessage));
+        await RefreshDataAsync();
+        Assert.Equal(events[0].StackId, events[3].StackId);
+        Assert.Equal(events[1].StackId, events[2].StackId);
+        Assert.Equal(3, events.Select(e => e.StackId).Distinct().Count());
+        var sourceStack = await _stackRepository.GetByIdAsync(events[1].StackId);
+        Assert.Equal("Acme.Search", sourceStack?.Title);
+        Assert.Equal(["Type", "Source"], sourceStack?.SignatureInfo.Keys);
     }
 
     [Theory]

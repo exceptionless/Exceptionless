@@ -25,6 +25,12 @@ namespace Exceptionless.Core.Stacking;
 /// </remarks>
 public sealed class StackingEngine
 {
+    /// <summary>The most errors of a chain that count: the outermost ones and the root cause.</summary>
+    private const int MaximumCauses = 20;
+
+    /// <summary>How deep errors read from a raw trace nest. Events are stored as JSON, which can't nest without limit.</summary>
+    private const int MaximumNestedErrors = 5;
+
     private readonly ITextSerializer _serializer;
     private readonly FrozenDictionary<string, StackingPlatform> _platformsByName;
     private readonly FrozenDictionary<string, StackingPlatform> _platformsByUserAgent;
@@ -70,16 +76,19 @@ public sealed class StackingEngine
     /// <summary>Every built-in rule set, by platform; each platform's base set comes after its framework sets.</summary>
     public IReadOnlyList<StackingRuleSet> RuleSets => _ruleSets;
 
-    /// <summary>True for the id of a built-in rule set or rule, which a project can turn off.</summary>
-    public bool IsBuiltInRuleId(string id) => _ruleIds.Contains(id);
-
     /// <summary>
     /// True for a reference (<c>id</c> or <c>id@revision</c>) to a built-in rule set or rule, by its current id or one
     /// it had before it was renamed or removed. A project keeps the references it saved, so they stay valid.
     /// </summary>
-    public bool IsKnownBuiltInRuleId(string reference)
+    public bool IsKnownBuiltInRuleId(string? reference)
     {
-        string id = StackingRuleParser.SplitReference(reference).Id;
+        if (String.IsNullOrWhiteSpace(reference))
+            return false;
+
+        var (id, revision) = StackingRuleParser.SplitReference(reference);
+        if (revision is not null && !StackingRuleParser.IsValidRevision(revision))
+            return false;
+
         return _ruleIds.Contains(id) || _renamedRules.ContainsKey(id);
     }
 
@@ -136,7 +145,7 @@ public sealed class StackingEngine
     /// <summary>How many frame lines another platform must read before it overrides the platform a client named.</summary>
     private const int MinimumDetectionScore = 3;
 
-    private static bool HasParsedFrames(Error error) => EnumerateErrors(error).Any(e => e.StackTrace is { Count: > 0 });
+    private static bool HasParsedFrames(Error error) => error.EnumerateErrors().Any(e => e.StackTrace is { Count: > 0 });
 
     /// <summary>What each error in the chain shows a platform: the frames it sent, or its raw trace's first lines.</summary>
     private readonly record struct DetectionInput(IReadOnlyList<StackFrame>? Frames, IReadOnlyList<string>? Lines);
@@ -145,7 +154,7 @@ public sealed class StackingEngine
     private static List<DetectionInput> GetDetectionInputs(Error error)
     {
         var inputs = new List<DetectionInput>();
-        foreach (var current in EnumerateErrors(error))
+        foreach (var current in error.EnumerateErrors())
         {
             if (current.StackTrace is { Count: > 0 } frames)
                 inputs.Add(new DetectionInput(frames, null));
@@ -190,7 +199,7 @@ public sealed class StackingEngine
     public bool ParseRawStackTraces(InnerError error, StackingPlatform platform, int version)
     {
         bool modified = false;
-        foreach (var current in EnumerateErrors(error).ToList())
+        foreach (var current in error.EnumerateErrors().ToList())
         {
             if (current.StackTrace is { Count: > 0 } frames)
             {
@@ -213,51 +222,74 @@ public sealed class StackingEngine
                 current.Inner = ToInnerChain(parsed.InnerErrors);
 
             if (current.InnerErrors is not { Count: > 0 } && parsed.AggregateErrors.Count > 0)
-                current.InnerErrors = parsed.AggregateErrors.Select(ToInnerError).ToList();
+                current.InnerErrors = parsed.AggregateErrors.Select(e => ToInnerError(e, 0)).ToList();
         }
 
         return modified;
     }
 
     /// <summary>A chain of parsed errors, outermost first, as nested inner errors.</summary>
-    private static InnerError? ToInnerChain(List<ParsedError> chain)
+    private static InnerError? ToInnerChain(List<ParsedError> chain, int depth = 0)
     {
-        InnerError? outermost = null;
-        InnerError? parent = null;
-        foreach (var parsedInner in chain)
+        // A nested error's own chain comes before the next error.
+        var errors = new List<InnerError>(chain.Count);
+        foreach (var parsed in chain)
         {
-            var inner = ToInnerError(parsedInner);
-            if (parent is null)
-                outermost = inner;
-            else
-                parent.Inner = inner;
-
-            // A nested error's own chain is already attached; continue from its innermost error.
-            parent = inner;
-            while (parent.Inner is not null)
-                parent = parent.Inner;
+            for (InnerError? inner = ToInnerError(parsed, depth); inner is not null; inner = inner.Inner)
+                errors.Add(inner);
         }
 
-        return outermost;
+        errors = KeepOutermostAndRoot(errors);
+        for (int index = 0; index < errors.Count; index++)
+            errors[index].Inner = index + 1 < errors.Count ? errors[index + 1] : null;
+
+        return errors.Count > 0 ? errors[0] : null;
     }
 
-    private static InnerError ToInnerError(ParsedError parsed)
+    private static InnerError ToInnerError(ParsedError parsed, int depth)
     {
         var error = new InnerError { Type = parsed.Type, Message = parsed.Message, StackTrace = [] };
         AddFrames(error.StackTrace, parsed.Frames);
+        if (depth >= MaximumNestedErrors)
+            return error;
+
         if (parsed.InnerErrors.Count > 0)
-            error.Inner = ToInnerChain(parsed.InnerErrors);
+            error.Inner = ToInnerChain(parsed.InnerErrors, depth + 1);
         if (parsed.AggregateErrors.Count > 0)
-            error.InnerErrors = parsed.AggregateErrors.Select(ToInnerError).ToList();
+            error.InnerErrors = parsed.AggregateErrors.Select(e => ToInnerError(e, depth + 1)).ToList();
 
         return error;
     }
+
+    /// <summary>A chain's first errors and its last, the root cause, when it's longer than <see cref="MaximumCauses"/>.</summary>
+    private static List<T> KeepOutermostAndRoot<T>(List<T> chain)
+        => chain.Count <= MaximumCauses ? chain : [.. chain.Take(MaximumCauses - 1), chain[^1]];
 
     /// <summary>
     /// Computes the stack signature for an error. Returns null when the error carries nothing to stack by, so the event
     /// stacks by its type and source like other events.
     /// </summary>
     public StackingResult? GetSignature(Error error, StackingOptions options)
+        => RunWithRuleLimit(o => ComputeSignature(error, o), options);
+
+    /// <summary>
+    /// Computes with the project's rules, or without them when they take too much work for this event (see
+    /// <see cref="StackingRuleWork"/>). The built-in rules and User Namespaces always apply.
+    /// </summary>
+    private static T RunWithRuleLimit<T>(Func<StackingOptions, T> compute, StackingOptions options)
+    {
+        if (options.ProjectRules.IsEmpty)
+            return compute(options);
+
+        if (StackingRuleWork.TryRun(() => compute(options), options.MaximumRuleWork, out var result))
+            return result!;
+
+        options.MatchedRules?.Clear();
+        options.ProjectRulesSkipped?.Invoke();
+        return compute(options with { ProjectRules = ProjectStackingRules.Empty });
+    }
+
+    private StackingResult? ComputeSignature(Error error, StackingOptions options)
     {
         var platform = GetPlatform(options.Platform) ?? DetectPlatform(error, options.Version);
         var rules = GetRules(platform, options);
@@ -283,6 +315,9 @@ public sealed class StackingEngine
     /// is its own stack. The project's parameterize rules, and its group and split rules on messages, apply.
     /// </summary>
     public IReadOnlyList<KeyValuePair<string, string>> GetLogSignature(string? source, string? level, string? message, StackingOptions options)
+        => RunWithRuleLimit(o => ComputeLogSignature(source, level, message, o), options);
+
+    private IReadOnlyList<KeyValuePair<string, string>> ComputeLogSignature(string? source, string? level, string? message, StackingOptions options)
     {
         var platform = FallbackPlatform;
         var rules = GetRules(platform, options);
@@ -367,7 +402,7 @@ public sealed class StackingEngine
                     ? result.SignatureData.Append(new KeyValuePair<string, string>("Rule", rule.Argument!)).ToList()
                     : [new KeyValuePair<string, string>("Rule", rule.Argument!)];
 
-                return new StackingResult(data, result.Platform, result.TargetError, result.TargetMethod, result.TypeError);
+                return new StackingResult(data, result.Platform, result.TargetError, result.TargetMethod, result.TypeError) { HasAppFrame = result.HasAppFrame };
             }
         }
 
@@ -381,39 +416,23 @@ public sealed class StackingEngine
         if (last.InnerErrors is { Count: > 1 } children)
             return GetAggregateSignature(chain, children, platform, rules, classifier, options);
 
-        // Walk from the innermost error out and take the first frame in the app's own code. Inner errors come first
-        // because they are closest to the cause, except on platforms where any error raised while handling another
-        // gets it as its cause (Ruby): there the outer error is the problem and the inner one is often unrelated.
         int targetIndex = -1;
         Method? targetMethod = null;
         FrameDescription targetDescription = default;
         bool isAppFrame = false;
-        bool outerFirst = platform.ImplicitCauses;
-        for (int step = 0; step < chain.Count && targetMethod is null; step++)
+        if (FindAppFrame(chain, platform, classifier, options) is { } appFrame)
         {
-            int index = outerFirst ? step : chain.Count - 1 - step;
-            var frames = chain[index].StackTrace;
-            if (frames is null)
-                continue;
-
-            foreach (var frame in frames)
-            {
-                var description = Describe(platform, frame, options.Version);
-                if (!description.IsUsable || classifier.Classify(frame, description) != FrameKind.App)
-                    continue;
-
-                targetIndex = index;
-                targetMethod = frame;
-                targetDescription = description;
-                isAppFrame = true;
-                break;
-            }
+            targetIndex = appFrame.Index;
+            targetMethod = appFrame.Method;
+            targetDescription = appFrame.Description;
+            isAppFrame = true;
         }
 
         // No app code anywhere: fall back to where the innermost error with frames was thrown, preferring a library
         // frame over the runtime's own (such as node:internal or a PHP internal function), which changes with upgrades
-        // and is shared by unrelated errors. Errors too general to name the problem (a refused connection) are passed
-        // over for the error around them, which says what the app was doing.
+        // and is shared by unrelated errors, and over frames that can't be the cause (Go's recover handler). Errors too
+        // general to name the problem (a refused connection) are passed over for the error around them, which says what
+        // the app was doing.
         bool[]? usesWrapper = targetMethod is null ? GetUsesWrapper(chain, platform, rules, options) : null;
         for (int pass = 0; pass < 4 && targetMethod is null; pass++)
         {
@@ -431,7 +450,7 @@ public sealed class StackingEngine
                 foreach (var frame in frames)
                 {
                     var description = Describe(platform, frame, options.Version);
-                    if (!description.IsUsable || skipRuntime && platform.IsRuntimeFrame(frame, description, options.Version))
+                    if (!description.IsUsable || skipRuntime && (platform.IsRuntimeFrame(frame, description, options.Version) || platform.IsSkippedFrame(frame, options.Version)))
                         continue;
 
                     targetIndex = index;
@@ -479,7 +498,9 @@ public sealed class StackingEngine
 
         // Without app code the outer errors are what the app called, so their codes (an AWS error code around a
         // transport error) count too, as do those of the error the type came from.
-        AddCodes(data, chain, isAppFrame ? Math.Min(targetIndex, typeIndex) : 0, platform, rules, options);
+        // On platforms with implicit causes, the inner errors may be unrelated, so theirs don't.
+        int innermostIndex = platform.ImplicitCauses ? Math.Max(targetIndex, typeIndex) : chain.Count - 1;
+        AddCodes(data, chain, innermostIndex, isAppFrame ? Math.Min(targetIndex, typeIndex) : 0, platform, rules, options);
 
         // An error with no type (a crash read from stderr) is only told apart by its message.
         bool useMessage = targetMethod is null || !isAppFrame || !targetKey.IsReliable || type is null || FindTypeRule(rules.IncludeMessageRules, typeError, platform, options);
@@ -495,14 +516,14 @@ public sealed class StackingEngine
             data.Add(new("Component", component));
 
         // A trace the platform couldn't parse: use its shape, without line numbers, addresses and paths.
-        if (targetMethod is null && chain[targetIndex] is { StackTrace.Count: 0 } or { StackTrace: null } && chain[targetIndex].RawStackTrace is { Length: > 0 } raw
-            && platform.GetTraceShape(raw, chain[targetIndex].Type, chain[targetIndex].Message, options.Version) is { } shape)
+        if (targetMethod is null && chain.FindLast(e => e.StackTrace is not { Count: > 0 } && !String.IsNullOrEmpty(e.RawStackTrace)) is { } unparsed
+            && platform.GetTraceShape(unparsed.RawStackTrace!, unparsed.Type, unparsed.Message, options.Version) is { } shape)
             data.Add(new("TraceShape", shape));
 
         if (data.Count == 0)
             return null;
 
-        return new StackingResult(data, platform.Name, chain[targetIndex], targetMethod, typeError);
+        return new StackingResult(data, platform.Name, chain[targetIndex], targetMethod, typeError) { HasAppFrame = isAppFrame };
     }
 
     /// <summary>The first component in the app's own code, or the first component when none is.</summary>
@@ -595,6 +616,9 @@ public sealed class StackingEngine
         StackingResult? first = null;
         foreach (var child in children)
         {
+            if (!classifier.TryTakeAggregateChild())
+                break;
+
             var childResult = GetSignatureCore(child, platform, rules, classifier, options with { EventMessage = null });
             if (childResult is not null && (first is null || String.CompareOrdinal(childResult.Hash, first.Hash) < 0))
                 first = childResult;
@@ -606,20 +630,60 @@ public sealed class StackingEngine
         if (aggregateType is not null)
             data.Add(new("AggregateType", aggregateType));
 
+        // Tasks that failed inside a library: the app's own code is where it waited for them.
+        var appFrame = first is { HasAppFrame: true } ? null : FindAppFrame(chain, platform, classifier, options);
+        string? appLocation = appFrame is { } frame ? platform.GetKey(frame.Method, frame.Description, options.Version).Key : null;
+
         if (first is not null)
         {
             // A nested aggregate's child already has an AggregateType; the outermost one is kept.
             foreach (var item in first.SignatureData)
             {
                 if (!data.Exists(d => String.Equals(d.Key, item.Key, StringComparison.Ordinal)))
-                    data.Add(item);
+                    data.Add(item.Key is "Method" && appLocation is not null ? new("Method", appLocation) : item);
             }
         }
         else if (GetSignatureMessage(aggregate.Message ?? options.EventMessage, aggregateType, platform, rules, options) is { } message)
             data.Add(new("Message", message));
 
-        return data.Count == 0 ? null : new StackingResult(data, platform.Name, first?.TargetError ?? aggregate, first?.TargetMethod, first?.TypeError ?? aggregate);
+        if (appLocation is not null && !data.Exists(d => d.Key is "Method"))
+            data.Add(new("Method", appLocation));
+
+        if (data.Count == 0)
+            return null;
+
+        return new StackingResult(data, platform.Name, appFrame?.Error ?? first?.TargetError ?? aggregate, appFrame?.Method ?? first?.TargetMethod, first?.TypeError ?? aggregate)
+        {
+            HasAppFrame = appFrame is not null || first is { HasAppFrame: true }
+        };
     }
+
+    /// <summary>
+    /// The first frame in the app's own code, looking from the innermost error out. Inner errors come first because they
+    /// are closest to the cause, except on platforms where any error raised while handling another gets it as its cause
+    /// (Ruby): there the outer error is the problem and the inner one is often unrelated.
+    /// </summary>
+    private static AppFrame? FindAppFrame(List<InnerError> chain, StackingPlatform platform, FrameClassifier classifier, StackingOptions options)
+    {
+        for (int step = 0; step < chain.Count; step++)
+        {
+            int index = platform.ImplicitCauses ? step : chain.Count - 1 - step;
+            var frames = chain[index].StackTrace;
+            if (frames is null)
+                continue;
+
+            foreach (var frame in frames)
+            {
+                var description = Describe(platform, frame, options.Version);
+                if (description.IsUsable && classifier.Classify(frame, description) == FrameKind.App)
+                    return new AppFrame(index, chain[index], frame, description);
+            }
+        }
+
+        return null;
+    }
+
+    private readonly record struct AppFrame(int Index, InnerError Error, Method Method, FrameDescription Description);
 
     /// <summary>
     /// Describes a frame for rules and keys. A frame with a name or file longer than any real one is left out: the
@@ -646,15 +710,15 @@ public sealed class StackingEngine
         return null;
     }
 
-    private void AddCodes(List<KeyValuePair<string, string>> data, List<InnerError> chain, int outermostIndex, StackingPlatform platform, CompiledStackingRules rules, StackingOptions options)
+    private void AddCodes(List<KeyValuePair<string, string>> data, List<InnerError> chain, int innermostIndex, int outermostIndex, StackingPlatform platform, CompiledStackingRules rules, StackingOptions options)
     {
         int count = data.Count;
-        AddRuleCodes(data, chain, outermostIndex, platform, rules, options);
+        AddRuleCodes(data, chain, innermostIndex, outermostIndex, platform, rules, options);
 
         // Without a rule for it, the error's own code (an NSError code, a Node errno name) tells problems apart.
         if (data.Count == count && platform.UsesErrorCodeField)
         {
-            for (int index = chain.Count - 1; index >= outermostIndex && index >= 0; index--)
+            for (int index = innermostIndex; index >= outermostIndex && index >= 0; index--)
             {
                 if (chain[index].Code is { Length: > 0 and <= 100 } code && !String.IsNullOrWhiteSpace(code))
                 {
@@ -665,13 +729,13 @@ public sealed class StackingEngine
         }
     }
 
-    private void AddRuleCodes(List<KeyValuePair<string, string>> data, List<InnerError> chain, int outermostIndex, StackingPlatform platform, CompiledStackingRules rules, StackingOptions options)
+    private void AddRuleCodes(List<KeyValuePair<string, string>> data, List<InnerError> chain, int innermostIndex, int outermostIndex, StackingPlatform platform, CompiledStackingRules rules, StackingOptions options)
     {
         if (rules.CodeRules.Length == 0)
             return;
 
         // The innermost error's code wins: it is closest to the cause.
-        for (int index = chain.Count - 1; index >= outermostIndex && index >= 0; index--)
+        for (int index = innermostIndex; index >= outermostIndex && index >= 0; index--)
         {
             var error = chain[index];
             string? type = NormalizeType(platform, error.Type, options.Version);
@@ -748,10 +812,13 @@ public sealed class StackingEngine
                 continue;
 
             string replaced = rule.ParameterizePattern!.Replace(message);
-            if (!ReferenceEquals(replaced, message) && !String.Equals(replaced, message, StringComparison.Ordinal))
+            if (!String.Equals(replaced, message, StringComparison.Ordinal))
             {
                 options.MatchedRules?.Add(rule.Id);
-                message = replaced;
+
+                // A placeholder can be longer than the text it replaces; without a limit, rules matching each other's
+                // results would grow the message without end.
+                message = MessageParameterizer.FirstLine(replaced);
             }
         }
 
@@ -880,7 +947,7 @@ public sealed class StackingEngine
         var chain = new List<InnerError>(4);
         var visited = new HashSet<InnerError>(ReferenceEqualityComparer.Instance);
         InnerError? current = error;
-        while (current is not null && chain.Count < 20 && visited.Add(current))
+        while (current is not null && chain.Count < ErrorExtensions.MaximumErrors && visited.Add(current))
         {
             chain.Add(current);
 
@@ -891,32 +958,7 @@ public sealed class StackingEngine
             current = current.InnerErrors is { Count: 1 } single ? single[0] : current.Inner;
         }
 
-        return chain;
-    }
-
-    internal static IEnumerable<InnerError> EnumerateErrors(InnerError error)
-    {
-        var stack = new Stack<InnerError>();
-        var visited = new HashSet<InnerError>(ReferenceEqualityComparer.Instance);
-        stack.Push(error);
-        int count = 0;
-        while (stack.Count > 0 && count++ < 100)
-        {
-            var current = stack.Pop();
-            if (!visited.Add(current))
-                continue;
-
-            yield return current;
-
-            if (current.InnerErrors is { Count: > 0 } children)
-            {
-                for (int index = children.Count - 1; index >= 0; index--)
-                    stack.Push(children[index]);
-            }
-
-            if (current.Inner is not null)
-                stack.Push(current.Inner);
-        }
+        return KeepOutermostAndRoot(chain);
     }
 
     private static void AddFrames(StackFrameCollection target, List<StackFrame> frames)
@@ -927,7 +969,7 @@ public sealed class StackingEngine
 
     private static void ClearSignatureTargets(InnerError error)
     {
-        foreach (var current in EnumerateErrors(error))
+        foreach (var current in error.EnumerateErrors())
         {
             if (current.StackTrace is not null)
             {
@@ -950,6 +992,14 @@ public sealed class StackingEngine
 
     private sealed class FrameClassifier(StackingPlatform platform, CompiledStackingRules rules, StackingOptions options)
     {
+        private int _aggregateChildren;
+
+        /// <summary>
+        /// Counts an aggregate's child toward the most one signature looks at, over every nested aggregate, so an error
+        /// with thousands of them can't hold up the events behind it.
+        /// </summary>
+        public bool TryTakeAggregateChild() => _aggregateChildren++ < ErrorExtensions.MaximumErrors;
+
         public FrameKind Classify(Method frame, in FrameDescription description)
         {
             string? qualifiedName = description.QualifiedName;
@@ -1009,6 +1059,11 @@ public sealed record StackingOptions
     /// <summary>When set, collects the id of every rule that matched while computing the signature.</summary>
     public ICollection<string>? MatchedRules { get; init; }
 
+    /// <summary>Called when the project's rules took too much work for the event, so its signature doesn't use them.</summary>
+    public Action? ProjectRulesSkipped { get; init; }
+
+    internal long MaximumRuleWork { get; init; } = StackingRuleWork.MaximumPerEvent;
+
     /// <summary>Mark the frame the signature used with <see cref="Method.IsSignatureTarget"/>.</summary>
     public bool FlagSignatureTarget { get; init; } = true;
 }
@@ -1046,6 +1101,9 @@ public sealed class StackingResult
     public InnerError TypeError { get; }
 
     public string Hash { get; }
+
+    /// <summary>True when the signature's location is in the app's own code.</summary>
+    internal bool HasAppFrame { get; init; }
 
     public SettingsDictionary ToSettingsDictionary()
     {

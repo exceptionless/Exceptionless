@@ -139,7 +139,6 @@ public abstract class StackingPlatform
     /// </summary>
     public virtual string NormalizeQualifiedName(string qualifiedName, int version) => qualifiedName;
 
-    /// <summary>Matches a pattern, treating a timeout on pathological input as no match.</summary>
     /// <summary>
     /// The method's namespace, declaring type and name joined with dots, or null without a name.
     /// </summary>
@@ -174,6 +173,7 @@ public abstract class StackingPlatform
         }
     }
 
+    /// <summary>Matches a pattern, treating a timeout on pathological input as no match.</summary>
     internal static Match SafeMatch(Regex regex, string input, int maximumLength = Int32.MaxValue)
     {
         try

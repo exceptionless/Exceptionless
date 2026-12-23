@@ -64,6 +64,11 @@ public sealed class ErrorFormattingPlugin : FormattingPluginBase
     /// </summary>
     internal static string GetMethodDisplayName(string method)
     {
+        // Objective-C: "-[OrderService submit:with:]".
+        if (method.Length > 3 && method[0] is '-' or '+' && method[1] == '[' && method[^1] == ']')
+            return method[(method.IndexOf(' ') is var space and > 0 ? space + 1 : 2)..^1];
+
+        method = RemoveParameters(method);
         if (method.Contains('/') || method.Contains(':'))
         {
             // Legacy source-mapped locations end with ":line:column".
@@ -83,14 +88,34 @@ public sealed class ErrorFormattingPlugin : FormattingPluginBase
             return slash >= 0 && slash < location.Length - 1 ? location[(slash + 1)..] : location;
         }
 
-        string name = method.TypeName();
+        // A lambda is named after the method it's in: "GetTotals.lambda", or "handler.func" for Go.
+        int end = method.Length;
+        int start = method.LastIndexOf('.') + 1;
+        while (start > 1 && method.AsSpan(start, end - start) is "lambda" or "func")
+        {
+            end = start - 1;
+            start = method.LastIndexOf('.', end - 1) + 1;
+        }
 
-        // A lambda is named after the method it's in: "GetTotals.lambda".
-        if (name == "lambda" && method.Length > name.Length + 1)
-            name = String.Concat(method[..^(name.Length + 1)].TypeName(), ".", name);
+        return method[start..];
+    }
 
-        int index = name.IndexOf('(');
-        return index > 0 ? name[..index] : name;
+    /// <summary>The method without the parameter list it ends with, which may hold types with dots or Swift's argument labels.</summary>
+    private static string RemoveParameters(string method)
+    {
+        if (!method.EndsWith(')'))
+            return method;
+
+        int depth = 0;
+        for (int index = method.Length - 1; index > 0; index--)
+        {
+            if (method[index] == ')')
+                depth++;
+            else if (method[index] == '(' && --depth == 0)
+                return method[..index];
+        }
+
+        return method;
     }
 
     public override SummaryData? GetEventSummaryData(PersistentEvent ev)
@@ -130,7 +155,7 @@ public sealed class ErrorFormattingPlugin : FormattingPluginBase
             return null;
 
         var error = ev.GetError(_serializer, _logger);
-        var stackingTarget = error?.GetStackingTarget();
+        var stackingTarget = error?.GetStackingTarget(_serializer);
         if (stackingTarget?.Error is null)
             return null;
 
@@ -170,7 +195,7 @@ public sealed class ErrorFormattingPlugin : FormattingPluginBase
             return null;
 
         var error = ev.GetError(_serializer, _logger);
-        var stackingTarget = error?.GetStackingTarget();
+        var stackingTarget = error?.GetStackingTarget(_serializer);
         if (stackingTarget?.Error is null)
             return null;
 

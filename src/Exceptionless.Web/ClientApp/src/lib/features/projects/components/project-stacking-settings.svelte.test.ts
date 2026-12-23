@@ -217,6 +217,80 @@ describe('ProjectStackingSettings', () => {
         expect(toast.error).not.toHaveBeenCalled();
     });
 
+    it.each(['Test rules', 'Save rules'])('moves focus to the rules when %s finds a rule error', async (button) => {
+        // Arrange
+        arrange({ latest_version: 2, rules: 'bad', version: 2, versions });
+        mocks.testAsync.mockRejectedValue({ errors: { rules: ['Line 1: missing action.'] }, status: 422 });
+        const user = userEvent.setup();
+        render(ProjectStackingSettings, { projectId: 'project-id' });
+        await user.type(screen.getByLabelText('Stacking Rules'), 'x');
+
+        // Act
+        await user.click(screen.getByRole('button', { name: button }));
+
+        // Assert
+        expect(await screen.findByText('Line 1: missing action.')).toBeVisible();
+        await waitFor(() => expect(screen.getByLabelText('Stacking Rules')).toHaveFocus());
+        expect(screen.queryByRole('alertdialog')).toBeNull();
+        expect(mocks.mutateAsync).not.toHaveBeenCalled();
+    });
+
+    it('closes the confirmation and moves focus to the rules when saving finds a rule error', async () => {
+        // Arrange
+        arrange({ latest_version: 2, rules: 'bad', version: 2, versions });
+        mocks.testAsync.mockResolvedValue(preview);
+        mocks.mutateAsync.mockRejectedValue({ errors: { rules: ['Line 1: missing action.'] }, status: 422 });
+        const user = userEvent.setup();
+        render(ProjectStackingSettings, { projectId: 'project-id' });
+        await user.type(screen.getByLabelText('Stacking Rules'), 'x');
+        await user.click(screen.getByRole('button', { name: 'Save rules' }));
+
+        // Act
+        await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Save' }));
+
+        // Assert
+        await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+        await waitFor(() => expect(screen.getByLabelText('Stacking Rules')).toHaveFocus());
+        expect(screen.getByText('Line 1: missing action.')).toBeVisible();
+        expect(screen.getByLabelText('Stacking Rules')).toHaveValue('badx');
+    });
+
+    it('says the rules were removed when saving an empty draft', async () => {
+        // Arrange
+        arrange({ latest_version: 2, rules: 'type:X -> unwrap', version: 2, versions });
+        const user = userEvent.setup();
+        render(ProjectStackingSettings, { projectId: 'project-id' });
+        await user.clear(screen.getByLabelText('Stacking Rules'));
+
+        // Act
+        await user.click(screen.getByRole('button', { name: 'Save rules' }));
+
+        // Assert
+        await waitFor(() => expect(toast.success).toHaveBeenCalledExactlyOnceWith('Stacking rules removed.'));
+        expect(mocks.mutateAsync).toHaveBeenCalledExactlyOnceWith({ rules: '' });
+    });
+
+    it('keeps what is typed while a save is running', async () => {
+        // Arrange
+        let finishSave: (value: object) => void = () => {};
+        arrange({ latest_version: 2, rules: 'type:X -> unwrap', version: 2, versions });
+        mocks.mutateAsync.mockReturnValue(new Promise((resolve) => (finishSave = resolve)));
+        const user = userEvent.setup();
+        render(ProjectStackingSettings, { projectId: 'project-id' });
+        const textarea = screen.getByLabelText('Stacking Rules');
+        await user.type(textarea, ' ');
+        await user.click(screen.getByRole('button', { name: 'Save rules' }));
+        await waitFor(() => expect(mocks.mutateAsync).toHaveBeenCalledExactlyOnceWith({ rules: 'type:X -> unwrap ' }));
+
+        // Act
+        await user.type(textarea, '# more');
+        finishSave({});
+
+        // Assert
+        await waitFor(() => expect(toast.success).toHaveBeenCalled());
+        expect(textarea).toHaveValue('type:X -> unwrap # more');
+    });
+
     it('turns a built-in rule set off and saves only the disabled rules', async () => {
         // Arrange
         arrange({ latest_version: 2, version: 2, versions });
@@ -403,6 +477,7 @@ describe('ProjectStackingSettings', () => {
 
         // Assert
         await waitFor(() => expect(mocks.mutateAsync).toHaveBeenCalledExactlyOnceWith({ rules: 'path:**/legacy/** -> libraryx' }));
+        await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
     });
 
     it('does not save when the confirmation is cancelled', async () => {
@@ -539,7 +614,7 @@ describe('ProjectStackingSettings', () => {
 
     it('shows the rules an upgrade converts from the legacy settings', async () => {
         // Arrange
-        arrange({ latest_version: 2, upgrade_rules: 'namespace:Acme -> app\nnamespace:* -> library', version: 1, versions });
+        arrange({ latest_version: 2, upgrade_rules: 'function:Assert,WriteLine -> library', version: 1, versions });
         const user = userEvent.setup();
         render(ProjectStackingSettings, { projectId: 'project-id' });
 
@@ -549,7 +624,44 @@ describe('ProjectStackingSettings', () => {
         // Assert
         const dialog = await screen.findByRole('dialog');
         expect(dialog).toHaveTextContent('Your Common Methods setting becomes these stacking rules');
-        expect(dialog).toHaveTextContent('namespace:Acme -> app');
+        expect(dialog).toHaveTextContent('function:Assert,WriteLine -> library');
         expect(dialog).toHaveTextContent('Your User Namespaces setting, if you set one, keeps applying.');
+        expect(dialog).toHaveTextContent('The preview covers errors only.');
+    });
+
+    it('blocks the upgrade while there are unsaved changes, which it would conflict with', async () => {
+        // Arrange
+        arrange({ latest_version: 2, rules: 'type:X -> unwrap', version: 1, versions });
+        const user = userEvent.setup();
+        render(ProjectStackingSettings, { projectId: 'project-id' });
+
+        // Act
+        await user.type(screen.getByLabelText('Stacking Rules'), 'x');
+
+        // Assert
+        expect(screen.getByRole('button', { name: 'Upgrade stacking' })).toBeDisabled();
+        expect(screen.getByText('Save or discard your changes to upgrade.')).toBeVisible();
+
+        // Act
+        await user.click(screen.getByRole('button', { name: 'Discard' }));
+
+        // Assert
+        expect(screen.getByRole('button', { name: 'Upgrade stacking' })).toBeEnabled();
+    });
+
+    it('says so when there are no recent errors to preview an upgrade with', async () => {
+        // Arrange
+        arrange({ latest_version: 2, version: 1, versions });
+        mocks.getProjectStackingPreviewQuery.mockReturnValue({ data: { ...preview, events_sampled: 0 }, isError: false, isPending: false });
+        const user = userEvent.setup();
+        render(ProjectStackingSettings, { projectId: 'project-id' });
+
+        // Act
+        await user.click(screen.getByRole('button', { name: 'Upgrade stacking' }));
+
+        // Assert
+        const dialog = await screen.findByRole('dialog');
+        expect(dialog).toHaveTextContent('This project has no recent errors to preview.');
+        expect(dialog).not.toHaveTextContent('Sampled');
     });
 });

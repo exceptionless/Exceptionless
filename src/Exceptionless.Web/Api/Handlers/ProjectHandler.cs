@@ -614,6 +614,11 @@ public class ProjectHandler(
             var organization = await organizationRepository.GetByIdAsync(project.OrganizationId, o => o.Cache());
             var current = StackSignatureCalculator.GetSettings(organization, project);
             rules = LegacyStackingSettings.GetRulesAfterUpgrade(current.CommonMethods, rules ?? project.StackingRules) ?? rules;
+
+            // The converted setting can push the rules over a limit.
+            ruleErrors = ValidateRules(rules, null);
+            if (ruleErrors.Count > 0)
+                return Result.Invalid(ruleErrors);
         }
 
         await repository.SetStackingSettingsAsync(project, settings.Version, rules, settings.DisabledRules);

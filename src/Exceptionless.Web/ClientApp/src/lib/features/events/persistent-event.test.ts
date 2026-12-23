@@ -146,4 +146,42 @@ describe('aggregate errors', () => {
         expect(text).toContain('ChildError: child failed');
         expect(text).toContain('at Child.Run()');
     });
+
+    it('copies a raw trace once, without a second header or the children it already prints', () => {
+        // Arrange
+        const raw = 'ExceptionGroup: two failed\n  +---- 1 ----\n  | ValueError: bad value\n  +---- 2 ----\n  | KeyError: missing';
+        const error = {
+            inner_errors: [
+                { message: 'bad value', stack_trace: [{ name: 'parse' }], type: 'ValueError' },
+                { message: 'missing', stack_trace: [{ name: 'lookup' }], type: 'KeyError' }
+            ],
+            message: 'two failed',
+            raw_stack_trace: raw,
+            type: 'ExceptionGroup'
+        };
+
+        // Act
+        const text = getErrorInfoStackTrace(error);
+
+        // Assert
+        expect(text).toBe(`${raw}\r\n`);
+    });
+
+    it('copies a cause the raw trace does not print', () => {
+        // Arrange
+        const error = {
+            inner: { message: 'Timeout expired', stack_trace: [{ declaring_type: 'SqlCommand', name: 'Execute' }], type: 'SqlException' },
+            message: 'Save failed',
+            raw_stack_trace: 'at Orders.Save() in Orders.cs:line 10',
+            type: 'SaveException'
+        };
+
+        // Act
+        const text = getErrorInfoStackTrace(error);
+
+        // Assert
+        expect(text).toContain('SqlException: Timeout expired');
+        expect(text).toContain('at SqlCommand.Execute()');
+        expect(text).toContain('at Orders.Save()');
+    });
 });

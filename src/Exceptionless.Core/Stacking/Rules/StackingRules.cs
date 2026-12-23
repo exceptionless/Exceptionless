@@ -58,7 +58,18 @@ public sealed class StackingRule
     /// <c>platform/set:name</c> for a built-in rule, from the <c># id name</c> line above it, which stays the same when
     /// the rule changes; or <c>custom:line</c> for a project's own rule.
     /// </summary>
-    public required string Id { get; init; }
+    public required string Id
+    {
+        get;
+        init
+        {
+            field = value;
+            IsProjectRule = value.StartsWith(ProjectStackingRules.IdPrefix, StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>True for a project's own rule, false for a built-in one or one that stands for a setting.</summary>
+    public bool IsProjectRule { get; private init; }
 
     /// <summary>
     /// For a built-in rule, a hash of its text, which changes whenever the rule does. A project saves
@@ -101,6 +112,7 @@ public sealed class StackingRule
 
     internal bool MatchesFrame(in FrameMatch frame)
     {
+        StackingRuleWork.Start(this);
         if (Function is not null && !Function.IsMatch(frame.QualifiedName) && (frame.NormalizedName is null || !Function.IsMatch(frame.NormalizedName)))
             return false;
 
@@ -116,6 +128,7 @@ public sealed class StackingRule
     /// <summary>Types match by their full name or by their name without its namespace.</summary>
     public bool MatchesType(string? type)
     {
+        StackingRuleWork.Start(this);
         if (Type is null)
             return true;
 
@@ -135,6 +148,7 @@ public sealed class StackingRule
     /// </summary>
     public string? MatchMessage(string? message)
     {
+        StackingRuleWork.Start(this);
         if (Message.Count == 0)
             return String.Empty;
 
@@ -220,6 +234,9 @@ public static class StackingRuleParser
         ["split"] = StackingRuleAction.Split,
         ["parameterize"] = StackingRuleAction.Parameterize
     };
+
+    /// <summary>Signature keys the engine sets itself, which a code rule can't use.</summary>
+    private static readonly HashSet<string> _reservedKeys = new(["ExceptionType", "AggregateType", "Method", "Message", "Component", "TraceShape", "Rule", StackingResult.TitleKey], StringComparer.OrdinalIgnoreCase);
 
     private static readonly string[] _frameFields = ["function", "namespace", "path", "file"];
     private static readonly string[] _errorFields = ["type", "message"];
@@ -361,6 +378,9 @@ public static class StackingRuleParser
         int at = reference.LastIndexOf('@');
         return at > 0 ? (reference[..at], reference[(at + 1)..]) : (reference, null);
     }
+
+    /// <summary>True for a revision as <see cref="Hash"/> writes it.</summary>
+    public static bool IsValidRevision(string revision) => revision.Length == 8 && revision.All(Char.IsAsciiHexDigit);
 
     /// <summary>The comment line that marks the next rule as overriding a built-in rule.</summary>
     public const string OverridesDirective = "overrides";
@@ -537,6 +557,9 @@ public static class StackingRuleParser
                 return $"a key is one word of at most {MaximumKeyLength} characters.";
         }
 
+        if (action is StackingRuleAction.Code && _reservedKeys.Contains(argument!))
+            return $"'{argument}' is already part of the signature. Use another key, such as 'code StatusCode'.";
+
         if (argument is { Length: > MaximumValueLength })
             return $"a value can be at most {MaximumValueLength} characters.";
 
@@ -595,7 +618,7 @@ public static class StackingRuleParser
         return sb.ToString();
     }
 
-    /// <summary>A short, stable hash of a normalized rule, for built-in rule ids.</summary>
+    /// <summary>A short, stable hash of a normalized rule: a built-in rule's revision.</summary>
     public static string Hash(string normalizedText) => normalizedText.ToSHA1()[..8];
 
     /// <summary>The first <c>-></c> outside a quoted value, or -1.</summary>

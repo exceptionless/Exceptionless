@@ -5,12 +5,15 @@ apple/kn-illegalstate-1.json 118f1cbc6a2c3b2c3500ec29a04e94c72fb4acad
 apple/kn-illegalstate-2.json 118f1cbc6a2c3b2c3500ec29a04e94c72fb4acad
 apple/kn-illegalstate-3-other.json 965ef858febb3471fabd1230368e371b89b5afe5
 apple/macos-c.json 58550420fd19a68b4aec2c59448337dacaaabc85
+apple/macos-crashed-queue.json 043a47d21db293c30921cf49b708461204a56c2e
 apple/misdetect-kn-nohint.json 118f1cbc6a2c3b2c3500ec29a04e94c72fb4acad
 apple/objc-invalidarg-noframes-2.json ca0a39fc42572192b75b45c5239b4255e6f6422e
 apple/objc-invalidarg-noframes.json ca0a39fc42572192b75b45c5239b4255e6f6422e
 apple/objc-range-1.json c8453d99100a74b3c3e275e7870e881f3437dfc2
 apple/objc-range-2.json c8453d99100a74b3c3e275e7870e881f3437dfc2
 apple/objc-range-3-other.json a012a819131aae8a4c59b27ba741a509281c68f4
+apple/stripped-binary-1.json d24f45131df69b7546f37d6f21776c26391b4863
+apple/stripped-binary-2-other.json c3245367623f87b7763242d7b62a8aca54ad81e9
 apple/swift-fatal-msg-1.json 918a3eb2bf5b0ebb4644626a7c66f4eb9ccfefe3
 apple/swift-fatal-msg-2.json 918a3eb2bf5b0ebb4644626a7c66f4eb9ccfefe3
 apple/swift-nil-unwrap-1.json 385e0b0c290cdda64654607b02cdae078884c0f5
@@ -36,6 +39,8 @@ dart/setstate-disposed-2.json ff84ee0fb79c74f5ca329820e232a916aad690e3
 dart/setstate-disposed-3-other.json 9b2c78a682b71b12a383ba1665e288f38db88b7e
 dart/web-release-getorder-1.json 8bdbad7928a6be6d068ebe4e15a78bad5ec05aa2
 dart/web-release-getorder-2.json 8bdbad7928a6be6d068ebe4e15a78bad5ec05aa2
+dotnet/aggregate-library-children-1.json c137d842b6b04da880cdefaa0ce907fe29b96953
+dotnet/aggregate-library-children-2-other.json ee8252e33e51cbf44e0f36b6cf005946bca223be
 dotnet/aggregate-netcore-tostring.json de9cf9e068d93226155925909ac86d4b35493c70
 dotnet/aggregate-netfx-tostring.json de9cf9e068d93226155925909ac86d4b35493c70
 dotnet/aggregate-single-child.json 8060d8f1a6bbda4b4e6159032a9ae9669ee14977
@@ -69,6 +74,8 @@ dotnet/functions-binding-yesorno.json fe4300d759dd0adcf2aec99c50f900538c968018
 dotnet/generic-exception-type.json 6ff346647979be0ebf6b0ff4f5618eba52e2a961
 dotnet/grpc-client-internal-netfx.json 8fc3509eeee6a1cffa0c3dfc8354c26f12faa530
 dotnet/grpc-client-unavailable-netfx.json 5d4161cb0f94053f7e14b161a2b54485fabd4cab
+dotnet/grpc-tostring-1.json f0ba2361e439d1783763535df237752117d76d03
+dotnet/grpc-tostring-2-other.json 235a656fba6afa5927d497288022683be45a2ef8
 dotnet/hangfire-job.json f8c3dcfdb7a1064ebc368c661b7bec51d077132d
 dotnet/http-401.json 909a387201bcc8dc9d91df6d8efaf2b86eebcc73
 dotnet/http-503-again.json 705630e22c5e0244611b0abbd53a19b208c8f96e
@@ -199,7 +206,7 @@ generic/misdetect-haskell-nohint.json 75eb2216ca989324f78b221071afc6ef9503359f
 generic/misdetect-lua-nohint.json e61d72c952cd18c06bc576b8a6eb624504bad883
 generic/misdetect-r-nohint.json 658b0c6f02819aa9681fe0d828ea75f87655895f
 generic/misdetect-windbg-nohint.json 7f5e52566709b9cfbc4811bef724ad5d8843674e
-generic/misdetect-zig-nohint.json 80fc0a163d213ae24a730e6289f02474db2e2598
+generic/misdetect-zig-nohint.json 8833f10de35a1677885dc1edd159be0d0fee270f
 generic/msg-dotnet-datetime-1.json 714246604eb991257d7214a065d3328466636cb4
 generic/msg-dotnet-datetime-2.json 714246604eb991257d7214a065d3328466636cb4
 generic/msg-duration-seconds-1.json 6d6977af25986ca6fe06b6b8e94533817f07ebe4
@@ -257,8 +264,8 @@ generic/perl-undef-method-nohint.json 238feff75f571f665bf5efb709cd31886948410a
 generic/r-missing-value-1.json 658b0c6f02819aa9681fe0d828ea75f87655895f
 generic/r-missing-value-2.json 658b0c6f02819aa9681fe0d828ea75f87655895f
 generic/unity-il2cpp-native-5-nohint.json ac0f9317603d2ee432751ffbd2c64b6512db199e
-generic/zig-overflow-1.json 80fc0a163d213ae24a730e6289f02474db2e2598
-generic/zig-overflow-2.json 80fc0a163d213ae24a730e6289f02474db2e2598
+generic/zig-overflow-1.json 8833f10de35a1677885dc1edd159be0d0fee270f
+generic/zig-overflow-2.json 8833f10de35a1677885dc1edd159be0d0fee270f
 go/central-wraperror-create-order.json aa4f05733ab4598cfd8d15e074aa2539a6af5ec3
 go/central-wraperror-getuser-1.json 6a23295c5742d1a0f343df133db6fdcb7d2014f3
 go/central-wraperror-getuser-2.json 6a23295c5742d1a0f343df133db6fdcb7d2014f3
@@ -310,6 +317,8 @@ go/recover-linux.json a9e7e03dca28b633316422dd64a7f58fc8a50b3c
 go/recover-string-panic-a.json b35bcf88e16a4b47f4d79cff102b9c4a8ce6d042
 go/recover-string-panic-b.json 6174acd641611b488ef58913e75c8ed54841112e
 go/recover-windows-programfiles.json a9e7e03dca28b633316422dd64a7f58fc8a50b3c
+go/recovered-in-library-1.json 62620eec6075fb78bc6275876080ad8bf04c9ca7
+go/recovered-in-library-2-other.json 221b2d0cff6cec69b3219ee54f65c913c0d6f6b3
 go/test-generic-interface-conversion.json 86886566b47d5bb67854ae6738cc9a808f0ec986
 go/url-error-refused.json ca822887abfda172478e028981de123e44c2f68f
 go/url-error-timeout.json 1b0cea1fa3dd21f8c71a8ba9d800873655a0c576
@@ -385,6 +394,9 @@ java/play-scala212-config.json acb134a6972a368651f2fe3d37ad892a644571f5
 java/quarkus-client-proxy-not-active.json 3cb0d138e774764292bd3202af902bed963e8b55
 java/quarkus-context-not-active-1.json 33d9f58f2fcf2003d4ad380987b57496e9cbc006
 java/quarkus-subclass-interceptor.json ac9bad26334fbba62566dfbad7d2b25a14b8a874
+java/r8-map-id-1.json d9ffa5d1e4ba5cc40b90414d0a51e1983639aba0
+java/r8-map-id-2.json d9ffa5d1e4ba5cc40b90414d0a51e1983639aba0
+java/r8-pg-nohint.json d9ffa5d1e4ba5cc40b90414d0a51e1983639aba0
 java/resttemplate-500.json 4314dd263c1a05caf8fe0f43b1fbf692626e7e88
 java/resttemplate-503.json b75a8ace0c08cc4bf2c18bf534481c199b9d8dd8
 java/retrofit-401-1.json 66bb8cdfac3a6ffd655b6e6d2c0d1e69c7ca9801
@@ -407,6 +419,7 @@ java/sqlserver-closed-logback.json 2e2024a25bc8180fa6b18109f0b34bde4896e9a3
 java/sqlserver-closed-third-party-libs.json 2e2024a25bc8180fa6b18109f0b34bde4896e9a3
 java/sqlserver-duplicate-key-1.json a7bdda19f3c6506453fcac6a3cc2c89aaa456920
 java/sqlserver-duplicate-key-2.json a7bdda19f3c6506453fcac6a3cc2c89aaa456920
+java/structured-frames-nohint.json 4927a320623032881d203b27abc293ab0d6afebd
 java/suppressed-with-cause.json 320b3f4ac71663064038bab52ca297ad419c92b5
 java/suppressed.json 320b3f4ac71663064038bab52ca297ad419c92b5
 java/thread-header.json daa7193b3e7ee6a15a9ea930d8a331e617cb63ce
@@ -603,6 +616,7 @@ php/mage-custom-module-plugin-trace-only.json d4c7f25b0caee45c348bb32ce1640fff72
 php/mage-customer-bcsub-valueerror.json 049822605d9806021cc0feb284eb0c8048d71446
 php/mage-ui-filter-strlen-typeerror-composer.json daa86a53ef2b5930a2c99a26bac678b3ae4466ca
 php/mage-ui-filter-strlen-typeerror.json daa86a53ef2b5930a2c99a26bac678b3ae4466ca
+php/phtml-throw-site.json 3422c79530e35e143d9ed19e872d83003aaeb117
 php/plain-error-handler-report-function.json b8672719006b76726ec600a46c37a67f39079c27
 php/plain-error-handler-template-cart.json 0a89a492a4ca3c24fae8b1cbb391f456f185a234
 php/plain-function-checkout.json 150cc6d85efdf0c128e4f6b8a97fd3dd4cf8929c
@@ -626,6 +640,7 @@ php/slim-json-decode-webhook.json d8df1f2ebc9512d5d1905ef2b38c3a92f0bba101
 php/stripe-declined-billing.json 49ed84ccc0ad7ea06e8e9e785b659de724306222
 php/stripe-declined-subscription.json 27ed3977c1371f0f66165409f80ecf4cef25447f
 php/stripe-invalid-body-detach.json 95619d9b11f3074c962760a8aa6cee8b27e2a911
+php/windows-program-files.json d560250b2d6ee7f46e92825914ca2333960535ee
 php/wp-cli-eval-require-once.json b2572362b8628033d8c4f398befe14841b59df59
 php/wp-mu-plugin-count-typeerror.json 60321f272cf088445696cc068a07b4e98839ad72
 php/wp-plugin-closure-php84-truncated.json c7c95789fd78ad2bb8945537ab8ff41bb032f494
@@ -720,7 +735,7 @@ python/taskgroup-with-children-3.14.json ec1125bc0291f5fbc575f19908ad6102dbaec8d
 ruby/cfunc.json f4ee28fa1ff17d4c2fd19b6a0eaad30cdaa0ceb4
 ruby/faraday-connection-failed-backtrace.json 24aa5bea9c1b71bc230877727a563744204681ee
 ruby/faraday-connection-failed-full-message.json 24aa5bea9c1b71bc230877727a563744204681ee
-ruby/faraday-enetunreach-omniauth.json e972964fe6901d5055fac38276fc1381f69ab21b
+ruby/faraday-enetunreach-omniauth.json 31b2ba9bfc0b0a9a071b7b51c4b7d7aa1e55e2ec
 ruby/internal-kernel-frame.json 73138c86477ef76818c9faeab52b52c143003189
 ruby/main-with-message.json f40247afc34231aaa8ed19e8ac1ab663eb0e85dd
 ruby/nomethod.json 57427b917c04e57cb7bfac0573526761817e2c2e
@@ -758,6 +773,7 @@ ruby/view-nil-ruby34.json d5386fd6ec033c2edfe2edf50a7f0f41d4ac8a32
 ruby/view-nil-template-error-dev.json d5386fd6ec033c2edfe2edf50a7f0f41d4ac8a32
 rust/anyhow-3-eacces.json 05938631a66b66689db6c3f92faf4e5ab418b8b5
 rust/anyhow-backtrace.json 8458f341840e6d1e72853dfe7cbd9812672638fd
+rust/anyhow-numbered-causes.json fc31efd6c8ba4c8b32ff1228019dc3d3eca7d3e9
 rust/axum-handler-1.json fc01ce21243ed911f8e99f09374d970cd14fcef7
 rust/axum-handler-2-windows.json fc01ce21243ed911f8e99f09374d970cd14fcef7
 rust/crash-and-burn.json bd10e4c5734b3d2fd70e3bde54557afc563d8b1f
@@ -766,6 +782,8 @@ rust/index-oob-2.json 750e63410243189a889cc253a960992a6721fe6a
 rust/index-oob-3-threadid.json 750e63410243189a889cc253a960992a6721fe6a
 rust/index-oob-4-old-format.json 750e63410243189a889cc253a960992a6721fe6a
 rust/misdetect-rust-short-nohint.json 750e63410243189a889cc253a960992a6721fe6a
+rust/msvc-closure-1.json 459e12e96d0c614fa97d3bc6d602e7c53b8c0e76
+rust/msvc-closure-2.json 459e12e96d0c614fa97d3bc6d602e7c53b8c0e76
 rust/nostack-rust-order-1.json b1b2a7a61d2ddb4d09a31e919420a7773d72630e
 rust/nostack-rust-order-2.json b1b2a7a61d2ddb4d09a31e919420a7773d72630e
 rust/old-assert-1.json 39f52ba6bcf2d193f9b23982ed89d6043afd8cda

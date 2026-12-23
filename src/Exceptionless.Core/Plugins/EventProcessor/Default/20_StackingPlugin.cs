@@ -35,32 +35,48 @@ public sealed class StackingPlugin : EventProcessorPluginBase
             return Task.CompletedTask;
         }
 
-        var settings = new StackingSettings(GetStringProperty(context, StackSignatureCalculator.UserNamespacesKey), GetStringProperty(context, StackSignatureCalculator.CommonMethodsKey), context.Project.StackingRules, context.Project.DisabledStackingRules);
-        if (context.Project.GetStackingVersion() >= StackingVersions.Platform)
-            ApplyPlatformStacking(context, settings);
-        else
+        var settings = StackSignatureCalculator.GetSettings(context.Organization, context.Project);
+        if (context.Project.GetStackingVersion() < StackingVersions.Platform)
+        {
             ApplyLegacyStacking(context, settings);
+            return Task.CompletedTask;
+        }
+
+        try
+        {
+            ApplyPlatformStacking(context, settings);
+        }
+        catch (Exception ex)
+        {
+            // An error the platform code can't handle still has to reach a stack.
+            _logger.LogError(ex, "Unable to compute the platform stack signature, using the legacy one: project={ProjectId}: {Message}", context.Project.Id, ex.Message);
+            ApplyLegacyStacking(context, settings);
+        }
 
         return Task.CompletedTask;
     }
 
-    private bool ApplyPlatformStacking(EventContext context, StackingSettings settings)
+    private void ApplyPlatformStacking(EventContext context, StackingSettings settings)
     {
         var error = context.Event.GetError(_serializer, _logger);
         if (error is null)
-            return false;
+        {
+            // A @simple_error that couldn't be parsed is still one.
+            ApplyLegacyStacking(context, settings);
+            return;
+        }
 
         if (String.IsNullOrWhiteSpace(context.Event.Message))
             context.Event.Message = error.Message;
 
         if (context.StackSignatureData.Count > 0)
-            return false;
+            return;
 
         var options = settings.ToOptions(context.Project.GetStackingVersion(), GetStringProperty(context, ErrorParsingPlugin.PlatformPropertyName),
-            context.Event.GetSubmissionMethod(), context.Event.Message, flagSignatureTarget: true);
+            context.Event.GetSubmissionMethod(), context.Event.Message, flagSignatureTarget: true) with { ProjectRulesSkipped = () => LogRulesSkipped(context) };
         var result = _engine.GetSignature(error, options);
         if (result is null)
-            return false;
+            return;
 
         foreach (var (key, value) in result.SignatureData)
             context.StackSignatureData[key] = value;
@@ -80,7 +96,6 @@ public sealed class StackingPlugin : EventProcessorPluginBase
         // Write the mutated error back so @target and the flagged frame persist: GetError deserializes a disconnected copy.
         error.SetTargetInfo(targetInfo);
         context.Event.SetError(error);
-        return true;
     }
 
     private void ApplyEventStacking(EventContext context)
@@ -90,13 +105,16 @@ public sealed class StackingPlugin : EventProcessorPluginBase
         if (ev.IsLog())
         {
             var options = new StackingSettings(null, null, context.Project.StackingRules, context.Project.DisabledStackingRules)
-                .ToOptions(context.Project.GetStackingVersion(), null, ev.GetSubmissionMethod(), ev.Message, flagSignatureTarget: false);
+                .ToOptions(context.Project.GetStackingVersion(), null, ev.GetSubmissionMethod(), ev.Message, flagSignatureTarget: false) with { ProjectRulesSkipped = () => LogRulesSkipped(context) };
 
             data = _engine.GetLogSignature(ev.Source, ev.GetLevel(), ev.Message, options);
 
             // The stack is one kind of message, so it's titled with the message rather than the source.
             if (data.Any(d => d.Key == "Message") && !String.IsNullOrWhiteSpace(ev.Message))
+            {
                 context.StackTitle = MessageParameterizer.FirstLine(ev.Message);
+                context.IsLogMessageSignature = true;
+            }
         }
         else if (ev.IsNotFound())
         {
@@ -114,7 +132,7 @@ public sealed class StackingPlugin : EventProcessorPluginBase
             context.StackSignatureData[key] = value;
     }
 
-    private bool ApplyLegacyStacking(EventContext context, StackingSettings settings)
+    private void ApplyLegacyStacking(EventContext context, StackingSettings settings)
     {
         var error = context.Event.GetError(_serializer, _logger);
         if (error is not null)
@@ -123,11 +141,11 @@ public sealed class StackingPlugin : EventProcessorPluginBase
                 context.Event.Message = error.Message;
 
             if (context.StackSignatureData.Count > 0)
-                return false;
+                return;
 
             var signature = LegacyStackSignature.GetErrorSignature(error, _serializer, settings.UserNamespaces, settings.CommonMethods, flagSignatureTarget: true);
             if (signature is null)
-                return false;
+                return;
 
             var targetInfo = new SettingsDictionary(signature);
             var stackingTarget = error.GetStackingTarget();
@@ -142,18 +160,18 @@ public sealed class StackingPlugin : EventProcessorPluginBase
 
             error.SetTargetInfo(targetInfo);
             context.Event.SetError(error);
-            return !context.StackSignatureData.ContainsKey("NoStackingInformation");
+            return;
         }
 
         var simpleError = context.Event.GetSimpleError(_serializer, _logger);
         if (simpleError is null)
-            return false;
+            return;
 
         if (String.IsNullOrWhiteSpace(context.Event.Message))
             context.Event.Message = simpleError.Message;
 
         if (context.StackSignatureData.Count > 0)
-            return false;
+            return;
 
         // The legacy algorithm hashes the whole raw stack trace.
         foreach (var (key, value) in LegacyStackSignature.GetSimpleErrorSignature(simpleError))
@@ -161,8 +179,10 @@ public sealed class StackingPlugin : EventProcessorPluginBase
 
         simpleError.SetTargetInfo(new SettingsDictionary(context.StackSignatureData));
         context.Event.SetSimpleError(simpleError);
-        return context.StackSignatureData.Count > 0;
     }
+
+    private void LogRulesSkipped(EventContext context)
+        => _logger.LogWarning("Stacking rules took too long for an event, stacking it without them: project={ProjectId}", context.Project.Id);
 
     private static string? GetStringProperty(EventContext context, string name)
         => context.HasProperty(name) ? context.GetProperty(name)?.ToString() : null;

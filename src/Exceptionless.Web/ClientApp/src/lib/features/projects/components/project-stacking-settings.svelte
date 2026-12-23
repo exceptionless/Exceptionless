@@ -38,6 +38,11 @@
         projectId: string;
     }
 
+    interface StackingDraft {
+        disabled: string[];
+        rules: string;
+    }
+
     const MAX_EXAMPLES = 5;
     const PLATFORM_AWARE_VERSION = 2;
     const RULES_DOCS_URL = 'https://exceptionless.com/docs/concepts/stacking/#stacking-rules';
@@ -63,9 +68,10 @@
     let showBuiltIn = $state(false);
     let editorOpen = $state(false);
     // The result of testing the changes before saving them. Undefined when the test could not run.
-    let saveCheck = $state<{ preview?: StackingPreview }>();
+    let saveCheck = $state<{ draft: StackingDraft; preview?: StackingPreview }>();
     let saveCheckOpen = $state(false);
-    let testResult = $state<{ disabled: string[]; preview: StackingPreview; rules: string }>();
+    let settings = $state<HTMLElement>();
+    let testResult = $state<StackingDraft & { preview: StackingPreview }>();
 
     const route = {
         get id() {
@@ -209,16 +215,21 @@
     function describeChange(change: ChangedBuiltInRule) {
         const name = change.currentId ? (builtInText.get(change.currentId) ?? change.currentId) : change.savedId;
         if (!change.currentId) {
-            return `The built-in rule you ${change.kind === 'off' ? 'turned off' : 'overrode'} (${change.savedId}) was removed.`;
+            return `The built-in rule you ${change.kind === 'off' ? 'turned off' : 'replaced'} (${change.savedId}) was removed.`;
         }
 
         return `${name} changed since you ${change.kind === 'off' ? 'turned it off' : 'replaced it'}.`;
     }
 
-    function discardChanges() {
+    async function discardChanges() {
         rulesDraft = undefined;
         disabledDraft = undefined;
         ruleErrors = [];
+        // The bar with the Discard button is gone now, so keep focus in the settings.
+        await tick();
+        settings?.focus({
+            preventScroll: true
+        });
     }
 
     function getLineErrors(error: unknown) {
@@ -237,25 +248,47 @@
         }
     }
 
-    async function persistRules() {
+    // The closing dialog returns focus to the button that opened it, which may be gone or far from the errors.
+    function onSaveCheckClosed(event: Event) {
+        if (ruleErrors.length > 0) {
+            event.preventDefault();
+            void revealEditor();
+        } else if (!changed) {
+            event.preventDefault();
+            settings?.focus({
+                preventScroll: true
+            });
+        }
+    }
+
+    // Saves the draft that was tested. Anything typed while it saves stays as a draft.
+    async function persistRules(draft: StackingDraft) {
+        const saveRulesText = draft.rules !== savedRules;
+        const saveDisabled = draft.disabled.join('\n') !== savedDisabled.join('\n');
         ruleErrors = [];
 
         try {
             await update.mutateAsync({
-                ...(rulesChanged
+                ...(saveRulesText
                     ? {
-                          rules
+                          rules: draft.rules
                       }
                     : {}),
-                ...(disabledChanged
+                ...(saveDisabled
                     ? {
-                          disabled_rules: disabledList
+                          disabled_rules: draft.disabled
                       }
                     : {})
             });
-            rulesDraft = undefined;
-            disabledDraft = undefined;
-            if (!rules.trim() && !disabledChanged) {
+            if (rulesDraft === draft.rules) {
+                rulesDraft = undefined;
+            }
+
+            if (disabledDraft?.join('\n') === draft.disabled.join('\n')) {
+                disabledDraft = undefined;
+            }
+
+            if (!draft.rules.trim() && !saveDisabled) {
                 toast.success('Stacking rules removed.');
             } else if (stacking && stacking.version < PLATFORM_AWARE_VERSION) {
                 toast.success('Stacking rules saved. They take effect after you upgrade stacking.');
@@ -265,10 +298,12 @@
         } catch (error) {
             const lineErrors = getLineErrors(error);
             if (lineErrors.length > 0) {
-                ruleErrors = lineErrors;
+                showLineErrors(lineErrors);
             } else {
                 toast.error('Could not save the stacking rules. Please try again.');
             }
+        } finally {
+            saveCheckOpen = false;
         }
     }
 
@@ -297,15 +332,20 @@
 
     // Tests the changes against recent errors first, and asks before saving when they would restack some of them.
     async function saveRules() {
+        const draft: StackingDraft = {
+            disabled: disabledList,
+            rules
+        };
         ruleErrors = [];
         if (stacking && stacking.version >= PLATFORM_AWARE_VERSION) {
             try {
                 const result = await test.mutateAsync({
-                    disabled_rules: disabledList,
-                    rules
+                    disabled_rules: draft.disabled,
+                    rules: draft.rules
                 });
                 if (result.events_sampled > 0 && (result.merged_stacks > 0 || result.split_stacks > 0)) {
                     saveCheck = {
+                        draft,
                         preview: result
                     };
                     saveCheckOpen = true;
@@ -314,17 +354,27 @@
             } catch (error) {
                 const lineErrors = getLineErrors(error);
                 if (lineErrors.length > 0) {
-                    ruleErrors = lineErrors;
+                    showLineErrors(lineErrors);
                     return;
                 }
 
-                saveCheck = {};
+                saveCheck = {
+                    draft
+                };
                 saveCheckOpen = true;
                 return;
             }
         }
 
-        await persistRules();
+        await persistRules(draft);
+    }
+
+    // The errors are listed under the editor, which can be far above the button that was pressed.
+    function showLineErrors(errors: string[]) {
+        ruleErrors = errors;
+        if (!saveCheckOpen) {
+            void revealEditor();
+        }
     }
 
     async function testRules() {
@@ -346,7 +396,7 @@
         } catch (error) {
             const lineErrors = getLineErrors(error);
             if (lineErrors.length > 0) {
-                ruleErrors = lineErrors;
+                showLineErrors(lineErrors);
             } else {
                 toast.error('Could not test the stacking rules. Please try again.');
             }
@@ -360,7 +410,7 @@
     }
 </script>
 
-{#snippet previewSummary(result: StackingPreview, verb: string)}
+{#snippet previewSummary(result: StackingPreview)}
     {@const shownMerges = result.merges.slice(0, MAX_EXAMPLES)}
     {@const shownSplits = result.splits.slice(0, MAX_EXAMPLES)}
     <p>
@@ -370,7 +420,7 @@
 
     {#if shownMerges.length}
         <div>
-            <p class="font-medium">Stacks that {verb} merge</p>
+            <p class="font-medium">Stacks that would merge</p>
             <ul class="list-disc space-y-1 pl-5" data-slot="stacking-merges">
                 {#each shownMerges as group, index (index)}
                     <li>
@@ -385,7 +435,7 @@
 
     {#if shownSplits.length}
         <div>
-            <p class="font-medium">Stacks that {verb} split</p>
+            <p class="font-medium">Stacks that would split</p>
             <ul class="list-disc space-y-1 pl-5" data-slot="stacking-splits">
                 {#each shownSplits as split (split.stack.id)}
                     <li>{@render stackLink(split.stack)} into {split.new_stack_count}</li>
@@ -406,9 +456,9 @@
     </A>
 {/snippet}
 
-<div class="space-y-4" data-slot="project-stacking-settings">
+<div bind:this={settings} class="space-y-4 outline-none" data-slot="project-stacking-settings" tabindex="-1">
     <Large>Stacking Version</Large>
-    {#if stackingQuery.isError}
+    {#if stackingQuery.isError && !stacking}
         <div class="flex items-center gap-2">
             <Muted>Could not load the stacking version.</Muted>
             <Button onclick={() => stackingQuery.refetch()} size="sm" variant="outline">Retry</Button>
@@ -442,8 +492,13 @@
         {/if}
 
         {#if canUpgrade}
-            <div>
-                <Button onclick={review} variant="outline">Upgrade stacking</Button>
+            <div class="flex flex-wrap items-center gap-3">
+                <Button aria-describedby={changed ? 'stacking-upgrade-blocked' : undefined} disabled={changed} onclick={review} variant="outline">
+                    Upgrade stacking
+                </Button>
+                {#if changed}
+                    <Muted id="stacking-upgrade-blocked">Save or discard your changes to upgrade.</Muted>
+                {/if}
             </div>
         {/if}
 
@@ -453,7 +508,7 @@
                 <Textarea
                     bind:ref={rulesInput}
                     id="stacking-rules"
-                    class="overflow-x-auto font-mono"
+                    class="max-h-96 min-h-36 overflow-x-auto font-mono"
                     wrap="off"
                     aria-describedby={ruleErrors.length > 0 ? 'stacking-rules-description stacking-rules-errors' : 'stacking-rules-description'}
                     aria-invalid={ruleErrors.length > 0}
@@ -474,8 +529,9 @@
                 </div>
             {/if}
             <Field.Description id="stacking-rules-description">
-                One rule per line, written as matchers, then -&gt; and an action; lines starting with # are comments. Your rules come before the built-in rules,
-                and the first rule that matches wins. Rules change how new events are grouped into stacks; existing stacks are not changed.
+                One rule per line, written as matchers, then -&gt; and an action; lines starting with # are comments, except "# overrides", which names the
+                built-in rule yours replaces. Your rules come before the built-in rules, and the first rule that matches wins. Rules change how new events are
+                grouped into stacks; existing stacks are not changed.
                 <A href={RULES_DOCS_URL} rel="noopener noreferrer" target="_blank">Learn about stacking rules</A>
             </Field.Description>
             <Field.Error
@@ -536,8 +592,12 @@
             <Button disabled={!changed || update.isPending || test.isPending} onclick={saveRules}>Save rules</Button>
         </div>
 
+        <p class="sr-only" role="status">
+            {#if testResult && !testIsStale}Rules tested. {testResult.preview.merged_stacks.toLocaleString()} stacks would merge and {testResult.preview.split_stacks.toLocaleString()}
+                would split.{/if}
+        </p>
         {#if testResult}
-            <div aria-live="polite" class="space-y-3 rounded-md border p-3 text-sm" data-slot="stacking-test-results">
+            <div class="min-w-0 space-y-3 rounded-md border p-3 text-sm wrap-anywhere" data-slot="stacking-test-results">
                 <p class="font-medium">Test results</p>
                 {#if testIsStale}
                     <Muted>Your rules changed since this test. Test again to see their effect.</Muted>
@@ -545,7 +605,7 @@
                 {#if testResult.preview.events_sampled === 0}
                     <Muted>This project has no recent errors to test against.</Muted>
                 {:else}
-                    {@render previewSummary(testResult.preview, 'would')}
+                    {@render previewSummary(testResult.preview)}
                     {#if testedLines.length}
                         <div>
                             <p class="font-medium">Your rules</p>
@@ -583,7 +643,7 @@
 </div>
 
 <AlertDialog.Root bind:open={saveCheckOpen}>
-    <AlertDialog.Content class="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-xl">
+    <AlertDialog.Content class="max-h-[calc(100dvh-2rem)] overflow-y-auto data-[size=default]:sm:max-w-xl" onCloseAutoFocus={onSaveCheckClosed}>
         <AlertDialog.Header>
             <AlertDialog.Title>Save stacking changes?</AlertDialog.Title>
             <AlertDialog.Description>
@@ -595,13 +655,13 @@
             </AlertDialog.Description>
         </AlertDialog.Header>
         {#if saveCheck?.preview}
-            <div class="space-y-3 text-sm" data-slot="stacking-save-check">
-                {@render previewSummary(saveCheck.preview, 'would')}
+            <div class="min-w-0 space-y-3 text-sm wrap-anywhere" data-slot="stacking-save-check">
+                {@render previewSummary(saveCheck.preview)}
             </div>
         {/if}
         <AlertDialog.Footer>
             <AlertDialog.Cancel>Cancel</AlertDialog.Cancel>
-            <AlertDialog.Action onclick={persistRules}>Save</AlertDialog.Action>
+            <AlertDialog.Action disabled={update.isPending} onclick={() => saveCheck && persistRules(saveCheck.draft)}>Save</AlertDialog.Action>
         </AlertDialog.Footer>
     </AlertDialog.Content>
 </AlertDialog.Root>
@@ -617,20 +677,23 @@
             </Dialog.Description>
         </Dialog.Header>
 
-        <div class="space-y-3 text-sm" data-slot="stacking-preview">
+        <div class="min-w-0 space-y-3 text-sm wrap-anywhere" data-slot="stacking-preview">
             {#if stacking?.upgrade_rules}
-                <div class="space-y-1" data-slot="stacking-upgrade-rules">
+                <div class="min-w-0 space-y-1" data-slot="stacking-upgrade-rules">
                     <p class="font-medium">Your Common Methods setting becomes these stacking rules</p>
                     <pre class="bg-muted overflow-x-auto rounded-md p-2 font-mono text-xs">{stacking.upgrade_rules}</pre>
                 </div>
             {/if}
             <Muted>Your User Namespaces setting, if you set one, keeps applying.</Muted>
+            <Muted>Log messages will stack by message instead of by source, and 404s by path without ids. The preview covers errors only.</Muted>
             {#if previewQuery.isPending}
                 <Muted>Loading preview...</Muted>
             {:else if previewQuery.isError}
                 <Muted>Could not load the preview. You can still upgrade.</Muted>
+            {:else if preview?.events_sampled === 0}
+                <Muted>This project has no recent errors to preview.</Muted>
             {:else if preview}
-                {@render previewSummary(preview, 'would')}
+                {@render previewSummary(preview)}
             {/if}
         </div>
 

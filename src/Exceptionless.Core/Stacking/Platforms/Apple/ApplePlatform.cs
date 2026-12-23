@@ -71,9 +71,9 @@ public sealed partial class ApplePlatform : StackingPlatform
                     frame.LineNumber = lineNumber;
             }
 
-            // An unsymbolicated frame ("0x104a14000 + 33492") names only its binary.
+            // An unsymbolicated frame ("0x104a14000 + 33492", or "MyApp + 28868" from a stripped binary) names only its binary.
             string symbol = match.Groups["symbol"].Value;
-            if (!symbol.StartsWith("0x", StringComparison.Ordinal))
+            if (!symbol.StartsWith("0x", StringComparison.Ordinal) && !String.Equals(symbol, frame.DeclaringNamespace, StringComparison.Ordinal))
                 frame.Name = NormalizeSymbol(symbol);
 
             result.Frames.Add(frame);
@@ -111,7 +111,7 @@ public sealed partial class ApplePlatform : StackingPlatform
     }
 
     private static bool IsSectionHeader(string line)
-        => line.StartsWith("Thread ", StringComparison.Ordinal) && line.EndsWith(':') || line.StartsWith("Last Exception Backtrace", StringComparison.Ordinal) || line.StartsWith("Binary Images", StringComparison.Ordinal);
+        => line.StartsWith("Thread ", StringComparison.Ordinal) && (line.EndsWith(':') || SafeIsMatch(ThreadHeaderRegex(), line)) || line.StartsWith("Last Exception Backtrace", StringComparison.Ordinal) || line.StartsWith("Binary Images", StringComparison.Ordinal);
 
     /// <summary>
     /// <c>closure #1 in ViewController.load()</c> and <c>@objc ViewController.viewDidLoad()</c> become the method;
@@ -146,6 +146,10 @@ public sealed partial class ApplePlatform : StackingPlatform
 
     [GeneratedRegex(@"^(?<kind>Fatal error|Precondition failed|Assertion failed): (?<reason>.*): file (?<file>\S+), line (?<line>\d+)\s*$", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, matchTimeoutMilliseconds: 250)]
     private static partial Regex OldFatalErrorRegex();
+
+    // macOS adds the queue: "Thread 0 Crashed:: Dispatch queue: com.apple.main-thread".
+    [GeneratedRegex(@"^Thread \d+(?: Crashed)?:", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 250)]
+    private static partial Regex ThreadHeaderRegex();
 
     [GeneratedRegex(@"^Thread \d+: ", RegexOptions.CultureInvariant)]
     private static partial Regex ThreadPrefixRegex();

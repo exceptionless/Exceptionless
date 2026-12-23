@@ -175,10 +175,10 @@ public static partial class MessageParameterizer
     private static partial Regex UlidRegex();
 
     // ISO dates and times, RFC 1123 dates (HTTP headers, .NET "R"), en-US dates with times (.NET's default ToString()).
-    [GeneratedRegex(@"\b\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+\-]\d{2}:?\d{2})?)?\b" +
+    [GeneratedRegex(@"\b\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:[.,]\d+)?)?(?:Z|[+\-]\d{2}:?\d{2})?)?\b" +
         @"|\b(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun),\s\d{1,2}\s(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s\d{4}\s\d{2}:\d{2}:\d{2}(?:\s(?:GMT|UTC|[+\-]\d{4}))?" +
         @"|\b\d{1,2}/\d{1,2}/\d{4}(?:\s\d{1,2}:\d{2}(?::\d{2})?(?:\s?[AP]M)?)?\b" +
-        @"|\b\d{1,2}:\d{2}:\d{2}(?:\.\d+)?(?:\s?[AP]M\b)?", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 250)]
+        @"|\b\d{1,2}:\d{2}:\d{2}(?:[.,]\d+)?(?:\s?[AP]M\b)?", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 250)]
     private static partial Regex DateTimeRegex();
 
     // IPv4 (with a port), bracketed IPv6 (with a port), a full IPv6 address with a port as Java prints it
@@ -225,8 +225,9 @@ public static partial class MessageParameterizer
     [GeneratedRegex(@"\b[a-z]{2,8}_(?=[A-Za-z0-9]*\d)(?=[A-Za-z0-9]*[A-Za-z])[A-Za-z0-9]{10,}\b", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 250)]
     private static partial Regex PrefixedIdRegex();
 
-    // Numbers, also glued to a unit (1532ms, 2.5s, 12MB) or after an underscore (job_12345).
-    [GeneratedRegex(@"(?<![A-Za-z0-9<.,])[-+]?\d+(?:[.,]\d+)*(?=(?:[kKMGT]i?B|[kKMG]b|bytes|ms|[µu]s|ns|s|m|h|d|px|%)?(?![\w>]))", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 250)]
+    // Numbers, with an exponent (1.2E-05), glued to a unit (1532ms, 2.5s, 12MB), or next to an underscore
+    // (job_12345_failed). A number is replaced whole or not at all, never just the part before a decimal point.
+    [GeneratedRegex(@"(?<![A-Za-z0-9<.]|\d,)[-+]?(?>\d+(?:[.,]\d+)*(?:[eE][-+]?\d+)?)(?=(?:[kKMGT]i?B|[kKMG]b|bytes|ms|[µu]s|ns|secs?|mins?|hrs?|s|m|h|d|px|%)?(?![^\W_]|>))", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 250)]
     private static partial Regex NumberRegex();
 
     [GeneratedRegex(@"(?i)(?:\bstatus(?:\s+code)?|\bsqlstate|\bsignal|\bexit(?:ed)?(?:\s+with)?(?:\s+(?:code|status))?|\berrno|\bhresult|\berror(?:\s+(?:code|number))?|\bhttp(?:/[\d.]+)?)[\s:=#\[(]*$", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 250)]

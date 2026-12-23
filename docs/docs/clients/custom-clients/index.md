@@ -277,9 +277,10 @@ func chargeCard() error {
 ```
 
 Send the stack trace in `raw_stack_trace` as the runtime prints it, and the server [stacks the
-error](/docs/concepts/stacking/#how-errors-are-stacked). For .NET, JavaScript, Java, Python, Go, PHP and Ruby traces it finds
-the frame in your code; for other languages it uses the error `type`, the message, and the shape of the trace, with line
-numbers, IDs and addresses removed, so the same error from the same place lands in one stack after you edit the file. Send each cause as
+error](/docs/concepts/stacking/#how-errors-are-stacked). For .NET, JavaScript, Java, Python, Go, PHP, Ruby, Rust, Dart,
+Elixir and Apple traces it finds the frame in your code; for other languages it uses the error `type`, the message, and
+the shape of the trace, with line numbers, IDs and addresses removed, so the same error from the same place lands in one
+stack after you edit the file. Send each cause as
 an `inner` error with its own trace. The Go example records the stack where `reportError` is called, because Go errors
 don't carry one. To report where an error was created, capture the stack there, for example in your own error type, and
 send that instead.

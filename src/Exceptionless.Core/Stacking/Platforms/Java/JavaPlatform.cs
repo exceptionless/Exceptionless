@@ -96,7 +96,7 @@ public sealed class JavaPlatform : StackingPlatform
     }
 
     public override FrameDescription Describe(Method method, int version)
-        => new(GetRawQualifiedName(method), (method as StackFrame)?.FileName);
+        => new(JoinQualifiedName(method), (method as StackFrame)?.FileName);
 
     public override FrameKey GetKey(Method method, in FrameDescription description, int version)
     {
@@ -311,7 +311,7 @@ public sealed class JavaPlatform : StackingPlatform
 
     private static bool IsObfuscated(Method method, string? fileName)
     {
-        if (fileName is not null && !fileName.Equals("SourceFile", StringComparison.Ordinal) && !fileName.Equals("Unknown Source", StringComparison.Ordinal))
+        if (fileName is not null && !IsPlaceholderFile(fileName) && !fileName.Equals("Unknown Source", StringComparison.Ordinal))
             return false;
 
         if (method.Name is not { Length: <= 2 } name)
@@ -324,24 +324,14 @@ public sealed class JavaPlatform : StackingPlatform
         return method.DeclaringType is { Length: <= 2 };
     }
 
+    /// <summary>What R8 and ProGuard write instead of a source file: "SourceFile", "PG", or the build's "r8-map-id-1f2e...".</summary>
+    private static bool IsPlaceholderFile(ReadOnlySpan<char> file)
+        => file is "SourceFile" or "PG" || file.StartsWith("r8-map-id-", StringComparison.Ordinal);
+
     private static bool IsJvmSourceFile(string? fileName)
         => fileName is not null && (fileName.EndsWith(".java", StringComparison.Ordinal) || fileName.EndsWith(".kt", StringComparison.Ordinal)
             || fileName.EndsWith(".scala", StringComparison.Ordinal) || fileName.EndsWith(".groovy", StringComparison.Ordinal)
             || fileName.EndsWith(".clj", StringComparison.Ordinal));
-
-    private static string? GetRawQualifiedName(Method method)
-    {
-        if (String.IsNullOrEmpty(method.Name))
-            return null;
-
-        var sb = new StringBuilder();
-        if (!String.IsNullOrEmpty(method.DeclaringNamespace))
-            sb.Append(method.DeclaringNamespace).Append('.');
-        if (!String.IsNullOrEmpty(method.DeclaringType))
-            sb.Append(method.DeclaringType).Append('.');
-
-        return sb.Append(method.Name).ToString();
-    }
 
     /// <summary>"java.sql.SQLException: Deadlock found", the text after "Caused by:".</summary>
     private static ParsedError ParseHeader(ReadOnlySpan<char> header)
@@ -491,8 +481,9 @@ public sealed class JavaPlatform : StackingPlatform
             parts.Line = lineNumber;
         }
 
-        // A file name has an extension, or is the "SourceFile" R8 writes.
-        if (!file.SequenceEqual("Unknown Source") && !file.SequenceEqual("SourceFile") && file.IndexOf('.') <= 0)
+        // A file name has an extension, is what an obfuscator writes instead, or is followed by a line number
+        // ("NO_SOURCE_FILE:1" from Clojure).
+        if (!file.SequenceEqual("Unknown Source") && !IsPlaceholderFile(file) && file.IndexOf('.') <= 0 && !(colon > 0 && IsIdentifierLike(file)))
             return false;
 
         parts.File = file;

@@ -202,8 +202,9 @@ public sealed partial class GoPlatform : StackingPlatform
         frame.Name = function[(dot + 1)..];
     }
 
-    // "github.com/acme/shop/orders.(*Service).Place(0xc000012345, {0x1234, 0x5})" or "main.main()"
-    [GeneratedRegex(@"^(?:panic\(.*?\)\s*)?(?<function>[\w./*()\[\]~-]+?)(?:\((?:[^()]*)\))?(?:\s+\.\.\.)?\s*$", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, matchTimeoutMilliseconds: 250)]
+    // "github.com/acme/shop/orders.(*Service).Place(0xc000012345, {0x1234, 0x5})", "main.main()", or a package whose last
+    // part has a dot, "gopkg.in/yaml%2ev3.Unmarshal(...)"
+    [GeneratedRegex(@"^(?:panic\(.*?\)\s*)?(?<function>[\w./*()\[\]~%-]+?)(?:\((?:[^()]*)\))?(?:\s+\.\.\.)?\s*$", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, matchTimeoutMilliseconds: 250)]
     private static partial Regex FunctionRegex();
 
     // "\t/app/orders/service.go:42 +0x1d", "\tC:/Program Files/Go/src/runtime/panic.go:890 +0x262", and in fatal errors

@@ -11,7 +11,7 @@
     "signature": {
       "ExceptionType": "panic",
       "Message": "integer overflow",
-      "TraceShape": "e7133b892d72629355d90be3fe8ad9100a9b2c51"
+      "TraceShape": "cf11fac64a70c59a0cfa35e869e6573a9dbe367b"
     }
   }
 }

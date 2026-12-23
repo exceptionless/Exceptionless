@@ -45,7 +45,6 @@ public sealed class ErrorParsingPlugin : EventProcessorPluginBase
                 return Task.CompletedTask;
 
             error = simpleError.ToError();
-            context.Event.Data.Remove(Event.KnownDataKeys.SimpleError);
             modified = true;
         }
 
@@ -61,9 +60,14 @@ public sealed class ErrorParsingPlugin : EventProcessorPluginBase
 
         context.SetProperty(PlatformPropertyName, platform.Name);
 
-        // GetError deserializes a copy, so changes only persist when written back.
+        // GetError deserializes a copy, so changes only persist when written back. The @simple_error goes last: when
+        // parsing fails, the event keeps it.
         if (modified)
+        {
             context.Event.SetError(error);
+            context.Event.Data.Remove(Event.KnownDataKeys.SimpleError);
+        }
+
         return Task.CompletedTask;
     }
 }

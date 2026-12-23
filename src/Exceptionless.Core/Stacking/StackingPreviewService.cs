@@ -1,7 +1,9 @@
+using System.Diagnostics;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Repositories;
 using Exceptionless.Core.Stacking.Rules;
 using Foundatio.Repositories;
+using Microsoft.Extensions.Logging;
 
 namespace Exceptionless.Core.Stacking;
 
@@ -17,17 +19,20 @@ public sealed class StackingPreviewService
     public const int PlatformSampleSize = 200;
     private const int MaximumExamples = 5;
 
+    /// <summary>A preview restacks events for this long and reports on the ones it got to.</summary>
+    private static readonly TimeSpan _maximumDuration = TimeSpan.FromSeconds(10);
+
     private readonly IEventRepository _eventRepository;
     private readonly IStackRepository _stackRepository;
     private readonly StackSignatureCalculator _calculator;
-    private readonly StackingEngine _engine;
+    private readonly ILogger _logger;
 
-    public StackingPreviewService(IEventRepository eventRepository, IStackRepository stackRepository, StackSignatureCalculator calculator, StackingEngine engine)
+    public StackingPreviewService(IEventRepository eventRepository, IStackRepository stackRepository, StackSignatureCalculator calculator, ILogger<StackingPreviewService> logger)
     {
         _eventRepository = eventRepository;
         _stackRepository = stackRepository;
         _calculator = calculator;
-        _engine = engine;
+        _logger = logger;
     }
 
     /// <summary>Restacks recent errors with a stacking version and the project's rules (with its Common Methods converted on an upgrade).</summary>
@@ -44,7 +49,7 @@ public sealed class StackingPreviewService
     public async Task<IReadOnlyList<string>> GetRecentPlatformsAsync(Project project)
     {
         var events = await _eventRepository.GetRecentErrorsAsync(project.Id, PlatformSampleSize);
-        return events.Select(_calculator.GetPlatform)
+        return events.Select(GetPlatform)
             .OfType<string>()
             .CountBy(platform => platform, StringComparer.OrdinalIgnoreCase)
             .OrderByDescending(p => p.Value)
@@ -72,14 +77,29 @@ public sealed class StackingPreviewService
 
         // Events whose stack doesn't come from the error signature (manual stacking) keep their stack.
         var newStackByEvent = new List<(string StackId, string NewStack)>(events.Count);
+        long started = Stopwatch.GetTimestamp();
         foreach (var ev in events)
         {
+            if (Stopwatch.GetElapsedTime(started) > _maximumDuration)
+                break;
+
             if (String.IsNullOrEmpty(ev.StackId))
                 continue;
 
             bool isManuallyStacked = ev.Data?.ContainsKey(Event.KnownDataKeys.ManualStackingInfo) == true;
             matched?.Clear();
-            string? hash = isManuallyStacked ? null : _calculator.GetErrorSignatureHash(ev, version, settings, matched);
+            string? hash;
+            try
+            {
+                hash = isManuallyStacked ? null : _calculator.GetErrorSignatureHash(ev, version, settings, matched);
+            }
+            catch (Exception ex)
+            {
+                // One event the engine can't read doesn't take the preview down.
+                LogUnreadable(ev, ex);
+                continue;
+            }
+
             newStackByEvent.Add((ev.StackId, hash ?? $"stack:{ev.StackId}"));
             if (matched is not null)
             {
@@ -109,13 +129,29 @@ public sealed class StackingPreviewService
             EventsSampled = newStackByEvent.Count,
             StacksBefore = newStackByEvent.Select(e => e.StackId).Distinct().Count(),
             StacksAfter = newStackByEvent.Select(e => e.NewStack).Distinct().Count(),
-            MergedStacks = merges.Sum(m => m.Count),
+            MergedStacks = merges.SelectMany(m => m).Distinct().Count(),
             SplitStacks = splits.Count,
             Merges = merges.Take(MaximumExamples).Select(m => m.Select(id => new StackingPreviewStack(id, titles.GetValueOrDefault(id))).ToList()).ToList(),
             Splits = splits.Take(MaximumExamples).Select(s => new StackingPreviewSplit(new StackingPreviewStack(s.StackId, titles.GetValueOrDefault(s.StackId)), s.NewStacks)).ToList(),
             RuleHits = hits.OrderBy(h => h.Key, StringComparer.Ordinal).Select(h => new StackingRuleHits(h.Key, h.Value)).ToList()
         };
     }
+
+    private string? GetPlatform(PersistentEvent ev)
+    {
+        try
+        {
+            return _calculator.GetPlatform(ev);
+        }
+        catch (Exception ex)
+        {
+            LogUnreadable(ev, ex);
+            return null;
+        }
+    }
+
+    private void LogUnreadable(PersistentEvent ev, Exception ex)
+        => _logger.LogError(ex, "Unable to restack event {EventId}, leaving it out: {Message}", ev.Id, ex.Message);
 }
 
 public sealed record StackingPreview

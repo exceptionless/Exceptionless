@@ -131,7 +131,8 @@ public sealed partial class RustPlatform : StackingPlatform
         string value = match.Groups["symbol"].Value;
 
         // "3: score(NA) at model.R#12" (R) is numbered too; a Rust symbol is a path or a runtime function.
-        if (!value.Contains("::", StringComparison.Ordinal) && !IsRuntimeSymbol(value))
+        // anyhow numbers causes the same way ("1: failed to load app::config"), but a symbol has no spaces outside < >.
+        if (!value.Contains("::", StringComparison.Ordinal) && !IsRuntimeSymbol(value) || IndexOfTopLevel(value, " ") >= 0)
             return false;
 
         symbol = value;
@@ -211,7 +212,8 @@ public sealed partial class RustPlatform : StackingPlatform
             index++;
         }
 
-        // Closures, async blocks and vtable shims belong to the function they're written in.
+        // Closures, async blocks and vtable shims belong to the function they're written in. Windows debug symbols name
+        // them, and impl blocks, "closure$0" and "impl$3".
         string result = ClosureRegex().Replace(sb.ToString(), String.Empty);
         return result.Replace("::::", "::", StringComparison.Ordinal).Trim(':');
     }
@@ -238,7 +240,7 @@ public sealed partial class RustPlatform : StackingPlatform
             char c = value[index];
             if (c == '<')
                 depth++;
-            else if (c == '>')
+            else if (c == '>' && (index == 0 || value[index - 1] != '-'))
                 depth--;
             else if (depth == 0 && value[index..].StartsWith(token, StringComparison.Ordinal))
                 return index;
@@ -281,6 +283,6 @@ public sealed partial class RustPlatform : StackingPlatform
     [GeneratedRegex(@"::h[0-9a-f]{16}$", RegexOptions.CultureInvariant)]
     private static partial Regex HashRegex();
 
-    [GeneratedRegex(@"(?:::)?\{\{(?:closure|vtable\.shim|constant|constructor)\}\}|::\{(?:closure|async_block|async_fn_body|shim:[^}]*)#\d+\}", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?:::)?\{\{(?:closure|vtable\.shim|constant|constructor)\}\}|::\{(?:closure|async_block|async_fn_body|shim:[^}]*)#\d+\}|::(?:closure(?:_env)?|async_block(?:_env)?|async_fn(?:_env)?|impl)\$\d+", RegexOptions.CultureInvariant)]
     private static partial Regex ClosureRegex();
 }

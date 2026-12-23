@@ -17,11 +17,17 @@ const revisions = new Map([
 ]);
 
 describe('stacking rules', () => {
-    it('parses and formats id@revision references', () => {
-        expect(parseRuleRef('dotnet/aspnet:unwrap-http-unhandled@1a2b3c4d')).toEqual({ id: 'dotnet/aspnet:unwrap-http-unhandled', revision: '1a2b3c4d' });
-        expect(parseRuleRef('dotnet/aspnet')).toEqual({ id: 'dotnet/aspnet' });
-        expect(formatRuleRef('dotnet/efcore:save', '5e6f7a8b')).toBe('dotnet/efcore:save@5e6f7a8b');
-        expect(formatRuleRef('dotnet/efcore')).toBe('dotnet/efcore');
+    it.each([
+        ['dotnet/aspnet:unwrap-http-unhandled@1a2b3c4d', { id: 'dotnet/aspnet:unwrap-http-unhandled', revision: '1a2b3c4d' }],
+        ['dotnet/aspnet', { id: 'dotnet/aspnet' }]
+    ])('parses and formats the reference %s', (ref, expected) => {
+        // Act
+        const parsed = parseRuleRef(ref);
+        const formatted = formatRuleRef(parsed.id, parsed.revision);
+
+        // Assert
+        expect(parsed).toEqual(expected);
+        expect(formatted).toBe(ref);
     });
 
     it('reads only overrides lines, with or without a revision, the way the server does', () => {
@@ -43,25 +49,34 @@ describe('stacking rules', () => {
     });
 
     it('appends a rule with its comment and no overrides line', () => {
-        expect(appendRule('', 'type:X -> unwrap')).toBe('type:X -> unwrap');
-        expect(appendRule('path:a -> library\n\n', 'type:X -> unwrap', 'Why\nit exists')).toBe('path:a -> library\n\n# Why\n# it exists\ntype:X -> unwrap');
+        // Act
+        const first = appendRule('', 'type:X -> unwrap');
+        const next = appendRule('path:a -> library\n\n', 'type:X -> unwrap', 'Why\nit exists');
+
+        // Assert
+        expect(first).toBe('type:X -> unwrap');
+        expect(next).toBe('path:a -> library\n\n# Why\n# it exists\ntype:X -> unwrap');
     });
 
     it('appends an override after the existing rules', () => {
-        expect(appendOverride('', 'dotnet/efcore:save@5e6f7a8b', 'type:X -> unwrap')).toBe('# overrides dotnet/efcore:save@5e6f7a8b\ntype:X -> unwrap');
-        expect(appendOverride('path:a -> library\n\n', 'dotnet/efcore:save@5e6f7a8b', 'type:X -> unwrap')).toBe(
-            'path:a -> library\n\n# overrides dotnet/efcore:save@5e6f7a8b\ntype:X -> unwrap'
-        );
+        // Act
+        const first = appendOverride('', 'dotnet/efcore:save@5e6f7a8b', 'type:X -> unwrap');
+        const next = appendOverride('path:a -> library\n\n', 'dotnet/efcore:save@5e6f7a8b', 'type:X -> unwrap');
+
+        // Assert
+        expect(first).toBe('# overrides dotnet/efcore:save@5e6f7a8b\ntype:X -> unwrap');
+        expect(next).toBe('path:a -> library\n\n# overrides dotnet/efcore:save@5e6f7a8b\ntype:X -> unwrap');
     });
 
     it('resolves saved references through renames, ignoring the revision, and null for removed rules', () => {
         // Arrange
         const renamed = { 'dotnet/efcore:gone': null, 'dotnet/efcore:old': 'dotnet/efcore:new' };
 
+        // Act
+        const ids = ['dotnet/efcore:old@1a2b3c4d', 'dotnet/efcore:gone', 'dotnet/efcore:current@1a2b3c4d'].map((ref) => resolveRuleId(ref, renamed));
+
         // Assert
-        expect(resolveRuleId('dotnet/efcore:old@1a2b3c4d', renamed)).toBe('dotnet/efcore:new');
-        expect(resolveRuleId('dotnet/efcore:gone', renamed)).toBeNull();
-        expect(resolveRuleId('dotnet/efcore:current@1a2b3c4d', renamed)).toBe('dotnet/efcore:current');
+        expect(ids).toEqual(['dotnet/efcore:new', null, 'dotnet/efcore:current']);
     });
 
     it('lists turned off and overridden rules that were renamed, removed, or have a different revision', () => {
@@ -97,24 +112,28 @@ describe('stacking rules', () => {
     });
 
     it('does not flag references whose revision matches, or bare ids that were not renamed', () => {
-        expect(
-            getChangedBuiltInRules(
-                ['dotnet/efcore:save@5e6f7a8b', 'dotnet/efcore:save', 'dotnet/efcore'],
-                '# overrides dotnet/aspnet:unwrap-http-unhandled\ntype:X -> app',
-                {},
-                revisions
-            )
-        ).toEqual([]);
+        // Act
+        const changed = getChangedBuiltInRules(
+            ['dotnet/efcore:save@5e6f7a8b', 'dotnet/efcore:save', 'dotnet/efcore'],
+            '# overrides dotnet/aspnet:unwrap-http-unhandled\ntype:X -> app',
+            {},
+            revisions
+        );
+
+        // Assert
+        expect(changed).toEqual([]);
     });
 
     it('points an override at the current reference, or drops the link when the rule was removed', () => {
         // Arrange
         const rules = '# overrides dotnet/efcore:old@00000000\ntype:X -> unwrap';
 
+        // Act
+        const updated = replaceOverride(rules, 'dotnet/efcore:old@00000000', 'dotnet/efcore:save@5e6f7a8b');
+        const unlinked = replaceOverride(rules, 'dotnet/efcore:old@00000000', null);
+
         // Assert
-        expect(replaceOverride(rules, 'dotnet/efcore:old@00000000', 'dotnet/efcore:save@5e6f7a8b')).toBe(
-            '# overrides dotnet/efcore:save@5e6f7a8b\ntype:X -> unwrap'
-        );
-        expect(replaceOverride(rules, 'dotnet/efcore:old@00000000', null)).toBe('type:X -> unwrap');
+        expect(updated).toBe('# overrides dotnet/efcore:save@5e6f7a8b\ntype:X -> unwrap');
+        expect(unlinked).toBe('type:X -> unwrap');
     });
 });

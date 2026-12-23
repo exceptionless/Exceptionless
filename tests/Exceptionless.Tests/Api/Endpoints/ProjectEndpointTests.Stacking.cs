@@ -240,7 +240,6 @@ public sealed partial class ProjectEndpointTests
         project.StackingVersion = StackingVersions.Legacy;
         await _projectRepository.SaveAsync(project, o => o.ImmediateConsistency());
         var organization = await _organizationRepository.GetByIdAsync(project.OrganizationId);
-        var pipeline = GetService<EventPipeline>();
 
         // The legacy algorithm includes the compiler's state machine number, so each build made a new stack.
         var events = new[] { "d__5", "d__9" }.Select(stateMachine => new PersistentEvent
@@ -258,7 +257,7 @@ public sealed partial class ProjectEndpointTests
                 }
             }
         }).ToList();
-        await pipeline.RunAsync(events, organization!, project);
+        await _pipeline.RunAsync(events, organization!, project);
         await RefreshDataAsync();
 
         // Act
@@ -386,7 +385,7 @@ public sealed partial class ProjectEndpointTests
                 }
             }
         }).ToList();
-        await GetService<EventPipeline>().RunAsync(events, organization!, project);
+        await _pipeline.RunAsync(events, organization!, project);
         await RefreshDataAsync();
 
         // Act
@@ -425,7 +424,7 @@ public sealed partial class ProjectEndpointTests
     public async Task ChangeStackingSettingsAsync_WithOverridesDirective_SavesKnownBuiltInIdsAndRejectsUnknownOnes()
     {
         // Arrange
-        string ruleId = GetService<StackingEngine>().RuleSets.Single(s => s.Id == "dotnet/efcore").Rules[0].Id;
+        string ruleId = _stackingEngine.RuleSets.Single(s => s.Id == "dotnet/efcore").Rules[0].Id;
         string rules = $"# overrides {ruleId}\nnamespace:Microsoft.EntityFrameworkCore -> library";
 
         // Act
@@ -471,7 +470,7 @@ public sealed partial class ProjectEndpointTests
                 [Event.KnownDataKeys.Error] = new Error { Type = "Exception", Message = "Failed", RawStackTrace = trace, StackTrace = [] }
             }
         }).ToList();
-        await GetService<EventPipeline>().RunAsync(events, organization!, project);
+        await _pipeline.RunAsync(events, organization!, project);
         await RefreshDataAsync();
 
         // Act

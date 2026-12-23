@@ -51,7 +51,8 @@ internal sealed class CompiledStackingRulesCache
             if (_entries.Count < _capacity)
                 return;
 
-            foreach (var (key, _) in _entries.OrderBy(e => Volatile.Read(ref e.Value.LastUsed)).Take(_capacity / 4).ToList())
+            // A snapshot: sorting the live dictionary throws when another thread adds to it.
+            foreach (var (key, _) in _entries.ToArray().OrderBy(e => Volatile.Read(ref e.Value.LastUsed)).Take(_capacity / 4).ToList())
                 _entries.TryRemove(key, out _);
         }
     }

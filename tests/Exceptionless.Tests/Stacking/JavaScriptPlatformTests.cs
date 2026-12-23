@@ -29,6 +29,7 @@ public sealed class JavaScriptPlatformTests : TestWithLoggingBase
     [InlineData("TypeError", "t is not a function", "<var> is not a function")]
     [InlineData("TypeError", "$ is not a function", "$ is not a function")]
     [InlineData("TypeError", "Object doesn't support property or method 'includes'", "includes is not a function")]
+    [InlineData("TypeError", "Object doesn't support property or method '", "Object doesn't support property or method '")]
     [InlineData("ReferenceError", "Can't find variable: MediaStreamTrackProcessor", "MediaStreamTrackProcessor is not defined")]
     [InlineData("ReferenceError", "'Promise' is undefined", "Promise is not defined")]
     [InlineData("InternalError", "too much recursion", "Maximum call stack size exceeded")]
@@ -122,6 +123,31 @@ public sealed class JavaScriptPlatformTests : TestWithLoggingBase
     }
 
     [Fact]
+    public void Parse_ModuleAndCommonJsFrames_ShareTheProjectRoot()
+    {
+        // Arrange
+        const string raw = "TypeError: x\n"
+            + "    at place (file:///srv/shop/src/orders.mjs:74:22)\n"
+            + "    at Layer.handle (/srv/shop/node_modules/express/lib/router/layer.js:95:5)";
+
+        // Act
+        var frames = _platform.Parse(raw, Version).Frames;
+
+        // Assert
+        Assert.Equal("file:///srv/shop/", frames[0].Data?[JavaScriptPlatform.ProjectRootDataKey]);
+    }
+
+    [Fact]
+    public void Parse_FirefoxEvalWithoutALine_DoesNotThrow()
+    {
+        // Act
+        var parsed = _platform.Parse("f@x line > eval:1:2", Version);
+
+        // Assert
+        Assert.Empty(parsed.Frames);
+    }
+
+    [Fact]
     public void Parse_ZoneRejectionWithTheRejectedErrorsTrace_ParsesItAsTheInnerError()
     {
         // Arrange
@@ -150,6 +176,7 @@ public sealed class JavaScriptPlatformTests : TestWithLoggingBase
     [InlineData("    at worker.js:4918:17 in SemVer", "SemVer", "worker.js", 4918, false)]
     [InlineData("    at index.wasm.readToken(ParseState*, bool) (https://games.example.com/index.wasm:wasm-function[6412]:0x593bb2)", "readToken(ParseState*, bool)", "https://games.example.com/index.wasm", 6412, false)]
     [InlineData("http://path/to/file.js:47:22", null, "http://path/to/file.js", 47, false)]
+    [InlineData("    at async https://app.example.com/main.js:1:2", null, "https://app.example.com/main.js", 1, false)]
     public void Parse_FrameFormats_ReadTheFunctionAndLocation(string line, string? name, string? fileName, int lineNumber, bool isSkipped)
     {
         // Act

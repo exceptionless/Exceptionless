@@ -25,6 +25,11 @@ public static partial class TraceShape
         if (String.IsNullOrWhiteSpace(rawStackTrace))
             return null;
 
+        if (rawStackTrace.Length > StackingPlatform.MaximumRawLength)
+            rawStackTrace = rawStackTrace[..StackingPlatform.MaximumRawLength];
+        if (message is { Length: > StackingPlatform.MaximumRawLength })
+            message = message[..StackingPlatform.MaximumRawLength];
+
         var lines = rawStackTrace.Split('\n', MaximumScannedLines + 1, StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
         int count = Math.Min(lines.Length, MaximumScannedLines);
         var sb = new StringBuilder();
@@ -34,7 +39,7 @@ public static partial class TraceShape
         {
             string line = lines[index];
             if (line.Length > StackingPlatform.MaximumLineLength || IsHeader(line, type, message) || IsMessageLine(line, message) || IsSourceEcho(line)
-                || index + 1 < count && IsCaret(lines[index + 1]) || IsRuntimeLine(line))
+                || IsCaret(line) || index + 1 < count && IsCaret(lines[index + 1]) || IsRuntimeLine(line))
                 continue;
 
             string normalized = Normalize(line, version);

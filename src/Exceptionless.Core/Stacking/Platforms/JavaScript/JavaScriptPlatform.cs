@@ -159,6 +159,9 @@ public sealed partial class JavaScriptPlatform : StackingPlatform
         if (root is null)
             return;
 
+        // ES modules print file URLs and CommonJS modules plain paths, often in the same trace.
+        root = root[GetFileSchemeLength(root)..];
+
         // A monorepo package with its own node_modules (apps/api/node_modules) keeps its package directory.
         int end = root.Length - 1;
         int packageStart = end > 0 ? root.LastIndexOfAny(['/', '\\'], end - 1) : -1;
@@ -168,13 +171,26 @@ public sealed partial class JavaScriptPlatform : StackingPlatform
 
         foreach (var frame in frames)
         {
-            if (frame.FileName is { } file && file.Length > root.Length && StartsWithPath(file, root) && !file.AsSpan(root.Length).Contains("node_modules", StringComparison.Ordinal))
-                frame.Data![ProjectRootDataKey] = root;
+            if (frame.FileName is not { } file)
+                continue;
+
+            int rootEnd = GetFileSchemeLength(file) + root.Length;
+            if (file.Length > rootEnd && StartsWithPath(file.AsSpan(rootEnd - root.Length), root) && !file.AsSpan(rootEnd).Contains("node_modules", StringComparison.Ordinal))
+                frame.Data![ProjectRootDataKey] = file[..rootEnd];
         }
     }
 
+    /// <summary>The length of "file://" in front of a path, or of "file:///" in front of a Windows one ("file:///C:/app").</summary>
+    private static int GetFileSchemeLength(string file)
+    {
+        if (!file.StartsWith("file://", StringComparison.OrdinalIgnoreCase))
+            return 0;
+
+        return file.Length > 9 && file[7] == '/' && file[9] == ':' ? 8 : 7;
+    }
+
     /// <summary>True when a path starts with a directory, whichever slashes each uses ("C:\\api/app/index.js").</summary>
-    private static bool StartsWithPath(string path, string directory)
+    private static bool StartsWithPath(ReadOnlySpan<char> path, string directory)
     {
         if (path.Length < directory.Length)
             return false;
@@ -305,7 +321,7 @@ public sealed partial class JavaScriptPlatform : StackingPlatform
             return GetCalleeName(callee) is { } name ? String.Concat(name, " is not a function") : null;
         }
 
-        if (line.StartsWith("Object doesn't support property or method '", StringComparison.Ordinal) && line.EndsWith('\''))
+        if (line.Length > 44 && line.StartsWith("Object doesn't support property or method '", StringComparison.Ordinal) && line.EndsWith('\''))
             return String.Concat(line.AsSpan(43, line.Length - 44), " is not a function");
 
         if (line.StartsWith("Can't find variable: ", StringComparison.Ordinal))
@@ -999,7 +1015,8 @@ public sealed partial class JavaScriptPlatform : StackingPlatform
                 return true;
             }
 
-            location = rest;
+            // An anonymous async function: "at async https://app/main.js:1:2".
+            location = rest.StartsWith("async ", StringComparison.Ordinal) ? rest[6..].TrimStart() : rest;
             return true;
         }
 
@@ -1113,7 +1130,7 @@ public sealed partial class JavaScriptPlatform : StackingPlatform
             int lineIndex = location.IndexOf(" line ", StringComparison.Ordinal);
             int end = location.IndexOf(" > ", StringComparison.Ordinal);
             column = null;
-            if (lineIndex > 0 && end > lineIndex && Int32.TryParse(location[(lineIndex + 6)..end], System.Globalization.NumberStyles.None, null, out line))
+            if (lineIndex > 0 && end > lineIndex + 6 && Int32.TryParse(location[(lineIndex + 6)..end], System.Globalization.NumberStyles.None, null, out line))
             {
                 file = location[..lineIndex];
                 return true;

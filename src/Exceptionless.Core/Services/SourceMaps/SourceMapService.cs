@@ -190,7 +190,7 @@ public sealed class SourceMapService : IDisposable
         try
         {
             // Inner errors and aggregate children, so every frame the signature can use is symbolicated.
-            foreach (var current in Stacking.StackingEngine.EnumerateErrors(rootError))
+            foreach (var current in rootError.EnumerateErrors())
             {
                 if (processingTruncated)
                     break;

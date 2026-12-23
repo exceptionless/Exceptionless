@@ -371,11 +371,20 @@ public sealed partial class PhpPlatform : StackingPlatform
                 if (String.IsNullOrWhiteSpace(_header[index]))
                     continue;
 
-                var match = SafeMatch(ThrowSiteRegex(), _header[index]);
+                // "PDOException: Integrity constraint violation in /var/www/app/Db.php:42", or WP-CLI's "in acme.php:12" on its own line.
+                string line = _header[index];
+                int inWord = line.StartsWith("in ", StringComparison.Ordinal) ? 0 : -1;
+                int lastIn = line.LastIndexOf(" in ", StringComparison.Ordinal);
+                if (lastIn >= 0)
+                    inWord = lastIn + 1;
+                if (inWord < 0)
+                    return;
+
+                var match = SafeMatch(ThrowSiteRegex(), line[(inWord + 3)..]);
                 if (match.Success)
                 {
                     _throwSiteIndex = index;
-                    _header[index] = _header[index][..match.Index];
+                    _header[index] = line[..Math.Max(inWord - 1, 0)];
                     _throwFile = _file = match.Groups["file"].Value;
                     _throwLine = _line = Int32.TryParse(match.Groups["line"].ValueSpan, out int number) ? number : null;
                 }
@@ -423,15 +432,15 @@ public sealed partial class PhpPlatform : StackingPlatform
     // "#0 /var/www/app/src/Service/OrderService.php(42): App\Service\OrderService->place(Object(App\Entity\Order))"
     // "#1 [internal function]: App\Http\Controller->__invoke()"
     // "#2 /var/www/app/src/Rules.php(27) : eval()'d code(7): discount_rule(Array)"
-    [GeneratedRegex(@"^#\d+\s+(?:(?<file>[^(\[]+?)\((?<line>\d+)\)(?: : eval\(\)'d code\((?<eval>\d+)\))?|\[internal function\]):\s+(?<function>(?:[^\s({]|\{[^}]*\})+)", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, matchTimeoutMilliseconds: 250)]
+    [GeneratedRegex(@"^#\d+\s+(?:(?<file>[^\s\[].*?)\((?<line>\d+)\)(?: : eval\(\)'d code\((?<eval>\d+)\))?|\[internal function\]):\s+(?<function>(?:[^\s({]|\{[^}]*\})+)", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, matchTimeoutMilliseconds: 250)]
     private static partial Regex FrameRegex();
 
     [GeneratedRegex(@"^#\d+\s+\{main\}\s*$", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 250)]
     private static partial Regex MainRegex();
 
-    // "PDOException: SQLSTATE[23000]: Integrity constraint violation in /var/www/app/Repositories/OrderRepository.php:42",
-    // "... in /var/www/app/src/Rules.php(27) : eval()'d code:3", or WP-CLI's "in wp-content/plugins/acme/acme.php:12" on its own line
-    [GeneratedRegex(@"(?:^|\s)in (?<file>\S+?\.php)(?:\(\d+\) : eval\(\)'d code)?:(?<line>\d+)\s*$", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, matchTimeoutMilliseconds: 250)]
+    // What follows the last "in": "/var/www/app/Repositories/OrderRepository.php:42", "/var/www/app/src/Rules.php(27) : eval()'d code:3",
+    // or a relative "wp-content/plugins/acme/acme.php:12". Only an absolute path may have spaces.
+    [GeneratedRegex(@"^(?<file>(?:\S+?|(?:/|[A-Za-z]:[/\\]).*?)\.(?:php\d?|phtml|inc|module|install|theme|profile|engine|tpl|ctp))(?:\(\d+\) : eval\(\)'d code)?:(?<line>\d+)\s*$", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, matchTimeoutMilliseconds: 250)]
     private static partial Regex ThrowSiteRegex();
 
     // "PHP Fatal error:  Uncaught App\PaymentException: Declined", or PHP 5's "exception 'PDOException' with message 'Deadlock'"

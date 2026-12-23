@@ -41,6 +41,11 @@ public class EventContext : ExtensibleObject, IPipelineContext
     public string? StackTitle { get; set; }
 
     /// <summary>
+    /// True when a log event stacks by its message as well as its source. A source can only start so many of those stacks.
+    /// </summary>
+    public bool IsLogMessageSignature { get; set; }
+
+    /// <summary>
     /// The hashes the error had with the project's earlier stacking versions, newest first. Set only after an upgrade.
     /// </summary>
     public IReadOnlyList<string> PreviousSignatureHashes { get; set; } = [];

@@ -42,11 +42,28 @@ public sealed partial class DotNetPlatform : StackingPlatform
         int score = 0;
         foreach (var frame in frames)
         {
+            // Java, PHP and Go frames have namespaces too; their files tell them apart.
+            if (!String.IsNullOrEmpty(frame.FileName) && !IsDotNetSourceFile(frame.FileName))
+                continue;
+
             if (!String.IsNullOrEmpty(frame.DeclaringNamespace) || frame.Parameters?.Count > 0 || frame.FileName?.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) == true)
                 score++;
         }
 
         return score;
+    }
+
+    /// <summary>True for a file in a .NET language, and for one without an extension.</summary>
+    private static bool IsDotNetSourceFile(ReadOnlySpan<char> file)
+    {
+        var name = file[(file.LastIndexOfAny('/', '\\') + 1)..];
+        int dot = name.LastIndexOf('.');
+        if (dot < 0)
+            return true;
+
+        var extension = name[(dot + 1)..];
+        return extension.Equals("cs", StringComparison.OrdinalIgnoreCase) || extension.Equals("vb", StringComparison.OrdinalIgnoreCase) || extension.Equals("fs", StringComparison.OrdinalIgnoreCase)
+            || extension.Equals("razor", StringComparison.OrdinalIgnoreCase) || extension.Equals("cshtml", StringComparison.OrdinalIgnoreCase) || extension.Equals("xaml", StringComparison.OrdinalIgnoreCase);
     }
 
     public override ParsedStackTrace Parse(string rawStackTrace, int version)
@@ -304,6 +321,7 @@ public sealed partial class DotNetPlatform : StackingPlatform
         string name = GenericArityRegex().Replace(qualifiedName, String.Empty);
         name = TopLevelMainRegex().Replace(name, "Main");
         name = AsyncLambdaRegex().Replace(name, ".${method}.lambda");
+        name = AsyncLocalFunctionRegex().Replace(name, "${method}.${local}");
         name = StateMachineRegex().Replace(name, ".${method}");
         name = LocalFunctionRegex().Replace(name, "${method}.${local}");
         name = LambdaRegex().Replace(name, ".${method}.lambda");
@@ -311,6 +329,8 @@ public sealed partial class DotNetPlatform : StackingPlatform
         name = AnonymousTypeRegex().Replace(name, "AnonymousType");
         name = DynamicMethodRegex().Replace(name, "lambda_method");
         name = FSharpClosureRegex().Replace(name, String.Empty);
+        name = VisualBasicStateMachineRegex().Replace(name, ".${method}");
+        name = VisualBasicClosureRegex().Replace(name, String.Empty);
         name = VisualBasicLambdaRegex().Replace(name, "lambda");
         return name;
     }
@@ -382,6 +402,10 @@ public sealed partial class DotNetPlatform : StackingPlatform
         if (parts.IsUnity && !first.ContainsAny('.', ':'))
             return false;
 
+        // "at" is one word in every language: "Grpc.Core.RpcException: Status(StatusCode=...)" is an error's header.
+        if (!parts.IsUnity && first.ContainsAny('.', ':'))
+            return false;
+
         parts.StartsWithAt = !parts.IsUnity && first is "at";
         var rest = parts.IsUnity ? text : text[(space + 1)..];
         int methodEnd = rest.IndexOfAny('(', '[', ' ');
@@ -429,7 +453,7 @@ public sealed partial class DotNetPlatform : StackingPlatform
         parts.Parameters = rest[(position + 1)..(position + closeParen)];
         var tail = rest[(position + closeParen + 1)..].Trim();
         if (parts.IsUnity)
-            return TrySplitUnityLocation(tail, ref parts);
+            return !IsErrorCode(parts.Parameters) && TrySplitUnityLocation(tail, ref parts);
 
         // .NET 9 prints an iterator or async method by its own name followed by the state machine's: "Type.Read(Stream s)+MoveNext()".
         if (tail.Length > 1 && tail[0] == '+' && Char.IsLetter(tail[1]))
@@ -443,6 +467,10 @@ public sealed partial class DotNetPlatform : StackingPlatform
 
         return isMono ? parts.StartsWithAt && TrySplitMonoLocation(tail, ref parts) : TrySplitLocation(tail, ref parts);
     }
+
+    /// <summary>The code .NET prints after an error's type, "SocketException (10061)" or "(0x80004005)", which isn't a parameter list.</summary>
+    private static bool IsErrorCode(ReadOnlySpan<char> parameters)
+        => parameters.StartsWith("0x", StringComparison.Ordinal) || !parameters.IsEmpty && !parameters.TrimStart('-').ContainsAnyExceptInRange('0', '9');
 
     /// <summary>
     /// Ben.Demystifier's "at async Task&lt;string&gt; Acme.Orders.SaveAsync(int id) in C:\src\Orders.cs:line 42": C# return
@@ -799,12 +827,20 @@ public sealed partial class DotNetPlatform : StackingPlatform
     private static bool IsDetectableFrame(string line)
         => TrySplitFrame(line, out var parts) && !IsJvmFrame(parts) && (!parts.File.IsEmpty || parts.StartsWithAt && parts.Method.Contains('.'));
 
-    /// <summary>Java, Kotlin and Scala frames look like .NET frames: "at com.acme.Orders.place(Orders.java:42)".</summary>
+    /// <summary>
+    /// Java, Kotlin and Scala frames look like .NET frames: "at com.acme.Orders.place(Orders.java:42)", or
+    /// "at a.b.c(r8-map-id-1f2e:30)" from an obfuscated app.
+    /// </summary>
     private static bool IsJvmFrame(in FrameParts parts)
         => parts.Parameters.EndsWith("Native Method", StringComparison.Ordinal) || parts.Parameters.EndsWith("Unknown Source", StringComparison.Ordinal)
-            || parts.Parameters.Contains(".java:", StringComparison.Ordinal) || parts.Parameters.Contains(".kt:", StringComparison.Ordinal)
-            || parts.Parameters.Contains(".scala:", StringComparison.Ordinal) || parts.Parameters.Contains(".groovy:", StringComparison.Ordinal)
-            || parts.Method.StartsWith("java.base/", StringComparison.Ordinal);
+            || IsFileAndLine(parts.Parameters) || parts.Method.StartsWith("java.base/", StringComparison.Ordinal);
+
+    /// <summary>"Orders.java:42". A .NET parameter list never ends with a colon and a number.</summary>
+    private static bool IsFileAndLine(ReadOnlySpan<char> parameters)
+    {
+        int colon = parameters.LastIndexOf(':');
+        return colon > 0 && colon < parameters.Length - 1 && !parameters[(colon + 1)..].ContainsAnyExceptInRange('0', '9');
+    }
 
     /// <summary>
     /// "--- End of inner exception stack trace ---" in any language .NET translates it to: the marker says "inner"
@@ -838,7 +874,7 @@ public sealed partial class DotNetPlatform : StackingPlatform
     private static partial Regex TopLevelMainRegex();
 
     // Type.<>c.<<Method>b__3_0>d.MoveNext (an async lambda)
-    [GeneratedRegex(@"(?:\.<>c(?:__DisplayClass[\d_]+)?)?\.<<(?<method>[^<>]+)>b__[\d_]+>d(?:__\d+)?\.MoveNext\b", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?:\.<>c(?:__DisplayClass[\d_]+|__\d+)?)?\.<<(?<method>[^<>]+)>b__[\d_]+>d(?:__\d+)?\.MoveNext\b", RegexOptions.CultureInvariant)]
     private static partial Regex AsyncLambdaRegex();
 
     // Type.<SaveAsync>d__12.MoveNext (async methods and iterators)
@@ -849,11 +885,15 @@ public sealed partial class DotNetPlatform : StackingPlatform
     [GeneratedRegex(@"<(?<method>[^<>]+)>g__(?<local>[^|.]+)\|[\d_]+", RegexOptions.CultureInvariant)]
     private static partial Regex LocalFunctionRegex();
 
-    // Type.<>c__DisplayClass5_0.<Method>b__0 and Type.<>c.<Method>b__3_0
-    [GeneratedRegex(@"(?:\.<>c(?:__DisplayClass[\d_]+)?)?\.<(?<method>[^<>]+)>b__[\d_]+", RegexOptions.CultureInvariant)]
+    // Type.<<Method>g__Local|4_0>d.MoveNext (an async local function)
+    [GeneratedRegex(@"<<(?<method>[^<>]+)>g__(?<local>[^|.]+)\|[\d_]+>d(?:__\d+)?\.MoveNext\b", RegexOptions.CultureInvariant)]
+    private static partial Regex AsyncLocalFunctionRegex();
+
+    // Type.<>c__DisplayClass5_0.<Method>b__0, Type.<>c.<Method>b__3_0 and, in a generic method, Type.<>c__5`1.<Method>b__5_0
+    [GeneratedRegex(@"(?:\.<>c(?:__DisplayClass[\d_]+|__\d+)?)?\.<(?<method>[^<>]+)>b__[\d_]+", RegexOptions.CultureInvariant)]
     private static partial Regex LambdaRegex();
 
-    [GeneratedRegex(@"\.<>c(?:__DisplayClass[\d_]+)?(?=\.)", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\.<>c(?:__DisplayClass[\d_]+|__\d+)?(?=\.)", RegexOptions.CultureInvariant)]
     private static partial Regex DisplayClassRegex();
 
     [GeneratedRegex(@"<>f__AnonymousType\d*", RegexOptions.CultureInvariant)]
@@ -865,6 +905,14 @@ public sealed partial class DotNetPlatform : StackingPlatform
     // F# closures: Module.f@12-3
     [GeneratedRegex(@"@\d+(?:-\d+)?", RegexOptions.CultureInvariant)]
     private static partial Regex FSharpClosureRegex();
+
+    // Visual Basic: Type.VB$StateMachine_2_SaveAsync.MoveNext
+    [GeneratedRegex(@"\.VB\$StateMachine_\d+_(?<method>\w+)\.MoveNext\b", RegexOptions.CultureInvariant)]
+    private static partial Regex VisualBasicStateMachineRegex();
+
+    // Visual Basic: Type._Closure$__5-0._Lambda$__1
+    [GeneratedRegex(@"\._Closure\$__R?[\d-]*(?=\.)", RegexOptions.CultureInvariant)]
+    private static partial Regex VisualBasicClosureRegex();
 
     [GeneratedRegex(@"_Lambda\$__[\d-]+", RegexOptions.CultureInvariant)]
     private static partial Regex VisualBasicLambdaRegex();

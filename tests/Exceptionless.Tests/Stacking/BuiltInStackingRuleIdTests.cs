@@ -279,7 +279,7 @@ public sealed class BuiltInStackingRuleIdTests : TestWithLoggingBase
         Assert.Equal("Microsoft.EntityFrameworkCore.DbUpdateException", turnedOff!.SignatureData.Single(d => d.Key == "ExceptionType").Value);
         Assert.Equal("Microsoft.EntityFrameworkCore.DbUpdateException", overridden!.SignatureData.Single(d => d.Key == "ExceptionType").Value);
         Assert.True(engine.IsKnownBuiltInRuleId(OldId));
-        Assert.False(engine.IsBuiltInRuleId(OldId));
+        Assert.NotEqual(OldId, engine.ResolveBuiltInRuleId(OldId));
         Assert.Equal(unwrapRule, engine.ResolveBuiltInRuleId(OldId));
     }
 

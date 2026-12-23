@@ -87,6 +87,10 @@ stack titled with the first message, and a new kind of warning gets its own stac
 Levels are compared by meaning, so `Information` and `info` are the same level. Log level settings still apply per
 source.
 
+One source can start up to 100 of these stacks. After that, new kinds of message share one stack for the source, until
+the source has gone 30 days without starting another. If a source reaches the limit, add a `parameterize` rule for the
+words that vary.
+
 Your project's [stacking rules](#stacking-rules) apply to log messages too: `parameterize` removes more variable words,
 and `group` or `split` rules with a `message:` matcher combine or divide log stacks.
 
@@ -253,6 +257,9 @@ first rule that matches a frame or an error decides, except `code` rules, which 
 platform always skips, such as compiler-generated methods, are checked after your rules and before the built-in ones. A
 frame no rule matches is your code.
 
+A project can have up to 200 rules and 10,000 characters. If your rules take too much work on one very large event, such
+as many wildcards against thousands of long frames, that event is stacked without them.
+
 ### Test rules before you save {#test-rules}
 
 Choose **Test rules** to restack your project's 1,000 most recent errors with the draft rules and built-in changes,
@@ -277,8 +284,9 @@ combined or divided.
 After an upgrade, new errors go into stacks built with the new version, so errors you already had start new stacks. A
 new stack that continues an old one takes over its status (fixed, snoozed, ignored or discarded), whether it's critical,
 its references and its description, and isn't reported as a new error. Old stacks keep their events and history and stop
-getting new events. Where the new version combines or divides stacks, the new stack starts open, and for a day after the
-upgrade those stacks don't send new error notifications. You can't go back to an earlier version.
+getting new events. When the new version combines old stacks with different statuses, the new stack opens as soon as errors from
+both have arrived, so ignoring one problem never hides another. For a day after the upgrade, new stacks don't send new
+error notifications. You can't go back to an earlier version.
 
 Log messages and 404s start new stacks after an upgrade too, since they stack by [message](#log-messages) and by
 [path without ids](#not-found-paths). A new log or 404 stack stays ignored, snoozed or discarded when its old source or
@@ -309,8 +317,9 @@ parameters, so compiler-generated names (async methods, lambdas) can change betw
 The **Settings** page has more stacking settings under **Error Stacking**:
 
 - **User Namespaces**: a comma-delimited list of the namespaces your code belongs to, such as `Contoso`. When set,
-  frames in these namespaces (and frames with no namespace) are your code, and frames in any other namespace are
-  library code. With platform-aware stacking it applies after your rules and the built-in rules, so built-in rules
+  frames whose namespace starts with one of these (`Contoso.Web` and `ContosoShared`, or only `Contoso.Web` when you
+  write `Contoso.`) and frames with no namespace are your code, and frames in any other namespace are library code. Only
+  the first 10,000 characters are used. With platform-aware stacking it applies after your rules and the built-in rules, so built-in rules
   (such as skipping Entity Framework's `SaveChanges` in your `DbContext`) still apply inside your namespaces.
 - **Common Methods** ([legacy stacking](#legacy-stacking) only): a comma-delimited list of method names that should
   never be stacking targets, such as `Assert` or `ThrowIfInvalid`. When the setting is empty,

@@ -18,6 +18,11 @@ public static class LegacyStackingSettings
     /// <summary>The id the rule that marks frames in any other namespace as library code reports when it matches.</summary>
     public const string OtherNamespacesRuleId = "setting:other-namespaces";
 
+    /// <summary>
+    /// How much of the User Namespaces setting is used, up to the last whole namespace. Every frame is compared with every one.
+    /// </summary>
+    public const int MaximumNamespacesLength = 10_000;
+
     private const int MaximumCachedNamespaces = 1_000;
     private static readonly ConcurrentDictionary<string, ProjectStackingRules> _namespaceRules = new(StringComparer.Ordinal);
 
@@ -49,12 +54,23 @@ public static class LegacyStackingSettings
 
     /// <summary>
     /// The rules the User Namespaces setting applies after the built-in rules, so built-in rules (such as EF Core's
-    /// SaveChanges) keep improving for frames in the app's namespaces. Empty when the setting isn't set.
+    /// SaveChanges) keep improving for frames in the app's namespaces. As in legacy stacking, a frame matches when its
+    /// namespace starts with one of them: <c>Contoso</c> covers <c>Contoso.Web</c> and <c>ContosoShared</c>, and
+    /// <c>Contoso.</c> only the first. Empty when the setting isn't set.
     /// </summary>
     public static ProjectStackingRules GetNamespaceRules(string? userNamespaces)
     {
         if (String.IsNullOrWhiteSpace(userNamespaces))
             return ProjectStackingRules.Empty;
+
+        if (userNamespaces.Length > MaximumNamespacesLength)
+        {
+            int end = userNamespaces.LastIndexOf(',', MaximumNamespacesLength);
+            if (end <= 0)
+                return ProjectStackingRules.Empty;
+
+            userNamespaces = userNamespaces[..end];
+        }
 
         if (_namespaceRules.TryGetValue(userNamespaces, out var cached))
             return cached;
@@ -70,7 +86,7 @@ public static class LegacyStackingSettings
 
         return _namespaceRules.GetOrAdd(userNamespaces, static setting =>
         {
-            string[] namespaces = setting.SplitAndTrim([',']).Select(n => n.TrimEnd('.', '\\', '/')).Where(n => n.Length > 0).Distinct().ToArray();
+            string[] namespaces = setting.SplitAndTrim([',']).Select(ToPattern).Where(n => n.Length is > 0 and <= StackingRuleParser.MaximumValueLength).Distinct().ToArray();
             if (namespaces.Length == 0)
                 return ProjectStackingRules.Empty;
 
@@ -78,6 +94,12 @@ public static class LegacyStackingSettings
             var rules = StackingRuleParser.Parse(text, static (line, _, _) => line == 1 ? AppNamespacesRuleId : OtherNamespacesRuleId, []);
             return rules.Count == 2 ? ProjectStackingRules.Create(rules.Select(r => r.Rule).ToList()) : ProjectStackingRules.Empty;
         });
+    }
+
+    private static string ToPattern(string value)
+    {
+        string trimmed = value.TrimEnd('.', '\\', '/');
+        return trimmed.Length == 0 || trimmed.Length < value.Length || trimmed.EndsWith('*') ? trimmed : trimmed + "*";
     }
 
     private static string Quote(string value)

@@ -16,6 +16,12 @@ public interface IStackRepository : IRepositoryOwnedByOrganizationAndProject<Sta
     Task MarkAsRegressedAsync(Stack stack, bool notificationPending = false);
 
     /// <summary>
+    /// Opens a stack that has the status of its <see cref="Stack.PreviousStackId"/>. Returns false when someone changed the
+    /// status in the meantime.
+    /// </summary>
+    Task<bool> ReopenAsync(Stack stack);
+
+    /// <summary>
     /// Atomically clears a pending notification. Returns true only for the single caller that should send it.
     /// </summary>
     Task<bool> TryClaimNotificationAsync(Stack stack, PendingStackNotification kind);

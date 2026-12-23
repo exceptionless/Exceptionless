@@ -3,7 +3,9 @@ using System.Text.Json;
 using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Jobs;
 using Exceptionless.Core.Models;
+using Exceptionless.Core.Pipeline;
 using Exceptionless.Core.Repositories;
+using Exceptionless.Core.Stacking;
 using Exceptionless.Core.Utility;
 using Exceptionless.Tests.Extensions;
 using Exceptionless.Tests.Utility;
@@ -23,6 +25,8 @@ public sealed partial class ProjectEndpointTests : IntegrationTestsBase
     private readonly IOrganizationRepository _organizationRepository;
     private readonly IProjectRepository _projectRepository;
     private readonly IStackRepository _stackRepository;
+    private readonly EventPipeline _pipeline;
+    private readonly StackingEngine _stackingEngine;
 
     public ProjectEndpointTests(ITestOutputHelper output, AppWebHostFactory factory) : base(output, factory)
     {
@@ -30,6 +34,8 @@ public sealed partial class ProjectEndpointTests : IntegrationTestsBase
         _organizationRepository = GetService<IOrganizationRepository>();
         _projectRepository = GetService<IProjectRepository>();
         _stackRepository = GetService<IStackRepository>();
+        _pipeline = GetService<EventPipeline>();
+        _stackingEngine = GetService<StackingEngine>();
     }
 
     protected override async Task ResetDataAsync()

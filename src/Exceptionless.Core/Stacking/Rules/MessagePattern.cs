@@ -67,12 +67,20 @@ public sealed class MessagePattern
     /// <summary>Replaces each wildcard's text with <see cref="Placeholder"/> wherever the pattern matches.</summary>
     public string Replace(string message)
     {
+        StackingRuleWork.Add(message.Length);
         StringBuilder? builder = null;
         var spans = new List<(int Start, int End)>(_tokens.Length);
         int copied = 0;
         int start = 0;
         while (start < message.Length)
         {
+            // What an earlier rule put in isn't part of the message.
+            if (message.AsSpan(start).StartsWith(Placeholder, StringComparison.Ordinal))
+            {
+                start += Placeholder.Length;
+                continue;
+            }
+
             int end = Match(message, start, spans);
             if (end < 0)
             {
@@ -127,6 +135,7 @@ public sealed class MessagePattern
             while (end < message.Length && !Char.IsWhiteSpace(message[end]) && (next is null || Char.ToLowerInvariant(message[end]) != Char.ToLowerInvariant(next[0])))
                 end++;
 
+            StackingRuleWork.Add(end - position);
             if (end == position)
                 return -1;
 
