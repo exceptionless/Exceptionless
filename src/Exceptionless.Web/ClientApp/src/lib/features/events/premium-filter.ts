@@ -4,10 +4,12 @@ export type SearchResource = 'event' | 'event-stack' | 'stack';
 const EVENT_FREE_QUERY_FIELDS = new Set([
     'date',
     'environment',
+    'idx.parent-r',
     'organization',
     'organization_id',
     'project',
     'project_id',
+    'ref.parent',
     'reference',
     'reference_id',
     'stack',

@@ -6,12 +6,20 @@ namespace Exceptionless.Core.Pipeline;
 [Priority(40)]
 public class CopySimpleDataToIdxAction : EventPipelineActionBase
 {
+    private const string ParentReferenceKey = "@ref:parent";
+
     public CopySimpleDataToIdxAction(AppOptions options, ILoggerFactory loggerFactory) : base(options, loggerFactory) { }
 
     public override Task ProcessAsync(EventContext ctx)
     {
         if (!ctx.Organization.HasPremiumFeatures)
+        {
+            // Parent links work on every plan, so index that one reference and nothing else.
+            if (ctx.Event.Data?.ContainsKey(ParentReferenceKey) is true)
+                ctx.Event.CopyDataToIndex([ParentReferenceKey]);
+
             return Task.CompletedTask;
+        }
 
         // TODO: Do we need a pipeline action to trim keys and remove null values that may be sent by other native clients.
         ctx.Event.CopyDataToIndex([]);
