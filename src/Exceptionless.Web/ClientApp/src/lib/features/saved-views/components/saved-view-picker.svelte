@@ -284,24 +284,24 @@
         }
 
         const previousHref = savedViewHref(activeView);
+        let result: SavedView;
         try {
-            const result = await updateMutation.mutateAsync({
+            result = await updateMutation.mutateAsync({
                 name,
                 slug
             });
-            isRenameDialogOpen = false;
-
-            const renamedHref = savedViewHref(result);
-            const visibleUrl = getVisibleUrl();
-            if (renamedHref !== previousHref && visibleUrl.pathname === previousHref) {
-                await goto(`${renamedHref}${visibleUrl.search}${visibleUrl.hash}`, {
-                    replaceState: true
-                });
-            }
-
-            toast.success(`View renamed to "${result.name}".`);
         } catch (error) {
             toast.error(getErrorMessage(error, 'Failed to rename view. Please try again.'));
+            return;
+        }
+
+        isRenameDialogOpen = false;
+        const renamedHref = savedViewHref(result);
+        const visibleUrl = getVisibleUrl();
+        if (renamedHref !== previousHref && visibleUrl.pathname === previousHref) {
+            await openRenamedView(`${renamedHref}${visibleUrl.search}${visibleUrl.hash}`, result.name);
+        } else {
+            toast.success(`View renamed to "${result.name}".`);
         }
     }
 
@@ -372,6 +372,22 @@
     async function openRenameDialog() {
         await tick();
         isRenameDialogOpen = true;
+    }
+
+    async function openRenamedView(href: string, name: string) {
+        try {
+            await goto(href, {
+                replaceState: true
+            });
+            toast.success(`View renamed to "${name}".`);
+        } catch {
+            toast.error('View renamed, but the new URL could not be opened.', {
+                action: {
+                    label: 'Open renamed view',
+                    onClick: () => openRenamedView(href, name)
+                }
+            });
+        }
     }
 
     async function openSaveDialog() {
