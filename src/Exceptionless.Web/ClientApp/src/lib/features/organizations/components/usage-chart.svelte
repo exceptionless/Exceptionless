@@ -6,7 +6,6 @@
     import type { UsageInfo } from '#generated/api.ts';
 
     import * as Chart from '#comp/ui/chart/index.ts';
-    import { formatDateLabel } from '#shared/dates.ts';
 
     let {
         data,
@@ -84,6 +83,14 @@
             }
         }
     ]);
+
+    function formatUsageMonth(date: Date): string {
+        return date.toLocaleDateString(undefined, {
+            month: 'long',
+            timeZone: 'UTC',
+            year: 'numeric'
+        });
+    }
 </script>
 
 <Chart.Container config={chartConfig} class="aspect-auto h-62.5 w-full">
@@ -108,7 +115,7 @@
     >
         {#snippet tooltip()}
             <!-- Preserve the tooltip order used by the original stacked charts. -->
-            <Chart.Tooltip reverse class="min-w-57.5" indicator="line" labelFormatter={(v) => formatDateLabel(v as Date)} />
+            <Chart.Tooltip reverse class="min-w-57.5" indicator="line" labelFormatter={(v) => formatUsageMonth(v as Date)} />
         {/snippet}
     </AreaChart>
 </Chart.Container>
