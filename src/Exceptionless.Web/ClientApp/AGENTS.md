@@ -20,7 +20,7 @@ Run commands from this directory.
 | Storybook           | `npm run storybook`       |
 | Generate API models | `npm run generate-models` |
 
-Use focused verification while iterating. Do not run broad Svelte validation after every small edit. Run `npm run validate` only for pre-push/pre-PR verification when there are pending unpushed frontend changes in this app, or when the user explicitly asks for it. This command formats files, so check `git status` afterward and include any formatting changes in the same commit.
+Use focused verification while iterating. Do not run broad Svelte validation after every small edit. Run `npm run validate` only for pre-push/pre-PR verification when there are pending unpushed frontend changes in this app, or when the user explicitly asks for it. It runs formatters with write access. Check the diff before and after, and stage only changes that belong to the task. Don’t revert unrelated user edits.
 
 ## App Rules
 

@@ -40,9 +40,6 @@ public class AssignToStackAction : EventPipelineActionBase
         var stacksBySignatureHash = new Dictionary<string, StackInfo>();
         var stacksById = new Dictionary<string, StackInfo>();
 
-        HashSet<(string ProjectId, string SignatureHash)>? signatureLookups = null;
-        HashSet<string>? explicitStackIdLookups = null;
-
         foreach (var ctx in contexts)
         {
             if (String.IsNullOrEmpty(ctx.Event.StackId))
@@ -57,77 +54,9 @@ public class AssignToStackAction : EventPipelineActionBase
                 string signatureHash = ctx.StackSignatureData.Values.ToSHA1();
                 ctx.SignatureHash = signatureHash;
 
-                signatureLookups ??= new HashSet<(string ProjectId, string SignatureHash)>();
-                signatureLookups.Add((ctx.Event.ProjectId, signatureHash));
-            }
-            else
-            {
-                explicitStackIdLookups ??= new HashSet<string>(StringComparer.Ordinal);
-                explicitStackIdLookups.Add(ctx.Event.StackId);
-            }
-        }
-
-        Dictionary<(string ProjectId, string SignatureHash), Stack?>? prefetchedBySignature = null;
-        Dictionary<string, Stack?>? prefetchedById = null;
-        int totalDistinctLookups = (signatureLookups?.Count ?? 0) + (explicitStackIdLookups?.Count ?? 0);
-        if (totalDistinctLookups > 1)
-        {
-            var lookupTasks = new List<Task>(totalDistinctLookups);
-            List<((string ProjectId, string SignatureHash) Key, Task<Stack?> Task)>? signatureTasks = null;
-            List<(string StackId, Task<Stack?> Task)>? idTasks = null;
-
-            if (signatureLookups is { Count: > 0 })
-            {
-                signatureTasks = new List<((string ProjectId, string SignatureHash), Task<Stack?>)>(signatureLookups.Count);
-                foreach (var key in signatureLookups)
-                {
-                    var task = _stackRepository.GetStackBySignatureHashAsync(key.ProjectId, key.SignatureHash);
-                    signatureTasks.Add((key, task));
-                    lookupTasks.Add(task);
-                }
-            }
-
-            if (explicitStackIdLookups is { Count: > 0 })
-            {
-                idTasks = new List<(string, Task<Stack?>)>(explicitStackIdLookups.Count);
-                foreach (string stackId in explicitStackIdLookups)
-                {
-                    var task = _stackRepository.GetByIdAsync(stackId, o => o.Cache());
-                    idTasks.Add((stackId, task));
-                    lookupTasks.Add(task);
-                }
-            }
-
-            await Task.WhenAll(lookupTasks);
-
-            if (signatureTasks is not null)
-            {
-                prefetchedBySignature = new Dictionary<(string ProjectId, string SignatureHash), Stack?>(signatureTasks.Count);
-                for (int i = 0; i < signatureTasks.Count; i++)
-                    prefetchedBySignature[signatureTasks[i].Key] = await signatureTasks[i].Task;
-            }
-
-            if (idTasks is not null)
-            {
-                prefetchedById = new Dictionary<string, Stack?>(idTasks.Count, StringComparer.Ordinal);
-                for (int i = 0; i < idTasks.Count; i++)
-                    prefetchedById[idTasks[i].StackId] = await idTasks[i].Task;
-            }
-        }
-
-        foreach (var ctx in contexts)
-        {
-            if (String.IsNullOrEmpty(ctx.Event.StackId))
-            {
-                string signatureHash = ctx.SignatureHash!;
-
                 if (stacksBySignatureHash.TryGetValue(signatureHash, out var value))
                 {
                     ctx.Stack = value.Stack;
-                }
-                else if (prefetchedBySignature is not null && prefetchedBySignature.TryGetValue((ctx.Event.ProjectId, signatureHash), out var prefetchedStack))
-                {
-                    ctx.Stack = prefetchedStack;
                 }
                 else
                 {
@@ -184,13 +113,9 @@ public class AssignToStackAction : EventPipelineActionBase
             }
             else
             {
-                if (stacksById.TryGetValue(ctx.Event.StackId, out var existing))
-                    ctx.Stack = existing.Stack;
-                else if (prefetchedById is not null && prefetchedById.TryGetValue(ctx.Event.StackId, out var prefetchedStack))
-                    ctx.Stack = prefetchedStack;
-                else
-                    ctx.Stack = await _stackRepository.GetByIdAsync(ctx.Event.StackId, o => o.Cache());
-
+                ctx.Stack = stacksById.TryGetValue(ctx.Event.StackId, out var existing)
+                    ? existing.Stack
+                    : await _stackRepository.GetByIdAsync(ctx.Event.StackId, o => o.Cache());
                 if (ctx.Stack is null || ctx.Stack.ProjectId != ctx.Event.ProjectId)
                 {
                     ctx.SetError("Invalid StackId.");

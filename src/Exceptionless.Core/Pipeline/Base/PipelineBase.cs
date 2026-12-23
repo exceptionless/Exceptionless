@@ -89,31 +89,8 @@ public abstract class PipelineBase<TContext, TAction> where TAction : class, IPi
 
     private static ICollection<TContext>? GetActiveContexts(ICollection<TContext> contexts)
     {
-        int totalCount = contexts.Count;
-        if (totalCount == 0)
-            return null;
-
-        int activeCount = 0;
-        foreach (var ctx in contexts)
-        {
-            if (!ctx.IsCancelled && !ctx.HasError)
-                activeCount++;
-        }
-
-        if (activeCount == 0)
-            return null;
-
-        if (activeCount == totalCount)
-            return contexts;
-
-        var active = new List<TContext>(activeCount);
-        foreach (var ctx in contexts)
-        {
-            if (!ctx.IsCancelled && !ctx.HasError)
-                active.Add(ctx);
-        }
-
-        return active;
+        var active = contexts.Where(ctx => !ctx.IsCancelled && !ctx.HasError).ToList();
+        return active.Count > 0 ? active : null;
     }
 
     private static bool HasActiveContext(ICollection<TContext> contexts)

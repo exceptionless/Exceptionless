@@ -128,11 +128,7 @@ public class JsonEventParserPlugin : PluginBase, IUtf8EventParserPlugin
         if (parsedEvents is not { Count: > 0 })
             return null;
 
-        for (int i = parsedEvents.Count - 1; i >= 0; i--)
-        {
-            if (parsedEvents[i] is null)
-                parsedEvents.RemoveAt(i);
-        }
+        parsedEvents.RemoveAll(static ev => ev is null);
 
         return parsedEvents.Count > 0 ? parsedEvents : null;
     }

@@ -27,11 +27,7 @@ public sealed class CheckForDuplicateReferenceIdPlugin : EventProcessorPluginBas
             string cacheKey = GetCacheKey(context);
             seenCacheKeys ??= new HashSet<string>(StringComparer.Ordinal);
             if (!seenCacheKeys.Add(cacheKey))
-            {
-                _logger.LogInformation("Discarding event due to duplicate reference id: {ReferenceId}", context.Event.ReferenceId);
-                context.IsCancelled = true;
-                continue;
-            }
+                return base.EventBatchProcessingAsync(contexts);
 
             uniqueContexts ??= new List<(EventContext Context, string CacheKey)>();
             uniqueContexts.Add((context, cacheKey));

@@ -54,6 +54,23 @@ public sealed class EventParserTests : TestWithServices
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ParseEvents_WithMixedNullEntries_PreservesEventOrder(bool useUtf8)
+    {
+        // Arrange
+        const string json = """[null,{"message":"first"},null,{"message":"second"},null,{"message":"third"},null]""";
+
+        // Act
+        var events = useUtf8
+            ? _parser.ParseEvents(Encoding.UTF8.GetBytes(json).AsSpan(), 2, "exceptionless/2.0.0.0")
+            : _parser.ParseEvents(json, 2, "exceptionless/2.0.0.0");
+
+        // Assert
+        Assert.Equal(["first", "second", "third"], events.Select(e => e.Message));
+    }
+
+    [Theory]
     [MemberData(nameof(Events))]
     public void VerifyEventParserSerialization(string eventsFilePath)
     {

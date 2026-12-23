@@ -18,6 +18,9 @@ using Foundatio.Queues;
 using Foundatio.Repositories;
 using Foundatio.Repositories.Models;
 using Foundatio.Repositories.Options;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+
 using Moq;
 using Xunit;
 
@@ -211,7 +214,7 @@ public sealed class PipelineOptimizationTests : TestWithServices
     }
 
     [Fact]
-    public async Task AssignToStackAction_BatchWithMultipleDistinctSignatures_PrefetchesDistinctStacksOnce()
+    public async Task AssignToStackAction_ConcurrentBatches_LimitLookupsAndReuseDistinctStacks()
     {
         // Arrange
         var organization = new Organization { Id = TestConstants.OrganizationId };
@@ -223,8 +226,20 @@ public sealed class PipelineOptimizationTests : TestWithServices
         var stackB = new Stack { Id = "222222222222222222222222", OrganizationId = organization.Id, ProjectId = project.Id, SignatureHash = hashB };
 
         var stackRepository = new Mock<IStackRepository>();
-        stackRepository.Setup(r => r.GetStackBySignatureHashAsync(project.Id, hashA)).ReturnsAsync(stackA);
-        stackRepository.Setup(r => r.GetStackBySignatureHashAsync(project.Id, hashB)).ReturnsAsync(stackB);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        int started = 0;
+        stackRepository.Setup(r => r.GetStackBySignatureHashAsync(project.Id, hashA)).Returns(async () =>
+        {
+            Interlocked.Increment(ref started);
+            await release.Task;
+            return stackA;
+        });
+        stackRepository.Setup(r => r.GetStackBySignatureHashAsync(project.Id, hashB)).Returns(async () =>
+        {
+            Interlocked.Increment(ref started);
+            await release.Task;
+            return stackB;
+        });
 
         var publisher = new Mock<IMessagePublisher>();
         using var cacheClient = new InMemoryCacheClient(new InMemoryCacheClientOptions { LoggerFactory = Log });
@@ -238,20 +253,27 @@ public sealed class PipelineOptimizationTests : TestWithServices
             lockProvider,
             Log);
 
-        var firstA = new EventContext(new PersistentEvent { OrganizationId = organization.Id, ProjectId = project.Id, Type = Event.KnownTypes.Log, Source = "SourceA", Date = DateTimeOffset.UtcNow }, organization, project);
-        var secondA = new EventContext(new PersistentEvent { OrganizationId = organization.Id, ProjectId = project.Id, Type = Event.KnownTypes.Log, Source = "SourceA", Date = DateTimeOffset.UtcNow }, organization, project);
-        var firstB = new EventContext(new PersistentEvent { OrganizationId = organization.Id, ProjectId = project.Id, Type = Event.KnownTypes.Log, Source = "SourceB", Date = DateTimeOffset.UtcNow }, organization, project);
+        EventContext CreateContext(string source) => new(new PersistentEvent { Type = Event.KnownTypes.Log, Source = source, Date = TimeProvider.GetUtcNow() }, organization, project);
+        var batches = Enumerable.Range(0, 4).Select(_ => new[] { CreateContext("SourceA"), CreateContext("SourceA"), CreateContext("SourceB") }).ToArray();
 
         // Act
-        await action.ProcessBatchAsync([firstA, secondA, firstB]);
+        var pending = batches.Select(action.ProcessBatchAsync).ToArray();
+        int firstWave = Volatile.Read(ref started);
+        release.TrySetResult();
+        await Task.WhenAll(pending);
 
         // Assert
-        Assert.Equal(stackA.Id, firstA.Event.StackId);
-        Assert.Equal(stackA.Id, secondA.Event.StackId);
-        Assert.Equal(stackB.Id, firstB.Event.StackId);
-        Assert.Same(firstA.Stack, secondA.Stack);
-        stackRepository.Verify(r => r.GetStackBySignatureHashAsync(project.Id, hashA), Times.Once);
-        stackRepository.Verify(r => r.GetStackBySignatureHashAsync(project.Id, hashB), Times.Once);
+        Assert.Equal(4, firstWave);
+        Assert.Equal(8, started);
+        foreach (var batch in batches)
+        {
+            Assert.Equal(stackA.Id, batch[0].Event.StackId);
+            Assert.Equal(stackA.Id, batch[1].Event.StackId);
+            Assert.Equal(stackB.Id, batch[2].Event.StackId);
+            Assert.Same(batch[0].Stack, batch[1].Stack);
+        }
+        stackRepository.Verify(r => r.GetStackBySignatureHashAsync(project.Id, hashA), Times.Exactly(4));
+        stackRepository.Verify(r => r.GetStackBySignatureHashAsync(project.Id, hashB), Times.Exactly(4));
     }
 
     [Fact]
@@ -316,6 +338,142 @@ public sealed class PipelineOptimizationTests : TestWithServices
         organizationRepository.Verify(
             r => r.GetByIdAsync(organization.Id, It.IsAny<CommandOptionsDescriptor<Organization>>()),
             Times.Exactly(2)); // 1 cold GetEventsLeftAsync + 1 GetUsageAsync
+    }
+
+    [Theory]
+    [InlineData("total")]
+    [InlineData("blocked")]
+    [InlineData("discarded")]
+    public async Task UsageService_RegistersBucketsOnlyAfterCounterWritesComplete(string counter)
+    {
+        // Arrange
+        var organization = new Organization { Id = TestConstants.OrganizationId, MaxEventsPerMonth = 50_000 };
+        var project = new Project { Id = TestConstants.ProjectId, OrganizationId = organization.Id };
+        var organizations = new Mock<IOrganizationRepository>();
+        organizations.Setup(r => r.GetByIdAsync(organization.Id, It.IsAny<CommandOptionsDescriptor<Organization>>())).ReturnsAsync(organization);
+        var projects = new Mock<IProjectRepository>();
+        using var cache = new GatedCounterCache(new InMemoryCacheClientOptions { TimeProvider = TimeProvider, LoggerFactory = Log });
+        var publisher = new Mock<IMessagePublisher>();
+        var usage = new UsageService(organizations.Object, projects.Object, cache, publisher.Object, _notificationService, TimeProvider, Log);
+
+        // Act
+        Task pending = counter switch
+        {
+            "total" => usage.IncrementTotalAsync(organization.Id, project.Id, 1),
+            "blocked" => usage.IncrementBlockedAsync(organization.Id, project.Id, 1),
+            "discarded" => usage.IncrementDiscardedAsync(organization.Id, project.Id, 1),
+            _ => throw new ArgumentOutOfRangeException(nameof(counter))
+        };
+
+        int registrationsBeforeWrites = cache.RegistrationCount;
+        cache.ReleaseWrites();
+        await pending;
+
+        // Assert
+        Assert.Equal(0, registrationsBeforeWrites);
+        Assert.Equal(2, cache.RegistrationCount);
+        Assert.Equal(2, cache.CompletedWrites);
+        Assert.Equal(0, cache.PrematureRegistrations);
+    }
+
+    private sealed class GatedCounterCache(InMemoryCacheClientOptions options) : InMemoryCacheClient(options), ICacheClient
+    {
+        private readonly TaskCompletionSource _release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int _registrationCount;
+        private int _completedWrites;
+        private int _prematureRegistrations;
+        public int RegistrationCount => Volatile.Read(ref _registrationCount);
+        public int CompletedWrites => Volatile.Read(ref _completedWrites);
+        public int PrematureRegistrations => Volatile.Read(ref _prematureRegistrations);
+
+        public void ReleaseWrites() => _release.TrySetResult();
+
+        public new async Task<long> IncrementAsync(string key, long amount, TimeSpan? expiresIn = null)
+        {
+            await _release.Task;
+            long result = await base.IncrementAsync(key, amount, expiresIn);
+            Interlocked.Increment(ref _completedWrites);
+            return result;
+        }
+
+        public new Task<long> ListAddAsync<T>(string key, IEnumerable<T> values, TimeSpan? expiresIn = null) where T : notnull
+        {
+            if (CompletedWrites != 2)
+                Interlocked.Increment(ref _prematureRegistrations);
+            Interlocked.Increment(ref _registrationCount);
+            return base.ListAddAsync(key, values, expiresIn);
+        }
+    }
+
+    [Fact]
+    public async Task CheckForDuplicateReferenceIdPlugin_FirstClaimFails_LaterMatchingEventCanClaim()
+    {
+        // Arrange
+        using var cache = new FailFirstClaimCache(new InMemoryCacheClientOptions { LoggerFactory = Log });
+        var plugin = new CheckForDuplicateReferenceIdPlugin(cache, _options, Log);
+        var organization = new Organization { Id = TestConstants.OrganizationId };
+        var project = new Project { Id = TestConstants.ProjectId, OrganizationId = organization.Id };
+        var first = new EventContext(new PersistentEvent { ReferenceId = "retry-ref-01" }, organization, project);
+        var second = new EventContext(new PersistentEvent { ReferenceId = "retry-ref-01" }, organization, project);
+
+        // Act
+        await plugin.EventBatchProcessingAsync([first, second]);
+
+        // Assert
+        Assert.True(first.HasError);
+        Assert.False(second.HasError);
+        Assert.False(second.IsCancelled);
+        Assert.True(await cache.ExistsAsync($"Project:{project.Id}:retry-ref-01"));
+    }
+
+    private sealed class FailFirstClaimCache(InMemoryCacheClientOptions options) : InMemoryCacheClient(options), ICacheClient
+    {
+        private int _attempts;
+
+        public new Task<bool> AddAsync<T>(string key, T value, TimeSpan? expiresIn = null)
+        {
+            if (Interlocked.Increment(ref _attempts) == 1)
+                return Task.FromException<bool>(new IOException("Claim unavailable"));
+
+            return base.AddAsync(key, value, expiresIn);
+        }
+    }
+
+    [Fact]
+    public async Task PipelineBatch_ActionChangesMembership_OriginalBatchRemainsIntact()
+    {
+        // Arrange
+        var organization = new Organization { Id = TestConstants.OrganizationId };
+        var project = new Project { Id = TestConstants.ProjectId };
+        var first = new EventContext(new PersistentEvent(), organization, project);
+        var second = new EventContext(new PersistentEvent(), organization, project);
+        var contexts = new List<EventContext> { first, second };
+        var services = new ServiceCollection().AddSingleton(new ClearBatchAction(_options, Log));
+        using var provider = services.BuildServiceProvider();
+        var pipeline = new MembershipTestPipeline(provider, _options, Log);
+
+        // Act
+        await pipeline.RunAsync(contexts);
+
+        // Assert
+        Assert.Equal([first, second], contexts);
+        Assert.True(first.IsProcessed);
+        Assert.True(second.IsProcessed);
+    }
+
+    private sealed class MembershipTestPipeline(IServiceProvider services, AppOptions options, ILoggerFactory loggerFactory)
+        : PipelineBase<EventContext, ClearBatchAction>(services, options, loggerFactory)
+    {
+        protected override IList<Type> GetActionTypes() => [typeof(ClearBatchAction)];
+    }
+
+    private sealed class ClearBatchAction(AppOptions options, ILoggerFactory loggerFactory) : PipelineActionBase<EventContext>(options, loggerFactory)
+    {
+        public override Task ProcessBatchAsync(ICollection<EventContext> contexts)
+        {
+            contexts.Clear();
+            return Task.CompletedTask;
+        }
     }
 
     private static byte[] CompressWithEncoding(byte[] data, string encoding)

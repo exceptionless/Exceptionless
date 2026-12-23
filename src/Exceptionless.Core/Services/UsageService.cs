@@ -607,12 +607,15 @@ public class UsageService : IAssistantUsageRecorder
 
         var bucketTotalTask = _cache.IncrementAsync(GetBucketTotalCacheKey(utcNow, organizationId), eventCount, TimeSpan.FromHours(8));
         var projectBucketTask = _cache.IncrementAsync(GetBucketTotalCacheKey(utcNow, organizationId, projectId), eventCount, TimeSpan.FromHours(8));
-        var organizationSetTask = _cache.ListAddAsync(GetOrganizationSetKey(utcNow), organizationId, TimeSpan.FromHours(8));
-        var projectSetTask = _cache.ListAddAsync(GetProjectSetKey(utcNow), projectId, TimeSpan.FromHours(8));
+        await Task.WhenAll(bucketTotalTask, projectBucketTask);
+        await Task.WhenAll(
+            _cache.ListAddAsync(GetOrganizationSetKey(utcNow), organizationId, TimeSpan.FromHours(8)),
+            _cache.ListAddAsync(GetProjectSetKey(utcNow), projectId, TimeSpan.FromHours(8)));
+
         var maxEventsTask = GetMaxEventsPerMonthAsync(organizationId).AsTask();
         var currentTotalTask = _cache.GetAsync<int>(GetTotalCacheKey(utcNow, organizationId));
 
-        await Task.WhenAll(bucketTotalTask, projectBucketTask, organizationSetTask, projectSetTask, maxEventsTask, currentTotalTask);
+        await Task.WhenAll(maxEventsTask, currentTotalTask);
 
         long bucketTotal = await bucketTotalTask;
         int maxEventsPerMonth = await maxEventsTask;
@@ -659,7 +662,8 @@ public class UsageService : IAssistantUsageRecorder
         {
             await Task.WhenAll(
                 _cache.IncrementAsync(GetBucketBlockedCacheKey(utcNow, organizationId), eventCount, TimeSpan.FromHours(8)),
-                _cache.IncrementAsync(GetBucketBlockedCacheKey(utcNow, organizationId, projectId), eventCount, TimeSpan.FromHours(8)),
+                _cache.IncrementAsync(GetBucketBlockedCacheKey(utcNow, organizationId, projectId), eventCount, TimeSpan.FromHours(8)));
+            await Task.WhenAll(
                 _cache.ListAddAsync(GetOrganizationSetKey(utcNow), organizationId, TimeSpan.FromHours(8)),
                 _cache.ListAddAsync(GetProjectSetKey(utcNow), projectId, TimeSpan.FromHours(8)));
         }
@@ -684,7 +688,8 @@ public class UsageService : IAssistantUsageRecorder
 
         await Task.WhenAll(
             _cache.IncrementAsync(GetBucketDiscardedCacheKey(utcNow, organizationId), eventCount, TimeSpan.FromHours(8)),
-            _cache.IncrementAsync(GetBucketDiscardedCacheKey(utcNow, organizationId, projectId), eventCount, TimeSpan.FromHours(8)),
+            _cache.IncrementAsync(GetBucketDiscardedCacheKey(utcNow, organizationId, projectId), eventCount, TimeSpan.FromHours(8)));
+        await Task.WhenAll(
             _cache.ListAddAsync(GetOrganizationSetKey(utcNow), organizationId, TimeSpan.FromHours(8)),
             _cache.ListAddAsync(GetProjectSetKey(utcNow), projectId, TimeSpan.FromHours(8)));
 
