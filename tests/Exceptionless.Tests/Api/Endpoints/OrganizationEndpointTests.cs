@@ -1,8 +1,10 @@
+using System.Collections.Concurrent;
 using System.Net;
 using Exceptionless.Core;
 using Exceptionless.Core.Authorization;
 using Exceptionless.Core.Billing;
 using Exceptionless.Core.Extensions;
+using Exceptionless.Core.Messaging.Models;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Models.Billing;
 using Exceptionless.Core.Repositories;
@@ -14,7 +16,10 @@ using Exceptionless.Web.Api.Infrastructure;
 using Exceptionless.Web.Models;
 using Exceptionless.Web.Utility;
 using FluentRest;
+using Foundatio.Caching;
 using Foundatio.Repositories;
+using Foundatio.Repositories.Elasticsearch;
+using Foundatio.Repositories.Models;
 using Foundatio.Repositories.Utility;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Net.Http.Headers;
@@ -88,8 +93,10 @@ public sealed class OrganizationEndpointTests : IntegrationTestsBase
         await service.CreateDataAsync();
     }
 
-    [Fact]
-    public async Task DeleteDataAsync_WithExistingKey_RemovesDataKey()
+    [Theory]
+    [InlineData("ApiSurfaceKey")]
+    [InlineData("APISURFACEKEY")]
+    public async Task DeleteDataAsync_WithExistingKey_RemovesDataKey(string key)
     {
         // Arrange
         await SendRequestAsync(r => r
@@ -104,7 +111,7 @@ public sealed class OrganizationEndpointTests : IntegrationTestsBase
         await SendRequestAsync(r => r
             .AsTestOrganizationUser()
             .Delete()
-            .AppendPaths("organizations", SampleDataService.TEST_ORG_ID, "data", "ApiSurfaceKey")
+            .AppendPaths("organizations", SampleDataService.TEST_ORG_ID, "data", key)
             .StatusCodeShouldBeOk()
         );
 
@@ -112,6 +119,28 @@ public sealed class OrganizationEndpointTests : IntegrationTestsBase
         var organization = await _organizationRepository.GetByIdAsync(SampleDataService.TEST_ORG_ID);
         Assert.NotNull(organization);
         Assert.False(organization.Data?.ContainsKey("ApiSurfaceKey") ?? false);
+    }
+
+    [Fact]
+    public async Task DeleteDataAsync_WithMissingKey_DoesNotUpdateOrganization()
+    {
+        // Arrange
+        var original = await _organizationRepository.GetByIdAsync(SampleDataService.TEST_ORG_ID);
+        Assert.NotNull(original);
+        TimeProvider.Advance(TimeSpan.FromMinutes(1));
+
+        // Act
+        await SendRequestAsync(r => r
+            .AsTestOrganizationUser()
+            .Delete()
+            .AppendPaths("organizations", SampleDataService.TEST_ORG_ID, "data", "MissingKey")
+            .StatusCodeShouldBeOk()
+        );
+
+        // Assert
+        var organization = await _organizationRepository.GetByIdAsync(SampleDataService.TEST_ORG_ID, o => o.Cache(false));
+        Assert.NotNull(organization);
+        Assert.Equal(original.UpdatedUtc, organization.UpdatedUtc);
     }
 
     [Fact]
@@ -251,6 +280,38 @@ public sealed class OrganizationEndpointTests : IntegrationTestsBase
         Assert.NotNull(organization.Data);
         Assert.True(organization.Data.TryGetValue(key, out object? savedValue));
         Assert.Equal(value, savedValue);
+
+        // The write must cache the new version. If it only cleared the cache, a page that reloads during the next write could cache an old one.
+        var cached = await GetService<ICacheClient>().GetAsync<ICollection<FindHit<Organization>>>($"{nameof(Organization)}:{SampleDataService.TEST_ORG_ID}");
+        Assert.True(cached.HasValue);
+        Assert.Equal(value, Assert.Single(cached.Value).Document?.Data?.GetValueOrDefault(key));
+    }
+
+    [Fact]
+    public async Task PostDataAsync_ConcurrentKeys_PreservesEveryChange()
+    {
+        // Arrange
+        string[] keys = ["billing_address", "billing_name", "billing_vat_id", "billing_vat_number"];
+        var messages = new ConcurrentQueue<EntityChanged>();
+        var repository = Assert.IsAssignableFrom<ElasticRepositoryBase<Organization>>(_organizationRepository);
+        using var handler = repository.BeforePublishEntityChanged.AddSyncHandler((_, args) => messages.Enqueue(args.Message));
+
+        // Act
+        await Task.WhenAll(keys.Select(key => SendRequestAsync(r => r
+            .AsTestOrganizationUser()
+            .Post()
+            .AppendPaths("organizations", SampleDataService.TEST_ORG_ID, "data", key)
+            .Content(new ValueFromBody<string>($"{key} value"))
+            .StatusCodeShouldBeOk()
+        )));
+
+        // Assert
+        var organization = await _organizationRepository.GetByIdAsync(SampleDataService.TEST_ORG_ID, o => o.Cache(false));
+        Assert.NotNull(organization?.Data);
+        Assert.All(keys, key => Assert.Equal($"{key} value", organization.Data.GetValueOrDefault(key)));
+
+        // The web socket broker drops entity changes without an organization id.
+        Assert.Equal(keys.Length, messages.Count(m => String.Equals(ExtendedEntityChanged.Create(m, false).OrganizationId, organization.Id, StringComparison.Ordinal)));
     }
 
     private async Task SetStripeCustomerIdAsync(string organizationId, string stripeCustomerId)

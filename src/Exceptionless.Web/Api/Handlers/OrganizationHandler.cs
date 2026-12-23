@@ -23,7 +23,6 @@ using Foundatio.Messaging;
 using Foundatio.Repositories;
 using Foundatio.Repositories.Models;
 using Stripe;
-using DataDictionary = Exceptionless.Core.Models.DataDictionary;
 using Invoice = Exceptionless.Web.Models.Invoice;
 using InvoiceLineItem = Exceptionless.Web.Models.InvoiceLineItem;
 
@@ -822,10 +821,7 @@ public class OrganizationHandler(
         if (organization is null)
             return Result.NotFound("Organization not found.");
 
-        organization.Data ??= new DataDictionary();
-        organization.Data[message.Key.Trim()] = message.Value.Value.Trim();
-        await repository.SaveAsync(organization, o => o.Cache());
-
+        await repository.SetDataAsync(organization, message.Key.Trim(), message.Value.Value.Trim());
         return Result.Success();
     }
 
@@ -835,9 +831,7 @@ public class OrganizationHandler(
         if (organization is null)
             return Result.NotFound("Organization not found.");
 
-        if (organization.Data is not null && organization.Data.Remove(message.Key))
-            await repository.SaveAsync(organization, o => o.Cache());
-
+        await repository.SetDataAsync(organization, message.Key, null);
         return Result.Success();
     }
 
