@@ -139,6 +139,13 @@ export interface EventNavigation {
     previousId: null | string;
 }
 
+export interface EventsByReference {
+    events: EventSummaryModel<SummaryTemplateKeys>[];
+    /** True when no event has the reference ID and these events name it as their parent. */
+    isParentReference: boolean;
+    total: number;
+}
+
 export interface EventWithNavigation {
     event: PersistentEvent;
     navigation: EventNavigation;
@@ -398,28 +405,51 @@ export function getEventQuery(request: GetEventRequest) {
 }
 
 export function getEventsByReferenceQuery(request: GetEventsByReferenceRequest) {
-    return createQuery<EventSummaryModel<SummaryTemplateKeys>[], ProblemDetails>(() => ({
+    return createQuery<EventsByReference, ProblemDetails>(() => ({
         enabled: () => !!accessToken.current && !!request.route.referenceId,
         queryFn: async () => {
             const client = useFetchClient();
-            const path = request.route.projectId
-                ? `projects/${request.route.projectId}/events/by-ref/${encodeURIComponent(request.route.referenceId ?? '')}`
-                : `events/by-ref/${encodeURIComponent(request.route.referenceId ?? '')}`;
-            const response = await client.getJSON<EventSummaryModel<SummaryTemplateKeys>[]>(path, {
+            const { projectId, referenceId } = request.route;
+            const eventsPath = projectId ? `projects/${projectId}/events` : 'events';
+            const params = {
+                ...(DEFAULT_OFFSET
+                    ? {
+                          offset: DEFAULT_OFFSET
+                      }
+                    : {}),
+                limit: 20,
+                mode: 'summary',
+                page: 1,
+                ...request.params
+            };
+
+            const response = await client.getJSON<EventSummaryModel<SummaryTemplateKeys>[]>(`${eventsPath}/by-ref/${encodeURIComponent(referenceId ?? '')}`, {
+                params
+            });
+            const events = response.data!;
+            if (events.length > 0) {
+                return {
+                    events,
+                    isParentReference: false,
+                    total: events.length
+                };
+            }
+
+            // A parent such as a .NET logging scope is never sent as an event, so find the events that name it.
+            // The lookup above only accepts letters, digits, and dashes, so the ID can't end the quoted term.
+            const childResponse = await client.getJSON<EventSummaryModel<SummaryTemplateKeys>[]>(eventsPath, {
                 params: {
-                    ...(DEFAULT_OFFSET
-                        ? {
-                              offset: DEFAULT_OFFSET
-                          }
-                        : {}),
-                    limit: 20,
-                    mode: 'summary',
-                    page: 1,
-                    ...request.params
+                    ...params,
+                    filter: `ref.parent:"${referenceId}"`,
+                    include: 'total'
                 }
             });
-
-            return response.data!;
+            const childEvents = childResponse.data!;
+            return {
+                events: childEvents,
+                isParentReference: childEvents.length > 0,
+                total: (childResponse.meta.total as number | undefined) ?? childEvents.length
+            };
         },
         queryKey: queryKeys.eventsByReference(request.route.referenceId, request.route.projectId, request.params)
     }));
