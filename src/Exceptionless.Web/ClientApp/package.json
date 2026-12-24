@@ -51,7 +51,7 @@
         "@tanstack/eslint-plugin-query": "^5.108.9",
         "@testing-library/jest-dom": "^8.0.0",
         "@testing-library/svelte": "^5.4.2",
-        "@testing-library/user-event": "^14.6.14",
+        "@testing-library/user-event": "^14.6.15",
         "@types/eslint": "^9.6.1",
         "@types/node": "^26.6.12",
         "@types/throttle-debounce": "^5.0.2",
