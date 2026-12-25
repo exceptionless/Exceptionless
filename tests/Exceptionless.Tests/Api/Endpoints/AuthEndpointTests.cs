@@ -633,7 +633,7 @@ public class AuthEndpointTests : IntegrationTestsBase
         string providerEmail = TestOAuthProviderClient.GetEmailAddress(code);
         var user = new User { EmailAddress = accountEmail, FullName = "Original Name", AuthenticationVersion = "initial" };
         user.MarkEmailAddressVerified();
-        user.AddOAuthAccount("Microsoft", code, "original-login");
+        user.AddOAuthAccount("Microsoft", code, "original-login", new SettingsDictionary { ["display_name"] = "Old Name", ["display_email"] = "old@example.test" });
         user.AddOAuthAccount("Microsoft", "other-microsoft-user", "other-login");
         user.AddOAuthAccount("Google", code, "sibling@example.test");
         await _userRepository.AddAsync(user, o => o.ImmediateConsistency());
