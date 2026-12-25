@@ -43,20 +43,53 @@ describe('UserNotificationSettingsForm', () => {
         await userEvent.clear(screen.getByLabelText('Threshold'));
         await userEvent.type(screen.getByLabelText('Threshold'), '250');
         await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+        // Assert
         await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+        expect(save).toHaveBeenLastCalledWith({ ...switches, rate_notifications: [rule, otherRule, { ...rule, threshold: 250 }] });
+
+        // Act
         await userEvent.click(screen.getByRole('button', { name: 'Edit 5,000 events in 30 minutes' }));
         await userEvent.clear(screen.getByLabelText('Threshold'));
         await userEvent.type(screen.getByLabelText('Threshold'), '9000');
         await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+        // Assert
         await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+        expect(save).toHaveBeenLastCalledWith({ ...switches, rate_notifications: [rule, { ...otherRule, threshold: 9000 }] });
+
+        // Act
         await userEvent.click(screen.getByRole('button', { name: 'Remove 100 errors in 5 minutes' }));
 
         // Assert
-        expect(save.mock.calls).toEqual([
-            [{ ...switches, rate_notifications: [rule, otherRule, { ...rule, threshold: 250 }] }],
-            [{ ...switches, rate_notifications: [rule, { ...otherRule, threshold: 9000 }] }],
-            [{ ...switches, rate_notifications: [otherRule] }]
-        ]);
+        expect(save).toHaveBeenLastCalledWith({ ...switches, rate_notifications: [otherRule] });
+        expect(save).toHaveBeenCalledTimes(3);
+    });
+
+    it.each([
+        { change: 'Remove 100 errors in 5 minutes', name: 'removed' },
+        { change: 'Add Rate Notification', name: 'added in a dialog that is then closed' }
+    ])('blocks other rule changes while a rule is being $name, so they cannot undo it', async ({ change }) => {
+        // Arrange
+        const pending = Promise.withResolvers<void>();
+        renderForm([rule], { save: () => pending.promise });
+        const getButtons = () => ['Add Rate Notification', /^Edit/, /^Remove/].map((name) => screen.getByRole<HTMLButtonElement>('button', { name }));
+
+        // Act
+        await userEvent.click(screen.getByRole('button', { name: change }));
+        if (screen.queryByRole('alertdialog')) {
+            await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+            await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+        }
+
+        // Assert
+        await waitFor(() => expect(getButtons().map((button) => button.disabled)).toEqual([true, true, true]));
+
+        // Act
+        pending.resolve();
+
+        // Assert
+        await waitFor(() => expect(getButtons().map((button) => button.disabled)).toEqual([false, false, false]));
     });
 
     it('keeps the dialog open with the entered values when saving fails', async () => {
