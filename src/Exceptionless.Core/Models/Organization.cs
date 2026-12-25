@@ -214,6 +214,11 @@ public class Organization : IData, IOwnedByOrganizationWithIdentity, IHaveDates,
     /// </summary>
     public DataDictionary? Data { get; set; }
 
+    /// <summary>
+    /// Emails members when usage reaches a share of the monthly allowance. Null means the alerts were never set up.
+    /// </summary>
+    public OrganizationBudgetAlertSettings? BudgetAlertSettings { get; set; }
+
     public DateTime CreatedUtc { get; set; }
     public DateTime UpdatedUtc { get; set; }
     public bool IsDeleted { get; set; }
@@ -307,6 +312,18 @@ public class Organization : IData, IOwnedByOrganizationWithIdentity, IHaveDates,
                 yield return new ValidationResult("The suspended by user id cannot be set while an organization is not suspended.",
                     [nameof(SuspendedByUserId)]);
             }
+        }
+
+        if (BudgetAlertSettings is { Enabled: true, Thresholds.Count: 0 })
+        {
+            yield return new ValidationResult("At least one threshold is required when budget alerts are enabled.",
+                [nameof(BudgetAlertSettings)]);
+        }
+
+        if (BudgetAlertSettings is not null && BudgetAlertSettings.Thresholds.Any(t => t is < 1 or > 99))
+        {
+            yield return new ValidationResult("Budget alert thresholds must be between 1 and 99.",
+                [nameof(BudgetAlertSettings)]);
         }
     }
 }
