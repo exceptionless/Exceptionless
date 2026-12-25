@@ -133,7 +133,7 @@ public class BootstrapperTests
             new("EnableAccountCreation", "true"),
             new("EnableActiveDirectoryAuth", "true"),
             new("ConnectionStrings:Cache", "provider=redis;server=\"cache.example.test:6380,password=cache-password-secret-canary,abortConnect=false\""),
-            new("ConnectionStrings:MessageBus", "provider=rabbitmq;server=amqp://ignored.example.test"),
+            new("ConnectionStrings:MessageBus", "provider=rabbitmq"),
             new("ConnectionStrings:RabbitMQ", "amqps://rabbit-user:rabbit-password-secret-canary@rabbit.example.test:5671/vhost?heartbeat=10"),
             new("ConnectionStrings:Queue", "provider=sqs;serviceurl=\"https://queue-user:queue-password-secret-canary@queue.example.test/v1?token=queue-token-secret-canary\";region=us-east-2;accesskey=queue-access-key-secret-canary;secretkey=queue-secret-key-secret-canary"),
             new("ConnectionStrings:Storage", "provider=azurestorage;BlobEndpoint=\"https://storage-user:storage-password-secret-canary@visibleaccount.blob.core.windows.net/container?sig=storage-signature-secret-canary\";AccountName=visibleaccount;AccountKey=storage-account-key-secret-canary;region=us-central-1"),

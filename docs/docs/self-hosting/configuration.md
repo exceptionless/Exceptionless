@@ -90,7 +90,7 @@ not in YAML, and restart the container after you change them.
 ## Connection strings
 
 Connection strings use `key=value` pairs separated by semicolons. The Cache, Queue, MessageBus, and Storage connection
-strings name a `provider`. If another connection string has the provider's name, its values are added, so
+strings name a `provider` in lowercase. If another connection string has the provider's name, its values are added, so
 `provider=redis` reuses `EX_ConnectionStrings__Redis`.
 
 | Environment variable                  | Example                                     | What it does                                                                                                                                                                                         |

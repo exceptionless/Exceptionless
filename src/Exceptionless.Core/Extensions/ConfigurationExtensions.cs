@@ -1,4 +1,5 @@
-﻿using Foundatio.Utility;
+﻿using System.Text.RegularExpressions;
+using Foundatio.Utility;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -46,38 +47,42 @@ public static class ConfigurationExtensions
     }
 
     /// <summary>
-    /// Parses a key=value connection string. Errors name the setting but not its value, which can contain credentials.
+    /// Parses a key=value connection string. A Redis or RabbitMQ value without an "=" is returned as the server.
+    /// Errors name the setting but not its value, which can contain credentials.
     /// </summary>
     public static Dictionary<string, string?> ParseConnectionString(this IConfiguration config, string name)
     {
+        string? connectionString = config.GetConnectionString(name);
         try
         {
-            return config.GetConnectionString(name).ParseConnectionString();
+            return connectionString.ParseConnectionString();
         }
         catch (ArgumentException)
         {
+            // For example: provider=rabbitmq;amqp://localhost
+            var match = Regex.Match(connectionString!, @"^\s*(?i:provider)\s*=\s*(redis|rabbitmq)\s*;(.+?)[;\s]*$", RegexOptions.Singleline);
+            if (match.Success)
+                return new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase) { ["provider"] = match.Groups[1].Value, ["server"] = match.Groups[2].Value };
+
             throw new ArgumentException($"ConnectionStrings:{name} must contain key=value pairs separated by semicolons.");
         }
     }
 
     /// <summary>
-    /// Gets a connection string in the driver's own format. An inline value wins over the one named after the provider,
-    /// and an inline server=... is only the fallback.
+    /// Gets a connection string in the driver's own format: the inline value, or else the one named after the provider.
     /// </summary>
     public static string? GetNativeConnectionString(this IConfiguration config, string provider, Dictionary<string, string?> inline)
     {
-        var shared = config.GetConnectionString(provider).ParseConnectionString(defaultKey: "server");
-        return JoinNativeConnectionString(inline)
-            ?? JoinNativeConnectionString(shared)
-            ?? shared.GetValueOrDefault("server")
-            ?? inline.GetValueOrDefault("server");
+        return GetNativeConnectionString(inline)
+            ?? GetNativeConnectionString(config.GetConnectionString(provider).ParseConnectionString(defaultKey: "server"));
     }
 
-    // The key=value parser splits a native value at its first "=", or returns it whole as "server" when it can't.
-    private static string? JoinNativeConnectionString(Dictionary<string, string?> data)
+    // The parser splits a native value at its first "=" and unescapes "==" before that, so put both back.
+    private static string? GetNativeConnectionString(Dictionary<string, string?> data)
     {
-        string native = String.Join(';', data.Where(p => p.Key.ToLowerInvariant() is not ("provider" or "server")).Select(p => $"{p.Key}={p.Value}"));
-        return native.Length > 0 ? native : null;
+        var pairs = data.Where(p => p.Key.ToLowerInvariant() is not ("provider" or "server")).Select(p => $"{p.Key.Replace("=", "==")}={p.Value}");
+        string native = String.Join(';', pairs);
+        return native.Length > 0 ? native : data.GetValueOrDefault("server");
     }
 
     public static Dictionary<string, object> ToDictionary(this IConfiguration section, params string[] sectionsToSkip)

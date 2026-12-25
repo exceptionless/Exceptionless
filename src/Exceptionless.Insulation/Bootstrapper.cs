@@ -174,7 +174,7 @@ public class Bootstrapper
         }
         catch (Exception)
         {
-            throw new ArgumentException("ConnectionStrings:MessageBus needs a RabbitMQ URI such as amqp://user:password@host:5672/vhost. Set it in ConnectionStrings:RabbitMQ, or as server=\"...\" in ConnectionStrings:MessageBus.");
+            throw new ArgumentException("ConnectionStrings:MessageBus needs a RabbitMQ URI such as amqp://user:password@host:5672/vhost, inline or in ConnectionStrings:RabbitMQ.");
         }
     }
 
@@ -189,7 +189,7 @@ public class Bootstrapper
         }
         catch (Exception) { }
 
-        throw new ArgumentException($"ConnectionStrings:{name} needs a Redis connection string such as host:6379,password=...,ssl=true. Set it in ConnectionStrings:Redis, or as server=\"...\" in ConnectionStrings:{name}.");
+        throw new ArgumentException($"ConnectionStrings:{name} needs a StackExchange.Redis connection string such as host:6379,password=...,ssl=true, inline or in ConnectionStrings:Redis.");
     }
 
     private static void RegisterQueue(IServiceCollection container, QueueOptions options, bool runMaintenanceTasks)

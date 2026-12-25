@@ -161,8 +161,9 @@ public static class SensitiveDataLogging
             return connectionString;
 
         // The other parsers accept a URI and treat its credentials as part of a key or host name.
-        if (Uri.TryCreate(connectionString, UriKind.Absolute, out var uri) && !String.IsNullOrEmpty(uri.Host))
-            return SanitizeUri(connectionString);
+        string? safeUri = SanitizeUri(connectionString);
+        if (!String.Equals(safeUri, connectionString, StringComparison.Ordinal))
+            return safeUri;
 
         if (String.Equals(provider, "redis", StringComparison.OrdinalIgnoreCase)
             && TrySanitizeRedisConnectionString(connectionString, out string? safeRedisConnectionString))
@@ -177,10 +178,6 @@ public static class SensitiveDataLogging
         }
         catch (ArgumentException)
         {
-            string? safeUri = SanitizeUri(connectionString);
-            if (!String.Equals(safeUri, connectionString, StringComparison.Ordinal))
-                return safeUri;
-
             return RedactCommaSeparatedSecrets(connectionString);
         }
     }

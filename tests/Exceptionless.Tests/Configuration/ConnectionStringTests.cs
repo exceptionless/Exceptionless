@@ -10,6 +10,7 @@ public class ConnectionStringTests(ITestOutputHelper output) : TestWithLoggingBa
 {
     private const string Redis = "localhost:6379,ssl=true,password=a=b";
     private const string RabbitMQ = "amqps://user:p%40ss@localhost:5671/my%2Fvhost?heartbeat=10";
+    private const string RabbitMQWithoutQuery = "amqp://user:p%40ss@localhost:5672/my%2Fvhost";
 
     // service, its connection string, shared name, shared connection string, expected provider, expected connection string
     public static TheoryData<string, string?, string?, string?, string?, string?> ValidConnectionStrings()
@@ -17,9 +18,14 @@ public class ConnectionStringTests(ITestOutputHelper output) : TestWithLoggingBa
         var data = new TheoryData<string, string?, string?, string?, string?, string?>
         {
             { "MessageBus", "provider=rabbitmq", "RabbitMQ", RabbitMQ, "rabbitmq", RabbitMQ },
-            { "MessageBus", "provider=rabbitmq", "RabbitMQ", "amqp://localhost", "rabbitmq", "amqp://localhost" },
-            { "MessageBus", $"provider=rabbitmq;server={RabbitMQ}", null, null, "rabbitmq", RabbitMQ },
+            { "MessageBus", "provider=rabbitmq", "RabbitMQ", RabbitMQWithoutQuery, "rabbitmq", RabbitMQWithoutQuery },
             { "MessageBus", $"provider=rabbitmq;{RabbitMQ}", null, null, "rabbitmq", RabbitMQ },
+            { "MessageBus", $"provider=rabbitmq;{RabbitMQWithoutQuery};", null, null, "rabbitmq", RabbitMQWithoutQuery },
+            { "MessageBus", $"provider=rabbitmq;server={RabbitMQ}", null, null, "rabbitmq", RabbitMQ },
+            { "MessageBus", "provider=rabbitmq", "RabbitMQ", "amqp://user:YWI==@localhost?heartbeat=10", "rabbitmq", "amqp://user:YWI==@localhost?heartbeat=10" },
+            { "MessageBus", "provider=redis", "Redis", $"{Redis};", "redis", Redis },
+            { "MessageBus", "provider=redis", "Redis", "localhost:6379,password=\"a;b\"", "redis", "localhost:6379,password=a;b" },
+            { "MessageBus", "provider=redis", "Redis", "localhost:6379,password=a\"b", "redis", "localhost:6379,password=a\"b" },
             { "Cache", "", "Redis", Redis, "", null },
             { "Cache", "provider=redis", "MessageBus", $"provider=redis;{Redis}", "redis", null },
             { "Queue", "provider=sqs;region=us-east-1", "sqs", "accesskey=a;secretkey=b", "sqs", "region=us-east-1;accesskey=a;secretkey=b" },
@@ -34,13 +40,10 @@ public class ConnectionStringTests(ITestOutputHelper output) : TestWithLoggingBa
             data.Add(service, null, "Redis", Redis, "redis", Redis);
             data.Add(service, null, "Redis", "localhost:6379", "redis", "localhost:6379");
             data.Add(service, "provider=redis;", "Redis", Redis, "redis", Redis);
-            data.Add(service, "provider=redis", "Redis", $"{Redis};", "redis", Redis);
             data.Add(service, "provider=redis", "Redis", "localhost:6379", "redis", "localhost:6379");
-            data.Add(service, "provider=redis;server=ignored:6380", "Redis", Redis, "redis", Redis);
-            data.Add(service, $"provider=redis;server=\"{Redis}\"", null, null, "redis", Redis);
-            data.Add(service, $"provider=redis;{Redis}", "Redis", "other:6379,password=b", "redis", Redis);
-            data.Add(service, "provider=redis", "Redis", "localhost:6379,password=\"a;b\"", "redis", "localhost:6379,password=a;b");
-            data.Add(service, "provider=redis", "Redis", "localhost:6379,password=a\"b", "redis", "localhost:6379,password=a\"b");
+            data.Add(service, $"provider=redis;server=\"{Redis}\"", "Redis", "ignored:6379,password=b", "redis", Redis);
+            data.Add(service, $"provider=redis;{Redis}", "Redis", "ignored:6379,password=b", "redis", Redis);
+            data.Add(service, "provider=redis;localhost:6379", "Redis", "ignored:6379,password=b", "redis", "localhost:6379");
         }
 
         return data;
@@ -76,7 +79,7 @@ public class ConnectionStringTests(ITestOutputHelper output) : TestWithLoggingBa
     [InlineData("MessageBus", "provider=redis", "Redis", "redis://user:hunter2@localhost:6379?ssl=true")]
     [InlineData("MessageBus", "provider=redis;password=hunter2", null, null)]
     [InlineData("MessageBus", "provider=rabbitmq", "RabbitMQ", "user:hunter2@localhost:5672")]
-    [InlineData("MessageBus", "provider=rabbitmq;amqp://user:hunter2@localhost", null, null)]
+    [InlineData("MessageBus", "provider=rabbitmq;https://user:hunter2@localhost", null, null)]
     [InlineData("MessageBus", "provider=rabbitmq", null, null)]
     [InlineData("Queue", "provider=sqs;hunter2", null, null)]
     [InlineData("Storage", "provider=s3;hunter2", null, null)]
