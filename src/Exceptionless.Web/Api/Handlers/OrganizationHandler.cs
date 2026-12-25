@@ -315,9 +315,15 @@ public class OrganizationHandler(
         if (!String.IsNullOrEmpty(after) && !after.StartsWith("in_", StringComparison.Ordinal))
             after = "in_" + after;
 
-        var invoiceOptions = new InvoiceListOptions { Customer = organization.StripeCustomerId, Limit = message.Limit + 1, EndingBefore = before, StartingAfter = after };
-        var invoices = mapper.MapToInvoiceGridModels(await stripeBillingClient.ListInvoicesAsync(invoiceOptions));
-        return new PagedResult<InvoiceGridModel>(invoices.Take(message.Limit).ToList(), invoices.Count > message.Limit);
+        var invoiceOptions = new InvoiceListOptions { Customer = organization.StripeCustomerId, Limit = Pagination.GetLimit(message.Limit), EndingBefore = before, StartingAfter = after };
+        var stripeInvoices = await stripeBillingClient.ListInvoicesAsync(invoiceOptions);
+        var invoices = mapper.MapToInvoiceGridModels(stripeInvoices);
+
+        // Stripe reports whether there are more invoices in the direction being paged. The other direction always has the invoice the cursor came from.
+        bool isPagingToNewerInvoices = !String.IsNullOrEmpty(before);
+        bool hasNewerInvoices = isPagingToNewerInvoices ? stripeInvoices.HasMore : !String.IsNullOrEmpty(after);
+        bool hasOlderInvoices = isPagingToNewerInvoices || stripeInvoices.HasMore;
+        return new PagedResult<InvoiceGridModel>(invoices, hasOlderInvoices, Before: hasNewerInvoices ? invoices.FirstOrDefault()?.Id : null, After: invoices.LastOrDefault()?.Id);
     }
 
     public async Task<Result<IReadOnlyCollection<BillingPlan>>> Handle(GetPlans message)

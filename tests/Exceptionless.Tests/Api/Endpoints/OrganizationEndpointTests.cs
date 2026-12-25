@@ -10,12 +10,15 @@ using Exceptionless.Core.Services;
 using Exceptionless.Core.Utility;
 using Exceptionless.Tests.Extensions;
 using Exceptionless.Tests.Utility;
+using Exceptionless.Web.Api.Infrastructure;
 using Exceptionless.Web.Models;
 using Exceptionless.Web.Utility;
 using FluentRest;
 using Foundatio.Repositories;
 using Foundatio.Repositories.Utility;
+using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Net.Http.Headers;
 using Stripe;
 using Xunit;
 using WebInvoice = Exceptionless.Web.Models.Invoice;
@@ -2601,38 +2604,80 @@ public sealed class OrganizationEndpointTests : IntegrationTestsBase
     }
 
     [Fact]
-    public async Task GetInvoicesAsync_StripeCustomer_ReturnsMappedInvoicesAndPagination()
+    public async Task GetInvoicesAsync_MoreInvoicesThanOnePage_LinksReachEveryInvoiceInBothDirections()
     {
         // Arrange
         await SetStripeCustomerIdAsync(SampleDataService.TEST_ORG_ID, "cus_test");
-        StripeBillingClient.Invoices.AddRange(
-        [
-            CreateStripeInvoice("in_first", "cus_test", new DateTime(2025, 1, 1, 0, 0, 0, DateTimeKind.Utc)),
-            CreateStripeInvoice("in_second", "cus_test", new DateTime(2025, 2, 1, 0, 0, 0, DateTimeKind.Utc)),
-            CreateStripeInvoice("in_third", "cus_test", new DateTime(2025, 3, 1, 0, 0, 0, DateTimeKind.Utc))
-        ]);
+        for (int month = 5; month >= 1; month--)
+            StripeBillingClient.Invoices.Add(CreateStripeInvoice($"in_{month}", "cus_test", new DateTime(2025, month, 1, 0, 0, 0, DateTimeKind.Utc)));
 
         // Act
-        var invoices = await WithBillingEnabledAsync(() =>
-            SendRequestAsAsync<List<InvoiceGridModel>>(r => r
-                .AsTestOrganizationUser()
-                .AppendPaths("organizations", SampleDataService.TEST_ORG_ID, "invoices")
-                .QueryString("before", "before_cursor")
-                .QueryString("after", "in_after_cursor")
-                .QueryString("limit", 2)
-                .StatusCodeShouldBeOk()
-            ));
+        var firstPage = await GetInvoicePageAsync("?limit=2");
+        var secondPage = await GetInvoicePageAsync(firstPage.Next);
+        var lastPage = await GetInvoicePageAsync(secondPage.Next);
+        var previousPage = await GetInvoicePageAsync(lastPage.Previous);
+        var newestPage = await GetInvoicePageAsync(previousPage.Previous);
+        var stripeCursorPage = await GetInvoicePageAsync("?limit=2&after=in_4");
 
         // Assert
-        Assert.NotNull(invoices);
-        Assert.Equal(2, invoices.Count);
-        Assert.Equal("first", invoices[0].Id);
-        Assert.Equal("second", invoices[1].Id);
-        Assert.NotNull(StripeBillingClient.LastInvoiceListOptions);
-        Assert.Equal("cus_test", StripeBillingClient.LastInvoiceListOptions.Customer);
-        Assert.Equal(3, StripeBillingClient.LastInvoiceListOptions.Limit);
-        Assert.Equal("in_before_cursor", StripeBillingClient.LastInvoiceListOptions.EndingBefore);
-        Assert.Equal("in_after_cursor", StripeBillingClient.LastInvoiceListOptions.StartingAfter);
+        Assert.Equal(["5", "4"], firstPage.Ids);
+        Assert.Null(firstPage.Previous);
+        Assert.Equal(["3", "2"], secondPage.Ids);
+        Assert.NotNull(secondPage.Previous);
+        Assert.Equal(["1"], lastPage.Ids);
+        Assert.Null(lastPage.Next);
+        Assert.Equal(["3", "2"], previousPage.Ids);
+        Assert.NotNull(previousPage.Next);
+        Assert.Equal(["5", "4"], newestPage.Ids);
+        Assert.Null(newestPage.Previous);
+        Assert.NotNull(newestPage.Next);
+        Assert.Equal(["3", "2"], stripeCursorPage.Ids);
+        Assert.Equal("cus_test", StripeBillingClient.LastInvoiceListOptions?.Customer);
+
+        async Task<(string[] Ids, string? Previous, string? Next)> GetInvoicePageAsync(string? query)
+        {
+            Assert.NotNull(query);
+            var parameters = QueryHelpers.ParseQuery(query);
+            var response = await WithBillingEnabledAsync(() => SendRequestAsync(r =>
+            {
+                r.AsTestOrganizationUser().AppendPaths("organizations", SampleDataService.TEST_ORG_ID, "invoices").StatusCodeShouldBeOk();
+                foreach (var parameter in parameters)
+                    r.QueryString(parameter.Key, parameter.Value.ToString());
+            }));
+
+            var invoices = await response.DeserializeAsync<List<InvoiceGridModel>>();
+            Assert.NotNull(invoices);
+            return (invoices.Select(i => i.Id).ToArray(), GetLinkQuery(response, "previous"), GetLinkQuery(response, "next"));
+        }
+
+        static string? GetLinkQuery(HttpResponseMessage response, string relation)
+        {
+            if (!response.Headers.TryGetValues(HeaderNames.Link, out var links))
+                return null;
+
+            string? link = links.SingleOrDefault(l => l.EndsWith($"rel=\"{relation}\"", StringComparison.Ordinal));
+            return link?[link.IndexOf('?')..link.IndexOf('>')];
+        }
+    }
+
+    [Theory]
+    [InlineData(100, 100)]
+    [InlineData(500, 100)]
+    [InlineData(0, Pagination.DefaultLimit)]
+    public async Task GetInvoicesAsync_LimitOutsideStripeRange_RequestsLimitStripeAccepts(int limit, int expectedLimit)
+    {
+        // Arrange
+        await SetStripeCustomerIdAsync(SampleDataService.TEST_ORG_ID, "cus_test");
+
+        // Act
+        await WithBillingEnabledAsync(() => SendRequestAsync(r => r
+            .AsTestOrganizationUser()
+            .AppendPaths("organizations", SampleDataService.TEST_ORG_ID, "invoices")
+            .QueryString("limit", limit)
+            .StatusCodeShouldBeOk()));
+
+        // Assert
+        Assert.Equal(expectedLimit, StripeBillingClient.LastInvoiceListOptions?.Limit);
     }
 
     [Fact]

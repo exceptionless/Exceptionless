@@ -6,7 +6,7 @@ public interface IStripeBillingClient
 {
     Task<Stripe.Invoice?> GetInvoiceAsync(string id);
 
-    Task<IReadOnlyCollection<Stripe.Invoice>> ListInvoicesAsync(InvoiceListOptions options);
+    Task<StripeList<Stripe.Invoice>> ListInvoicesAsync(InvoiceListOptions options);
 
     IAsyncEnumerable<Stripe.Invoice> ListInvoicesAutoPagingAsync(InvoiceListOptions options);
 

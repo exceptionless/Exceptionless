@@ -108,10 +108,34 @@ public sealed class FakeStripeBillingClient : IStripeBillingClient
         return Task.FromResult(Invoices.FirstOrDefault(invoice => String.Equals(invoice.Id, id, StringComparison.Ordinal)) ?? Invoice);
     }
 
-    public Task<IReadOnlyCollection<Stripe.Invoice>> ListInvoicesAsync(InvoiceListOptions options)
+    /// <summary>
+    /// Pages through <see cref="Invoices"/> like Stripe: newest first, with HasMore describing the direction being paged.
+    /// </summary>
+    public Task<StripeList<Stripe.Invoice>> ListInvoicesAsync(InvoiceListOptions options)
     {
         LastInvoiceListOptions = options;
-        return Task.FromResult<IReadOnlyCollection<Stripe.Invoice>>(Invoices.ToList());
+
+        int limit = (int)(options.Limit ?? 10);
+        if (limit is < 1 or > 100)
+            throw new StripeException("Invalid limit: must be between 1 and 100");
+
+        var invoices = Invoices.ToList();
+        if (options.StartingAfter is not null)
+            invoices = invoices.Skip(IndexOf(options.StartingAfter) + 1).ToList();
+        if (options.EndingBefore is not null)
+            invoices = invoices.Take(IndexOf(options.EndingBefore)).ToList();
+
+        return Task.FromResult(new StripeList<Stripe.Invoice>
+        {
+            Data = (options.EndingBefore is null ? invoices.Take(limit) : invoices.TakeLast(limit)).ToList(),
+            HasMore = invoices.Count > limit
+        });
+
+        int IndexOf(string id)
+        {
+            int index = Invoices.FindIndex(invoice => String.Equals(invoice.Id, id, StringComparison.Ordinal));
+            return index >= 0 ? index : throw new StripeException($"No such invoice: '{id}'");
+        }
     }
 
     public async IAsyncEnumerable<Stripe.Invoice> ListInvoicesAutoPagingAsync(InvoiceListOptions options)
