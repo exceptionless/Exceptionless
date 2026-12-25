@@ -8,6 +8,8 @@
     import type { ProblemDetails } from '@foundatiofx/fetchclient';
     import type { StockFeatures, Table } from '@tanstack/svelte-table';
 
+    import { goto } from '$app/navigation';
+    import { navigating } from '$app/state';
     import Building2 from '@lucide/svelte/icons/building-2';
     import Columns3 from '@lucide/svelte/icons/columns-3';
     import House from '@lucide/svelte/icons/house';
@@ -27,6 +29,7 @@
     import * as Tooltip from '#comp/ui/tooltip/index.ts';
     import { toFilter } from '#features/events/components/filters/helpers.svelte.ts';
     import { serializeFilters } from '#features/events/components/filters/helpers.svelte.ts';
+    import { getVisibleUrl } from '#features/navigation/visible-url.ts';
     import { getOrganizationQuery, getOrganizationsQuery } from '#features/organizations/api.svelte.ts';
     import { organization } from '#features/organizations/context.svelte.ts';
     import SavedViewCreateTour from '#features/product-tours/components/saved-view-create-tour.svelte';
@@ -47,6 +50,7 @@
     } from '../api.svelte';
     import { buildColumnSettings } from '../column-settings';
     import { resolveSavedViewDefaults } from '../defaults';
+    import { savedViewHref } from '../slugs';
     import ColumnManagementDialog from './column-management-dialog.svelte';
     import DeleteViewDialog from './delete-view-dialog.svelte';
     import RenameViewDialog from './rename-view-dialog.svelte';
@@ -280,15 +284,26 @@
             return;
         }
 
+        const previousHref = savedViewHref(activeView);
+        const { pathname } = getVisibleUrl();
+        let result: SavedView;
         try {
-            const result = await updateMutation.mutateAsync({
+            result = await updateMutation.mutateAsync({
                 name,
                 slug
             });
-            isRenameDialogOpen = false;
-            toast.success(`View renamed to "${result.name}".`);
         } catch (error) {
             toast.error(getErrorMessage(error, 'Failed to rename view. Please try again.'));
+            return;
+        }
+
+        isRenameDialogOpen = false;
+        // Follow the new URL only if the user has not left the view, or started to, while it was saving.
+        const url = navigating.to?.url ?? getVisibleUrl();
+        if (savedViewHref(result) !== previousHref && url.pathname === pathname) {
+            await openRenamedView(result, pathname, url);
+        } else {
+            toast.success(`View renamed to "${result.name}".`);
         }
     }
 
@@ -359,6 +374,25 @@
     async function openRenameDialog() {
         await tick();
         isRenameDialogOpen = true;
+    }
+
+    async function openRenamedView(renamedView: SavedView, previousPathname: string, url = getVisibleUrl()) {
+        // The user may have changed filters or left the view before retrying from the toast.
+        const isStillOpen = url.pathname === previousPathname;
+        const href = savedViewHref(renamedView);
+        try {
+            await goto(isStillOpen ? `${href}${url.search}${url.hash}` : href, {
+                replace: isStillOpen
+            });
+            toast.success(`View renamed to "${renamedView.name}".`);
+        } catch {
+            toast.error('View renamed, but the new URL could not be opened.', {
+                action: {
+                    label: 'Open renamed view',
+                    onClick: () => openRenamedView(renamedView, previousPathname)
+                }
+            });
+        }
     }
 
     async function openSaveDialog() {

@@ -255,7 +255,8 @@ test('events saved view can be saved, renamed, loaded, and deleted', async ({ e2
     const suffix = journey.run.slice(-36);
     const viewName = `E2E Events ${suffix}`;
     const renamedViewName = `E2E Events Renamed ${suffix}`;
-    const viewSlug = savedViewSlug(viewName);
+    const initialViewSlug = savedViewSlug(viewName);
+    const viewSlug = savedViewSlug(renamedViewName);
 
     await test.step('submit a representative event', async () => {
         await journey.submitRepresentativeEvent();
@@ -272,28 +273,59 @@ test('events saved view can be saved, renamed, loaded, and deleted', async ({ e2
         const dialog = page.getByRole('dialog', { name: 'Save View' });
         await expect(dialog).toBeVisible();
         await dialog.getByLabel('Name', { exact: true }).fill(viewName);
-        await expect(dialog.getByLabel('URL name', { exact: true })).toHaveValue(viewSlug);
+        await expect(dialog.getByLabel('URL name', { exact: true })).toHaveValue(initialViewSlug);
         await dialog.getByRole('button', { name: 'Save' }).click();
         await expect(dialog).toBeHidden({ timeout: 30_000 });
 
         await expect(page.getByRole('heading', { name: viewName })).toBeVisible({ timeout: 30_000 });
-        await expect(page).toHaveURL(new RegExp(`/event/${escapeRegExp(viewSlug)}(?:[?#]|$)`));
+        await expect(page).toHaveURL(new RegExp(`/event/${escapeRegExp(initialViewSlug)}(?:[?#]|$)`));
         await expect(getVisibleText(page, journey.message)).toBeVisible();
     });
 
-    await test.step('rename the saved view and keep the saved route active', async () => {
+    await test.step('rename the saved view and follow its new URL with the current filters', async () => {
+        // Arrange
+        const dateFilter = page.getByRole('button', { name: /^Date/ }).filter({ visible: true }).first();
+        await dateFilter.click();
+        await page.getByRole('button', { name: 'Last 30 days' }).click();
+        await expect(page).toHaveURL(/[?&]time=30d(?:&|$)/);
+        const firstChip = page.locator('[data-filter-chip]').first();
+        await expect(firstChip).toContainText('Date');
+        await page
+            .getByRole('button', { name: /^Reference/ })
+            .filter({ visible: true })
+            .first()
+            .click();
+        await page.getByRole('button', { name: 'Move filter left' }).click();
+        await page.keyboard.press('Escape');
+        await expect(firstChip).toContainText('Reference');
+        const rowCheckbox = page.getByRole('checkbox', { name: 'Select row' }).filter({ visible: true }).first();
+        await rowCheckbox.click();
+        await expect(rowCheckbox).toBeChecked();
+
+        // Act
         await openViewMenu(page);
         await page.getByRole('menuitem', { exact: true, name: 'Rename' }).click();
 
         const dialog = page.getByRole('dialog', { name: 'Rename View' });
-        await expect(dialog).toBeVisible();
         await dialog.getByLabel('Name', { exact: true }).fill(renamedViewName);
         await dialog.getByLabel('URL name', { exact: true }).fill(viewSlug);
         await dialog.getByRole('button', { name: 'Rename' }).click();
-        await expect(dialog).toBeHidden({ timeout: 30_000 });
 
+        // Assert
+        await expect(dialog).toBeHidden({ timeout: 30_000 });
+        await expect(page).toHaveURL((url) => url.pathname === `/event/${viewSlug}` && url.searchParams.get('time') === '30d');
         await expect(page.getByRole('heading', { name: renamedViewName })).toBeVisible({ timeout: 30_000 });
-        await expect(page).toHaveURL(new RegExp(`/event/${escapeRegExp(viewSlug)}(?:[?#]|$)`));
+        await expect(getVisibleText(page, journey.message)).toBeVisible();
+        await expect(firstChip).toContainText('Reference');
+        await expect(rowCheckbox).toBeChecked();
+
+        // Act: the renamed view must keep loading, not just keep its last results.
+        const reloaded = page.waitForRequest((request) => /\/events$/.test(new URL(request.url()).pathname) && request.url().includes('now-90d'));
+        await dateFilter.click();
+        await page.getByRole('button', { name: 'Last 90 days' }).click();
+
+        // Assert
+        await reloaded;
         await expect(getVisibleText(page, journey.message)).toBeVisible();
     });
 
