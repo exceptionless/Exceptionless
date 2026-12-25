@@ -100,8 +100,10 @@ public sealed class ViewOrganizationTests : TestWithLoggingBase
         Assert.Equal([15_000, 75_000, 75_000, 15_000, 15_000, 15_000], GetLimitsSinceJanuary(organization));
     }
 
-    [Fact]
-    public void EnsureUsage_LimitRecordedAfterBonusEnded_IsNotReduced()
+    [Theory]
+    [InlineData(1)]
+    [InlineData(3)]
+    public void EnsureUsage_LimitRecordedAfterBonusEnded_IsNotReduced(int recordedMonth)
     {
         // Arrange: the old plan's limit happens to equal the new plan's limit plus a bonus that ended before it was recorded.
         var organization = new ViewOrganization
@@ -111,7 +113,7 @@ public sealed class ViewOrganizationTests : TestWithLoggingBase
             BonusExpiration = GetMonthUtc(1),
             Usage =
             [
-                new UsageInfo { Date = GetMonthUtc(1), Limit = 75_000 },
+                new UsageInfo { Date = GetMonthUtc(recordedMonth), Limit = 75_000 },
                 new UsageInfo { Date = GetMonthUtc(5), Limit = 15_000 }
             ]
         };

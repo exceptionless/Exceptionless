@@ -76,13 +76,11 @@ public static class ViewOrganizationExtensions
 
     public static void EnsureUsage(this ViewOrganization organization, TimeProvider timeProvider)
     {
-        var startDate = timeProvider.GetUtcNow().UtcDateTime.SubtractMonths(11).StartOfMonth();
+        var currentMonthUtc = timeProvider.GetUtcNow().UtcDateTime.StartOfMonth();
 
-        while (startDate <= timeProvider.GetUtcNow().UtcDateTime.StartOfMonth())
-        {
-            organization.GetUsage(startDate, timeProvider);
-            startDate = startDate.AddMonths(1).StartOfMonth();
-        }
+        // Start with the newest month, because an estimate looks at earlier months and must only find recorded limits there.
+        for (int monthsAgo = 0; monthsAgo < 12; monthsAgo++)
+            organization.GetUsage(currentMonthUtc.AddMonths(-monthsAgo), timeProvider);
     }
 
     public static UsageInfo GetCurrentUsage(this ViewOrganization organization, TimeProvider timeProvider)
