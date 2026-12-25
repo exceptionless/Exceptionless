@@ -197,7 +197,7 @@ line means.
 
 The **Billing** tab lists your payments with their **Payment Number**, **Date**, **Amount**, and **Status**, such as
 **Paid**, **Payment due**, or **Credit issued**. Click a payment, or choose **View Payment** from its menu, to open a
-receipt that you can print or save.
+receipt that you can print or save. The newest payments are first; use the arrows below the list to see older ones.
 
 ## Delete an organization
 

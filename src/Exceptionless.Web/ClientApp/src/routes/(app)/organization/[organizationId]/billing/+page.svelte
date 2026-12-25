@@ -2,6 +2,8 @@
     import { PUBLIC_STRIPE_PUBLISHABLE_KEY } from '$app/env/public';
     import { resolve } from '$app/paths';
     import { page } from '$app/state';
+    import ChevronLeft from '@lucide/svelte/icons/chevron-left';
+    import ChevronRight from '@lucide/svelte/icons/chevron-right';
     import CreditCard from '@lucide/svelte/icons/credit-card';
     import File from '@lucide/svelte/icons/file';
     import MoreHorizontal from '@lucide/svelte/icons/more-horizontal';
@@ -10,6 +12,7 @@
     import Currency from '#comp/formatters/currency.svelte';
     import DateTime from '#comp/formatters/date-time.svelte';
     import { A } from '#comp/typography/index.ts';
+    import * as ButtonGroup from '#comp/ui/button-group/index.ts';
     import { Button } from '#comp/ui/button/index.ts';
     import * as DropdownMenu from '#comp/ui/dropdown-menu/index.ts';
     import { Skeleton } from '#comp/ui/skeleton/index.ts';
@@ -28,7 +31,25 @@
         }
     });
 
+    const params = createQueryParameters({
+        defaults: {
+            changePlan: false
+        },
+        history: 'push',
+        schema: {
+            after: 'string',
+            before: 'string',
+            changePlan: 'boolean'
+        }
+    });
+
     const invoicesQuery = getInvoicesQuery({
+        get params() {
+            return {
+                after: params.after ?? undefined,
+                before: params.before ?? undefined
+            };
+        },
         route: {
             get organizationId() {
                 return page.params.organizationId!;
@@ -36,17 +57,10 @@
         }
     });
 
-    const canChangePlan = $derived(organizationQuery.isSuccess && !!PUBLIC_STRIPE_PUBLISHABLE_KEY);
+    const newerInvoicesCursor = $derived(invoicesQuery.data?.meta.links.previous?.before);
+    const olderInvoicesCursor = $derived(invoicesQuery.data?.meta.links.next?.after);
 
-    const params = createQueryParameters({
-        defaults: {
-            changePlan: false
-        },
-        history: 'push',
-        schema: {
-            changePlan: 'boolean'
-        }
-    });
+    const canChangePlan = $derived(organizationQuery.isSuccess && !!PUBLIC_STRIPE_PUBLISHABLE_KEY);
 
     let changePlanDialogOpen = $state(!!params.changePlan);
 
@@ -71,6 +85,20 @@
 
     function handleViewStripeInvoice(invoiceId: string) {
         window.open(`https://manage.stripe.com/invoices/in_${encodeURIComponent(invoiceId)}`, '_blank');
+    }
+
+    function showNewerInvoices() {
+        params.update({
+            after: undefined,
+            before: newerInvoicesCursor
+        });
+    }
+
+    function showOlderInvoices() {
+        params.update({
+            after: olderInvoicesCursor,
+            before: undefined
+        });
     }
 </script>
 
@@ -170,6 +198,32 @@
                         </Table.Body>
                     </Table.Root>
                 </div>
+                {#if newerInvoicesCursor || olderInvoicesCursor}
+                    <nav class="flex justify-end" aria-label="Invoice pagination">
+                        <ButtonGroup.Root>
+                            <Button
+                                aria-label="Newer invoices"
+                                disabled={!newerInvoicesCursor || invoicesQuery.isPlaceholderData}
+                                onclick={showNewerInvoices}
+                                size="icon"
+                                title="Newer invoices"
+                                variant="outline"
+                            >
+                                <ChevronLeft />
+                            </Button>
+                            <Button
+                                aria-label="Older invoices"
+                                disabled={!olderInvoicesCursor || invoicesQuery.isPlaceholderData}
+                                onclick={showOlderInvoices}
+                                size="icon"
+                                title="Older invoices"
+                                variant="outline"
+                            >
+                                <ChevronRight />
+                            </Button>
+                        </ButtonGroup.Root>
+                    </nav>
+                {/if}
             {/if}
         </div>
     {/if}

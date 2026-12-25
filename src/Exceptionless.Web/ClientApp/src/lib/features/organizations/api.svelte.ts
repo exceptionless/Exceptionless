@@ -122,7 +122,15 @@ export const queryKeys = {
             : ([...queryKeys.type, id] as const),
     ids: (ids: string[] | undefined) => [...queryKeys.type, ...(ids ?? [])] as const,
     invoice: (id: string | undefined) => [...queryKeys.type, 'invoice', id] as const,
-    invoices: (id: string | undefined) => [...queryKeys.type, id, 'invoices'] as const,
+    invoices: (id: string | undefined, params?: GetInvoicesParams) =>
+        [
+            ...queryKeys.type,
+            id,
+            'invoices',
+            {
+                ...params
+            }
+        ] as const,
     list: (mode: 'stats' | undefined) =>
         mode
             ? ([
@@ -192,12 +200,14 @@ export interface GetInvoiceRequest {
     };
 }
 
+export interface GetInvoicesParams {
+    after?: string;
+    before?: string;
+    limit?: number;
+}
+
 export interface GetInvoicesRequest {
-    params?: {
-        after?: string;
-        before?: string;
-        limit?: number;
-    };
+    params?: GetInvoicesParams;
     route: {
         organizationId: string;
     };
@@ -456,6 +466,8 @@ export function getInvoicesQuery(request: GetInvoicesRequest) {
 
     return createQuery<FetchClientResponse<InvoiceGridModel[]>, ProblemDetails>(() => ({
         enabled: () => !!accessToken.current && !!request.route.organizationId,
+        // Keep the current page visible while another one loads, but never show another organization's invoices.
+        placeholderData: (previousData, previousQuery) => (previousQuery?.queryKey[1] === request.route.organizationId ? previousData : undefined),
         queryClient,
         queryFn: async ({ signal }: { signal: AbortSignal }) => {
             const client = useFetchClient();
@@ -469,7 +481,7 @@ export function getInvoicesQuery(request: GetInvoicesRequest) {
 
             return response;
         },
-        queryKey: queryKeys.invoices(request.route.organizationId)
+        queryKey: queryKeys.invoices(request.route.organizationId, request.params)
     }));
 }
 
