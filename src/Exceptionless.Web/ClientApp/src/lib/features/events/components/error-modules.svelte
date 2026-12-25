@@ -48,6 +48,14 @@
         return sortedRows.filter((row) => row.searchText.includes(query));
     });
 
+    // Without this, Escape closes the surrounding event sheet instead of clearing the search.
+    function clearSearchOnEscape(event: KeyboardEvent) {
+        if (event.key === 'Escape' && search) {
+            event.stopPropagation();
+            search = '';
+        }
+    }
+
     function sortBy(column: SortColumn) {
         sortDirection = sortColumn === column && sortDirection === 'ascending' ? 'descending' : 'ascending';
         sortColumn = column;
@@ -74,10 +82,17 @@
     <H3 id={`${id}-heading`}>Modules</H3>
     <div class="flex items-center gap-2">
         <Muted class="whitespace-nowrap" role="status">{visibleRows.length} of {rows.length}</Muted>
-        <SearchInput aria-label="Search modules" bind:value={search} id={`${id}-search`} placeholder="Search name or version" type="search" />
+        <SearchInput
+            aria-label="Search modules"
+            bind:value={search}
+            id={`${id}-search`}
+            onkeydown={clearSearchOnEscape}
+            placeholder="Search name or version"
+            type="search"
+        />
     </div>
 </div>
-<Table.Root aria-labelledby={`${id}-heading`}>
+<Table.Root aria-labelledby={`${id}-heading`} class="table-fixed">
     <Table.Header>
         <Table.Row>
             {@render sortableHead('name', 'Name')}
@@ -86,8 +101,7 @@
     </Table.Header>
     <Table.Body>
         {#each visibleRows as row (row.name)}
-            <!-- only:table-row opts out of the row slide animation, which would run for every row on each keystroke. -->
-            <Table.Row class="only:table-row">
+            <Table.Row>
                 <Table.Cell class="align-top wrap-anywhere whitespace-normal">{row.name}</Table.Cell>
                 <Table.Cell class="align-top wrap-anywhere whitespace-normal">
                     {#each row.versions as version (version)}
@@ -96,7 +110,7 @@
                 </Table.Cell>
             </Table.Row>
         {:else}
-            <Table.Row class="only:table-row">
+            <Table.Row>
                 <Table.Cell colspan={2}>No modules match your search.</Table.Cell>
             </Table.Row>
         {/each}
