@@ -1834,8 +1834,9 @@ public class AuthEndpointTests : IntegrationTestsBase
     }
 
     [Fact]
-    public async Task CancelResetPasswordClearsTokenAsync()
+    public async Task CancelResetPasswordAsync_WhenRetried_LeavesTokenUnusable()
     {
+        // Arrange
         const string email = "cancel-reset-password@exceptionless.io";
         var user = new User
         {
@@ -1847,14 +1848,32 @@ public class AuthEndpointTests : IntegrationTestsBase
         user.MarkEmailAddressVerified();
         user.CreatePasswordResetToken(TimeProvider);
         string token = user.PasswordResetToken!;
-        await _userRepository.AddAsync(user);
+        await _userRepository.AddAsync(user, o => o.ImmediateConsistency());
 
+        // Act
         await SendRequestAsync(r => r
             .Post()
             .AppendPath($"auth/cancel-reset-password/{token}")
             .StatusCodeShouldBeOk()
         );
 
+        await RefreshDataAsync();
+
+        // The browser retries when it never sees the first response.
+        await SendRequestAsync(r => r
+            .Post()
+            .AppendPath($"auth/cancel-reset-password/{token}")
+            .StatusCodeShouldBeOk()
+        );
+
+        await SendRequestAsync(r => r
+            .Post()
+            .AppendPath("auth/reset-password")
+            .Content(new ResetPasswordModel { PasswordResetToken = token, Password = "Password2$" })
+            .StatusCodeShouldBeUnprocessableEntity()
+        );
+
+        // Assert
         var updatedUser = await _userRepository.GetByEmailAddressAsync(email);
         Assert.NotNull(updatedUser);
         Assert.Null(updatedUser.PasswordResetToken);
