@@ -1,0 +1,53 @@
+import { cleanup, render, screen, waitFor } from '@testing-library/svelte';
+import userEvent from '@testing-library/user-event';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import type { ViewProject } from '#features/projects/models.ts';
+
+import ProjectEventLimitCard from './project-event-limit-card.svelte';
+
+const { mutateAsync } = vi.hoisted(() => ({ mutateAsync: vi.fn() }));
+vi.mock('#features/projects/api.svelte.ts', () => ({ updateProject: () => ({ mutateAsync }) }));
+
+describe('ProjectEventLimitCard', () => {
+    afterEach(() => {
+        cleanup();
+        mutateAsync.mockReset();
+    });
+
+    it.each([
+        { current: undefined, entered: '2500', expected: 2500 },
+        { current: 2500, entered: '', expected: null }
+    ])('saves $expected when "$entered" is entered', async ({ current, entered, expected }) => {
+        // Arrange
+        const user = userEvent.setup();
+        render(ProjectEventLimitCard, { project: { id: 'project-id', max_events_per_month: current } as ViewProject });
+        const input = screen.getByLabelText('Maximum events per month');
+
+        // Act
+        await user.clear(input);
+        if (entered) await user.type(input, entered);
+        await user.click(screen.getByRole('button', { name: 'Save event limit' }));
+
+        // Assert
+        await waitFor(() => expect(mutateAsync).toHaveBeenCalledWith({ max_events_per_month: expected }));
+    });
+
+    it('follows changes made elsewhere after a save', async () => {
+        // Arrange
+        const user = userEvent.setup();
+        const projectWith = (max_events_per_month: number) => ({ id: 'project-id', max_events_per_month }) as ViewProject;
+        const { rerender } = render(ProjectEventLimitCard, { project: projectWith(100) });
+        const input = screen.getByLabelText<HTMLInputElement>('Maximum events per month');
+        await user.clear(input);
+        await user.type(input, '200');
+        await user.click(screen.getByRole('button', { name: 'Save event limit' }));
+        await waitFor(() => expect(mutateAsync).toHaveBeenCalledOnce());
+
+        // Act
+        await rerender({ project: projectWith(300) });
+
+        // Assert
+        await waitFor(() => expect(input.value).toBe('300'));
+    });
+});

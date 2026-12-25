@@ -1,4 +1,4 @@
-import { custom, type infer as Infer, object, string } from 'zod';
+import { custom, type infer as Infer, int32, object, string } from 'zod';
 
 import {
     UpdateProjectSchema as GeneratedUpdateProjectSchema,
@@ -29,6 +29,12 @@ export type ClientConfigurationSettingFormData = Infer<typeof ClientConfiguratio
 export const AddProjectSchema = NewProjectSchema.extend({
     name: string().trim().min(1, 'Give your app a name').max(100, 'Name must be at most 100 characters')
 });
+
+/** An empty limit is null, which leaves only the organization's limit. */
+export const ProjectEventLimitSchema = object({
+    max_events_per_month: int32('Enter a whole number of events.').min(1, 'Enter at least 1 event.').nullable()
+});
+export type ProjectEventLimitFormData = Infer<typeof ProjectEventLimitSchema>;
 
 export const UpdateProjectSchema = GeneratedUpdateProjectSchema.partial();
 export type UpdateProjectFormData = Infer<typeof UpdateProjectSchema>;

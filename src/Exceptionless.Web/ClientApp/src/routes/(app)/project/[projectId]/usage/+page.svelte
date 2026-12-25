@@ -14,6 +14,7 @@
     import { organization } from '#features/organizations/context.svelte.ts';
     import { getNextBillingDateUtc, getRemainingEventLimit, ORGANIZATION_USAGE_REFETCH_INTERVAL_MS } from '#features/organizations/utils.ts';
     import { getProjectQuery } from '#features/projects/api.svelte.ts';
+    import ProjectEventLimitCard from '#features/projects/components/project-event-limit-card.svelte';
     import { formatLongDate } from '#shared/dates.ts';
 
     const organizationQuery = getOrganizationQuery({
@@ -66,7 +67,7 @@
                 date: new Date(projItem.date),
                 deleted: projItem.deleted,
                 discarded: projItem.discarded,
-                limit: orgItem?.limit || 0,
+                limit: projItem.limit,
                 organization_total: orgItem?.total || 0,
                 too_big: projItem.too_big,
                 total: projItem.total
@@ -120,6 +121,12 @@
 
             <Small class="text-xs">The usage data above is refreshed periodically and may not reflect current totals.</Small>
         </div>
+    {/if}
+
+    {#if projectQuery.data}
+        {#key projectQuery.data.id}
+            <ProjectEventLimitCard project={projectQuery.data} />
+        {/key}
     {/if}
 </div>
 

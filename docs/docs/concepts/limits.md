@@ -10,6 +10,7 @@ sources:
   - src/Exceptionless.Core/Billing/BillingPlans.cs
   - src/Exceptionless.Core/Billing/BillingManager.cs
   - src/Exceptionless.Core/Services/UsageService.cs
+  - src/Exceptionless.Core/Services/ProjectEventLimitService.cs
   - src/Exceptionless.Core/Jobs/EventPostsJob.cs
   - src/Exceptionless.Core/Jobs/CleanupDataJob.cs
   - src/Exceptionless.Core/Pipeline/001_CheckEventDateAction.cs
@@ -55,7 +56,8 @@ An eligible [free trial](/docs/organizations/#free-trial) includes premium featu
 75,000 events per calendar month, and 90-day retention. Trial Exie access requires a verified email and has its own
 allowance. When the trial ends without a subscription, Free-plan limits apply.
 
-- Limits apply to the whole organization, across all of its projects.
+- Limits apply to the whole organization, across all of its projects. You can also
+  [limit a single project](#project-event-limits).
 - The event count resets at the start of each calendar month, in UTC.
 - The user limit counts pending invites as well as members.
 - You can own at most one Free or trial organization at a time.
@@ -111,6 +113,16 @@ events you get are recent ones:
 - The JavaScript client pauses until the next quarter hour and discards events submitted in that time.
 
 Your app keeps running normally the whole time.
+
+### Project event limits {#project-event-limits}
+
+To keep one project from using up the organization's events, set **Maximum events per month** on the project's **Usage**
+page, or `max_events_per_month` with the API. Once the project has stored that many events in a calendar month, its new
+events are dropped until the next month starts or you raise or remove the limit. They show up as **Blocked** on the
+**Usage** page. Other projects aren't affected.
+
+Unlike the organization's limit, a project limit doesn't make the API answer with `402`, so clients keep sending. The
+organization's limit always applies too, even when a project's limit is higher.
 
 ### Other API limits
 
