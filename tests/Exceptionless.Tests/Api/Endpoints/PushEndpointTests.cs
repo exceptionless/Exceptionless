@@ -102,7 +102,8 @@ public sealed class PushEndpointTests : IntegrationTestsBase
     public async Task GetAsync_MembershipChangesWhileConnected_FollowsCurrentAccess()
     {
         // Arrange
-        await using var stream = await ConnectAsync(await LoginAsync());
+        string token = await LoginAsync();
+        await using var stream = await ConnectAsync(token);
         var user = await _userRepository.GetByEmailAddressAsync(SampleDataService.TEST_ORG_USER_EMAIL);
         Assert.NotNull(user);
 
@@ -112,6 +113,8 @@ public sealed class PushEndpointTests : IntegrationTestsBase
         await _publisher.PublishAsync(new UserMembershipChanged { ChangeType = ChangeType.Added, OrganizationId = SampleDataService.FREE_ORG_ID, UserId = user.Id }, cancellationToken: TestCancellationToken);
         await _publisher.PublishAsync(new PlanChanged { OrganizationId = SampleDataService.FREE_ORG_ID }, cancellationToken: TestCancellationToken);
         string[] messages = [await stream.ReadMessageAsync(), await stream.ReadMessageAsync(), await stream.ReadMessageAsync()];
+        await SendRequestAsync(r => r.BearerToken(token).AppendPath("auth/logout").StatusCodeShouldBeOk());
+        string? next = await stream.ReadAsync();
 
         // Assert
         Assert.Contains("UserMembershipChanged", messages[0]);
@@ -120,6 +123,8 @@ public sealed class PushEndpointTests : IntegrationTestsBase
         Assert.Contains(SampleDataService.FREE_ORG_ID, messages[1]);
         Assert.Contains("PlanChanged", messages[2]);
         Assert.Contains(SampleDataService.FREE_ORG_ID, messages[2]);
+        Assert.Null(next);
+        Assert.Equal(0, await GetService<IConnectionMapping>().GetGroupConnectionCountAsync(SampleDataService.FREE_ORG_ID));
     }
 
     private async Task<string> LoginAsync()
