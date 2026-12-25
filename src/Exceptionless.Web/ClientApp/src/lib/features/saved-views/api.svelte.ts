@@ -13,6 +13,7 @@ import type { NewSavedView, SavedView, UpdateSavedView, UpdateSavedViewDefault, 
 
 export const SAVED_VIEW_REFRESH_DELAY_MS = 1500;
 export const SAVED_VIEW_QUERY_STALE_TIME_MS = 60 * 1000;
+const SAVED_VIEW_PAGE_SIZE = 100;
 
 const savedViewInvalidationTimers = new WeakMap<QueryClient, Record<string, ReturnType<typeof setTimeout>>>();
 
@@ -58,6 +59,26 @@ function cancelScheduledSavedViewInvalidation(queryClient: QueryClient, organiza
         clearTimeout(timer);
         delete timers[key];
     }
+}
+
+// Saved views are opened by slug from this list, so a view on a page that never loads would look like it does not exist.
+async function getAllSavedViews(path: string): Promise<SavedView[]> {
+    const client = useFetchClient();
+    const savedViews: SavedView[] = [];
+    let hasNextPage = true;
+
+    for (let page = 1; hasNextPage; page++) {
+        const response = await client.getJSON<SavedView[]>(path, {
+            params: {
+                limit: SAVED_VIEW_PAGE_SIZE,
+                page
+            }
+        });
+        savedViews.push(...response.data!);
+        hasNextPage = !!response.meta.links.next;
+    }
+
+    return savedViews;
 }
 
 async function invalidateSavedViewCache(queryClient: QueryClient, organizationId: string | undefined) {
@@ -146,11 +167,7 @@ export function deleteSavedView(request: { route: { organizationId: string | und
 export function getSavedViewsByViewQuery(request: { route: { organizationId: string | undefined; view: string | undefined } }) {
     return createQuery<SavedView[], ProblemDetails>(() => ({
         enabled: () => !!accessToken.current && !!request.route.organizationId && !!request.route.view,
-        queryFn: async () => {
-            const client = useFetchClient();
-            const response = await client.getJSON<SavedView[]>(`organizations/${request.route.organizationId}/saved-views/${request.route.view}`);
-            return response.data!;
-        },
+        queryFn: () => getAllSavedViews(`organizations/${request.route.organizationId}/saved-views/${request.route.view}`),
         queryKey: queryKeys.view(request.route.organizationId, request.route.view),
         staleTime: SAVED_VIEW_QUERY_STALE_TIME_MS
     }));
@@ -159,15 +176,7 @@ export function getSavedViewsByViewQuery(request: { route: { organizationId: str
 export function getSavedViewsQuery(request: { route: { organizationId: string | undefined } }) {
     return createQuery<SavedView[], ProblemDetails>(() => ({
         enabled: () => !!accessToken.current && !!request.route.organizationId,
-        queryFn: async () => {
-            const client = useFetchClient();
-            const response = await client.getJSON<SavedView[]>(`organizations/${request.route.organizationId}/saved-views`, {
-                params: {
-                    limit: 100
-                }
-            });
-            return response.data!;
-        },
+        queryFn: () => getAllSavedViews(`organizations/${request.route.organizationId}/saved-views`),
         queryKey: queryKeys.organization(request.route.organizationId),
         staleTime: SAVED_VIEW_QUERY_STALE_TIME_MS
     }));

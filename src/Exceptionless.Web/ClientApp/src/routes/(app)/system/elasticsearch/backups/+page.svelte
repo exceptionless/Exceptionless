@@ -7,6 +7,7 @@
     import * as Card from '#comp/ui/card/index.ts';
     import { Skeleton } from '#comp/ui/skeleton/index.ts';
     import { getElasticsearchSnapshotsQuery } from '#features/admin/api.svelte.ts';
+    import SnapshotRetention from '#features/admin/components/snapshot-retention.svelte';
     import BackupsDataTable from '#features/admin/components/table/backups-data-table.svelte';
     import { getTableOptions } from '#features/admin/components/table/backups-options.svelte.ts';
     import { DEFAULT_LIMIT } from '#features/shared/api/api.svelte.ts';
@@ -51,9 +52,12 @@
         </Card.Content>
     </Card.Root>
 {:else}
-    <p class="text-muted-foreground text-sm">
-        {snapshotsData.snapshots.length} snapshots across {snapshotsData.repositories.length}
-        {snapshotsData.repositories.length === 1 ? 'repository' : 'repositories'}: {snapshotsData.repositories.join(', ')}
-    </p>
+    <div class="space-y-2">
+        <p class="text-muted-foreground text-sm">
+            {snapshotsData.snapshots.length} snapshots across {snapshotsData.repositories.length}
+            {snapshotsData.repositories.length === 1 ? 'repository' : 'repositories'}: {snapshotsData.repositories.join(', ')}
+        </p>
+        <SnapshotRetention retention={snapshotsData.retention} />
+    </div>
     <BackupsDataTable bind:limit={queryParameters.limit!} isLoading={snapshotsQuery.isPending} {table} />
 {/if}

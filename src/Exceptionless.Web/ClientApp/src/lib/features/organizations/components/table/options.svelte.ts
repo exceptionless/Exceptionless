@@ -8,7 +8,7 @@ import type { ViewOrganization } from '#features/organizations/models.ts';
 import NumberFormatter from '#comp/formatters/number.svelte';
 import { getSharedTableOptions, type TableMemoryPagingParameters } from '#features/shared/table.svelte.ts';
 
-import type { GetOrganizationsMode, GetOrganizationsParams } from '../../api.svelte';
+import type { GetOrganizationsMode } from '../../api.svelte';
 
 import OrganizationsActionsCell from './organization-actions-cell.svelte';
 import OrganizationOverLimitCell from './organization-over-limit-cell.svelte';
@@ -142,13 +142,14 @@ export function getColumns<TOrganizations extends ViewOrganization>(mode: GetOrg
 }
 
 export function getTableOptions<TOrganizations extends ViewOrganization>(
-    queryParameters: GetOrganizationsParams & TableMemoryPagingParameters,
-    queryResponse: CreateQueryResult<FetchClientResponse<TOrganizations[]>, ProblemDetails>
+    queryParameters: TableMemoryPagingParameters,
+    queryResponse: CreateQueryResult<FetchClientResponse<TOrganizations[]>, ProblemDetails>,
+    mode?: GetOrganizationsMode
 ) {
     return getSharedTableOptions<TOrganizations>({
         columnPersistenceKey: 'organizations-column-visibility',
         get columns() {
-            return getColumns<TOrganizations>(queryParameters.mode);
+            return getColumns<TOrganizations>(mode);
         },
         paginationStrategy: 'memory',
         get queryData() {

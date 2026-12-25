@@ -17,25 +17,39 @@
     import { organization } from '#features/organizations/context.svelte.ts';
     import { useHideOrganizationNotifications } from '#features/organizations/hooks/use-hide-organization-notifications.svelte.ts';
     import { ORGANIZATION_USAGE_REFETCH_INTERVAL_MS } from '#features/organizations/utils.ts';
+    import { DEFAULT_LIMIT } from '#shared/api/api.svelte.ts';
     import { createQueryParameters } from '#shared/query-params/index.ts';
 
     const DEFAULT_PARAMS = {
-        filter: ''
+        filter: '',
+        limit: DEFAULT_LIMIT
     };
 
     const queryParams = createQueryParameters({
         defaults: DEFAULT_PARAMS,
         history: 'push',
         schema: {
-            filter: 'string'
+            filter: 'string',
+            limit: 'number'
         }
     });
 
-    const organizationsQueryParameters: GetOrganizationsParams & TableMemoryPagingParameters = $state({
+    // The API returns every organization, so paging stays out of the request parameters and never refetches.
+    const pagingParameters: TableMemoryPagingParameters = $state({
+        get limit() {
+            return queryParams.limit!;
+        },
+        set limit(value) {
+            queryParams.limit = value;
+        }
+    });
+
+    const organizationsQueryParameters: GetOrganizationsParams = $state({
         get filter() {
             return queryParams.filter!;
         },
         set filter(value) {
+            pagingParameters.page = undefined;
             queryParams.filter = value;
         },
         mode: 'stats'
@@ -48,7 +62,7 @@
         refetchInterval: ORGANIZATION_USAGE_REFETCH_INTERVAL_MS
     });
 
-    const table = createTable(getTableOptions<ViewOrganization>(organizationsQueryParameters, organizationsQuery));
+    const table = createTable(getTableOptions<ViewOrganization>(pagingParameters, organizationsQuery, organizationsQueryParameters.mode));
 
     async function addOrganization() {
         await goto(resolve('/(app)/organization/add'));
@@ -71,6 +85,10 @@
         });
     }
 
+    $effect(() => {
+        queryParams.limit ??= DEFAULT_LIMIT;
+    });
+
     useHideOrganizationNotifications();
 </script>
 
@@ -80,7 +98,7 @@
             <H3>Organizations</H3>
         </div>
     </div>
-    <OrganizationsDataTable isLoading={organizationsQuery.isLoading} {rowClick} {rowHref} {table}>
+    <OrganizationsDataTable bind:limit={pagingParameters.limit!} isLoading={organizationsQuery.isLoading} {rowClick} {rowHref} {table}>
         {#snippet toolbarChildren()}
             <Input type="search" placeholder="Filter organizations..." class="flex-1" bind:value={organizationsQueryParameters.filter} />
             <DataTableViewOptions size="icon-lg" {table} />
