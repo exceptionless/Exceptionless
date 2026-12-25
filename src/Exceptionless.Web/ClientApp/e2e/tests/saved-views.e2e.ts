@@ -255,8 +255,8 @@ test('events saved view can be saved, renamed, loaded, and deleted', async ({ e2
     const suffix = journey.run.slice(-36);
     const viewName = `E2E Events ${suffix}`;
     const renamedViewName = `E2E Events Renamed ${suffix}`;
-    const viewSlug = savedViewSlug(viewName);
-    const renamedViewSlug = savedViewSlug(renamedViewName);
+    const initialViewSlug = savedViewSlug(viewName);
+    const viewSlug = savedViewSlug(renamedViewName);
 
     await test.step('submit a representative event', async () => {
         await journey.submitRepresentativeEvent();
@@ -273,16 +273,16 @@ test('events saved view can be saved, renamed, loaded, and deleted', async ({ e2
         const dialog = page.getByRole('dialog', { name: 'Save View' });
         await expect(dialog).toBeVisible();
         await dialog.getByLabel('Name', { exact: true }).fill(viewName);
-        await expect(dialog.getByLabel('URL name', { exact: true })).toHaveValue(viewSlug);
+        await expect(dialog.getByLabel('URL name', { exact: true })).toHaveValue(initialViewSlug);
         await dialog.getByRole('button', { name: 'Save' }).click();
         await expect(dialog).toBeHidden({ timeout: 30_000 });
 
         await expect(page.getByRole('heading', { name: viewName })).toBeVisible({ timeout: 30_000 });
-        await expect(page).toHaveURL(new RegExp(`/event/${escapeRegExp(viewSlug)}(?:[?#]|$)`));
+        await expect(page).toHaveURL(new RegExp(`/event/${escapeRegExp(initialViewSlug)}(?:[?#]|$)`));
         await expect(getVisibleText(page, journey.message)).toBeVisible();
     });
 
-    await test.step('rename the saved view URL and keep its current filters', async () => {
+    await test.step('rename the saved view and follow its new URL with the current filters', async () => {
         // Arrange
         const dateFilter = page.getByRole('button', { name: /^Date/ }).filter({ visible: true }).first();
         await dateFilter.click();
@@ -295,19 +295,28 @@ test('events saved view can be saved, renamed, loaded, and deleted', async ({ e2
 
         const dialog = page.getByRole('dialog', { name: 'Rename View' });
         await dialog.getByLabel('Name', { exact: true }).fill(renamedViewName);
-        await dialog.getByLabel('URL name', { exact: true }).fill(renamedViewSlug);
+        await dialog.getByLabel('URL name', { exact: true }).fill(viewSlug);
         await dialog.getByRole('button', { name: 'Rename' }).click();
 
         // Assert
         await expect(dialog).toBeHidden({ timeout: 30_000 });
-        await expect(page).toHaveURL((url) => url.pathname === `/event/${renamedViewSlug}` && url.searchParams.get('time') === '30d');
+        await expect(page).toHaveURL((url) => url.pathname === `/event/${viewSlug}` && url.searchParams.get('time') === '30d');
         await expect(page.getByRole('heading', { name: renamedViewName })).toBeVisible({ timeout: 30_000 });
+        await expect(getVisibleText(page, journey.message)).toBeVisible();
+
+        // Act: the renamed view must keep loading, not just keep its last results.
+        const reloaded = page.waitForRequest((request) => /\/events$/.test(new URL(request.url()).pathname) && request.url().includes('now-90d'));
+        await dateFilter.click();
+        await page.getByRole('button', { name: 'Last 90 days' }).click();
+
+        // Assert
+        await reloaded;
         await expect(getVisibleText(page, journey.message)).toBeVisible();
     });
 
     await test.step('updating a URL override clears the hidden session-local draft', async () => {
         await pendingApiRequests.waitForPendingRequests();
-        await page.goto(`/event/${renamedViewSlug}?time=90d`);
+        await page.goto(`/event/${viewSlug}?time=90d`);
         const dateFilter = page.getByRole('button', { name: /^Date/ }).filter({ visible: true }).first();
         await dateFilter.click();
         await page.getByRole('button', { name: 'Last 30 days' }).click();
@@ -316,7 +325,7 @@ test('events saved view can be saved, renamed, loaded, and deleted', async ({ e2
 
         await pendingApiRequests.waitForPendingRequests();
 
-        await page.goto(`/event/${renamedViewSlug}?time=1d`);
+        await page.goto(`/event/${viewSlug}?time=1d`);
         await expect(
             page
                 .getByRole('button', { name: /Date\s+Last 24 hours/ })
@@ -332,14 +341,14 @@ test('events saved view can be saved, renamed, loaded, and deleted', async ({ e2
                 const response = await request.get(`/api/v2/organizations/${e2eScenario.organizationId}/saved-views/events`, {
                     headers: { Authorization: `Bearer ${e2eScenario.userToken}` }
                 });
-                const view = ((await response.json()) as { slug: string; time?: string }[]).find((candidate) => candidate.slug === renamedViewSlug);
+                const view = ((await response.json()) as { slug: string; time?: string }[]).find((candidate) => candidate.slug === viewSlug);
                 return view?.time;
             })
             .toContain('now-1d');
 
         await pendingApiRequests.waitForPendingRequests();
 
-        await page.goto(`/event/${renamedViewSlug}`);
+        await page.goto(`/event/${viewSlug}`);
         await expect(
             page
                 .getByRole('button', { name: /Date\s+Last 24 hours/ })
@@ -357,7 +366,7 @@ test('events saved view can be saved, renamed, loaded, and deleted', async ({ e2
 
         await pendingApiRequests.waitForPendingRequests();
 
-        await page.goto(`/event/${renamedViewSlug}?reference=`);
+        await page.goto(`/event/${viewSlug}?reference=`);
         await expect(page).toHaveURL(/[?&]reference=(?:&|$)/);
         await expect(referenceFilter).toHaveCount(0);
         await pendingApiRequests.waitForPendingRequests();
@@ -373,7 +382,7 @@ test('events saved view can be saved, renamed, loaded, and deleted', async ({ e2
 
     await test.step('reset route-specific filter overrides to the saved view', async () => {
         await pendingApiRequests.waitForPendingRequests();
-        await page.goto(`/event/${renamedViewSlug}?project=${e2eScenario.projectId}`);
+        await page.goto(`/event/${viewSlug}?project=${e2eScenario.projectId}`);
         await openViewMenu(page);
         await page.getByRole('menuitem', { name: 'Reset to Saved' }).click();
 
