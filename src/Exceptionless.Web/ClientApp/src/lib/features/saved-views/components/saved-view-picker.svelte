@@ -9,6 +9,7 @@
     import type { StockFeatures, Table } from '@tanstack/svelte-table';
 
     import { goto } from '$app/navigation';
+    import { navigating } from '$app/state';
     import Building2 from '@lucide/svelte/icons/building-2';
     import Columns3 from '@lucide/svelte/icons/columns-3';
     import House from '@lucide/svelte/icons/house';
@@ -284,6 +285,7 @@
         }
 
         const previousHref = savedViewHref(activeView);
+        const { pathname } = getVisibleUrl();
         let result: SavedView;
         try {
             result = await updateMutation.mutateAsync({
@@ -297,9 +299,10 @@
 
         isRenameDialogOpen = false;
         const renamedHref = savedViewHref(result);
-        const visibleUrl = getVisibleUrl();
-        if (renamedHref !== previousHref && visibleUrl.pathname === previousHref) {
-            await openRenamedView(`${renamedHref}${visibleUrl.search}${visibleUrl.hash}`, result.name);
+        // Follow the new URL only if the user has not left the view, or started to, while it was saving.
+        const url = navigating.to?.url ?? getVisibleUrl();
+        if (renamedHref !== previousHref && url.pathname === pathname) {
+            await openRenamedView(`${renamedHref}${url.search}${url.hash}`, result.name);
         } else {
             toast.success(`View renamed to "${result.name}".`);
         }
@@ -377,7 +380,7 @@
     async function openRenamedView(href: string, name: string) {
         try {
             await goto(href, {
-                replaceState: true
+                replace: true
             });
             toast.success(`View renamed to "${name}".`);
         } catch {

@@ -5,7 +5,7 @@ import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
 import { page } from '$app/state';
 import { tick, untrack } from 'svelte';
 import { toast } from 'svelte-sonner';
-import { SvelteSet, SvelteURL } from 'svelte/reactivity';
+import { SvelteMap, SvelteSet, SvelteURL } from 'svelte/reactivity';
 
 import type { IFilter } from '#comp/faceted-filter/index.ts';
 
@@ -527,6 +527,8 @@ export function useSavedViews(options: UseSavedViewsOptions): UseSavedViewsRetur
         return views.map((view) => options.normalizeSavedView!(view));
     });
 
+    // A renamed view stays open under its old URL until the page follows the new one, and when going Back to it.
+    const openedSavedViewIds = new SvelteMap<string, string>();
     const activeSavedView = $derived.by(() => {
         const views = savedViews;
         if (!views) {
@@ -534,7 +536,8 @@ export function useSavedViews(options: UseSavedViewsOptions): UseSavedViewsRetur
         }
 
         if (options.slug) {
-            return views.find((view) => savedViewResolvedSlug(view) === options.slug);
+            const openedId = openedSavedViewIds.get(options.slug);
+            return views.find((view) => savedViewResolvedSlug(view) === options.slug) ?? views.find((view) => view.id === openedId);
         }
 
         if (options.queryParams.saved) {
@@ -1230,6 +1233,7 @@ export function useSavedViews(options: UseSavedViewsOptions): UseSavedViewsRetur
                 key,
                 organizationId: organization.current
             };
+            openedSavedViewIds.set(key, view.id);
         }
     });
 
