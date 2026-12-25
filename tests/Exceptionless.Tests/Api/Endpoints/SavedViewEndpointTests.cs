@@ -12,6 +12,7 @@ using Exceptionless.Web.Models;
 using FluentRest;
 using Foundatio.Jobs;
 using Foundatio.Repositories;
+using Foundatio.Repositories.Models;
 using Xunit;
 
 namespace Exceptionless.Tests.Api.Endpoints;
@@ -836,9 +837,14 @@ public sealed class SavedViewEndpointTests : IntegrationTestsBase
         Assert.DoesNotContain(filters, f => String.Equals(f.Id, stacksFilter.Id));
     }
 
-    [Fact]
-    public async Task GetByOrganizationAsync_FirstRequest_CreatesPredefinedSavedViewsOnce()
+    [Theory]
+    [InlineData("ctx._source.remove('data');")]
+    [InlineData("ctx._source.data = null;")]
+    public async Task GetByOrganizationAsync_FirstRequest_CreatesPredefinedSavedViewsOnce(string legacyDataScript)
     {
+        // Arrange
+        await _organizationRepository.PatchAsync(SampleDataService.TEST_ORG_ID, new ScriptPatch(legacyDataScript), o => o.ImmediateConsistency());
+
         // Act
         var filters = await SendRequestAsAsync<List<ViewSavedView>>(r => r
             .AsTestOrganizationUser()
