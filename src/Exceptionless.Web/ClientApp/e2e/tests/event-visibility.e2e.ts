@@ -1,11 +1,11 @@
 import { expect, test } from '../fixtures/e2e-test';
 import { ExceptionlessE2EJourney } from '../support/exceptionless-journey';
 import { getVisibleText } from '../support/page-helpers';
-import { installWebSocketTestHarness, waitForWebSocketConnection } from '../support/web-socket';
+import { installPushTestHarness, waitForPushConnection } from '../support/push';
 
 test('new user can send an event and find it in primary views @signup', async ({ e2eApi, e2eScenario, page }) => {
     const journey = ExceptionlessE2EJourney.fromScenario(page, e2eApi, e2eScenario);
-    await installWebSocketTestHarness(page);
+    await installPushTestHarness(page);
 
     await test.step('receive an ingested event through the live server connection', async () => {
         const initialList = page.waitForResponse((response) => {
@@ -17,7 +17,7 @@ test('new user can send an event and find it in primary views @signup', async ({
         expect(response.ok()).toBe(true);
         expect(await response.json()).toEqual([]);
         await expect(page.getByRole('heading', { name: 'Events' })).toBeVisible();
-        await waitForWebSocketConnection(page);
+        await waitForPushConnection(page);
         await expect(page.getByTitle('Refresh results').locator('svg')).not.toHaveClass(/animate-spin/);
         await journey.submitRepresentativeEvent();
         await expect(getVisibleText(page, journey.message)).toBeVisible({ timeout: 30_000 });

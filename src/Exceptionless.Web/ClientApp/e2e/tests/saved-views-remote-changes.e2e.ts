@@ -1,7 +1,7 @@
 import type { APIRequestContext, Page } from '@playwright/test';
 
 import { expect, test } from '../fixtures/e2e-test';
-import { installWebSocketTestHarness, waitForWebSocketConnection } from '../support/web-socket';
+import { disconnectPushAfter, installPushTestHarness, waitForPushConnection } from '../support/push';
 
 const SAVED_VIEW_NOT_FOUND_HEADING = "We couldn't find that page";
 
@@ -119,12 +119,12 @@ test('deleting an open stream view replaces its history entry', async ({ e2eScen
     const token = e2eScenario.userToken;
     const viewName = `E2E Deleted Stream View ${e2eScenario.run.slice(-28)}`;
     const savedView = await createSavedView(request, e2eScenario.organizationId, token, viewName, 'production', 'stream');
-    await installWebSocketTestHarness(page);
+    await installPushTestHarness(page);
     await page.goto('/stack');
     await expect(page.getByRole('heading', { name: 'Stacks' })).toBeVisible({ timeout: 30_000 });
     await followClientLink(page, `/stream?saved=${savedView.id}`);
     await expect(page.getByRole('heading', { name: viewName })).toBeVisible({ timeout: 30_000 });
-    await waitForWebSocketConnection(page);
+    await waitForPushConnection(page);
 
     // Act
     const deleted = await request.delete(`/api/v2/saved-views/${savedView.id}`, { headers: { Authorization: `Bearer ${token}` } });
@@ -168,29 +168,17 @@ test('a view deleted while disconnected keeps the app open after reconnecting', 
     const token = e2eScenario.userToken;
     const viewName = `E2E Offline View ${e2eScenario.run.slice(-28)}`;
     const savedView = await createSavedView(request, e2eScenario.organizationId, token, viewName);
-    let dropServerMessages = false;
-    let closeSocket: () => Promise<void> = async () => {};
-    await page.routeWebSocket(/\/push/, (socket) => {
-        const server = socket.connectToServer();
-        socket.onMessage((message) => server.send(message));
-        server.onMessage((message) => {
-            if (!dropServerMessages) {
-                socket.send(message);
-            }
-        });
-        closeSocket = () => socket.close();
-    });
+    await installPushTestHarness(page);
     await page.goto(`/stack/${savedView.slug}`);
     await expect(page.getByRole('heading', { name: viewName })).toBeVisible({ timeout: 30_000 });
+    await waitForPushConnection(page);
 
     // Act
-    dropServerMessages = true;
-    const deleted = await request.delete(`/api/v2/saved-views/${savedView.id}`, { headers: { Authorization: `Bearer ${token}` } });
-    dropServerMessages = false;
-    await closeSocket();
+    await disconnectPushAfter(page, async () => {
+        await request.delete(`/api/v2/saved-views/${savedView.id}`, { failOnStatusCode: true, headers: { Authorization: `Bearer ${token}` } });
+    });
 
     // Assert
-    expect(deleted.ok()).toBe(true);
     await expect(page.getByRole('heading', { name: SAVED_VIEW_NOT_FOUND_HEADING })).toBeVisible({ timeout: 30_000 });
     await expect(appLayout(page)).toBeVisible();
 });

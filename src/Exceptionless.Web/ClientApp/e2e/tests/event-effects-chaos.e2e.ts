@@ -3,14 +3,8 @@ import type { ConsoleMessage, Page, Request, Response } from '@playwright/test';
 import { expect, test } from '../fixtures/e2e-test';
 import { isApplicationApiRequest, openStackDetail, trackPendingApiRequests, waitForEventDetailResponses } from '../support/api-request-monitor';
 import { ExceptionlessE2EJourney } from '../support/exceptionless-journey';
+import { churnDocumentVisibility, dispatchPushMessages, installPushTestHarness, setDocumentHidden, waitForPushConnection } from '../support/push';
 import { createRepresentativeEvent } from '../support/synthetic-event';
-import {
-    churnDocumentVisibility,
-    dispatchWebSocketMessages,
-    installWebSocketTestHarness,
-    setDocumentHidden,
-    waitForWebSocketConnection
-} from '../support/web-socket';
 
 interface ActionSample extends RequestCounts {
     name: string;
@@ -38,7 +32,7 @@ interface RuntimeDiagnostics {
 
 test('event list and detail effects stay bounded through paging and background chaos @signup', async ({ e2eApi, e2eScenario, page }, testInfo) => {
     test.slow();
-    await installWebSocketTestHarness(page, { ignoreServerMessages: true });
+    await installPushTestHarness(page, { ignoreServerMessages: true });
 
     const pendingApiRequests = trackPendingApiRequests(page);
     const journey = ExceptionlessE2EJourney.fromScenario(page, e2eApi, e2eScenario);
@@ -83,7 +77,7 @@ test('event list and detail effects stay bounded through paging and background c
         await expect(page.getByRole('button', { name: 'Go to next page' })).toBeEnabled();
     });
 
-    await waitForWebSocketConnection(page);
+    await waitForPushConnection(page);
     await expect(page.getByTitle('Refresh results').locator('svg')).not.toHaveClass(/animate-spin/);
 
     await measureAction(diagnostics, 'event list selected refresh', async () => {
@@ -155,14 +149,14 @@ test('event list and detail effects stay bounded through paging and background c
         await e2eApi.submitEvent(e2eScenario.projectId, e2eScenario.projectToken, event);
         await e2eApi.pollForEventByReference(e2eScenario.userToken, e2eScenario.projectId, referenceId);
         await setDocumentHidden(page, false);
-        await waitForWebSocketConnection(page);
+        await waitForPushConnection(page);
         await page.waitForTimeout(2_000);
     });
     expect(actionSample(diagnostics, 'event list background ingestion and resume').eventList).toBeLessThanOrEqual(2);
 
     await measureAction(diagnostics, 'sustained persistent event notifications', async () => {
         for (let wave = 0; wave < 4; wave++) {
-            await dispatchWebSocketMessages(
+            await dispatchPushMessages(
                 page,
                 Array.from({ length: 30 }, (_, index) => ({
                     message: {

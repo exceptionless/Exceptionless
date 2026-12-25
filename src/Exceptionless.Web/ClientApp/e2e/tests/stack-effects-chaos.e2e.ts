@@ -3,14 +3,8 @@ import type { ConsoleMessage, Page, Request, Response } from '@playwright/test';
 import { expect, test } from '../fixtures/e2e-test';
 import { isApplicationApiRequest, openStackDetail, trackPendingApiRequests, waitForEventDetailResponses } from '../support/api-request-monitor';
 import { ExceptionlessE2EJourney } from '../support/exceptionless-journey';
+import { churnDocumentVisibility, dispatchPushMessages, installPushTestHarness, setDocumentHidden, waitForPushConnection } from '../support/push';
 import { createRepresentativeEvent } from '../support/synthetic-event';
-import {
-    churnDocumentVisibility,
-    dispatchWebSocketMessages,
-    installWebSocketTestHarness,
-    setDocumentHidden,
-    waitForWebSocketConnection
-} from '../support/web-socket';
 
 const STACK_NOTIFICATION_TRAILING_REFRESH_MS = 5_000;
 
@@ -36,7 +30,7 @@ interface RuntimeDiagnostics {
 test('stack effects stay bounded through background, paging, and navigation chaos @signup', async ({ e2eApi, e2eScenario, page }, testInfo) => {
     test.slow();
     await page.clock.install();
-    await installWebSocketTestHarness(page, { ignoreServerMessages: true });
+    await installPushTestHarness(page, { ignoreServerMessages: true });
 
     const pendingApiRequests = trackPendingApiRequests(page);
     const journey = ExceptionlessE2EJourney.fromScenario(page, e2eApi, e2eScenario);
@@ -176,14 +170,14 @@ test('stack effects stay bounded through background, paging, and navigation chao
         await e2eApi.submitEvent(e2eScenario.projectId, e2eScenario.projectToken, event);
         await e2eApi.pollForEventByReference(e2eScenario.userToken, e2eScenario.projectId, referenceId);
         await setDocumentHidden(page, false);
-        await waitForWebSocketConnection(page);
+        await waitForPushConnection(page);
         await page.waitForTimeout(2_000);
     });
     expect(actionSample(diagnostics, 'background ingestion and resume').listRequests).toBeLessThanOrEqual(2);
 
     await page.waitForTimeout(STACK_NOTIFICATION_TRAILING_REFRESH_MS);
     await measureAction(diagnostics, 'removal notification leading window', async () => {
-        await dispatchWebSocketMessages(page, [
+        await dispatchPushMessages(page, [
             {
                 message: {
                     change_type: 2,
@@ -213,7 +207,7 @@ test('stack effects stay bounded through background, paging, and navigation chao
     await measureAction(diagnostics, 'sustained stack change notifications', async () => {
         for (let wave = 0; wave < 4; wave++) {
             const dispatchWave = () =>
-                dispatchWebSocketMessages(
+                dispatchPushMessages(
                     page,
                     Array.from({ length: 30 }, (_, index) => ({
                         message: {
