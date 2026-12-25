@@ -64,11 +64,12 @@ public sealed class SseConnectionManager : IDisposable
         {
             Close(connectionId);
 
-            foreach (string organizationId in organizationIds)
-                await _connectionMapping.GroupRemoveAsync(organizationId, connectionId);
-
+            // Started together, so one that fails doesn't skip the others.
+            var removals = organizationIds.Select(organizationId => _connectionMapping.GroupRemoveAsync(organizationId, connectionId)).ToList();
             if (userId is not null)
-                await _connectionMapping.UserIdRemoveAsync(userId, connectionId);
+                removals.Add(_connectionMapping.UserIdRemoveAsync(userId, connectionId));
+
+            await Task.WhenAll(removals);
         }
     }
 
@@ -110,7 +111,7 @@ public sealed class SseConnectionManager : IDisposable
         _keepAliveTimer.Dispose();
     }
 
-    private void KeepAlive()
+    internal void KeepAlive()
     {
         var utcNow = _timeProvider.GetUtcNow();
         foreach (var (connectionId, connection) in _connections)
@@ -126,7 +127,10 @@ public sealed class SseConnectionManager : IDisposable
     {
         // Drop a client this far behind instead of buffering without limit. It refetches when it reconnects.
         if (!connection.Messages.TryWrite(data) && _connections.TryRemove(connectionId, out _))
+        {
             connection.Abort();
+            connection.Messages.TryComplete();
+        }
     }
 
     private sealed record Connection(ChannelWriter<string> Messages, DateTimeOffset ExpiresUtc, Action Abort, ConcurrentBag<string> OrganizationIds);

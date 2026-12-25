@@ -125,11 +125,9 @@ public sealed class MessageBusBroker : IStartupAction
 
                     // Only the owning replica finds the connection, which unregisters itself once it closes.
                     foreach (string connectionId in userConnectionIds)
-                    {
                         _sseConnectionManager.Close(connectionId);
-                        await _connectionManager.RemoveWebSocketAsync(connectionId);
-                    }
 
+                    await Task.WhenAll(userConnectionIds.Select(_connectionManager.RemoveWebSocketAsync));
                     return;
                 }
 

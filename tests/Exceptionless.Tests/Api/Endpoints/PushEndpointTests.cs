@@ -7,6 +7,7 @@ using Exceptionless.Core.Messaging.Models;
 using Exceptionless.Core.Repositories;
 using Exceptionless.Core.Utility;
 using Exceptionless.Tests.Extensions;
+using Exceptionless.Web.Hubs;
 using Exceptionless.Web.Models;
 using FluentRest;
 using Foundatio.Messaging;
@@ -17,11 +18,13 @@ namespace Exceptionless.Tests.Api.Endpoints;
 
 public sealed class PushEndpointTests : IntegrationTestsBase
 {
+    private readonly AppWebHostFactory _factory;
     private readonly IMessagePublisher _publisher;
     private readonly IUserRepository _userRepository;
 
     public PushEndpointTests(ITestOutputHelper output, AppWebHostFactory factory) : base(output, factory)
     {
+        _factory = factory;
         _publisher = GetService<IMessagePublisher>();
         _userRepository = GetService<IUserRepository>();
     }
@@ -99,6 +102,62 @@ public sealed class PushEndpointTests : IntegrationTestsBase
     }
 
     [Fact]
+    public async Task GetAsync_TokenExpires_EndsStream()
+    {
+        // Arrange
+        await using var stream = await ConnectAsync(await LoginAsync());
+
+        // Act
+        TimeProvider.Advance(TimeSpan.FromDays(100));
+        GetService<SseConnectionManager>().KeepAlive();
+        string? next = await stream.ReadAsync();
+
+        // Assert
+        Assert.Null(next);
+    }
+
+    [Fact]
+    public async Task GetAsync_ServerShutsDown_EndsStream()
+    {
+        // Arrange
+        string token = await LoginAsync();
+        await using var factory = _factory.WithWebHostBuilder(_ => { });
+        await factory.Server.WaitForReadyAsync();
+        await using var stream = await ConnectAsync(token, factory.CreateClient());
+
+        // Act
+        factory.Services.GetRequiredService<IHostApplicationLifetime>().StopApplication();
+        string? next = await stream.ReadAsync();
+
+        // Assert
+        Assert.Null(next);
+    }
+
+    [Fact]
+    public async Task ConnectWebSocketAsync_PeerNeverAnswersLogout_UnregistersConnection()
+    {
+        // Arrange
+        var connectionMapping = GetService<IConnectionMapping>();
+        string token = await LoginAsync();
+        using var socket = await ConnectWebSocketAsync(token);
+        await WaitForConnectionCountAsync(1);
+
+        // Act
+        await SendRequestAsync(r => r.BearerToken(token).AppendPath("auth/logout").StatusCodeShouldBeOk());
+
+        // Assert
+        await WaitForConnectionCountAsync(0);
+
+        async Task WaitForConnectionCountAsync(int expected)
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestCancellationToken);
+            timeout.CancelAfter(TimeSpan.FromSeconds(30));
+            while (await connectionMapping.GetGroupConnectionCountAsync(SampleDataService.TEST_ORG_ID) != expected)
+                await Task.Delay(50, timeout.Token);
+        }
+    }
+
+    [Fact]
     public async Task GetAsync_MembershipChangesWhileConnected_FollowsCurrentAccess()
     {
         // Arrange
@@ -138,18 +197,18 @@ public sealed class PushEndpointTests : IntegrationTestsBase
         return result.Token;
     }
 
-    private Task<HttpResponseMessage> SendPushRequestAsync(string? token)
+    private Task<HttpResponseMessage> SendPushRequestAsync(string? token, HttpClient? client = null)
     {
         var request = new HttpRequestMessage(HttpMethod.Get, "api/v2/push");
         if (token is not null)
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
 
-        return _server.CreateClient().SendAsync(request, HttpCompletionOption.ResponseHeadersRead, TestCancellationToken);
+        return (client ?? _server.CreateClient()).SendAsync(request, HttpCompletionOption.ResponseHeadersRead, TestCancellationToken);
     }
 
-    private async Task<PushStream> ConnectAsync(string token)
+    private async Task<PushStream> ConnectAsync(string token, HttpClient? client = null)
     {
-        var response = await SendPushRequestAsync(token);
+        var response = await SendPushRequestAsync(token, client);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
 
         var body = await response.Content.ReadAsStreamAsync(TestCancellationToken);
@@ -181,7 +240,8 @@ public sealed class PushEndpointTests : IntegrationTestsBase
 
         public async Task<string?> ReadAsync()
         {
-            return await events.MoveNextAsync() ? events.Current.Data : null;
+            bool hasEvent = await events.MoveNextAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+            return hasEvent ? events.Current.Data : null;
         }
 
         public async Task<string> ReadMessageAsync()
