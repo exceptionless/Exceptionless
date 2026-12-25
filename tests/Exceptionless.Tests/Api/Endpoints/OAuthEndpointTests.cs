@@ -1146,6 +1146,23 @@ public sealed class OAuthEndpointTests : IntegrationTestsBase
     }
 
     [Fact]
+    public async Task OAuthBearer_PushStream_ReturnsUnauthorized()
+    {
+        // Arrange
+        var token = await IssueTokenAsync(resource: RestApiResource, scope: AuthorizationRoles.ProjectsRead);
+
+        await SendRequestAsync(r => r.BearerToken(token.AccessToken).AppendPath("projects").StatusCodeShouldBeOk());
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/v2/push");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token.AccessToken);
+
+        // Act
+        using var response = await _server.CreateClient().SendAsync(request, HttpCompletionOption.ResponseHeadersRead, TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
     public async Task OAuthBearer_InternalTokenId_ReturnsUnauthorized()
     {
         var token = await IssueTokenAsync(resource: RestApiResource, scope: AuthorizationRoles.ProjectsRead);

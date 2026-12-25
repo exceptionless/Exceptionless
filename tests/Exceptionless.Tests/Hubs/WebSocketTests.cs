@@ -122,6 +122,29 @@ public sealed class WebSocketTests : TestWithServices
     }
 
     [Fact]
+    public async Task OnEntityChangedAsync_PeersNeverAnswerClose_ClosesAllAtOnceAndAborts()
+    {
+        // Arrange
+        const string userId = "test-user-id-silent";
+        TestWebSocket[] sockets = [new() { AnswersClose = false }, new() { AnswersClose = false }];
+        foreach (var socket in sockets)
+            await _connectionMapping.UserIdAddAsync(userId, _connectionManager.AddWebSocket(socket));
+
+        var entityChanged = new EntityChanged { Id = "test-token-id", Type = nameof(Token), ChangeType = ChangeType.Removed };
+        entityChanged.Data[ExtendedEntityChanged.KnownKeys.UserId] = userId;
+        entityChanged.Data[ExtendedEntityChanged.KnownKeys.IsAuthenticationToken] = true;
+
+        // Act
+        var handled = _broker.OnEntityChangedAsync(entityChanged, CancellationToken.None);
+        int closing = sockets.Count(s => s.CloseCount == 1);
+        await handled.WaitAsync(TimeSpan.FromSeconds(30), TestCancellationToken);
+
+        // Assert
+        Assert.Equal(2, closing);
+        Assert.All(sockets, s => Assert.Equal(WebSocketState.Aborted, s.State));
+    }
+
+    [Fact]
     public async Task OnEntityChangedAsync_NonAuthTokenRemoved_DoesNotCloseWebSockets()
     {
         // Arrange

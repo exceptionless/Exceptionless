@@ -14,14 +14,16 @@ public sealed class MessageBusBroker : IStartupAction
     private static readonly string TokenTypeName = nameof(Token);
     private static readonly string UserTypeName = nameof(User);
     private readonly WebSocketConnectionManager _connectionManager;
+    private readonly SseConnectionManager _sseConnectionManager;
     private readonly IConnectionMapping _connectionMapping;
     private readonly IMessageSubscriber _subscriber;
     private readonly AppOptions _options;
     private readonly ILogger _logger;
 
-    public MessageBusBroker(WebSocketConnectionManager connectionManager, IConnectionMapping connectionMapping, IMessageSubscriber subscriber, AppOptions options, ILogger<MessageBusBroker> logger)
+    public MessageBusBroker(WebSocketConnectionManager connectionManager, SseConnectionManager sseConnectionManager, IConnectionMapping connectionMapping, IMessageSubscriber subscriber, AppOptions options, ILogger<MessageBusBroker> logger)
     {
         _connectionManager = connectionManager;
+        _sseConnectionManager = sseConnectionManager;
         _connectionMapping = connectionMapping;
         _subscriber = subscriber;
         _options = options;
@@ -60,7 +62,10 @@ public sealed class MessageBusBroker : IStartupAction
         foreach (string connectionId in userConnectionIds)
         {
             if (userMembershipChanged.ChangeType is ChangeType.Added)
+            {
+                _sseConnectionManager.AddOrganization(connectionId, userMembershipChanged.OrganizationId);
                 await _connectionMapping.GroupAddAsync(userMembershipChanged.OrganizationId, connectionId);
+            }
             else if (userMembershipChanged.ChangeType is ChangeType.Removed)
                 await _connectionMapping.GroupRemoveAsync(userMembershipChanged.OrganizationId, connectionId);
         }
@@ -116,21 +121,26 @@ public sealed class MessageBusBroker : IStartupAction
                 // there is no point delivering a message to a connection we are about to tear down.
                 if (isAuthToken && entityChanged.ChangeType is ChangeType.Removed)
                 {
-                    _logger.LogTrace("Auth token removed for user {UserId}; closing {ConnectionCount} WebSocket connection(s)", userId, userConnectionIds.Count);
+                    _logger.LogTrace("Auth token removed for user {UserId}; closing {ConnectionCount} connection(s)", userId, userConnectionIds.Count);
                     string? organizationId = entityChanged.OrganizationId;
+                    var closingSockets = new List<Task>();
                     foreach (string connectionId in userConnectionIds)
                     {
-                        // The owning replica needs the shared mapping to find and close its socket.
+                        // The owning replica needs the shared mapping to find and close its socket. A stream unregisters itself.
                         if (_connectionManager.GetWebSocketById(connectionId) is null)
+                        {
+                            _sseConnectionManager.Close(connectionId);
                             continue;
+                        }
 
                         if (organizationId is { Length: > 0 })
                             await _connectionMapping.GroupRemoveAsync(organizationId, connectionId);
 
                         await _connectionMapping.UserIdRemoveAsync(userId, connectionId);
-                        await _connectionManager.RemoveWebSocketAsync(connectionId);
+                        closingSockets.Add(_connectionManager.RemoveWebSocketAsync(connectionId));
                     }
 
+                    await Task.WhenAll(closingSockets);
                     return;
                 }
 
@@ -216,17 +226,21 @@ public sealed class MessageBusBroker : IStartupAction
 
     public Task TypedSendAsync(string connectionId, object value)
     {
-        return _connectionManager.SendMessageAsync(connectionId, new TypedMessage { Type = GetMessageType(value), Message = value });
+        return TypedSendAsync([connectionId], value);
     }
 
     public Task TypedSendAsync(IList<string> connectionIds, object value)
     {
-        return _connectionManager.SendMessageAsync(connectionIds, new TypedMessage { Type = GetMessageType(value), Message = value });
+        var message = new TypedMessage { Type = GetMessageType(value), Message = value };
+        _sseConnectionManager.Send(connectionIds, message);
+        return _connectionManager.SendMessageAsync(connectionIds, message);
     }
 
     public Task TypedBroadcastAsync(object value)
     {
-        return _connectionManager.SendMessageToAllAsync(new TypedMessage { Type = GetMessageType(value), Message = value });
+        var message = new TypedMessage { Type = GetMessageType(value), Message = value };
+        _sseConnectionManager.SendToAll(message);
+        return _connectionManager.SendMessageToAllAsync(message);
     }
 
     private static string GetMessageType(object value)

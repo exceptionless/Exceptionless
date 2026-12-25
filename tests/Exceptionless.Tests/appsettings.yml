@@ -25,7 +25,7 @@ ContactEmailAddress: "contact@exceptionless.test"
 
 # Runs the jobs in the current website process
 RunJobsInProcess: false
-EnableWebSockets: false
+EnableWebSockets: true
 
 Serilog:
   MinimumLevel: Warning

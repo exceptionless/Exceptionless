@@ -12,6 +12,7 @@ internal sealed class TestWebSocket : WebSocket
         _state = state;
     }
 
+    public bool AnswersClose { get; init; } = true;
     public int CloseCount => _closeCount;
     private int _closeCount;
     public int CloseOutputCount => _closeOutputCount;
@@ -34,8 +35,8 @@ internal sealed class TestWebSocket : WebSocket
         Interlocked.Increment(ref _closeCount);
         RequestedCloseStatus = closeStatus;
         RequestedCloseStatusDescription = statusDescription;
-        _state = WebSocketState.Closed;
-        return Task.CompletedTask;
+        _state = AnswersClose ? WebSocketState.Closed : WebSocketState.CloseSent;
+        return AnswersClose ? Task.CompletedTask : Task.Delay(Timeout.Infinite, cancellationToken);
     }
 
     public override Task CloseOutputAsync(WebSocketCloseStatus closeStatus, string? statusDescription, CancellationToken cancellationToken)

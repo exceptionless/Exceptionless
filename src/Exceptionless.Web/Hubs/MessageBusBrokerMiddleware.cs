@@ -68,12 +68,15 @@ public class MessageBusBrokerMiddleware
             });
         }
         catch (WebSocketException ex) when (ex.WebSocketErrorCode == WebSocketError.ConnectionClosedPrematurely) { }
-
-        // This will be hit when the connection is lost.
-        if (!disconnected)
+        catch (OperationCanceledException) when (socket.State is WebSocketState.Aborted) { }
+        finally
         {
-            await OnDisconnected(context, socket, connectionId);
-            await _connectionManager.RemoveWebSocketAsync(connectionId);
+            // This will be hit when the connection is lost.
+            if (!disconnected)
+            {
+                await OnDisconnected(context, socket, connectionId);
+                await _connectionManager.RemoveWebSocketAsync(connectionId);
+            }
         }
     }
 
