@@ -17,6 +17,7 @@
     import { canonicalAppUrl } from '#features/navigation/legacy-links.ts';
     import { getVisibleUrl } from '#features/navigation/visible-url.ts';
     import { buildServiceStatusUrl, createServiceStatusRedirector } from '#features/status/service-status-redirect.ts';
+    import { hasToken } from '#lib/telemetry/index.ts';
 
     import '../app.css';
 
@@ -162,6 +163,13 @@
         }
     });
 </script>
+
+<svelte:head>
+    {#if hasToken(page.url.href)}
+        <!-- Same-origin requests would otherwise send the token in this page's URL to the API and its logs. -->
+        <meta name="referrer" content="strict-origin" />
+    {/if}
+</svelte:head>
 
 <div class="bg-background text-foreground">
     <ModeWatcher defaultMode="dark" />
