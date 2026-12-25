@@ -44,6 +44,7 @@ public class ProjectHandler(
     ITextSerializer serializer,
     AppOptions options,
     UsageService usageService,
+    ProjectEventLimitService projectEventLimitService,
     DiscardedEnvironmentService discardedEnvironmentService,
     TimeProvider timeProvider,
     LinkGenerator linkGenerator,
@@ -143,9 +144,18 @@ public class ProjectHandler(
         if (error is not null)
             return error;
 
+        // Events are not tracked without a limit, so a new limit starts from the current usage.
+        bool isEventLimitChanged = message.Changes.ContainsChangedProperty(p => p.MaxEventsPerMonth!);
+        if (isEventLimitChanged && original.MaxEventsPerMonth is null)
+            await projectEventLimitService.ResetAsync(original);
+
         message.Changes.Patch(original);
         if (message.Changes.ContainsChangedProperty(p => p.PromotedTabs!))
             original.PromotedTabs = NormalizePromotedTabs(original.PromotedTabs);
+
+        // Patch skips null values, but null is how a client removes the limit.
+        if (isEventLimitChanged)
+            original.MaxEventsPerMonth = message.Changes.GetEntity().MaxEventsPerMonth;
 
         // Clients list the organization's projects right after a rename, so the change must be searchable before we respond.
         await repository.SaveAsync(original, o => o.Cache().ImmediateConsistency());
@@ -625,7 +635,7 @@ public class ProjectHandler(
         if (viewProjects.Count == 0)
             return;
 
-        var organizations = await organizationRepository.GetByIdsAsync(viewProjects.Select(p => p.OrganizationId).Distinct().ToArray(), o => o.Cache());
+        var organizations = mapper.MapToViewOrganizations(await organizationRepository.GetByIdsAsync(viewProjects.Select(p => p.OrganizationId).Distinct().ToArray(), o => o.Cache()));
         foreach (var viewProject in viewProjects)
         {
             if (!viewProject.IsConfigured.HasValue)
@@ -641,12 +651,13 @@ public class ProjectHandler(
             viewProject.OrganizationName = organization.Name;
             viewProject.HasPremiumFeatures = organization.HasPremiumFeatures;
 
+            int organizationLimit = organization.GetMaxEventsPerMonthWithBonus(timeProvider);
             var realTimeUsage = await usageService.GetUsageAsync(organization.Id, viewProject.Id);
-            viewProject.EnsureUsage(organization.GetMaxEventsPerMonthWithBonus(timeProvider), timeProvider);
+            viewProject.EnsureUsage(organization, timeProvider);
             viewProject.TrimUsage(timeProvider);
 
-            var currentUsage = viewProject.GetCurrentUsage(organization.GetMaxEventsPerMonthWithBonus(timeProvider), timeProvider);
-            currentUsage.Limit = realTimeUsage.CurrentUsage.Limit;
+            var currentUsage = viewProject.GetCurrentUsage(organizationLimit, timeProvider);
+            currentUsage.Limit = UsageService.GetProjectEventLimit(viewProject.MaxEventsPerMonth, organizationLimit);
             currentUsage.Total = realTimeUsage.CurrentUsage.Total;
             currentUsage.Blocked = realTimeUsage.CurrentUsage.Blocked;
             currentUsage.Discarded = realTimeUsage.CurrentUsage.Discarded;

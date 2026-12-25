@@ -18,6 +18,11 @@ public class ViewProject : IIdentity, IData, IHaveCreatedDate
     public bool DeleteBotDataEnabled { get; set; }
 
     /// <summary>
+    /// The most events this project can save each month, or null when only the organization's limit applies.
+    /// </summary>
+    public int? MaxEventsPerMonth { get; set; }
+
+    /// <summary>
     /// The environments that the project lists, in the casing they were entered. Change them with the project environment endpoints.
     /// </summary>
     public List<ProjectEnvironment> Environments { get; set; } = [];
@@ -57,13 +62,16 @@ public static class ViewProjectExtensions
         return project.GetHourlyUsage(timeProvider.GetUtcNow().UtcDateTime);
     }
 
-    public static void EnsureUsage(this ViewProject project, int limit, TimeProvider timeProvider)
+    /// <summary>
+    /// Adds the months without a project record. Each one gets the limit that the organization had that month.
+    /// </summary>
+    public static void EnsureUsage(this ViewProject project, ViewOrganization organization, TimeProvider timeProvider)
     {
         var startDate = timeProvider.GetUtcNow().UtcDateTime.SubtractYears(1).StartOfMonth();
 
         while (startDate < timeProvider.GetUtcNow().UtcDateTime.StartOfMonth())
         {
-            project.GetUsage(startDate, limit);
+            project.GetUsage(startDate, organization.GetUsage(startDate, timeProvider).Limit);
             startDate = startDate.AddMonths(1).StartOfMonth();
         }
     }

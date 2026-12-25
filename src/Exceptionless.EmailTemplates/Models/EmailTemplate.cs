@@ -88,7 +88,9 @@ public sealed record ProjectDailySummaryEmail(
     string UpgradeUrl,
     string MostFrequentUrl,
     string NewestUrl,
-    string NotificationSettingsUrl)
+    string NotificationSettingsUrl,
+    // Set when the project has its own event limit, which upgrading the plan does not raise.
+    string? LimitedProjectUsageUrl = null)
     : EmailTemplate(
         Subject,
         HasSubmittedEvents ? new EmailAction("View Timeline", TimelineUrl) : new EmailAction("Configure Project", ConfigureUrl));

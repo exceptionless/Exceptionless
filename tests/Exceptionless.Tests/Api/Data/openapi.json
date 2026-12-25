@@ -13346,6 +13346,16 @@
             "items": {
               "type": "string"
             }
+          },
+          "max_events_per_month": {
+            "maximum": 2147483647,
+            "minimum": 1,
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "The most events this project can save each month. Events over the limit are blocked. Null removes the limit, and the organization\u0027s limit always applies.",
+            "format": "int32"
           }
         }
       },
@@ -14917,6 +14927,12 @@
             "items": {
               "type": "string"
             }
+          },
+          "max_events_per_month": {
+            "type": [
+              "null",
+              "integer"
+            ]
           }
         },
         "description": "A class the tracks changes (i.e. the Delta) for a particular TEntityType."
@@ -16051,6 +16067,14 @@
           },
           "delete_bot_data_enabled": {
             "type": "boolean"
+          },
+          "max_events_per_month": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "The most events this project can save each month, or null when only the organization\u0027s limit applies.",
+            "format": "int32"
           },
           "environments": {
             "type": "array",

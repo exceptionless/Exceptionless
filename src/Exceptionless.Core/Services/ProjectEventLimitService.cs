@@ -1,0 +1,103 @@
+using Exceptionless.Core.Extensions;
+using Exceptionless.Core.Models;
+using Foundatio.Caching;
+using Foundatio.Serializer;
+
+namespace Exceptionless.Core.Services;
+
+/// <summary>
+/// Keeps projects within <see cref="Project.MaxEventsPerMonth"/> while several workers save events at the same time.
+/// </summary>
+/// <remarks>
+/// Usage counters only change after events are saved, so workers that check them at the same time can exceed the limit
+/// together. A worker therefore reserves events before it saves them. The month's accepted events and open reservations
+/// are one cache value that is only replaced when it has not changed, so every worker sees every other reservation.
+/// The value is rebuilt from usage when it is missing. Projects without a limit never touch the cache.
+/// </remarks>
+public class ProjectEventLimitService(UsageService usageService, ICacheClient cacheClient, ITextSerializer serializer, TimeProvider timeProvider)
+{
+    // Longer than the event post queue holds a post for one worker, so a reservation only expires after its worker died.
+    private static readonly TimeSpan _reservationLifetime = TimeSpan.FromMinutes(10);
+    private static readonly TimeSpan _stateLifetime = TimeSpan.FromHours(8);
+
+    /// <summary>
+    /// Reserves up to <paramref name="eventCount"/> events and returns how many the project can still accept.
+    /// Reserving again for the same post, such as after a redelivery, replaces its earlier reservation.
+    /// </summary>
+    public async Task<int> ReserveAsync(Project project, string postId, int eventCount)
+    {
+        if (project.MaxEventsPerMonth is not { } limit)
+            return eventCount;
+
+        int reserved = 0;
+        await UpdateStateAsync(project, postId, state =>
+        {
+            int eventsLeft = limit - state.Accepted - state.Reservations.Sum(r => r.EventCount);
+            reserved = Math.Clamp(eventsLeft, 0, eventCount);
+            if (reserved > 0)
+                state.Reservations.Add(new Reservation(postId, reserved, timeProvider.GetUtcNow().UtcDateTime.Add(_reservationLifetime)));
+        });
+
+        return reserved;
+    }
+
+    /// <summary>
+    /// Replaces the post's reservation with the number of events that were saved. The rest can be used by other posts.
+    /// Call this before the usage counters are incremented because a missing state is rebuilt from them.
+    /// </summary>
+    public Task CompleteAsync(Project project, string postId, int savedEventCount)
+    {
+        if (project.MaxEventsPerMonth is null)
+            return Task.CompletedTask;
+
+        return UpdateStateAsync(project, postId, state => state.Accepted += savedEventCount);
+    }
+
+    /// <summary>
+    /// Forgets the current month's state. Call this when a limit is added, because events are not tracked without one.
+    /// </summary>
+    public Task ResetAsync(Project project)
+    {
+        return cacheClient.RemoveAsync(GetStateKey(project));
+    }
+
+    private async Task UpdateStateAsync(Project project, string postId, Action<LimitState> update)
+    {
+        string key = GetStateKey(project);
+        while (true)
+        {
+            var current = await cacheClient.GetAsync<string>(key);
+            var state = current.HasValue ? serializer.Deserialize<LimitState>(current.Value)! : await CreateStateAsync(project);
+
+            state.Reservations.RemoveAll(r => r.PostId == postId || r.ExpiresUtc <= timeProvider.GetUtcNow().UtcDateTime);
+            update(state);
+
+            // Losing a race means that another worker changed the state, so apply the update to the new state.
+            string updated = serializer.SerializeToString(state)!;
+            bool isSaved = current.HasValue
+                ? updated == current.Value || await cacheClient.ReplaceIfEqualAsync(key, updated, current.Value, _stateLifetime)
+                : await cacheClient.AddAsync(key, updated, _stateLifetime);
+            if (isSaved)
+                return;
+        }
+    }
+
+    private async Task<LimitState> CreateStateAsync(Project project)
+    {
+        var usage = await usageService.GetUsageAsync(project.OrganizationId, project.Id);
+        return new LimitState { Accepted = usage.CurrentUsage.Total };
+    }
+
+    private string GetStateKey(Project project)
+    {
+        return $"usage:project-limit:{timeProvider.GetUtcNow():yyyyMM}:{project.Id}";
+    }
+
+    private sealed record LimitState
+    {
+        public int Accepted { get; set; }
+        public List<Reservation> Reservations { get; init; } = [];
+    }
+
+    private sealed record Reservation(string PostId, int EventCount, DateTime ExpiresUtc);
+}

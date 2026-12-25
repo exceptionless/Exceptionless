@@ -4,7 +4,9 @@ using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Jobs;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Repositories;
+using Exceptionless.Core.Services;
 using Exceptionless.Core.Utility;
+using Exceptionless.DateTimeExtensions;
 using Exceptionless.Tests.Extensions;
 using Exceptionless.Tests.Utility;
 using Exceptionless.Web.Api.Results;
@@ -952,6 +954,101 @@ public sealed partial class ProjectEndpointTests : IntegrationTestsBase
         // Assert
         Assert.NotNull(updatedProject);
         Assert.Equal(project.Name, updatedProject.Name);
+    }
+
+    [Fact]
+    public async Task PatchAsync_MaxEventsPerMonth_SetsAndClearsWithoutChangingName()
+    {
+        // Arrange
+        var project = await _projectRepository.GetByIdAsync(SampleDataService.TEST_PROJECT_ID);
+        var organization = await _organizationRepository.GetByIdAsync(SampleDataService.TEST_ORG_ID);
+        Assert.NotNull(project);
+        Assert.NotNull(organization);
+
+        // Act
+        var limited = await PatchProjectAsync(project.Id, """{"max_events_per_month":25}""");
+        var renamed = await PatchProjectAsync(project.Id, """{"name":"Renamed Project"}""");
+        var cleared = await PatchProjectAsync(project.Id, """{"max_events_per_month":null}""");
+
+        // Assert
+        Assert.Equal(project.Name, limited.Name);
+        Assert.Equal(25, limited.MaxEventsPerMonth);
+        Assert.Equal(25, limited.Usage.MaxBy(u => u.Date)?.Limit);
+        Assert.Equal(25, renamed.MaxEventsPerMonth);
+        Assert.Equal("Renamed Project", cleared.Name);
+        Assert.Null(cleared.MaxEventsPerMonth);
+        Assert.Equal(organization.GetMaxEventsPerMonthWithBonus(TimeProvider), cleared.Usage.MaxBy(u => u.Date)?.Limit);
+    }
+
+    [Fact]
+    public async Task GetAsync_MonthsWithoutProjectUsage_KeepLimitFromBeforePlanChange()
+    {
+        // Arrange
+        var currentMonthUtc = TimeProvider.GetUtcNow().UtcDateTime.StartOfMonth();
+        var organization = await _organizationRepository.GetByIdAsync(SampleDataService.TEST_ORG_ID);
+        Assert.NotNull(organization);
+        organization.Usage.Clear();
+        organization.Usage.Add(new UsageInfo { Date = currentMonthUtc.AddMonths(-2), Limit = 3000 });
+        organization.Usage.Add(new UsageInfo { Date = currentMonthUtc.AddMonths(-1), Limit = 15000 });
+        await _organizationRepository.SaveAsync(organization, o => o.ImmediateConsistency().Cache());
+
+        // Act
+        var project = await PatchProjectAsync(SampleDataService.TEST_PROJECT_ID, """{"max_events_per_month":25}""");
+
+        // Assert
+        Assert.Equal([3000, 15000, 25], project.Usage.OrderBy(u => u.Date).TakeLast(3).Select(u => u.Limit));
+    }
+
+    [Fact]
+    public async Task PatchAsync_MaxEventsPerMonthAddedAgain_CountsEventsSavedWithoutLimit()
+    {
+        // Arrange
+        var projectEventLimitService = GetService<ProjectEventLimitService>();
+        await PatchProjectAsync(SampleDataService.TEST_PROJECT_ID, """{"max_events_per_month":5}""");
+        await projectEventLimitService.CompleteAsync((await _projectRepository.GetByIdAsync(SampleDataService.TEST_PROJECT_ID))!, "post", 0);
+        await PatchProjectAsync(SampleDataService.TEST_PROJECT_ID, """{"max_events_per_month":null}""");
+        await GetService<UsageService>().IncrementTotalAsync(SampleDataService.TEST_ORG_ID, SampleDataService.TEST_PROJECT_ID, 3);
+
+        // Act
+        await PatchProjectAsync(SampleDataService.TEST_PROJECT_ID, """{"max_events_per_month":5}""");
+        int reserved = await projectEventLimitService.ReserveAsync((await _projectRepository.GetByIdAsync(SampleDataService.TEST_PROJECT_ID))!, "next", 5);
+
+        // Assert
+        Assert.Equal(2, reserved);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public async Task PatchAsync_MaxEventsPerMonthBelowOne_ReturnsValidationError(int maxEventsPerMonth)
+    {
+        // Act
+        var problem = await SendRequestAsAsync<HttpValidationProblemDetails>(r => r
+            .Patch()
+            .AsTestOrganizationUser()
+            .AppendPaths("projects", SampleDataService.TEST_PROJECT_ID)
+            .Content($$"""{"max_events_per_month":{{maxEventsPerMonth}}}""", "application/json")
+            .StatusCodeShouldBeUnprocessableEntity()
+        );
+
+        // Assert
+        Assert.NotNull(problem);
+        Assert.Contains("max_events_per_month", problem.Errors.Keys);
+        var project = await _projectRepository.GetByIdAsync(SampleDataService.TEST_PROJECT_ID);
+        Assert.Null(project?.MaxEventsPerMonth);
+    }
+
+    private async Task<ViewProject> PatchProjectAsync(string projectId, string content)
+    {
+        var project = await SendRequestAsAsync<ViewProject>(r => r
+            .Patch()
+            .AsTestOrganizationUser()
+            .AppendPaths("projects", projectId)
+            .Content(content, "application/json")
+            .StatusCodeShouldBeOk()
+        );
+        Assert.NotNull(project);
+        return project;
     }
 
     [Fact]

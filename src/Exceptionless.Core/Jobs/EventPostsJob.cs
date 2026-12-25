@@ -28,18 +28,20 @@ public class EventPostsJob : QueueJobBase<EventPost>
     private readonly EventParserPluginManager _eventParserPluginManager;
     private readonly EventPipeline _eventPipeline;
     private readonly UsageService _usageService;
+    private readonly ProjectEventLimitService _projectEventLimitService;
     private readonly IOrganizationRepository _organizationRepository;
     private readonly IProjectRepository _projectRepository;
     private readonly ITextSerializer _serializer;
     private readonly AppOptions _appOptions;
 
-    public EventPostsJob(IQueue<EventPost> queue, EventPostService eventPostService, EventParserPluginManager eventParserPluginManager, EventPipeline eventPipeline, UsageService usageService, IOrganizationRepository organizationRepository, IProjectRepository projectRepository, ITextSerializer serializer, AppOptions appOptions, TimeProvider timeProvider,
+    public EventPostsJob(IQueue<EventPost> queue, EventPostService eventPostService, EventParserPluginManager eventParserPluginManager, EventPipeline eventPipeline, UsageService usageService, ProjectEventLimitService projectEventLimitService, IOrganizationRepository organizationRepository, IProjectRepository projectRepository, ITextSerializer serializer, AppOptions appOptions, TimeProvider timeProvider,
         IResiliencePolicyProvider resiliencePolicyProvider, ILoggerFactory loggerFactory) : base(queue, timeProvider, resiliencePolicyProvider, loggerFactory)
     {
         _eventPostService = eventPostService;
         _eventParserPluginManager = eventParserPluginManager;
         _eventPipeline = eventPipeline;
         _usageService = usageService;
+        _projectEventLimitService = projectEventLimitService;
         _organizationRepository = organizationRepository;
         _projectRepository = projectRepository;
         _serializer = serializer;
@@ -165,12 +167,15 @@ public class EventPostsJob : QueueJobBase<EventPost>
             return JobResult.Success;
         }
 
-        // Don't process all the events if it will put the account over its limits.
+        // Don't process all the events if it will put the account or project over its limits.
         int eventsToProcess = await _usageService.GetEventsLeftAsync(organization.Id);
+        if (eventsToProcess > 0)
+            eventsToProcess = await _projectEventLimitService.ReserveAsync(project, entry.Id, Math.Min(eventsToProcess, events.Count));
+
         if (eventsToProcess < 1)
         {
             if (!isInternalProject)
-                _logger.LogDebug("Unable to process EventPost {FilePath}: Over plan limits", payloadPath);
+                _logger.LogDebug("Unable to process EventPost {FilePath}: Over plan or project limits", payloadPath);
 
             await _usageService.IncrementBlockedAsync(organization.Id, project.Id, events.Count);
 
@@ -231,6 +236,9 @@ public class EventPostsJob : QueueJobBase<EventPost>
         {
             if (!isInternalProject)
                 _logger.LogError(ex, "Error processing EventPost {QueueEntryId} {FilePath}: {Message}", entry.Id, payloadPath, ex.Message);
+
+            // Retries are new posts, so give them back the events that this post reserved.
+            await _projectEventLimitService.CompleteAsync(project, entry.Id, 0);
 
             if (ex is ArgumentException || ex is DocumentNotFoundException)
             {
@@ -308,6 +316,7 @@ public class EventPostsJob : QueueJobBase<EventPost>
         try
         {
             int processedEvents = contexts.Count(c => c.IsProcessed);
+            await _projectEventLimitService.CompleteAsync(project, entry.Id, processedEvents);
 
             // increment the plan usage counters (note: OverageHandler already incremented usage by 1)
             await _usageService.IncrementTotalAsync(entry.Value.OrganizationId, project.Id, processedEvents);

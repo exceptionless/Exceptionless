@@ -312,6 +312,13 @@ export interface NewProject {
   name: string;
   delete_bot_data_enabled: boolean;
   promoted_tabs?: string[] | null;
+  /**
+   * The most events this project can save each month. Events over the limit are blocked. Null removes the limit, and the organization's limit always applies.
+   * @format int32
+   * @min 1
+   * @max 2147483647
+   */
+  max_events_per_month?: null | number;
 }
 
 export interface NewProjectEnvironment {
@@ -816,6 +823,7 @@ export interface UpdateProject {
   name: string;
   delete_bot_data_enabled: boolean;
   promoted_tabs?: string[] | null;
+  max_events_per_month?: null | number;
 }
 
 export interface UpdateProjectEnvironment {
@@ -1160,6 +1168,11 @@ export interface ViewProject {
   organization_name: string;
   name: string;
   delete_bot_data_enabled: boolean;
+  /**
+   * The most events this project can save each month, or null when only the organization's limit applies.
+   * @format int32
+   */
+  max_events_per_month?: null | number;
   /** The environments that the project lists, in the casing they were entered. Change them with the project environment endpoints. */
   environments: ProjectEnvironment[];
   discard_unlisted_environments: boolean;

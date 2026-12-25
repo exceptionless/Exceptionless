@@ -127,6 +127,7 @@ public sealed class MailerTests : TestWithServices
             ("organization/organization-1/billing", appUrls.OrganizationBilling("organization-1")),
             ("project/project-1/dashboard?type=error", appUrls.ProjectTimeline("project-1")),
             ("project/project-1/configure", appUrls.ProjectConfigure("project-1")),
+            ("project/project-1/usage", appUrls.ProjectUsage("project-1")),
             ("project/project-1/dashboard?type=error&view=stacks", appUrls.ProjectMostFrequent("project-1")),
             ("project/project-1/dashboard?type=error&view=stacks", appUrls.ProjectNewest("project-1")),
             ("account/notifications", appUrls.AccountNotifications()),
@@ -695,6 +696,25 @@ public sealed class MailerTests : TestWithServices
 
         // Assert
         Assert.Contains("discarded due to throttling", body, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("Upgrade Plan", body, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task SendProjectDailySummaryAsync_BlockedEventsInProjectWithLimit_LinksToProjectUsageInsteadOfUpgrade()
+    {
+        // Arrange
+        var user = _userData.GenerateSampleUser();
+        var project = _projectData.GenerateSampleProject();
+        project.MaxEventsPerMonth = 100;
+
+        // Act
+        await _mailer.SendProjectDailySummaryAsync(user, project, null, null, DateTime.UtcNow.Date, true, 100, 1, 0, 0, 25, 0, false);
+        var body = await RunMailJobAsync();
+
+        // Assert
+        Assert.Contains("this project or its organization reached an event limit", body, StringComparison.Ordinal);
+        Assert.Contains($"{_options.BaseURL.GetOrigin()}/project/{project.Id}/usage", body, StringComparison.Ordinal);
+        Assert.DoesNotContain("upgrade", body, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -905,7 +925,7 @@ public sealed class MailerTests : TestWithServices
     private static void AssertValidInternalUrl(Uri uri)
     {
         Assert.Empty(uri.Fragment);
-        Assert.Matches(@"^/(?:$|event/[^/]+|stack/[^/]+(?:/(?:mark-fixed|ignored|discarded))?|project/[^/]+/(?:configure|dashboard)|account/(?:notifications|verify)|organization/[^/]+/(?:dashboard|usage|billing|upgrade)|signup|reset-password/[^/]+)$", uri.AbsolutePath);
+        Assert.Matches(@"^/(?:$|event/[^/]+|stack/[^/]+(?:/(?:mark-fixed|ignored|discarded))?|project/[^/]+/(?:configure|usage|dashboard)|account/(?:notifications|verify)|organization/[^/]+/(?:dashboard|usage|billing|upgrade)|signup|reset-password/[^/]+)$", uri.AbsolutePath);
 
         if (uri.AbsolutePath is "/account/verify" or "/signup")
         {
