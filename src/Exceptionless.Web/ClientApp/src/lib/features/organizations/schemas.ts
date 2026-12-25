@@ -6,12 +6,13 @@ export { type NewOrganizationFormData, NewOrganizationSchema } from '#generated/
 
 export const BudgetAlertSchema = object({
     enabled: boolean(),
-    thresholds: string()
-        .refine((value) => parseBudgetAlertThresholds(value).length > 0, 'Enter at least one threshold.')
-        .refine(
-            (value) => parseBudgetAlertThresholds(value).every((threshold) => Number.isInteger(threshold) && threshold >= 1 && threshold <= 99),
-            'Use whole-number percentages from 1 to 99.'
-        )
+    thresholds: string().refine(
+        (value) => parseBudgetAlertThresholds(value).every((threshold) => Number.isInteger(threshold) && threshold >= 1 && threshold <= 99),
+        'Use whole-number percentages from 1 to 99.'
+    )
+}).refine(({ enabled, thresholds }) => !enabled || parseBudgetAlertThresholds(thresholds).length > 0, {
+    message: 'Enter at least one threshold.',
+    path: ['thresholds']
 });
 export type BudgetAlertFormData = Infer<typeof BudgetAlertSchema>;
 

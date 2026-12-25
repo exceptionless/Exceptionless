@@ -17,15 +17,16 @@ describe('parseBudgetAlertThresholds', () => {
 
 describe('BudgetAlertSchema', () => {
     it.each([
-        ['1, 99', true],
-        ['', false],
-        ['0', false],
-        ['100', false],
-        ['50.5', false],
-        ['50%', false]
-    ])('validates thresholds %j', (thresholds, expected) => {
+        [true, '1, 99', true],
+        [true, '', false],
+        [false, '', true],
+        [false, '0', false],
+        [true, '100', false],
+        [true, '50.5', false],
+        [true, '50%', false]
+    ])('validates enabled %j with thresholds %j', (enabled, thresholds, expected) => {
         // Act
-        const result = BudgetAlertSchema.safeParse({ enabled: true, thresholds });
+        const result = BudgetAlertSchema.safeParse({ enabled, thresholds });
 
         // Assert
         expect(result.success).toBe(expected);

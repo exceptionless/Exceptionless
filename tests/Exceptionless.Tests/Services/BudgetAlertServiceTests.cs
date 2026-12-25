@@ -54,13 +54,14 @@ public sealed class BudgetAlertServiceTests : TestWithServices
     {
         // Arrange
         var organization = CreateOrganization(usage: 500, thresholds: [50]);
+        var alert = Assert.Single(await _budgetAlertService.GetDueAlertsAsync(organization));
         await _budgetAlertService.EnqueueDueAlertsAsync(organization);
         await _workItemQueue.DeleteQueueAsync();
 
         // Act
         await _budgetAlertService.EnqueueDueAlertsAsync(organization);
         long queuedAfterLoss = (await _workItemQueue.GetQueueStatsAsync()).Queued;
-        await _budgetAlertService.MarkSentAsync(organization.Id, Assert.Single(await _budgetAlertService.GetDueAlertsAsync(organization)));
+        await _budgetAlertService.MarkSentAsync(organization.Id, alert);
         await _budgetAlertService.EnqueueDueAlertsAsync(organization);
         long queuedAfterSent = (await _workItemQueue.GetQueueStatsAsync()).Queued;
 
