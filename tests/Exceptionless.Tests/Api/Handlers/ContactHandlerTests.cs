@@ -132,6 +132,11 @@ public sealed class ContactHandlerTests : TestWithServices
             return Task.CompletedTask;
         }
 
+        public Task SendRateNotificationAsync(User user, Project project, RateNotification rule, long eventCount, DateTime reachedUtc)
+        {
+            return Task.CompletedTask;
+        }
+
         public Task SendUserEmailVerifyAsync(User user, bool isNewAccount = false)
         {
             return Task.CompletedTask;

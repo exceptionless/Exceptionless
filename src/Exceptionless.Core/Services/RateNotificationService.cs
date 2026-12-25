@@ -1,0 +1,111 @@
+using Exceptionless.Core.Extensions;
+using Exceptionless.Core.Models;
+using Exceptionless.Core.Models.WorkItems;
+using Exceptionless.DateTimeExtensions;
+using Foundatio.Caching;
+using Foundatio.Jobs;
+using Foundatio.Queues;
+
+namespace Exceptionless.Core.Services;
+
+/// <summary>
+/// Counts events for rate notification rules, queues the rules that reach their threshold, and remembers which were sent.
+/// </summary>
+/// <remarks>
+/// The count in a window only rises when an event arrives, so checking on arrival finds every burst without a scheduled job.
+/// Events count when they are processed, so a queue backlog that drains quickly can count as a burst.
+/// A rule stays due until the worker has queued the email and marks it sent, so a later event can recover a lost work item.
+/// A crash can repeat an email, but it cannot silence a rule.
+/// </remarks>
+public class RateNotificationService(IQueue<WorkItemData> workItemQueue, ICacheClient cacheClient, TimeProvider timeProvider)
+{
+    private static readonly TimeSpan _bucketSize = TimeSpan.FromMinutes(1);
+
+    // Longer than any window.
+    private static readonly TimeSpan _bucketLifetime = TimeSpan.FromHours(1);
+
+    // A day longer than any cooldown, so a work item that was delayed or delivered twice still finds the marker.
+    private static readonly TimeSpan _sentMarkerLifetime = TimeSpan.FromDays(2);
+
+    // Queues a due rule once instead of on every batch of events, and again if it is still due after this long.
+    private static readonly TimeSpan _queueInterval = TimeSpan.FromMinutes(5);
+
+    /// <summary>
+    /// Counts the events and queues every rule that reached its threshold and is not cooling down.
+    /// </summary>
+    public async Task ProcessEventsAsync(Project project, IReadOnlyCollection<PersistentEvent> events)
+    {
+        var utcNow = timeProvider.GetUtcNow().UtcDateTime;
+        var rules = project.NotificationSettings
+            .SelectMany(settings => settings.Value.RateNotifications ?? [], (settings, rule) => (UserId: settings.Key, Rule: rule));
+
+        foreach (var group in rules.GroupBy(r => r.Rule.Events))
+        {
+            int count = group.Key is RateNotificationEvents.All ? events.Count : events.Count(ev => ev.IsError());
+            if (count is 0)
+                continue;
+
+            var windowCounts = await IncrementAsync(project.Id, group.Key, count, group.Select(r => r.Rule.WindowMinutes).ToHashSet(), utcNow);
+            var reached = group
+                .Where(r => windowCounts[r.Rule.WindowMinutes] >= r.Rule.Threshold)
+                .ToDictionary(r => GetSentKey(project.Id, r.UserId, r.Rule));
+            if (reached.Count is 0)
+                continue;
+
+            var sent = await cacheClient.GetAllAsync<DateTime>(reached.Keys);
+            foreach (var (sentKey, (userId, rule)) in reached.Where(r => !IsCoolingDown(r.Value.Rule, sent[r.Key], utcNow)))
+            {
+                if (!await cacheClient.AddAsync($"{sentKey}:queued", true, _queueInterval))
+                    continue;
+
+                await workItemQueue.EnqueueAsync(new RateNotificationWorkItem
+                {
+                    ProjectId = project.Id,
+                    UserId = userId,
+                    RuleKey = rule.GetKey(),
+                    EventCount = windowCounts[rule.WindowMinutes],
+                    ReachedUtc = utcNow
+                });
+            }
+        }
+    }
+
+    /// <summary>
+    /// Whether the rule was cooling down when it reached its threshold. This includes a work item that was already sent.
+    /// </summary>
+    public async Task<bool> IsCoolingDownAsync(string projectId, string userId, RateNotification rule, DateTime reachedUtc)
+    {
+        return IsCoolingDown(rule, await cacheClient.GetAsync<DateTime>(GetSentKey(projectId, userId, rule)), reachedUtc);
+    }
+
+    public Task MarkSentAsync(string projectId, string userId, RateNotification rule)
+    {
+        return cacheClient.SetAsync(GetSentKey(projectId, userId, rule), timeProvider.GetUtcNow().UtcDateTime, _sentMarkerLifetime);
+    }
+
+    /// <summary>
+    /// Adds the events to the current minute and gets the total for each window. The oldest minute counts in full, so a
+    /// burst that fits the window is never missed.
+    /// </summary>
+    private async Task<Dictionary<int, long>> IncrementAsync(string projectId, RateNotificationEvents events, int count, IReadOnlySet<int> windows, DateTime utcNow)
+    {
+        var currentMinute = utcNow.Floor(_bucketSize);
+        string[] keys = Enumerable.Range(0, windows.Max() + 1)
+            .Select(minutesAgo => $"Project:{projectId}:rate-notification:{events}:{currentMinute.AddMinutes(-minutesAgo):yyyyMMddHHmm}")
+            .ToArray();
+
+        await cacheClient.IncrementAsync(keys[0], count, _bucketLifetime);
+        var buckets = await cacheClient.GetAllAsync<long>(keys);
+        return windows.ToDictionary(window => window, window => keys.Take(window + 1).Sum(key => buckets[key] is { HasValue: true } bucket ? bucket.Value : 0));
+    }
+
+    private static bool IsCoolingDown(RateNotification rule, CacheValue<DateTime> sentUtc, DateTime utcNow)
+    {
+        return sentUtc.HasValue && sentUtc.Value.AddMinutes(rule.CooldownMinutes) > utcNow;
+    }
+
+    private static string GetSentKey(string projectId, string userId, RateNotification rule)
+    {
+        return $"Project:{projectId}:rate-notification:{userId}:{rule.GetKey()}:sent";
+    }
+}

@@ -13,6 +13,7 @@ using FluentRest;
 using Foundatio.Jobs;
 using Foundatio.Repositories;
 using Foundatio.Serializer;
+using Microsoft.AspNetCore.Mvc;
 using Xunit;
 
 namespace Exceptionless.Tests.Api.Endpoints;
@@ -23,6 +24,7 @@ public sealed partial class ProjectEndpointTests : IntegrationTestsBase
     private readonly IOrganizationRepository _organizationRepository;
     private readonly IProjectRepository _projectRepository;
     private readonly IStackRepository _stackRepository;
+    private readonly IUserRepository _userRepository;
 
     public ProjectEndpointTests(ITestOutputHelper output, AppWebHostFactory factory) : base(output, factory)
     {
@@ -30,6 +32,7 @@ public sealed partial class ProjectEndpointTests : IntegrationTestsBase
         _organizationRepository = GetService<IOrganizationRepository>();
         _projectRepository = GetService<IProjectRepository>();
         _stackRepository = GetService<IStackRepository>();
+        _userRepository = GetService<IUserRepository>();
     }
 
     protected override async Task ResetDataAsync()
@@ -1667,6 +1670,90 @@ public sealed partial class ProjectEndpointTests : IntegrationTestsBase
         var projectAfter = await _projectRepository.GetByIdAsync(SampleDataService.TEST_PROJECT_ID);
         Assert.NotNull(projectAfter);
         Assert.False(projectAfter.NotificationSettings.ContainsKey(TestConstants.UserId));
+    }
+
+    [Fact]
+    public async Task SetNotificationSettingsAsync_RateNotifications_ChangesRulesOnlyWhenSent()
+    {
+        // Arrange
+        var user = await _userRepository.GetByEmailAddressAsync(SampleDataService.TEST_ORG_USER_EMAIL);
+        var rule = new RateNotification { Events = RateNotificationEvents.All, Threshold = 250, WindowMinutes = 15, CooldownMinutes = 240 };
+
+        // Act
+        await SaveAsync("""{ "rate_notifications": [{ "events": "All", "threshold": 250, "window_minutes": 15, "cooldown_minutes": 240 }] }""");
+        var saved = await GetAsync();
+        await SaveAsync("""{ "report_new_errors": true }""");
+        var savedByOlderClient = await GetAsync();
+        await SaveAsync("""{ "report_new_errors": true, "rate_notifications": [] }""");
+        var cleared = await GetAsync();
+
+        // Assert
+        Assert.Equal([rule], saved?.RateNotifications);
+        Assert.True(savedByOlderClient?.ReportNewErrors);
+        Assert.Equal([rule], savedByOlderClient?.RateNotifications);
+        Assert.True(cleared?.ReportNewErrors);
+        Assert.Empty(cleared?.RateNotifications ?? []);
+
+        Task SaveAsync(string json) => SendRequestAsync(r => r
+            .AsTestOrganizationUser()
+            .Put()
+            .AppendPaths("users", user!.Id, "projects", SampleDataService.TEST_PROJECT_ID, "notifications")
+            .Content(json, "application/json")
+            .StatusCodeShouldBeOk());
+
+        Task<NotificationSettings?> GetAsync() => SendRequestAsAsync<NotificationSettings>(r => r
+            .AsTestOrganizationUser()
+            .AppendPaths("users", user!.Id, "projects", SampleDataService.TEST_PROJECT_ID, "notifications")
+            .StatusCodeShouldBeOk());
+    }
+
+    [Theory]
+    [InlineData(1, """{ "events": "Errors", "threshold": 0, "window_minutes": 5, "cooldown_minutes": 60 }""", "threshold")]
+    [InlineData(1, """{ "events": "Errors", "threshold": 1000001, "window_minutes": 5, "cooldown_minutes": 60 }""", "threshold")]
+    [InlineData(1, """{ "events": "Errors", "threshold": 100, "window_minutes": 7, "cooldown_minutes": 60 }""", "window_minutes")]
+    [InlineData(1, """{ "events": "Errors", "threshold": 100, "window_minutes": 5, "cooldown_minutes": 59 }""", "cooldown_minutes")]
+    [InlineData(1, """{ "events": "Errors", "threshold": 100, "window_minutes": 5, "cooldown_minutes": 1441 }""", "cooldown_minutes")]
+    [InlineData(1, """{ "events": 99, "threshold": 100, "window_minutes": 5, "cooldown_minutes": 60 }""", "events")]
+    [InlineData(1, "null", "rate_notifications")]
+    [InlineData(2, """{ "events": "Errors", "threshold": 100, "window_minutes": 5, "cooldown_minutes": 6{n} }""", "rate_notifications")]
+    [InlineData(11, """{ "events": "Errors", "threshold": {n}, "window_minutes": 5, "cooldown_minutes": 60 }""", "rate_notifications")]
+    public async Task SetNotificationSettingsAsync_InvalidRateNotifications_ReturnsValidationProblem(int count, string rule, string expectedError)
+    {
+        // Arrange
+        var user = await _userRepository.GetByEmailAddressAsync(SampleDataService.TEST_ORG_USER_EMAIL);
+        string rules = String.Join(", ", Enumerable.Range(1, count).Select(number => rule.Replace("{n}", number.ToString())));
+
+        // Act
+        var problemDetails = await SendRequestAsAsync<ValidationProblemDetails>(r => r
+            .AsTestOrganizationUser()
+            .Put()
+            .AppendPaths("users", user!.Id, "projects", SampleDataService.TEST_PROJECT_ID, "notifications")
+            .Content($$"""{ "rate_notifications": [{{rules}}] }""", "application/json")
+            .StatusCodeShouldBeUnprocessableEntity());
+
+        // Assert
+        Assert.EndsWith(expectedError, Assert.Single(problemDetails!.Errors).Key);
+    }
+
+    [Fact]
+    public async Task SetIntegrationNotificationSettingsAsync_WithRateNotifications_ReturnsValidationProblem()
+    {
+        // Arrange
+        var settings = new NotificationSettings
+        {
+            RateNotifications = [new RateNotification { Events = RateNotificationEvents.Errors, Threshold = 100, WindowMinutes = 5, CooldownMinutes = 60 }]
+        };
+
+        // Act
+        var problemDetails = await SendRequestAsAsync<ValidationProblemDetails>(r => r
+            .AsTestOrganizationUser()
+            .Post()
+            .AppendPaths("projects", SampleDataService.TEST_PROJECT_ID, Project.NotificationIntegrations.Slack, "notifications")
+            .Content(settings)
+            .StatusCodeShouldBeUnprocessableEntity());
+
+        // Assert
+        Assert.Equal("rate_notifications", Assert.Single(problemDetails!.Errors).Key);
     }
 
     [Fact]
