@@ -1,27 +1,34 @@
 <script lang="ts">
     import InfoIcon from '@lucide/svelte/icons/info';
+    import { untrack } from 'svelte';
     import { toast } from 'svelte-sonner';
     import { debounce } from 'throttle-debounce';
 
-    import type { NotificationSettings } from '#features/projects/models.ts';
+    import type { NotificationSettings, RateNotification } from '#features/projects/models.ts';
 
     import ErrorMessage from '#comp/error-message.svelte';
     import { A, H4, Muted } from '#comp/typography/index.ts';
     import * as Alert from '#comp/ui/alert/index.ts';
     import { Skeleton } from '#comp/ui/skeleton/index.ts';
     import { Switch } from '#comp/ui/switch/index.ts';
+    import RateNotifications from '#features/projects/components/rate-notifications.svelte';
 
     interface Props {
         emailNotificationsEnabled?: boolean;
         hasPremiumFeatures?: boolean;
+        projectId: string;
         save: (settings: NotificationSettings) => Promise<void>;
         settings?: NotificationSettings;
         upgrade: () => Promise<void> | void;
     }
 
-    let { emailNotificationsEnabled = true, hasPremiumFeatures = false, save, settings, upgrade }: Props = $props();
+    let { emailNotificationsEnabled = true, hasPremiumFeatures = false, projectId, save, settings, upgrade }: Props = $props();
     let toastId = $state<number | string>();
     let errorMessage = $state<string>();
+
+    // Each save replaces all of the settings, so changes are saved one at a time.
+    let isSaving = $state(false);
+    let hasUnsavedSwitch = $state(false);
 
     // Local state for switch values, synced when settings prop changes
     let sendDailySummary = $state(false);
@@ -31,9 +38,21 @@
     let reportNewEvents = $state(false);
     let reportCriticalEvents = $state(false);
 
-    // Sync local state when settings prop changes
+    let switchesProjectId: string | undefined;
+
+    // Sync local state when settings prop changes, but keep a switch change that is not saved yet
     $effect(() => {
-        if (settings) {
+        if (projectId !== switchesProjectId) {
+            // A change that is still waiting and the last error belong to the previous project
+            switchesProjectId = projectId;
+            hasUnsavedSwitch = false;
+            errorMessage = undefined;
+            debouncedSave.cancel({
+                upcomingOnly: true
+            });
+        }
+
+        if (settings && !untrack(() => hasUnsavedSwitch)) {
             sendDailySummary = settings.send_daily_summary ?? false;
             reportNewErrors = settings.report_new_errors ?? false;
             reportCriticalErrors = settings.report_critical_errors ?? false;
@@ -43,23 +62,59 @@
         }
     });
 
-    const debouncedSave = debounce(500, async () => {
-        toast.dismiss(toastId);
-        errorMessage = undefined;
+    // Leaves out the rate notifications, so the server keeps them.
+    function getCurrentSettings(): NotificationSettings {
+        return {
+            report_critical_errors: reportCriticalErrors,
+            report_critical_events: reportCriticalEvents,
+            report_event_regressions: reportEventRegressions,
+            report_new_errors: reportNewErrors,
+            report_new_events: reportNewEvents,
+            send_daily_summary: sendDailySummary
+        };
+    }
+
+    function onSwitchChange() {
+        hasUnsavedSwitch = true;
+        debouncedSave();
+    }
+
+    async function saveRateNotifications(rules: RateNotification[]) {
+        await saveSettings({
+            ...getCurrentSettings(),
+            rate_notifications: rules
+        });
+    }
+
+    async function saveSettings(newSettings: NotificationSettings) {
+        isSaving = true;
 
         try {
-            const currentSettings: NotificationSettings = {
-                report_critical_errors: reportCriticalErrors,
-                report_critical_events: reportCriticalEvents,
-                report_event_regressions: reportEventRegressions,
-                report_new_errors: reportNewErrors,
-                report_new_events: reportNewEvents,
-                send_daily_summary: sendDailySummary
-            };
-            await save(currentSettings);
+            await save(newSettings);
+        } finally {
+            isSaving = false;
+        }
+    }
+
+    const debouncedSave = debounce(500, async () => {
+        if (isSaving) {
+            debouncedSave();
+            return;
+        }
+
+        const savedProjectId = projectId;
+        toast.dismiss(toastId);
+        errorMessage = undefined;
+        hasUnsavedSwitch = false;
+
+        try {
+            await saveSettings(getCurrentSettings());
         } catch {
-            errorMessage = 'Error saving notification settings. Please try again.';
-            toastId = toast.error(errorMessage);
+            const message = 'Error saving notification settings. Please try again.';
+            toastId = toast.error(message);
+            if (projectId === savedProjectId) {
+                errorMessage = message;
+            }
         }
     });
 </script>
@@ -74,7 +129,7 @@
                     <div class="text-sm font-medium">Daily Project Summary</div>
                     <Muted class="text-xs">Receive a daily summary of your project activity.</Muted>
                 </div>
-                <Switch id="send_daily_summary" bind:checked={sendDailySummary} onCheckedChange={debouncedSave} disabled={!emailNotificationsEnabled} />
+                <Switch id="send_daily_summary" bind:checked={sendDailySummary} onCheckedChange={onSwitchChange} disabled={!emailNotificationsEnabled} />
             </div>
         </div>
 
@@ -98,7 +153,7 @@
                         <Switch
                             id="report_new_errors"
                             bind:checked={reportNewErrors}
-                            onCheckedChange={debouncedSave}
+                            onCheckedChange={onSwitchChange}
                             disabled={!emailNotificationsEnabled || !hasPremiumFeatures}
                         />
                     </div>
@@ -113,7 +168,7 @@
                         <Switch
                             id="report_critical_errors"
                             bind:checked={reportCriticalErrors}
-                            onCheckedChange={debouncedSave}
+                            onCheckedChange={onSwitchChange}
                             disabled={!emailNotificationsEnabled || !hasPremiumFeatures}
                         />
                     </div>
@@ -128,7 +183,7 @@
                         <Switch
                             id="report_event_regressions"
                             bind:checked={reportEventRegressions}
-                            onCheckedChange={debouncedSave}
+                            onCheckedChange={onSwitchChange}
                             disabled={!emailNotificationsEnabled || !hasPremiumFeatures}
                         />
                     </div>
@@ -143,7 +198,7 @@
                         <Switch
                             id="report_new_events"
                             bind:checked={reportNewEvents}
-                            onCheckedChange={debouncedSave}
+                            onCheckedChange={onSwitchChange}
                             disabled={!emailNotificationsEnabled || !hasPremiumFeatures}
                         />
                     </div>
@@ -158,13 +213,23 @@
                         <Switch
                             id="report_critical_events"
                             bind:checked={reportCriticalEvents}
-                            onCheckedChange={debouncedSave}
+                            onCheckedChange={onSwitchChange}
                             disabled={!emailNotificationsEnabled || !hasPremiumFeatures}
                         />
                     </div>
                 </div>
             </div>
         </div>
+
+        <!-- Closes the dialog when the project changes, so a rule is not saved to another project. -->
+        {#key projectId}
+            <RateNotifications
+                disabled={!emailNotificationsEnabled || !hasPremiumFeatures}
+                isSaving={isSaving || hasUnsavedSwitch}
+                rules={settings.rate_notifications ?? []}
+                save={saveRateNotifications}
+            />
+        {/key}
     </div>
 {:else}
     <div class="space-y-6">

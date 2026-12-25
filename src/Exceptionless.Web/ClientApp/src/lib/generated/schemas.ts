@@ -27,6 +27,7 @@ export const StackStatusSchema = zodEnum([
   "ignored",
   "discarded",
 ]);
+export const RateNotificationEventsSchema = zodEnum(["Errors", "All"]);
 export const BulkOperationSelectionKindSchema = zodEnum(["Ids", "Filter"]);
 export const BillingStatusSchema = union([
   literal(0),
@@ -476,6 +477,9 @@ export const NotificationSettingsSchema = object({
   report_event_regressions: boolean(),
   report_new_events: boolean(),
   report_critical_events: boolean(),
+  rate_notifications: array(lazy(() => RateNotificationSchema))
+    .nullable()
+    .optional(),
 });
 export type NotificationSettingsFormData = Infer<
   typeof NotificationSettingsSchema
@@ -743,6 +747,18 @@ export const ProjectEnvironmentSettingsSchema = object({
 export type ProjectEnvironmentSettingsFormData = Infer<
   typeof ProjectEnvironmentSettingsSchema
 >;
+
+export const RateNotificationSchema = object({
+  events: RateNotificationEventsSchema,
+  threshold: int32()
+    .min(1, "Threshold must be at least 1")
+    .max(1000000, "Threshold must be at most 1000000"),
+  window_minutes: int32(),
+  cooldown_minutes: int32()
+    .min(60, "Cooldown minutes must be at least 60")
+    .max(1440, "Cooldown minutes must be at most 1440"),
+});
+export type RateNotificationFormData = Infer<typeof RateNotificationSchema>;
 
 export const RecordProductTourResultSchema = object({
   recorded_utc: iso.datetime(),
