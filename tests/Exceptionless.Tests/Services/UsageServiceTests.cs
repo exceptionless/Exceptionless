@@ -308,7 +308,7 @@ public sealed class UsageServiceTests : IntegrationTestsBase
         long queuedAtThreshold = await SaveAndCountQueuedAlertsAsync();
         await _usageService.IncrementBlockedAsync(organization.Id, project.Id);
         long queuedAfterBlockedEvent = await SaveAndCountQueuedAlertsAsync();
-        await budgetAlertService.MarkSentAsync(organization.Id, alert);
+        await budgetAlertService.MarkSentAsync(organization, alert);
         await _usageService.IncrementTotalAsync(organization.Id, project.Id);
         long queuedAfterSent = await SaveAndCountQueuedAlertsAsync();
 

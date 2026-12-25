@@ -2846,6 +2846,7 @@ public sealed class OrganizationEndpointTests : IntegrationTestsBase
     [InlineData("""{"budget_alert_settings":{"enabled":false,"thresholds":[0]}}""")]
     [InlineData("""{"budget_alert_settings":{"enabled":false,"thresholds":[100]}}""")]
     [InlineData("""{"budget_alert_settings":{"enabled":true,"thresholds":[]}}""")]
+    [InlineData("""{"budget_alert_settings":{"enabled":true,"thresholds":[10,20,30,40,50,60]}}""")]
     public async Task PatchAsync_InvalidBudgetAlertSettings_ReturnsValidationError(string content)
     {
         // Act

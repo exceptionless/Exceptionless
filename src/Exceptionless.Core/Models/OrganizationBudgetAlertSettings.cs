@@ -2,6 +2,8 @@ namespace Exceptionless.Core.Models;
 
 public record OrganizationBudgetAlertSettings
 {
+    public const int MaxThresholds = 5;
+
     public bool Enabled { get; set; }
 
     /// <summary>

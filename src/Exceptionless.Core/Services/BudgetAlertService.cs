@@ -10,7 +10,7 @@ using Microsoft.Extensions.Logging;
 namespace Exceptionless.Core.Services;
 
 /// <summary>
-/// Decides which budget alerts an organization is due this month and remembers which were sent.
+/// Decides whether an organization is due a budget alert this month and remembers which were sent.
 /// </summary>
 /// <remarks>
 /// An alert stays due until the worker has queued every email and marks it sent, so each usage save is another chance
@@ -23,50 +23,46 @@ public class BudgetAlertService(IQueue<WorkItemData> workItemQueue, ICacheClient
     private static readonly TimeSpan _sentMarkerLifetime = TimeSpan.FromDays(32);
 
     /// <summary>
-    /// Queues every due alert. Failures are logged instead of thrown because the next usage save tries again.
+    /// Queues the due alert, if any. Failures are logged instead of thrown because the next usage save tries again.
     /// </summary>
-    public async Task EnqueueDueAlertsAsync(Organization organization)
+    public async Task EnqueueDueAlertAsync(Organization organization)
     {
         try
         {
-            foreach (var alert in await GetDueAlertsAsync(organization))
-                await workItemQueue.EnqueueAsync(new OrganizationBudgetAlertWorkItem { OrganizationId = organization.Id, Threshold = alert.Threshold });
+            if (await GetDueAlertAsync(organization) is not null)
+                await workItemQueue.EnqueueAsync(new OrganizationBudgetAlertWorkItem { OrganizationId = organization.Id });
         }
         catch (Exception ex)
         {
-            logger.LogError(ex, "Failed to queue budget alerts for organization {OrganizationId}: {Message}", organization.Id, ex.Message);
+            logger.LogError(ex, "Failed to queue a budget alert for organization {OrganizationId}: {Message}", organization.Id, ex.Message);
         }
     }
 
     /// <summary>
-    /// Gets the enabled thresholds that this month's saved usage has reached and that were not sent yet.
+    /// Gets the highest enabled threshold that this month's saved usage has reached, unless it was already sent.
     /// </summary>
-    public async Task<IReadOnlyCollection<OrganizationBudgetAlert>> GetDueAlertsAsync(Organization organization)
+    public async Task<OrganizationBudgetAlert?> GetDueAlertAsync(Organization organization)
     {
         if (organization.BudgetAlertSettings is not { Enabled: true } settings)
-            return [];
+            return null;
 
         int eventLimit = organization.GetMaxEventsPerMonthWithBonus(timeProvider);
         if (eventLimit <= 0)
-            return [];
+            return null;
 
         var monthUtc = timeProvider.GetUtcNow().UtcDateTime.StartOfMonth();
         int currentEventCount = organization.GetUsage(monthUtc, timeProvider).Total;
-        var reached = settings.Thresholds
-            .Where(threshold => currentEventCount >= GetThresholdEventCount(eventLimit, threshold))
-            .Select(threshold => new OrganizationBudgetAlert
-            {
-                MonthUtc = monthUtc,
-                Threshold = threshold,
-                CurrentEventCount = currentEventCount,
-                EventLimit = eventLimit
-            })
-            .ToDictionary(alert => GetSentKey(organization.Id, alert));
-        if (reached.Count == 0)
-            return [];
+        int threshold = settings.Thresholds.LastOrDefault(t => currentEventCount >= GetThresholdEventCount(eventLimit, t));
+        if (threshold == 0 || await cacheClient.ExistsAsync(GetSentKey(organization.Id, threshold, monthUtc)))
+            return null;
 
-        var sent = await cacheClient.GetAllAsync<bool>(reached.Keys);
-        return reached.Where(pair => !sent[pair.Key].HasValue).Select(pair => pair.Value).ToArray();
+        return new OrganizationBudgetAlert
+        {
+            MonthUtc = monthUtc,
+            Threshold = threshold,
+            CurrentEventCount = currentEventCount,
+            EventLimit = eventLimit
+        };
     }
 
     public Task<bool> IsSentToUserAsync(string organizationId, OrganizationBudgetAlert alert, string userId)
@@ -79,9 +75,13 @@ public class BudgetAlertService(IQueue<WorkItemData> workItemQueue, ICacheClient
         return cacheClient.SetAsync(GetSentKey(organizationId, alert, userId), true, _sentMarkerLifetime);
     }
 
-    public Task MarkSentAsync(string organizationId, OrganizationBudgetAlert alert)
+    /// <summary>
+    /// Marks the alert sent along with every lower threshold, because members only need to hear about the highest one.
+    /// </summary>
+    public Task MarkSentAsync(Organization organization, OrganizationBudgetAlert alert)
     {
-        return cacheClient.SetAsync(GetSentKey(organizationId, alert), true, _sentMarkerLifetime);
+        var lowerThresholds = organization.BudgetAlertSettings?.Thresholds.Where(threshold => threshold < alert.Threshold) ?? [];
+        return cacheClient.SetAllAsync(lowerThresholds.Append(alert.Threshold).ToDictionary(threshold => GetSentKey(organization.Id, threshold, alert.MonthUtc), _ => true), _sentMarkerLifetime);
     }
 
     /// <summary>
@@ -92,9 +92,13 @@ public class BudgetAlertService(IQueue<WorkItemData> workItemQueue, ICacheClient
         return (int)(((long)eventLimit * threshold + 99) / 100);
     }
 
-    private static string GetSentKey(string organizationId, OrganizationBudgetAlert alert, string? userId = null)
+    private static string GetSentKey(string organizationId, int threshold, DateTime monthUtc)
     {
-        string key = $"Organization:{organizationId}:budget-alert:{alert.Threshold}:{alert.MonthUtc:yyyyMM}:sent";
-        return userId is null ? key : $"{key}:{userId}";
+        return $"Organization:{organizationId}:budget-alert:{threshold}:{monthUtc:yyyyMM}:sent";
+    }
+
+    private static string GetSentKey(string organizationId, OrganizationBudgetAlert alert, string userId)
+    {
+        return $"{GetSentKey(organizationId, alert.Threshold, alert.MonthUtc)}:{userId}";
     }
 }

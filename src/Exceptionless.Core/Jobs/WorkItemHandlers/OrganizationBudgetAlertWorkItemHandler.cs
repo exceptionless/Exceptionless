@@ -32,7 +32,7 @@ public class OrganizationBudgetAlertWorkItemHandler : WorkItemHandlerBase
 
         // The lease must expire before the queue redelivers the item of a crashed worker (one hour), or its retries
         // run out while the lock is still held.
-        return _lockProvider.TryAcquireAsync($"Organization:{wi.OrganizationId}:budget-alert:{wi.Threshold}", TimeSpan.FromMinutes(15), TimeSpan.Zero);
+        return _lockProvider.TryAcquireAsync($"Organization:{wi.OrganizationId}:budget-alert", TimeSpan.FromMinutes(15), TimeSpan.Zero);
     }
 
     public override async Task HandleItemAsync(WorkItemContext context)
@@ -44,12 +44,11 @@ public class OrganizationBudgetAlertWorkItemHandler : WorkItemHandlerBase
         if (organization is null)
             return;
 
-        // The plan, the settings or the month may have changed while the item was queued.
-        var dueAlerts = await _budgetAlertService.GetDueAlertsAsync(organization);
-        var alert = dueAlerts.FirstOrDefault(a => a.Threshold == wi.Threshold);
+        // The usage, plan, settings or month may have changed while the item was queued.
+        var alert = await _budgetAlertService.GetDueAlertAsync(organization);
         if (alert is null)
         {
-            Log.LogInformation("Skipping {Threshold}% budget alert for organization {OrganizationId} because it is no longer due", wi.Threshold, wi.OrganizationId);
+            Log.LogInformation("Skipping budget alert for organization {OrganizationId} because none is due", wi.OrganizationId);
             return;
         }
 
@@ -71,7 +70,7 @@ public class OrganizationBudgetAlertWorkItemHandler : WorkItemHandlerBase
             await context.RenewLockAsync();
         } while (await results.NextPageAsync());
 
-        await _budgetAlertService.MarkSentAsync(organization.Id, alert);
-        Log.LogInformation("Sent {Threshold}% budget alert for organization {OrganizationId}", wi.Threshold, wi.OrganizationId);
+        await _budgetAlertService.MarkSentAsync(organization, alert);
+        Log.LogInformation("Sent {Threshold}% budget alert for organization {OrganizationId}", alert.Threshold, wi.OrganizationId);
     }
 }

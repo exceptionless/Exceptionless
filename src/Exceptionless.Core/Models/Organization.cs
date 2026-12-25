@@ -320,6 +320,12 @@ public class Organization : IData, IOwnedByOrganizationWithIdentity, IHaveDates,
                 [nameof(BudgetAlertSettings)]);
         }
 
+        if (BudgetAlertSettings is { Thresholds.Count: > OrganizationBudgetAlertSettings.MaxThresholds })
+        {
+            yield return new ValidationResult($"No more than {OrganizationBudgetAlertSettings.MaxThresholds} budget alert thresholds are allowed.",
+                [nameof(BudgetAlertSettings)]);
+        }
+
         if (BudgetAlertSettings is not null && BudgetAlertSettings.Thresholds.Any(t => t is < 1 or > 99))
         {
             yield return new ValidationResult("Budget alert thresholds must be between 1 and 99.",

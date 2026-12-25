@@ -273,7 +273,7 @@ public class UsageService : IAssistantUsageRecorder
                         GetHourlyThrottleTransitionKey(bucketUtc, organizationId)
                     ]);
                     await _cache.SetAsync(GetTotalCacheKey(utcNow, organizationId), usageTotal, TimeSpan.FromHours(8));
-                    await _budgetAlertService.EnqueueDueAlertsAsync(organization);
+                    await _budgetAlertService.EnqueueDueAlertAsync(organization);
                 }
 
                 await _cache.RemoveAsync(GetOrganizationSetKey(bucketUtc));

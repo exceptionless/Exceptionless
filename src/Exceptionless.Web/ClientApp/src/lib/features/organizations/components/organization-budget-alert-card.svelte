@@ -105,7 +105,9 @@
                                 aria-invalid={ariaInvalid(field)}
                                 aria-describedby="budget-alert-thresholds-help"
                             />
-                            <Field.Description id="budget-alert-thresholds-help">Comma-separated whole numbers from 1 to 99.</Field.Description>
+                            <Field.Description id="budget-alert-thresholds-help">
+                                Up to five comma-separated whole numbers from 1 to 99. If several are reached at once, only the highest is emailed.
+                            </Field.Description>
                             <Field.Error errors={mapFieldErrors(field.state.meta.errors)} />
                         </Field.Field>
                     {/snippet}

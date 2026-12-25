@@ -37,32 +37,33 @@ public sealed class BudgetAlertServiceTests : TestWithServices
     }
 
     [Fact]
-    public async Task EnqueueDueAlertsAsync_NoActiveMessageSubscriber_QueuesEachReachedThreshold()
+    public async Task EnqueueDueAlertAsync_SeveralThresholdsReachedWithoutMessageSubscriber_QueuesOneAlert()
     {
         // Arrange
         var organization = CreateOrganization(usage: 800, thresholds: [50, 80, 90]);
 
         // Act
-        await _budgetAlertService.EnqueueDueAlertsAsync(organization);
+        await _budgetAlertService.EnqueueDueAlertAsync(organization);
 
         // Assert
-        Assert.Equal(2, await GetEnqueuedCountAsync());
+        Assert.Equal(1, await GetEnqueuedCountAsync());
     }
 
     [Fact]
-    public async Task EnqueueDueAlertsAsync_WorkItemLostBeforeDelivery_QueuesAgainUntilMarkedSent()
+    public async Task EnqueueDueAlertAsync_WorkItemLostBeforeDelivery_QueuesAgainUntilMarkedSent()
     {
         // Arrange
         var organization = CreateOrganization(usage: 500, thresholds: [50]);
-        var alert = Assert.Single(await _budgetAlertService.GetDueAlertsAsync(organization));
-        await _budgetAlertService.EnqueueDueAlertsAsync(organization);
+        var alert = await _budgetAlertService.GetDueAlertAsync(organization);
+        Assert.NotNull(alert);
+        await _budgetAlertService.EnqueueDueAlertAsync(organization);
         await _workItemQueue.DeleteQueueAsync();
 
         // Act
-        await _budgetAlertService.EnqueueDueAlertsAsync(organization);
+        await _budgetAlertService.EnqueueDueAlertAsync(organization);
         long queuedAfterLoss = (await _workItemQueue.GetQueueStatsAsync()).Queued;
-        await _budgetAlertService.MarkSentAsync(organization.Id, alert);
-        await _budgetAlertService.EnqueueDueAlertsAsync(organization);
+        await _budgetAlertService.MarkSentAsync(organization, alert);
+        await _budgetAlertService.EnqueueDueAlertAsync(organization);
         long queuedAfterSent = (await _workItemQueue.GetQueueStatsAsync()).Queued;
 
         // Assert
@@ -71,16 +72,16 @@ public sealed class BudgetAlertServiceTests : TestWithServices
     }
 
     [Fact]
-    public async Task EnqueueDueAlertsAsync_QueueUnavailable_DoesNotThrowAndRecoversOnNextCall()
+    public async Task EnqueueDueAlertAsync_QueueUnavailable_DoesNotThrowAndRecoversOnNextCall()
     {
         // Arrange
         var organization = CreateOrganization(usage: 500, thresholds: [50]);
         using (_workItemQueue.Enqueuing.AddHandler((_, _) => throw new InvalidOperationException("Simulated queue failure.")))
-            await _budgetAlertService.EnqueueDueAlertsAsync(organization);
+            await _budgetAlertService.EnqueueDueAlertAsync(organization);
         long enqueuedDuringFailure = await GetEnqueuedCountAsync();
 
         // Act
-        await _budgetAlertService.EnqueueDueAlertsAsync(organization);
+        await _budgetAlertService.EnqueueDueAlertAsync(organization);
 
         // Assert
         Assert.Equal(0, enqueuedDuringFailure);
@@ -90,7 +91,7 @@ public sealed class BudgetAlertServiceTests : TestWithServices
     [Theory]
     [InlineData(null)]
     [InlineData(false)]
-    public async Task EnqueueDueAlertsAsync_AlertsNotEnabled_DoesNotUseCacheOrQueue(bool? enabled)
+    public async Task EnqueueDueAlertAsync_AlertsNotEnabled_DoesNotUseCacheOrQueue(bool? enabled)
     {
         // Arrange
         var organization = CreateOrganization(usage: 1000, thresholds: [50]);
@@ -98,7 +99,7 @@ public sealed class BudgetAlertServiceTests : TestWithServices
         long cacheCalls = _cache.Calls;
 
         // Act
-        await _budgetAlertService.EnqueueDueAlertsAsync(organization);
+        await _budgetAlertService.EnqueueDueAlertAsync(organization);
 
         // Assert
         Assert.Equal(cacheCalls, _cache.Calls);
@@ -106,62 +107,82 @@ public sealed class BudgetAlertServiceTests : TestWithServices
     }
 
     [Fact]
-    public async Task GetDueAlertsAsync_UnlimitedPlan_ReturnsNone()
+    public async Task GetDueAlertAsync_UnlimitedPlan_ReturnsNull()
     {
         // Arrange
         var organization = CreateOrganization(usage: 1000, thresholds: [50]);
         organization.MaxEventsPerMonth = -1;
 
         // Act
-        var alerts = await _budgetAlertService.GetDueAlertsAsync(organization);
+        var alert = await _budgetAlertService.GetDueAlertAsync(organization);
 
         // Assert
-        Assert.Empty(alerts);
+        Assert.Null(alert);
     }
 
     [Fact]
-    public async Task GetDueAlertsAsync_PlanAndThresholdsChangeMidMonth_UsesCurrentValuesAndNeverRepeatsSentThreshold()
+    public async Task GetDueAlertAsync_PlanAndThresholdsChangeMidMonth_UsesCurrentValuesAndNeverRepeatsSentThreshold()
     {
         // Arrange
         var organization = CreateOrganization(usage: 500, thresholds: [50]);
-        await _budgetAlertService.MarkSentAsync(organization.Id, Assert.Single(await _budgetAlertService.GetDueAlertsAsync(organization)));
+        var sent = await _budgetAlertService.GetDueAlertAsync(organization);
+        Assert.NotNull(sent);
+        await _budgetAlertService.MarkSentAsync(organization, sent);
 
         // Act
         organization.MaxEventsPerMonth = 2000;
-        var afterUpgrade = await _budgetAlertService.GetDueAlertsAsync(organization);
+        var afterUpgrade = await _budgetAlertService.GetDueAlertAsync(organization);
         organization.BudgetAlertSettings!.Thresholds.Add(25);
-        var afterAddingThreshold = await _budgetAlertService.GetDueAlertsAsync(organization);
+        var afterAddingThreshold = await _budgetAlertService.GetDueAlertAsync(organization);
         organization.MaxEventsPerMonth = 600;
         organization.BudgetAlertSettings.Thresholds.Add(80);
-        var afterDowngrade = await _budgetAlertService.GetDueAlertsAsync(organization);
+        var afterDowngrade = await _budgetAlertService.GetDueAlertAsync(organization);
 
         // Assert
-        Assert.Empty(afterUpgrade);
-        var added = Assert.Single(afterAddingThreshold);
-        Assert.Equal(25, added.Threshold);
-        Assert.Equal(2000, added.EventLimit);
-        Assert.Equal(500, added.CurrentEventCount);
-        Assert.Equal([25, 80], afterDowngrade.Select(alert => alert.Threshold).Order());
+        Assert.Null(afterUpgrade);
+        Assert.NotNull(afterAddingThreshold);
+        Assert.Equal(25, afterAddingThreshold.Threshold);
+        Assert.Equal(2000, afterAddingThreshold.EventLimit);
+        Assert.Equal(500, afterAddingThreshold.CurrentEventCount);
+        Assert.Equal(80, afterDowngrade?.Threshold);
     }
 
     [Fact]
-    public async Task GetDueAlertsAsync_NewMonth_IgnoresLastMonthsUsageAndSentMarker()
+    public async Task GetDueAlertAsync_NewMonth_IgnoresLastMonthsUsageAndSentMarker()
     {
         // Arrange
         TimeProvider.SetUtcNow(new DateTime(2026, 5, 31, 23, 57, 0, DateTimeKind.Utc));
         var organization = CreateOrganization(usage: 500, thresholds: [50]);
-        await _budgetAlertService.MarkSentAsync(organization.Id, Assert.Single(await _budgetAlertService.GetDueAlertsAsync(organization)));
+        var sent = await _budgetAlertService.GetDueAlertAsync(organization);
+        Assert.NotNull(sent);
+        await _budgetAlertService.MarkSentAsync(organization, sent);
         TimeProvider.SetUtcNow(new DateTime(2026, 6, 1, 0, 1, 0, DateTimeKind.Utc));
 
         // Act
-        var atMonthStart = await _budgetAlertService.GetDueAlertsAsync(organization);
+        var atMonthStart = await _budgetAlertService.GetDueAlertAsync(organization);
         organization.GetCurrentUsage(TimeProvider).Total = 500;
-        var afterReachingAgain = await _budgetAlertService.GetDueAlertsAsync(organization);
+        var afterReachingAgain = await _budgetAlertService.GetDueAlertAsync(organization);
 
         // Assert
-        Assert.Empty(atMonthStart);
-        var alert = Assert.Single(afterReachingAgain);
-        Assert.Equal(new DateTime(2026, 6, 1, 0, 0, 0, DateTimeKind.Utc), alert.MonthUtc);
+        Assert.Null(atMonthStart);
+        Assert.Equal(new DateTime(2026, 6, 1, 0, 0, 0, DateTimeKind.Utc), afterReachingAgain?.MonthUtc);
+    }
+
+    [Fact]
+    public async Task GetDueAlertAsync_HighestThresholdSentThenRemoved_DoesNotSendLowerThreshold()
+    {
+        // Arrange
+        var organization = CreateOrganization(usage: 900, thresholds: [50, 80]);
+        var sent = await _budgetAlertService.GetDueAlertAsync(organization);
+        Assert.Equal(80, sent?.Threshold);
+
+        // Act
+        await _budgetAlertService.MarkSentAsync(organization, sent!);
+        organization.BudgetAlertSettings!.Thresholds.Remove(80);
+        var afterRemoval = await _budgetAlertService.GetDueAlertAsync(organization);
+
+        // Assert
+        Assert.Null(afterRemoval);
     }
 
     private Organization CreateOrganization(int usage, SortedSet<int> thresholds)

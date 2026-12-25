@@ -18,6 +18,8 @@ describe('parseBudgetAlertThresholds', () => {
 describe('BudgetAlertSchema', () => {
     it.each([
         [true, '1, 99', true],
+        [true, '10, 20, 30, 40, 50, 50', true],
+        [true, '10, 20, 30, 40, 50, 60', false],
         [true, '', false],
         [false, '', true],
         [false, '0', false],
