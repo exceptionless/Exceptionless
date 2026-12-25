@@ -6,6 +6,8 @@ test.use({ e2eUseGeneratedUser: true, viewport: { height: 844, width: 390 } });
 test('user can add a rate notification, receive its email once, and change or remove it on a phone', async ({ e2eApi, e2eScenario, page }) => {
     const { email, projectId, projectName, projectToken, run, userToken } = e2eScenario;
     const dialog = page.getByRole('alertdialog');
+    const waitForSave = () =>
+        page.waitForResponse((response) => response.request().method() === 'POST' && response.url().endsWith(`/projects/${projectId}/notifications`));
 
     await test.step('add a rule', async () => {
         // Arrange
@@ -49,9 +51,7 @@ test('user can add a rate notification, receive its email once, and change or re
 
     await test.step('changing a switch keeps the rule', async () => {
         // Arrange
-        const saved = page.waitForResponse(
-            (response) => response.request().method() === 'POST' && response.url().endsWith(`/projects/${projectId}/notifications`)
-        );
+        const saved = waitForSave();
 
         // Act
         await page.locator('#report_new_events').click();
@@ -63,7 +63,10 @@ test('user can add a rate notification, receive its email once, and change or re
         await expect(page.getByText('3 errors in 15 minutes')).toBeVisible();
     });
 
-    await test.step('edit and remove the rule', async () => {
+    await test.step('edit the rule', async () => {
+        // Arrange
+        const saved = waitForSave();
+
         // Act
         await page.getByRole('button', { name: 'Edit 3 errors in 15 minutes' }).click();
         await dialog.getByLabel('Count').click();
@@ -71,19 +74,21 @@ test('user can add a rate notification, receive its email once, and change or re
         await dialog.getByLabel('Wait before the next email').click();
         await page.getByRole('option', { name: '1 day' }).click();
         await dialog.getByRole('button', { name: 'Save' }).click();
-        await page.getByText('3 events in 15 minutes').waitFor();
+        await saved;
         await page.reload();
 
         // Assert
         await expect(page.getByText('3 events in 15 minutes')).toBeVisible();
         await expect(page.getByText('Waits 1 day before the next email.')).toBeVisible();
+    });
+
+    await test.step('remove the rule', async () => {
+        // Arrange
+        const saved = waitForSave();
 
         // Act
-        const removed = page.waitForResponse(
-            (response) => response.request().method() === 'POST' && response.url().endsWith(`/projects/${projectId}/notifications`)
-        );
         await page.getByRole('button', { name: 'Remove 3 events in 15 minutes' }).click();
-        await removed;
+        await saved;
         await page.reload();
 
         // Assert
