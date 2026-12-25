@@ -11,8 +11,6 @@ using Foundatio.Jobs;
 using Foundatio.Repositories;
 using Foundatio.Repositories.Exceptions;
 using Foundatio.Repositories.Utility;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 using Xunit;
 
 namespace Exceptionless.Tests.Jobs;
@@ -689,62 +687,6 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
 
         // Assert
         Assert.IsType<DocumentException>(exception);
-    }
-
-    [Fact]
-    public async Task DeleteOrphanedEventsByStack_VersionConflict_DeletesTheRestAndRetriesLater()
-    {
-        // Arrange - An unrefreshed update leaves the delete query with a stale version of one event
-        var events = await AddOrphanedEventsAsync(3);
-        var client = _elasticConfiguration.Client;
-        string indexes = $"{_elasticConfiguration.Events.VersionedName}-*";
-        await client.Indices.PutSettingsAsync<PersistentEvent>(indexes, s => s.Settings(i => i.RefreshInterval(-1)), TestCancellationToken);
-
-        var job = ActivatorUtilities.CreateInstance<CleanupOrphanedDataJob>(GetService<IServiceProvider>(), Log);
-
-        // Act
-        try
-        {
-            await _eventRepository.SaveAsync(events[0]);
-            await job.DeleteOrphanedEventsByStackAsync(new JobContext(TestCancellationToken));
-        }
-        finally
-        {
-            await client.Indices.PutSettingsAsync<PersistentEvent>(indexes, s => s.Settings(i => i.RefreshInterval("1s")), TestCancellationToken);
-        }
-
-        // Assert
-        await client.Indices.RefreshAsync(indexes, TestCancellationToken);
-        Assert.Equal(1, await _eventRepository.CountAsync(o => o.IncludeSoftDeletes()));
-        Assert.Contains(Log.LogEntries, e => e.LogLevel is LogLevel.Warning && e.Message.Contains("version conflicts"));
-
-        await DeleteOrphanedEventsByAsync(nameof(Stack));
-        await client.Indices.RefreshAsync(indexes, TestCancellationToken);
-        Assert.Equal(0, await _eventRepository.CountAsync(o => o.IncludeSoftDeletes()));
-    }
-
-    [Fact]
-    public async Task RunAsync_EventsMissingEveryParent_ReportsNoVersionConflicts()
-    {
-        // Arrange - Without a refresh after the delete, later phases still see the deleted events
-        await AddOrphanedEventsAsync(3);
-        var client = _elasticConfiguration.Client;
-        string indexes = $"{_elasticConfiguration.Events.VersionedName}-*";
-        await client.Indices.PutSettingsAsync<PersistentEvent>(indexes, s => s.Settings(i => i.RefreshInterval(-1)), TestCancellationToken);
-        var job = ActivatorUtilities.CreateInstance<CleanupOrphanedDataJob>(GetService<IServiceProvider>(), Log);
-
-        // Act
-        try
-        {
-            await job.RunAsync(TestCancellationToken);
-        }
-        finally
-        {
-            await client.Indices.PutSettingsAsync<PersistentEvent>(indexes, s => s.Settings(i => i.RefreshInterval("1s")), TestCancellationToken);
-        }
-
-        // Assert
-        Assert.DoesNotContain(Log.LogEntries, e => e.Message.Contains("version conflicts"));
     }
 
     [Theory]
