@@ -44,6 +44,15 @@ public class DeltaSchemaTransformer : IOpenApiSchemaTransformer
             .Where(p => p.CanRead && p.CanWrite))
         {
             bool isNullable = IsPropertyNullable(property);
+            if (IsComplexType(property.PropertyType) && !TryGetEnumerableElementType(property.PropertyType, out _))
+            {
+                var objectSchema = await context.GetOrCreateSchemaAsync(property.PropertyType, null, cancellationToken);
+                schema.Properties[property.Name.ToLowerUnderscoredWords()] = isNullable
+                    ? new OpenApiSchema { OneOf = [new OpenApiSchema { Type = JsonSchemaType.Null }, objectSchema] }
+                    : objectSchema;
+                continue;
+            }
+
             var propertySchema = CreateSchemaForType(property.PropertyType, isNullable);
             await PopulateNestedSchemaAsync(propertySchema, property.PropertyType, context, cancellationToken);
 

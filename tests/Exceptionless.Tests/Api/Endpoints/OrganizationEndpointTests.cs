@@ -15,6 +15,7 @@ using Exceptionless.Web.Utility;
 using FluentRest;
 using Foundatio.Repositories;
 using Foundatio.Repositories.Utility;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Stripe;
 using Xunit;
@@ -2797,6 +2798,87 @@ public sealed class OrganizationEndpointTests : IntegrationTestsBase
         Assert.NotNull(updated);
         Assert.Equal(originalOrganization.Name, updated.Name);
         Assert.Equal(originalOrganization.UpdatedUtc, updated.UpdatedUtc);
+    }
+
+    [Fact]
+    public async Task PatchAsync_BudgetAlertSettings_SetsAndClearsWithoutChangingName()
+    {
+        // Arrange
+        var organization = await _organizationRepository.GetByIdAsync(SampleDataService.TEST_ORG_ID);
+        Assert.NotNull(organization);
+
+        // Act
+        var enabled = await SendRequestAsAsync<ViewOrganization>(r => r
+            .Patch()
+            .AsTestOrganizationUser()
+            .AppendPaths("organizations", organization.Id)
+            .Content("""{"budget_alert_settings":{"enabled":true,"thresholds":[80,50]}}""", "application/json")
+            .StatusCodeShouldBeOk()
+        );
+        var renamed = await SendRequestAsAsync<ViewOrganization>(r => r
+            .Patch()
+            .AsTestOrganizationUser()
+            .AppendPaths("organizations", organization.Id)
+            .Content("""{"name":"Renamed Organization"}""", "application/json")
+            .StatusCodeShouldBeOk()
+        );
+        var cleared = await SendRequestAsAsync<ViewOrganization>(r => r
+            .Patch()
+            .AsTestOrganizationUser()
+            .AppendPaths("organizations", organization.Id)
+            .Content("""{"budget_alert_settings":null}""", "application/json")
+            .StatusCodeShouldBeOk()
+        );
+
+        // Assert
+        Assert.NotNull(enabled?.BudgetAlertSettings);
+        Assert.Equal(organization.Name, enabled.Name);
+        Assert.True(enabled.BudgetAlertSettings.Enabled);
+        Assert.Equal([50, 80], enabled.BudgetAlertSettings.Thresholds);
+        Assert.NotNull(renamed?.BudgetAlertSettings);
+        Assert.True(renamed.BudgetAlertSettings.Enabled);
+        Assert.NotNull(cleared);
+        Assert.Equal("Renamed Organization", cleared.Name);
+        Assert.Null(cleared.BudgetAlertSettings);
+    }
+
+    [Theory]
+    [InlineData("""{"budget_alert_settings":{"enabled":false,"thresholds":[0]}}""")]
+    [InlineData("""{"budget_alert_settings":{"enabled":false,"thresholds":[100]}}""")]
+    [InlineData("""{"budget_alert_settings":{"enabled":true,"thresholds":[]}}""")]
+    public async Task PatchAsync_InvalidBudgetAlertSettings_ReturnsValidationError(string content)
+    {
+        // Act
+        var problem = await SendRequestAsAsync<HttpValidationProblemDetails>(r => r
+            .Patch()
+            .AsTestOrganizationUser()
+            .AppendPaths("organizations", SampleDataService.TEST_ORG_ID)
+            .Content(content, "application/json")
+            .StatusCodeShouldBeUnprocessableEntity()
+        );
+
+        // Assert
+        Assert.NotNull(problem);
+        Assert.Contains("budget_alert_settings", problem.Errors.Keys);
+        var organization = await _organizationRepository.GetByIdAsync(SampleDataService.TEST_ORG_ID);
+        Assert.Null(organization?.BudgetAlertSettings);
+    }
+
+    [Fact]
+    public async Task PatchAsync_NullBudgetAlertThresholds_ReturnsBadRequest()
+    {
+        // Act
+        await SendRequestAsync(r => r
+            .Patch()
+            .AsTestOrganizationUser()
+            .AppendPaths("organizations", SampleDataService.TEST_ORG_ID)
+            .Content("""{"budget_alert_settings":{"enabled":true,"thresholds":null}}""", "application/json")
+            .StatusCodeShouldBeBadRequest()
+        );
+
+        // Assert
+        var organization = await _organizationRepository.GetByIdAsync(SampleDataService.TEST_ORG_ID);
+        Assert.Null(organization?.BudgetAlertSettings);
     }
 
     [Fact]
