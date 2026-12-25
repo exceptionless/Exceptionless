@@ -298,11 +298,10 @@
         }
 
         isRenameDialogOpen = false;
-        const renamedHref = savedViewHref(result);
         // Follow the new URL only if the user has not left the view, or started to, while it was saving.
         const url = navigating.to?.url ?? getVisibleUrl();
-        if (renamedHref !== previousHref && url.pathname === pathname) {
-            await openRenamedView(`${renamedHref}${url.search}${url.hash}`, result.name);
+        if (savedViewHref(result) !== previousHref && url.pathname === pathname) {
+            await openRenamedView(result, pathname, url);
         } else {
             toast.success(`View renamed to "${result.name}".`);
         }
@@ -377,17 +376,20 @@
         isRenameDialogOpen = true;
     }
 
-    async function openRenamedView(href: string, name: string) {
+    async function openRenamedView(renamedView: SavedView, previousPathname: string, url = getVisibleUrl()) {
+        // The user may have changed filters or left the view before retrying from the toast.
+        const isStillOpen = url.pathname === previousPathname;
+        const href = savedViewHref(renamedView);
         try {
-            await goto(href, {
-                replace: true
+            await goto(isStillOpen ? `${href}${url.search}${url.hash}` : href, {
+                replace: isStillOpen
             });
-            toast.success(`View renamed to "${name}".`);
+            toast.success(`View renamed to "${renamedView.name}".`);
         } catch {
             toast.error('View renamed, but the new URL could not be opened.', {
                 action: {
                     label: 'Open renamed view',
-                    onClick: () => openRenamedView(href, name)
+                    onClick: () => openRenamedView(renamedView, previousPathname)
                 }
             });
         }

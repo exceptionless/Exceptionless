@@ -1,4 +1,6 @@
 <script lang="ts">
+    import { untrack } from 'svelte';
+
     import { Button } from '#comp/ui/button/index.ts';
     import * as Dialog from '#comp/ui/dialog/index.ts';
     import { Input } from '#comp/ui/input/index.ts';
@@ -82,8 +84,9 @@
 
     $effect(() => {
         if (open) {
-            renameName = name;
-            renameSlug = savedViewSlug(slug || name);
+            // The view can change elsewhere while the user is typing, so read it only when the dialog opens.
+            renameName = untrack(() => name);
+            renameSlug = untrack(() => savedViewSlug(slug || name));
             isSlugDirty = false;
             attemptedSubmit = false;
         }
