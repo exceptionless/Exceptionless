@@ -24,6 +24,7 @@ using Exceptionless.Web.Security;
 using FluentRest;
 using Foundatio.Queues;
 using Foundatio.Repositories;
+using Foundatio.Repositories.Models;
 using Foundatio.Repositories.Utility;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Http;
@@ -633,6 +634,7 @@ public class AuthEndpointTests : IntegrationTestsBase
         var user = new User { EmailAddress = accountEmail, FullName = "Original Name", AuthenticationVersion = "initial" };
         user.MarkEmailAddressVerified();
         user.AddOAuthAccount("Microsoft", code, "original-login");
+        user.AddOAuthAccount("Microsoft", "other-microsoft-user", "other-login");
         user.AddOAuthAccount("Google", code, "sibling@example.test");
         await _userRepository.AddAsync(user, o => o.ImmediateConsistency());
 
@@ -654,11 +656,11 @@ public class AuthEndpointTests : IntegrationTestsBase
         Assert.Equal("initial", refreshed.AuthenticationVersion);
         Assert.True(refreshed.IsEmailAddressVerified);
 
-        var linked = Assert.Single(refreshed.OAuthAccounts, account => account.Provider == "microsoft");
-        Assert.Equal(code, linked.ProviderUserId);
+        var linked = Assert.Single(refreshed.OAuthAccounts, account => account.Provider == "microsoft" && account.ProviderUserId == code);
         Assert.Equal("original-login", linked.Username);
         Assert.Equal("Microsoft User", linked.ExtraData.GetString("display_name"));
         Assert.Equal(providerEmail, linked.ExtraData.GetString("display_email"));
+        Assert.Empty(Assert.Single(refreshed.OAuthAccounts, account => account.ProviderUserId == "other-microsoft-user").ExtraData);
         Assert.Empty(Assert.Single(refreshed.OAuthAccounts, account => account.Provider == "google").ExtraData);
 
         // The refreshed address is only a label: it proves no ownership and finds no account.
@@ -669,6 +671,34 @@ public class AuthEndpointTests : IntegrationTestsBase
         Assert.NotNull(unchanged);
         Assert.True(refreshed.UpdatedUtc > user.UpdatedUtc);
         Assert.Equal(refreshed.UpdatedUtc, unchanged.UpdatedUtc);
+    }
+
+    [Fact]
+    public async Task GoogleAsync_WithDuplicateLegacyLink_RefreshesEveryCopy()
+    {
+        // Arrange: one copy already has the current details; the other was stored with null extra data.
+        const string code = "google-legacy-user";
+        string providerEmail = TestOAuthProviderClient.GetEmailAddress(code);
+        var user = new User { EmailAddress = "legacy@example.test", FullName = "Legacy Name" };
+        user.MarkEmailAddressVerified();
+        user.AddOAuthAccount("google", code, "legacy-login", new SettingsDictionary { ["display_name"] = "Google User", ["display_email"] = providerEmail });
+        user.AddOAuthAccount("google", code, "legacy-login");
+        await _userRepository.AddAsync(user, o => o.ImmediateConsistency());
+        await _userRepository.PatchAsync(user.Id, new ScriptPatch("ctx._source.o_auth_accounts[1].extra_data = null;"));
+
+        // Act
+        var result = await SendExternalLoginAsync("google", code);
+        var refreshed = await _userRepository.GetByIdAsync(user.Id, o => o.Cache(false));
+
+        // Assert
+        Assert.False(String.IsNullOrEmpty(result?.Token));
+        Assert.NotNull(refreshed);
+        Assert.Equal(2, refreshed.OAuthAccounts.Count);
+        Assert.All(refreshed.OAuthAccounts, account =>
+        {
+            Assert.Equal("Google User", account.ExtraData.GetString("display_name"));
+            Assert.Equal(providerEmail, account.ExtraData.GetString("display_email"));
+        });
     }
 
     [Fact]
@@ -692,9 +722,10 @@ public class AuthEndpointTests : IntegrationTestsBase
         // Act: refresh both links from the copy that was read before the change.
         await _userRepository.UpdateLinkedAccountDisplayAsync(snapshot, "google", providerUserId, "Provider Name", "provider@example.test");
         await _userRepository.UpdateLinkedAccountDisplayAsync(snapshot, "github", providerUserId, "Provider Name", "provider@example.test");
-        var persisted = await _userRepository.GetByIdAsync(snapshot.Id, o => o.Cache(false));
-        var byId = await _userRepository.GetByIdAsync(snapshot.Id, o => o.Cache());
+        // Look up by email first: a cached read by ID also refreshes the email entry and would hide a stale one.
         var byEmail = await _userRepository.GetByEmailAddressAsync(snapshot.EmailAddress);
+        var byId = await _userRepository.GetByIdAsync(snapshot.Id, o => o.Cache());
+        var persisted = await _userRepository.GetByIdAsync(snapshot.Id, o => o.Cache(false));
 
         // Assert
         foreach (var user in new[] { persisted, byId, byEmail })

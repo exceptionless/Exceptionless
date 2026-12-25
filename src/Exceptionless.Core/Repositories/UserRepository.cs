@@ -79,12 +79,12 @@ public class UserRepository : RepositoryBase<User>, IUserRepository
     public async Task UpdateLinkedAccountDisplayAsync(User user, string provider, string providerUserId, string displayName, string displayEmail)
     {
         provider = provider.ToLowerInvariant();
-        var account = user.OAuthAccounts.FirstOrDefault(a => String.Equals(a.Provider, provider, StringComparison.Ordinal) && String.Equals(a.ProviderUserId, providerUserId, StringComparison.Ordinal));
-        if (account is null)
-            return;
-
-        if (String.Equals(account.ExtraData.GetString("display_name"), displayName, StringComparison.Ordinal)
-            && String.Equals(account.ExtraData.GetString("display_email"), displayEmail, StringComparison.Ordinal))
+        // Legacy users can have null extra data or the same link stored twice.
+        bool isCurrent = user.OAuthAccounts
+            .Where(a => String.Equals(a.Provider, provider, StringComparison.Ordinal) && String.Equals(a.ProviderUserId, providerUserId, StringComparison.Ordinal))
+            .All(a => String.Equals(a.ExtraData?.GetString("display_name"), displayName, StringComparison.Ordinal)
+                && String.Equals(a.ExtraData?.GetString("display_email"), displayEmail, StringComparison.Ordinal));
+        if (isCurrent)
             return;
 
         const string script = """
