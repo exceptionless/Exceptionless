@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { UpdateSavedViewOrder } from './models';
+import type { SavedView, UpdateSavedViewOrder } from './models';
 
-const fetchClientMocks = vi.hoisted(() => ({ putJSON: vi.fn() }));
+const fetchClientMocks = vi.hoisted(() => ({ getJSON: vi.fn(), putJSON: vi.fn() }));
 const queryClient = vi.hoisted(() => ({}));
 const setCurrentUserSavedViewOrder = vi.hoisted(() => vi.fn());
 
@@ -13,15 +13,15 @@ vi.mock('#features/users/api.svelte.ts', () => ({
     setCurrentUserSavedViewOrder
 }));
 vi.mock('@foundatiofx/fetchclient', () => ({
-    useFetchClient: () => ({ putJSON: fetchClientMocks.putJSON })
+    useFetchClient: () => fetchClientMocks
 }));
 vi.mock('@tanstack/svelte-query', () => ({
     createMutation: (options: () => unknown) => options(),
-    createQuery: vi.fn(),
+    createQuery: (options: () => unknown) => options(),
     useQueryClient: () => queryClient
 }));
 
-import { putUserSavedViewOrder } from './api.svelte';
+import { getSavedViewsByViewQuery, getSavedViewsQuery, putUserSavedViewOrder } from './api.svelte';
 
 type SavedViewOrderMutationOptions = {
     mutationFn: (variables: UpdateSavedViewOrder & { view_type: string }) => Promise<{
@@ -30,6 +30,43 @@ type SavedViewOrderMutationOptions = {
     }>;
     onSuccess: (data: { order: UpdateSavedViewOrder; organizationId: string | undefined }, variables: UpdateSavedViewOrder & { view_type: string }) => void;
 };
+
+describe('saved view lists', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+    });
+
+    it.each([
+        {
+            name: 'every view in the organization',
+            path: 'organizations/organization-a/saved-views',
+            query: () => getSavedViewsQuery({ route: { organizationId: 'organization-a' } })
+        },
+        {
+            name: 'every view for one dashboard',
+            path: 'organizations/organization-a/saved-views/events',
+            query: () => getSavedViewsByViewQuery({ route: { organizationId: 'organization-a', view: 'events' } })
+        }
+    ])('loads $name when they span more than one API page', async ({ path, query }) => {
+        // Arrange
+        const firstPage = [{ id: 'view-1' }, { id: 'view-2' }];
+        const secondPage = [{ id: 'view-3' }];
+        fetchClientMocks.getJSON
+            .mockResolvedValueOnce({ data: firstPage, meta: { links: { next: { page: '2', rel: 'next' } } } })
+            .mockResolvedValueOnce({ data: secondPage, meta: { links: { previous: { page: '1', rel: 'previous' } } } });
+        const { queryFn } = query() as unknown as { queryFn: () => Promise<SavedView[]> };
+
+        // Act
+        const savedViews = await queryFn();
+
+        // Assert
+        expect(savedViews).toEqual([...firstPage, ...secondPage]);
+        expect(fetchClientMocks.getJSON.mock.calls).toEqual([
+            [path, { params: { limit: 100, page: 1 } }],
+            [path, { params: { limit: 100, page: 2 } }]
+        ]);
+    });
+});
 
 describe('putUserSavedViewOrder', () => {
     beforeEach(() => {

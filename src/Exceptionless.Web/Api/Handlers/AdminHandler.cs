@@ -1,3 +1,5 @@
+using Elastic.Clients.Elasticsearch.Snapshot;
+using Elastic.Clients.Elasticsearch.SnapshotLifecycleManagement;
 using Exceptionless.Core;
 using Exceptionless.Core.Billing;
 using Exceptionless.Core.Extensions;
@@ -456,9 +458,10 @@ public class AdminHandler(
                 return Result.Error("Snapshot repository information is unavailable.");
 
             if (repositoryResponse.Repositories is null || !repositoryResponse.Repositories.Any())
-                return new ElasticsearchSnapshotsResponse([], []);
+                return new ElasticsearchSnapshotsResponse([], [], []);
 
             var repositoryNames = repositoryResponse.Repositories.Select(r => r.Key).ToArray();
+            var policiesTask = GetSnapshotPoliciesAsync();
 
             var snapshotTasks = repositoryNames
                 .Select(async repositoryName =>
@@ -468,6 +471,7 @@ public class AdminHandler(
                         return (
                             RepositoryName: repositoryName,
                             Snapshots: Array.Empty<ElasticsearchSnapshotResponse>(),
+                            PolicySnapshots: Array.Empty<PolicySnapshot>(),
                             Error: $"Unable to retrieve snapshots for repository: {repositoryName}."
                         );
 
@@ -486,6 +490,7 @@ public class AdminHandler(
                             FailedShards: s.Shards?.Failed ?? 0,
                             TotalShards: s.Shards?.Total ?? 0
                         )).ToArray(),
+                        PolicySnapshots: snapshots.Select(s => new PolicySnapshot(repositoryName, GetSnapshotPolicyName(s), s.StartTime?.UtcDateTime)).ToArray(),
                         Error: (string?)null
                     );
                 })
@@ -519,7 +524,12 @@ public class AdminHandler(
                 .Select(r => r.RepositoryName)
                 .ToArray();
 
-            return new ElasticsearchSnapshotsResponse(successfulRepositoryNames, snapshots);
+            var policies = await policiesTask;
+            var retention = policies is null
+                ? null
+                : GetSnapshotRetention(successfulRepositoryNames, policies, successfulSnapshotResults.SelectMany(r => r.PolicySnapshots).ToArray());
+
+            return new ElasticsearchSnapshotsResponse(successfulRepositoryNames, snapshots, retention);
         }
         catch (Exception ex)
         {
@@ -527,6 +537,77 @@ public class AdminHandler(
             return Result.Error("Unable to retrieve snapshot information.");
         }
     }
+
+    /// <summary>
+    /// Gets the snapshot lifecycle policies by name, or null when they can't be read. Reading them needs the read_slm
+    /// privilege, which listing snapshots does not, so a failure must not hide the snapshots.
+    /// </summary>
+    private async Task<IReadOnlyDictionary<string, SlmPolicy>?> GetSnapshotPoliciesAsync()
+    {
+        try
+        {
+            var response = await configuration.Client.SnapshotLifecycleManagement.GetLifecycleAsync();
+            if (response.IsValidResponse)
+                return response.Lifecycles.ToDictionary(lifecycle => lifecycle.Key, lifecycle => lifecycle.Value.Policy, StringComparer.Ordinal);
+
+            _logger.LogWarning("Unable to retrieve snapshot lifecycle policies: {Error}", response.ElasticsearchServerError?.ToString());
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Unable to retrieve snapshot lifecycle policies: {Message}", ex.Message);
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Elasticsearch records the lifecycle policy that created a snapshot in the snapshot's metadata.
+    /// </summary>
+    private static string? GetSnapshotPolicyName(SnapshotInfo snapshot)
+    {
+        return snapshot.Metadata is not null && snapshot.Metadata.TryGetValue("policy", out object? policy) ? policy?.ToString() : null;
+    }
+
+    internal static ElasticsearchSnapshotRetentionResponse[] GetSnapshotRetention(
+        IReadOnlyCollection<string> repositoryNames,
+        IReadOnlyDictionary<string, SlmPolicy> policies,
+        IReadOnlyCollection<PolicySnapshot> snapshots)
+    {
+        var results = new List<ElasticsearchSnapshotRetentionResponse>();
+        foreach (string repositoryName in repositoryNames.Order(StringComparer.Ordinal))
+        {
+            var repositorySnapshots = snapshots.Where(s => String.Equals(s.Repository, repositoryName, StringComparison.Ordinal)).ToArray();
+            var repositoryPolicies = policies
+                .Where(p => String.Equals(p.Value.Repository, repositoryName, StringComparison.Ordinal))
+                .OrderBy(p => p.Key, StringComparer.Ordinal)
+                .ToArray();
+
+            foreach (var (policyName, policy) in repositoryPolicies)
+                results.Add(Summarize(policyName, policy.Retention, repositorySnapshots.Where(s => String.Equals(s.Policy, policyName, StringComparison.Ordinal))));
+
+            // Retention only deletes snapshots that belong to a current policy, so manual snapshots and those of deleted policies stay.
+            var unmanagedSnapshots = repositorySnapshots.Where(s => !repositoryPolicies.Any(p => String.Equals(p.Key, s.Policy, StringComparison.Ordinal))).ToArray();
+            if (unmanagedSnapshots.Length > 0)
+                results.Add(Summarize(null, null, unmanagedSnapshots));
+
+            ElasticsearchSnapshotRetentionResponse Summarize(string? policyName, Retention? retention, IEnumerable<PolicySnapshot> policySnapshots)
+            {
+                var currentSnapshots = policySnapshots.ToArray();
+                return new ElasticsearchSnapshotRetentionResponse(
+                    Repository: repositoryName,
+                    Policy: policyName,
+                    ExpireAfter: retention?.ExpireAfter?.ToString(),
+                    MinCount: retention?.MinCount is > 0 ? retention.MinCount : null,
+                    MaxCount: retention?.MaxCount is > 0 ? retention.MaxCount : null,
+                    SnapshotCount: currentSnapshots.Length,
+                    OldestSnapshotTime: currentSnapshots.Min(s => s.StartTime));
+            }
+        }
+
+        return results.ToArray();
+    }
+
+    internal sealed record PolicySnapshot(string Repository, string? Policy, DateTime? StartTime);
 
     internal static string FormatSnapshotDuration(string? duration, TimeSpan? durationInMillis, DateTime? startTime, DateTime? endTime)
     {

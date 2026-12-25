@@ -11,6 +11,7 @@ using Exceptionless.Core.Services;
 using Exceptionless.Core.Utility;
 using Exceptionless.Core.Validation;
 using Exceptionless.Tests.Extensions;
+using Exceptionless.Web.Api.Infrastructure;
 using Exceptionless.Web.Api.Results;
 using Exceptionless.Web.Models;
 using Exceptionless.Web.Models.OAuth;
@@ -379,6 +380,39 @@ public sealed class UserEndpointTests : IntegrationTestsBase
         // Assert
         Assert.NotNull(users);
         Assert.NotEmpty(users);
+    }
+
+    [Fact]
+    public async Task GetByOrganizationAsync_MoreUsersThanCanBePaged_LinksOnlyToPagesThatReturnUsers()
+    {
+        // Arrange
+        var organizationRepository = GetService<IOrganizationRepository>();
+        var organization = await organizationRepository.GetByIdAsync(SampleDataService.TEST_ORG_ID);
+        Assert.NotNull(organization);
+        for (int index = 0; index < Pagination.MaximumSkip + (2 * Pagination.MaximumLimit); index++)
+            organization.Invites.Add(new Invite { DateAdded = TimeProvider.GetUtcNow().UtcDateTime, EmailAddress = $"invite-{index}@exceptionless.test", Token = $"token-{index}" });
+
+        await organizationRepository.SaveAsync(organization, o => o.ImmediateConsistency().Cache());
+        int lastPage = (Pagination.MaximumSkip / Pagination.MaximumLimit) + 1;
+
+        // Act
+        var previousResponse = await GetPageAsync(lastPage - 1);
+        var lastResponse = await GetPageAsync(lastPage);
+        var lastUsers = await lastResponse.DeserializeAsync<IReadOnlyCollection<ViewUser>>();
+
+        // Assert
+        Assert.Contains(GetLinks(previousResponse), link => link.Contains("rel=\"next\""));
+        Assert.Equal(Pagination.MaximumLimit, lastUsers?.Count);
+        Assert.DoesNotContain(GetLinks(lastResponse), link => link.Contains("rel=\"next\""));
+
+        Task<HttpResponseMessage> GetPageAsync(int page) => SendRequestAsync(r => r
+            .AsGlobalAdminUser()
+            .AppendPath($"organizations/{SampleDataService.TEST_ORG_ID}/users")
+            .QueryString("page", page)
+            .QueryString("limit", Pagination.MaximumLimit)
+            .StatusCodeShouldBeOk());
+
+        static IEnumerable<string> GetLinks(HttpResponseMessage response) => response.Headers.TryGetValues("Link", out var links) ? links : [];
     }
 
     [Fact]

@@ -38,6 +38,7 @@
             return queryParams.filter!;
         },
         set filter(value) {
+            projectsQueryParameters.page = undefined;
             queryParams.filter = value;
         },
         get limit() {

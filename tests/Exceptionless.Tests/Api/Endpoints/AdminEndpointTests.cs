@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Elastic.Clients.Elasticsearch.SnapshotLifecycleManagement;
 using Exceptionless.Core;
 using Exceptionless.Core.Billing;
 using Exceptionless.Core.Migrations;
@@ -995,6 +996,50 @@ public class AdminEndpointTests : IntegrationTestsBase
         Assert.NotNull(snapshots);
         Assert.NotNull(snapshots.Repositories);
         Assert.NotNull(snapshots.Snapshots);
+        Assert.NotNull(snapshots.Retention);
+    }
+
+    [Fact]
+    public void GetSnapshotRetention_WithManagedAndUnmanagedSnapshots_SummarizesEachPolicy()
+    {
+        // Arrange
+        var oldest = new DateTime(2026, 6, 1, 0, 0, 0, DateTimeKind.Utc);
+        var policies = new Dictionary<string, SlmPolicy>
+        {
+            ["hourly"] = CreatePolicy("backups", new Retention { ExpireAfter = "24h", MinCount = 5, MaxCount = 50 }),
+            ["daily"] = CreatePolicy("backups", new Retention { ExpireAfter = "30d", MinCount = 0, MaxCount = 0 }),
+            ["weekly"] = CreatePolicy("archive", null),
+            ["other"] = CreatePolicy("unavailable", new Retention { ExpireAfter = "7d", MinCount = 0, MaxCount = 0 })
+        };
+        AdminHandler.PolicySnapshot[] snapshots =
+        [
+            new("backups", "daily", oldest.AddDays(2)),
+            new("backups", "daily", oldest.AddDays(1)),
+            new("backups", "hourly", null),
+            new("backups", "hourly", oldest.AddDays(3)),
+            new("backups", "deleted-policy", oldest),
+            new("backups", null, oldest.AddDays(4))
+        ];
+
+        // Act
+        var retention = AdminHandler.GetSnapshotRetention(["backups", "archive"], policies, snapshots);
+
+        // Assert
+        Assert.Equal(
+        [
+            new ElasticsearchSnapshotRetentionResponse("archive", "weekly", null, null, null, 0, null),
+            new ElasticsearchSnapshotRetentionResponse("backups", "daily", "30d", null, null, 2, oldest.AddDays(1)),
+            new ElasticsearchSnapshotRetentionResponse("backups", "hourly", "24h", 5, 50, 2, oldest.AddDays(3)),
+            new ElasticsearchSnapshotRetentionResponse("backups", null, null, null, null, 2, oldest)
+        ], retention);
+
+        static SlmPolicy CreatePolicy(string repository, Retention? policyRetention) => new()
+        {
+            Name = "<snapshot-{now/d}>",
+            Repository = repository,
+            Retention = policyRetention,
+            Schedule = "0 30 1 * * ?"
+        };
     }
 
     [Fact]

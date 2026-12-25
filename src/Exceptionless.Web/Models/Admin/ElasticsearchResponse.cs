@@ -47,7 +47,25 @@ public record ElasticsearchSnapshotResponse(
     long TotalShards
 );
 
+/// <summary>
+/// Summarizes the current snapshots that share a retention policy. <see cref="Policy"/> is null for snapshots in the
+/// repository that no lifecycle policy manages.
+/// </summary>
+public record ElasticsearchSnapshotRetentionResponse(
+    string Repository,
+    string? Policy,
+    string? ExpireAfter,
+    int? MinCount,
+    int? MaxCount,
+    int SnapshotCount,
+    DateTime? OldestSnapshotTime
+);
+
+/// <summary>
+/// The current snapshots in every repository. <see cref="Retention"/> is null when the lifecycle policies could not be read.
+/// </summary>
 public record ElasticsearchSnapshotsResponse(
     string[] Repositories,
-    ElasticsearchSnapshotResponse[] Snapshots
+    ElasticsearchSnapshotResponse[] Snapshots,
+    ElasticsearchSnapshotRetentionResponse[]? Retention
 );
