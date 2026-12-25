@@ -43,6 +43,7 @@ public sealed class PushEndpointTests : IntegrationTestsBase
         string token = await LoginAsync();
         await using var stream = await ConnectAsync(token);
         using var socket = await ConnectWebSocketAsync(token);
+        await WaitForConnectionCountAsync(2);
 
         // Act
         await _publisher.PublishAsync(new PlanOverage { OrganizationId = SampleDataService.FREE_ORG_ID }, cancellationToken: TestCancellationToken);
@@ -137,7 +138,6 @@ public sealed class PushEndpointTests : IntegrationTestsBase
     public async Task ConnectWebSocketAsync_PeerNeverAnswersLogout_UnregistersConnection()
     {
         // Arrange
-        var connectionMapping = GetService<IConnectionMapping>();
         string token = await LoginAsync();
         using var socket = await ConnectWebSocketAsync(token);
         await WaitForConnectionCountAsync(1);
@@ -147,13 +147,6 @@ public sealed class PushEndpointTests : IntegrationTestsBase
 
         // Assert
         await WaitForConnectionCountAsync(0);
-
-        async Task WaitForConnectionCountAsync(int expected)
-        {
-            using var timeout = CreateTimeout();
-            while (await connectionMapping.GetGroupConnectionCountAsync(SampleDataService.TEST_ORG_ID) != expected)
-                await Task.Delay(50, timeout.Token);
-        }
     }
 
     [Fact]
@@ -221,6 +214,22 @@ public sealed class PushEndpointTests : IntegrationTestsBase
     private Task<WebSocket> ConnectWebSocketAsync(string token)
     {
         return _server.CreateWebSocketClient().ConnectAsync(new Uri($"ws://localhost/api/v2/push?access_token={token}"), TestCancellationToken);
+    }
+
+    /// <summary>
+    /// Waits until the organization and its user both have this many connections. The server registers a WebSocket only after
+    /// the handshake returns, so a message or logout sent right away can miss it.
+    /// </summary>
+    private async Task WaitForConnectionCountAsync(int expected)
+    {
+        var user = await _userRepository.GetByEmailAddressAsync(SampleDataService.TEST_ORG_USER_EMAIL);
+        Assert.NotNull(user);
+
+        var connectionMapping = GetService<IConnectionMapping>();
+        using var timeout = CreateTimeout();
+        while (await connectionMapping.GetGroupConnectionCountAsync(SampleDataService.TEST_ORG_ID) != expected
+            || (await connectionMapping.GetUserIdConnectionsAsync(user.Id)).Count != expected)
+            await Task.Delay(50, timeout.Token);
     }
 
     private async Task<string> ReceiveMessageAsync(WebSocket socket)
