@@ -1098,21 +1098,26 @@ public partial class EventEndpointTests : IntegrationTestsBase
         Assert.Equal($"The event \"{actualEvent.Id}\" belongs to stack \"{actualStackId}\", not stack \"{expectedStackId}\". Open the event from its current stack.", problemDetails.Title);
     }
 
-    [Fact]
-    public async Task WillGetEventSessions()
+    [Theory]
+    [InlineData("")]
+    [InlineData("-")] // An unquoted leading dash excludes the ID and matches every other event.
+    public async Task WillGetEventSessions(string sessionIdPrefix)
     {
-        string sessionId = Guid.NewGuid().ToString("N");
+        // Arrange
+        string sessionId = $"{sessionIdPrefix}{Guid.NewGuid():N}";
         await CreateDataAsync(d =>
         {
             d.Event().TestProject().Type(Event.KnownTypes.Session).SessionId(sessionId);
             d.Event().TestProject().Type(Event.KnownTypes.Log).SessionId(sessionId);
+            d.Event().TestProject().Type(Event.KnownTypes.Log).SessionId(Guid.NewGuid().ToString("N"));
         });
 
         Log.SetLogLevel<EventRepository>(LogLevel.Trace);
         Log.SetLogLevel<StackRepository>(LogLevel.Trace);
         Log.SetLogLevel<EventStackFilterQueryBuilder>(LogLevel.Trace);
 
-        var result = await SendRequestAsAsync<IReadOnlyCollection<PersistentEvent>>(r => r
+        // Act
+        var events = await SendRequestAsAsync<IReadOnlyCollection<PersistentEvent>>(r => r
             .AsGlobalAdminUser()
             .AppendPaths("events/sessions", sessionId)
             .QueryString("filter", "-type:heartbeat")
@@ -1120,10 +1125,7 @@ public partial class EventEndpointTests : IntegrationTestsBase
             .StatusCodeShouldBeOk()
         );
 
-        Assert.NotNull(result);
-        Assert.Equal(2, result.Count);
-
-        result = await SendRequestAsAsync<IReadOnlyCollection<PersistentEvent>>(r => r
+        var projectEvents = await SendRequestAsAsync<IReadOnlyCollection<PersistentEvent>>(r => r
             .AsGlobalAdminUser()
             .AppendPaths("projects", SampleDataService.TEST_PROJECT_ID, "events/sessions", sessionId)
             .QueryString("filter", "-type:heartbeat")
@@ -1133,8 +1135,13 @@ public partial class EventEndpointTests : IntegrationTestsBase
             .StatusCodeShouldBeOk()
         );
 
-        Assert.NotNull(result);
-        Assert.Equal(2, result.Count);
+        // Assert
+        Assert.NotNull(events);
+        Assert.Equal(2, events.Count);
+        Assert.All(events, e => Assert.Equal(sessionId, e.GetSessionId()));
+        Assert.NotNull(projectEvents);
+        Assert.Equal(2, projectEvents.Count);
+        Assert.All(projectEvents, e => Assert.Equal(sessionId, e.GetSessionId()));
     }
 
     [Theory]
