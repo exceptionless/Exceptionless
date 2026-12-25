@@ -34,6 +34,8 @@ export interface TableConfiguration<TData extends RowData, TPaginationStrategy e
     defaultColumnSizing?: ColumnSizingState;
     defaultColumnVisibility?: ColumnVisibilityState;
     enableColumnResizing?: boolean;
+    /** The most rows the API skips. Set it only when the API returns nothing past it, so the pager stops at the last page that has rows. */
+    maximumSkip?: number;
     paginationStrategy: TPaginationStrategy;
     queryData?: TData[];
     queryMeta?: QueryMeta;
@@ -219,7 +221,7 @@ export function getSharedTableOptions<TData extends RowData, TPaginationStrategy
             (configuration.paginationStrategy === 'offset'
                 ? (configuration.queryParameters as TableOffsetPagingParameters).page
                 : (configuration.queryParameters as TableMemoryPagingParameters).page) ?? 1;
-        setPageCount(resolvePageCount(configuration.paginationStrategy, meta, currentPage, limit, pageCount(), allData().length));
+        setPageCount(resolvePageCount(configuration.paginationStrategy, meta, currentPage, limit, pageCount(), allData().length, configuration.maximumSkip));
 
         // // Only adjust pagination for offset pagination here
         // // Memory pagination adjusts in setDataImpl to avoid duplication
@@ -409,10 +411,11 @@ export function resolvePageCount(
     currentPage: number,
     limit: number,
     previousPageCount: number,
-    memoryDataLength: number = 0
+    memoryDataLength: number = 0,
+    maximumSkip: number = Infinity
 ): number {
     const total = strategy === 'memory' ? memoryDataLength : (meta?.total as number | undefined);
-    const totalPages = total != null ? Math.ceil(total / limit) : undefined;
+    const totalPages = total != null ? Math.min(Math.ceil(total / limit), Math.floor(maximumSkip / limit) + 1) : undefined;
     const hasNextPage = Boolean(meta?.links?.next);
 
     if (strategy === 'cursor') {

@@ -5,6 +5,7 @@ import { type ColumnDef, renderComponent, type StockFeatures } from '@tanstack/s
 
 import type { ViewUser } from '#features/users/models.ts';
 
+import { MAXIMUM_SKIP } from '#features/shared/api/api.svelte.ts';
 import BooleanFormatter from '#features/shared/components/formatters/boolean.svelte';
 import { getSharedTableOptions } from '#features/shared/table.svelte.ts';
 import UserActionsCell from '#features/users/components/table/user-actions-cell.svelte';
@@ -76,6 +77,7 @@ export function getTableOptions<TUser extends ViewUser>(
         get columns() {
             return getColumns<TUser>(typeof organizationId === 'function' ? organizationId() : organizationId);
         },
+        maximumSkip: MAXIMUM_SKIP,
         paginationStrategy: 'offset',
         get queryData() {
             return queryResponse.data?.data ?? [];
