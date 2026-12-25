@@ -150,8 +150,7 @@ public sealed class PushEndpointTests : IntegrationTestsBase
 
         async Task WaitForConnectionCountAsync(int expected)
         {
-            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestCancellationToken);
-            timeout.CancelAfter(TimeSpan.FromSeconds(30));
+            using var timeout = CreateTimeout();
             while (await connectionMapping.GetGroupConnectionCountAsync(SampleDataService.TEST_ORG_ID) != expected)
                 await Task.Delay(50, timeout.Token);
         }
@@ -211,8 +210,10 @@ public sealed class PushEndpointTests : IntegrationTestsBase
         var response = await SendPushRequestAsync(token, client);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
 
-        var body = await response.Content.ReadAsStreamAsync(TestCancellationToken);
-        var stream = new PushStream(response, SseParser.Create(body).EnumerateAsync(TestCancellationToken).GetAsyncEnumerator(TestCancellationToken));
+        // One limit for the whole stream. Keepalives would keep restarting a limit on each read.
+        var timeout = CreateTimeout();
+        var body = await response.Content.ReadAsStreamAsync(timeout.Token);
+        var stream = new PushStream(response, timeout, SseParser.Create(body).EnumerateAsync(timeout.Token).GetAsyncEnumerator(timeout.Token));
         Assert.Equal("{}", await stream.ReadAsync());
         return stream;
     }
@@ -224,24 +225,31 @@ public sealed class PushEndpointTests : IntegrationTestsBase
 
     private async Task<string> ReceiveMessageAsync(WebSocket socket)
     {
+        using var timeout = CreateTimeout();
         byte[] buffer = new byte[4096];
         while (true)
         {
-            var result = await socket.ReceiveAsync(buffer, TestCancellationToken);
+            var result = await socket.ReceiveAsync(buffer, timeout.Token);
             string message = Encoding.UTF8.GetString(buffer, 0, result.Count);
             if (message is not "{}")
                 return message;
         }
     }
 
-    private sealed class PushStream(HttpResponseMessage response, IAsyncEnumerator<SseItem<string>> events) : IAsyncDisposable
+    private CancellationTokenSource CreateTimeout()
+    {
+        var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestCancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(30));
+        return timeout;
+    }
+
+    private sealed class PushStream(HttpResponseMessage response, CancellationTokenSource timeout, IAsyncEnumerator<SseItem<string>> events) : IAsyncDisposable
     {
         public HttpResponseMessage Response => response;
 
         public async Task<string?> ReadAsync()
         {
-            bool hasEvent = await events.MoveNextAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
-            return hasEvent ? events.Current.Data : null;
+            return await events.MoveNextAsync() ? events.Current.Data : null;
         }
 
         public async Task<string> ReadMessageAsync()
@@ -258,6 +266,7 @@ public sealed class PushEndpointTests : IntegrationTestsBase
         public ValueTask DisposeAsync()
         {
             response.Dispose();
+            timeout.Dispose();
             return events.DisposeAsync();
         }
     }
