@@ -46,6 +46,8 @@
                             thresholds: parseBudgetAlertThresholds(value.thresholds)
                         }
                     });
+                    // An edited form ignores new values, so reset it to keep showing changes made elsewhere.
+                    form.reset();
                     toastId = toast.success('Successfully updated budget alerts.');
                     return null;
                 } catch (error: unknown) {
