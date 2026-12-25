@@ -363,6 +363,11 @@ function recordRequestFailure(diagnostics: RuntimeDiagnostics, request: Request)
         return;
     }
 
+    // Every reconnect refreshes active queries, so it cancels refetches that the previous reconnect still has in flight.
+    if (diagnostics.activeAction === 'rapid visibility changes' && request.failure()?.errorText === 'net::ERR_ABORTED') {
+        return;
+    }
+
     diagnostics.requestFailures.push({
         action: diagnostics.activeAction,
         error: request.failure()?.errorText ?? null,

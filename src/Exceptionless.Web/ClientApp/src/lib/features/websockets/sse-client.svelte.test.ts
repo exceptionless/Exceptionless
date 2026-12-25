@@ -1,7 +1,7 @@
 import { flushSync } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { isLimitedToHttp1, SseClient } from './sse-client.svelte.ts';
+import { isMultiplexed, SseClient } from './sse-client.svelte.ts';
 
 const KEEP_ALIVE = 'data: {}\n\n';
 
@@ -31,29 +31,25 @@ class TestStream {
     }
 }
 
-describe('isLimitedToHttp1', () => {
+describe('isMultiplexed', () => {
+    const API_URL = 'https://app.localhost/api/v2/push';
+
     afterEach(() => {
         vi.unstubAllGlobals();
     });
 
     it.each([
-        ['plain HTTP', 'http://app.localhost/api/v2/push', [], true],
-        ['HTTPS over HTTP/1.1', 'https://app.localhost/api/v2/push', [{ name: 'https://app.localhost/_app/env.js', nextHopProtocol: 'http/1.1' }], true],
-        [
-            'HTTP/2, with another site on HTTP/1.1',
-            'https://app.localhost/api/v2/push',
-            [
-                { name: 'https://app.localhost/_app/env.js', nextHopProtocol: 'h2' },
-                { name: 'https://app.localhost.test/widget.js', nextHopProtocol: 'http/1.1' }
-            ],
-            false
-        ]
-    ])('recognizes %s', (_, url, entries, expected) => {
+        ['a page loaded over HTTP/2', 'navigation', 'https://app.localhost/stack', 'h2', true],
+        ['a resource loaded over HTTP/3', 'resource', 'https://app.localhost/_app/env.js', 'h3', true],
+        ['HTTP/1.1', 'navigation', 'https://app.localhost/stack', 'http/1.1', false],
+        ['a hidden or unknown protocol', 'resource', API_URL, '', false],
+        ['HTTP/2 on another origin', 'resource', 'https://app.localhost.test/widget.js', 'h2', false]
+    ])('handles %s', (_, type, name, nextHopProtocol, expected) => {
         // Arrange
-        vi.stubGlobal('performance', { getEntriesByType: () => entries });
+        vi.stubGlobal('performance', { getEntriesByType: (entryType: string) => (entryType === type ? [{ name, nextHopProtocol }] : []) });
 
         // Act
-        const result = isLimitedToHttp1(url);
+        const result = isMultiplexed(API_URL);
 
         // Assert
         expect(result).toBe(expected);
@@ -158,7 +154,7 @@ describe('SseClient', () => {
         expect(options.onOpen.mock.calls).toEqual([[false], [true], [true]]);
     });
 
-    it('reconnects when keepalives stop', async () => {
+    it('keeps streaming when keepalives stop and the next attempt stalls', async () => {
         // Arrange
         await start();
         await streams[0]!.send(KEEP_ALIVE);
@@ -170,11 +166,12 @@ describe('SseClient', () => {
         const abortedWithKeepAlive = streams[0]!.aborted;
         await vi.advanceTimersByTimeAsync(1);
         await vi.advanceTimersByTimeAsync(1000);
+        await vi.advanceTimersByTimeAsync(10_000);
+        await vi.advanceTimersByTimeAsync(2000);
 
         // Assert
         expect(abortedWithKeepAlive).toBe(false);
-        expect(streams[0]!.aborted).toBe(true);
-        expect(streams).toHaveLength(2);
+        expect(streams.map((stream) => stream.aborted)).toEqual([true, true, false]);
         expect(options.onUnsupported).not.toHaveBeenCalled();
     });
 
@@ -218,6 +215,7 @@ describe('SseClient', () => {
 
         // Act
         setHidden(true);
+        const closedWhenHidden = streams[0]!.aborted;
         await vi.advanceTimersByTimeAsync(60_000);
         const streamsWhileHidden = streams.length;
         setHidden(false);
@@ -225,7 +223,7 @@ describe('SseClient', () => {
         await streams[1]!.send(KEEP_ALIVE);
 
         // Assert
-        expect(streams[0]!.aborted).toBe(true);
+        expect(closedWhenHidden).toBe(true);
         expect(streamsWhileHidden).toBe(1);
         expect(options.onOpen.mock.calls).toEqual([[false], [true]]);
     });
@@ -237,11 +235,12 @@ describe('SseClient', () => {
 
         // Act
         stop();
+        const closedWhenStopped = streams[0]!.aborted;
         await vi.advanceTimersByTimeAsync(60_000);
 
         // Assert
+        expect(closedWhenStopped).toBe(true);
         expect(streams).toHaveLength(1);
-        expect(streams[0]!.aborted).toBe(true);
         expect(options.onUnsupported).not.toHaveBeenCalled();
     });
 });

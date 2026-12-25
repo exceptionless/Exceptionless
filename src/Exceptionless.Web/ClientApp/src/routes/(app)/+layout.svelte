@@ -72,7 +72,7 @@
     import { getGravatarFromCurrentUser } from '#features/users/gravatar.svelte.ts';
     import { invalidateWebhookQueries } from '#features/webhooks/api.svelte.ts';
     import { ChangeType, isEntityChangedType, isPlanOverageType, isUserMembershipChangedType, type WebSocketMessageType } from '#features/websockets/models.ts';
-    import { isLimitedToHttp1, SseClient } from '#features/websockets/sse-client.svelte.ts';
+    import { isMultiplexed, SseClient } from '#features/websockets/sse-client.svelte.ts';
     import { WebSocketClient } from '#features/websockets/web-socket-client.svelte.ts';
     import { Telemetry } from '#lib/telemetry/index.ts';
     import { getApiUrl } from '#shared/api/urls.ts';
@@ -621,16 +621,16 @@
         };
 
         let ws: undefined | WebSocketClient;
-        if (hasStreamFailed || isLimitedToHttp1(getApiUrl('push'))) {
-            ws = new WebSocketClient();
-            ws.onMessage = (message) => onPushMessage(message.data);
-            ws.onOpen = (_, isReconnect) => onPushOpen(isReconnect || hasStreamFailed);
-        } else {
+        if (isMultiplexed(getApiUrl('push')) && !hasStreamFailed) {
             new SseClient(currentToken, {
                 onMessage: onPushMessage,
                 onOpen: onPushOpen,
                 onUnsupported: () => (hasStreamFailed = true)
             });
+        } else {
+            ws = new WebSocketClient();
+            ws.onMessage = (message) => onPushMessage(message.data);
+            ws.onOpen = (_, isReconnect) => onPushOpen(isReconnect || hasStreamFailed);
         }
 
         return () => {

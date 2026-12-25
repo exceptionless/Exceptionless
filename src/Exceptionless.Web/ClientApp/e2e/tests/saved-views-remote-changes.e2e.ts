@@ -163,6 +163,25 @@ test('an old link to a deleted view keeps the app open', async ({ e2eScenario, p
     await expect(appLayout(page)).toBeVisible();
 });
 
+test('an open view deleted elsewhere closes over a WebSocket when the server has no push stream', async ({ e2eScenario, page, request }) => {
+    // Arrange
+    const token = e2eScenario.userToken;
+    const viewName = `E2E WebSocket View ${e2eScenario.run.slice(-28)}`;
+    const savedView = await createSavedView(request, e2eScenario.organizationId, token, viewName);
+    await page.route('**/api/v2/push', (route) => route.fulfill({ status: 404 }));
+    const connected = page.waitForEvent('websocket', (socket) => socket.url().includes('/api/v2/push'));
+    await page.goto(`/stack/${savedView.slug}`);
+    await expect(page.getByRole('heading', { name: viewName })).toBeVisible({ timeout: 30_000 });
+    await connected;
+
+    // Act
+    await request.delete(`/api/v2/saved-views/${savedView.id}`, { failOnStatusCode: true, headers: { Authorization: `Bearer ${token}` } });
+
+    // Assert
+    await expect(page.getByRole('heading', { name: viewName })).toBeHidden({ timeout: 30_000 });
+    await expect(appLayout(page)).toBeVisible();
+});
+
 test('a view deleted while disconnected keeps the app open after reconnecting', async ({ e2eScenario, page, request }) => {
     // Arrange
     const token = e2eScenario.userToken;

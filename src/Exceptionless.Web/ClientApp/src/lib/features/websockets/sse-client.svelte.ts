@@ -59,8 +59,11 @@ export class SseClient {
     }
 
     private async readStream(signal: AbortSignal): Promise<StreamResult> {
-        const timeout = new AbortController();
-        let timeoutId = setTimeout(() => timeout.abort(), OPEN_TIMEOUT);
+        const request = new AbortController();
+        signal.addEventListener('abort', () => request.abort(), {
+            signal: request.signal
+        });
+        let timeoutId = setTimeout(() => request.abort(), OPEN_TIMEOUT);
         let isOpen = false;
 
         try {
@@ -69,7 +72,7 @@ export class SseClient {
                     Accept: 'text/event-stream',
                     Authorization: `Bearer ${this.accessToken}`
                 },
-                signal: AbortSignal.any([signal, timeout.signal])
+                signal: request.signal
             });
 
             if (response.status === 401) {
@@ -94,7 +97,7 @@ export class SseClient {
                 }
 
                 clearTimeout(timeoutId);
-                timeoutId = setTimeout(() => timeout.abort(), IDLE_TIMEOUT);
+                timeoutId = setTimeout(() => request.abort(), IDLE_TIMEOUT);
 
                 const events = (buffer + value).split('\n\n');
                 buffer = events.pop() ?? '';
@@ -113,22 +116,23 @@ export class SseClient {
                 }
             }
         } catch {
-            return timeout.signal.aborted && !isOpen ? 'unsupported' : 'disconnected';
+            // Once a stream has opened here, a response that stalls is a network problem.
+            return request.signal.aborted && !this.hasConnectedBefore ? 'unsupported' : 'disconnected';
         } finally {
             clearTimeout(timeoutId);
-            timeout.abort(); // Releases the connection of a response that wasn't read to its end
+            request.abort(); // Releases the connection of a response that wasn't read to its end
         }
     }
 }
 
 /**
- * Over HTTP/1.1 a browser opens only six connections per host for all its windows together. Streams count toward that
- * limit, so a few visible windows would block every other request. WebSockets don't count.
+ * Whether the browser is known to reach a URL over HTTP/2 or HTTP/3. Over HTTP/1.1 it opens only six connections per host
+ * for all its windows together, and streams count toward that limit, so a few visible windows would block every other
+ * request. WebSockets don't count. The browser hides the protocol of another origin, so a separate API is never known.
  */
-export function isLimitedToHttp1(url: string): boolean {
-    const { origin, protocol } = new SvelteURL(url, window.location.href);
-    const resources = performance.getEntriesByType('resource') as PerformanceResourceTiming[];
+export function isMultiplexed(url: string): boolean {
+    const { origin } = new SvelteURL(url, window.location.href);
+    const entries = [...performance.getEntriesByType('navigation'), ...performance.getEntriesByType('resource')] as PerformanceResourceTiming[];
 
-    // Browsers only use HTTP/2 with HTTPS.
-    return protocol === 'http:' || resources.some((resource) => resource.name.startsWith(`${origin}/`) && resource.nextHopProtocol === 'http/1.1');
+    return entries.some((entry) => entry.name.startsWith(`${origin}/`) && ['h2', 'h3'].includes(entry.nextHopProtocol));
 }
