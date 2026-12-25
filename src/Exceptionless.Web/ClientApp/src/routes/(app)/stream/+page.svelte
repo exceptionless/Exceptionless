@@ -230,7 +230,6 @@
     const client = useFetchClient();
     const clientStatus = useFetchClientStatus(client);
     let clientResponse = $state<FetchClientResponse<EventSummaryModel<SummaryTemplateKeys>[]>>();
-    let before = $state<string | undefined>(undefined);
     let queryData = $state<EventSummaryModel<SummaryTemplateKeys>[]>([]);
 
     const table = createTable(
@@ -278,16 +277,11 @@
         }
     }
 
-    async function loadData(filterChanged: boolean = false) {
+    async function loadData() {
         if (isSavedViewPending) {
             loadDataRequestId++;
-            before = undefined;
             clientResponse = undefined;
             queryData = [];
-            return;
-        }
-
-        if (client.isLoading && filterChanged && !before) {
             return;
         }
 
@@ -300,15 +294,10 @@
             return;
         }
 
-        if (filterChanged) {
-            before = undefined;
-        }
-
         const response = await client.getJSON<EventSummaryModel<SummaryTemplateKeys>[]>(`organizations/${organization.current}/events`, {
             expectedStatusCodes: [426],
             params: {
-                ...eventsQueryParameters,
-                before
+                ...eventsQueryParameters
             }
         });
         if (requestId !== loadDataRequestId) {
@@ -317,21 +306,13 @@
 
         clientResponse = response;
 
-        if (clientResponse.problem && showBillingDialogOnUpgradeProblem(clientResponse.problem, organization.current, () => loadData(true))) {
+        if (clientResponse.problem && showBillingDialogOnUpgradeProblem(clientResponse.problem, organization.current, loadData)) {
             return;
         }
 
         if (clientResponse.ok) {
-            if (clientResponse.meta.links.previous?.before) {
-                before = clientResponse.meta.links.previous?.before;
-            }
-
-            const data = filterChanged ? [] : queryData;
-            for (const summary of clientResponse.data?.reverse() || []) {
-                data.push(summary);
-            }
-
-            queryData = data.slice(-queryParams.limit!);
+            // Replace the rows instead of appending newer events, so deleted or filtered out events don't stay in the Stream.
+            queryData = clientResponse.data?.reverse() ?? [];
         }
     }
 
@@ -363,8 +344,8 @@
         debouncedLoadData();
     }
 
-    useEventListener(document, PERSISTENT_EVENT_DELETE_RECONCILE_EVENT, () => debouncedLoadData(true));
-    useEventListener(document, 'refresh', () => loadData(true));
+    useEventListener(document, PERSISTENT_EVENT_DELETE_RECONCILE_EVENT, () => debouncedLoadData());
+    useEventListener(document, 'refresh', () => loadData());
     useEventListener(document, 'PersistentEventChanged', (event) => onPersistentEventChanged((event as CustomEvent).detail));
 
     $effect(() => {
@@ -378,7 +359,6 @@
         }
 
         loadDataRequestId++;
-        before = undefined;
         clientResponse = undefined;
         queryData = [];
     });
