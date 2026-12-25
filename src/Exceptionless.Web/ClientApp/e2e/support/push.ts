@@ -60,6 +60,12 @@ export async function installPushTestHarness(page: Page, options: { ignoreServer
         const push = { connections: 0, ignoreServerMessages, streams: new Set<TransformStreamDefaultController<Uint8Array>>() };
         (window as PushTestWindow).__exceptionlessE2EPush = push;
 
+        // The app streams only when the browser reports HTTP/2, and page.clock.install() hides what it reports.
+        if (performance.getEntriesByType('navigation').length === 0) {
+            const navigation = { name: window.location.href, nextHopProtocol: 'h2' } as PerformanceNavigationTiming;
+            performance.getEntriesByType = (type: string) => (type === 'navigation' ? [navigation] : []);
+        }
+
         const nativeFetch = window.fetch;
         window.fetch = async (input, init) => {
             const response = await nativeFetch(input, init);
@@ -94,5 +100,5 @@ export async function setDocumentHidden(page: Page, hidden: boolean): Promise<vo
 }
 
 export async function waitForPushConnection(page: Page): Promise<void> {
-    await page.waitForFunction(() => (window as PushTestWindow).__exceptionlessE2EPush?.streams.size === 1);
+    await page.waitForFunction(() => (window as PushTestWindow).__exceptionlessE2EPush?.streams.size === 1, undefined, { timeout: 30_000 });
 }
