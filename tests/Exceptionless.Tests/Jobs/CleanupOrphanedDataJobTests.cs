@@ -597,6 +597,45 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
         Assert.IsType<DocumentException>(exception);
     }
 
+    [Fact]
+    public async Task DeleteOrphanedEvents_ParentIndexBeingReindexed_KeepsEvents()
+    {
+        // Arrange - Only an outdated index is reindexed, so move the organizations back one version
+        await AddValidEventsAsync(0);
+        var client = _elasticConfiguration.Client;
+        var index = _elasticConfiguration.Organizations;
+        string outdatedIndex = $"{index.Name}-v{index.Version - 1}";
+        await client.Indices.CreateAsync(outdatedIndex, TestCancellationToken);
+        await client.Indices.UpdateAliasesAsync(a => a.Actions(
+            r => r.Remove(d => d.Index(index.VersionedName).Alias(index.Name)),
+            r => r.Add(d => d.Index(outdatedIndex).Alias(index.Name))), TestCancellationToken);
+
+        // The reindexer copies the index, moves the alias (92%) and only then copies what was written during the first copy
+        var organization = _organizationData.GenerateOrganization(_billingManager, _plans, id: TestConstants.OrganizationId2);
+        Exception? exception = null;
+        async Task RunDuringReindexAsync(int progress, string? message)
+        {
+            if (progress is 91)
+            {
+                await _organizationRepository.AddAsync(organization, o => o.ImmediateConsistency());
+                await _eventRepository.AddAsync(_eventData.GenerateEvents(5, organization.Id, TestConstants.ProjectId, TestConstants.StackId), o => o.ImmediateConsistency());
+            }
+            else if (progress is 92)
+                exception ??= await Record.ExceptionAsync(() => DeleteOrphanedEventsByAsync(nameof(Organization)));
+        }
+
+        // Act
+        await index.ReindexAsync(RunDuringReindexAsync);
+
+        // Assert
+        Assert.NotNull(await _organizationRepository.GetByIdAsync(organization.Id));
+        Assert.Equal(5, await _eventRepository.CountAsync(o => o.IncludeSoftDeletes().ImmediateConsistency()));
+        Assert.IsType<DocumentException>(exception);
+
+        await DeleteOrphanedEventsByAsync(nameof(Organization));
+        Assert.Equal(5, await _eventRepository.CountAsync(o => o.IncludeSoftDeletes().ImmediateConsistency()));
+    }
+
     [Theory]
     [InlineData(nameof(Stack))]
     [InlineData(nameof(Project))]

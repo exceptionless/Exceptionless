@@ -10,6 +10,7 @@ using Foundatio.Caching;
 using Foundatio.Jobs;
 using Foundatio.Lock;
 using Foundatio.Repositories;
+using Foundatio.Repositories.Elasticsearch;
 using Foundatio.Repositories.Elasticsearch.Configuration;
 using Foundatio.Repositories.Elasticsearch.Extensions;
 using Foundatio.Repositories.Elasticsearch.Utility;
@@ -232,6 +233,10 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
         ids = ids.Where(id => !String.IsNullOrEmpty(id)).ToArray();
         if (ids.Length == 0)
             return [];
+
+        // A reindex moves the alias to the new index before it copies the documents written since it started.
+        if (await _lockProvider.IsLockedAsync(ElasticReindexer.GetLockName(index.Name)))
+            throw new DocumentException($"{typeof(T).Name} documents cannot be checked while {index.Name} is being reindexed.");
 
         var response = await _elasticClient.MultiGetAsync<T>(r => r
             .Index(index.Name)
