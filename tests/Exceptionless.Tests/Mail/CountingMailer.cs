@@ -11,6 +11,8 @@ public class CountingMailer : IMailer
 
     public List<OrganizationNoticeCall> OrganizationNoticeCalls { get; } = [];
 
+    public List<OrganizationBudgetAlertCall> OrganizationBudgetAlertCalls { get; } = [];
+
     public List<OrganizationTrialEndingCall> OrganizationTrialEndingCalls { get; } = [];
 
     public List<UserEmailVerifyCall> UserEmailVerifyCalls { get; } = [];
@@ -25,6 +27,12 @@ public class CountingMailer : IMailer
     /// Runs after each recorded <see cref="SendOrganizationTrialEndingAsync"/> call. Reset by <see cref="Reset"/>.
     /// </summary>
     public Action? OnOrganizationTrialEnding { get; set; }
+
+    /// <summary>
+    /// Runs before each <see cref="SendOrganizationBudgetAlertAsync"/> call is recorded. Throw to fail the delivery.
+    /// Reset by <see cref="Reset"/>.
+    /// </summary>
+    public Func<Task>? OnOrganizationBudgetAlert { get; set; }
 
     public Task<bool> SendContactRequestAsync(string name, string emailAddress, string? company, string? subject, string message, string? clientIpAddress, string? userAgent, string? referrer)
     {
@@ -71,6 +79,17 @@ public class CountingMailer : IMailer
         return Task.CompletedTask;
     }
 
+    public async Task SendOrganizationBudgetAlertAsync(User user, Organization organization, OrganizationBudgetAlert alert)
+    {
+        if (OnOrganizationBudgetAlert is not null)
+            await OnOrganizationBudgetAlert();
+
+        lock (OrganizationBudgetAlertCalls)
+        {
+            OrganizationBudgetAlertCalls.Add(new OrganizationBudgetAlertCall(user.Id, organization.Id, alert));
+        }
+    }
+
     public Task SendOrganizationTrialEndingAsync(User user, Organization organization)
     {
         lock (OrganizationTrialEndingCalls)
@@ -115,6 +134,11 @@ public class CountingMailer : IMailer
             EventNoticeCalls.Clear();
         }
 
+        lock (OrganizationBudgetAlertCalls)
+        {
+            OrganizationBudgetAlertCalls.Clear();
+        }
+
         lock (OrganizationTrialEndingCalls)
         {
             OrganizationTrialEndingCalls.Clear();
@@ -126,6 +150,7 @@ public class CountingMailer : IMailer
         }
 
         ShouldThrow = false;
+        OnOrganizationBudgetAlert = null;
         OnOrganizationTrialEnding = null;
     }
 }
@@ -133,6 +158,8 @@ public class CountingMailer : IMailer
 public record OrganizationNoticeCall(string UserId, string OrganizationId, bool IsOverMonthlyLimit, bool IsOverHourlyLimit);
 
 public record EventNoticeCall(string UserId, string EventId, bool IsNew, bool IsRegression);
+
+public record OrganizationBudgetAlertCall(string UserId, string OrganizationId, OrganizationBudgetAlert Alert);
 
 public record OrganizationTrialEndingCall(string UserId, string OrganizationId);
 

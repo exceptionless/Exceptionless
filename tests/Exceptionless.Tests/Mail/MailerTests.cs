@@ -632,6 +632,34 @@ public sealed class MailerTests : TestWithServices
     }
 
     [Fact]
+    public async Task SendOrganizationBudgetAlertAsync_WithHtmlName_RendersUsageAndSafeLinks()
+    {
+        // Arrange
+        var user = _userData.GenerateSampleUser();
+        var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
+        organization.Name = "<Budget & \"Team\">";
+        var alert = new OrganizationBudgetAlert
+        {
+            MonthUtc = new DateTime(2026, 5, 1, 0, 0, 0, DateTimeKind.Utc),
+            Threshold = 80,
+            CurrentEventCount = 825,
+            EventLimit = 1000
+        };
+
+        // Act
+        await _mailer.SendOrganizationBudgetAlertAsync(user, organization, alert);
+        var body = await RunMailJobAsync();
+
+        // Assert
+        string baseUrl = _options.BaseURL.TrimEnd('/');
+        Assert.Contains($"{WebUtility.HtmlEncode(organization.Name)} has reached 80% of its monthly event allowance", body, StringComparison.Ordinal);
+        Assert.Contains("used 825 of the 1000 events", body, StringComparison.Ordinal);
+        Assert.Contains($"{baseUrl}/organization/{organization.Id}/usage", body, StringComparison.Ordinal);
+        Assert.Contains($"{baseUrl}/account/notifications", body, StringComparison.Ordinal);
+        Assert.DoesNotContain(organization.Name, body, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task SendProjectDailySummaryAsync_WithSubmittedEvents_RendersTimelineLinks()
     {
         // Arrange
