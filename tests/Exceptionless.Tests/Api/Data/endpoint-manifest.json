@@ -2400,6 +2400,18 @@
   },
   {
     "method": "GET",
+    "route": "/api/v2/push",
+    "displayName": "HTTP: GET api/v2/push =\u003E StreamMessagesAsync",
+    "tags": [
+      "Push"
+    ],
+    "allowAnonymous": false,
+    "authorizationPolicies": [],
+    "authorizationRoles": [],
+    "authenticationSchemes": []
+  },
+  {
+    "method": "GET",
     "route": "/api/v2/queue-stats",
     "displayName": "HTTP: GET /api/v2/queue-stats",
     "tags": [],

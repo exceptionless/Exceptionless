@@ -20,6 +20,30 @@
     }
   ],
   "paths": {
+    "/api/v2/push": {
+      "get": {
+        "tags": [
+          "Push"
+        ],
+        "summary": "Stream real-time messages",
+        "description": "Streams changes to the current user\u0027s organizations as server-sent events. The data of each event is a JSON object\nwith a \u0060type\u0060 and a \u0060message\u0060; ignore events without a type, which keep the connection open. Messages sent while a\nclient is disconnected are not replayed, so refetch current state after reconnecting.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A user token is required."
+          }
+        }
+      }
+    },
     "/api/v2/assistant/conversation-sharing": {
       "get": {
         "tags": [
@@ -16449,6 +16473,9 @@
     },
     {
       "name": "Project"
+    },
+    {
+      "name": "Push"
     },
     {
       "name": "SavedView"

@@ -9,6 +9,7 @@ using Exceptionless.Core.Validation;
 using Exceptionless.Insulation.Configuration;
 using Exceptionless.Insulation.Security;
 using Exceptionless.Web.Api;
+using Exceptionless.Web.Api.Endpoints;
 using Exceptionless.Web.Api.Results;
 using Exceptionless.Web.Assistant;
 using Exceptionless.Web.Extensions;
@@ -328,6 +329,7 @@ public partial class Program
             {
                 app.UseWebSockets();
                 app.UseMiddleware<MessageBusBrokerMiddleware>();
+                app.MapPushEndpoints();
             }
 
             app.MapOpenApi("/docs/v2/openapi.json");
