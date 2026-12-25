@@ -85,7 +85,7 @@ describe('external logins', () => {
         expect(screen.getByRole('button', { name: 'Remove google account' })).toBeEnabled();
     });
 
-    it('shows refreshed provider details and keeps the legacy label for another link', () => {
+    it('shows refreshed provider details and keeps the legacy label for other and duplicate links', () => {
         // Arrange
         state.enableOAuthLogin = true;
         state.oauthAccounts = [
@@ -95,6 +95,8 @@ describe('external logins', () => {
                 provider_user_id: 'shared-id',
                 username: 'original@example.test'
             },
+            // Older accounts can have the same link stored twice.
+            { provider: 'google', provider_user_id: 'shared-id', username: 'original@example.test' },
             { provider: 'github', provider_user_id: 'shared-id', username: 'legacy-user' }
         ];
 
@@ -103,6 +105,7 @@ describe('external logins', () => {
 
         // Assert
         expect(screen.getByText('Google (Provider Name · new@example.test)')).toBeVisible();
+        expect(screen.getByText('Google (original@example.test)')).toBeVisible();
         expect(screen.getByText('GitHub (legacy-user)')).toBeVisible();
     });
 

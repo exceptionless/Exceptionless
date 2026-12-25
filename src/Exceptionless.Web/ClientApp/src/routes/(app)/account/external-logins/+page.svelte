@@ -98,7 +98,7 @@
                         </Table.Row>
                     </Table.Header>
                     <Table.Body>
-                        {#each oauthAccounts as account (`${account.provider}:${account.provider_user_id}`)}
+                        {#each oauthAccounts as account, index (`${account.provider}:${account.provider_user_id}:${index}`)}
                             {@const displayDetails = [account.extra_data?.display_name, account.extra_data?.display_email].filter(Boolean).join(' · ')}
                             {@const canUnlinkAccount = hasLocalAccount || activeOAuthAccounts.length > 1 || !activeOAuthAccounts.includes(account)}
                             <Table.Row>
