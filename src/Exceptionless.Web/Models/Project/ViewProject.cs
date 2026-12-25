@@ -23,6 +23,11 @@ public class ViewProject : IIdentity, IData, IHaveCreatedDate
     public int? MaxEventsPerMonth { get; set; }
 
     /// <summary>
+    /// Whether only a sample of this project's events is stored while it sends so many that the organization would be throttled.
+    /// </summary>
+    public bool EventSamplingEnabled { get; set; }
+
+    /// <summary>
     /// The environments that the project lists, in the casing they were entered. Change them with the project environment endpoints.
     /// </summary>
     public List<ProjectEnvironment> Environments { get; set; } = [];

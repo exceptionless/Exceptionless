@@ -10,6 +10,7 @@ using Exceptionless.Core.Plugins.EventProcessor;
 using Exceptionless.Core.Queues.Models;
 using Exceptionless.Core.Repositories;
 using Exceptionless.Core.Services;
+using Exceptionless.DateTimeExtensions;
 using Exceptionless.Tests.Utility;
 using Foundatio.Messaging;
 using Foundatio.Queues;
@@ -300,12 +301,155 @@ public class EventPostJobTests : IntegrationTestsBase
         Assert.Equal(1, stats.Completed);
     }
 
-    private async Task SetProjectEventLimitAsync(int maxEventsPerMonth)
+    [Fact]
+    public async Task RunAsync_NoisyProjectWithSampling_LeavesEventsForOtherProjects()
+    {
+        // Arrange
+        int windowEventLimit = await EnableEventSamplingAsync();
+        for (int i = 0; i < 10; i++)
+            await EnqueueEventPostAsync(GenerateLogEvents(40));
+
+        await _projectRepository.AddAsync(_projectData.GenerateProject(id: TestConstants.ProjectIdWithNoRoles, organizationId: TestConstants.OrganizationId), o => o.Cache().ImmediateConsistency());
+        await _eventPostService.EnqueueAsync(new EventPost(false)
+        {
+            OrganizationId = TestConstants.OrganizationId,
+            ProjectId = TestConstants.ProjectIdWithNoRoles,
+            ApiVersion = 2,
+            CharSet = "utf-8",
+            MediaType = "application/json"
+        }, new MemoryStream(_serializer.SerializeToBytes(GenerateLogEvents(4))), TestCancellationToken);
+
+        // Act
+        for (int i = 0; i < 11; i++)
+            await _job.RunAsync(TestCancellationToken);
+        await RefreshDataAsync();
+
+        // Assert
+        var noisyUsage = (await _usageService.GetUsageAsync(TestConstants.OrganizationId, TestConstants.ProjectId)).CurrentUsage;
+        var otherUsage = (await _usageService.GetUsageAsync(TestConstants.OrganizationId, TestConstants.ProjectIdWithNoRoles)).CurrentUsage;
+        Assert.InRange(noisyUsage.Total, windowEventLimit / 2, windowEventLimit * 3 / 4);
+        Assert.Equal(400, noisyUsage.Total + noisyUsage.Blocked);
+        Assert.Equal(4, otherUsage.Total);
+        Assert.Equal(noisyUsage.Total + otherUsage.Total, await _eventRepository.CountAsync());
+    }
+
+    [Fact]
+    public async Task RunAsync_SpikeOfNewStacksWithSampling_StoresEventsUntilOrganizationIsThrottled()
+    {
+        // Arrange
+        int windowEventLimit = await EnableEventSamplingAsync();
+        for (int i = 0; i < 3; i++)
+            await EnqueueEventPostAsync(Enumerable.Range(0, windowEventLimit / 2).Select(index => GenerateEvent(TimeProvider.GetUtcNow(), type: Event.KnownTypes.Log, source: $"new-{i}-{index}")).ToList());
+
+        // Act
+        for (int i = 0; i < 3; i++)
+            await _job.RunAsync(TestCancellationToken);
+        await RefreshDataAsync();
+
+        // Assert
+        Assert.Equal(windowEventLimit, await _eventRepository.CountAsync());
+        Assert.Equal(windowEventLimit, await _stackRepository.CountAsync());
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(5)]
+    public async Task RunAsync_EventsFailBeforeWindowIsUsed_SavesEveryRetriedEvent(int eventCount)
+    {
+        // Arrange
+        await EnableEventSamplingAsync();
+        await EnqueueEventPostAsync(GenerateLogEvents(1));
+        await _job.RunAsync(TestCancellationToken);
+        await EnqueueEventPostAsync(GenerateLogEvents(eventCount));
+        var services = GetService<IServiceProvider>();
+        var failingJob = ActivatorUtilities.CreateInstance<EventPostsJob>(services, new FailingPipeline(services, _options, Log));
+
+        // Act
+        await failingJob.RunAsync(TestCancellationToken);
+        for (int i = 0; i < 100 && (await _eventQueue.GetQueueStatsAsync()).Queued < eventCount; i++)
+        {
+            // The queue schedules a redelivery in the background, so it may not have started to wait yet.
+            TimeProvider.Advance(TimeSpan.FromMinutes(1));
+            await Task.Delay(50, TestCancellationToken);
+        }
+
+        await UseUpSampleAsync();
+        for (int i = 0; i < eventCount; i++)
+            await _job.RunAsync(TestCancellationToken);
+        await RefreshDataAsync();
+
+        // Assert
+        Assert.Equal(1 + eventCount, await _eventRepository.CountAsync());
+    }
+
+    [Fact]
+    public async Task RunAsync_SampledEventsAtProjectLimit_LeavesTheLimitToStoredEvents()
+    {
+        // Arrange
+        await EnableEventSamplingAsync();
+        await SetProjectEventLimitAsync(3);
+        await EnqueueEventPostAsync(GenerateLogEvents(1));
+        await _job.RunAsync(TestCancellationToken);
+        await UseUpSampleAsync();
+        await EnqueueEventPostAsync(GenerateLogEvents(5));
+        var criticalEvents = GenerateLogEvents(5);
+        criticalEvents.ForEach(ev => ev.MarkAsCritical());
+        await EnqueueEventPostAsync(criticalEvents);
+
+        // Act
+        await _job.RunAsync(TestCancellationToken);
+        await _job.RunAsync(TestCancellationToken);
+        await RefreshDataAsync();
+
+        // Assert
+        Assert.Equal(3, await _eventRepository.CountAsync());
+        var usage = await _usageService.GetUsageAsync(TestConstants.OrganizationId, TestConstants.ProjectId);
+        Assert.Equal(3, usage.CurrentUsage.Total);
+        Assert.Equal(8, usage.CurrentUsage.Blocked);
+    }
+
+    private Task SetProjectEventLimitAsync(int maxEventsPerMonth)
+    {
+        return UpdateProjectAsync(project => project.MaxEventsPerMonth = maxEventsPerMonth);
+    }
+
+    /// <summary>
+    /// Enables sampling early in a month, because throttling is off on its last day. Returns the event limit of the current window.
+    /// </summary>
+    private async Task<int> EnableEventSamplingAsync()
+    {
+        TimeProvider.SetUtcNow(DateTime.UtcNow.StartOfMonth());
+        await UpdateProjectAsync(project => project.EventSamplingEnabled = true);
+        var organization = await _organizationRepository.GetByIdAsync(TestConstants.OrganizationId);
+        Assert.NotNull(organization);
+        var bucket = _usageService.GetThrottledBucket(organization);
+        Assert.NotNull(bucket);
+        return bucket.Value.EventLimit;
+    }
+
+    /// <summary>
+    /// Makes sampling block every further event of the project that is not important, without storing any events.
+    /// </summary>
+    private async Task UseUpSampleAsync()
+    {
+        var organization = await _organizationRepository.GetByIdAsync(TestConstants.OrganizationId);
+        var project = await _projectRepository.GetByIdAsync(TestConstants.ProjectId);
+        Assert.NotNull(organization);
+        Assert.NotNull(project);
+        await GetService<SampleEventsAction>().ProcessBatchAsync(GenerateLogEvents(5000).Select(ev => new EventContext(ev, organization, project, new EventPost(false))).ToList());
+    }
+
+    private async Task UpdateProjectAsync(Action<Project> update)
     {
         var project = await _projectRepository.GetByIdAsync(TestConstants.ProjectId);
         Assert.NotNull(project);
-        project.MaxEventsPerMonth = maxEventsPerMonth;
+        update(project);
         await _projectRepository.SaveAsync(project, o => o.Cache().ImmediateConsistency());
+    }
+
+    private List<PersistentEvent> GenerateLogEvents(int count)
+    {
+        return Enumerable.Range(0, count).Select(_ => GenerateEvent(TimeProvider.GetUtcNow(), type: Event.KnownTypes.Log, source: "spike")).ToList();
     }
 
     private sealed class FailingPipeline(IServiceProvider services, AppOptions options, ILoggerFactory loggerFactory)

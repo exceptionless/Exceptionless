@@ -699,13 +699,16 @@ public sealed class MailerTests : TestWithServices
         Assert.Contains("Upgrade Plan", body, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public async Task SendProjectDailySummaryAsync_BlockedEventsInProjectWithLimit_LinksToProjectUsageAndUpgrade()
+    [Theory]
+    [InlineData(100, false)]
+    [InlineData(null, true)]
+    public async Task SendProjectDailySummaryAsync_BlockedEventsInLimitedOrSampledProject_LinksToProjectUsageAndUpgrade(int? maxEventsPerMonth, bool eventSamplingEnabled)
     {
         // Arrange
         var user = _userData.GenerateSampleUser();
         var project = _projectData.GenerateSampleProject();
-        project.MaxEventsPerMonth = 100;
+        project.MaxEventsPerMonth = maxEventsPerMonth;
+        project.EventSamplingEnabled = eventSamplingEnabled;
 
         // Act
         await _mailer.SendProjectDailySummaryAsync(user, project, null, null, DateTime.UtcNow.Date, true, 100, 1, 0, 0, 25, 0, false);

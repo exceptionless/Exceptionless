@@ -316,7 +316,7 @@ public class Mailer : IMailer
             _appUrls.ProjectMostFrequent(project.Id),
             _appUrls.ProjectNewest(project.Id),
             _appUrls.ProjectNotifications(project.Id),
-            project.MaxEventsPerMonth is null ? null : _appUrls.ProjectUsage(project.Id));
+            project.MaxEventsPerMonth is null && !project.EventSamplingEnabled ? null : _appUrls.ProjectUsage(project.Id));
 
         await QueueMessageAsync(new MailMessage
         {

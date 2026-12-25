@@ -341,6 +341,55 @@ public sealed class EnvironmentManagementPipelineTests : IntegrationTestsBase
     }
 
     [Fact]
+    public async Task RunAsync_SampledProjectUsedItsWindow_StoresAndReportsImportantEvents()
+    {
+        // Arrange
+        TimeProvider.SetUtcNow(new DateTime(2015, 2, 13, 0, 0, 0, DateTimeKind.Utc));
+        var project = await ConfigureProjectAsync(p => p.Environments =
+        [
+            new ProjectEnvironment { Name = "dev", Notify = false },
+            new ProjectEnvironment { Name = "production" }
+        ]);
+        await RunAsync(project, "production", "known");
+        var critical = await RunAsync(project, "production", "critical");
+        critical.Stack!.OccurrencesAreCritical = true;
+        await _stackRepository.SaveAsync(critical.Stack, o => o.ImmediateConsistency());
+        await MarkFixedAsync((await RunAsync(project, "production", "regressed")).Stack!.Id, "1.0.0");
+        await RunAsync(project, "dev", "new-in-dev");
+        await MarkFixedAsync((await RunAsync(project, "production", "regressed-in-dev")).Stack!.Id, "1.0.0");
+        await RunAsync(project, "dev", "regressed-in-dev", version: "1.1.0");
+        await DequeueNotificationsAsync();
+
+        var organization = await GetOrganizationAsync();
+        organization.MaxEventsPerMonth = 15_000;
+        await _organizationRepository.SaveAsync(organization, o => o.ImmediateConsistency().Cache());
+        project = await ConfigureProjectAsync(p => p.EventSamplingEnabled = true);
+        await GetService<SampleEventsAction>().ProcessBatchAsync(Enumerable.Range(0, 5000)
+            .Select(_ => new EventContext(new PersistentEvent { Type = Event.KnownTypes.Log }, organization, project, new EventPost(false))).ToList());
+
+        // Act
+        var regressedInOldVersion = await RunAsync(project, "production", "regressed-in-dev", version: "0.9.0");
+        EventContext[] contexts =
+        [
+            await RunAsync(project, "production", "new"),
+            await RunAsync(project, "production", "regressed", version: "1.1.0"),
+            await RunAsync(project, "production", "critical"),
+            await RunAsync(project, "production", "new-in-dev"),
+            await RunAsync(project, "production", "regressed-in-dev", version: "1.1.0")
+        ];
+        var known = await RunAsync(project, "production", "known");
+        var notifications = await DequeueNotificationsAsync();
+
+        // Assert
+        Assert.All(contexts, c => Assert.True(c.IsProcessed));
+        Assert.True(known.IsBlocked);
+        Assert.True(regressedInOldVersion.IsBlocked);
+        Assert.Equal(contexts.Select(c => c.Event.Id), notifications.Select(n => n.EventId));
+        Assert.Equal([true, false, false, true, false], notifications.Select(n => n.IsNew));
+        Assert.Equal([false, true, false, false, true], notifications.Select(n => n.IsRegression));
+    }
+
+    [Fact]
     public async Task RunAsync_WithNotifyOtherEnvironments_NotifiesForUnlistedAndUnspecifiedEnvironments()
     {
         // Arrange
@@ -734,7 +783,7 @@ public sealed class EnvironmentManagementPipelineTests : IntegrationTestsBase
         if (critical)
             ev.Tags!.Add(Event.KnownTags.Critical);
 
-        var context = await _pipeline.RunAsync(ev, await GetOrganizationAsync(), project);
+        var context = await _pipeline.RunAsync(ev, await GetOrganizationAsync(), project, new EventPost(false));
         await RefreshDataAsync();
         return context;
     }

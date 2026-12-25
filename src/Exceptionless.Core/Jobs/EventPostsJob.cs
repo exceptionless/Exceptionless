@@ -197,6 +197,9 @@ public class EventPostsJob : QueueJobBase<EventPost>
             await _usageService.IncrementBlockedAsync(organization.Id, project.Id, discarded);
         }
 
+        // The first attempt may have chosen these events already, so sampling must not block them now.
+        ep.SkipSampling |= entry.Attempts > 1;
+
         int errorCount = 0;
         var eventsToRetry = new List<PersistentEvent>();
         try
@@ -321,6 +324,9 @@ public class EventPostsJob : QueueJobBase<EventPost>
             // increment the plan usage counters (note: OverageHandler already incremented usage by 1)
             await _usageService.IncrementTotalAsync(entry.Value.OrganizationId, project.Id, processedEvents);
 
+            int blockedEvents = contexts.Count(c => c.IsBlocked);
+            await _usageService.IncrementBlockedAsync(entry.Value.OrganizationId, project.Id, blockedEvents);
+
             int discardedEvents = contexts.Count(c => c.IsDiscarded);
             await _usageService.IncrementDiscardedAsync(entry.Value.OrganizationId, project.Id, discardedEvents);
         }
@@ -352,6 +358,7 @@ public class EventPostsJob : QueueJobBase<EventPost>
                     MediaType = ep.MediaType,
                     OrganizationId = ep.OrganizationId ?? project.OrganizationId,
                     ProjectId = ep.ProjectId ?? project.Id,
+                    SkipSampling = true,
                     UserAgent = ep.UserAgent
                 }, stream);
             }

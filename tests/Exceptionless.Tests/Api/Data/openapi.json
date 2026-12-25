@@ -13356,6 +13356,13 @@
             ],
             "description": "The most events this project can save each month. Events over the limit are blocked. Null removes the limit, and the organization\u0027s limit always applies.",
             "format": "int32"
+          },
+          "event_sampling_enabled": {
+            "type": [
+              "null",
+              "boolean"
+            ],
+            "description": "Stores about 1 in 20 events once this project has used half of the events that its organization can store in the current five-minute window, and none once it has used three quarters. The other events are blocked. Sampling never blocks new stacks, regressions, critical events or session events. Off by default. Null does not change it."
           }
         }
       },
@@ -14933,6 +14940,12 @@
               "null",
               "integer"
             ]
+          },
+          "event_sampling_enabled": {
+            "type": [
+              "null",
+              "boolean"
+            ]
           }
         },
         "description": "A class the tracks changes (i.e. the Delta) for a particular TEntityType."
@@ -16029,6 +16042,7 @@
           "organization_name",
           "name",
           "delete_bot_data_enabled",
+          "event_sampling_enabled",
           "environments",
           "discard_unlisted_environments",
           "discard_events_without_environment",
@@ -16075,6 +16089,10 @@
             ],
             "description": "The most events this project can save each month, or null when only the organization\u0027s limit applies.",
             "format": "int32"
+          },
+          "event_sampling_enabled": {
+            "type": "boolean",
+            "description": "Whether only a sample of this project\u0027s events is stored while it sends so many that the organization would be throttled."
           },
           "environments": {
             "type": "array",
