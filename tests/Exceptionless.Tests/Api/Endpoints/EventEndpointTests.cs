@@ -176,12 +176,18 @@ public partial class EventEndpointTests : IntegrationTestsBase
         Assert.Contains(events, e => String.Equals(e.Message, "organization route", StringComparison.Ordinal));
     }
 
-    [Fact]
-    public async Task GetByReferenceIdAsync_WithExistingReference_ReturnsMatchingEvents()
+    [Theory]
+    [InlineData("")]
+    [InlineData("-")] // An unquoted leading dash excludes the ID and matches every other event.
+    public async Task GetByReferenceIdAsync_WithExistingReference_ReturnsOnlyEventsWithThatReference(string referenceIdPrefix)
     {
         // Arrange
-        string referenceId = Guid.NewGuid().ToString("N");
-        await CreateDataAsync(d => d.Event().TestProject().ReferenceId(referenceId).Message("reference route"));
+        string referenceId = $"{referenceIdPrefix}{Guid.NewGuid():N}";
+        await CreateDataAsync(d =>
+        {
+            d.Event().TestProject().ReferenceId(referenceId).Message("reference route");
+            d.Event().TestProject().Reference("parent", referenceId).Message("child of the reference");
+        });
         await RefreshDataAsync();
 
         // Act
@@ -190,12 +196,6 @@ public partial class EventEndpointTests : IntegrationTestsBase
             .AppendPaths("events", "by-ref", referenceId)
             .StatusCodeShouldBeOk()
         );
-
-        // Assert
-        Assert.NotNull(events);
-        var ev = Assert.Single(events);
-        Assert.Equal(referenceId, ev.ReferenceId);
-    }
         var projectEvents = await SendRequestAsAsync<IReadOnlyCollection<PersistentEvent>>(r => r
             .AsTestOrganizationUser()
             .AppendPaths("projects", SampleDataService.TEST_PROJECT_ID, "events", "by-ref", referenceId)
@@ -231,6 +231,12 @@ public partial class EventEndpointTests : IntegrationTestsBase
             .QueryString("filter", $"ref.parent:\"{parentId}\"")
             .StatusCodeShouldBeOk()
         );
+
+        // Assert
+        Assert.NotNull(events);
+        var ev = Assert.Single(events);
+        Assert.Equal("child", ev.Message);
+    }
 
     [Fact]
     public async Task GetCountByOrganizationAsync_WithExistingEvents_ReturnsOrganizationCount()
