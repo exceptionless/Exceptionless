@@ -42,3 +42,16 @@ test('user can reset a forgotten password and log in @signup', async ({ e2eApi, 
         await expect(page).toHaveURL(/\/stack\/all(?:[?#]|$)/);
     });
 });
+
+test('a reset link does not send its token in the Referer header @signup', async ({ e2eApi, page }) => {
+    // Arrange
+    const unknownToken = 'aB3'.repeat(13) + 'z';
+    const cancelRequest = page.waitForRequest('**/api/v2/auth/cancel-reset-password/**');
+
+    // Act
+    await page.goto(`/reset-password/${unknownToken}?cancel=true`);
+    const referer = await (await cancelRequest).headerValue('referer');
+
+    // Assert
+    expect(referer).toBe(`${e2eApi.environment.appUrl}/`);
+});

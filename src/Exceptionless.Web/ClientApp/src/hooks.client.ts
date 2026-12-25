@@ -12,7 +12,7 @@ import { getHttpsRedirectUrl } from '#features/navigation/https-redirect.ts';
 import { canonicalAppUrl } from '#features/navigation/legacy-links.ts';
 import { getEnvironmentOverride, PUBLIC_EXCEPTIONLESS_API_KEY, PUBLIC_EXCEPTIONLESS_SERVER_URL } from '#features/shared/environment.ts';
 import { trackHistoryTraversals } from '#features/shared/history-traversal.ts';
-import { normalizePath, normalizeRouteId } from '#lib/telemetry/index.ts';
+import { configureTokenMasking, normalizePath, normalizeRouteId } from '#lib/telemetry/index.ts';
 import { installSvelteEffectDepthDiagnostics } from '#lib/telemetry/svelte-effect-depth-diagnostics.ts';
 
 // Zod's object-validator JIT uses Function(), which strict CSP blocks without unsafe-eval.
@@ -65,6 +65,7 @@ export const init: ClientInit = async () => {
         }
 
         configureSessions(c);
+        configureTokenMasking(c);
 
         c.addPlugin('route-context', 10, async (ctx) => {
             if (ctx.event.type !== 'usage') {
