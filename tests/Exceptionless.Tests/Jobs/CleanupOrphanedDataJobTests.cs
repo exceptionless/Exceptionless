@@ -627,6 +627,29 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
         Assert.Equal(1, await _eventRepository.CountAsync(o => o.IncludeSoftDeletes().ImmediateConsistency()));
     }
 
+    [Fact]
+    public async Task DeleteOrphanedEventsByOrganization_OnlyInReindexErrorIndex_DeletesItsEvents()
+    {
+        // Arrange - A reindex stores a record of each document it could not copy, under the ID of that document
+        await _eventRepository.AddAsync(_eventData.GenerateEvents(3, TestConstants.OrganizationId2, TestConstants.ProjectId, TestConstants.StackId), o => o.ImmediateConsistency());
+        var client = _elasticConfiguration.Client;
+        string errorIndex = $"{_elasticConfiguration.Organizations.VersionedName}-error";
+        await client.IndexAsync(new { Status = 403 }, i => i.Index(errorIndex).Id(TestConstants.OrganizationId2), TestCancellationToken);
+
+        // Act
+        try
+        {
+            await _job.DeleteOrphanedEventsByOrganizationAsync(new JobContext(TestCancellationToken));
+        }
+        finally
+        {
+            await client.Indices.DeleteAsync(errorIndex, TestCancellationToken);
+        }
+
+        // Assert
+        Assert.Equal(0, await _eventRepository.CountAsync(o => o.IncludeSoftDeletes().ImmediateConsistency()));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

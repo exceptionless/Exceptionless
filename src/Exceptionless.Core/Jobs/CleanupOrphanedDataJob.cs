@@ -247,6 +247,10 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
 
         foreach (var version in versions.Indices)
         {
+            // This index holds a record of each document a reindex could not copy, under the ID of that document. The document itself is still in the previous index.
+            if (version.Name.EndsWith("-error", StringComparison.Ordinal))
+                continue;
+
             string[] keptIds = (await ReadDocumentsAsync<T>(version.Name, notFoundIds)).Where(p => p.Found && !p.Source!.IsDeleted).Select(p => p.Id).ToArray();
             if (keptIds.Length == 0)
                 continue;
