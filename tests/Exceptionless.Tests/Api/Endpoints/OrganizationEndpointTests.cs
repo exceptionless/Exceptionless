@@ -1611,6 +1611,48 @@ public sealed class OrganizationEndpointTests : IntegrationTestsBase
     }
 
     [Fact]
+    public async Task ChangePlanAsync_MonthsWithoutUsage_KeepTheirLimitInUsageHistory()
+    {
+        // Arrange
+        TimeProvider.SetUtcNow(new DateTime(2026, 6, 15, 0, 0, 0, DateTimeKind.Utc));
+        var marchUtc = new DateTime(2026, 3, 1, 0, 0, 0, DateTimeKind.Utc);
+        var organization = await _organizationRepository.GetByIdAsync(SampleDataService.FREE_ORG_ID);
+        Assert.NotNull(organization);
+        organization.CreatedUtc = marchUtc;
+        organization.Usage = [new UsageInfo { Date = marchUtc, Limit = _plans.FreePlan.MaxEventsPerMonth, Total = 7 }];
+        await _organizationRepository.SaveAsync(organization, o => o.ImmediateConsistency().Cache().Originals());
+        StripeBillingClient.CustomerToReturn = new Customer { Id = "cus_created" };
+
+        // Act
+        var result = await WithBillingEnabledAsync(() =>
+            SendRequestAsAsync<ChangePlanResult>(r => r
+                .AsFreeOrganizationUser()
+                .Post()
+                .AppendPaths("organizations", SampleDataService.FREE_ORG_ID, "change-plan")
+                .Content(new ChangePlanRequest { PlanId = _plans.SmallPlan.Id, StripeToken = "tok_visa", Last4 = "4242" })
+                .StatusCodeShouldBeOk()
+            ));
+        var viewOrganization = await SendRequestAsAsync<ViewOrganization>(r => r
+            .AsFreeOrganizationUser()
+            .AppendPaths("organizations", SampleDataService.FREE_ORG_ID)
+            .StatusCodeShouldBeOk()
+        );
+
+        // Assert
+        Assert.NotNull(result);
+        Assert.True(result.Success, result.Message);
+        Assert.NotNull(viewOrganization);
+        Assert.Equal(12, viewOrganization.Usage.Count);
+        Assert.Equal([(3, 3_000, 7), (4, 3_000, 0), (5, 3_000, 0), (6, 15_000, 0)],
+            viewOrganization.Usage.Where(usage => usage.Date >= marchUtc).Select(usage => (usage.Date.Month, usage.Limit, usage.Total)));
+
+        organization = await _organizationRepository.GetByIdAsync(SampleDataService.FREE_ORG_ID);
+        Assert.NotNull(organization);
+        Assert.Equal([(3, 3_000, 7), (5, 3_000, 0), (6, 15_000, 0)],
+            organization.Usage.OrderBy(usage => usage.Date).Select(usage => (usage.Date.Month, usage.Limit, usage.Total)));
+    }
+
+    [Fact]
     public async Task ChangePlanAsync_WithExistingCustomer_UpdatesPaymentMethodAndSubscription()
     {
         // Arrange
