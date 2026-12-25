@@ -233,6 +233,26 @@ public sealed class WebSocketTests : TestWithServices
         }
     }
 
+    [Fact]
+    public async Task OnUserMembershipChangedAsync_ConnectionOnAnotherReplica_LeavesRegistrationToThatReplica()
+    {
+        // Arrange
+        const string userId = "replica-user-id";
+        const string organizationId = "replica-organization-id";
+        const string remoteConnectionId = "remote-replica-connection";
+        string localConnectionId = _connectionManager.AddWebSocket(new TestWebSocket());
+        await _connectionMapping.UserIdAddAsync(userId, localConnectionId);
+        await _connectionMapping.UserIdAddAsync(userId, remoteConnectionId);
+        var message = new UserMembershipChanged { ChangeType = ChangeType.Added, UserId = userId, OrganizationId = organizationId };
+
+        // Act
+        await _broker.OnUserMembershipChangedAsync(message, TestCancellationToken);
+
+        // Assert
+        var organizationConnections = await _connectionMapping.GetGroupConnectionsAsync(organizationId);
+        Assert.Equal(localConnectionId, Assert.Single(organizationConnections));
+    }
+
     private async Task WaitForMessageAsync(TestWebSocket socket)
     {
         // Sends are queued on the thread pool, so wait for the observable result instead of sleeping a fixed time.
