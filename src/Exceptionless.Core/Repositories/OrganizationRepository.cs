@@ -209,6 +209,44 @@ public class OrganizationRepository : RepositoryBase<Organization>, IOrganizatio
             SuspendedAccounts = suspendedAccounts,
         };
     }
+
+    public async Task SetDataAsync(Organization organization, string key, string? value)
+    {
+        ArgumentNullException.ThrowIfNull(organization);
+        ArgumentException.ThrowIfNullOrEmpty(key);
+
+        // Patch only this key. Saving the whole organization would undo any change made since it was loaded.
+        // Match keys like DataDictionary: ignore case, keep the stored casing, and leave one entry per key.
+        const string script = """
+            if (ctx._source.data == null) {
+              ctx._source.data = [:];
+            }
+            def keys = ctx._source.data.keySet();
+            def storedKey = keys.stream().filter(key -> key.equalsIgnoreCase(params.key)).findFirst().orElse(null);
+            keys.removeIf(key -> key.equalsIgnoreCase(params.key));
+            if (params.value != null) {
+              ctx._source.data[storedKey ?: params.key] = params.value;
+            } else if (storedKey == null) {
+              ctx.op = 'noop';
+            }
+            """;
+
+        var parameters = new Dictionary<string, object> { ["key"] = key };
+        if (value is not null)
+            parameters["value"] = value;
+
+        // An id-only patch notification has no organization id, so web socket clients would never receive it.
+        if (!await PatchAsync(organization.Id, new ScriptPatch(script.TrimScript()) { Params = parameters }, o => o.Notifications(false)))
+            return;
+
+        // Cache the new version, as a save does. A patch only clears the cache, so an open page that reloads
+        // between two writes could leave the older version cached.
+        var updated = await GetByIdAsync(organization.Id, o => o.Cache(false));
+        if (updated is not null)
+            await AddDocumentsToCacheAsync(updated, new CommandOptions<Organization>().Cache(), false);
+
+        await PublishChangeTypeMessageAsync(ChangeType.Saved, organization);
+    }
 }
 
 public enum OrganizationSortBy

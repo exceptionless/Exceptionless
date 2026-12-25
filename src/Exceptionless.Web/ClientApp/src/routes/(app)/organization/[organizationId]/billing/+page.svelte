@@ -17,6 +17,7 @@
     import { ChangePlanDialog } from '#features/billing/index.ts';
     import { getInvoiceStatusLabel } from '#features/billing/invoice.ts';
     import { getInvoicesQuery, getOrganizationQuery } from '#features/organizations/api.svelte.ts';
+    import OrganizationBillingInformationForm from '#features/organizations/components/organization-billing-information-form.svelte';
     import GlobalUser from '#features/users/components/global-user.svelte';
     import { createQueryParameters } from '#shared/query-params/index.ts';
 
@@ -80,7 +81,7 @@
             <Skeleton class="h-12 w-3/4" />
             <Skeleton class="h-50 w-full" />
         </div>
-    {:else if organizationQuery.error}
+    {:else if organizationQuery.isLoadingError}
         <ErrorMessage message="Unable to load organization data." />
     {:else}
         <div class="space-y-6">
@@ -97,6 +98,12 @@
                     <A onclick={handleChangePlan}>Change your plan or billing information.</A>
                 {/if}
             </p>
+
+            {#if organizationQuery.data}
+                {#key organizationQuery.data.id}
+                    <OrganizationBillingInformationForm organization={organizationQuery.data} />
+                {/key}
+            {/if}
 
             {#if invoicesQuery.isLoading}
                 <div class="space-y-2">
