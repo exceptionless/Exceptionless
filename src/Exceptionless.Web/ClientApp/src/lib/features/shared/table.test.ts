@@ -142,6 +142,22 @@ describe('resolvePageCount', () => {
         expect(result).toBe(424);
     });
 
+    it.each([
+        { expected: 21, limit: 50, total: 1200 },
+        { expected: 11, limit: 100, total: 1200 },
+        { expected: 21, limit: 50, total: 1050 },
+        { expected: 20, limit: 50, total: 1000 }
+    ])('stops at the last page the API serves for $total rows and a limit of $limit', ({ expected, limit, total }) => {
+        // Arrange
+        const meta = { links: {}, total } as QueryMeta;
+
+        // Act
+        const result = resolvePageCount('offset', meta, 2, limit, 0, 0, 1000);
+
+        // Assert
+        expect(result).toBe(expected);
+    });
+
     it('keeps a known offset page count when a later response omits total but has a next page', () => {
         const meta = { links: { next: { page: '3', rel: 'next', url: '/events?page=3' } } } as QueryMeta;
 

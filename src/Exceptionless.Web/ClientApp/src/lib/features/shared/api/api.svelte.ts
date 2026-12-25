@@ -5,7 +5,7 @@ import { accessToken } from '#features/auth/index.svelte.ts';
 
 import { getApiUrl } from './urls';
 
-export { DEFAULT_LIMIT } from './constants';
+export { DEFAULT_LIMIT, MAXIMUM_SKIP } from './constants';
 
 /**
  * Represents the default timezone offset based on the user's local time.
