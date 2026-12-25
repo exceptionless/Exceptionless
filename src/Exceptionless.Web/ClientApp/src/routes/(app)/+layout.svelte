@@ -72,8 +72,10 @@
     import { getGravatarFromCurrentUser } from '#features/users/gravatar.svelte.ts';
     import { invalidateWebhookQueries } from '#features/webhooks/api.svelte.ts';
     import { ChangeType, isEntityChangedType, isPlanOverageType, isUserMembershipChangedType, type WebSocketMessageType } from '#features/websockets/models.ts';
+    import { isMultiplexed, SseClient } from '#features/websockets/sse-client.svelte.ts';
     import { WebSocketClient } from '#features/websockets/web-socket-client.svelte.ts';
     import { Telemetry } from '#lib/telemetry/index.ts';
+    import { getApiUrl } from '#shared/api/urls.ts';
 
     import { type NavigationItemContext, routes } from '../routes.svelte';
     import KeyboardShortcutsDialog from './(components)/keyboard-shortcuts-dialog.svelte';
@@ -430,11 +432,11 @@
     });
 
     async function onMessage(
-        message: MessageEvent,
+        json: string,
         organizationEventRefresher: OrganizationEventNotificationRefresher,
         projectStackRefresher: ProjectStackNotificationRefresher
     ) {
-        const data: { message: unknown; type: WebSocketMessageType } = message.data ? JSON.parse(message.data) : null;
+        const data: { message: unknown; type: WebSocketMessageType } = json ? JSON.parse(json) : null;
 
         if (!data?.type) {
             return;
@@ -530,7 +532,10 @@
         }
     });
 
-    // WebSocket + keyboard shortcuts — only depends on token, not navigation
+    // After a failed stream, push messages use a WebSocket for the rest of the visit.
+    let hasStreamFailed = $state(false);
+
+    // Push messages + keyboard shortcuts — only depends on token, not navigation
     $effect(() => {
         const currentToken = accessToken.current;
 
@@ -602,19 +607,31 @@
 
         const organizationEventRefresher = createOrganizationEventNotificationRefresher(queryClient);
         const projectStackRefresher = createProjectStackNotificationRefresher(queryClient);
-        const ws = new WebSocketClient();
-        ws.onMessage = (message) => void onMessage(message, organizationEventRefresher, projectStackRefresher);
-        ws.onOpen = (_, isReconnect) => {
-            if (isReconnect) {
+        const onPushMessage = (json: string) => void onMessage(json, organizationEventRefresher, projectStackRefresher);
+        const onPushOpen = (mayHaveMissedMessages: boolean) => {
+            if (mayHaveMissedMessages) {
                 queryClient.invalidateQueries();
                 document.dispatchEvent(
                     new CustomEvent('refresh', {
                         bubbles: true,
-                        detail: 'WebSocket Connected'
+                        detail: 'Push Connected'
                     })
                 );
             }
         };
+
+        let ws: undefined | WebSocketClient;
+        if (isMultiplexed(getApiUrl('push')) && !hasStreamFailed) {
+            new SseClient(currentToken, {
+                onMessage: onPushMessage,
+                onOpen: onPushOpen,
+                onUnsupported: () => (hasStreamFailed = true)
+            });
+        } else {
+            ws = new WebSocketClient();
+            ws.onMessage = (message) => onPushMessage(message.data);
+            ws.onOpen = (_, isReconnect) => onPushOpen(isReconnect || hasStreamFailed);
+        }
 
         return () => {
             document.removeEventListener('keydown', handleKeydown, {
