@@ -24,6 +24,13 @@
     let toastId = $state<number | string>();
     let errorMessage = $state<string>();
 
+    // Each save replaces all of the settings and then refreshes the switches, so a rule and a switch cannot change at the
+    // same time. The switches stay enabled during their own save, because disabling one takes the keyboard focus away.
+    let saving = $state<'rules' | 'switches'>();
+    let hasUnsavedSwitch = $state(false);
+    const areEmailsDisabled = $derived(!emailNotificationsEnabled || saving === 'rules');
+    const areEventNotificationsDisabled = $derived(areEmailsDisabled || !hasPremiumFeatures);
+
     // Local state for switch values, synced when settings prop changes
     let sendDailySummary = $state(false);
     let reportNewErrors = $state(false);
@@ -56,19 +63,40 @@
         };
     }
 
+    function onSwitchChange() {
+        hasUnsavedSwitch = true;
+        debouncedSave();
+    }
+
     async function saveRateNotifications(rules: RateNotification[]) {
-        await save({
+        await saveSettings('rules', {
             ...getCurrentSettings(),
             rate_notifications: rules
         });
     }
 
-    const debouncedSave = debounce(500, async () => {
-        toast.dismiss(toastId);
-        errorMessage = undefined;
+    async function saveSettings(change: 'rules' | 'switches', newSettings: NotificationSettings) {
+        saving = change;
 
         try {
-            await save(getCurrentSettings());
+            await save(newSettings);
+        } finally {
+            saving = undefined;
+        }
+    }
+
+    const debouncedSave = debounce(500, async () => {
+        if (saving) {
+            debouncedSave();
+            return;
+        }
+
+        toast.dismiss(toastId);
+        errorMessage = undefined;
+        hasUnsavedSwitch = false;
+
+        try {
+            await saveSettings('switches', getCurrentSettings());
         } catch {
             errorMessage = 'Error saving notification settings. Please try again.';
             toastId = toast.error(errorMessage);
@@ -86,7 +114,7 @@
                     <div class="text-sm font-medium">Daily Project Summary</div>
                     <Muted class="text-xs">Receive a daily summary of your project activity.</Muted>
                 </div>
-                <Switch id="send_daily_summary" bind:checked={sendDailySummary} onCheckedChange={debouncedSave} disabled={!emailNotificationsEnabled} />
+                <Switch id="send_daily_summary" bind:checked={sendDailySummary} onCheckedChange={onSwitchChange} disabled={areEmailsDisabled} />
             </div>
         </div>
 
@@ -110,8 +138,8 @@
                         <Switch
                             id="report_new_errors"
                             bind:checked={reportNewErrors}
-                            onCheckedChange={debouncedSave}
-                            disabled={!emailNotificationsEnabled || !hasPremiumFeatures}
+                            onCheckedChange={onSwitchChange}
+                            disabled={areEventNotificationsDisabled}
                         />
                     </div>
                 </div>
@@ -125,8 +153,8 @@
                         <Switch
                             id="report_critical_errors"
                             bind:checked={reportCriticalErrors}
-                            onCheckedChange={debouncedSave}
-                            disabled={!emailNotificationsEnabled || !hasPremiumFeatures}
+                            onCheckedChange={onSwitchChange}
+                            disabled={areEventNotificationsDisabled}
                         />
                     </div>
                 </div>
@@ -140,8 +168,8 @@
                         <Switch
                             id="report_event_regressions"
                             bind:checked={reportEventRegressions}
-                            onCheckedChange={debouncedSave}
-                            disabled={!emailNotificationsEnabled || !hasPremiumFeatures}
+                            onCheckedChange={onSwitchChange}
+                            disabled={areEventNotificationsDisabled}
                         />
                     </div>
                 </div>
@@ -155,8 +183,8 @@
                         <Switch
                             id="report_new_events"
                             bind:checked={reportNewEvents}
-                            onCheckedChange={debouncedSave}
-                            disabled={!emailNotificationsEnabled || !hasPremiumFeatures}
+                            onCheckedChange={onSwitchChange}
+                            disabled={areEventNotificationsDisabled}
                         />
                     </div>
                 </div>
@@ -170,8 +198,8 @@
                         <Switch
                             id="report_critical_events"
                             bind:checked={reportCriticalEvents}
-                            onCheckedChange={debouncedSave}
-                            disabled={!emailNotificationsEnabled || !hasPremiumFeatures}
+                            onCheckedChange={onSwitchChange}
+                            disabled={areEventNotificationsDisabled}
                         />
                     </div>
                 </div>
@@ -179,7 +207,7 @@
         </div>
 
         <RateNotifications
-            disabled={!emailNotificationsEnabled || !hasPremiumFeatures}
+            disabled={areEventNotificationsDisabled || hasUnsavedSwitch || saving === 'switches'}
             rules={settings.rate_notifications ?? []}
             save={saveRateNotifications}
         />

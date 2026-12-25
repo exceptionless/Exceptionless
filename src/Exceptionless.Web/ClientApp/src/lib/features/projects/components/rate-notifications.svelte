@@ -21,7 +21,6 @@
 
     let showDialog = $state(false);
     let editing = $state.raw<RateNotification>();
-    let isSaving = $state(false);
 
     function openDialog(rule?: RateNotification) {
         editing = rule;
@@ -30,20 +29,9 @@
 
     async function remove(rule: RateNotification) {
         try {
-            await saveRules(rules.filter((other) => other !== rule));
+            await save(rules.filter((other) => other !== rule));
         } catch {
             toast.error('Error removing the rate notification. Please try again.');
-        }
-    }
-
-    // Every save sends the whole list, so a change that starts before the last one finishes would undo it.
-    async function saveRules(newRules: RateNotification[]) {
-        isSaving = true;
-
-        try {
-            await save(newRules);
-        } finally {
-            isSaving = false;
         }
     }
 </script>
@@ -64,24 +52,10 @@
                         <Muted class="text-xs">Waits {formatMinutes(rule.cooldown_minutes)} before the next email.</Muted>
                     </div>
                     <div class="flex shrink-0 gap-1">
-                        <Button
-                            aria-label="Edit {description}"
-                            disabled={disabled || isSaving}
-                            onclick={() => openDialog(rule)}
-                            size="icon"
-                            title="Edit"
-                            variant="ghost"
-                        >
+                        <Button aria-label="Edit {description}" {disabled} onclick={() => openDialog(rule)} size="icon" title="Edit" variant="ghost">
                             <Pencil />
                         </Button>
-                        <Button
-                            aria-label="Remove {description}"
-                            disabled={disabled || isSaving}
-                            onclick={() => remove(rule)}
-                            size="icon"
-                            title="Remove"
-                            variant="ghost"
-                        >
+                        <Button aria-label="Remove {description}" {disabled} onclick={() => remove(rule)} size="icon" title="Remove" variant="ghost">
                             <Trash2 />
                         </Button>
                     </div>
@@ -91,7 +65,7 @@
     {/if}
 
     {#if rules.length < MAX_RATE_NOTIFICATIONS}
-        <Button disabled={disabled || isSaving} onclick={() => openDialog()} variant="outline">
+        <Button {disabled} onclick={() => openDialog()} variant="outline">
             <Plus />
             Add Rate Notification
         </Button>
@@ -101,5 +75,5 @@
 </div>
 
 {#if showDialog}
-    <RateNotificationDialog bind:open={showDialog} rule={editing} save={(rule) => saveRules(addOrReplaceRateNotification(rules, rule, editing))} />
+    <RateNotificationDialog bind:open={showDialog} rule={editing} save={(rule) => save(addOrReplaceRateNotification(rules, rule, editing))} />
 {/if}

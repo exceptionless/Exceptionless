@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -19,6 +19,15 @@ const switches: NotificationSettings = {
     send_daily_summary: false
 };
 
+function getEnabledControls() {
+    const countEnabled = (controls: HTMLButtonElement[]) => controls.filter((control) => !control.disabled).length;
+
+    return {
+        rules: countEnabled(screen.getAllByRole('button', { name: /^(Add|Edit|Remove)/ })),
+        switches: countEnabled(screen.getAllByRole('switch'))
+    };
+}
+
 function renderForm(rules: RateNotification[], options: { hasPremiumFeatures?: boolean; save?: (settings: NotificationSettings) => Promise<void> } = {}) {
     const save = vi.fn(options.save ?? (() => Promise.resolve()));
     render(UserNotificationSettingsForm, {
@@ -32,7 +41,10 @@ function renderForm(rules: RateNotification[], options: { hasPremiumFeatures?: b
 }
 
 describe('UserNotificationSettingsForm', () => {
-    afterEach(() => cleanup());
+    afterEach(() => {
+        cleanup();
+        vi.useRealTimers();
+    });
 
     it('adds, edits, and removes rate notifications without changing the other settings', async () => {
         // Arrange
@@ -69,11 +81,10 @@ describe('UserNotificationSettingsForm', () => {
     it.each([
         { change: 'Remove 100 errors in 5 minutes', name: 'removed' },
         { change: 'Add Rate Notification', name: 'added in a dialog that is then closed' }
-    ])('blocks other rule changes while a rule is being $name, so they cannot undo it', async ({ change }) => {
+    ])('blocks every other change while a rule is being $name', async ({ change }) => {
         // Arrange
         const pending = Promise.withResolvers<void>();
         renderForm([rule], { save: () => pending.promise });
-        const getButtons = () => ['Add Rate Notification', /^Edit/, /^Remove/].map((name) => screen.getByRole<HTMLButtonElement>('button', { name }));
 
         // Act
         await userEvent.click(screen.getByRole('button', { name: change }));
@@ -83,13 +94,46 @@ describe('UserNotificationSettingsForm', () => {
         }
 
         // Assert
-        await waitFor(() => expect(getButtons().map((button) => button.disabled)).toEqual([true, true, true]));
+        await waitFor(() => expect(getEnabledControls()).toEqual({ rules: 0, switches: 0 }));
 
         // Act
         pending.resolve();
 
         // Assert
-        await waitFor(() => expect(getButtons().map((button) => button.disabled)).toEqual([false, false, false]));
+        await waitFor(() => expect(getEnabledControls()).toEqual({ rules: 3, switches: 6 }));
+    });
+
+    it('blocks rule changes until every switch change is saved, one save at a time', async () => {
+        // Arrange
+        vi.useFakeTimers();
+        const pending = Promise.withResolvers<void>();
+        const save = renderForm([rule], { save: () => pending.promise });
+        const [dailySummary, newErrors] = screen.getAllByRole('switch');
+
+        // Act
+        await fireEvent.click(dailySummary!);
+
+        // Assert
+        expect(save).not.toHaveBeenCalled();
+        expect(getEnabledControls()).toEqual({ rules: 0, switches: 6 });
+
+        // Act
+        await vi.advanceTimersByTimeAsync(500);
+        await fireEvent.click(newErrors!);
+        await vi.advanceTimersByTimeAsync(1000);
+
+        // Assert
+        expect(save).toHaveBeenCalledOnce();
+        expect(getEnabledControls()).toEqual({ rules: 0, switches: 6 });
+
+        // Act
+        pending.resolve();
+        await vi.advanceTimersByTimeAsync(500);
+
+        // Assert
+        expect(save).toHaveBeenCalledTimes(2);
+        expect(save).toHaveBeenLastCalledWith({ ...switches, report_new_errors: false, send_daily_summary: true });
+        expect(getEnabledControls()).toEqual({ rules: 3, switches: 6 });
     });
 
     it('keeps the dialog open with the entered values when saving fails', async () => {
