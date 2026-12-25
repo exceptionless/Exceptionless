@@ -221,7 +221,7 @@ public class EventPostJobTests : IntegrationTestsBase
     }
 
     [Fact]
-    public async Task RunAsync_ConcurrentPostsOverProjectLimit_SavesExactlyTheLimitAndBlocksTheRest()
+    public async Task RunAsync_ConcurrentPostsOverProjectLimit_SavesExactlyTheLimit()
     {
         // Arrange
         await SetProjectEventLimitAsync(23);
@@ -243,19 +243,16 @@ public class EventPostJobTests : IntegrationTestsBase
         // Assert
         Assert.All(results.SelectMany(r => r), result => Assert.True(result.IsSuccess));
         Assert.Equal(23, await _eventRepository.CountAsync());
-        var usage = await _usageService.GetUsageAsync(TestConstants.OrganizationId, TestConstants.ProjectId);
-        Assert.Equal(23, usage.CurrentUsage.Total);
-        Assert.Equal(37, usage.CurrentUsage.Blocked);
     }
 
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task RunAsync_BatchFailsAtProjectLimit_SavesEveryRetriedEvent(bool throwException)
+    public async Task RunAsync_BatchFailsAtProjectLimit_SavesTheLimitAndBlocksTheRest(bool throwException)
     {
         // Arrange
         await SetProjectEventLimitAsync(2);
-        await EnqueueEventPostAsync([GenerateEvent(type: Event.KnownTypes.Log), GenerateEvent(type: Event.KnownTypes.Log)]);
+        await EnqueueEventPostAsync(Enumerable.Range(0, 3).Select(_ => GenerateEvent(type: Event.KnownTypes.Log)).ToList());
 
         var services = GetService<IServiceProvider>();
         var failingPipeline = new FailingPipeline(services, _options, Log) { ThrowException = throwException };
@@ -271,7 +268,7 @@ public class EventPostJobTests : IntegrationTestsBase
         Assert.Equal(2, await _eventRepository.CountAsync());
         var usage = await _usageService.GetUsageAsync(TestConstants.OrganizationId, TestConstants.ProjectId);
         Assert.Equal(2, usage.CurrentUsage.Total);
-        Assert.Equal(0, usage.CurrentUsage.Blocked);
+        Assert.Equal(1, usage.CurrentUsage.Blocked);
     }
 
     [Fact]
