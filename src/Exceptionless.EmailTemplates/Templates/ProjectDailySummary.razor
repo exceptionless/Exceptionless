@@ -29,7 +29,7 @@
                 <EmailCallout BackgroundColor="#f4dede" BorderColor="#bb423f">
                     @if (Model.LimitedProjectUsageUrl is not null)
                     {
-                        <p style="@EmailStyles.Paragraph"><strong>@Model.Blocked events</strong> were discarded because this project or its organization reached an event limit.</p>
+                        <p style="@EmailStyles.Paragraph"><strong>@Model.Blocked events</strong> were discarded because this project or its organization reached an event limit. <a href="@Model.UpgradeUrl" style="@EmailStyles.Link">Upgrade now</a> to increase the organization's limit.</p>
                         <EmailButton Url="@Model.LimitedProjectUsageUrl" BackgroundColor="#bb423f" TextColor="@EmailStyles.White">View Project Usage</EmailButton>
                     }
                     else

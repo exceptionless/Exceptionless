@@ -232,14 +232,16 @@ public class EventPostJobTests : IntegrationTestsBase
         var jobs = Enumerable.Range(0, 4).Select(_ => ActivatorUtilities.CreateInstance<EventPostsJob>(services)).ToArray();
 
         // Act
-        await Task.WhenAll(jobs.Select(async job =>
+        var results = await Task.WhenAll(jobs.Select(async job => new[]
         {
-            for (int i = 0; i < 3; i++)
-                Assert.True((await job.RunAsync(TestCancellationToken)).IsSuccess);
+            await job.RunAsync(TestCancellationToken),
+            await job.RunAsync(TestCancellationToken),
+            await job.RunAsync(TestCancellationToken)
         }));
         await RefreshDataAsync();
 
         // Assert
+        Assert.All(results.SelectMany(r => r), result => Assert.True(result.IsSuccess));
         Assert.Equal(23, await _eventRepository.CountAsync());
         var usage = await _usageService.GetUsageAsync(TestConstants.OrganizationId, TestConstants.ProjectId);
         Assert.Equal(23, usage.CurrentUsage.Total);

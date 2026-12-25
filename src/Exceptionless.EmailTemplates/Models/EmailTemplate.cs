@@ -89,7 +89,7 @@ public sealed record ProjectDailySummaryEmail(
     string MostFrequentUrl,
     string NewestUrl,
     string NotificationSettingsUrl,
-    // Set when the project has its own event limit, which upgrading the plan does not raise.
+    // Set when the project has its own event limit. Blocked events are not counted by limit, so the email then covers both.
     string? LimitedProjectUsageUrl = null)
     : EmailTemplate(
         Subject,

@@ -700,7 +700,7 @@ public sealed class MailerTests : TestWithServices
     }
 
     [Fact]
-    public async Task SendProjectDailySummaryAsync_BlockedEventsInProjectWithLimit_LinksToProjectUsageInsteadOfUpgrade()
+    public async Task SendProjectDailySummaryAsync_BlockedEventsInProjectWithLimit_LinksToProjectUsageAndUpgrade()
     {
         // Arrange
         var user = _userData.GenerateSampleUser();
@@ -714,7 +714,7 @@ public sealed class MailerTests : TestWithServices
         // Assert
         Assert.Contains("this project or its organization reached an event limit", body, StringComparison.Ordinal);
         Assert.Contains($"{_options.BaseURL.GetOrigin()}/project/{project.Id}/usage", body, StringComparison.Ordinal);
-        Assert.DoesNotContain("upgrade", body, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains($"{_options.BaseURL.GetOrigin()}/organization/{project.OrganizationId}/upgrade", body, StringComparison.Ordinal);
     }
 
     [Fact]
