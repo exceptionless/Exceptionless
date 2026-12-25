@@ -685,6 +685,54 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
     }
 
     [Fact]
+    public async Task RunAsync_EventsMissingEveryParent_ReportsNoVersionConflicts()
+    {
+        // Arrange - Without a refresh after the delete, later phases still see the deleted events
+        await AddOrphanedEventsAsync(3);
+        var client = _elasticConfiguration.Client;
+        string indexes = $"{_elasticConfiguration.Events.VersionedName}-*";
+        await client.Indices.PutSettingsAsync<PersistentEvent>(indexes, s => s.Settings(i => i.RefreshInterval(-1)), TestCancellationToken);
+        var job = ActivatorUtilities.CreateInstance<CleanupOrphanedDataJob>(GetService<IServiceProvider>(), Log);
+
+        // Act
+        try
+        {
+            await job.RunAsync(TestCancellationToken);
+        }
+        finally
+        {
+            await client.Indices.PutSettingsAsync<PersistentEvent>(indexes, s => s.Settings(i => i.RefreshInterval("1s")), TestCancellationToken);
+        }
+
+        // Assert
+        Assert.DoesNotContain(Log.LogEntries, e => e.Message.Contains("version conflicts"));
+    }
+
+    [Theory]
+    [InlineData(nameof(Stack))]
+    [InlineData(nameof(Project))]
+    [InlineData(nameof(Organization))]
+    public async Task DeleteOrphanedEvents_OnlyEmptyParentId_KeepsTheEventAndSucceeds(string parent)
+    {
+        // Arrange - An empty ID leaves nothing to look up
+        var stack = await AddValidEventsAsync(0);
+        var persistentEvent = _eventData.GenerateEvent(stack.OrganizationId, stack.ProjectId, stack.Id);
+        if (parent is nameof(Stack))
+            persistentEvent.StackId = String.Empty;
+        else if (parent is nameof(Project))
+            persistentEvent.ProjectId = String.Empty;
+        else
+            persistentEvent.OrganizationId = String.Empty;
+        await _eventRepository.AddAsync(persistentEvent, o => o.ImmediateConsistency().SkipValidation());
+
+        // Act
+        await DeleteOrphanedEventsByAsync(parent);
+
+        // Assert
+        Assert.Equal(1, await _eventRepository.CountAsync(o => o.IncludeSoftDeletes().ImmediateConsistency()));
+    }
+
+    [Fact]
     public async Task DeleteOrphanedEventsByStack_SoftDeletedStack_DeletesItsEvents()
     {
         // Arrange

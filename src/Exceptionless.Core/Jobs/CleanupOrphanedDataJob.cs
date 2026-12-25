@@ -228,9 +228,14 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
     // Only an explicit answer may mark a parent as missing, because its events are then deleted.
     private async Task<string[]> GetMissingIdsAsync<T>(IIndex index, string[] ids) where T : class, ISupportSoftDeletes
     {
+        // An empty ID names no parent and Elasticsearch rejects a multi-get without documents. Those events are kept.
+        ids = ids.Where(id => !String.IsNullOrEmpty(id)).ToArray();
+        if (ids.Length == 0)
+            return [];
+
         var response = await _elasticClient.MultiGetAsync<T>(r => r
             .Index(index.Name)
-            .Ids(new global::Elastic.Clients.Elasticsearch.Ids(ids.Where(id => !String.IsNullOrEmpty(id))))
+            .Ids(new global::Elastic.Clients.Elasticsearch.Ids(ids))
             .SourceIncludes(Infer.Field<T>(d => d.IsDeleted)));
         _logger.LogRequest(response);
 
@@ -250,6 +255,8 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
         var response = await _elasticClient.DeleteByQueryAsync<PersistentEvent>(r => r
             .Indices(GetEventIndexPattern())
             .Conflicts(Conflicts.Proceed)
+            // The next phase must not find events this one deleted, which would be reported as version conflicts.
+            .Refresh(true)
             .Query(q => q.Terms(t => t.Field(field).Terms(new TermsQueryField(ids.Select(FieldValueHelper.ToFieldValue).ToList())))));
         _logger.LogRequest(response);
         EnsureCompleteDelete(response, operation);
