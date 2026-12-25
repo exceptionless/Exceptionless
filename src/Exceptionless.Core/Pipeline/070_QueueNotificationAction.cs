@@ -70,6 +70,10 @@ public class QueueNotificationAction : EventPipelineActionBase
             }
         }
 
+        // Every web hook event type requires a new stack, a regression, or a critical event.
+        if (!isNew && !isRegression && !ctx.Event.IsCritical())
+            return;
+
         var webHooks = await _webHookRepository.GetByOrganizationIdOrProjectIdAsync(ctx.Event.OrganizationId, ctx.Event.ProjectId);
         foreach (var hook in webHooks.Documents)
         {
