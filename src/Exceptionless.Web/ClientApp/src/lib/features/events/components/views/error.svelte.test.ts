@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import type { PersistentEvent } from '../../models';
 
@@ -89,6 +89,30 @@ describe('Error view', () => {
         // Assert
         expect(getModuleRows()).toEqual([['No modules match your search.']]);
         expect(screen.getByRole('status')).toHaveTextContent('0 of 2');
+    });
+
+    it('clears the search on Escape before the surrounding sheet can close', async () => {
+        // Arrange
+        const closeSheet = vi.fn();
+        document.addEventListener('keydown', closeSheet);
+        onTestFinished(() => document.removeEventListener('keydown', closeSheet));
+        render(ErrorModules, { modules: [{ name: 'Example.App' }, { name: 'Example.Tools' }] });
+        const search = screen.getByRole('searchbox', { name: 'Search modules' });
+        await fireEvent.input(search, { target: { value: 'tools' } });
+
+        // Act
+        await fireEvent.keyDown(search, { key: 'Escape' });
+
+        // Assert
+        expect(search).toHaveValue('');
+        expect(getModuleRows()).toHaveLength(2);
+        expect(closeSheet).not.toHaveBeenCalled();
+
+        // Act
+        await fireEvent.keyDown(search, { key: 'Escape' });
+
+        // Assert
+        expect(closeSheet).toHaveBeenCalledOnce();
     });
 
     it('sorts by name or numeric version and reports the sorted column', async () => {
