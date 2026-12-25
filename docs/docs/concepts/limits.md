@@ -14,6 +14,7 @@ sources:
   - src/Exceptionless.Core/Jobs/EventPostsJob.cs
   - src/Exceptionless.Core/Jobs/CleanupDataJob.cs
   - src/Exceptionless.Core/Pipeline/001_CheckEventDateAction.cs
+  - src/Exceptionless.Core/Pipeline/032_SampleEventsAction.cs
   - src/Exceptionless.Core/Pipeline/010_AssignToStackAction.cs
   - src/Exceptionless.Core/Plugins/EventProcessor/Default/0_ThrottleBotsPlugin.cs
   - src/Exceptionless.Core/Plugins/EventProcessor/Default/05_CheckForDuplicateReferenceIdPlugin.cs
@@ -123,6 +124,32 @@ events are dropped until the next month starts or you raise or remove the limit.
 
 Unlike the organization's limit, a project limit doesn't make the API answer with `402`, so clients keep sending. The
 organization's limit always applies too, even when a project's limit is higher.
+
+### Event sampling {#event-sampling}
+
+One noisy project can get the whole organization [throttled](#throttling). To prevent that, turn on **Sample events during
+spikes** on the project's **Usage** page, or set `event_sampling_enabled` with the API. It is off by default.
+
+Sampling follows the organization's five-minute windows:
+
+1. The project stores every event until it has used half of the window's events.
+2. Then it stores about 1 in 20.
+3. At three quarters, it stores none until the next window. The last quarter is left to your other projects.
+
+Sampling never drops these events, but they count toward the project's share of the window: the first event of a new
+stack, regressions, critical events (marked by your app or by their stack) and session events. You still get their
+notifications.
+
+- **These events aren't held back.** If a project sends more of them than the last quarter of a window holds, for example
+  when every error creates a new stack, the organization can still be throttled.
+- **The other limits still apply to them.** When a submission has more events than the organization or the project has
+  left, the events at its end are dropped before sampling, including new errors.
+- **Dropped events can't be recovered.** They show up as **Blocked** on the **Usage** page and don't count toward your
+  plan. A user description that is sent for a dropped event is lost too.
+- Counts on stacks and dashboards only include stored events, so they are too low while a project is sampled.
+- Nothing is sampled while the organization can't be throttled: on plans with fewer than 5,000 events a month, and on the
+  last day of a month.
+- Sampling doesn't protect the monthly allowance. Set a [project event limit](#project-event-limits) for that.
 
 ### Other API limits
 

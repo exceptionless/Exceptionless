@@ -34,6 +34,7 @@ describe('project read lifecycle', () => {
         discard_unlisted_environments: false,
         environments: [],
         event_count: 0,
+        event_sampling_enabled: false,
         has_premium_features: false,
         has_slack_integration: false,
         id: 'project-id',

@@ -319,6 +319,8 @@ export interface NewProject {
    * @max 2147483647
    */
   max_events_per_month?: null | number;
+  /** Stores about 1 in 20 events once this project has used half of the events that its organization can store in the current five-minute window, and none once it has used three quarters. The other events are blocked. Sampling never blocks new stacks, regressions, critical events or session events. Off by default. Null does not change it. */
+  event_sampling_enabled?: null | boolean;
 }
 
 export interface NewProjectEnvironment {
@@ -824,6 +826,7 @@ export interface UpdateProject {
   delete_bot_data_enabled: boolean;
   promoted_tabs?: string[] | null;
   max_events_per_month?: null | number;
+  event_sampling_enabled?: null | boolean;
 }
 
 export interface UpdateProjectEnvironment {
@@ -1173,6 +1176,8 @@ export interface ViewProject {
    * @format int32
    */
   max_events_per_month?: null | number;
+  /** Whether only a sample of this project's events is stored while it sends so many that the organization would be throttled. */
+  event_sampling_enabled: boolean;
   /** The environments that the project lists, in the casing they were entered. Change them with the project environment endpoints. */
   environments: ProjectEnvironment[];
   discard_unlisted_environments: boolean;

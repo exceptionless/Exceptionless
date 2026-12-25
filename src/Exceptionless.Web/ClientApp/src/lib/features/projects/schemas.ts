@@ -1,4 +1,4 @@
-import { custom, type infer as Infer, int32, object, string } from 'zod';
+import { boolean, custom, type infer as Infer, int32, object, string } from 'zod';
 
 import {
     UpdateProjectSchema as GeneratedUpdateProjectSchema,
@@ -32,6 +32,7 @@ export const AddProjectSchema = NewProjectSchema.extend({
 
 /** An empty limit is null, which leaves only the organization's limit. */
 export const ProjectEventLimitSchema = object({
+    event_sampling_enabled: boolean(),
     max_events_per_month: int32('Enter a whole number of events.').min(1, 'Enter at least 1 event.').nullable()
 });
 export type ProjectEventLimitFormData = Infer<typeof ProjectEventLimitSchema>;
