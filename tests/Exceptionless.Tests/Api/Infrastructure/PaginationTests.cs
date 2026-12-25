@@ -1,9 +1,10 @@
 using Exceptionless.Web.Api.Infrastructure;
+using Foundatio.Xunit;
 using Xunit;
 
 namespace Exceptionless.Tests.Api.Infrastructure;
 
-public sealed class PaginationTests
+public sealed class PaginationTests(ITestOutputHelper output) : TestWithLoggingBase(output)
 {
     [Theory]
     [InlineData(null, 100, false)]
