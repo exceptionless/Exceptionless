@@ -1,5 +1,6 @@
 ﻿using Elastic.Clients.Elasticsearch;
 using Elastic.Clients.Elasticsearch.Aggregations;
+using Elastic.Clients.Elasticsearch.Core.Get;
 using Elastic.Clients.Elasticsearch.Core.ReindexRethrottle;
 using Elastic.Clients.Elasticsearch.QueryDsl;
 using Exceptionless.Core.Extensions;
@@ -10,7 +11,6 @@ using Foundatio.Caching;
 using Foundatio.Jobs;
 using Foundatio.Lock;
 using Foundatio.Repositories;
-using Foundatio.Repositories.Elasticsearch;
 using Foundatio.Repositories.Elasticsearch.Configuration;
 using Foundatio.Repositories.Elasticsearch.Extensions;
 using Foundatio.Repositories.Elasticsearch.Utility;
@@ -225,7 +225,6 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
         return response;
     }
 
-    // A multi-get reports an unreadable document as an item error inside a successful response, and the repository skips it.
     // Only an explicit answer may mark a parent as missing, because its events are then deleted.
     private async Task<string[]> GetMissingIdsAsync<T>(IIndex index, string[] ids) where T : class, ISupportSoftDeletes
     {
@@ -234,24 +233,47 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
         if (ids.Length == 0)
             return [];
 
-        // A reindex moves the alias to the new index before it copies the documents written since it started.
-        if (await _lockProvider.IsLockedAsync(ElasticReindexer.GetLockName(index.Name)))
-            throw new DocumentException($"{typeof(T).Name} documents cannot be checked while {index.Name} is being reindexed.");
+        var parents = await ReadDocumentsAsync<T>(index.Name, ids);
+        var missingIds = parents.Where(p => !p.Found || p.Source!.IsDeleted).Select(p => p.Id).ToHashSet();
+        string[] notFoundIds = parents.Where(p => !p.Found).Select(p => p.Id).ToArray();
+        if (notFoundIds.Length == 0)
+            return [.. missingIds];
 
+        // A reindex moves the alias before it copies the documents written since it started. Until that copy succeeds, only the previous index has them.
+        var versions = await _elasticClient.Indices.ResolveIndexAsync($"{index.Name}-v*", r => r.ExpandWildcards(ExpandWildcard.Open, ExpandWildcard.Closed));
+        _logger.LogRequest(versions);
+        if (!versions.IsValidResponse)
+            throw new DocumentException($"Elasticsearch could not list the versions of {index.Name}.", versions.ApiCallDetails?.OriginalException);
+
+        foreach (var version in versions.Indices)
+        {
+            string[] keptIds = (await ReadDocumentsAsync<T>(version.Name, notFoundIds)).Where(p => p.Found && !p.Source!.IsDeleted).Select(p => p.Id).ToArray();
+            if (keptIds.Length == 0)
+                continue;
+
+            missingIds.ExceptWith(keptIds);
+            _logger.LogWarning("Keeping the events of {ParentType} {ParentIds}: found in {VersionedIndexName} but not in {IndexName}", typeof(T).Name, keptIds, version.Name, index.Name);
+        }
+
+        return [.. missingIds];
+    }
+
+    // A multi-get reports an unreadable document as an item error inside a successful response, and the repository skips it.
+    private async Task<GetResult<T>[]> ReadDocumentsAsync<T>(string indexName, string[] ids) where T : class, ISupportSoftDeletes
+    {
         var response = await _elasticClient.MultiGetAsync<T>(r => r
-            .Index(index.Name)
+            .Index(indexName)
             .Ids(new global::Elastic.Clients.Elasticsearch.Ids(ids))
             .SourceIncludes(Infer.Field<T>(d => d.IsDeleted)));
         _logger.LogRequest(response);
 
         if (!response.IsValidResponse)
-            throw new DocumentException($"Elasticsearch could not read {typeof(T).Name} documents.", response.ApiCallDetails?.OriginalException);
+            throw new DocumentException($"Elasticsearch could not read {typeof(T).Name} documents from {indexName}.", response.ApiCallDetails?.OriginalException);
 
         return response.Docs
             .Select(item => item.Match(
-                result => !result!.Found || result.Source!.IsDeleted ? result.Id : null,
-                error => throw new DocumentException($"Elasticsearch could not read {typeof(T).Name} {error!.Id}: {error.Error.Reason}")))
-            .OfType<string>()
+                result => result!,
+                error => throw new DocumentException($"Elasticsearch could not read {typeof(T).Name} {error!.Id} from {indexName}: {error.Error.Reason}")))
             .ToArray();
     }
 
