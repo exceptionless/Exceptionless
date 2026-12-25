@@ -13,6 +13,8 @@ public class CountingMailer : IMailer
 
     public List<OrganizationTrialEndingCall> OrganizationTrialEndingCalls { get; } = [];
 
+    public List<RateNotificationCall> RateNotificationCalls { get; } = [];
+
     public List<UserEmailVerifyCall> UserEmailVerifyCalls { get; } = [];
 
     /// <summary>
@@ -20,6 +22,11 @@ public class CountingMailer : IMailer
     /// Reset by <see cref="Reset"/>.
     /// </summary>
     public bool ShouldThrow { get; set; }
+
+    /// <summary>
+    /// Runs after each recorded <see cref="SendRateNotificationAsync"/> call. Reset by <see cref="Reset"/>.
+    /// </summary>
+    public Func<Task>? OnRateNotification { get; set; }
 
     /// <summary>
     /// Runs after each recorded <see cref="SendOrganizationTrialEndingAsync"/> call. Reset by <see cref="Reset"/>.
@@ -87,6 +94,16 @@ public class CountingMailer : IMailer
         return Task.CompletedTask;
     }
 
+    public Task SendRateNotificationAsync(User user, Project project, RateNotification rule, long eventCount, DateTime reachedUtc)
+    {
+        lock (RateNotificationCalls)
+        {
+            RateNotificationCalls.Add(new RateNotificationCall(user.Id, project.Id, rule, eventCount, reachedUtc));
+        }
+
+        return OnRateNotification?.Invoke() ?? Task.CompletedTask;
+    }
+
     public Task SendUserEmailVerifyAsync(User user, bool isNewAccount = false)
     {
         lock (UserEmailVerifyCalls)
@@ -120,6 +137,11 @@ public class CountingMailer : IMailer
             OrganizationTrialEndingCalls.Clear();
         }
 
+        lock (RateNotificationCalls)
+        {
+            RateNotificationCalls.Clear();
+        }
+
         lock (UserEmailVerifyCalls)
         {
             UserEmailVerifyCalls.Clear();
@@ -127,6 +149,7 @@ public class CountingMailer : IMailer
 
         ShouldThrow = false;
         OnOrganizationTrialEnding = null;
+        OnRateNotification = null;
     }
 }
 
@@ -135,5 +158,7 @@ public record OrganizationNoticeCall(string UserId, string OrganizationId, bool 
 public record EventNoticeCall(string UserId, string EventId, bool IsNew, bool IsRegression);
 
 public record OrganizationTrialEndingCall(string UserId, string OrganizationId);
+
+public record RateNotificationCall(string UserId, string ProjectId, RateNotification Rule, long EventCount, DateTime ReachedUtc);
 
 public record UserEmailVerifyCall(string EmailAddress, bool IsNewAccount);

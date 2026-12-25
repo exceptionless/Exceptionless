@@ -316,6 +316,34 @@ public class Mailer : IMailer
             _appUrls.Stack(stack.Id))).ToArray();
     }
 
+    public async Task SendRateNotificationAsync(User user, Project project, RateNotification rule, long eventCount, DateTime reachedUtc)
+    {
+        bool isErrors = rule.Events is RateNotificationEvents.Errors;
+        const string template = "rate-notification";
+        string subject = $"[{project.Name}] {FormatCount(eventCount)} in {rule.WindowMinutes} minutes";
+        var message = new RateNotificationEmail(
+            subject,
+            project.Name,
+            FormatCount(eventCount),
+            rule.WindowMinutes,
+            FormatCount(rule.Threshold),
+            reachedUtc.ToString("MMMM d, yyyy h:mm tt", CultureInfo.InvariantCulture),
+            TimeSpan.FromMinutes(rule.CooldownMinutes).ToWords(),
+            [new("Change your notification settings for this project", _appUrls.ProjectNotifications(project.Id))],
+            isErrors
+                ? new EmailAction("View Errors", _appUrls.ProjectTimeline(project.Id))
+                : new EmailAction("View Events", _appUrls.ProjectDashboard(project.Id)));
+
+        await QueueMessageAsync(new MailMessage
+        {
+            To = user.EmailAddress,
+            Subject = subject,
+            Body = await _templateRenderer.RenderAsync(message)
+        }, template);
+
+        string FormatCount(long count) => $"{count.ToString("N0", CultureInfo.InvariantCulture)} {(isErrors ? "error" : "event")}{(count is 1 ? String.Empty : "s")}";
+    }
+
     public async Task SendUserEmailVerifyAsync(User user, bool isNewAccount = false)
     {
         if (String.IsNullOrEmpty(user?.VerifyEmailAddressToken))

@@ -296,6 +296,16 @@ public class ProjectHandler(
 
     public async Task<Result> Handle(SetProjectUserNotificationSettings message)
     {
+        if (message.Settings?.RateNotifications is { } rules)
+        {
+            // Validation skips null items, and one would stop the project's other rules from being checked.
+            if (rules.Any(rule => rule is null))
+                return Result.Invalid(ValidationError.Create("rate_notifications", "Rate notifications cannot be null."));
+
+            if (rules.DistinctBy(rule => rule.GetKey()).Count() < rules.Count)
+                return Result.Invalid(ValidationError.Create("rate_notifications", "Rate notifications must differ in events, threshold or window."));
+        }
+
         var project = await GetModelAsync(message.Id, message.Context, useCache: false);
         if (project is null)
             return Result.NotFound("Project not found.");
@@ -304,9 +314,15 @@ public class ProjectHandler(
             return Result.NotFound("Project not found.");
 
         if (message.Settings is null)
+        {
             project.NotificationSettings.Remove(message.UserId);
+        }
         else
+        {
+            // Clients that do not know about rate notifications leave them out, which must not delete the user's rules.
+            message.Settings.RateNotifications ??= project.NotificationSettings.GetValueOrDefault(message.UserId)?.RateNotifications;
             project.NotificationSettings[message.UserId] = message.Settings;
+        }
 
         await repository.SaveAsync(project, o => o.Cache());
         return Result.Success();
@@ -316,6 +332,9 @@ public class ProjectHandler(
     {
         if (!String.Equals(Project.NotificationIntegrations.Slack, message.Integration, StringComparison.Ordinal))
             return Result.NotFound("Project not found.");
+
+        if (message.Settings?.RateNotifications is { Count: > 0 })
+            return Result.Invalid(ValidationError.Create("rate_notifications", "Rate notifications can only be sent to a user."));
 
         var project = await GetModelAsync(message.Id, message.Context, useCache: false);
         if (project is null)

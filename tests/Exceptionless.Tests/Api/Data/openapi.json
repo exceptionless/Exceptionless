@@ -13574,6 +13574,17 @@
           },
           "report_critical_events": {
             "type": "boolean"
+          },
+          "rate_notifications": {
+            "maxItems": 10,
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/RateNotification"
+            },
+            "description": "The user\u0027s rate notification rules. Leave this out when saving to keep the current rules."
           }
         }
       },
@@ -14379,6 +14390,51 @@
             "type": "boolean"
           }
         }
+      },
+      "RateNotification": {
+        "required": [
+          "events",
+          "threshold",
+          "window_minutes",
+          "cooldown_minutes"
+        ],
+        "type": "object",
+        "properties": {
+          "events": {
+            "description": "The events to count.",
+            "$ref": "#/components/schemas/RateNotificationEvents"
+          },
+          "threshold": {
+            "maximum": 1000000,
+            "minimum": 1,
+            "type": "integer",
+            "description": "The number of events that sends the email.",
+            "format": "int32"
+          },
+          "window_minutes": {
+            "type": "integer",
+            "description": "The number of minutes to count events for: 5, 15, or 30.",
+            "format": "int32"
+          },
+          "cooldown_minutes": {
+            "maximum": 1440,
+            "minimum": 60,
+            "type": "integer",
+            "description": "The minimum number of minutes between emails. It is always longer than the window, so the same events never send two emails.",
+            "format": "int32"
+          }
+        },
+        "description": "A rule that emails a user when a project receives many events in a short time."
+      },
+      "RateNotificationEvents": {
+        "enum": [
+          "Errors",
+          "All"
+        ],
+        "x-enumNames": [
+          "Errors",
+          "All"
+        ]
       },
       "RecordProductTourResult": {
         "required": [

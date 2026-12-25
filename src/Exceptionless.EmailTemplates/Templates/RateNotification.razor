@@ -1,0 +1,12 @@
+@namespace Exceptionless.EmailTemplates.Templates
+@inherits EmailTemplateComponent<RateNotificationEmail>
+
+<EmailLayout Model="Model">
+    <EmailSection>
+        <p style="@EmailStyles.Lead">The "@Model.ProjectName" project received @Model.EventCount in @Model.WindowMinutes minutes.</p>
+        <p style="@EmailStyles.Paragraph">You asked for an email when this project receives @Model.Threshold or more. It reached that at @Model.ReachedUtc UTC.</p>
+        <EmailButton Url="@Model.Action!.Url">@Model.Action.Name</EmailButton>
+        <p style="@EmailStyles.Paragraph">You won't get another email from this rule for at least @Model.Cooldown.</p>
+    </EmailSection>
+    <ActionsFooter Links="Model.OtherActions" />
+</EmailLayout>
