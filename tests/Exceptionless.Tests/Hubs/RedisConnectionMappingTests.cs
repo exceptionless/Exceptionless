@@ -72,6 +72,39 @@ public sealed class RedisConnectionMappingTests : TestWithLoggingBase, IClassFix
     }
 
     [Fact]
+    public async Task HeartbeatAsync_RunningServerWasRemoved_LogsWarning()
+    {
+        // Arrange
+        using var server = CreateServer(_time);
+        await RegisterAndRemoveServerAsync(server);
+        int warningsBefore = CountWarnings();
+
+        // Act
+        await server.HeartbeatAsync();
+        await server.HeartbeatAsync();
+
+        // Assert
+        Assert.Equal(0, warningsBefore);
+        Assert.Equal(1, CountWarnings());
+    }
+
+    [Fact]
+    public async Task AddAsync_RunningServerWasRemoved_LogsWarning()
+    {
+        // Arrange
+        using var server = CreateServer(_time);
+        await RegisterAndRemoveServerAsync(server);
+        int warningsBefore = CountWarnings();
+
+        // Act
+        await server.UserIdAddAsync(UserId, "new");
+
+        // Assert
+        Assert.Equal(0, warningsBefore);
+        Assert.Equal(1, CountWarnings());
+    }
+
+    [Fact]
     public async Task RemoveAsync_ConnectionClosed_RemovesRegistrationAndServerRecord()
     {
         // Arrange
@@ -91,6 +124,19 @@ public sealed class RedisConnectionMappingTests : TestWithLoggingBase, IClassFix
     private RedisConnectionMapping CreateServer(TimeProvider timeProvider)
     {
         return new RedisConnectionMapping(_redis.Connection, timeProvider, Log.CreateLogger<RedisConnectionMapping>());
+    }
+
+    private async Task RegisterAndRemoveServerAsync(RedisConnectionMapping server)
+    {
+        await server.GroupAddAsync(OrganizationId, "open");
+        await server.HeartbeatAsync();
+        using var otherServer = CreateServer(new FakeTimeProvider(_time.GetUtcNow() + RedisConnectionMapping.DeadServerAge));
+        await otherServer.HeartbeatAsync();
+    }
+
+    private int CountWarnings()
+    {
+        return Log.LogEntries.Count(entry => entry.CategoryName == typeof(RedisConnectionMapping).FullName && entry.LogLevel is LogLevel.Warning);
     }
 
     private async Task<int> CountServerRecordsAsync()

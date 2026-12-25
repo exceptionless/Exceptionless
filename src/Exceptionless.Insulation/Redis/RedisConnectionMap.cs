@@ -23,6 +23,7 @@ public sealed class RedisConnectionMapping : IConnectionMapping, IDisposable
     private readonly TimeProvider _timeProvider;
     private readonly ILogger _logger;
     private readonly ITimer _heartbeatTimer;
+    private volatile bool _hasRegistered;
 
     public RedisConnectionMapping(IConnectionMultiplexer muxer, TimeProvider timeProvider, ILogger<RedisConnectionMapping> logger)
     {
@@ -35,16 +36,17 @@ public sealed class RedisConnectionMapping : IConnectionMapping, IDisposable
     /// <summary>
     /// Registers a connection that this server owns. It is removed if this server dies.
     /// </summary>
-    public Task AddAsync(string key, string connectionId)
+    public async Task AddAsync(string key, string connectionId)
     {
         if (key is null)
-            return Task.CompletedTask;
+            return;
 
         // Sent in this order so that a server killed part way through leaves nothing the others can't find.
-        return Task.WhenAll(
+        await Task.WhenAll(
             SetHeartbeatAsync(),
             Database.SetAddAsync(GetServerKey(_serverId), GetRegistration(key, connectionId)),
             Database.SetAddAsync(String.Concat(KeyPrefix, key), connectionId));
+        _hasRegistered = true;
     }
 
     private IDatabase Database => _muxer.GetDatabase();
@@ -97,9 +99,13 @@ public sealed class RedisConnectionMapping : IConnectionMapping, IDisposable
         }
     }
 
-    private Task SetHeartbeatAsync()
+    private async Task SetHeartbeatAsync()
     {
-        return Database.SortedSetAddAsync(ServersKey, _serverId, _timeProvider.GetUtcNow().ToUnixTimeSeconds());
+        // Read first, because the heartbeat of the first registration is expected to be new.
+        bool hadRegistered = _hasRegistered;
+        bool wasMissing = await Database.SortedSetAddAsync(ServersKey, _serverId, _timeProvider.GetUtcNow().ToUnixTimeSeconds());
+        if (wasMissing && hadRegistered)
+            _logger.LogWarning("Connection registrations of running server {ServerId} were removed: its open connections receive no messages until they reconnect", _serverId);
     }
 
     private async Task RemoveServerAsync(string serverId)
@@ -114,7 +120,8 @@ public sealed class RedisConnectionMapping : IConnectionMapping, IDisposable
         // The server is forgotten last so that the next heartbeat retries an interrupted cleanup.
         await Database.KeyDeleteAsync(GetServerKey(serverId));
         await Database.SortedSetRemoveAsync(ServersKey, serverId);
-        _logger.LogInformation("Removed {RegistrationCount} connection registrations left by server {ServerId}", registrations.Length, serverId);
+        if (registrations.Length > 0)
+            _logger.LogInformation("Removed {RegistrationCount} connection registrations left by server {ServerId}", registrations.Length, serverId);
     }
 
     private static string GetServerKey(string serverId) => $"{KeyPrefix}server:{serverId}";
