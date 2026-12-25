@@ -329,7 +329,7 @@ public class BillingManager
     public void ApplyBillingPlan(Organization organization, BillingPlan plan, User? user = null, bool updateBillingPrice = true)
     {
         if (organization.MaxEventsPerMonth != plan.MaxEventsPerMonth)
-            EnsureLastMonthLimitRecorded(organization);
+            EnsureOutgoingLimitRecorded(organization);
 
         organization.PlanId = plan.Id;
         organization.PlanName = plan.Name;
@@ -353,7 +353,7 @@ public class BillingManager
 
     public void ApplyBonus(Organization organization, int bonusEvents, DateTime? expires = null)
     {
-        EnsureLastMonthLimitRecorded(organization);
+        EnsureOutgoingLimitRecorded(organization);
 
         organization.BonusEventsPerMonth = bonusEvents;
         organization.BonusExpiration = expires;
@@ -361,18 +361,34 @@ public class BillingManager
     }
 
     /// <summary>
-    /// A month without events has no usage record. Call this before changing the limit, while last month's limit is still known.
+    /// A month without events has no usage record. Call this before changing the limit or bonus, while the limits of those months are still known.
     /// </summary>
-    private void EnsureLastMonthLimitRecorded(Organization organization)
+    private void EnsureOutgoingLimitRecorded(Organization organization)
     {
         var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
         var currentMonthUtc = utcNow.StartOfMonth();
-        bool hadLimitLastMonth = organization.MaxEventsPerMonth != 0 && organization.CreatedUtc < currentMonthUtc;
+        var lastMonthUtc = currentMonthUtc.AddMonths(-1);
+        if (organization.MaxEventsPerMonth == 0 || organization.CreatedUtc >= currentMonthUtc)
+            return;
 
         // Last month still had a bonus that ended this month. The month the bonus was applied has the right limit.
-        bool hasBonusEndedThisMonth = organization.BonusExpiration >= currentMonthUtc && organization.BonusExpiration <= utcNow;
-        if (hadLimitLastMonth && !hasBonusEndedThisMonth)
-            organization.GetUsage(currentMonthUtc.AddMonths(-1), _timeProvider);
+        if (organization.BonusExpiration >= currentMonthUtc && organization.BonusExpiration <= utcNow)
+            return;
+
+        organization.GetUsage(lastMonthUtc, _timeProvider);
+
+        // Nothing records the end of a bonus, so record the limit it left behind unless the plan has changed since.
+        if (organization.BonusExpiration < lastMonthUtc)
+        {
+            var lastUsageBeforeEnd = organization.Usage.Where(u => u.Date < organization.BonusExpiration).MaxBy(u => u.Date);
+            bool isBonusIncluded = lastUsageBeforeEnd?.Limit == organization.MaxEventsPerMonth + organization.BonusEventsPerMonth;
+            if (isBonusIncluded)
+            {
+                var endedMonthUtc = organization.BonusExpiration.Value.StartOfMonth();
+                organization.GetUsage(endedMonthUtc, _timeProvider);
+                organization.GetUsage(endedMonthUtc.AddMonths(1), _timeProvider);
+            }
+        }
     }
 
     internal void SetStripeSubscriptionId(Organization organization, string? subscriptionId)
