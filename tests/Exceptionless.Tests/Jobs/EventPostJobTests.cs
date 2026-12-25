@@ -2,6 +2,7 @@ using Exceptionless.Core;
 using Exceptionless.Core.Billing;
 using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Jobs;
+using Exceptionless.Core.Messaging.Models;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Models.Billing;
 using Exceptionless.Core.Pipeline;
@@ -10,10 +11,12 @@ using Exceptionless.Core.Queues.Models;
 using Exceptionless.Core.Repositories;
 using Exceptionless.Core.Services;
 using Exceptionless.Tests.Utility;
+using Foundatio.Messaging;
 using Foundatio.Queues;
 using Foundatio.Repositories;
 using Foundatio.Serializer;
 using Foundatio.Storage;
+using Moq;
 using Xunit;
 using DataDictionary = Exceptionless.Core.Models.DataDictionary;
 
@@ -215,6 +218,35 @@ public class EventPostJobTests : IntegrationTestsBase
         Assert.True(secondRetryResult.IsSuccess);
         Assert.Equal(new[] { "Production", "Staging" }, events.Select(ev => ev.Environment).Order(StringComparer.Ordinal).ToArray());
         Assert.All(events, ev => Assert.False(ev.Data?.ContainsKey("environment") ?? false));
+    }
+
+    [Fact]
+    public async Task RunAsync_RecordingUsageFails_DoesNotSaveEventsTwice()
+    {
+        // Arrange
+        var organization = await _organizationRepository.GetByIdAsync(TestConstants.OrganizationId);
+        Assert.NotNull(organization);
+        organization.MaxEventsPerMonth = 2;
+        await _organizationRepository.SaveAsync(organization, o => o.Cache().ImmediateConsistency());
+        await EnqueueEventPostAsync([GenerateEvent(type: Event.KnownTypes.Log), GenerateEvent(type: Event.KnownTypes.Log)]);
+
+        var publisher = new Mock<IMessagePublisher>();
+        publisher.Setup(p => p.PublishAsync(typeof(PlanOverage), It.IsAny<object>(), It.IsAny<MessageOptions>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("Simulated plan overage publish failure"));
+        var services = GetService<IServiceProvider>();
+        var usageService = ActivatorUtilities.CreateInstance<UsageService>(services, publisher.Object);
+        var job = ActivatorUtilities.CreateInstance<EventPostsJob>(services, usageService);
+
+        // Act
+        await job.RunAsync(TestCancellationToken);
+        await RefreshDataAsync();
+
+        // Assert
+        publisher.VerifyAll();
+        Assert.Equal(2, await _eventRepository.CountAsync());
+        var stats = await _eventQueue.GetQueueStatsAsync();
+        Assert.Equal(1, stats.Enqueued);
+        Assert.Equal(1, stats.Completed);
     }
 
     private sealed class FailingPipeline(IServiceProvider services, AppOptions options, ILoggerFactory loggerFactory)

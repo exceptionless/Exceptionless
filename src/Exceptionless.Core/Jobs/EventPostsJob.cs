@@ -3,6 +3,7 @@ using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Pipeline;
 using Exceptionless.Core.Plugins.EventParser;
+using Exceptionless.Core.Plugins.EventProcessor;
 using Exceptionless.Core.Queues.Models;
 using Exceptionless.Core.Repositories;
 using Exceptionless.Core.Services;
@@ -202,12 +203,7 @@ public class EventPostsJob : QueueJobBase<EventPost>
                     _logger.LogDebug("Ran {@Value} events through the pipeline: id={QueueEntryId} success={SuccessCount} error={ErrorCount}", contexts.Count, entry.Id, contexts.Count(r => r.IsProcessed), contexts.Count(r => r.HasError));
             }
 
-            // increment the plan usage counters (note: OverageHandler already incremented usage by 1)
-            int processedEvents = contexts.Count(c => c.IsProcessed);
-            await _usageService.IncrementTotalAsync(organization.Id, project.Id, processedEvents);
-
-            int discardedEvents = contexts.Count(c => c.IsDiscarded);
-            await _usageService.IncrementDiscardedAsync(organization.Id, project.Id, discardedEvents);
+            await RecordUsageAsync(entry, project, contexts, isInternalProject);
 
             foreach (var ctx in contexts)
             {
@@ -304,6 +300,26 @@ public class EventPostsJob : QueueJobBase<EventPost>
                 _logger.LogDebug("Parsed {ParsedCount} events from EventPost: {QueueEntryId}", events?.Count ?? 0, queueEntryId);
 
             return events;
+        }
+    }
+
+    private async Task RecordUsageAsync(IQueueEntry<EventPost> entry, Project project, ICollection<EventContext> contexts, bool isInternalProject)
+    {
+        try
+        {
+            int processedEvents = contexts.Count(c => c.IsProcessed);
+
+            // increment the plan usage counters (note: OverageHandler already incremented usage by 1)
+            await _usageService.IncrementTotalAsync(entry.Value.OrganizationId, project.Id, processedEvents);
+
+            int discardedEvents = contexts.Count(c => c.IsDiscarded);
+            await _usageService.IncrementDiscardedAsync(entry.Value.OrganizationId, project.Id, discardedEvents);
+        }
+        catch (Exception ex)
+        {
+            // The events are already saved, so retrying the post would save and count them twice.
+            if (!isInternalProject)
+                _logger.LogError(ex, "Error recording usage for EventPost {QueueEntryId}: {Message}", entry.Id, ex.Message);
         }
     }
 
