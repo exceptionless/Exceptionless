@@ -101,6 +101,7 @@ public class Bootstrapper
             handlers.Register<OrganizationMaintenanceWorkItem>(s.GetRequiredService<OrganizationMaintenanceWorkItemHandler>);
             handlers.Register<OrganizationNotificationWorkItem>(s.GetRequiredService<OrganizationNotificationWorkItemHandler>);
             handlers.Register<ProjectMaintenanceWorkItem>(s.GetRequiredService<ProjectMaintenanceWorkItemHandler>);
+            handlers.Register<RateNotificationWorkItem>(s.GetRequiredService<RateNotificationWorkItemHandler>);
             handlers.Register<ReindexWorkItem>(s.GetRequiredService<ReindexWorkItemHandler>);
             handlers.Register<RemoveBotEventsWorkItem>(s.GetRequiredService<RemoveBotEventsWorkItemHandler>);
             handlers.Register<RemoveStacksWorkItem>(s.GetRequiredService<RemoveStacksWorkItemHandler>);
@@ -247,6 +248,7 @@ public class Bootstrapper
         services.AddSingleton(typeof(IBulkOperationHandler), typeof(Bootstrapper).Assembly);
         services.AddSingleton(typeof(IBulkSelectionResolver), typeof(Bootstrapper).Assembly);
         services.AddSingleton<IAssistantUsageRecorder>(provider => provider.GetRequiredService<UsageService>());
+        services.AddSingleton<RateNotificationService>();
         services.AddSingleton<SlackService>();
         services.AddSingleton<StackService>();
         services.AddSingleton<DiscardedEnvironmentService>();

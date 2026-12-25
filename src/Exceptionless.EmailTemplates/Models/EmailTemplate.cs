@@ -83,6 +83,17 @@ public sealed record ProjectDailySummaryEmail(
         Subject,
         HasSubmittedEvents ? new EmailAction("View Timeline", TimelineUrl) : new EmailAction("Configure Project", ConfigureUrl));
 
+public sealed record RateNotificationEmail(
+    string Subject,
+    string ProjectName,
+    string EventCount,
+    int WindowMinutes,
+    string Threshold,
+    string ReachedUtc,
+    string Cooldown,
+    IReadOnlyCollection<EmailLink> OtherActions,
+    EmailAction Action) : EmailTemplate(Subject, Action);
+
 public sealed record StackSummary(string Title, string? TypeName, bool IsRegressed, string Url);
 
 public sealed record UserEmailVerifyEmail(string Subject, string UserFullName, bool IsNewAccount, string AppUrl, EmailAction Action)

@@ -765,6 +765,34 @@ public sealed class MailerTests : TestWithServices
         Assert.DoesNotContain("[REGRESSED]", body, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(RateNotificationEvents.Errors, 1284, 1000, 240, "1,284 errors in 5 minutes", "1,000 errors or more", "4 hours", "View Errors", "/dashboard?type=error")]
+    [InlineData(RateNotificationEvents.All, 1, 1, 60, "1 event in 5 minutes", "1 event or more", "1 hour", "View Events", "/dashboard")]
+    public async Task SendRateNotificationAsync_WithRule_RendersCountThresholdAndLinks(RateNotificationEvents events, long eventCount, int threshold, int cooldownMinutes, string expectedCount, string expectedThreshold, string expectedCooldown, string expectedAction, string expectedPath)
+    {
+        // Arrange
+        var user = _userData.GenerateSampleUser();
+        var project = _projectData.GenerateSampleProject();
+        project.Name = "<Storefront>";
+        var rule = new RateNotification { Events = events, Threshold = threshold, WindowMinutes = 5, CooldownMinutes = cooldownMinutes };
+
+        // Act
+        await _mailer.SendRateNotificationAsync(user, project, rule, eventCount, new DateTime(2026, 8, 24, 14, 5, 0, DateTimeKind.Utc));
+        string body = await RunMailJobAsync();
+
+        // Assert
+        var sender = Assert.IsType<InMemoryMailSender>(GetService<IMailSender>());
+        Assert.EndsWith($"[<Storefront>] {expectedCount}", sender.LastMessage?.Subject);
+        Assert.Contains($"&lt;Storefront&gt;&quot; project received {expectedCount}.", body, StringComparison.Ordinal);
+        Assert.Contains(expectedThreshold, body, StringComparison.Ordinal);
+        Assert.Contains("August 24, 2026 2:05 PM UTC", body, StringComparison.Ordinal);
+        Assert.Contains($"for at least {expectedCooldown}.", body, StringComparison.Ordinal);
+        Assert.Contains(expectedAction, body, StringComparison.Ordinal);
+        var hrefs = GetHrefs(body);
+        Assert.Contains($"{_options.BaseURL.GetOrigin()}/project/{project.Id}{expectedPath}", hrefs);
+        Assert.Contains($"{_options.BaseURL.GetOrigin()}/account/notifications?project={project.Id}", hrefs);
+    }
+
     [Fact]
     public async Task SendUserPasswordResetAsync_WithResetToken_RendersResetLinks()
     {
