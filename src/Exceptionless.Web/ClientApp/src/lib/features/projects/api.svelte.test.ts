@@ -160,7 +160,11 @@ describe('project read lifecycle', () => {
 
         // Act
         const saved = mutation.mutate({ report_new_errors: true } as never);
+
+        // Assert
         await vi.waitFor(() => expect(mocks.post).toHaveBeenCalledOnce());
+
+        // Act
         route.id = 'other-project-id';
         pending.resolve({ ok: true });
         await saved;
