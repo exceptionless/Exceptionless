@@ -288,6 +288,19 @@ test('events saved view can be saved, renamed, loaded, and deleted', async ({ e2
         await dateFilter.click();
         await page.getByRole('button', { name: 'Last 30 days' }).click();
         await expect(page).toHaveURL(/[?&]time=30d(?:&|$)/);
+        const firstChip = page.locator('[data-filter-chip]').first();
+        await expect(firstChip).toContainText('Date');
+        await page
+            .getByRole('button', { name: /^Reference/ })
+            .filter({ visible: true })
+            .first()
+            .click();
+        await page.getByRole('button', { name: 'Move filter left' }).click();
+        await page.keyboard.press('Escape');
+        await expect(firstChip).toContainText('Reference');
+        const rowCheckbox = page.getByRole('checkbox', { name: 'Select row' }).filter({ visible: true }).first();
+        await rowCheckbox.click();
+        await expect(rowCheckbox).toBeChecked();
 
         // Act
         await openViewMenu(page);
@@ -303,6 +316,8 @@ test('events saved view can be saved, renamed, loaded, and deleted', async ({ e2
         await expect(page).toHaveURL((url) => url.pathname === `/event/${viewSlug}` && url.searchParams.get('time') === '30d');
         await expect(page.getByRole('heading', { name: renamedViewName })).toBeVisible({ timeout: 30_000 });
         await expect(getVisibleText(page, journey.message)).toBeVisible();
+        await expect(firstChip).toContainText('Reference');
+        await expect(rowCheckbox).toBeChecked();
 
         // Act: the renamed view must keep loading, not just keep its last results.
         const reloaded = page.waitForRequest((request) => /\/events$/.test(new URL(request.url()).pathname) && request.url().includes('now-90d'));

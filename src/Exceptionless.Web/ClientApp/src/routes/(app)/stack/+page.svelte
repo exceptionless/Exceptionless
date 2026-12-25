@@ -457,7 +457,8 @@
     watch(
         [() => page.url.pathname, () => getListFilterQueryParams(queryParams), () => savedViewsState.activeSavedView],
         ([pathname, currentQueryParams, activeSavedView], [previousPathname, previousQueryParams, previousSavedView]) => {
-            const savedViewChanged = pathname !== previousPathname || activeSavedView?.id !== previousSavedView?.id;
+            // A renamed view has a new path but is still the same view.
+            const savedViewChanged = activeSavedView?.id !== previousSavedView?.id || (!activeSavedView && pathname !== previousPathname);
             const queryChanged = JSON.stringify(currentQueryParams) !== JSON.stringify(previousQueryParams);
             const keepSelection = isInternalFilterUpdate && keepSelectionOnInternalFilterUpdate && !savedViewChanged;
             keepSelectionOnInternalFilterUpdate = false;
@@ -786,8 +787,11 @@
 
     watch(
         getEffectiveStackSort,
-        () => {
-            table.resetRowSelection();
+        (sort, previousSort) => {
+            // Any saved view change runs this, such as a rename.
+            if (sort !== previousSort) {
+                table.resetRowSelection();
+            }
         },
         {
             lazy: true

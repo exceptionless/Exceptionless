@@ -55,11 +55,15 @@ describe('SavedViewPicker rename', () => {
         await new Promise((resolve) => window.setTimeout(resolve, 30));
     });
 
-    async function rename(name: string, slug: string): Promise<void> {
+    async function enterName(name: string, slug: string): Promise<void> {
         await fireEvent.click(screen.getByRole('button', { name: 'View' }));
         await fireEvent.click(await screen.findByRole('menuitem', { name: 'Rename' }));
         await fireEvent.input(await screen.findByLabelText('Name'), { target: { value: name } });
         await fireEvent.input(screen.getByLabelText('URL name'), { target: { value: slug } });
+    }
+
+    async function rename(name: string, slug: string): Promise<void> {
+        await enterName(name, slug);
         await fireEvent.click(screen.getByRole('button', { name: 'Rename' }));
     }
 
@@ -90,6 +94,19 @@ describe('SavedViewPicker rename', () => {
         expect(screen.getByText('Failures ready')).toBeInTheDocument();
     });
 
+    it('saves the entered name when the view changes elsewhere while the dialog is open', async () => {
+        // Arrange
+        await enterName('Failures', 'failures');
+        savedViews = [{ ...errorsView, time: '[now-30d TO now]' }, otherView];
+
+        // Act
+        await client.invalidateQueries();
+        await fireEvent.click(screen.getByRole('button', { name: 'Rename' }));
+
+        // Assert
+        await vi.waitFor(() => expect(mocks.patchJSON).toHaveBeenCalledExactlyOnceWith('saved-views/view-1', { name: 'Failures', slug: 'failures' }));
+    });
+
     it.each([
         { reason: 'only the name changed', slug: 'errors', whileSaving: () => undefined },
         { reason: 'the user opened another view while saving', slug: 'failures', whileSaving: () => shallowRouting.visit('/event/other') },
@@ -113,7 +130,10 @@ describe('SavedViewPicker rename', () => {
         expect(shallowRouting.goto).not.toHaveBeenCalled();
     });
 
-    it('keeps the view open and offers its new URL when the view was saved but navigation failed', async () => {
+    it.each([
+        { href: '/event/failures?time=90d', reason: 'with the current filters while the view is still open', replace: true, visited: '/event/errors?time=90d' },
+        { href: '/event/failures', reason: 'as a new entry after the user moved elsewhere', replace: false, visited: '/stack' }
+    ])('offers the new URL after a failed navigation and opens it $reason', async ({ href, replace, visited }) => {
         // Arrange
         shallowRouting.goto.mockRejectedValueOnce(new Error('navigation failed'));
 
@@ -126,15 +146,17 @@ describe('SavedViewPicker rename', () => {
                 action: { label: 'Open renamed view', onClick: expect.any(Function) }
             })
         );
+        expect(shallowRouting.goto).toHaveBeenCalledExactlyOnceWith(renamedHref, { replace: true });
         expect(screen.queryByRole('dialog', { name: 'Rename View' })).not.toBeInTheDocument();
         expect(screen.getByText('Failures ready')).toBeInTheDocument();
 
         // Act
+        shallowRouting.visit(visited);
         await mocks.toast.error.mock.calls[0]![1].action.onClick();
 
         // Assert
         expect(shallowRouting.goto).toHaveBeenCalledTimes(2);
-        expect(shallowRouting.goto).toHaveBeenLastCalledWith(renamedHref, { replace: true });
+        expect(shallowRouting.goto).toHaveBeenLastCalledWith(href, { replace });
         expect(mocks.patchJSON).toHaveBeenCalledOnce();
     });
 });
