@@ -149,6 +149,10 @@ public class OrganizationHandler(
             return error;
 
         message.Changes.Patch(original);
+        // Patch skips null values, but null is how a client clears these settings.
+        if (message.Changes.ContainsChangedProperty(p => p.BudgetAlertSettings!))
+            original.BudgetAlertSettings = message.Changes.GetEntity().BudgetAlertSettings;
+
         await repository.SaveAsync(original, o => o.Cache());
         return await MapToViewAsync(original);
     }
@@ -930,7 +934,7 @@ public class OrganizationHandler(
         return organization;
     }
 
-    private static Result<ViewOrganization>? CanUpdate(Delta<NewOrganization> changes)
+    private static Result<ViewOrganization>? CanUpdate(Delta<UpdateOrganization> changes)
     {
         if (changes.ContainsChangedProperty(p => p.Name) && String.IsNullOrEmpty(changes.GetEntity().Name))
             return Result.BadRequest("Organization name is required.");

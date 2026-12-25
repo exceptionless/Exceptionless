@@ -631,6 +631,37 @@ public sealed class MailerTests : TestWithServices
         Assert.Contains("Events older than 3 days will be deleted", body, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(12150, "used 12,150 of the 15,000 events", "New events are blocked when the allowance runs out.")]
+    [InlineData(15000, "used 15,000 of the 15,000 events", "The allowance has run out, so new events are blocked.")]
+    public async Task SendOrganizationBudgetAlertAsync_WithHtmlName_RendersUsageAndSafeLinks(int currentEventCount, string expectedUsage, string expectedStatus)
+    {
+        // Arrange
+        var user = _userData.GenerateSampleUser();
+        var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
+        organization.Name = "<Budget & \"Team\">";
+        var alert = new OrganizationBudgetAlert
+        {
+            MonthUtc = new DateTime(2026, 5, 1, 0, 0, 0, DateTimeKind.Utc),
+            Threshold = 80,
+            CurrentEventCount = currentEventCount,
+            EventLimit = 15000
+        };
+
+        // Act
+        await _mailer.SendOrganizationBudgetAlertAsync(user, organization, alert);
+        var body = await RunMailJobAsync();
+
+        // Assert
+        string baseUrl = _options.BaseURL.TrimEnd('/');
+        Assert.Contains($"{WebUtility.HtmlEncode(organization.Name)} has reached 80% of its monthly event allowance", body, StringComparison.Ordinal);
+        Assert.Contains(expectedUsage, body, StringComparison.Ordinal);
+        Assert.Contains(expectedStatus, body, StringComparison.Ordinal);
+        Assert.Contains($"{baseUrl}/organization/{organization.Id}/usage", body, StringComparison.Ordinal);
+        Assert.Contains($"{baseUrl}/account/notifications", body, StringComparison.Ordinal);
+        Assert.DoesNotContain(organization.Name, body, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task SendProjectDailySummaryAsync_WithSubmittedEvents_RendersTimelineLinks()
     {

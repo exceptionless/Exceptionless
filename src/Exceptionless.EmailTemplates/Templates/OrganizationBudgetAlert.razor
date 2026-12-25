@@ -1,0 +1,22 @@
+@namespace Exceptionless.EmailTemplates.Templates
+@inherits EmailTemplateComponent<OrganizationBudgetAlertEmail>
+
+<EmailLayout Model="Model">
+    <EmailSection>
+        <p style="@EmailStyles.Lead">@Model.OrganizationName has reached @Model.Threshold% of its monthly event allowance.</p>
+        <p style="@EmailStyles.Paragraph">The organization has used @FormatCount(Model.CurrentEventCount) of the @FormatCount(Model.EventLimit) events in its allowance this month. @BlockedStatus</p>
+        <EmailButton Url="@Model.Action!.Url">View Usage</EmailButton>
+    </EmailSection>
+    <ActionsFooter Links="NotificationLinks" />
+</EmailLayout>
+
+@code {
+    private IReadOnlyCollection<EmailLink> NotificationLinks =>
+        [new("Change your notification settings", Model.NotificationSettingsUrl)];
+
+    private string BlockedStatus => Model.CurrentEventCount >= Model.EventLimit
+        ? "The allowance has run out, so new events are blocked."
+        : "New events are blocked when the allowance runs out.";
+
+    private static string FormatCount(int count) => count.ToString("N0", System.Globalization.CultureInfo.InvariantCulture);
+}

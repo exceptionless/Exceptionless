@@ -141,4 +141,42 @@ public class OrganizationSerializerTests : TestWithServices
         Assert.Equal("EX_SMALL", result.PlanId);
         Assert.Equal(10000, result.MaxEventsPerMonth);
     }
+
+    [Fact]
+    public void RoundTrip_WithoutBudgetAlertSettings_KeepsLegacyRecordUnchanged()
+    {
+        // Arrange
+        const string legacyJson = """{"id":"550000000000000000000005","name":"Legacy"}""";
+
+        // Act
+        var organization = _serializer.Deserialize<Organization>(legacyJson);
+        string? json = _serializer.SerializeToString(organization);
+
+        // Assert
+        Assert.NotNull(organization);
+        Assert.Null(organization.BudgetAlertSettings);
+        Assert.DoesNotContain("budget_alert_settings", json);
+    }
+
+    [Fact]
+    public void RoundTrip_WithBudgetAlertSettings_PreservesValues()
+    {
+        // Arrange
+        var organization = new Organization
+        {
+            Id = "550000000000000000000006",
+            Name = "Budgeted",
+            BudgetAlertSettings = new OrganizationBudgetAlertSettings { Enabled = true, Thresholds = [80, 50] }
+        };
+
+        // Act
+        string? json = _serializer.SerializeToString(organization);
+        var result = _serializer.Deserialize<Organization>(json);
+
+        // Assert
+        Assert.Contains("\"budget_alert_settings\":{\"enabled\":true,\"thresholds\":[50,80]}", json);
+        Assert.NotNull(result?.BudgetAlertSettings);
+        Assert.True(result.BudgetAlertSettings.Enabled);
+        Assert.Equal([50, 80], result.BudgetAlertSettings.Thresholds);
+    }
 }

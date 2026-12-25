@@ -270,6 +270,27 @@ public class Mailer : IMailer
         }, template);
     }
 
+    public async Task SendOrganizationBudgetAlertAsync(User user, Organization organization, OrganizationBudgetAlert alert)
+    {
+        const string template = "organization-budget-alert";
+        string subject = $"[{organization.Name}] Budget Alert: {alert.Threshold}% of monthly event allowance used";
+        var message = new OrganizationBudgetAlertEmail(
+            subject,
+            organization.Name,
+            alert.Threshold,
+            alert.CurrentEventCount,
+            alert.EventLimit,
+            _appUrls.OrganizationManage(organization.Id),
+            _appUrls.AccountNotifications());
+
+        await QueueMessageAsync(new MailMessage
+        {
+            To = user.EmailAddress,
+            Subject = subject,
+            Body = await _templateRenderer.RenderAsync(message)
+        }, template);
+    }
+
     public async Task SendProjectDailySummaryAsync(User user, Project project, IEnumerable<Stack>? mostFrequent, IEnumerable<Stack>? newest, DateTime startDate, bool hasSubmittedEvents, double count, double uniqueCount, double newCount, double fixedCount, int blockedCount, int tooBigCount, bool isFreePlan)
     {
         const string template = "project-daily-summary";
