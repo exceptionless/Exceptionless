@@ -57,11 +57,12 @@ public sealed class WebSocketTests : TestWithServices
     }
 
     [Fact]
-    public async Task OnEntityChangedAsync_AuthTokenRemoved_ClosesWebSocketsAndClearsUserMapping()
+    public async Task OnEntityChangedAsync_AuthTokenRemoved_ClosesAndUnregistersOnlyLocalWebSockets()
     {
         // Arrange
         const string userId = "test-user-id";
         const string organizationId = "test-organization-id";
+        const string remoteConnectionId = "remote-replica-connection";
         var socket1 = new TestWebSocket();
         var socket2 = new TestWebSocket();
         var unrelatedSocket = new TestWebSocket();
@@ -72,6 +73,8 @@ public sealed class WebSocketTests : TestWithServices
 
         try
         {
+            await _connectionMapping.UserIdAddAsync(userId, remoteConnectionId);
+            await _connectionMapping.GroupAddAsync(organizationId, remoteConnectionId);
             await _connectionMapping.UserIdAddAsync(userId, connectionId1);
             await _connectionMapping.UserIdAddAsync(userId, connectionId2);
             await _connectionMapping.GroupAddAsync(organizationId, connectionId1);
@@ -100,16 +103,19 @@ public sealed class WebSocketTests : TestWithServices
             Assert.Equal(1, socket2.CloseCount);
             Assert.Equal(0, unrelatedSocket.CloseCount);
 
-            // Assert – user-id mapping removed by broker
+            // The other replica still needs its user and group registrations.
             var remaining = await _connectionMapping.GetUserIdConnectionsAsync(userId);
-            Assert.Empty(remaining);
+            Assert.Equal(remoteConnectionId, Assert.Single(remaining));
             var organizationConnections = await _connectionMapping.GetGroupConnectionsAsync(organizationId);
+            Assert.Contains(remoteConnectionId, organizationConnections);
             Assert.DoesNotContain(connectionId1, organizationConnections);
             Assert.DoesNotContain(connectionId2, organizationConnections);
             Assert.Contains(unrelatedConnectionId, organizationConnections);
         }
         finally
         {
+            await _connectionMapping.UserIdRemoveAsync(userId, remoteConnectionId);
+            await _connectionMapping.GroupRemoveAsync(organizationId, remoteConnectionId);
             await _connectionMapping.GroupRemoveAsync(organizationId, unrelatedConnectionId);
             await _connectionManager.RemoveWebSocketAsync(unrelatedConnectionId);
         }
