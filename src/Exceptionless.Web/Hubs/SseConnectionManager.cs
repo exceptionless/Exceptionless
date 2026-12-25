@@ -39,10 +39,10 @@ public sealed class SseConnectionManager : IDisposable
     {
         string connectionId = Guid.NewGuid().ToString("N");
         string? userId = user.GetUserId();
-        string[] organizationIds = user.GetOrganizationIds();
+        var organizationIds = new ConcurrentBag<string>(user.GetOrganizationIds());
         var messages = Channel.CreateBounded<string>(new BoundedChannelOptions(MaxPendingMessages) { SingleReader = true });
 
-        _connections[connectionId] = new Connection(messages.Writer, expiresUtc, abort);
+        _connections[connectionId] = new Connection(messages.Writer, expiresUtc, abort, organizationIds);
         // Closing completes the channel, so the response ends normally instead of failing with a cancellation error.
         await using var closeOnCancel = cancellationToken.Register(() => Close(connectionId));
 
@@ -70,6 +70,15 @@ public sealed class SseConnectionManager : IDisposable
             if (userId is not null)
                 await _connectionMapping.UserIdRemoveAsync(userId, connectionId);
         }
+    }
+
+    /// <summary>
+    /// Records an organization the user joined while connected, so the stream leaves its group when it ends.
+    /// </summary>
+    public void AddOrganization(string connectionId, string organizationId)
+    {
+        if (_connections.TryGetValue(connectionId, out var connection))
+            connection.OrganizationIds.Add(organizationId);
     }
 
     /// <summary>
@@ -120,5 +129,5 @@ public sealed class SseConnectionManager : IDisposable
             connection.Abort();
     }
 
-    private sealed record Connection(ChannelWriter<string> Messages, DateTimeOffset ExpiresUtc, Action Abort);
+    private sealed record Connection(ChannelWriter<string> Messages, DateTimeOffset ExpiresUtc, Action Abort, ConcurrentBag<string> OrganizationIds);
 }

@@ -62,7 +62,10 @@ public sealed class MessageBusBroker : IStartupAction
         foreach (string connectionId in userConnectionIds)
         {
             if (userMembershipChanged.ChangeType is ChangeType.Added)
+            {
+                _sseConnectionManager.AddOrganization(connectionId, userMembershipChanged.OrganizationId);
                 await _connectionMapping.GroupAddAsync(userMembershipChanged.OrganizationId, connectionId);
+            }
             else if (userMembershipChanged.ChangeType is ChangeType.Removed)
                 await _connectionMapping.GroupRemoveAsync(userMembershipChanged.OrganizationId, connectionId);
         }
