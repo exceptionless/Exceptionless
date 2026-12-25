@@ -7,6 +7,11 @@ export enum StackStatus {
   Discarded = "discarded",
 }
 
+export enum RateNotificationEvents {
+  Errors = "Errors",
+  All = "All",
+}
+
 export enum BulkOperationSelectionKind {
   Ids = "Ids",
   Filter = "Filter",
@@ -374,6 +379,8 @@ export interface NotificationSettings {
   report_event_regressions: boolean;
   report_new_events: boolean;
   report_critical_events: boolean;
+  /** The user's rate notification rules. Leave this out when saving to keep the current rules. */
+  rate_notifications?: RateNotification[] | null;
 }
 
 export interface OAuthAccount {
@@ -612,6 +619,31 @@ export interface ProjectEnvironmentSettings {
   discard_unlisted_environments: boolean;
   discard_events_without_environment: boolean;
   notify_other_environments: boolean;
+}
+
+/** A rule that emails a user when a project receives many events in a short time. */
+export interface RateNotification {
+  /** The events to count. */
+  events: RateNotificationEvents;
+  /**
+   * The number of events that sends the email.
+   * @format int32
+   * @min 1
+   * @max 1000000
+   */
+  threshold: number;
+  /**
+   * The number of minutes to count events for: 5, 15, or 30.
+   * @format int32
+   */
+  window_minutes: number;
+  /**
+   * The minimum number of minutes between emails. It is always longer than the window, so the same events never send two emails.
+   * @format int32
+   * @min 60
+   * @max 1440
+   */
+  cooldown_minutes: number;
 }
 
 export interface RecordProductTourResult {

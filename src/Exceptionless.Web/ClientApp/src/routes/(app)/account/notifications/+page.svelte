@@ -92,13 +92,8 @@
 
     async function onProjectNotificationChanged(settings: NotificationSettings) {
         toast.dismiss(toastId);
-
-        try {
-            await updateProjectNotificationSettings.mutateAsync(settings);
-            toastId = toast.success('Project notification preference saved.');
-        } catch {
-            toastId = toast.error('An error occurred while saving your project notification preferences.');
-        }
+        await updateProjectNotificationSettings.mutateAsync(settings);
+        toastId = toast.success('Project notification preference saved.');
     }
 
     const isEmailAddressVerified = $derived(meQuery.data?.is_email_address_verified ?? false);

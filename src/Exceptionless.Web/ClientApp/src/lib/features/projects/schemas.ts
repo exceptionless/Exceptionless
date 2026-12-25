@@ -7,7 +7,9 @@ import {
     type NewProjectFormData,
     NewProjectSchema,
     type NotificationSettingsFormData,
-    NotificationSettingsSchema
+    NotificationSettingsSchema,
+    type RateNotificationFormData,
+    RateNotificationSchema
 } from '#generated/schemas.ts';
 
 export {
@@ -16,7 +18,9 @@ export {
     type NewProjectFormData,
     NewProjectSchema,
     type NotificationSettingsFormData,
-    NotificationSettingsSchema
+    NotificationSettingsSchema,
+    type RateNotificationFormData,
+    RateNotificationSchema
 };
 
 export const ClientConfigurationSettingSchema = object({

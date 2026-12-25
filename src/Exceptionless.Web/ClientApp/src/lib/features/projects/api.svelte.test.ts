@@ -1,9 +1,17 @@
 import { type MutationObserverOptions, QueryClient, QueryObserver, type QueryObserverOptions } from '@tanstack/svelte-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { ViewProject } from './models';
+import type { NotificationSettings, ViewProject } from './models';
 
-import { deleteProject, deleteProjectData, getProjectQuery, getProjectsQuery, postProjectData, queryKeys } from './api.svelte';
+import {
+    deleteProject,
+    deleteProjectData,
+    getProjectQuery,
+    getProjectsQuery,
+    postProjectData,
+    postProjectUserNotificationSettings,
+    queryKeys
+} from './api.svelte';
 
 const mocks = vi.hoisted(() => ({
     createMutation: vi.fn<(options: () => MutationObserverOptions<unknown, Error, void>) => void>(),
@@ -135,6 +143,21 @@ describe('project read lifecycle', () => {
         expect(client.getQueryData<{ data: ViewProject[] }>(listKey('organization-id'))?.data.map((p) => p.id)).toEqual(['other-project-id']);
         expect(client.getQueryData<{ data: ViewProject[] }>(listKey('other-organization-id'))?.data.map((p) => p.id)).toEqual(['unrelated-project-id']);
         expect(client.getQueryState(listKey('organization-id'))?.isInvalidated).toBe(true);
+    });
+
+    it('keeps the cached rate notifications when settings are saved without them', () => {
+        // Arrange
+        const rateNotifications = [{ cooldown_minutes: 60, events: 'Errors', threshold: 100, window_minutes: 5 }];
+        const queryKey = queryKeys.userNotificationSettings('project-id', 'user-id');
+        client.setQueryData(queryKey, { rate_notifications: rateNotifications, report_new_errors: false });
+        postProjectUserNotificationSettings({ route: { id: 'project-id', userId: 'user-id' } });
+        const options = mocks.createMutation.mock.calls[0]![0]();
+
+        // Act
+        options.onSuccess!(true, { report_new_errors: true } as never, undefined as never, undefined as never);
+
+        // Assert
+        expect(client.getQueryData<NotificationSettings>(queryKey)).toEqual({ rate_notifications: rateNotifications, report_new_errors: true });
     });
 });
 

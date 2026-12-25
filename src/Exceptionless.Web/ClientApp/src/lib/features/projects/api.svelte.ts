@@ -780,7 +780,11 @@ export function postProjectUserNotificationSettings(request: PostProjectUserNoti
         },
         mutationKey: queryKeys.postUserNotificationSettings(request.route.id, request.route.userId),
         onSuccess: (_: boolean, variables: NotificationSettings) => {
-            queryClient.setQueryData(queryKeys.userNotificationSettings(request.route.id, request.route.userId), variables);
+            // The server keeps the rate notifications when they are left out.
+            queryClient.setQueryData<NotificationSettings>(queryKeys.userNotificationSettings(request.route.id, request.route.userId), (current) => ({
+                ...current,
+                ...variables
+            }));
         }
     }));
 }

@@ -3,13 +3,14 @@
     import { toast } from 'svelte-sonner';
     import { debounce } from 'throttle-debounce';
 
-    import type { NotificationSettings } from '#features/projects/models.ts';
+    import type { NotificationSettings, RateNotification } from '#features/projects/models.ts';
 
     import ErrorMessage from '#comp/error-message.svelte';
     import { A, H4, Muted } from '#comp/typography/index.ts';
     import * as Alert from '#comp/ui/alert/index.ts';
     import { Skeleton } from '#comp/ui/skeleton/index.ts';
     import { Switch } from '#comp/ui/switch/index.ts';
+    import RateNotifications from '#features/projects/components/rate-notifications.svelte';
 
     interface Props {
         emailNotificationsEnabled?: boolean;
@@ -43,20 +44,31 @@
         }
     });
 
+    // Leaves out the rate notifications, so the server keeps them.
+    function getCurrentSettings(): NotificationSettings {
+        return {
+            report_critical_errors: reportCriticalErrors,
+            report_critical_events: reportCriticalEvents,
+            report_event_regressions: reportEventRegressions,
+            report_new_errors: reportNewErrors,
+            report_new_events: reportNewEvents,
+            send_daily_summary: sendDailySummary
+        };
+    }
+
+    async function saveRateNotifications(rules: RateNotification[]) {
+        await save({
+            ...getCurrentSettings(),
+            rate_notifications: rules
+        });
+    }
+
     const debouncedSave = debounce(500, async () => {
         toast.dismiss(toastId);
         errorMessage = undefined;
 
         try {
-            const currentSettings: NotificationSettings = {
-                report_critical_errors: reportCriticalErrors,
-                report_critical_events: reportCriticalEvents,
-                report_event_regressions: reportEventRegressions,
-                report_new_errors: reportNewErrors,
-                report_new_events: reportNewEvents,
-                send_daily_summary: sendDailySummary
-            };
-            await save(currentSettings);
+            await save(getCurrentSettings());
         } catch {
             errorMessage = 'Error saving notification settings. Please try again.';
             toastId = toast.error(errorMessage);
@@ -165,6 +177,12 @@
                 </div>
             </div>
         </div>
+
+        <RateNotifications
+            disabled={!emailNotificationsEnabled || !hasPremiumFeatures}
+            rules={settings.rate_notifications ?? []}
+            save={saveRateNotifications}
+        />
     </div>
 {:else}
     <div class="space-y-6">
