@@ -105,9 +105,17 @@ test('the application sends API requests and push connections to its configured 
         const response = await route.fetch({ url: new URL(url.pathname + url.search, e2eApi.environment.appUrl).href });
         await route.fulfill({ response });
     });
+    // Reject the push stream so the app also falls back to its WebSocket.
     const pushConnections: string[] = [];
-    await page.routeWebSocket('wss://localhost:65533/api/v2/push*', (socket) => {
-        pushConnections.push(new URL(socket.url()).pathname);
+    await page.route(`${apiOrigin}/api/v2/push`, async (route) => {
+        if (route.request().method() === 'GET') {
+            pushConnections.push('stream');
+        }
+
+        await route.fulfill({ status: 404 });
+    });
+    await page.routeWebSocket('wss://localhost:65533/api/v2/push*', () => {
+        pushConnections.push('WebSocket');
     });
     const sameOriginApiRequests: string[] = [];
     page.on('request', (request) => {
@@ -120,7 +128,7 @@ test('the application sends API requests and push connections to its configured 
     await page.goto('/stack/all');
     await expect(page.getByRole('heading', { name: 'All' })).toBeVisible();
     await expect(page.getByRole('button').filter({ hasText: e2eScenario.organizationName }).filter({ visible: true }).first()).toBeVisible();
-    await expect.poll(() => pushConnections.length).toBeGreaterThan(0);
+    await expect.poll(() => pushConnections).toEqual(['stream', 'WebSocket']);
     await expect.poll(() => telemetryRequests).toContain('/api/v2/projects/config');
     expect(sameOriginApiRequests).toEqual([]);
 

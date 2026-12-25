@@ -1,7 +1,7 @@
 import { expect, type Page, type Request, type Response } from '@playwright/test';
 
-// The browser SDK reports its own events during navigation. These requests are
-// unrelated to the application queries that the navigation tests monitor.
+// The browser SDK reports its own events during navigation, and the push stream stays
+// open. These requests are unrelated to the application queries that the navigation tests monitor.
 export function isApplicationApiRequest(request: Request): boolean {
     const path = new URL(request.url()).pathname;
     if (!path.startsWith('/api/v2/')) {
@@ -11,7 +11,8 @@ export function isApplicationApiRequest(request: Request): boolean {
     return !(
         (request.method() === 'POST' && path === '/api/v2/events') ||
         (request.method() === 'GET' && path === '/api/v2/events/session/heartbeat') ||
-        (request.method() === 'GET' && path === '/api/v2/projects/config')
+        (request.method() === 'GET' && path === '/api/v2/projects/config') ||
+        path === '/api/v2/push'
     );
 }
 

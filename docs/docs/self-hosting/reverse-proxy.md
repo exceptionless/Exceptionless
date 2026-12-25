@@ -122,7 +122,10 @@ EX_Serilog__MinimumLevel__Override__Microsoft.AspNetCore.HttpOverrides: Debug
 
 - **Set the forwarded headers itself.** The proxy that faces the internet must replace any `X-Forwarded-For` it receives
   with the client's address, or append the client's address to it, and set `X-Forwarded-Proto` from its own connection.
-- **Allow WebSockets** on `/api/v2/push`. The web UI gets real-time updates there.
+- **Allow long-lived responses and WebSockets** on `/api/v2/push`. The web UI gets real-time updates there: as a
+  streamed response over HTTP/2, and over a WebSocket when the browser connects with HTTP/1.1 or the stream doesn't work.
+  Exceptionless sends data at least every 15 seconds, so an idle timeout of a minute is fine. A limit on the total
+  response time makes the web UI reconnect and reload its data each time.
 - **Allow large uploads.** Source map uploads can be up to 20 MB.
 - **Allow long responses.** Exie streams its answers for up to two minutes. Exceptionless sends `X-Accel-Buffering: no`
   on those responses so nginx doesn't buffer them.
