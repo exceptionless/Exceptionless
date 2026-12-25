@@ -12,10 +12,12 @@ using Exceptionless.Core.Queues.Models;
 using Exceptionless.Core.Repositories;
 using Exceptionless.Core.Services;
 using Exceptionless.Tests.Utility;
+using Foundatio.Caching;
 using Foundatio.Queues;
 using Foundatio.Repositories;
 using Foundatio.Serializer;
 using Foundatio.Storage;
+using Moq;
 using Xunit;
 using DataDictionary = Exceptionless.Core.Models.DataDictionary;
 
@@ -252,6 +254,30 @@ public class EventPostJobTests : IntegrationTestsBase
 
         // Assert
         Assert.Equal(["Café", "Zürich"], events.Select(ev => ev.Message).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task RunAsync_RecordingUsageFails_DoesNotSaveEventsTwice()
+    {
+        // Arrange
+        var cache = new Mock<ICacheClient>();
+        cache.Setup(c => c.GetAsync<int>(It.IsAny<string>())).ReturnsAsync(CacheValue<int>.NoValue);
+        cache.Setup(c => c.GetAsync<bool>(It.IsAny<string>())).ReturnsAsync(CacheValue<bool>.NoValue);
+        cache.Setup(c => c.IncrementAsync(It.IsAny<string>(), It.IsAny<long>(), It.IsAny<TimeSpan?>())).ThrowsAsync(new InvalidOperationException("Simulated cache failure"));
+        var services = GetService<IServiceProvider>();
+        var usageService = ActivatorUtilities.CreateInstance<UsageService>(services, cache.Object);
+        var failingJob = ActivatorUtilities.CreateInstance<EventPostsJob>(services, usageService);
+        await EnqueueEventPostAsync([GenerateEvent(type: Event.KnownTypes.Log), GenerateEvent(type: Event.KnownTypes.Log)]);
+
+        // Act
+        await failingJob.RunAsync(TestCancellationToken);
+        while ((await _eventQueue.GetQueueStatsAsync()).Queued > 0)
+            await _job.RunAsync(TestCancellationToken);
+        await RefreshDataAsync();
+
+        // Assert
+        cache.Verify(c => c.IncrementAsync(It.IsAny<string>(), It.IsAny<long>(), It.IsAny<TimeSpan?>()), Times.Once);
+        Assert.Equal(2, await _eventRepository.CountAsync());
     }
 
     private sealed class FailingPipeline(IServiceProvider services, AppOptions options, ILoggerFactory loggerFactory)
