@@ -59,9 +59,15 @@ public static class ConfigurationExtensions
     }
 
     // The key=value parser splits a native value at its first "=", or returns it whole as "server" when it can't.
+    // A "server" after the native value has started belongs to it, such as in a password that contains ";server=".
     private static string? JoinNativeConnectionString(Dictionary<string, string?> data)
     {
-        string native = String.Join(';', data.Where(p => p.Key.ToLowerInvariant() is not ("provider" or "server")).Select(p => $"{p.Key}={p.Value}"));
+        var pairs = data
+            .Where(p => !String.Equals(p.Key, "provider", StringComparison.OrdinalIgnoreCase))
+            .SkipWhile(p => String.Equals(p.Key, "server", StringComparison.OrdinalIgnoreCase))
+            .Select(p => $"{p.Key}={p.Value}");
+
+        string native = String.Join(';', pairs);
         return native.Length > 0 ? native : null;
     }
 

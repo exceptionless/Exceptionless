@@ -41,6 +41,9 @@ public class ConnectionStringTests(ITestOutputHelper output) : TestWithLoggingBa
             data.Add(service, $"provider=redis;{Redis}", "Redis", "other:6379,password=b", "redis", Redis);
             data.Add(service, "provider=redis", "Redis", "localhost:6379,password=\"a;b\"", "redis", "localhost:6379,password=a;b");
             data.Add(service, "provider=redis", "Redis", "localhost:6379,password=a\"b", "redis", "localhost:6379,password=a\"b");
+            data.Add(service, "provider=redis", "Redis", "localhost:6379,password=a;server=b", "redis", "localhost:6379,password=a;server=b");
+            data.Add(service, "provider=redis;localhost:6379,password=a;server=b", null, null, "redis", "localhost:6379,password=a;server=b");
+            data.Add(service, $"{Redis};provider=redis", null, null, "redis", Redis);
         }
 
         return data;
