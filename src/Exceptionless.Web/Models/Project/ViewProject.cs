@@ -59,7 +59,7 @@ public static class ViewProjectExtensions
 
     public static void EnsureUsage(this ViewProject project, int limit, TimeProvider timeProvider)
     {
-        var startDate = timeProvider.GetUtcNow().UtcDateTime.SubtractYears(1).StartOfMonth();
+        var startDate = timeProvider.GetUtcNow().UtcDateTime.SubtractMonths(11).StartOfMonth();
 
         while (startDate < timeProvider.GetUtcNow().UtcDateTime.StartOfMonth())
         {
@@ -95,6 +95,7 @@ public static class ViewProjectExtensions
         // keep 1 year of usage
         project.Usage = project.Usage.Except(project.Usage
             .Where(u => utcNow.Subtract(u.Date) > TimeSpan.FromDays(366)))
+            .OrderBy(u => u.Date)
             .ToList();
 
         // keep 30 days of hourly usage that have blocked events, otherwise keep it for 7 days
