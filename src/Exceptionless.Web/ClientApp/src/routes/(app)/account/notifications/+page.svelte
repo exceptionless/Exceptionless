@@ -198,6 +198,7 @@
 
         <UserNotificationSettingsForm
             upgrade={handleUpgrade}
+            projectId={selectedProject.id}
             settings={selectedProjectNotificationSettings?.data}
             save={onProjectNotificationChanged}
             {emailNotificationsEnabled}

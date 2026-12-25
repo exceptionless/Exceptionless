@@ -10,9 +10,12 @@ const events: RateNotification = { ...errors, events: RateNotificationEvents.All
 
 describe('describeRateNotification', () => {
     it.each([
-        { expected: '1,000 errors in 5 minutes', rule: errors },
-        { expected: '1 event in 30 minutes', rule: events }
-    ])('describes "$expected"', ({ expected, rule }) => {
+        { changes: {}, expected: '1,000 errors in 5 minutes' },
+        { changes: { events: RateNotificationEvents.All, threshold: 1, window_minutes: 30 }, expected: '1 event in 30 minutes' }
+    ])('describes "$expected"', ({ changes, expected }) => {
+        // Arrange
+        const rule = { ...errors, ...changes };
+
         // Act
         const description = describeRateNotification(rule);
 
@@ -22,41 +25,36 @@ describe('describeRateNotification', () => {
 });
 
 describe('formatMinutes', () => {
-    it.each([
-        [60, '1 hour'],
-        [90, '90 minutes'],
-        [240, '4 hours'],
-        [1440, '1 day']
-    ])('formats %i minutes in the largest whole unit', (minutes, expected) => {
+    it('formats minutes in the largest whole unit', () => {
+        // Arrange
+        const minutes = [60, 90, 240, 1440];
+
         // Act
-        const formatted = formatMinutes(minutes);
+        const formatted = minutes.map(formatMinutes);
 
         // Assert
-        expect(formatted).toBe(expected);
+        expect(formatted).toEqual(['1 hour', '90 minutes', '4 hours', '1 day']);
     });
 });
 
 describe('addOrReplaceRateNotification', () => {
     it.each([
-        { editing: undefined, expected: [errors, events], name: 'adds a new rule', rule: events, rules: [errors] },
+        { changes: { threshold: 50 }, expected: [errors, events, { ...errors, threshold: 50 }], isEdit: false, name: 'adds a new rule' },
         {
-            editing: undefined,
-            expected: [{ ...errors, cooldown_minutes: 240 }],
-            name: 'replaces a rule that counts the same thing',
-            rule: { ...errors, cooldown_minutes: 240 },
-            rules: [errors]
+            changes: { cooldown_minutes: 240 },
+            expected: [events, { ...errors, cooldown_minutes: 240 }],
+            isEdit: false,
+            name: 'replaces a rule that counts the same thing'
         },
-        {
-            editing: errors,
-            expected: [{ ...errors, threshold: 50 }, events],
-            name: 'keeps the position of an edited rule',
-            rule: { ...errors, threshold: 50 },
-            rules: [errors, events]
-        },
-        { editing: errors, expected: [events], name: 'merges an edited rule into the rule it now matches', rule: { ...events }, rules: [errors, events] }
-    ])('$name', ({ editing, expected, rule, rules }) => {
+        { changes: { threshold: 50 }, expected: [{ ...errors, threshold: 50 }, events], isEdit: true, name: 'keeps the position of an edited rule' },
+        { changes: events, expected: [events], isEdit: true, name: 'merges an edited rule into the rule it now matches' }
+    ])('$name', ({ changes, expected, isEdit }) => {
+        // Arrange
+        const rules = [errors, events];
+        const rule = { ...errors, ...changes };
+
         // Act
-        const result = addOrReplaceRateNotification(rules, rule, editing);
+        const result = addOrReplaceRateNotification(rules, rule, isEdit ? errors : undefined);
 
         // Assert
         expect(result).toEqual(expected);

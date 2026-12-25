@@ -19,25 +19,27 @@ const switches: NotificationSettings = {
     send_daily_summary: false
 };
 
-function getEnabledControls() {
-    const countEnabled = (controls: HTMLButtonElement[]) => controls.filter((control) => !control.disabled).length;
-
-    return {
-        rules: countEnabled(screen.getAllByRole('button', { name: /^(Add|Edit|Remove)/ })),
-        switches: countEnabled(screen.getAllByRole('switch'))
-    };
+function areRuleChangesBlocked() {
+    return screen.getAllByRole<HTMLButtonElement>('button', { name: /^(Add|Edit|Remove)/ }).every((button) => button.disabled);
 }
 
-function renderForm(rules: RateNotification[], options: { hasPremiumFeatures?: boolean; save?: (settings: NotificationSettings) => Promise<void> } = {}) {
-    const save = vi.fn(options.save ?? (() => Promise.resolve()));
-    render(UserNotificationSettingsForm, {
+/** Renders the form and, like the app, refreshes its settings after each save. */
+function renderForm(rules: RateNotification[], options: { hasPremiumFeatures?: boolean; save?: () => Promise<void> } = {}) {
+    let settings: NotificationSettings = { ...switches, rate_notifications: rules };
+    const save = vi.fn(async (changes: NotificationSettings) => {
+        await options.save?.();
+        settings = { ...settings, ...changes };
+        await rerender({ settings });
+    });
+    const { rerender } = render(UserNotificationSettingsForm, {
         hasPremiumFeatures: options.hasPremiumFeatures ?? true,
+        projectId: 'project-id',
         save,
-        settings: { ...switches, rate_notifications: rules },
+        settings,
         upgrade: vi.fn()
     });
 
-    return save;
+    return { rerender, save };
 }
 
 describe('UserNotificationSettingsForm', () => {
@@ -48,7 +50,7 @@ describe('UserNotificationSettingsForm', () => {
 
     it('adds, edits, and removes rate notifications without changing the other settings', async () => {
         // Arrange
-        const save = renderForm([rule, otherRule]);
+        const { save } = renderForm([rule, otherRule]);
 
         // Act
         await userEvent.click(screen.getByRole('button', { name: 'Add Rate Notification' }));
@@ -68,23 +70,29 @@ describe('UserNotificationSettingsForm', () => {
 
         // Assert
         await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
-        expect(save).toHaveBeenLastCalledWith({ ...switches, rate_notifications: [rule, { ...otherRule, threshold: 9000 }] });
+        expect(save).toHaveBeenLastCalledWith({ ...switches, rate_notifications: [rule, { ...otherRule, threshold: 9000 }, { ...rule, threshold: 250 }] });
 
         // Act
         await userEvent.click(screen.getByRole('button', { name: 'Remove 100 errors in 5 minutes' }));
 
         // Assert
-        expect(save).toHaveBeenLastCalledWith({ ...switches, rate_notifications: [otherRule] });
+        expect(save).toHaveBeenLastCalledWith({
+            ...switches,
+            rate_notifications: [
+                { ...otherRule, threshold: 9000 },
+                { ...rule, threshold: 250 }
+            ]
+        });
         expect(save).toHaveBeenCalledTimes(3);
     });
 
     it.each([
         { change: 'Remove 100 errors in 5 minutes', name: 'removed' },
         { change: 'Add Rate Notification', name: 'added in a dialog that is then closed' }
-    ])('blocks every other change while a rule is being $name', async ({ change }) => {
+    ])('blocks other rule changes while a rule is being $name', async ({ change }) => {
         // Arrange
         const pending = Promise.withResolvers<void>();
-        renderForm([rule], { save: () => pending.promise });
+        renderForm([rule, otherRule], { save: () => pending.promise });
 
         // Act
         await userEvent.click(screen.getByRole('button', { name: change }));
@@ -94,37 +102,33 @@ describe('UserNotificationSettingsForm', () => {
         }
 
         // Assert
-        await waitFor(() => expect(getEnabledControls()).toEqual({ rules: 0, switches: 0 }));
+        await waitFor(() => expect(areRuleChangesBlocked()).toBe(true));
 
         // Act
         pending.resolve();
 
         // Assert
-        await waitFor(() => expect(getEnabledControls()).toEqual({ rules: 3, switches: 6 }));
+        await waitFor(() => expect(areRuleChangesBlocked()).toBe(false));
     });
 
-    it('blocks rule changes until every switch change is saved, one save at a time', async () => {
+    it.each([
+        { change: () => screen.getByRole('button', { name: 'Remove 100 errors in 5 minutes' }), changed: {}, name: 'a rule' },
+        { change: () => screen.getAllByRole('switch')[0]!, changed: { send_daily_summary: true }, name: 'another switch' }
+    ])('keeps a switch that changes while $name is being saved, and saves one change at a time', async ({ change, changed }) => {
         // Arrange
         vi.useFakeTimers();
         const pending = Promise.withResolvers<void>();
-        const save = renderForm([rule], { save: () => pending.promise });
-        const [dailySummary, newErrors] = screen.getAllByRole('switch');
-
-        // Act
-        await fireEvent.click(dailySummary!);
-
-        // Assert
-        expect(save).not.toHaveBeenCalled();
-        expect(getEnabledControls()).toEqual({ rules: 0, switches: 6 });
-
-        // Act
+        const { save } = renderForm([rule], { save: () => pending.promise });
+        await fireEvent.click(change());
         await vi.advanceTimersByTimeAsync(500);
-        await fireEvent.click(newErrors!);
+
+        // Act
+        await fireEvent.click(screen.getAllByRole('switch')[1]!);
         await vi.advanceTimersByTimeAsync(1000);
 
         // Assert
         expect(save).toHaveBeenCalledOnce();
-        expect(getEnabledControls()).toEqual({ rules: 0, switches: 6 });
+        expect(areRuleChangesBlocked()).toBe(true);
 
         // Act
         pending.resolve();
@@ -132,8 +136,37 @@ describe('UserNotificationSettingsForm', () => {
 
         // Assert
         expect(save).toHaveBeenCalledTimes(2);
-        expect(save).toHaveBeenLastCalledWith({ ...switches, report_new_errors: false, send_daily_summary: true });
-        expect(getEnabledControls()).toEqual({ rules: 3, switches: 6 });
+        expect(save).toHaveBeenLastCalledWith({ ...switches, ...changed, report_new_errors: false });
+        expect(screen.getAllByRole('switch')[1]!.getAttribute('aria-checked')).toBe('false');
+        expect(areRuleChangesBlocked()).toBe(false);
+    });
+
+    it('blocks rule changes while a switch change waits to be saved', async () => {
+        // Arrange
+        const { save } = renderForm([rule]);
+
+        // Act
+        await userEvent.click(screen.getAllByRole('switch')[0]!);
+
+        // Assert
+        expect(save).not.toHaveBeenCalled();
+        expect(areRuleChangesBlocked()).toBe(true);
+    });
+
+    it('does not save a waiting switch change to another project', async () => {
+        // Arrange
+        vi.useFakeTimers();
+        const { rerender, save } = renderForm([rule]);
+        await fireEvent.click(screen.getAllByRole('switch')[0]!);
+
+        // Act
+        await rerender({ projectId: 'other-project-id', settings: { ...switches, report_new_errors: false } });
+        await vi.advanceTimersByTimeAsync(1000);
+
+        // Assert
+        expect(save).not.toHaveBeenCalled();
+        expect(screen.getAllByRole('switch').map((control) => control.getAttribute('aria-checked'))).not.toContain('true');
+        expect(areRuleChangesBlocked()).toBe(false);
     });
 
     it('keeps the dialog open with the entered values when saving fails', async () => {
@@ -153,7 +186,7 @@ describe('UserNotificationSettingsForm', () => {
 
     it('does not send the rules when a switch changes, so rules saved in another tab are kept', async () => {
         // Arrange
-        const save = renderForm([rule]);
+        const { save } = renderForm([rule]);
 
         // Act
         await userEvent.click(screen.getAllByRole('switch')[0]!);
@@ -166,12 +199,15 @@ describe('UserNotificationSettingsForm', () => {
         { canAdd: false, hasPremiumFeatures: false, name: 'disables the rules on a plan without notifications', rules: [rule] },
         { canAdd: undefined, hasPremiumFeatures: true, name: 'does not offer an eleventh rule', rules: Array.from({ length: 10 }, () => rule) }
     ])('$name', ({ canAdd, hasPremiumFeatures, rules }) => {
-        // Act
-        renderForm(rules, { hasPremiumFeatures });
+        // Arrange
+        const options = { hasPremiumFeatures };
 
-        // Assert
+        // Act
+        renderForm(rules, options);
         const add = screen.queryByRole<HTMLButtonElement>('button', { name: 'Add Rate Notification' });
         const [edit] = screen.getAllByRole<HTMLButtonElement>('button', { name: 'Edit 100 errors in 5 minutes' });
+
+        // Assert
         expect(add ? !add.disabled : undefined).toBe(canAdd);
         expect(edit?.disabled).toBe(!hasPremiumFeatures);
     });

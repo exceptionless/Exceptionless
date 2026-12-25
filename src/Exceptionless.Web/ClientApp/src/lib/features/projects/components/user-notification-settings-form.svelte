@@ -1,5 +1,6 @@
 <script lang="ts">
     import InfoIcon from '@lucide/svelte/icons/info';
+    import { untrack } from 'svelte';
     import { toast } from 'svelte-sonner';
     import { debounce } from 'throttle-debounce';
 
@@ -15,21 +16,19 @@
     interface Props {
         emailNotificationsEnabled?: boolean;
         hasPremiumFeatures?: boolean;
+        projectId: string;
         save: (settings: NotificationSettings) => Promise<void>;
         settings?: NotificationSettings;
         upgrade: () => Promise<void> | void;
     }
 
-    let { emailNotificationsEnabled = true, hasPremiumFeatures = false, save, settings, upgrade }: Props = $props();
+    let { emailNotificationsEnabled = true, hasPremiumFeatures = false, projectId, save, settings, upgrade }: Props = $props();
     let toastId = $state<number | string>();
     let errorMessage = $state<string>();
 
-    // Each save replaces all of the settings and then refreshes the switches, so a rule and a switch cannot change at the
-    // same time. The switches stay enabled during their own save, because disabling one takes the keyboard focus away.
-    let saving = $state<'rules' | 'switches'>();
+    // Each save replaces all of the settings, so changes are saved one at a time.
+    let isSaving = $state(false);
     let hasUnsavedSwitch = $state(false);
-    const areEmailsDisabled = $derived(!emailNotificationsEnabled || saving === 'rules');
-    const areEventNotificationsDisabled = $derived(areEmailsDisabled || !hasPremiumFeatures);
 
     // Local state for switch values, synced when settings prop changes
     let sendDailySummary = $state(false);
@@ -39,9 +38,20 @@
     let reportNewEvents = $state(false);
     let reportCriticalEvents = $state(false);
 
-    // Sync local state when settings prop changes
+    let switchesProjectId: string | undefined;
+
+    // Sync local state when settings prop changes, but keep a switch change that is not saved yet
     $effect(() => {
-        if (settings) {
+        if (projectId !== switchesProjectId) {
+            // A change that is still waiting belongs to the previous project
+            switchesProjectId = projectId;
+            hasUnsavedSwitch = false;
+            debouncedSave.cancel({
+                upcomingOnly: true
+            });
+        }
+
+        if (settings && !untrack(() => hasUnsavedSwitch)) {
             sendDailySummary = settings.send_daily_summary ?? false;
             reportNewErrors = settings.report_new_errors ?? false;
             reportCriticalErrors = settings.report_critical_errors ?? false;
@@ -69,24 +79,24 @@
     }
 
     async function saveRateNotifications(rules: RateNotification[]) {
-        await saveSettings('rules', {
+        await saveSettings({
             ...getCurrentSettings(),
             rate_notifications: rules
         });
     }
 
-    async function saveSettings(change: 'rules' | 'switches', newSettings: NotificationSettings) {
-        saving = change;
+    async function saveSettings(newSettings: NotificationSettings) {
+        isSaving = true;
 
         try {
             await save(newSettings);
         } finally {
-            saving = undefined;
+            isSaving = false;
         }
     }
 
     const debouncedSave = debounce(500, async () => {
-        if (saving) {
+        if (isSaving) {
             debouncedSave();
             return;
         }
@@ -96,7 +106,7 @@
         hasUnsavedSwitch = false;
 
         try {
-            await saveSettings('switches', getCurrentSettings());
+            await saveSettings(getCurrentSettings());
         } catch {
             errorMessage = 'Error saving notification settings. Please try again.';
             toastId = toast.error(errorMessage);
@@ -114,7 +124,7 @@
                     <div class="text-sm font-medium">Daily Project Summary</div>
                     <Muted class="text-xs">Receive a daily summary of your project activity.</Muted>
                 </div>
-                <Switch id="send_daily_summary" bind:checked={sendDailySummary} onCheckedChange={onSwitchChange} disabled={areEmailsDisabled} />
+                <Switch id="send_daily_summary" bind:checked={sendDailySummary} onCheckedChange={onSwitchChange} disabled={!emailNotificationsEnabled} />
             </div>
         </div>
 
@@ -139,7 +149,7 @@
                             id="report_new_errors"
                             bind:checked={reportNewErrors}
                             onCheckedChange={onSwitchChange}
-                            disabled={areEventNotificationsDisabled}
+                            disabled={!emailNotificationsEnabled || !hasPremiumFeatures}
                         />
                     </div>
                 </div>
@@ -154,7 +164,7 @@
                             id="report_critical_errors"
                             bind:checked={reportCriticalErrors}
                             onCheckedChange={onSwitchChange}
-                            disabled={areEventNotificationsDisabled}
+                            disabled={!emailNotificationsEnabled || !hasPremiumFeatures}
                         />
                     </div>
                 </div>
@@ -169,7 +179,7 @@
                             id="report_event_regressions"
                             bind:checked={reportEventRegressions}
                             onCheckedChange={onSwitchChange}
-                            disabled={areEventNotificationsDisabled}
+                            disabled={!emailNotificationsEnabled || !hasPremiumFeatures}
                         />
                     </div>
                 </div>
@@ -184,7 +194,7 @@
                             id="report_new_events"
                             bind:checked={reportNewEvents}
                             onCheckedChange={onSwitchChange}
-                            disabled={areEventNotificationsDisabled}
+                            disabled={!emailNotificationsEnabled || !hasPremiumFeatures}
                         />
                     </div>
                 </div>
@@ -199,7 +209,7 @@
                             id="report_critical_events"
                             bind:checked={reportCriticalEvents}
                             onCheckedChange={onSwitchChange}
-                            disabled={areEventNotificationsDisabled}
+                            disabled={!emailNotificationsEnabled || !hasPremiumFeatures}
                         />
                     </div>
                 </div>
@@ -207,7 +217,7 @@
         </div>
 
         <RateNotifications
-            disabled={areEventNotificationsDisabled || hasUnsavedSwitch || saving === 'switches'}
+            disabled={!emailNotificationsEnabled || !hasPremiumFeatures || isSaving || hasUnsavedSwitch}
             rules={settings.rate_notifications ?? []}
             save={saveRateNotifications}
         />
