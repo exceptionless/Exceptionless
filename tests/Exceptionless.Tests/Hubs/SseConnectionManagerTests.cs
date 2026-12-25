@@ -66,7 +66,7 @@ public sealed class SseConnectionManagerTests : TestWithServices
     }
 
     [Fact]
-    public async Task Send_ClientStopsReading_AbortsOnlyThatClient()
+    public async Task Send_ClientStopsReading_AbortsAndEndsOnlyThatStream()
     {
         // Arrange
         int stalledAborts = 0;
@@ -84,7 +84,12 @@ public sealed class SseConnectionManagerTests : TestWithServices
             await healthy.MoveNextAsync();
         }
 
+        int drained = 0;
+        while (await stalled.MoveNextAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10), TestCancellationToken))
+            drained++;
+
         // Assert
+        Assert.Equal(SseConnectionManager.MaxPendingMessages, drained);
         Assert.Equal(1, stalledAborts);
         Assert.Equal(0, healthyAborts);
     }

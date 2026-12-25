@@ -123,6 +123,7 @@ public sealed class MessageBusBroker : IStartupAction
                 {
                     _logger.LogTrace("Auth token removed for user {UserId}; closing {ConnectionCount} connection(s)", userId, userConnectionIds.Count);
                     string? organizationId = entityChanged.OrganizationId;
+                    var closingSockets = new List<Task>();
                     foreach (string connectionId in userConnectionIds)
                     {
                         // The owning replica needs the shared mapping to find and close its socket. A stream unregisters itself.
@@ -136,9 +137,10 @@ public sealed class MessageBusBroker : IStartupAction
                             await _connectionMapping.GroupRemoveAsync(organizationId, connectionId);
 
                         await _connectionMapping.UserIdRemoveAsync(userId, connectionId);
-                        await _connectionManager.RemoveWebSocketAsync(connectionId);
+                        closingSockets.Add(_connectionManager.RemoveWebSocketAsync(connectionId));
                     }
 
+                    await Task.WhenAll(closingSockets);
                     return;
                 }
 
