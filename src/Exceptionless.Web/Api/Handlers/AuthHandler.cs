@@ -538,7 +538,26 @@ public class AuthHandler(
             await mailer.SendUserEmailVerifyAsync(user, isNewAccount: !hasInviteToken);
 
         logger.UserLoggedIn(user.EmailAddress);
-        return new TokenResult { Token = await GetOrCreateAuthenticationTokenAsync(user) };
+        string token = await GetOrCreateAuthenticationTokenAsync(user);
+        await UpdateLinkedAccountDisplayAsync(user, userInfo);
+        return new TokenResult { Token = token };
+    }
+
+    /// <summary>
+    /// Saves the provider's current name and email as a label. They are not proof of email ownership, and a failed update must not block sign-in.
+    /// </summary>
+    private async Task UpdateLinkedAccountDisplayAsync(User user, UserInfo userInfo)
+    {
+        try
+        {
+            // The login already rejected a profile without a provider, ID, or email.
+            string displayName = $"{userInfo.FirstName} {userInfo.LastName}".Trim();
+            await userRepository.UpdateLinkedAccountDisplayAsync(user, userInfo.ProviderName!, userInfo.Id!, displayName, userInfo.Email!.Trim());
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Unable to update linked account display details: {Message}", ex.Message);
+        }
     }
 
     private async Task<Result<User>> FromExternalLoginAsync(UserInfo userInfo, string? inviteToken, HttpContext httpContext)
