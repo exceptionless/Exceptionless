@@ -21,11 +21,9 @@ export const defaultRateNotification: RateNotification = {
 
 /** Adds the rule, or replaces the one being edited. A rule that counts the same thing is replaced instead of listed twice. */
 export function addOrReplaceRateNotification(rules: RateNotification[], rule: RateNotification, editing?: RateNotification): RateNotification[] {
-    const others = rules.filter(
-        (other) => other === editing || other.events !== rule.events || other.threshold !== rule.threshold || other.window_minutes !== rule.window_minutes
-    );
-
-    return editing ? others.map((other) => (other === editing ? rule : other)) : [...others, rule];
+    const index = editing ? rules.findIndex((other) => countsTheSame(other, editing)) : -1;
+    const updated = index < 0 ? [...rules, rule] : rules.with(index, rule);
+    return updated.filter((other) => other === rule || !countsTheSame(other, rule));
 }
 
 /** Describes when the rule sends an email, such as "100 errors in 5 minutes". */
@@ -38,6 +36,10 @@ export function describeRateNotification(rule: RateNotification): string {
 export function formatMinutes(minutes: number): string {
     const [value, unit] = minutes % 1440 === 0 ? [minutes / 1440, 'day'] : minutes % 60 === 0 ? [minutes / 60, 'hour'] : [minutes, 'minute'];
     return new Intl.NumberFormat('en-US', { style: 'unit', unit, unitDisplay: 'long' }).format(value);
+}
+
+function countsTheSame(a: RateNotification, b: RateNotification): boolean {
+    return a.events === b.events && a.threshold === b.threshold && a.window_minutes === b.window_minutes;
 }
 
 function toDurationOption(minutes: number) {

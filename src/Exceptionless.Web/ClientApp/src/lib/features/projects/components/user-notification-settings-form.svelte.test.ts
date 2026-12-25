@@ -24,19 +24,23 @@ function areRuleChangesBlocked() {
 }
 
 /** Renders the form and, like the app, refreshes its settings after each save. */
-function renderForm(rules: RateNotification[], options: { hasPremiumFeatures?: boolean; save?: () => Promise<void> } = {}) {
+function renderForm(
+    rules: RateNotification[],
+    { save: onSave, ...options }: { emailNotificationsEnabled?: boolean; hasPremiumFeatures?: boolean; save?: () => Promise<void> } = {}
+) {
     let settings: NotificationSettings = { ...switches, rate_notifications: rules };
     const save = vi.fn(async (changes: NotificationSettings) => {
-        await options.save?.();
+        await onSave?.();
         settings = { ...settings, ...changes };
         await rerender({ settings });
     });
     const { rerender } = render(UserNotificationSettingsForm, {
-        hasPremiumFeatures: options.hasPremiumFeatures ?? true,
+        hasPremiumFeatures: true,
         projectId: 'project-id',
         save,
         settings,
-        upgrade: vi.fn()
+        upgrade: vi.fn(),
+        ...options
     });
 
     return { rerender, save };
@@ -84,6 +88,7 @@ describe('UserNotificationSettingsForm', () => {
             ]
         });
         expect(save).toHaveBeenCalledTimes(3);
+        expect(document.activeElement).toBe(screen.getByRole('group', { name: 'Rate Notifications' }));
     });
 
     it.each([
@@ -169,6 +174,19 @@ describe('UserNotificationSettingsForm', () => {
         expect(areRuleChangesBlocked()).toBe(false);
     });
 
+    it('closes the dialog when the project changes, so a rule is not saved to another project', async () => {
+        // Arrange
+        const { rerender } = renderForm([rule]);
+        await userEvent.click(screen.getByRole('button', { name: 'Edit 100 errors in 5 minutes' }));
+
+        // Act
+        await rerender({ projectId: 'other-project-id', settings: { ...switches, rate_notifications: [otherRule] } });
+
+        // Assert
+        await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+        expect(screen.getByRole('button', { name: 'Edit 5,000 events in 30 minutes' })).toBeTruthy();
+    });
+
     it('keeps the dialog open with the entered values when saving fails', async () => {
         // Arrange
         renderForm([], { save: () => Promise.reject(new Error('Offline')) });
@@ -196,19 +214,54 @@ describe('UserNotificationSettingsForm', () => {
     });
 
     it.each([
-        { canAdd: false, hasPremiumFeatures: false, name: 'disables the rules on a plan without notifications', rules: [rule] },
-        { canAdd: undefined, hasPremiumFeatures: true, name: 'does not offer an eleventh rule', rules: Array.from({ length: 10 }, () => rule) }
-    ])('$name', ({ canAdd, hasPremiumFeatures, rules }) => {
+        { name: 'on a plan without notifications', options: { hasPremiumFeatures: false } },
+        { name: 'when emails are turned off', options: { emailNotificationsEnabled: false } }
+    ])('only allows removing rules $name', async ({ options }) => {
         // Arrange
-        const options = { hasPremiumFeatures };
+        const { save } = renderForm([rule], options);
 
         // Act
-        renderForm(rules, options);
-        const add = screen.queryByRole<HTMLButtonElement>('button', { name: 'Add Rate Notification' });
-        const [edit] = screen.getAllByRole<HTMLButtonElement>('button', { name: 'Edit 100 errors in 5 minutes' });
+        await userEvent.click(screen.getByRole('button', { name: 'Remove 100 errors in 5 minutes' }));
 
         // Assert
-        expect(add ? !add.disabled : undefined).toBe(canAdd);
-        expect(edit?.disabled).toBe(!hasPremiumFeatures);
+        expect(save).toHaveBeenCalledExactlyOnceWith({ ...switches, rate_notifications: [] });
+        expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Add Rate Notification' }).disabled).toBe(true);
+    });
+
+    it('does not offer an eleventh rule', () => {
+        // Arrange
+        const rules = Array.from({ length: 10 }, (_, index) => ({ ...rule, threshold: index + 1 }));
+
+        // Act
+        renderForm(rules);
+
+        // Assert
+        expect(screen.queryByRole('button', { name: 'Add Rate Notification' })).toBeNull();
+        expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Edit 1 error in 5 minutes' }).disabled).toBe(false);
+    });
+
+    it('does not show the error of a failed save on another project', async () => {
+        // Arrange
+        vi.useFakeTimers();
+        const pending = Promise.withResolvers<void>();
+        const { rerender } = renderForm([rule], { save: vi.fn().mockRejectedValueOnce(new Error('Offline')).mockReturnValueOnce(pending.promise) });
+        const message = 'Error saving notification settings. Please try again.';
+        await fireEvent.click(screen.getAllByRole('switch')[0]!);
+        await vi.advanceTimersByTimeAsync(500);
+        const isShownOnSameProject = screen.queryByText(message) !== null;
+
+        // Act
+        await rerender({ projectId: 'other-project-id' });
+        const isShownAfterSwitching = screen.queryByText(message) !== null;
+        await fireEvent.click(screen.getAllByRole('switch')[0]!);
+        await vi.advanceTimersByTimeAsync(500);
+        await rerender({ projectId: 'project-id' });
+        pending.reject(new Error('Offline'));
+        await vi.advanceTimersByTimeAsync(0);
+
+        // Assert
+        expect(isShownOnSameProject).toBe(true);
+        expect(isShownAfterSwitching).toBe(false);
+        expect(screen.queryByText(message)).toBeNull();
     });
 });

@@ -771,7 +771,7 @@ export function postProjectEnvironment(request: EnvironmentRequest) {
 export function postProjectUserNotificationSettings(request: PostProjectUserNotificationSettingsRequest) {
     const queryClient = useQueryClient();
 
-    return createMutation<boolean, ProblemDetails, NotificationSettings>(() => ({
+    return createMutation<boolean, ProblemDetails, NotificationSettings, { queryKey: ReturnType<typeof queryKeys.userNotificationSettings> }>(() => ({
         enabled: () => !!accessToken.current && !!request.route.id && !!request.route.userId,
         mutationFn: async (settings: NotificationSettings) => {
             const client = useFetchClient();
@@ -779,9 +779,13 @@ export function postProjectUserNotificationSettings(request: PostProjectUserNoti
             return response.ok;
         },
         mutationKey: queryKeys.postUserNotificationSettings(request.route.id, request.route.userId),
-        onSuccess: (_: boolean, variables: NotificationSettings) => {
+        // The selected project can change during the save.
+        onMutate: () => ({
+            queryKey: queryKeys.userNotificationSettings(request.route.id, request.route.userId)
+        }),
+        onSuccess: (_: boolean, variables: NotificationSettings, { queryKey }) => {
             // The server keeps the rate notifications when they are left out.
-            queryClient.setQueryData<NotificationSettings>(queryKeys.userNotificationSettings(request.route.id, request.route.userId), (current) => ({
+            queryClient.setQueryData<NotificationSettings>(queryKey, (current) => ({
                 ...current,
                 ...variables
             }));

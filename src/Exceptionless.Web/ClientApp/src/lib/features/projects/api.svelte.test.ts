@@ -1,4 +1,4 @@
-import { type MutationObserverOptions, QueryClient, QueryObserver, type QueryObserverOptions } from '@tanstack/svelte-query';
+import { MutationObserver, type MutationObserverOptions, QueryClient, QueryObserver, type QueryObserverOptions } from '@tanstack/svelte-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { NotificationSettings, ViewProject } from './models';
@@ -145,19 +145,29 @@ describe('project read lifecycle', () => {
         expect(client.getQueryState(listKey('organization-id'))?.isInvalidated).toBe(true);
     });
 
-    it('keeps the cached rate notifications when settings are saved without them', () => {
+    it('updates the cached settings of the saved project and keeps its rate notifications when they are left out', async () => {
         // Arrange
         const rateNotifications = [{ cooldown_minutes: 60, events: 'Errors', threshold: 100, window_minutes: 5 }];
         const queryKey = queryKeys.userNotificationSettings('project-id', 'user-id');
+        const otherQueryKey = queryKeys.userNotificationSettings('other-project-id', 'user-id');
         client.setQueryData(queryKey, { rate_notifications: rateNotifications, report_new_errors: false });
-        postProjectUserNotificationSettings({ route: { id: 'project-id', userId: 'user-id' } });
-        const options = mocks.createMutation.mock.calls[0]![0]();
+        client.setQueryData(otherQueryKey, { rate_notifications: [], report_new_errors: false });
+        const pending = Promise.withResolvers<{ ok: boolean }>();
+        mocks.post.mockReturnValue(pending.promise);
+        const route = { id: 'project-id', userId: 'user-id' };
+        postProjectUserNotificationSettings({ route });
+        const mutation = new MutationObserver(client, mocks.createMutation.mock.calls[0]![0]());
 
         // Act
-        options.onSuccess!(true, { report_new_errors: true } as never, undefined as never, undefined as never);
+        const saved = mutation.mutate({ report_new_errors: true } as never);
+        await vi.waitFor(() => expect(mocks.post).toHaveBeenCalledOnce());
+        route.id = 'other-project-id';
+        pending.resolve({ ok: true });
+        await saved;
 
         // Assert
         expect(client.getQueryData<NotificationSettings>(queryKey)).toEqual({ rate_notifications: rateNotifications, report_new_errors: true });
+        expect(client.getQueryData<NotificationSettings>(otherQueryKey)).toEqual({ rate_notifications: [], report_new_errors: false });
     });
 });
 

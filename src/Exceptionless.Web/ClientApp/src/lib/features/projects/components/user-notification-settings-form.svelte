@@ -43,9 +43,10 @@
     // Sync local state when settings prop changes, but keep a switch change that is not saved yet
     $effect(() => {
         if (projectId !== switchesProjectId) {
-            // A change that is still waiting belongs to the previous project
+            // A change that is still waiting and the last error belong to the previous project
             switchesProjectId = projectId;
             hasUnsavedSwitch = false;
+            errorMessage = undefined;
             debouncedSave.cancel({
                 upcomingOnly: true
             });
@@ -101,6 +102,7 @@
             return;
         }
 
+        const savedProjectId = projectId;
         toast.dismiss(toastId);
         errorMessage = undefined;
         hasUnsavedSwitch = false;
@@ -108,8 +110,11 @@
         try {
             await saveSettings(getCurrentSettings());
         } catch {
-            errorMessage = 'Error saving notification settings. Please try again.';
-            toastId = toast.error(errorMessage);
+            const message = 'Error saving notification settings. Please try again.';
+            toastId = toast.error(message);
+            if (projectId === savedProjectId) {
+                errorMessage = message;
+            }
         }
     });
 </script>
@@ -216,11 +221,15 @@
             </div>
         </div>
 
-        <RateNotifications
-            disabled={!emailNotificationsEnabled || !hasPremiumFeatures || isSaving || hasUnsavedSwitch}
-            rules={settings.rate_notifications ?? []}
-            save={saveRateNotifications}
-        />
+        <!-- Closes the dialog when the project changes, so a rule is not saved to another project. -->
+        {#key projectId}
+            <RateNotifications
+                disabled={!emailNotificationsEnabled || !hasPremiumFeatures}
+                isSaving={isSaving || hasUnsavedSwitch}
+                rules={settings.rate_notifications ?? []}
+                save={saveRateNotifications}
+            />
+        {/key}
     </div>
 {:else}
     <div class="space-y-6">
