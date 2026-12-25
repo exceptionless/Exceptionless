@@ -272,7 +272,8 @@ public class UsageService : IAssistantUsageRecorder
                         GetThrottledKey(bucketUtc, organizationId),
                         GetHourlyThrottleTransitionKey(bucketUtc, organizationId)
                     ]);
-                    await _cache.SetAsync(GetTotalCacheKey(utcNow, organizationId), usageTotal, TimeSpan.FromHours(8));
+                    // The bucket can be the last one of the previous month, whose total must not count toward the new month.
+                    await _cache.SetAsync(GetTotalCacheKey(bucketUtc, organizationId), usageTotal, TimeSpan.FromHours(8));
                     await _budgetAlertService.EnqueueDueAlertsAsync(organization);
                 }
 
@@ -360,7 +361,7 @@ public class UsageService : IAssistantUsageRecorder
                         GetBucketDeletedCacheKey(bucketUtc, project.OrganizationId, projectId)
                     });
 
-                    await _cache.SetAsync(GetTotalCacheKey(utcNow, project.OrganizationId, projectId), usage.Total, TimeSpan.FromHours(8));
+                    await _cache.SetAsync(GetTotalCacheKey(bucketUtc, project.OrganizationId, projectId), usage.Total, TimeSpan.FromHours(8));
 
                     // Project configuration changes have their own save path and should remain the source of ProjectChanged messages.
                     await _projectRepository.SaveAsync(project, o => o.Notifications(false));
@@ -464,7 +465,9 @@ public class UsageService : IAssistantUsageRecorder
         if (lastUsageSaveCache.HasValue)
             lastUsageSave = lastUsageSaveCache.Value.Add(_bucketSize);
 
-        var bucketUtc = lastUsageSave;
+        // Unsaved buckets from the previous month do not count toward the current month.
+        var startOfMonthUtc = utcNow.StartOfMonth();
+        var bucketUtc = lastUsageSave > startOfMonthUtc ? lastUsageSave : startOfMonthUtc;
         var currentBucketUtc = utcNow.Floor(_bucketSize);
         var isThrottled = await _cache.GetAsync<bool>(GetThrottledKey(currentBucketUtc, organizationId));
 
@@ -567,10 +570,14 @@ public class UsageService : IAssistantUsageRecorder
         if (bucketTotal.HasValue)
             currentTotal += bucketTotal.Value;
 
-        // get previous bucket counter and add it to total since it might not be saved yet
-        var previousBucketTotal = await _cache.GetAsync<int>(GetBucketTotalCacheKey(utcNow.Subtract(_bucketSize), organizationId));
-        if (previousBucketTotal.HasValue)
-            currentTotal += previousBucketTotal.Value;
+        // get previous bucket counter and add it to total since it might not be saved yet, unless it belongs to the previous month
+        var previousBucketUtc = utcNow.Subtract(_bucketSize);
+        if (previousBucketUtc.Month == utcNow.Month)
+        {
+            var previousBucketTotal = await _cache.GetAsync<int>(GetBucketTotalCacheKey(previousBucketUtc, organizationId));
+            if (previousBucketTotal.HasValue)
+                currentTotal += previousBucketTotal.Value;
+        }
 
         // check to see if adding this bucket puts the org over the limit
         if (currentTotal >= maxEventsPerMonth)

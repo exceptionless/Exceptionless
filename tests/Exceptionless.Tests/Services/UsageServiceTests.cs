@@ -576,6 +576,32 @@ public sealed class UsageServiceTests : IntegrationTestsBase
     }
 
     [Fact]
+    public async Task GetEventsLeftAsync_WhenMonthRollsOver_IgnoresLastBucketOfPreviousMonth()
+    {
+        // Arrange
+        TimeProvider.SetUtcNow(new DateTime(2015, 2, 28, 23, 57, 0, DateTimeKind.Utc));
+        var organization = await _organizationRepository.AddAsync(new Organization { Name = "Test", MaxEventsPerMonth = 750, PlanId = _plans.SmallPlan.Id }, o => o.ImmediateConsistency().Cache());
+        var project = await _projectRepository.AddAsync(new Project { Name = "Test", OrganizationId = organization.Id, NextSummaryEndOfDayTicks = TimeProvider.GetUtcNow().UtcDateTime.Ticks }, o => o.ImmediateConsistency().Cache());
+        await _usageService.IncrementTotalAsync(organization.Id, project.Id, 750);
+        int eventsLeftInFebruary = await _usageService.GetEventsLeftAsync(organization.Id);
+
+        // Act
+        TimeProvider.Advance(TimeSpan.FromMinutes(4));
+        int eventsLeftBeforeSave = await _usageService.GetEventsLeftAsync(organization.Id);
+        var usageBeforeSave = await _usageService.GetUsageAsync(organization.Id);
+        await _usageService.SavePendingUsageAsync();
+        int eventsLeftAfterSave = await _usageService.GetEventsLeftAsync(organization.Id);
+
+        // Assert
+        Assert.Equal(0, eventsLeftInFebruary);
+        Assert.Equal(750, eventsLeftBeforeSave);
+        Assert.Equal(0, usageBeforeSave.CurrentUsage.Total);
+        Assert.Equal(750, eventsLeftAfterSave);
+        organization = await _organizationRepository.GetByIdAsync(organization.Id);
+        Assert.Equal(750, Assert.Single(organization!.Usage).Total);
+    }
+
+    [Fact]
     public async Task CanGetEventsLeft()
     {
         var organization = await _organizationRepository.AddAsync(new Organization { Name = "Test", MaxEventsPerMonth = 750, PlanId = _plans.SmallPlan.Id }, o => o.ImmediateConsistency().Cache());
