@@ -10,8 +10,10 @@ using Foundatio.Caching;
 using Foundatio.Jobs;
 using Foundatio.Lock;
 using Foundatio.Repositories;
+using Foundatio.Repositories.Elasticsearch.Configuration;
 using Foundatio.Repositories.Elasticsearch.Extensions;
 using Foundatio.Repositories.Elasticsearch.Utility;
+using Foundatio.Repositories.Exceptions;
 using Foundatio.Repositories.Extensions;
 using Foundatio.Repositories.Models;
 using Foundatio.Resilience;
@@ -27,15 +29,12 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
     private readonly ExceptionlessElasticConfiguration _config;
     private readonly ElasticsearchClient _elasticClient;
     private readonly IStackRepository _stackRepository;
-    private readonly IProjectRepository _projectRepository;
-    private readonly IOrganizationRepository _organizationRepository;
     private readonly IEventRepository _eventRepository;
     private readonly ICacheClient _cacheClient;
     private readonly ILockProvider _lockProvider;
     private DateTime? _lastRun;
 
     public CleanupOrphanedDataJob(ExceptionlessElasticConfiguration config, IStackRepository stackRepository,
-        IProjectRepository projectRepository, IOrganizationRepository organizationRepository,
         IEventRepository eventRepository, ICacheClient cacheClient, ILockProvider lockProvider,
         TimeProvider timeProvider,
         IResiliencePolicyProvider resiliencePolicyProvider,
@@ -45,8 +44,6 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
         _config = config;
         _elasticClient = config.Client;
         _stackRepository = stackRepository;
-        _projectRepository = projectRepository;
-        _organizationRepository = organizationRepository;
         _eventRepository = eventRepository;
         _cacheClient = cacheClient;
         _lockProvider = lockProvider;
@@ -71,11 +68,10 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
     public async Task DeleteOrphanedEventsByStackAsync(JobContext context)
     {
         // get approximate number of unique stack ids
-        var stackCardinality = await _elasticClient.SearchAsync<PersistentEvent>(s => s
+        var stackCardinality = await SearchEventsAsync(s => s
             .Indices(GetEventIndexPattern())
             .Size(0)
-            .AddAggregation("cardinality_stack_id", a => a.Cardinality(c => c.Field(f => f.StackId).PrecisionThreshold(40000))));
-        _logger.LogRequest(stackCardinality);
+            .AddAggregation("cardinality_stack_id", a => a.Cardinality(c => c.Field(f => f.StackId).PrecisionThreshold(40000))), "counting stack IDs");
 
         double? uniqueStackIdCount = stackCardinality.Aggregations?.GetCardinality("cardinality_stack_id")?.Value;
         if (!uniqueStackIdCount.HasValue || uniqueStackIdCount.Value <= 0)
@@ -92,11 +88,10 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
         {
             await RenewLockAsync(context);
 
-            var stackIdTerms = await _elasticClient.SearchAsync<PersistentEvent>(s => s
+            var stackIdTerms = await SearchEventsAsync(s => s
                 .Indices(GetEventIndexPattern())
                 .Size(0)
-                .AddAggregation("terms_stack_id", a => a.Terms(c => c.Field(f => f.StackId).Include(new TermsInclude(batchNumber, buckets)).Size(batchSize * 2))));
-            _logger.LogRequest(stackIdTerms);
+                .AddAggregation("terms_stack_id", a => a.Terms(c => c.Field(f => f.StackId).Include(new TermsInclude(batchNumber, buckets)).Size(batchSize * 2))), "listing stack IDs");
 
             string[] stackIds = stackIdTerms.Aggregations?.GetStringTerms("terms_stack_id")?.Buckets.Select(b => b.Key.ToString()!).ToArray() ?? [];
             if (stackIds.Length == 0)
@@ -104,9 +99,7 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
 
             totalStackIds += stackIds.Length;
 
-            var stacks = await _stackRepository.GetByIdsAsync(stackIds, o => o.ImmediateConsistency());
-            var foundStackIds = stacks.Select(stack => stack.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            string[] missingStackIds = stackIds.Where(stackId => !foundStackIds.Contains(stackId)).ToArray();
+            string[] missingStackIds = await GetMissingIdsAsync<Stack>(_config.Stacks, stackIds);
 
             if (missingStackIds.Length == 0)
             {
@@ -116,10 +109,7 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
 
             totalOrphanedEventCount += missingStackIds.Length;
             _logger.LogInformation("{BatchNumber}/{BatchCount}: Found {OrphanedEventCount} orphaned events from missing stacks {MissingStackIds} out of {StackIdCount}", batchNumber, buckets, missingStackIds.Length, missingStackIds, stackIds.Length);
-            var deleteResponse = await _elasticClient.DeleteByQueryAsync<PersistentEvent>(r => r
-                .Indices(GetEventIndexPattern())
-                .Query(q => q.Terms(t => t.Field(f => f.StackId).Terms(new TermsQueryField(missingStackIds.Select(FieldValueHelper.ToFieldValue).ToList())))));
-            _logger.LogRequest(deleteResponse);
+            await DeleteEventsAsync(Infer.Field<PersistentEvent>(f => f.StackId), missingStackIds, "deleting events without a stack");
         }
 
         _logger.LogInformation("Found {OrphanedEventCount} orphaned events from missing stacks out of {StackIdCount}", totalOrphanedEventCount, totalStackIds);
@@ -128,11 +118,10 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
     public async Task DeleteOrphanedEventsByProjectAsync(JobContext context)
     {
         // get approximate number of unique project ids
-        var projectCardinality = await _elasticClient.SearchAsync<PersistentEvent>(s => s
+        var projectCardinality = await SearchEventsAsync(s => s
             .Indices(GetEventIndexPattern())
             .Size(0)
-            .AddAggregation("cardinality_project_id", a => a.Cardinality(c => c.Field(f => f.ProjectId).PrecisionThreshold(40000))));
-        _logger.LogRequest(projectCardinality);
+            .AddAggregation("cardinality_project_id", a => a.Cardinality(c => c.Field(f => f.ProjectId).PrecisionThreshold(40000))), "counting project IDs");
 
         double? uniqueProjectIdCount = projectCardinality.Aggregations?.GetCardinality("cardinality_project_id")?.Value;
         if (!uniqueProjectIdCount.HasValue || uniqueProjectIdCount.Value <= 0)
@@ -149,11 +138,10 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
         {
             await RenewLockAsync(context);
 
-            var projectIdTerms = await _elasticClient.SearchAsync<PersistentEvent>(s => s
+            var projectIdTerms = await SearchEventsAsync(s => s
                 .Indices(GetEventIndexPattern())
                 .Size(0)
-                .AddAggregation("terms_project_id", a => a.Terms(c => c.Field(f => f.ProjectId).Include(new TermsInclude(batchNumber, buckets)).Size(batchSize * 2))));
-            _logger.LogRequest(projectIdTerms);
+                .AddAggregation("terms_project_id", a => a.Terms(c => c.Field(f => f.ProjectId).Include(new TermsInclude(batchNumber, buckets)).Size(batchSize * 2))), "listing project IDs");
 
             string[] projectIds = projectIdTerms.Aggregations?.GetStringTerms("terms_project_id")?.Buckets.Select(b => b.Key.ToString()!).ToArray() ?? [];
             if (projectIds.Length == 0)
@@ -161,9 +149,7 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
 
             totalProjectIds += projectIds.Length;
 
-            var projects = await _projectRepository.GetByIdsAsync(projectIds, o => o.ImmediateConsistency());
-            var foundProjectIds = projects.Select(project => project.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            string[] missingProjectIds = projectIds.Where(projectId => !foundProjectIds.Contains(projectId)).ToArray();
+            string[] missingProjectIds = await GetMissingIdsAsync<Project>(_config.Projects, projectIds);
 
             if (missingProjectIds.Length == 0)
             {
@@ -173,10 +159,7 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
 
             totalOrphanedEventCount += missingProjectIds.Length;
             _logger.LogInformation("{BatchNumber}/{BatchCount}: Found {OrphanedEventCount} orphaned events from missing projects {MissingProjectIds} out of {ProjectIdCount}", batchNumber, buckets, missingProjectIds.Length, missingProjectIds, projectIds.Length);
-            var deleteResponse = await _elasticClient.DeleteByQueryAsync<PersistentEvent>(r => r
-                .Indices(GetEventIndexPattern())
-                .Query(q => q.Terms(t => t.Field(f => f.ProjectId).Terms(new TermsQueryField(missingProjectIds.Select(FieldValueHelper.ToFieldValue).ToList())))));
-            _logger.LogRequest(deleteResponse);
+            await DeleteEventsAsync(Infer.Field<PersistentEvent>(f => f.ProjectId), missingProjectIds, "deleting events without a project");
         }
 
         _logger.LogInformation("Found {OrphanedEventCount} orphaned events from missing projects out of {ProjectIdCount}", totalOrphanedEventCount, totalProjectIds);
@@ -185,11 +168,10 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
     public async Task DeleteOrphanedEventsByOrganizationAsync(JobContext context)
     {
         // get approximate number of unique organization ids
-        var organizationCardinality = await _elasticClient.SearchAsync<PersistentEvent>(s => s
+        var organizationCardinality = await SearchEventsAsync(s => s
             .Indices(GetEventIndexPattern())
             .Size(0)
-            .AddAggregation("cardinality_organization_id", a => a.Cardinality(c => c.Field(f => f.OrganizationId).PrecisionThreshold(40000))));
-        _logger.LogRequest(organizationCardinality);
+            .AddAggregation("cardinality_organization_id", a => a.Cardinality(c => c.Field(f => f.OrganizationId).PrecisionThreshold(40000))), "counting organization IDs");
 
         double? uniqueOrganizationIdCount = organizationCardinality.Aggregations?.GetCardinality("cardinality_organization_id")?.Value;
         if (!uniqueOrganizationIdCount.HasValue || uniqueOrganizationIdCount.Value <= 0)
@@ -206,11 +188,10 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
         {
             await RenewLockAsync(context);
 
-            var organizationIdTerms = await _elasticClient.SearchAsync<PersistentEvent>(s => s
+            var organizationIdTerms = await SearchEventsAsync(s => s
                 .Indices(GetEventIndexPattern())
                 .Size(0)
-                .AddAggregation("terms_organization_id", a => a.Terms(c => c.Field(f => f.OrganizationId).Include(new TermsInclude(batchNumber, buckets)).Size(batchSize * 2))));
-            _logger.LogRequest(organizationIdTerms);
+                .AddAggregation("terms_organization_id", a => a.Terms(c => c.Field(f => f.OrganizationId).Include(new TermsInclude(batchNumber, buckets)).Size(batchSize * 2))), "listing organization IDs");
 
             string[] organizationIds = organizationIdTerms.Aggregations?.GetStringTerms("terms_organization_id")?.Buckets.Select(b => b.Key.ToString()!).ToArray() ?? [];
             if (organizationIds.Length == 0)
@@ -218,9 +199,7 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
 
             totalOrganizationIds += organizationIds.Length;
 
-            var organizations = await _organizationRepository.GetByIdsAsync(organizationIds, o => o.ImmediateConsistency());
-            var foundOrganizationIds = organizations.Select(organization => organization.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            string[] missingOrganizationIds = organizationIds.Where(organizationId => !foundOrganizationIds.Contains(organizationId)).ToArray();
+            string[] missingOrganizationIds = await GetMissingIdsAsync<Organization>(_config.Organizations, organizationIds);
 
             if (missingOrganizationIds.Length == 0)
             {
@@ -230,13 +209,72 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
 
             totalOrphanedEventCount += missingOrganizationIds.Length;
             _logger.LogInformation("{BatchNumber}/{BatchCount}: Found {OrphanedEventCount} orphaned events from missing organizations {MissingOrganizationIds} out of {OrganizationIdCount}", batchNumber, buckets, missingOrganizationIds.Length, missingOrganizationIds, organizationIds.Length);
-            var deleteResponse = await _elasticClient.DeleteByQueryAsync<PersistentEvent>(r => r
-                .Indices(GetEventIndexPattern())
-                .Query(q => q.Terms(t => t.Field(f => f.OrganizationId).Terms(new TermsQueryField(missingOrganizationIds.Select(FieldValueHelper.ToFieldValue).ToList())))));
-            _logger.LogRequest(deleteResponse);
+            await DeleteEventsAsync(Infer.Field<PersistentEvent>(f => f.OrganizationId), missingOrganizationIds, "deleting events without an organization");
         }
 
         _logger.LogInformation("Found {OrphanedEventCount} orphaned events from missing organizations out of {OrganizationIdCount}", totalOrphanedEventCount, totalOrganizationIds);
+    }
+
+    private async Task<SearchResponse<PersistentEvent>> SearchEventsAsync(Action<SearchRequestDescriptor<PersistentEvent>> search, string operation)
+    {
+        var response = await _elasticClient.SearchAsync(search);
+        _logger.LogRequest(response);
+        EnsureCompleteSearch(response, operation);
+
+        return response;
+    }
+
+    // A multi-get reports an unreadable document as an item error inside a successful response, and the repository skips it.
+    // Only an explicit answer may mark a parent as missing, because its events are then deleted.
+    private async Task<string[]> GetMissingIdsAsync<T>(IIndex index, string[] ids) where T : class, ISupportSoftDeletes
+    {
+        var response = await _elasticClient.MultiGetAsync<T>(r => r
+            .Index(index.Name)
+            .Ids(new global::Elastic.Clients.Elasticsearch.Ids(ids.Where(id => !String.IsNullOrEmpty(id))))
+            .SourceIncludes(Infer.Field<T>(d => d.IsDeleted)));
+        _logger.LogRequest(response);
+
+        if (!response.IsValidResponse)
+            throw new DocumentException($"Elasticsearch could not read {typeof(T).Name} documents.", response.ApiCallDetails?.OriginalException);
+
+        return response.Docs
+            .Select(item => item.Match(
+                result => !result!.Found || result.Source!.IsDeleted ? result.Id : null,
+                error => throw new DocumentException($"Elasticsearch could not read {typeof(T).Name} {error!.Id}: {error.Error.Reason}")))
+            .OfType<string>()
+            .ToArray();
+    }
+
+    private async Task DeleteEventsAsync(Field field, string[] ids, string operation)
+    {
+        var response = await _elasticClient.DeleteByQueryAsync<PersistentEvent>(r => r
+            .Indices(GetEventIndexPattern())
+            .Conflicts(Conflicts.Proceed)
+            .Query(q => q.Terms(t => t.Field(field).Terms(new TermsQueryField(ids.Select(FieldValueHelper.ToFieldValue).ToList())))));
+        _logger.LogRequest(response);
+        EnsureCompleteDelete(response, operation);
+
+        if (response.VersionConflicts > 0)
+            _logger.LogWarning("Skipped {VersionConflictCount} events with version conflicts while {Operation}; a later run will retry them", response.VersionConflicts, operation);
+    }
+
+    internal static void EnsureCompleteSearch(SearchResponse<PersistentEvent> response, string operation)
+    {
+        EventRepository.EnsureComplete(response.Shards, response.TimedOut, operation);
+        if (!response.IsValidResponse)
+            throw new DocumentException($"Elasticsearch could not complete {operation}.", response.ApiCallDetails?.OriginalException);
+    }
+
+    internal static void EnsureCompleteDelete(DeleteByQueryResponse response, string operation)
+    {
+        if (response.TimedOut is true)
+            throw new DocumentException($"Elasticsearch timed out while {operation}.");
+
+        if (response.Failures is { Count: > 0 } failures)
+            throw new DocumentException($"Elasticsearch reported {failures.Count} failures while {operation} (first error: {failures.First().Cause.Type}).");
+
+        if (!response.IsValidResponse)
+            throw new DocumentException($"Elasticsearch could not complete {operation}.", response.ApiCallDetails?.OriginalException);
     }
 
     public async Task FixDuplicateStacks(JobContext context)
