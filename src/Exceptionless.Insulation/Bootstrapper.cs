@@ -1,3 +1,4 @@
+using System.Net;
 using Amazon;
 using Amazon.Runtime;
 using Amazon.Runtime.Credentials;
@@ -24,6 +25,7 @@ using Foundatio.Serializer;
 using Foundatio.Storage;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using RabbitMQ.Client;
 using Serilog.Sinks.Exceptionless;
 using StackExchange.Redis;
 using QueueOptions = Exceptionless.Core.Configuration.QueueOptions;
@@ -62,6 +64,7 @@ public class Bootstrapper
         if (!String.IsNullOrEmpty(appOptions.MaxMindGeoIpKey))
             services.ReplaceSingleton<IGeoIpService, MaxMindGeoIpService>();
 
+        ValidateConnectionStrings(appOptions.CacheOptions, appOptions.MessageBusOptions);
         RegisterCache(services, appOptions.CacheOptions);
         RegisterMessageBus(services, appOptions.MessageBusOptions);
         RegisterQueue(services, appOptions.QueueOptions, runMaintenanceTasks);
@@ -148,6 +151,45 @@ public class Bootstrapper
     private static IConnectionMultiplexer GetRedisConnection(string connectionString, ILoggerFactory loggerFactory)
     {
         return ConnectionMultiplexer.Connect(connectionString, o => o.LoggerFactory = loggerFactory);
+    }
+
+    // Driver errors can repeat the credentials, so these checks run first and replace them.
+    private static void ValidateConnectionStrings(CacheOptions cache, MessageBusOptions messageBus)
+    {
+        if (messageBus.Provider == "rabbitmq")
+            ValidateRabbitMQConnectionString(messageBus.ConnectionString);
+
+        // Every service shares one Redis connection, and the message bus registers it last.
+        if (messageBus.Provider == "redis")
+            ValidateRedisConnectionString("MessageBus", messageBus.ConnectionString);
+        else if (cache.Provider == "redis")
+            ValidateRedisConnectionString("Cache", cache.ConnectionString);
+    }
+
+    private static void ValidateRabbitMQConnectionString(string? connectionString)
+    {
+        try
+        {
+            _ = new ConnectionFactory { Uri = new Uri(connectionString!) };
+        }
+        catch (Exception)
+        {
+            throw new ArgumentException("ConnectionStrings:MessageBus needs a RabbitMQ URI such as amqp://user:password@host:5672/vhost. Set it in ConnectionStrings:RabbitMQ, or as server=\"...\" in ConnectionStrings:MessageBus.");
+        }
+    }
+
+    private static void ValidateRedisConnectionString(string name, string? connectionString)
+    {
+        try
+        {
+            // The driver doesn't support URIs: it reads one as a host name that contains the credentials.
+            var endpoints = ConfigurationOptions.Parse(connectionString!).EndPoints;
+            if (endpoints.Count > 0 && !endpoints.OfType<DnsEndPoint>().Any(e => e.Host.AsSpan().ContainsAny('/', '@')))
+                return;
+        }
+        catch (Exception) { }
+
+        throw new ArgumentException($"ConnectionStrings:{name} needs a Redis connection string such as host:6379,password=...,ssl=true. Set it in ConnectionStrings:Redis, or as server=\"...\" in ConnectionStrings:{name}.");
     }
 
     private static void RegisterQueue(IServiceCollection container, QueueOptions options, bool runMaintenanceTasks)

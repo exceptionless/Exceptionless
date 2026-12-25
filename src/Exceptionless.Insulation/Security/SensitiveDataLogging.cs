@@ -198,6 +198,10 @@ public static partial class SensitiveDataLogging
         if (String.IsNullOrEmpty(connectionString))
             return connectionString;
 
+        // The other parsers accept a URI and treat its credentials as part of a key or host name.
+        if (Uri.TryCreate(connectionString, UriKind.Absolute, out var uri) && !String.IsNullOrEmpty(uri.Host))
+            return SanitizeUri(connectionString);
+
         if (String.Equals(provider, "redis", StringComparison.OrdinalIgnoreCase)
             && TrySanitizeRedisConnectionString(connectionString, out string? safeRedisConnectionString))
         {

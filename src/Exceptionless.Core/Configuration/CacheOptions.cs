@@ -21,8 +21,15 @@ public class CacheOptions
         string? cs = config.GetConnectionString("Cache");
         if (cs != null)
         {
-            options.Data = cs.ParseConnectionString();
-            options.Provider = options.Data.GetString(nameof(options.Provider));
+            var data = cs.ParseConnectionString();
+            options.Provider = data.GetString(nameof(options.Provider)).ToLowerInvariant();
+            if (options.Provider == "redis")
+            {
+                options.ConnectionString = config.GetNativeConnectionString(options.Provider, data);
+                return options;
+            }
+
+            options.Data = data;
             string? providerConnectionString = !String.IsNullOrEmpty(options.Provider) ? config.GetConnectionString(options.Provider) : null;
 
             var providerOptions = providerConnectionString.ParseConnectionString(defaultKey: "server");

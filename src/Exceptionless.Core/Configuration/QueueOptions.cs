@@ -27,8 +27,15 @@ public class QueueOptions
         string? cs = config.GetConnectionString("Queue");
         if (!String.IsNullOrWhiteSpace(cs))
         {
-            options.Data = cs.ParseConnectionString();
-            options.Provider = options.Data.GetString(nameof(options.Provider));
+            var data = cs.ParseConnectionString();
+            options.Provider = data.GetString(nameof(options.Provider)).ToLowerInvariant();
+            if (options.Provider == "redis")
+            {
+                options.ConnectionString = config.GetNativeConnectionString(options.Provider, data);
+                return options;
+            }
+
+            options.Data = data;
         }
         else
         {
@@ -46,7 +53,6 @@ public class QueueOptions
             {
                 options.Provider = "redis";
                 options.ConnectionString = redisConnectionString;
-                options.Data = redisConnectionString.ParseConnectionString();
                 return options;
             }
         }
