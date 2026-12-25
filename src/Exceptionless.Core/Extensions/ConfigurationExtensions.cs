@@ -1,4 +1,5 @@
-﻿using Microsoft.Extensions.Configuration;
+﻿using Foundatio.Utility;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Exceptionless.Core.Extensions;
@@ -42,6 +43,32 @@ public static class ConfigurationExtensions
 
         separators ??= [','];
         return value.Split(separators, StringSplitOptions.RemoveEmptyEntries).Select(s => s.Trim()).ToList();
+    }
+
+    /// <summary>
+    /// Gets a connection string in the driver's own format. An inline value wins over the one named after the provider,
+    /// and an inline server=... is only the fallback.
+    /// </summary>
+    public static string? GetNativeConnectionString(this IConfiguration config, string provider, Dictionary<string, string?> inline)
+    {
+        var shared = config.GetConnectionString(provider).ParseConnectionString(defaultKey: "server");
+        return JoinNativeConnectionString(inline)
+            ?? JoinNativeConnectionString(shared)
+            ?? shared.GetValueOrDefault("server")
+            ?? inline.GetValueOrDefault("server");
+    }
+
+    // The key=value parser splits a native value at its first "=", or returns it whole as "server" when it can't.
+    // A "server" after the native value has started belongs to it, such as in a password that contains ";server=".
+    private static string? JoinNativeConnectionString(Dictionary<string, string?> data)
+    {
+        var pairs = data
+            .Where(p => !String.Equals(p.Key, "provider", StringComparison.OrdinalIgnoreCase))
+            .SkipWhile(p => String.Equals(p.Key, "server", StringComparison.OrdinalIgnoreCase))
+            .Select(p => $"{p.Key}={p.Value}");
+
+        string native = String.Join(';', pairs);
+        return native.Length > 0 ? native : null;
     }
 
     public static Dictionary<string, object> ToDictionary(this IConfiguration section, params string[] sectionsToSkip)

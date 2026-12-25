@@ -316,7 +316,7 @@ public class SensitiveDataLoggingTests
             MessageBusOptions = new MessageBusOptions
             {
                 Provider = "rabbitmq",
-                ConnectionString = "server=amqp://rabbit-user:rabbit-password-secret-canary@rabbit.example.test:5672/vhost",
+                ConnectionString = "amqp://rabbit-user:rabbit-password-secret-canary@rabbit.example.test:5672/vhost?heartbeat=10",
                 Data = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)
                 {
                     ["provider"] = "rabbitmq",
