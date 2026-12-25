@@ -10,7 +10,7 @@ vi.mock('svelte-sonner', () => ({ toast: { dismiss: vi.fn(), error: vi.fn(), suc
 
 import OrganizationBudgetAlertCard from './organization-budget-alert-card.svelte';
 
-function organizationWith(budget_alert_settings: OrganizationBudgetAlertSettings) {
+function organizationWith(budget_alert_settings: OrganizationBudgetAlertSettings | undefined) {
     return { budget_alert_settings, id: 'organization-id' } as ViewOrganization;
 }
 
@@ -21,6 +21,22 @@ describe('OrganizationBudgetAlertCard', () => {
     });
 
     afterEach(cleanup);
+
+    it('suggests thresholds without filling them in, and requires one before turning alerts on', async () => {
+        // Arrange
+        render(OrganizationBudgetAlertCard, { organization: organizationWith(undefined) });
+        const input = screen.getByLabelText<HTMLInputElement>('Threshold percentages');
+
+        // Act
+        await fireEvent.click(screen.getByRole('switch'));
+        await fireEvent.click(screen.getByRole('button', { name: 'Save budget alerts' }));
+
+        // Assert
+        expect(await screen.findByText('Enter at least one threshold.')).toBeTruthy();
+        expect(input.value).toBe('');
+        expect(input.placeholder).toBe('For example: 50, 80');
+        expect(mutateAsync).not.toHaveBeenCalled();
+    });
 
     it('keeps unsaved edits when the organization refreshes, then follows changes made elsewhere after a save', async () => {
         // Arrange

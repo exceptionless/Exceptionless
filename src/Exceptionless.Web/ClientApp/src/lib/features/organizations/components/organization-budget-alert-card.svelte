@@ -33,7 +33,7 @@
     const form = createForm(() => ({
         defaultValues: {
             enabled: organization.budget_alert_settings?.enabled ?? false,
-            thresholds: organization.budget_alert_settings?.thresholds.join(', ') || '50, 80'
+            thresholds: organization.budget_alert_settings?.thresholds.join(', ') ?? ''
         } as BudgetAlertFormData,
         validators: {
             onSubmit: BudgetAlertSchema,
@@ -98,7 +98,7 @@
                             <Input
                                 id={field.name}
                                 name={field.name}
-                                placeholder="50, 80, 90"
+                                placeholder="For example: 50, 80"
                                 value={field.state.value}
                                 onblur={field.handleBlur}
                                 oninput={(event) => field.handleChange(event.currentTarget.value)}
