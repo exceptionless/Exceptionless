@@ -75,11 +75,15 @@ public sealed class SseConnectionManager : IDisposable
 
     /// <summary>
     /// Records an organization the user joined while connected, so the stream leaves its group when it ends.
+    /// Returns <c>false</c> when this replica does not own the connection.
     /// </summary>
-    public void AddOrganization(string connectionId, string organizationId)
+    public bool AddOrganization(string connectionId, string organizationId)
     {
-        if (_connections.TryGetValue(connectionId, out var connection))
-            connection.OrganizationIds.Add(organizationId);
+        if (!_connections.TryGetValue(connectionId, out var connection))
+            return false;
+
+        connection.OrganizationIds.Add(organizationId);
+        return true;
     }
 
     /// <summary>
