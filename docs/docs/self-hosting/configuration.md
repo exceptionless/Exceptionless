@@ -99,7 +99,7 @@ strings name a `provider`. If another connection string has the provider's name,
 | `EX_ConnectionStrings__Redis`         | `redis:6379,abortConnect=false`             | Redis, in [StackExchange.Redis format](https://stackexchange.github.io/StackExchange.Redis/Configuration). When set, the cache, queues, and message bus use it unless you configure them separately. |
 | `EX_ConnectionStrings__Cache`         | `provider=redis`                            | The shared cache. `redis` is the only provider. Without Redis, each process keeps its own in-memory cache.                                                                                           |
 | `EX_ConnectionStrings__Queue`         | `provider=redis`                            | The work queues. See [Queues](#queues).                                                                                                                                                              |
-| `EX_ConnectionStrings__MessageBus`    | `provider=redis`                            | The message bus between processes: `redis` or `rabbitmq`.                                                                                                                                            |
+| `EX_ConnectionStrings__MessageBus`    | `provider=redis`                            | The message bus between processes: `redis` or `rabbitmq`. See [RabbitMQ](#rabbitmq).                                                                                                                 |
 | `EX_ConnectionStrings__Storage`       | `provider=folder;path=/app/storage`         | File storage. See [Storage](#storage). The `app` and all-in-one images default to this example; without it, files are kept in memory.                                                                |
 | `EX_ConnectionStrings__Email`         | `smtp://user:password@smtp.example.com:587` | The SMTP server. See [Email](#email).                                                                                                                                                                |
 | `EX_ConnectionStrings__OAuth`         | `GitHubId=...;GitHubSecret=...`             | Sign-in providers and Slack. See [Sign-in providers](#sign-in-providers).                                                                                                                            |
@@ -129,6 +129,19 @@ Add these keys to the Elasticsearch connection string, for example
 | `azurestorage` | An Azure Storage connection string   | Azure Storage queues. You can also set `EX_ConnectionStrings__AzureQueues` to an Azure Storage connection string instead.                                                                                                                                                                                                           |
 
 Without a queue provider, queues are kept in memory and work only when everything runs in one process.
+
+### RabbitMQ {#rabbitmq}
+
+RabbitMQ can replace Redis as the message bus, but not as the queue or cache. Set the provider, then give the
+[RabbitMQ URI](https://www.rabbitmq.com/docs/uri-spec) its own connection string:
+
+```yaml
+EX_ConnectionStrings__Redis: redis:6379,abortConnect=false
+EX_ConnectionStrings__MessageBus: provider=rabbitmq
+EX_ConnectionStrings__RabbitMQ: amqps://exceptionless:p%40ssword@rabbitmq.example.com:5671/my%2Fvhost
+```
+
+Percent-encode special characters in the user name, password, and virtual host, such as `%40` for `@` and `%2F` for `/`.
 
 ### Storage {#storage}
 
