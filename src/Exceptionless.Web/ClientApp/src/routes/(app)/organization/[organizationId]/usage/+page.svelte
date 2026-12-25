@@ -10,6 +10,7 @@
     import { Skeleton } from '#comp/ui/skeleton/index.ts';
     import { ChangePlanDialog } from '#features/billing/index.ts';
     import { getOrganizationQuery } from '#features/organizations/api.svelte.ts';
+    import OrganizationBudgetAlertCard from '#features/organizations/components/organization-budget-alert-card.svelte';
     import UsageChart from '#features/organizations/components/usage-chart.svelte';
     import { getNextBillingDateUtc, getRemainingEventLimit, ORGANIZATION_USAGE_REFETCH_INTERVAL_MS } from '#features/organizations/utils.ts';
     import { formatLongDate } from '#shared/dates.ts';
@@ -89,7 +90,13 @@
 
             <UsageChart data={chartData} />
 
-            <Small class="text-xs">The usage data above is refreshed periodically and may not reflect current totals.</Small>
+            <Small class="block text-xs">The usage data above is refreshed periodically and may not reflect current totals.</Small>
+
+            {#if organizationQuery.data}
+                {#key organizationQuery.data.id}
+                    <OrganizationBudgetAlertCard organization={organizationQuery.data} />
+                {/key}
+            {/if}
         </div>
     {/if}
 </div>
