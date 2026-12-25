@@ -1,5 +1,6 @@
 using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Models;
+using Foundatio.AsyncEx;
 using Foundatio.Caching;
 using Foundatio.Serializer;
 
@@ -19,6 +20,9 @@ public class ProjectEventLimitService(UsageService usageService, ICacheClient ca
     // Longer than the event post queue holds a post for one worker, so a reservation only expires after its worker died.
     private static readonly TimeSpan _reservationLifetime = TimeSpan.FromMinutes(10);
     private static readonly TimeSpan _stateLifetime = TimeSpan.FromHours(8);
+
+    // The in-memory cache can lose updates when two threads replace the same value, so this process saves one at a time.
+    private readonly AsyncLock _saveLock = new();
 
     /// <summary>
     /// Reserves up to <paramref name="eventCount"/> events and returns how many the project can still accept.
@@ -74,11 +78,14 @@ public class ProjectEventLimitService(UsageService usageService, ICacheClient ca
 
             // Losing a race means that another worker changed the state, so apply the update to the new state.
             string updated = serializer.SerializeToString(state)!;
-            bool isSaved = current.HasValue
-                ? updated == current.Value || await cacheClient.ReplaceIfEqualAsync(key, updated, current.Value, _stateLifetime)
-                : await cacheClient.AddAsync(key, updated, _stateLifetime);
-            if (isSaved)
-                return;
+            using (await _saveLock.LockAsync())
+            {
+                bool isSaved = current.HasValue
+                    ? updated == current.Value || await cacheClient.ReplaceIfEqualAsync(key, updated, current.Value, _stateLifetime)
+                    : await cacheClient.AddAsync(key, updated, _stateLifetime);
+                if (isSaved)
+                    return;
+            }
         }
     }
 
