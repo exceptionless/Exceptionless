@@ -1262,8 +1262,26 @@ test('saved view loads server state and protects drafts when the current-user lo
     expect(await page.evaluate((key) => window.sessionStorage.getItem(key), draftKey)).not.toBeNull();
 });
 
+// A push message can make the page refetch at any time, even right before a full page load. The browser then
+// cancels that request after the new document responds and before it replaces the old one. Drop only those aborts.
 function captureFailedApiRequests(page: Page): { error: null | string; method: string; url: string }[] {
     const failures: { error: null | string; method: string; url: string }[] = [];
+    let failureCountBeforePageLoad: null | number = null;
+
+    page.on('response', (response) => {
+        if (response.request().isNavigationRequest() && response.frame() === page.mainFrame()) {
+            failureCountBeforePageLoad = failures.length;
+        }
+    });
+    page.on('framenavigated', (frame) => {
+        if (frame !== page.mainFrame() || failureCountBeforePageLoad === null) {
+            return;
+        }
+
+        const pageLoadFailures = failures.splice(failureCountBeforePageLoad);
+        failures.push(...pageLoadFailures.filter((failure) => failure.error !== 'net::ERR_ABORTED'));
+        failureCountBeforePageLoad = null;
+    });
     page.on('requestfailed', (request: Request) => {
         if (isApplicationApiRequest(request)) {
             failures.push({
