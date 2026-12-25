@@ -43,13 +43,27 @@ describe('Event reference page', () => {
         mocks.page.params.referenceId = referenceId;
         mocks.queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
         fetch = vi.fn<typeof globalThis.fetch>();
-        mocks.useFetchClient.mockReturnValue(new FetchClient({ baseUrl: 'http://localhost/api/v2/', fetch }));
+        const client = new FetchClient({ baseUrl: 'http://localhost/api/v2/', fetch });
+        // The app layout reads the total from this header.
+        client.use(async (context, next) => {
+            await next();
+            const total = context.response?.headers.get('X-Result-Count');
+            if (context.response && total) {
+                context.response.meta.total = parseInt(total);
+            }
+        });
+        mocks.useFetchClient.mockReturnValue(client);
     });
 
-    function respondWith(directEventIds: string[], childEventIds: string[]) {
+    function respondWith(directEventIds: string[], childEventIds: string[], totalChildren = childEventIds.length) {
         fetch.mockImplementation(async (input) => {
-            const ids = new URL((input as Request).url).pathname === directPath ? directEventIds : childEventIds;
-            return Response.json(ids.map((id) => ({ id })));
+            const url = new URL((input as Request).url);
+            const ids = url.pathname === directPath ? directEventIds : childEventIds;
+            const headers = url.searchParams.get('include') === 'total' ? { 'X-Result-Count': `${totalChildren}` } : undefined;
+            return Response.json(
+                ids.map((id) => ({ id })),
+                { headers }
+            );
         });
     }
 
@@ -88,6 +102,20 @@ describe('Event reference page', () => {
         const listUrl = new URL(screen.getByRole('link', { name: 'View In Events' }).getAttribute('href')!, 'http://localhost');
         expect(listUrl.searchParams.get('filter')).toBe(`ref.parent:"${referenceId}"`);
         expect(listUrl.searchParams.get('time')).toBe('all');
+    });
+
+    it('says how many children there are when only the latest are listed', async () => {
+        // Arrange
+        const childEventIds = Array.from({ length: 20 }, (_, index) => `child-event-${index}`);
+        respondWith([], childEventIds, 21);
+
+        // Act
+        render(EventReferencePage);
+
+        // Assert
+        await screen.findByText('No event has this reference ID. Showing the latest 20 of 21 events that name it as their parent.');
+        expect(screen.getAllByRole('link', { name: 'Open Event' })).toHaveLength(20);
+        expect(requestedUrls()[1]!.searchParams.get('include')).toBe('total');
     });
 
     it('says nothing was found when neither lookup matches', async () => {

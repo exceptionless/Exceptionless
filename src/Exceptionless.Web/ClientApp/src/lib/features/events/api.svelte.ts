@@ -407,7 +407,7 @@ export function getEventQuery(request: GetEventRequest) {
 export function getEventsByReferenceQuery(request: GetEventsByReferenceRequest) {
     return createQuery<EventsByReference, ProblemDetails>(() => ({
         enabled: () => !!accessToken.current && !!request.route.referenceId,
-        queryFn: async () => {
+        queryFn: async ({ signal }: { signal: AbortSignal }) => {
             const client = useFetchClient();
             const { projectId, referenceId } = request.route;
             const eventsPath = projectId ? `projects/${projectId}/events` : 'events';
@@ -424,7 +424,8 @@ export function getEventsByReferenceQuery(request: GetEventsByReferenceRequest) 
             };
 
             const response = await client.getJSON<EventSummaryModel<SummaryTemplateKeys>[]>(`${eventsPath}/by-ref/${encodeURIComponent(referenceId ?? '')}`, {
-                params
+                params,
+                signal
             });
             const events = response.data!;
             if (events.length > 0) {
@@ -442,7 +443,8 @@ export function getEventsByReferenceQuery(request: GetEventsByReferenceRequest) 
                     ...params,
                     filter: `ref.parent:"${referenceId}"`,
                     include: 'total'
-                }
+                },
+                signal
             });
             const childEvents = childResponse.data!;
             return {
