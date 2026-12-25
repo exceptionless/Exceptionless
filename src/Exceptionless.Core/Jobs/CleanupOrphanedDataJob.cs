@@ -24,9 +24,14 @@ using LogLevel = Microsoft.Extensions.Logging.LogLevel;
 
 namespace Exceptionless.Core.Jobs;
 
+public sealed record CleanupOrphanedDataJobOptions(bool IncludeAllHistory);
+
 [Job(Description = "Deletes orphaned data.", IsContinuous = false)]
 public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
 {
+    private const string LastFullCheckCacheKey = $"{nameof(CleanupOrphanedDataJob)}:last-full-check";
+    private static readonly TimeSpan FullCheckInterval = TimeSpan.FromDays(7);
+    private readonly bool _includeAllHistory;
     private readonly ExceptionlessElasticConfiguration _config;
     private readonly ElasticsearchClient _elasticClient;
     private readonly IStackRepository _stackRepository;
@@ -39,9 +44,11 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
         IEventRepository eventRepository, ICacheClient cacheClient, ILockProvider lockProvider,
         TimeProvider timeProvider,
         IResiliencePolicyProvider resiliencePolicyProvider,
-        ILoggerFactory loggerFactory
+        ILoggerFactory loggerFactory,
+        CleanupOrphanedDataJobOptions? options = null
     ) : base(timeProvider, resiliencePolicyProvider, loggerFactory)
     {
+        _includeAllHistory = options?.IncludeAllHistory is true;
         _config = config;
         _elasticClient = config.Client;
         _stackRepository = stackRepository;
@@ -57,19 +64,33 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
 
     protected override async Task<JobResult> RunInternalAsync(JobContext context)
     {
-        await DeleteOrphanedEventsByStackAsync(context);
-        await DeleteOrphanedEventsByProjectAsync(context);
-        await DeleteOrphanedEventsByOrganizationAsync(context);
+        // Between full checks, only events ingested since the last one are searched. An orphan those runs miss is found by the next full check.
+        var startedUtc = _timeProvider.GetUtcNow().UtcDateTime;
+        var lastFullCheckUtc = await _cacheClient.GetAsync<DateTime>(LastFullCheckCacheKey);
+        bool isFullCheck = _includeAllHistory
+            || !lastFullCheckUtc.HasValue
+            || lastFullCheckUtc.Value > startedUtc
+            || startedUtc - lastFullCheckUtc.Value > FullCheckInterval;
+        DateTime? ingestedSinceUtc = isFullCheck ? null : lastFullCheckUtc.Value;
+
+        _logger.LogInformation("Checking for orphaned events ingested since {IngestedSinceUtc}", ingestedSinceUtc?.ToString("O") ?? "the beginning");
+
+        await DeleteOrphanedEventsByStackAsync(context, ingestedSinceUtc);
+        await DeleteOrphanedEventsByProjectAsync(context, ingestedSinceUtc);
+        await DeleteOrphanedEventsByOrganizationAsync(context, ingestedSinceUtc);
+
+        if (isFullCheck)
+            await _cacheClient.SetAsync(LastFullCheckCacheKey, startedUtc);
 
         await FixDuplicateStacks(context);
 
         return JobResult.Success;
     }
 
-    public async Task DeleteOrphanedEventsByStackAsync(JobContext context)
+    public async Task DeleteOrphanedEventsByStackAsync(JobContext context, DateTime? ingestedSinceUtc = null)
     {
         // get approximate number of unique stack ids
-        var stackCardinality = await SearchEventsAsync(s => s
+        var stackCardinality = await SearchEventsAsync(ingestedSinceUtc, s => s
             .Indices(GetEventIndexPattern())
             .Size(0)
             .AddAggregation("cardinality_stack_id", a => a.Cardinality(c => c.Field(f => f.StackId).PrecisionThreshold(40000))), "counting stack IDs");
@@ -89,7 +110,7 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
         {
             await RenewLockAsync(context);
 
-            var stackIdTerms = await SearchEventsAsync(s => s
+            var stackIdTerms = await SearchEventsAsync(ingestedSinceUtc, s => s
                 .Indices(GetEventIndexPattern())
                 .Size(0)
                 .AddAggregation("terms_stack_id", a => a.Terms(c => c.Field(f => f.StackId).Include(new TermsInclude(batchNumber, buckets)).Size(batchSize * 2))), "listing stack IDs");
@@ -116,10 +137,10 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
         _logger.LogInformation("Found {OrphanedEventCount} orphaned events from missing stacks out of {StackIdCount}", totalOrphanedEventCount, totalStackIds);
     }
 
-    public async Task DeleteOrphanedEventsByProjectAsync(JobContext context)
+    public async Task DeleteOrphanedEventsByProjectAsync(JobContext context, DateTime? ingestedSinceUtc = null)
     {
         // get approximate number of unique project ids
-        var projectCardinality = await SearchEventsAsync(s => s
+        var projectCardinality = await SearchEventsAsync(ingestedSinceUtc, s => s
             .Indices(GetEventIndexPattern())
             .Size(0)
             .AddAggregation("cardinality_project_id", a => a.Cardinality(c => c.Field(f => f.ProjectId).PrecisionThreshold(40000))), "counting project IDs");
@@ -139,7 +160,7 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
         {
             await RenewLockAsync(context);
 
-            var projectIdTerms = await SearchEventsAsync(s => s
+            var projectIdTerms = await SearchEventsAsync(ingestedSinceUtc, s => s
                 .Indices(GetEventIndexPattern())
                 .Size(0)
                 .AddAggregation("terms_project_id", a => a.Terms(c => c.Field(f => f.ProjectId).Include(new TermsInclude(batchNumber, buckets)).Size(batchSize * 2))), "listing project IDs");
@@ -166,10 +187,10 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
         _logger.LogInformation("Found {OrphanedEventCount} orphaned events from missing projects out of {ProjectIdCount}", totalOrphanedEventCount, totalProjectIds);
     }
 
-    public async Task DeleteOrphanedEventsByOrganizationAsync(JobContext context)
+    public async Task DeleteOrphanedEventsByOrganizationAsync(JobContext context, DateTime? ingestedSinceUtc = null)
     {
         // get approximate number of unique organization ids
-        var organizationCardinality = await SearchEventsAsync(s => s
+        var organizationCardinality = await SearchEventsAsync(ingestedSinceUtc, s => s
             .Indices(GetEventIndexPattern())
             .Size(0)
             .AddAggregation("cardinality_organization_id", a => a.Cardinality(c => c.Field(f => f.OrganizationId).PrecisionThreshold(40000))), "counting organization IDs");
@@ -189,7 +210,7 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
         {
             await RenewLockAsync(context);
 
-            var organizationIdTerms = await SearchEventsAsync(s => s
+            var organizationIdTerms = await SearchEventsAsync(ingestedSinceUtc, s => s
                 .Indices(GetEventIndexPattern())
                 .Size(0)
                 .AddAggregation("terms_organization_id", a => a.Terms(c => c.Field(f => f.OrganizationId).Include(new TermsInclude(batchNumber, buckets)).Size(batchSize * 2))), "listing organization IDs");
@@ -216,9 +237,15 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
         _logger.LogInformation("Found {OrphanedEventCount} orphaned events from missing organizations out of {OrganizationIdCount}", totalOrphanedEventCount, totalOrganizationIds);
     }
 
-    private async Task<SearchResponse<PersistentEvent>> SearchEventsAsync(Action<SearchRequestDescriptor<PersistentEvent>> search, string operation)
+    // Only the search for candidates is bounded. Once a parent is known to be missing, all of its events are deleted.
+    private async Task<SearchResponse<PersistentEvent>> SearchEventsAsync(DateTime? ingestedSinceUtc, Action<SearchRequestDescriptor<PersistentEvent>> search, string operation)
     {
-        var response = await _elasticClient.SearchAsync(search);
+        var response = await _elasticClient.SearchAsync<PersistentEvent>(s =>
+        {
+            search(s);
+            if (ingestedSinceUtc.HasValue)
+                s.Query(q => q.Range(r => r.Date(d => d.Field(e => e.CreatedUtc).Gte(ingestedSinceUtc.Value))));
+        });
         _logger.LogRequest(response);
         EnsureCompleteSearch(response, operation);
 

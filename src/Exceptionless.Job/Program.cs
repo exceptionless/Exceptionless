@@ -144,6 +144,9 @@ public class Program
         if (options is { CleanupData: true, AllJobs: false })
             services.AddJob<CleanupDataJob>();
 
+        if (options.CleanupAllHistory)
+            services.AddSingleton(new CleanupOrphanedDataJobOptions(IncludeAllHistory: true));
+
         if (options is { CleanupOrphanedData: true, AllJobs: true })
             services.AddCronJob<CleanupOrphanedDataJob>("45 */8 * * *");
         if (options is { CleanupOrphanedData: true, AllJobs: false })

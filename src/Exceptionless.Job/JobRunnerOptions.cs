@@ -16,8 +16,19 @@ public class JobRunnerOptions
             return;
         }
 
+        if (args.Length == 2
+            && String.Equals(args[0], nameof(CleanupOrphanedData), StringComparison.OrdinalIgnoreCase)
+            && String.Equals(args[1], "--all-history", StringComparison.OrdinalIgnoreCase))
+        {
+            CleanupOrphanedData = true;
+            CleanupAllHistory = true;
+            JobName = nameof(CleanupOrphanedData);
+            ConfigurationArguments = [];
+            return;
+        }
+
         if (args.Length > 1)
-            throw new ArgumentException("Specify one named job, no arguments to run all jobs, or 'Migration --rerun <id>' to rerun a supported migration.");
+            throw new ArgumentException("Specify one named job, no arguments to run all jobs, 'CleanupOrphanedData --all-history', or 'Migration --rerun <id>'.");
 
         ConfigurationArguments = args;
 
@@ -99,6 +110,7 @@ public class JobRunnerOptions
     public string JobName { get; } = "All";
     public string[] ConfigurationArguments { get; }
     public bool AllJobs { get; }
+    public bool CleanupAllHistory { get; }
     public bool CleanupData { get; }
     public bool CleanupOrphanedData { get; }
     public bool CloseInactiveSessions { get; }

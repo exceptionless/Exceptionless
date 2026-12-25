@@ -169,3 +169,14 @@ name from the **Name** column. With the [Docker Compose setup](/docs/self-hostin
 ```bash
 docker compose run --rm jobs Migration --rerun MIGRATION_NAME
 ```
+
+### Recheck all events for orphans
+
+Orphan cleanup deletes events whose stack, project, or organization no longer exists. It checks every retained event
+when its last full check is more than seven days old or unknown. Runs in between only search events ingested since that
+full check. To check every retained event now, for example after restoring a backup or removing data by hand, run the
+job once with the same configuration as your jobs process:
+
+```bash
+docker compose run --rm jobs CleanupOrphanedData --all-history
+```
