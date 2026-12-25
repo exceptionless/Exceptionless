@@ -225,6 +225,47 @@ public sealed class EnvironmentManagementPipelineTests : IntegrationTestsBase
         Assert.False((await _stackRepository.GetByIdAsync(dev.Stack.Id))!.IsNewNotificationPending);
     }
 
+    [Theory]
+    [InlineData(false, 0, 1)]
+    [InlineData(true, 1, 2)]
+    public async Task ProcessAsync_WhenStackIsKnown_LooksUpWebHooksOnlyForCriticalEvents(bool critical, int expectedLookups, int expectedWebHooks)
+    {
+        // Arrange
+        await AddWebHookAsync();
+        var project = await ConfigureProjectAsync(_ => { });
+        var first = await RunAsync(project, "production");
+        var webHooks = DispatchProxy.Create<IWebHookRepository, CountingWebHookRepositoryProxy>();
+        var counter = (CountingWebHookRepositoryProxy)(object)webHooks;
+        counter.Inner = _webHookRepository;
+        var action = ActivatorUtilities.CreateInstance<QueueNotificationAction>(GetService<IServiceProvider>(), webHooks);
+        var ev = NewEvent("production", "test");
+        ev.StackId = first.Stack!.Id;
+        if (critical)
+            ev.Tags!.Add(Event.KnownTags.Critical);
+        var context = new EventContext(ev, await GetOrganizationAsync(), project) { Stack = await _stackRepository.GetByIdAsync(first.Stack.Id) };
+
+        // Act
+        await action.ProcessAsync(context);
+
+        // Assert
+        Assert.Equal(expectedLookups, counter.Lookups);
+        Assert.Equal(expectedWebHooks, (await _webHookQueue.GetQueueStatsAsync()).Enqueued);
+    }
+
+    private class CountingWebHookRepositoryProxy : DispatchProxy
+    {
+        public IWebHookRepository Inner { get; set; } = null!;
+        public int Lookups { get; private set; }
+
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
+        {
+            if (String.Equals(targetMethod!.Name, nameof(IWebHookRepository.GetByOrganizationIdOrProjectIdAsync), StringComparison.Ordinal))
+                Lookups++;
+
+            return targetMethod.Invoke(Inner, args);
+        }
+    }
+
     private class FailingEnqueueProxy : DispatchProxy
     {
         protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
