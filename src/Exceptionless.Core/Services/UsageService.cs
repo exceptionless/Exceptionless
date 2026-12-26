@@ -598,6 +598,18 @@ public class UsageService : IAssistantUsageRecorder
         return Math.Max(eventsLeftInBucket, 0);
     }
 
+    /// <summary>
+    /// Gets the current bucket and how many events the organization can store in it. Returns null when the organization is not
+    /// throttled, such as on small plans and on the last day of a month.
+    /// </summary>
+    public (int Bucket, int EventLimit)? GetThrottledBucket(Organization organization)
+    {
+        var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
+        int maxEventsPerMonth = organization.GetMaxEventsPerMonthWithBonus(_timeProvider);
+        int bucketLimit = GetBucketEventLimit(maxEventsPerMonth, utcNow);
+        return bucketLimit == maxEventsPerMonth ? null : (GetCurrentBucket(utcNow), bucketLimit);
+    }
+
     public async Task IncrementTotalAsync(string organizationId, string projectId, int eventCount = 1)
     {
         if (eventCount <= 0)

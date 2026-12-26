@@ -89,7 +89,7 @@ public sealed record ProjectDailySummaryEmail(
     string MostFrequentUrl,
     string NewestUrl,
     string NotificationSettingsUrl,
-    // Set when the project has its own event limit. Blocked events are not counted by limit, so the email then covers both.
+    // Set when the project has its own event limit or is sampled. Blocked events are not counted by cause, so the email then names every cause.
     string? LimitedProjectUsageUrl = null)
     : EmailTemplate(
         Subject,

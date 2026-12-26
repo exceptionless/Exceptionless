@@ -49,7 +49,7 @@ public class QueueNotificationAction : EventPipelineActionBase
         // pending from a non-notifying environment can't report it a second time.
         bool isRegression = ctx.IsRegression
             ? await _stackRepository.TryReserveNotificationAsync(ctx.Stack, PendingStackNotification.Regression)
-            : IsAfterFix(ctx) && await ClaimPendingAsync(ctx, PendingStackNotification.Regression);
+            : IsAfterFix(ctx, _semanticVersionParser) && await ClaimPendingAsync(ctx, PendingStackNotification.Regression);
         if (ShouldQueueNotification(ctx, isNew, isRegression))
         {
             try
@@ -155,13 +155,13 @@ public class QueueNotificationAction : EventPipelineActionBase
     /// A deferred regression is only reported by an occurrence that is itself past the fix. Once the stack is regressed, the regression check
     /// no longer filters older versions, so an occurrence from before the fix must not claim a regression first seen in another environment.
     /// </summary>
-    private bool IsAfterFix(EventContext ctx)
+    public static bool IsAfterFix(EventContext ctx, SemanticVersionParser semanticVersionParser)
     {
         var stack = ctx.Stack!;
         if (!String.IsNullOrEmpty(stack.FixedInVersion))
         {
-            var fixedInVersion = _semanticVersionParser.Parse(stack.FixedInVersion);
-            var version = _semanticVersionParser.Parse(ctx.Event.GetVersion()) ?? _semanticVersionParser.Default;
+            var fixedInVersion = semanticVersionParser.Parse(stack.FixedInVersion);
+            var version = semanticVersionParser.Parse(ctx.Event.GetVersion()) ?? semanticVersionParser.Default;
             return fixedInVersion is null || version >= fixedInVersion;
         }
 
