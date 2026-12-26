@@ -409,7 +409,7 @@ public partial class EventEndpointTests
         using var postResponse = await client.PostAsync($"/{path}", content, TestCancellationToken);
         await job.RunAsync(TestCancellationToken);
         await RefreshDataAsync();
-        var ev = (await _eventRepository.GetAllAsync()).Documents.Single(e => e.ReferenceId == "old-sdk-001");
+        var ev = (await _eventRepository.GetAllAsync()).Documents.Single(e => String.Equals(e.ReferenceId, "old-sdk-001", StringComparison.Ordinal));
         var response = await SendRequestAsync(r => r
             .AsGlobalAdminUser()
             .AppendPath("events")
