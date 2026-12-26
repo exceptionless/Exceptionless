@@ -64,6 +64,6 @@
     });
 </script>
 
-{#if stackQuery.isSuccess && stackQuery.data.project_id === projectId}
+{#if stackQuery.data?.project_id === projectId}
     <StackDetails {filterChanged} {handleError} onDeleted={handleDeleted} {stackId} />
 {/if}

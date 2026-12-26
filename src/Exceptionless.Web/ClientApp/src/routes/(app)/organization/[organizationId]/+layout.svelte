@@ -2,8 +2,10 @@
     import { goto } from '$app/navigation';
     import { resolve } from '$app/paths';
     import { page } from '$app/state';
+    import { isHttpError } from '@sveltejs/kit';
     import { toast } from 'svelte-sonner';
 
+    import ErrorMessage from '#comp/error-message.svelte';
     import { A, H3 } from '#comp/typography/index.ts';
     import { accessToken } from '#features/auth/index.svelte.ts';
     import { getOrganizationQuery } from '#features/organizations/api.svelte.ts';
@@ -39,13 +41,14 @@
     const currentPath = $derived(page.url.pathname);
 
     $effect(() => {
-        if (organizationQuery.isError) {
+        // Only a 404 means the organization is missing or inaccessible. After any other failure, stay on the page.
+        if (isHttpError(organizationQuery.error, 404)) {
             toast.error(`The organization "${organizationId}" could not be found.`);
             goto(resolve('/(app)/organization/list'));
             return;
         }
 
-        if (organizationQuery.isSuccess) {
+        if (organizationQuery.data) {
             organization.current = organizationQuery.data.id;
         }
     });
@@ -55,13 +58,13 @@
     <div class="flex items-start justify-between">
         <div class="flex flex-col gap-1">
             <H3 class="flex flex-wrap items-center gap-x-1">
-                {#if organizationQuery.isSuccess}
+                {#if organizationQuery.data}
                     <span>{organizationQuery.data.name}</span>
                 {/if}
                 <span class="shrink-0">Settings</span>
             </H3>
         </div>
-        {#if organizationQuery.isSuccess}
+        {#if organizationQuery.data}
             <GlobalUser>
                 <OrganizationAdminActionsDropdownMenu organization={organizationQuery.data} />
             </GlobalUser>
@@ -83,8 +86,10 @@
                 </A>
             {/each}
         </nav>
-        {#if organizationQuery.isSuccess}
+        {#if organizationQuery.data}
             {@render children()}
+        {:else if organizationQuery.isLoadingError}
+            <ErrorMessage message="Unable to load organization data." />
         {/if}
     </div>
 </div>

@@ -4,6 +4,7 @@
     import { goto } from '$app/navigation';
     import { resolve } from '$app/paths';
     import { page } from '$app/state';
+    import { isHttpError } from '@sveltejs/kit';
     import { toast } from 'svelte-sonner';
 
     import type { PersistentEvent } from '#features/events/models/index.ts';
@@ -25,6 +26,11 @@
 
     async function handleError(problem: ProblemDetails) {
         if (showBillingDialogOnUpgradeProblem(problem, organization.current)) {
+            return;
+        }
+
+        if (!isHttpError(problem, 404)) {
+            toast.error('Unable to load event details.');
             return;
         }
 
