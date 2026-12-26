@@ -407,8 +407,7 @@ export function getEventsByReferenceQuery(request: GetEventsByReferenceRequest) 
                       }
                     : {}),
                 limit: 20,
-                mode: 'summary',
-                page: 1
+                mode: 'summary'
             };
 
             const response = await client.getJSON<EventSummaryModel<SummaryTemplateKeys>[]>(`events/by-ref/${encodeURIComponent(referenceId ?? '')}`, {

@@ -3,6 +3,7 @@
     import { resolve } from '$app/paths';
     import { page } from '$app/state';
 
+    import Number from '#comp/formatters/number.svelte';
     import { A, H3, Muted } from '#comp/typography/index.ts';
     import { Button } from '#comp/ui/button/index.ts';
     import { Spinner } from '#comp/ui/spinner/index.ts';
@@ -65,10 +66,13 @@
         <div class="flex items-center justify-between gap-4">
             <Muted>
                 {#if isParentReference}
-                    No event has this reference ID. Showing {total > events.length ? `the latest ${events.length} of ${total} ` : ''}events that name it as
-                    their parent.
+                    No event has this reference ID. Showing
+                    {#if total > events.length}
+                        the latest <Number value={events.length} /> of <Number value={total} />
+                    {/if}
+                    events that name it as their parent.
                 {:else}
-                    Found {events.length} events for this reference.
+                    Found <Number value={events.length} /> events for this reference.
                 {/if}
             </Muted>
             <Button variant="secondary" href={eventListHref}>View In Events</Button>
