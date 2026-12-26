@@ -286,24 +286,24 @@
 
         const previousHref = savedViewHref(activeView);
         const { pathname } = getVisibleUrl();
-        let result: SavedView;
         try {
-            result = await updateMutation.mutateAsync({
+            const result = await updateMutation.mutateAsync({
                 name,
                 slug
             });
+            isRenameDialogOpen = false;
+            toast.success(`View renamed to "${result.name}".`);
+
+            // Follow the new URL only if the user has not left the view, or started to, while it was saving.
+            const href = savedViewHref(result);
+            const url = navigating.to?.url ?? getVisibleUrl();
+            if (href !== previousHref && url.pathname === pathname) {
+                await goto(`${href}${url.search}${url.hash}`, {
+                    replace: true
+                });
+            }
         } catch (error) {
             toast.error(getErrorMessage(error, 'Failed to rename view. Please try again.'));
-            return;
-        }
-
-        isRenameDialogOpen = false;
-        // Follow the new URL only if the user has not left the view, or started to, while it was saving.
-        const url = navigating.to?.url ?? getVisibleUrl();
-        if (savedViewHref(result) !== previousHref && url.pathname === pathname) {
-            await openRenamedView(result, pathname, url);
-        } else {
-            toast.success(`View renamed to "${result.name}".`);
         }
     }
 
@@ -374,25 +374,6 @@
     async function openRenameDialog() {
         await tick();
         isRenameDialogOpen = true;
-    }
-
-    async function openRenamedView(renamedView: SavedView, previousPathname: string, url = getVisibleUrl()) {
-        // The user may have changed filters or left the view before retrying from the toast.
-        const isStillOpen = url.pathname === previousPathname;
-        const href = savedViewHref(renamedView);
-        try {
-            await goto(isStillOpen ? `${href}${url.search}${url.hash}` : href, {
-                replace: isStillOpen
-            });
-            toast.success(`View renamed to "${renamedView.name}".`);
-        } catch {
-            toast.error('View renamed, but the new URL could not be opened.', {
-                action: {
-                    label: 'Open renamed view',
-                    onClick: () => openRenamedView(renamedView, previousPathname)
-                }
-            });
-        }
     }
 
     async function openSaveDialog() {

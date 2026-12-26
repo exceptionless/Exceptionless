@@ -1,4 +1,5 @@
-import { QueryClient } from '@tanstack/svelte-query';
+import type { QueryClient } from '@tanstack/svelte-query';
+
 import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -31,7 +32,6 @@ describe('SavedViewPicker rename', () => {
     beforeEach(async () => {
         organization.current = 'organization-1';
         savedViews = [errorsView, otherView];
-        client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
         shallowRouting.reset('/event/errors?time=30d&project=project-1#latest');
         mocks.getJSON.mockImplementation(async (url: string) => ({
             data: url === 'users/me' ? { id: 'user-1' } : url.endsWith('/saved-views/events') ? savedViews : []
@@ -41,7 +41,7 @@ describe('SavedViewPicker rename', () => {
             savedViews = [renamedView, otherView];
             return { data: renamedView };
         });
-        render(SavedViewPickerTestHarness, { client });
+        client = render(SavedViewPickerTestHarness).component.client;
         await screen.findByText('Errors ready');
     });
 
@@ -142,35 +142,5 @@ describe('SavedViewPicker rename', () => {
         // Assert
         await vi.waitFor(() => expect(mocks.toast.success).toHaveBeenCalledExactlyOnceWith('View renamed to "Failures".'));
         expect(shallowRouting.goto).not.toHaveBeenCalled();
-    });
-
-    it.each([
-        { href: '/event/failures?time=90d', reason: 'with the current filters while the view is still open', replace: true, visited: '/event/errors?time=90d' },
-        { href: '/event/failures', reason: 'as a new entry after the user moved elsewhere', replace: false, visited: '/stack' }
-    ])('offers the new URL after a failed navigation and opens it $reason', async ({ href, replace, visited }) => {
-        // Arrange
-        shallowRouting.goto.mockRejectedValueOnce(new Error('navigation failed'));
-
-        // Act
-        await rename('Failures', 'failures');
-
-        // Assert
-        await vi.waitFor(() =>
-            expect(mocks.toast.error).toHaveBeenCalledExactlyOnceWith('View renamed, but the new URL could not be opened.', {
-                action: { label: 'Open renamed view', onClick: expect.any(Function) }
-            })
-        );
-        expect(shallowRouting.goto).toHaveBeenCalledExactlyOnceWith(renamedHref, { replace: true });
-        expect(screen.queryByRole('dialog', { name: 'Rename View' })).not.toBeInTheDocument();
-        expect(screen.getByText('Failures ready')).toBeInTheDocument();
-
-        // Act
-        shallowRouting.visit(visited);
-        await mocks.toast.error.mock.calls[0]![1].action.onClick();
-
-        // Assert
-        expect(shallowRouting.goto).toHaveBeenCalledTimes(2);
-        expect(shallowRouting.goto).toHaveBeenLastCalledWith(href, { replace });
-        expect(mocks.patchJSON).toHaveBeenCalledOnce();
     });
 });

@@ -452,10 +452,9 @@
     let isInternalFilterUpdate = false;
     let keepSelectionOnInternalFilterUpdate = false;
     watch(
-        [() => page.url.pathname, () => getSessionListFilterQueryParams(), () => savedViewsState.activeSavedView],
-        ([pathname, currentQueryParams, activeSavedView], [previousPathname, previousQueryParams, previousSavedView]) => {
-            // A renamed view has a new path but is still the same view.
-            const savedViewChanged = activeSavedView?.id !== previousSavedView?.id || (!activeSavedView && pathname !== previousPathname);
+        [() => getSessionListFilterQueryParams(), () => savedViewsState.activeSavedView],
+        ([currentQueryParams, activeSavedView], [previousQueryParams, previousSavedView]) => {
+            const savedViewChanged = activeSavedView?.id !== previousSavedView?.id;
             const queryChanged = JSON.stringify(currentQueryParams) !== JSON.stringify(previousQueryParams);
             const keepSelection = isInternalFilterUpdate && keepSelectionOnInternalFilterUpdate && !savedViewChanged;
             keepSelectionOnInternalFilterUpdate = false;

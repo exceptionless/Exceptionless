@@ -2,16 +2,20 @@
     import type { StockFeatures, Table } from '@tanstack/svelte-table';
 
     import { page } from '$app/state';
-    import { type QueryClient, setQueryClientContext } from '@tanstack/svelte-query';
+    import { QueryClient, setQueryClientContext } from '@tanstack/svelte-query';
 
     import * as Tooltip from '#comp/ui/tooltip/index.ts';
 
     import { type SavedViewQueryParams, useSavedViews } from '../use-saved-views.svelte';
     import SavedViewPicker from './saved-view-picker.svelte';
 
-    let { client }: { client: QueryClient } = $props();
-
-    // svelte-ignore state_referenced_locally
+    export const client = new QueryClient({
+        defaultOptions: {
+            queries: {
+                retry: false
+            }
+        }
+    });
     setQueryClientContext(client);
 
     const queryParams: SavedViewQueryParams = $state({

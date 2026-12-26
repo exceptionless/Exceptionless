@@ -300,6 +300,8 @@ test('events saved view can be saved, renamed, loaded, and deleted', async ({ e2
         await expect(page).toHaveURL(/[?&]time=30d(?:&|$)/);
         const firstChip = page.locator('[data-filter-chip]').first();
         await expect(firstChip).toContainText('Date');
+        await page.keyboard.press('Escape');
+        await expect(page.getByRole('button', { name: 'Move filter left' })).toBeHidden();
         await page
             .getByRole('button', { name: /^Reference/ })
             .filter({ visible: true })
