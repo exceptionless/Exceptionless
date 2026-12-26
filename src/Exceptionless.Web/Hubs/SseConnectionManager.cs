@@ -1,8 +1,6 @@
 using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
-using System.Security.Claims;
 using System.Threading.Channels;
-using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Utility;
 using Foundatio.Serializer;
 
@@ -35,14 +33,13 @@ public sealed class SseConnectionManager : IDisposable
     /// Streams the user's messages until the caller cancels, the credentials expire or the connection is closed.
     /// A client that stops reading is dropped with <paramref name="abort" />.
     /// </summary>
-    public async IAsyncEnumerable<string> StreamAsync(ClaimsPrincipal user, DateTimeOffset expiresUtc, Action abort, [EnumeratorCancellation] CancellationToken cancellationToken)
+    public async IAsyncEnumerable<string> StreamAsync(string userId, IReadOnlyCollection<string> organizationIds, DateTimeOffset expiresUtc, Action abort, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         string connectionId = Guid.NewGuid().ToString("N");
-        string? userId = user.GetUserId();
-        var organizationIds = new ConcurrentBag<string>(user.GetOrganizationIds());
         var messages = Channel.CreateBounded<string>(new BoundedChannelOptions(MaxPendingMessages) { SingleReader = true });
 
-        _connections[connectionId] = new Connection(messages.Writer, expiresUtc, abort, organizationIds);
+        var connection = new Connection(messages.Writer, expiresUtc, abort, new ConcurrentBag<string>(organizationIds));
+        _connections[connectionId] = connection;
         // Closing completes the channel, so the response ends normally instead of failing with a cancellation error.
         await using var closeOnCancel = cancellationToken.Register(() => Close(connectionId));
 
@@ -51,8 +48,7 @@ public sealed class SseConnectionManager : IDisposable
             foreach (string organizationId in organizationIds)
                 await _connectionMapping.GroupAddAsync(organizationId, connectionId);
 
-            if (userId is not null)
-                await _connectionMapping.UserIdAddAsync(userId, connectionId);
+            await _connectionMapping.UserIdAddAsync(userId, connectionId);
 
             // Opens the stream only once it is registered, so a client that refetches on open can't miss a change.
             yield return KeepAliveMessage;
@@ -65,11 +61,10 @@ public sealed class SseConnectionManager : IDisposable
             Close(connectionId);
 
             // Started together, so one that fails doesn't skip the others.
-            var removals = organizationIds.Select(organizationId => _connectionMapping.GroupRemoveAsync(organizationId, connectionId)).ToList();
-            if (userId is not null)
-                removals.Add(_connectionMapping.UserIdRemoveAsync(userId, connectionId));
-
-            await Task.WhenAll(removals);
+            await Task.WhenAll([
+                _connectionMapping.UserIdRemoveAsync(userId, connectionId),
+                .. connection.OrganizationIds.Select(organizationId => _connectionMapping.GroupRemoveAsync(organizationId, connectionId))
+            ]);
         }
     }
 

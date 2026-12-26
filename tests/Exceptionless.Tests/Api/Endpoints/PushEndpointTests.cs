@@ -63,7 +63,8 @@ public sealed class PushEndpointTests : IntegrationTestsBase
     [InlineData(null)]
     [InlineData("invalid")]
     [InlineData(SampleDataService.TEST_API_KEY)]
-    public async Task GetAsync_WithoutUserToken_ReturnsUnauthorized(string? token)
+    [InlineData(SampleDataService.TEST_USER_API_KEY)]
+    public async Task GetAsync_NotSignedIn_ReturnsUnauthorized(string? token)
     {
         // Act
         using var response = await SendPushRequestAsync(token);
@@ -83,6 +84,7 @@ public sealed class PushEndpointTests : IntegrationTestsBase
 
         // Assert
         Assert.Equal((WebSocketCloseStatus)4401, result.CloseStatus);
+        Assert.Equal("Unauthorized", result.CloseStatusDescription);
     }
 
     [Fact]

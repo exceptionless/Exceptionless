@@ -1,6 +1,3 @@
-using System.Security.Claims;
-using Exceptionless.Core.Extensions;
-using Exceptionless.Core.Models;
 using Exceptionless.Core.Utility;
 using Exceptionless.Web.Hubs;
 using Foundatio.Serializer;
@@ -16,7 +13,6 @@ public sealed class SseConnectionManagerTests : TestWithServices
     private readonly ConnectionMapping _connectionMapping = new();
     private readonly SseConnectionManager _connectionManager;
     private readonly FakeTimeProvider _time = new();
-    private readonly ClaimsPrincipal _user = new(new User { Id = UserId, EmailAddress = "user@localhost", FullName = "User", OrganizationIds = { OrganizationId } }.ToIdentity());
 
     public SseConnectionManagerTests(ITestOutputHelper output) : base(output)
     {
@@ -28,7 +24,7 @@ public sealed class SseConnectionManagerTests : TestWithServices
     {
         // Arrange
         using var disconnected = CancellationTokenSource.CreateLinkedTokenSource(TestCancellationToken);
-        await using var stream = _connectionManager.StreamAsync(_user, DateTimeOffset.MaxValue, () => { }, disconnected.Token).GetAsyncEnumerator(TestCancellationToken);
+        await using var stream = _connectionManager.StreamAsync(UserId, [OrganizationId], DateTimeOffset.MaxValue, () => { }, disconnected.Token).GetAsyncEnumerator(TestCancellationToken);
 
         // Act
         await stream.MoveNextAsync();
@@ -49,7 +45,7 @@ public sealed class SseConnectionManagerTests : TestWithServices
     {
         // Arrange
         var expiresUtc = _time.GetUtcNow() + SseConnectionManager.KeepAliveInterval * 2;
-        await using var stream = _connectionManager.StreamAsync(_user, expiresUtc, () => { }, TestCancellationToken).GetAsyncEnumerator(TestCancellationToken);
+        await using var stream = _connectionManager.StreamAsync(UserId, [OrganizationId], expiresUtc, () => { }, TestCancellationToken).GetAsyncEnumerator(TestCancellationToken);
         await stream.MoveNextAsync();
 
         // Act
@@ -71,8 +67,8 @@ public sealed class SseConnectionManagerTests : TestWithServices
         // Arrange
         int stalledAborts = 0;
         int healthyAborts = 0;
-        await using var stalled = _connectionManager.StreamAsync(_user, DateTimeOffset.MaxValue, () => stalledAborts++, TestCancellationToken).GetAsyncEnumerator(TestCancellationToken);
-        await using var healthy = _connectionManager.StreamAsync(_user, DateTimeOffset.MaxValue, () => healthyAborts++, TestCancellationToken).GetAsyncEnumerator(TestCancellationToken);
+        await using var stalled = _connectionManager.StreamAsync(UserId, [OrganizationId], DateTimeOffset.MaxValue, () => stalledAborts++, TestCancellationToken).GetAsyncEnumerator(TestCancellationToken);
+        await using var healthy = _connectionManager.StreamAsync(UserId, [OrganizationId], DateTimeOffset.MaxValue, () => healthyAborts++, TestCancellationToken).GetAsyncEnumerator(TestCancellationToken);
         await stalled.MoveNextAsync();
         await healthy.MoveNextAsync();
         var connectionIds = await _connectionMapping.GetGroupConnectionsAsync(OrganizationId);

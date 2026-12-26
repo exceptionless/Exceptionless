@@ -75,7 +75,7 @@ public sealed class MessageBusBroker : IStartupAction
         // The removed user's connections just left the group, so the group send above skipped them. Tell them directly
         // so their organization list and current organization update.
         if (userMembershipChanged.ChangeType is ChangeType.Removed && userConnectionIds.Count > 0)
-            await TypedSendAsync(userConnectionIds.ToList(), userMembershipChanged);
+            await TypedSendAsync(userConnectionIds, userMembershipChanged);
     }
 
     internal async Task OnEntityChangedAsync(EntityChanged ec, CancellationToken cancellationToken = default)
@@ -101,9 +101,7 @@ public sealed class MessageBusBroker : IStartupAction
 
             var userConnectionIds = await _connectionMapping.GetUserIdConnectionsAsync(entityChanged.Id);
             _logger.LogTrace("Sending {UserTypeName} message to user: {UserId} (to {UserConnectionCount} connections)", UserTypeName, entityChanged.Id, userConnectionIds.Count);
-            foreach (string connectionId in userConnectionIds)
-                await TypedSendAsync(connectionId, entityChanged);
-
+            await TypedSendAsync(userConnectionIds, entityChanged);
             return;
         }
 
@@ -132,9 +130,7 @@ public sealed class MessageBusBroker : IStartupAction
                 }
 
                 _logger.LogTrace("Sending {TokenTypeName} message for user: {UserId} (to {UserConnectionCount} connections)", TokenTypeName, userId, userConnectionIds.Count);
-                foreach (string connectionId in userConnectionIds)
-                    await TypedSendAsync(connectionId, entityChanged);
-
+                await TypedSendAsync(userConnectionIds, entityChanged);
                 return;
             }
 
@@ -208,15 +204,10 @@ public sealed class MessageBusBroker : IStartupAction
             return;
         }
 
-        await TypedSendAsync(connectionIds.ToList(), value);
+        await TypedSendAsync(connectionIds, value);
     }
 
-    public Task TypedSendAsync(string connectionId, object value)
-    {
-        return TypedSendAsync([connectionId], value);
-    }
-
-    public Task TypedSendAsync(IList<string> connectionIds, object value)
+    public Task TypedSendAsync(ICollection<string> connectionIds, object value)
     {
         var message = new TypedMessage { Type = GetMessageType(value), Message = value };
         _sseConnectionManager.Send(connectionIds, message);

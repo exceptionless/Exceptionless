@@ -30,35 +30,6 @@ public sealed class WebSocketTests : TestWithServices
     }
 
     [Fact]
-    public async Task Invoke_UnauthenticatedPushRequest_ClosesWithExplicitUnauthorizedStatus()
-    {
-        var socket = new TestWebSocket();
-        var feature = new TestWebSocketFeature(socket);
-        var context = new DefaultHttpContext();
-        context.Request.Path = "/api/v2/push";
-        context.Features.Set<IHttpWebSocketFeature>(feature);
-        bool calledNext = false;
-        var middleware = new MessageBusBrokerMiddleware(
-            _ =>
-            {
-                calledNext = true;
-                return Task.CompletedTask;
-            },
-            _connectionManager,
-            _connectionMapping,
-            GetService<ILogger<MessageBusBrokerMiddleware>>());
-
-        await middleware.Invoke(context);
-
-        Assert.False(calledNext);
-        Assert.True(feature.WasAccepted);
-        Assert.Equal(0, socket.CloseCount);
-        Assert.Equal(1, socket.CloseOutputCount);
-        Assert.Equal((WebSocketCloseStatus)4401, socket.RequestedCloseStatus);
-        Assert.Equal("Unauthorized", socket.RequestedCloseStatusDescription);
-    }
-
-    [Fact]
     public async Task Invoke_ReceiveFails_UnregistersUserAndOrganization()
     {
         // Arrange
@@ -265,11 +236,9 @@ public sealed class WebSocketTests : TestWithServices
     private sealed class TestWebSocketFeature(WebSocket socket) : IHttpWebSocketFeature
     {
         public bool IsWebSocketRequest => true;
-        public bool WasAccepted { get; private set; }
 
         public Task<WebSocket> AcceptAsync(WebSocketAcceptContext context)
         {
-            WasAccepted = true;
             return Task.FromResult(socket);
         }
     }

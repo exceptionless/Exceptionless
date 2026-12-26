@@ -39,7 +39,7 @@
             }
           },
           "401": {
-            "description": "A user token is required."
+            "description": "A signed-in user is required."
           }
         }
       }

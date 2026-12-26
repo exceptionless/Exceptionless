@@ -1,4 +1,4 @@
-using Exceptionless.Core.Authorization;
+using Exceptionless.Core.Extensions;
 using Exceptionless.Web.Hubs;
 using Exceptionless.Web.Utility.OpenApi;
 using Microsoft.AspNetCore.Authentication;
@@ -24,7 +24,7 @@ public static class PushEndpoints
             {
                 ResponseDescriptions = new()
                 {
-                    ["401"] = "A user token is required.",
+                    ["401"] = "A signed-in user is required.",
                 }
             });
 
@@ -35,7 +35,7 @@ public static class PushEndpoints
     // 401. WebSocket clients rely on the handshake succeeding and then closing with code 4401.
     private static async Task<IResult> StreamMessagesAsync(HttpContext context, SseConnectionManager connectionManager, IHostApplicationLifetime lifetime)
     {
-        if (!context.User.IsInRole(AuthorizationRoles.User))
+        if (context.User.GetUserId() is not { } userId)
             return HttpResults.Unauthorized();
 
         var expiresUtc = context.Features.Get<IAuthenticateResultFeature>()?.AuthenticateResult?.Properties?.ExpiresUtc ?? DateTimeOffset.MaxValue;
@@ -45,7 +45,7 @@ public static class PushEndpoints
 
         try
         {
-            var messages = connectionManager.StreamAsync(context.User, expiresUtc, context.Abort, lifetime.ApplicationStopping);
+            var messages = connectionManager.StreamAsync(userId, context.User.GetOrganizationIds(), expiresUtc, context.Abort, lifetime.ApplicationStopping);
             await HttpResults.ServerSentEvents(messages).ExecuteAsync(context);
         }
         catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
