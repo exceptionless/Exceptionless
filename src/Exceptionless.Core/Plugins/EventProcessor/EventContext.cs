@@ -24,6 +24,7 @@ public class EventContext : ExtensibleObject, IPipelineContext
     public Stack? Stack { get; set; }
     public Project Project { get; set; }
     public Organization Organization { get; set; }
+    public bool IsBlocked { get; set; }
     public bool IsDiscarded { get; set; }
     public bool IsNew { get; set; }
     public bool IsRegression { get; set; }

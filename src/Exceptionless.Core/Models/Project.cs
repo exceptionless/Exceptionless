@@ -60,6 +60,11 @@ public class Project : IOwnedByOrganizationWithIdentity, IData, IHaveDates, ISup
     public int? MaxEventsPerMonth { get; set; }
 
     /// <summary>
+    /// If true, only a sample of this project's events is stored while it sends so many that the organization would be throttled.
+    /// </summary>
+    public bool EventSamplingEnabled { get; set; }
+
+    /// <summary>
     /// Optional data entries that contain additional configuration information for this project.
     /// </summary>
     public DataDictionary? Data { get; set; }
