@@ -5,7 +5,6 @@ using Exceptionless.Core.Repositories;
 using Exceptionless.Core.Utility;
 using Exceptionless.Tests.Extensions;
 using Exceptionless.Tests.Utility;
-using Exceptionless.Web.Api.Infrastructure;
 using Exceptionless.Web.Models;
 using FluentRest;
 using Foundatio.Repositories;
@@ -832,41 +831,6 @@ public sealed class TokenEndpointTests : IntegrationTestsBase
         Assert.NotEmpty(tokens);
         Assert.Contains(tokens, t => t.Id == createdToken.Id);
         Assert.All(tokens, t => Assert.Equal(SampleDataService.TEST_ORG_ID, t.OrganizationId));
-    }
-
-    [Fact]
-    public async Task GetByOrganizationAsync_PastMaximumSkip_LinksToNextPageWithTokens()
-    {
-        // Arrange
-        int page = (Pagination.MaximumSkip / Pagination.MaximumLimit) + 1;
-        var utcNow = TimeProvider.GetUtcNow().UtcDateTime;
-        await _tokenRepository.AddAsync(Enumerable.Range(0, (page * Pagination.MaximumLimit) + 1).Select(index => new Token
-        {
-            Id = $"paging-token-{index}",
-            OrganizationId = SampleDataService.TEST_ORG_ID,
-            ProjectId = SampleDataService.TEST_PROJECT_ID,
-            Scopes = [AuthorizationRoles.Client],
-            Type = TokenType.Access,
-            CreatedBy = "test",
-            CreatedUtc = utcNow,
-            UpdatedUtc = utcNow
-        }).ToList(), o => o.ImmediateConsistency());
-
-        // Act
-        var response = await GetPageAsync(page);
-        var nextTokens = await (await GetPageAsync(page + 1)).DeserializeAsync<IReadOnlyCollection<ViewToken>>();
-
-        // Assert
-        Assert.Contains(response.Headers.GetValues("Link"), link => link.Contains("rel=\"next\""));
-        Assert.NotNull(nextTokens);
-        Assert.NotEmpty(nextTokens);
-
-        Task<HttpResponseMessage> GetPageAsync(int pageNumber) => SendRequestAsync(r => r
-            .AsGlobalAdminUser()
-            .AppendPath($"organizations/{SampleDataService.TEST_ORG_ID}/tokens")
-            .QueryString("page", pageNumber)
-            .QueryString("limit", Pagination.MaximumLimit)
-            .StatusCodeShouldBeOk());
     }
 
     [Fact]

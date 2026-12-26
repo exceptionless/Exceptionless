@@ -37,7 +37,7 @@ public class WebHookHandler(
         int page = Pagination.GetPage(message.Page);
         int limit = Pagination.GetLimit(message.Limit);
         var results = await repository.GetByProjectIdAsync(message.ProjectId, o => o.PageNumber(page).PageLimit(limit));
-        return new PagedResult<Exceptionless.Core.Models.WebHook>(results.Documents.ToArray(), results.HasMore, page, results.Total);
+        return new PagedResult<Exceptionless.Core.Models.WebHook>(results.Documents.ToArray(), results.HasMore && !Pagination.NextPageExceedsSkipLimit(page, limit), page, results.Total);
     }
 
     public async Task<Result<Exceptionless.Core.Models.WebHook>> Handle(GetWebHookById message)

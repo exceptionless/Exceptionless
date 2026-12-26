@@ -65,9 +65,9 @@ public class ProjectHandler(
         await AfterResultMapAsync(viewProjects);
 
         if (IsStatsMode(message.Mode))
-            return new PagedResult<ViewProject>(await PopulateProjectStatsAsync(viewProjects), projects.HasMore, page, projects.Total);
+            return new PagedResult<ViewProject>(await PopulateProjectStatsAsync(viewProjects), projects.HasMore && !Pagination.NextPageExceedsSkipLimit(page, limit), page, projects.Total);
 
-        return new PagedResult<ViewProject>(viewProjects, projects.HasMore, page, projects.Total);
+        return new PagedResult<ViewProject>(viewProjects, projects.HasMore && !Pagination.NextPageExceedsSkipLimit(page, limit), page, projects.Total);
     }
 
     public async Task<Result<PagedResult<ViewProject>>> Handle(GetProjectsByOrganization message)
@@ -84,9 +84,9 @@ public class ProjectHandler(
         await AfterResultMapAsync(viewProjects);
 
         if (IsStatsMode(message.Mode))
-            return new PagedResult<ViewProject>(await PopulateProjectStatsAsync(viewProjects), projects.HasMore, page, projects.Total);
+            return new PagedResult<ViewProject>(await PopulateProjectStatsAsync(viewProjects), projects.HasMore && !Pagination.NextPageExceedsSkipLimit(page, limit), page, projects.Total);
 
-        return new PagedResult<ViewProject>(viewProjects, projects.HasMore, page, projects.Total);
+        return new PagedResult<ViewProject>(viewProjects, projects.HasMore && !Pagination.NextPageExceedsSkipLimit(page, limit), page, projects.Total);
     }
 
     public async Task<Result<ViewProject>> Handle(GetProjectById message)
