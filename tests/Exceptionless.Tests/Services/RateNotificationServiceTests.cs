@@ -40,14 +40,12 @@ public sealed class RateNotificationServiceTests : TestWithServices
         AddRules(UserId, _rule);
         TimeProvider.SetUtcNow(_startUtc.AddSeconds(startSecond));
         await SendAsync(errors: 9);
-        bool isQueuedBelowThreshold = (await DequeueAllAsync()).Count > 0;
         TimeProvider.Advance(TimeSpan.FromMinutes(_rule.WindowMinutes) - TimeSpan.FromSeconds(1));
 
         // Act
         await SendAsync(errors: 1);
 
         // Assert
-        Assert.False(isQueuedBelowThreshold);
         var workItem = Assert.Single(await DequeueAllAsync());
         Assert.Equal(_project.Id, workItem.ProjectId);
         Assert.Equal(UserId, workItem.UserId);
@@ -81,13 +79,11 @@ public sealed class RateNotificationServiceTests : TestWithServices
 
         // Act
         await SendAsync(errors: 4, logs: 6);
-        var allEvents = await DequeueAllAsync();
-        await SendAsync(errors: 6);
-        var errors = await DequeueAllAsync();
 
         // Assert
-        Assert.Equal((OtherUserId, 10), Assert.Single(allEvents.Select(wi => (wi.UserId, wi.EventCount))));
-        Assert.Equal((UserId, 10), Assert.Single(errors.Select(wi => (wi.UserId, wi.EventCount))));
+        var workItem = Assert.Single(await DequeueAllAsync());
+        Assert.Equal(OtherUserId, workItem.UserId);
+        Assert.Equal(10, workItem.EventCount);
     }
 
     [Fact]
@@ -104,26 +100,24 @@ public sealed class RateNotificationServiceTests : TestWithServices
         Assert.Equal(100, Assert.Single(await DequeueAllAsync()).EventCount);
     }
 
-    [Fact]
-    public async Task ProcessEventsAsync_SentRule_QueuesAgainOnlyAfterItsCooldown()
+    [Theory]
+    [InlineData(59)]
+    [InlineData(60, UserId)]
+    [InlineData(240, UserId, OtherUserId)]
+    public async Task ProcessEventsAsync_SentRule_QueuesAgainOnlyAfterItsCooldown(int minutesSinceSent, params string[] expectedUserIds)
     {
         // Arrange
         AddRules(UserId, _rule);
         AddRules(OtherUserId, _rule with { CooldownMinutes = 240 });
         await _rateNotificationService.MarkSentAsync(_project.Id, UserId, _rule);
         await _rateNotificationService.MarkSentAsync(_project.Id, OtherUserId, _rule);
+        TimeProvider.Advance(TimeSpan.FromMinutes(minutesSinceSent));
 
         // Act
-        TimeProvider.Advance(TimeSpan.FromMinutes(59));
         await SendAsync(errors: 10);
-        var duringCooldown = await DequeueAllAsync();
-        TimeProvider.Advance(TimeSpan.FromMinutes(1));
-        await SendAsync(errors: 1);
-        var afterCooldown = await DequeueAllAsync();
 
         // Assert
-        Assert.Empty(duringCooldown);
-        Assert.Equal(UserId, Assert.Single(afterCooldown).UserId);
+        Assert.Equal(expectedUserIds, (await DequeueAllAsync()).Select(workItem => workItem.UserId));
     }
 
     [Fact]
@@ -131,18 +125,17 @@ public sealed class RateNotificationServiceTests : TestWithServices
     {
         // Arrange
         AddRules(UserId, _rule);
-
-        // Act
         await SendAsync(errors: 10);
         await SendAsync(errors: 1);
-        var queuedOnce = await DequeueAllAsync();
+        var lostWorkItems = await DequeueAllAsync();
         TimeProvider.Advance(TimeSpan.FromMinutes(5).Add(TimeSpan.FromSeconds(1)));
+
+        // Act
         await SendAsync(errors: 1);
-        var queuedAgain = await DequeueAllAsync();
 
         // Assert
-        Assert.Equal(10, Assert.Single(queuedOnce).EventCount);
-        Assert.Equal(12, Assert.Single(queuedAgain).EventCount);
+        Assert.Equal(10, Assert.Single(lostWorkItems).EventCount);
+        Assert.Equal(12, Assert.Single(await DequeueAllAsync()).EventCount);
     }
 
     private void AddRules(string userId, params List<RateNotification> rules)

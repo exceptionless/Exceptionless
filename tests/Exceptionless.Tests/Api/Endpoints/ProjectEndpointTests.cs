@@ -1671,38 +1671,32 @@ public sealed partial class ProjectEndpointTests : IntegrationTestsBase
         Assert.False(projectAfter.NotificationSettings.ContainsKey(TestConstants.UserId));
     }
 
-    [Fact]
-    public async Task SetNotificationSettingsAsync_RateNotifications_ChangesRulesOnlyWhenSent()
+    [Theory]
+    [InlineData("""{ "report_new_errors": true }""", 1)]
+    [InlineData("""{ "report_new_errors": true, "rate_notifications": [] }""", 0)]
+    public async Task SetNotificationSettingsAsync_ExistingRateNotifications_ChangesRulesOnlyWhenSent(string json, int expectedRules)
     {
         // Arrange
         var user = await _userRepository.GetByEmailAddressAsync(SampleDataService.TEST_ORG_USER_EMAIL);
-        var rule = new RateNotification { Events = RateNotificationEvents.All, Threshold = 250, WindowMinutes = 15, CooldownMinutes = 240 };
+        await SaveAsync("""{ "rate_notifications": [{ "events": "All", "threshold": 250, "window_minutes": 15, "cooldown_minutes": 240 }] }""");
 
         // Act
-        await SaveAsync("""{ "rate_notifications": [{ "events": "All", "threshold": 250, "window_minutes": 15, "cooldown_minutes": 240 }] }""");
-        var saved = await GetAsync();
-        await SaveAsync("""{ "report_new_errors": true }""");
-        var savedByOlderClient = await GetAsync();
-        await SaveAsync("""{ "report_new_errors": true, "rate_notifications": [] }""");
-        var cleared = await GetAsync();
+        await SaveAsync(json);
 
         // Assert
-        Assert.Equal([rule], saved?.RateNotifications);
-        Assert.True(savedByOlderClient?.ReportNewErrors);
-        Assert.Equal([rule], savedByOlderClient?.RateNotifications);
-        Assert.True(cleared?.ReportNewErrors);
-        Assert.Empty(cleared?.RateNotifications ?? []);
+        var settings = await SendRequestAsAsync<NotificationSettings>(r => r
+            .AsTestOrganizationUser()
+            .AppendPaths("users", user!.Id, "projects", SampleDataService.TEST_PROJECT_ID, "notifications")
+            .StatusCodeShouldBeOk());
+        var rule = new RateNotification { Events = RateNotificationEvents.All, Threshold = 250, WindowMinutes = 15, CooldownMinutes = 240 };
+        Assert.True(settings?.ReportNewErrors);
+        Assert.Equal(Enumerable.Repeat(rule, expectedRules), settings?.RateNotifications ?? []);
 
-        Task SaveAsync(string json) => SendRequestAsync(r => r
+        Task SaveAsync(string content) => SendRequestAsync(r => r
             .AsTestOrganizationUser()
             .Put()
             .AppendPaths("users", user!.Id, "projects", SampleDataService.TEST_PROJECT_ID, "notifications")
-            .Content(json, "application/json")
-            .StatusCodeShouldBeOk());
-
-        Task<NotificationSettings?> GetAsync() => SendRequestAsAsync<NotificationSettings>(r => r
-            .AsTestOrganizationUser()
-            .AppendPaths("users", user!.Id, "projects", SampleDataService.TEST_PROJECT_ID, "notifications")
+            .Content(content, "application/json")
             .StatusCodeShouldBeOk());
     }
 

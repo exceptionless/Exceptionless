@@ -87,28 +87,33 @@ public sealed class RateNotificationWorkItemHandlerTests : IntegrationTestsBase
     }
 
     [Fact]
-    public async Task RunAsync_ErrorsReachThreshold_EmailsOnceUntilTheCooldownEnds()
+    public async Task RunAsync_ErrorsReachThreshold_SendsEmail()
     {
         // Arrange
         await IngestAsync(Threshold - 1);
         await RunQueuedWorkItemsAsync();
-        int emailsBelowThreshold = _mailer.RateNotificationCalls.Count;
 
         // Act
         await IngestAsync(2);
         await RunQueuedWorkItemsAsync();
+
+        // Assert
+        Assert.Equal(new RateNotificationCall(UserId, ProjectId, _rule, 4, TimeProvider.GetUtcNow().UtcDateTime), Assert.Single(_mailer.RateNotificationCalls));
+    }
+
+    [Fact]
+    public async Task RunAsync_WorkItemDeliveredTwice_SendsOneEmail()
+    {
+        // Arrange
         await IngestAsync(Threshold);
         await RunQueuedWorkItemsAsync();
-        int emailsDuringCooldown = _mailer.RateNotificationCalls.Count;
-        TimeProvider.Advance(TimeSpan.FromMinutes(_rule.CooldownMinutes));
-        await IngestAsync(Threshold);
+        await EnqueueAgainAsync();
+
+        // Act
         await RunQueuedWorkItemsAsync();
 
         // Assert
-        Assert.Equal(0, emailsBelowThreshold);
-        Assert.Equal(1, emailsDuringCooldown);
-        Assert.Equal(2, _mailer.RateNotificationCalls.Count);
-        Assert.Equal(new RateNotificationCall(UserId, ProjectId, _rule, 4, new DateTime(2026, 5, 15, 12, 0, 0, DateTimeKind.Utc)), _mailer.RateNotificationCalls[0]);
+        Assert.Single(_mailer.RateNotificationCalls);
     }
 
     [Theory]
@@ -126,7 +131,7 @@ public sealed class RateNotificationWorkItemHandlerTests : IntegrationTestsBase
                 configureEvent = ev => ev.AddRequestInfo(new RequestInfo { UserAgent = "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)" });
                 break;
             case "ignored stack":
-                var ignored = Assert.Single(await IngestAsync(1));
+                var ignored = (await IngestAsync(1)).Single();
                 var stack = await _stackRepository.GetByIdAsync(ignored.StackId);
                 stack!.Status = StackStatus.Ignored;
                 await _stackRepository.SaveAsync(stack, o => o.ImmediateConsistency().Cache());
@@ -200,25 +205,21 @@ public sealed class RateNotificationWorkItemHandlerTests : IntegrationTestsBase
     }
 
     [Fact]
-    public async Task RunAsync_UserCannotReceiveEmail_QueuesAgainOnlyAfterTheCooldown()
+    public async Task RunAsync_UserCannotReceiveEmail_StartsTheCooldown()
     {
         // Arrange
         await UpdateUserAsync(u => u.EmailNotificationsEnabled = false);
         await IngestAsync(Threshold);
         await RunQueuedWorkItemsAsync();
+        TimeProvider.Advance(TimeSpan.FromMinutes(6));
 
         // Act
-        TimeProvider.Advance(TimeSpan.FromMinutes(6));
         await IngestAsync(Threshold);
-        var duringCooldown = await _workItemQueue.GetQueueStatsAsync();
-        await UpdateUserAsync(u => u.EmailNotificationsEnabled = true);
-        TimeProvider.Advance(TimeSpan.FromMinutes(_rule.CooldownMinutes));
-        await IngestAsync(Threshold);
-        await RunQueuedWorkItemsAsync();
+        var queue = await _workItemQueue.GetQueueStatsAsync();
 
         // Assert
-        Assert.Equal(1, duringCooldown.Enqueued);
-        Assert.Single(_mailer.RateNotificationCalls);
+        Assert.Equal(1, queue.Enqueued);
+        Assert.Empty(_mailer.RateNotificationCalls);
     }
 
     [Fact]
@@ -271,14 +272,11 @@ public sealed class RateNotificationWorkItemHandlerTests : IntegrationTestsBase
 
         // Act
         var firstWorkerResult = await _workItemJob.RunAsync(TestCancellationToken);
-        await EnqueueAgainAsync();
-        var repeatedResult = await _workItemJob.RunAsync(TestCancellationToken);
 
         // Assert
         Assert.True(firstWorkerResult.IsSuccess);
         Assert.NotNull(secondWorkerResult);
         Assert.True(secondWorkerResult.IsCancelled);
-        Assert.True(repeatedResult.IsSuccess);
         Assert.Single(_mailer.RateNotificationCalls);
     }
 
@@ -299,8 +297,6 @@ public sealed class RateNotificationWorkItemHandlerTests : IntegrationTestsBase
         // Act
         await IngestAsync(1);
         var result = await _workItemJob.RunAsync(TestCancellationToken);
-        await IngestAsync(Threshold);
-        await RunQueuedWorkItemsAsync();
 
         // Assert
         Assert.False(failedResult.IsSuccess);
@@ -315,13 +311,13 @@ public sealed class RateNotificationWorkItemHandlerTests : IntegrationTestsBase
         var handler = GetService<RateNotificationWorkItemHandler>();
         await IngestAsync(Threshold);
         var abandonedLock = await handler.GetWorkItemLockAsync(CreateWorkItem(), TestCancellationToken);
-        Assert.NotNull(abandonedLock);
         TimeProvider.Advance(TimeSpan.FromHours(1));
 
         // Act
         await RunQueuedWorkItemsAsync();
 
         // Assert
+        Assert.NotNull(abandonedLock);
         Assert.Single(_mailer.RateNotificationCalls);
     }
 

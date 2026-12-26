@@ -43,7 +43,7 @@ public class RateNotificationWorkItemHandler : WorkItemHandlerBase
 
         // Skip the cache because the rule, the plan or the user's access may have changed while the item was queued.
         var project = await _projectRepository.GetByIdAsync(wi.ProjectId);
-        var rule = project?.NotificationSettings.GetValueOrDefault(wi.UserId)?.RateNotifications?.FirstOrDefault(r => r.GetKey() == wi.RuleKey);
+        var rule = project?.NotificationSettings.GetValueOrDefault(wi.UserId)?.RateNotifications?.FirstOrDefault(r => String.Equals(r.GetKey(), wi.RuleKey, StringComparison.Ordinal));
         if (project is null || rule is null)
         {
             Log.LogInformation("Skipping rate notification for project {ProjectId} because the rule or project was removed", wi.ProjectId);

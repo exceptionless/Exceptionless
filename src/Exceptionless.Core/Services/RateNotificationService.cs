@@ -53,8 +53,8 @@ public class RateNotificationService(IQueue<WorkItemData> workItemQueue, ICacheC
             if (reached.Count is 0)
                 continue;
 
-            var sent = await cacheClient.GetAllAsync<DateTime>(reached.Keys);
-            foreach (var (sentKey, (userId, rule)) in reached.Where(r => !IsCoolingDown(r.Value.Rule, sent[r.Key], utcNow)))
+            var sentUtc = await cacheClient.GetAllAsync<DateTime>(reached.Keys);
+            foreach (var (sentKey, (userId, rule)) in reached.Where(r => !IsCoolingDown(r.Value.Rule, sentUtc[r.Key], utcNow)))
             {
                 if (!await cacheClient.AddAsync($"{sentKey}:queued", true, _queueInterval))
                     continue;
@@ -90,9 +90,9 @@ public class RateNotificationService(IQueue<WorkItemData> workItemQueue, ICacheC
     /// </summary>
     private async Task<Dictionary<int, long>> IncrementAsync(string projectId, RateNotificationEvents events, long count, IReadOnlySet<int> windows, DateTime utcNow)
     {
-        var currentMinute = utcNow.Floor(_bucketSize);
+        var currentMinuteUtc = utcNow.Floor(_bucketSize);
         string[] keys = Enumerable.Range(0, windows.Max() + 1)
-            .Select(minutesAgo => $"Project:{projectId}:rate-notification:{events}:{currentMinute.AddMinutes(-minutesAgo):yyyyMMddHHmm}")
+            .Select(minutesAgo => $"Project:{projectId}:rate-notification:{events}:{currentMinuteUtc.AddMinutes(-minutesAgo):yyyyMMddHHmm}")
             .ToArray();
 
         await cacheClient.IncrementAsync(keys[0], count, _bucketLifetime);
