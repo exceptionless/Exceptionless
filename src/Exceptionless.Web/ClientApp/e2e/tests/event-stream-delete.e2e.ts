@@ -12,15 +12,10 @@ test('paused Stream keeps an event deleted in another tab hidden after it resume
     const deletedMessage = await seedEvent('deleted');
     const retainedMessage = await seedEvent('retained');
     const deletedRow = page.getByRole('row').filter({ hasText: deletedMessage });
-
-    // Act
     await page.goto('/stream');
-
-    // Assert
-    await expect(deletedRow).toBeVisible();
-
-    // Arrange
+    await deletedRow.waitFor();
     await page.getByTitle('Pause streaming updates').click();
+    const newMessage = await seedEvent('new');
     const deletePage = await context.newPage();
     await deletePage.goto('/event?time=all');
 
@@ -29,14 +24,8 @@ test('paused Stream keeps an event deleted in another tab hidden after it resume
     await deletePage.getByRole('button', { exact: true, name: 'Actions' }).click();
     await deletePage.getByRole('menuitem', { exact: true, name: 'Delete Event' }).click();
     await deletePage.getByRole('alertdialog').getByRole('button', { exact: true, name: 'Delete Event' }).click();
-
-    // Assert
-    await expect(deletedRow).toHaveCount(0, { timeout: 60_000 });
-
-    // Arrange
-    const newMessage = await seedEvent('new');
-
-    // Act
+    // The delete runs in the background. Resume once the paused Stream has dropped the row.
+    await deletedRow.waitFor({ state: 'detached', timeout: 60_000 });
     await page.getByTitle('Resume streaming updates').click();
 
     // Assert
