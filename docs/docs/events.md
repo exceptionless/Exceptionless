@@ -21,7 +21,7 @@ sources:
   - src/Exceptionless.Web/ClientApp/src/lib/features/events/components/views/session-events.svelte
   - src/Exceptionless.Web/ClientApp/src/lib/features/events/components/table/options.svelte.ts
   - src/Exceptionless.Web/ClientApp/src/lib/features/events/components/table/events-bulk-actions-dropdown-menu.svelte
-  - src/Exceptionless.Web/ClientApp/src/lib/features/shared/components/select-all-banner.svelte
+  - src/Exceptionless.Web/ClientApp/src/lib/features/shared/components/data-table/data-table-bulk-selection.svelte
   - src/Exceptionless.Web/ClientApp/src/lib/features/shared/all-matching-selection.svelte.ts
   - src/Exceptionless.Web/ClientApp/src/lib/features/events/components/dialogs/remove-event-dialog.svelte
   - src/Exceptionless.Web/ClientApp/src/lib/features/tasks/models.ts
@@ -167,9 +167,9 @@ To delete every event in a stack, delete the stack instead. See [Stacks](/docs/m
 
 ### Delete every matching event
 
-When you select every event on the page and more events match the view's filters and date range, a bar above the list
-says **All** _N_ **events on this page are selected.** Select **Select all** _N_ **events matching this filter** to
-select all of them. The bar then reads **All** _N_ **events are selected**, with **Clear selection** to go back.
+When you select every event on the page and more events match the view's filters and date range, the toolbar above the
+list offers **Select all ~**_N_ **matching** next to **Actions**. Select it to include all of them. The toolbar then reads
+**All ~**_N_ **events matching this filter selected**, with **Clear selection** to go back.
 
 Open **Actions** and select **Delete**. The **Delete Matching Events** dialog shows about how many events match; the
 final count can differ. Select **Delete Matching Events** to start. The delete runs as a
