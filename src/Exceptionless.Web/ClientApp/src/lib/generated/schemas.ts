@@ -371,6 +371,7 @@ export const NewProjectSchema = object({
     .max(2147483647, "Max events per month must be at most 2147483647")
     .nullable()
     .optional(),
+  event_sampling_enabled: boolean().nullable().optional(),
 });
 export type NewProjectFormData = Infer<typeof NewProjectSchema>;
 
@@ -932,6 +933,7 @@ export const UpdateProjectSchema = object({
   delete_bot_data_enabled: boolean().optional(),
   promoted_tabs: array(string()).nullable().optional(),
   max_events_per_month: number().nullable().optional(),
+  event_sampling_enabled: boolean().nullable().optional(),
 });
 export type UpdateProjectFormData = Infer<typeof UpdateProjectSchema>;
 
@@ -1269,6 +1271,7 @@ export const ViewProjectSchema = object({
   name: string().min(1, "Name is required"),
   delete_bot_data_enabled: boolean(),
   max_events_per_month: int32().nullable().optional(),
+  event_sampling_enabled: boolean(),
   environments: array(lazy(() => ProjectEnvironmentSchema)),
   discard_unlisted_environments: boolean(),
   discard_events_without_environment: boolean(),
