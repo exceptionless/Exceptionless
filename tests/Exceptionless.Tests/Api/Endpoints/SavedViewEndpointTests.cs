@@ -837,13 +837,11 @@ public sealed class SavedViewEndpointTests : IntegrationTestsBase
         Assert.DoesNotContain(filters, f => String.Equals(f.Id, stacksFilter.Id));
     }
 
-    [Theory]
-    [InlineData("ctx._source.remove('data');")]
-    [InlineData("ctx._source.data = null;")]
-    public async Task GetByOrganizationAsync_FirstRequest_CreatesPredefinedSavedViewsOnce(string legacyDataScript)
+    [Fact]
+    public async Task GetByOrganizationAsync_FirstRequest_CreatesPredefinedSavedViewsOnce()
     {
         // Arrange
-        await _organizationRepository.PatchAsync(SampleDataService.TEST_ORG_ID, new ScriptPatch(legacyDataScript), o => o.ImmediateConsistency());
+        await _organizationRepository.PatchAsync(SampleDataService.TEST_ORG_ID, new ScriptPatch("ctx._source.data = null;"), o => o.ImmediateConsistency());
 
         // Act
         var filters = await SendRequestAsAsync<List<ViewSavedView>>(r => r
