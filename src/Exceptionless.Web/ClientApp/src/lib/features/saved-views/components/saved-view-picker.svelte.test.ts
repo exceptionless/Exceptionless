@@ -87,8 +87,15 @@ describe('SavedViewPicker rename', () => {
         expect(shallowRouting.goto).toHaveBeenCalledExactlyOnceWith(renamedHref, { replace: true });
         expect(statusWhileNavigating).toBe('Failures ready');
         expect(screen.getByText('Failures ready')).toBeInTheDocument();
+    });
 
-        // Act: go Back to an entry that a filter change left under the old URL.
+    it('opens the renamed view when going Back to an entry with the old URL', async () => {
+        // Arrange
+        await rename('Failures', 'failures');
+        await vi.waitFor(() => expect(shallowRouting.goto).toHaveBeenCalledOnce());
+        shallowRouting.visit(renamedHref);
+
+        // Act
         shallowRouting.visit('/event/errors');
         await shallowRouting.flush();
 
