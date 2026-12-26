@@ -166,10 +166,11 @@ if (ctx._source.{field} == true) {{
         try
         {
             bool claimed = await PatchAsync(stack.Id, new ScriptPatch(script.TrimScript()), o => o.Notifications(false));
+
+            // When there was nothing to claim, the cached stack that still shows the flag is out of date.
+            await InvalidateStackCacheAsync(stack);
             if (!claimed)
                 return false;
-
-            await InvalidateStackCacheAsync(stack);
 
             // A whole-document save of a stale copy can put the flag back after it was claimed. Remembering the claim lets the next
             // claim clear the restored flag again without reporting the same notification twice.

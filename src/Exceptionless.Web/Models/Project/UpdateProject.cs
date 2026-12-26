@@ -13,4 +13,9 @@ public record UpdateProject
     /// </summary>
     [Range(1, Int32.MaxValue)]
     public int? MaxEventsPerMonth { get; set; }
+
+    /// <summary>
+    /// If true, only a sample of this project's events is stored while it sends so many that the organization would be throttled. Off by default. Null does not change it.
+    /// </summary>
+    public bool? EventSamplingEnabled { get; set; }
 }

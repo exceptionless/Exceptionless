@@ -199,6 +199,9 @@ public class EventPostsJob : QueueJobBase<EventPost>
             await _usageService.IncrementBlockedAsync(organization.Id, project.Id, discarded);
         }
 
+        // A redelivered post does not say whether its events were already chosen, so store them.
+        ep.SkipSampling |= entry.Attempts > 1;
+
         int errorCount = 0;
         var eventsToRetry = new List<PersistentEvent>();
         try
@@ -319,6 +322,9 @@ public class EventPostsJob : QueueJobBase<EventPost>
             // increment the plan usage counters (note: OverageHandler already incremented usage by 1)
             await _usageService.IncrementTotalAsync(organization.Id, project.Id, processedEvents);
 
+            int blockedEvents = contexts.Count(c => c.IsBlocked);
+            await _usageService.IncrementBlockedAsync(organization.Id, project.Id, blockedEvents);
+
             int discardedEvents = contexts.Count(c => c.IsDiscarded);
             await _usageService.IncrementDiscardedAsync(organization.Id, project.Id, discardedEvents);
         }
@@ -344,7 +350,7 @@ public class EventPostsJob : QueueJobBase<EventPost>
         }
     }
 
-    private async Task RetryEventsAsync(List<PersistentEvent> eventsToRetry, EventPostInfo ep, IQueueEntry<EventPost> queueEntry, Project project, bool isInternalProject)
+    private async Task RetryEventsAsync(List<PersistentEvent> eventsToRetry, EventPost ep, IQueueEntry<EventPost> queueEntry, Project project, bool isInternalProject)
     {
         AppDiagnostics.EventsRetryCount.Add(eventsToRetry.Count);
         foreach (var ev in eventsToRetry)
@@ -365,6 +371,8 @@ public class EventPostsJob : QueueJobBase<EventPost>
                     MediaType = ep.MediaType,
                     OrganizationId = ep.OrganizationId ?? project.OrganizationId,
                     ProjectId = ep.ProjectId ?? project.Id,
+                    // The stack of a first occurrence exists by now, so a retry would not see that the event is new.
+                    SkipSampling = ep.SkipSampling || ev.IsFirstOccurrence,
                     UserAgent = ep.UserAgent
                 }, stream);
             }
