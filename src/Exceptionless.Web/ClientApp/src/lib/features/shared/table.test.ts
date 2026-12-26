@@ -153,6 +153,17 @@ describe('resolvePageCount', () => {
         expect(result).toBe(21);
     });
 
+    it('keeps the last offset page while the page the user went back to is loading', () => {
+        // Arrange
+        const lastPageMeta = { links: { previous: { page: '20', rel: 'previous', url: '/stacks?page=20' } }, total: 1200 } as QueryMeta;
+
+        // Act
+        const result = resolvePageCount('offset', lastPageMeta, 1, 50, 21);
+
+        // Assert
+        expect(result).toBe(21);
+    });
+
     it('keeps a known offset page count when a later response omits total but has a next page', () => {
         const meta = { links: { next: { page: '3', rel: 'next', url: '/events?page=3' } } } as QueryMeta;
 
