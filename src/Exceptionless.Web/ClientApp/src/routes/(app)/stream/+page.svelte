@@ -332,15 +332,12 @@
             }
         }
 
-        if (paused) {
-            return;
-        }
-
         // Do not refresh if the filter criteria doesn't match the web socket message.
         if (!shouldRefreshPersistentEventChanged(filters, queryParams.filter, message.organization_id, message.project_id, message.stack_id, message.id)) {
             return;
         }
 
+        // Schedule this even while paused. The API can still return a deleted event if the Stream resumes right after the notification.
         debouncedLoadData();
     }
 
