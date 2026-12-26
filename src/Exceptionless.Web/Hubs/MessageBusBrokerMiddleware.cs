@@ -60,6 +60,7 @@ public class MessageBusBrokerMiddleware
             });
         }
         catch (WebSocketException ex) when (ex.WebSocketErrorCode == WebSocketError.ConnectionClosedPrematurely) { }
+        catch (OperationCanceledException) when (socket.State is WebSocketState.Aborted) { }
         finally
         {
             await OnDisconnected(context, socket, connectionId);

@@ -8,6 +8,7 @@ namespace Exceptionless.Web.Hubs;
 
 public class WebSocketConnectionManager : IDisposable
 {
+    private static readonly TimeSpan _closeTimeout = TimeSpan.FromSeconds(1);
     private static readonly ArraySegment<byte> _keepAliveMessage = new(Encoding.ASCII.GetBytes("{}"), 0, 2);
     private readonly ConcurrentDictionary<string, WebSocket> _connections = new();
     private readonly Timer? _timer;
@@ -104,7 +105,13 @@ public class WebSocketConnectionManager : IDisposable
 
         try
         {
-            await socket.CloseAsync(WebSocketCloseStatus.NormalClosure, "Closed by manager", CancellationToken.None);
+            using var timeout = new CancellationTokenSource(_closeTimeout);
+            await socket.CloseAsync(WebSocketCloseStatus.NormalClosure, "Closed by manager", timeout.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            // The peer never answered. The message bus waits for this, so nobody would receive messages in the meantime.
+            socket.Abort();
         }
         catch (WebSocketException ex) when (ex.WebSocketErrorCode == WebSocketError.ConnectionClosedPrematurely)
         {

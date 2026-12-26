@@ -118,9 +118,7 @@ public sealed class MessageBusBroker : IStartupAction
                 {
                     _logger.LogTrace("Auth token removed for user {UserId}; closing {ConnectionCount} WebSocket connection(s)", userId, userConnectionIds.Count);
                     // Only the owning replica finds the socket. The middleware unregisters it once it closes.
-                    foreach (string connectionId in userConnectionIds)
-                        await _connectionManager.RemoveWebSocketAsync(connectionId);
-
+                    await Task.WhenAll(userConnectionIds.Select(_connectionManager.RemoveWebSocketAsync));
                     return;
                 }
 
