@@ -597,10 +597,13 @@ public class AdminHandler(
             ElasticsearchSnapshotRetentionResponse Summarize(string? policyName, Retention? retention, IEnumerable<PolicySnapshot> policySnapshots)
             {
                 var currentSnapshots = policySnapshots.ToArray();
+
+                // Special values such as -1 have no interval and can't be converted to a time span.
+                long? expireAfterMilliseconds = retention?.ExpireAfter is { Interval: not null } expireAfter ? (long)expireAfter.ToTimeSpan().TotalMilliseconds : null;
                 return new ElasticsearchSnapshotRetentionResponse(
                     Repository: repositoryName,
                     Policy: policyName,
-                    ExpireAfterMilliseconds: (long?)retention?.ExpireAfter?.ToTimeSpan().TotalMilliseconds,
+                    ExpireAfterMilliseconds: expireAfterMilliseconds,
                     MinCount: retention?.MinCount is > 0 ? retention.MinCount : null,
                     MaxCount: retention?.MaxCount is > 0 ? retention.MaxCount : null,
                     SnapshotCount: currentSnapshots.Length,

@@ -1009,6 +1009,7 @@ public class AdminEndpointTests : IntegrationTestsBase
             ["hourly"] = CreatePolicy("backups", new Retention { ExpireAfter = "24h", MinCount = 5, MaxCount = 50 }),
             ["daily"] = CreatePolicy("backups", new Retention { ExpireAfter = "30d", MinCount = 0, MaxCount = 0 }),
             ["weekly"] = CreatePolicy("archive", null),
+            ["yearly"] = CreatePolicy("archive", new Retention { ExpireAfter = "-1", MinCount = 0, MaxCount = 0 }),
             ["other"] = CreatePolicy("unavailable", new Retention { ExpireAfter = "7d", MinCount = 0, MaxCount = 0 })
         };
         AdminHandler.PolicySnapshot[] snapshots =
@@ -1028,6 +1029,7 @@ public class AdminEndpointTests : IntegrationTestsBase
         Assert.Equal(
         [
             new ElasticsearchSnapshotRetentionResponse("archive", "weekly", null, null, null, 0, null),
+            new ElasticsearchSnapshotRetentionResponse("archive", "yearly", null, null, null, 0, null),
             new ElasticsearchSnapshotRetentionResponse("backups", "daily", (long)TimeSpan.FromDays(30).TotalMilliseconds, null, null, 2, oldestUtc.AddDays(1)),
             new ElasticsearchSnapshotRetentionResponse("backups", "hourly", (long)TimeSpan.FromHours(24).TotalMilliseconds, 5, 50, 2, oldestUtc.AddDays(3)),
             new ElasticsearchSnapshotRetentionResponse("backups", null, null, null, null, 2, oldestUtc)
