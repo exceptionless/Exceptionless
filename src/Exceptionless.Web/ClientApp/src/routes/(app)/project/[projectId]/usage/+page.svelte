@@ -12,8 +12,10 @@
     import { getOrganizationQuery } from '#features/organizations/api.svelte.ts';
     import UsageChart from '#features/organizations/components/usage-chart.svelte';
     import { organization } from '#features/organizations/context.svelte.ts';
-    import { getNextBillingDateUtc, getRemainingEventLimit, ORGANIZATION_USAGE_REFETCH_INTERVAL_MS } from '#features/organizations/utils.ts';
+    import { getNextBillingDateUtc, ORGANIZATION_USAGE_REFETCH_INTERVAL_MS } from '#features/organizations/utils.ts';
     import { getProjectQuery } from '#features/projects/api.svelte.ts';
+    import ProjectEventLimitCard from '#features/projects/components/project-event-limit-card.svelte';
+    import { getRemainingProjectEventLimit } from '#features/projects/utils.ts';
     import { formatLongDate } from '#shared/dates.ts';
 
     const organizationQuery = getOrganizationQuery({
@@ -28,9 +30,7 @@
         }
     });
 
-    const hasMonthlyUsage = $derived((organizationQuery.data?.max_events_per_month ?? 0) > 0);
     const canChangePlan = $derived(organizationQuery.isSuccess && !!PUBLIC_STRIPE_PUBLISHABLE_KEY);
-    const remainingEventLimit = $derived(getRemainingEventLimit(organizationQuery.data));
     const nextBillingDate = $derived(getNextBillingDateUtc(organizationQuery.data));
 
     const projectQuery = getProjectQuery({
@@ -41,6 +41,9 @@
             }
         }
     });
+
+    const hasMonthlyUsage = $derived((organizationQuery.data?.max_events_per_month ?? 0) > 0 || !!projectQuery.data?.max_events_per_month);
+    const remainingEventLimit = $derived(getRemainingProjectEventLimit(projectQuery.data, organizationQuery.data));
 
     let changePlanDialogOpen = $state(false);
 
@@ -66,7 +69,7 @@
                 date: new Date(projItem.date),
                 deleted: projItem.deleted,
                 discarded: projItem.discarded,
-                limit: orgItem?.limit || 0,
+                limit: Math.max(projItem.limit, 0), // Unlimited months are -1.
                 organization_total: orgItem?.total || 0,
                 too_big: projItem.too_big,
                 total: projItem.total
@@ -104,7 +107,7 @@
                     <span class={remainingEventLimit === 0 ? 'text-destructive font-bold' : 'font-bold'}>
                         <Number value={remainingEventLimit} />
                     </span>
-                    events remaining until this billing period's limit is reset on
+                    events remaining {#if projectQuery.data?.max_events_per_month}for this project{/if} until this billing period's limit is reset on
                     <span class="font-bold">{formatLongDate(nextBillingDate)}</span>
                     (<TimeAgo value={nextBillingDate} />).
 
@@ -120,6 +123,12 @@
 
             <Small class="text-xs">The usage data above is refreshed periodically and may not reflect current totals.</Small>
         </div>
+    {/if}
+
+    {#if projectQuery.data}
+        {#key projectQuery.data.id}
+            <ProjectEventLimitCard project={projectQuery.data} />
+        {/key}
     {/if}
 </div>
 
