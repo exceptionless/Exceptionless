@@ -78,6 +78,7 @@ tests/                         # C# tests and HTTP samples
 - **API contracts:** When an endpoint's route, response, or authorization changes, update `tests/Exceptionless.Tests/Api/Data/openapi.json`, then run the focused endpoint tests and `OpenApiSnapshotTests`.
 - **HTTP examples:** `.http` files are curated requests for trying things manually or showing users how to use the API. Add or change an example only when it serves one of those purposes. API changes do not require `.http` updates. Keep these files concise; automated tests own regression coverage, assertions, and edge cases.
 - **Abbreviations:** Never abbreviate `Organization` as `org` in code (variable names, parameters, method names, or comments). Always spell out `organization`.
+- **No ignore comments:** Never add a comment that silences a compiler, type checker, linter, or analyzer, such as `svelte-ignore`, `@ts-ignore`, `@ts-expect-error`, `eslint-disable`, or `#pragma warning disable`. This includes tests. Fix the code the warning points to. Treat a new one as a BLOCKER in reviews.
 - **Fix what you cause or block:** Fix regressions caused by the change and failures that block its verification. Report unrelated pre-existing issues with evidence; do not expand scope without approval.
 
 ## Persisted Data Synchronization
