@@ -2803,8 +2803,10 @@ public sealed class OrganizationEndpointTests : IntegrationTestsBase
     [Fact]
     public async Task PatchAsync_BudgetAlertThresholds_ChangesThemOnlyWhenGivenAList()
     {
-        // Act
+        // Arrange
         var set = await PatchAsync("""{"budget_alert_thresholds":[80,50,80]}""");
+
+        // Act
         var renamed = await PatchAsync("""{"name":"Renamed Organization"}""");
         var setToNull = await PatchAsync("""{"budget_alert_thresholds":null}""");
         var cleared = await PatchAsync("""{"budget_alert_thresholds":[]}""");
@@ -2829,12 +2831,15 @@ public sealed class OrganizationEndpointTests : IntegrationTestsBase
     [InlineData(100)]
     public async Task PatchAsync_InvalidBudgetAlertThreshold_ReturnsValidationError(int threshold)
     {
+        // Arrange
+        string json = $$"""{"budget_alert_thresholds":[{{threshold}}]}""";
+
         // Act
         var problem = await SendRequestAsAsync<HttpValidationProblemDetails>(r => r
             .Patch()
             .AsTestOrganizationUser()
             .AppendPaths("organizations", SampleDataService.TEST_ORG_ID)
-            .Content($$"""{"budget_alert_thresholds":[{{threshold}}]}""", "application/json")
+            .Content(json, "application/json")
             .StatusCodeShouldBeUnprocessableEntity()
         );
 

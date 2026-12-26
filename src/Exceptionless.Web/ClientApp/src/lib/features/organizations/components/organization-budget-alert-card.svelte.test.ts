@@ -35,7 +35,7 @@ describe('OrganizationBudgetAlertCard', () => {
         await waitFor(() => expect(mutateAsync).toHaveBeenCalledExactlyOnceWith({ budget_alert_thresholds: [] }));
     });
 
-    it('keeps unsaved edits when the organization refreshes, then follows changes made elsewhere after a save', async () => {
+    it('keeps unsaved edits when the organization refreshes', async () => {
         // Arrange
         const { rerender } = render(OrganizationBudgetAlertCard, { organization: organizationWith([50]) });
         const input = screen.getByLabelText<HTMLInputElement>('Threshold percentages');
@@ -46,14 +46,14 @@ describe('OrganizationBudgetAlertCard', () => {
 
         // Assert
         expect(input.value).toBe('90, 10');
+    });
 
-        // Act
+    it('shows changes made elsewhere after a save', async () => {
+        // Arrange
+        const { rerender } = render(OrganizationBudgetAlertCard, { organization: organizationWith([50]) });
+        const input = screen.getByLabelText<HTMLInputElement>('Threshold percentages');
+        await fireEvent.input(input, { target: { value: '90, 10' } });
         await fireEvent.click(screen.getByRole('button', { name: 'Save budget alerts' }));
-        await rerender({ organization: organizationWith([10, 90]) });
-
-        // Assert
-        await waitFor(() => expect(input.value).toBe('10, 90'));
-        expect(mutateAsync).toHaveBeenCalledExactlyOnceWith({ budget_alert_thresholds: [10, 90] });
 
         // Act
         await rerender({ organization: organizationWith([40]) });

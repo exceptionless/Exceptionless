@@ -49,8 +49,14 @@ public sealed class BudgetAlertServiceTests : TestWithServices
     {
         // Arrange
         var organization = CreateOrganization(usage: 500, thresholds: [50]);
-        using (_workItemQueue.Enqueuing.AddHandler((_, _) => throw new InvalidOperationException("Simulated queue failure.")))
+        using (_workItemQueue.Enqueuing.AddHandler((_, _) =>
+        {
+            throw new InvalidOperationException("Simulated queue failure.");
+        }))
+        {
             await _budgetAlertService.EnqueueDueAlertAsync(organization);
+        }
+
         long enqueuedDuringFailure = await GetEnqueuedCountAsync();
 
         // Act
@@ -103,7 +109,7 @@ public sealed class BudgetAlertServiceTests : TestWithServices
         var belowThreshold = await _budgetAlertService.GetDueAlertAsync(organization);
         organization.GetCurrentUsage(TimeProvider).Total = 40_000_000;
         var atThreshold = await _budgetAlertService.GetDueAlertAsync(organization);
-        await SendDueAlertAsync(organization);
+        await _budgetAlertService.MarkSentAsync(organization.Id, atThreshold!);
         var afterSent = await _budgetAlertService.GetDueAlertAsync(organization);
 
         // Assert

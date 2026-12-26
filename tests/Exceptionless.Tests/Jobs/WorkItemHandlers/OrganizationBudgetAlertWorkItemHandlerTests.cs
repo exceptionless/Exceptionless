@@ -125,7 +125,13 @@ public class OrganizationBudgetAlertWorkItemHandlerTests : IntegrationTestsBase
         // Arrange
         var organization = await GetOrganizationAsync();
         int attempts = 0;
-        _mailer.OnOrganizationBudgetAlert = () => ++attempts == 3 ? throw new InvalidOperationException("Simulated mailer failure.") : Task.CompletedTask;
+        _mailer.OnOrganizationBudgetAlert = () =>
+        {
+            if (++attempts == 3)
+                throw new InvalidOperationException("Simulated mailer failure.");
+
+            return Task.CompletedTask;
+        };
         await _budgetAlertService.EnqueueDueAlertAsync(organization);
 
         // Act

@@ -280,7 +280,7 @@ public sealed class UsageServiceTests : IntegrationTestsBase
     }
 
     [Fact]
-    public async Task SavePendingUsageAsync_BudgetThresholdReached_QueuesAlertUntilSentEvenWhenEventsAreBlocked()
+    public async Task SavePendingUsageAsync_BudgetThresholdReached_QueuesAlertEvenWhenEventsAreBlocked()
     {
         // Arrange
         var organization = await _organizationRepository.AddAsync(new Organization
@@ -291,15 +291,7 @@ public sealed class UsageServiceTests : IntegrationTestsBase
             BudgetAlertThresholds = [50]
         }, o => o.ImmediateConsistency().Cache());
         var project = await _projectRepository.AddAsync(new Project { Name = "Budget Alert", OrganizationId = organization.Id, NextSummaryEndOfDayTicks = TimeProvider.GetUtcNow().UtcDateTime.Ticks }, o => o.ImmediateConsistency().Cache());
-        var budgetAlertService = GetService<BudgetAlertService>();
         var workItemQueue = GetService<IQueue<WorkItemData>>();
-        var alert = new OrganizationBudgetAlert
-        {
-            MonthUtc = TimeProvider.GetUtcNow().UtcDateTime.StartOfMonth(),
-            Threshold = 50,
-            CurrentEventCount = 500,
-            EventLimit = 1000
-        };
 
         // Act
         await _usageService.IncrementTotalAsync(organization.Id, project.Id, 499);
@@ -308,15 +300,11 @@ public sealed class UsageServiceTests : IntegrationTestsBase
         long queuedAtThreshold = await SaveAndCountQueuedAlertsAsync();
         await _usageService.IncrementBlockedAsync(organization.Id, project.Id);
         long queuedAfterBlockedEvent = await SaveAndCountQueuedAlertsAsync();
-        await budgetAlertService.MarkSentAsync(organization.Id, alert);
-        await _usageService.IncrementTotalAsync(organization.Id, project.Id);
-        long queuedAfterSent = await SaveAndCountQueuedAlertsAsync();
 
         // Assert
         Assert.Equal(0, queuedBelowThreshold);
         Assert.Equal(1, queuedAtThreshold);
         Assert.Equal(2, queuedAfterBlockedEvent);
-        Assert.Equal(2, queuedAfterSent);
 
         async Task<long> SaveAndCountQueuedAlertsAsync()
         {

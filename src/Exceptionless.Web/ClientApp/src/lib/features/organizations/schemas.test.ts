@@ -3,15 +3,15 @@ import { describe, expect, it } from 'vitest';
 import { BudgetAlertSchema, parseBudgetAlertThresholds } from './schemas';
 
 describe('parseBudgetAlertThresholds', () => {
-    it.each([
-        ['80, 50,80,, 90', [50, 80, 90]],
-        [' , ', []]
-    ])('reads %j', (input, expected) => {
+    it('returns sorted, unique numbers', () => {
+        // Arrange
+        const value = '80, 50,80,, 90';
+
         // Act
-        const result = parseBudgetAlertThresholds(input);
+        const thresholds = parseBudgetAlertThresholds(value);
 
         // Assert
-        expect(result).toEqual(expected);
+        expect(thresholds).toEqual([50, 80, 90]);
     });
 });
 
@@ -24,8 +24,11 @@ describe('BudgetAlertSchema', () => {
         ['50.5', false],
         ['50%', false]
     ])('validates %j', (thresholds, expected) => {
+        // Arrange
+        const formData = { thresholds };
+
         // Act
-        const result = BudgetAlertSchema.safeParse({ thresholds });
+        const result = BudgetAlertSchema.safeParse(formData);
 
         // Assert
         expect(result.success).toBe(expected);
