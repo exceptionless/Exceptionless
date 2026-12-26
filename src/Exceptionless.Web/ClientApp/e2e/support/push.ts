@@ -3,7 +3,6 @@ import { expect, type Page } from '@playwright/test';
 interface PushTestWindow extends Window {
     __exceptionlessE2EPush?: {
         connections: number;
-        ignoreServerMessages: boolean;
         streams: Set<TransformStreamDefaultController<Uint8Array>>;
     };
 }
@@ -27,17 +26,6 @@ export async function churnDocumentVisibility(page: Page): Promise<number> {
     return reconnects;
 }
 
-/** Drops the messages the server sends during the action, then disconnects the stream so the app has to catch up. */
-export async function disconnectPushAfter(page: Page, action: () => Promise<void>): Promise<void> {
-    await page.evaluate(() => ((window as PushTestWindow).__exceptionlessE2EPush!.ignoreServerMessages = true));
-    await action();
-    await page.evaluate(() => {
-        const push = (window as PushTestWindow).__exceptionlessE2EPush!;
-        push.ignoreServerMessages = false;
-        push.streams.forEach((stream) => stream.terminate());
-    });
-}
-
 export async function dispatchPushMessages(page: Page, messages: unknown[]): Promise<void> {
     await page.evaluate((messages) => {
         const [stream] = (window as PushTestWindow).__exceptionlessE2EPush!.streams;
@@ -57,7 +45,7 @@ export async function dispatchPushMessages(page: Page, messages: unknown[]): Pro
  */
 export async function installPushTestHarness(page: Page, options: { ignoreServerMessages?: boolean } = {}): Promise<void> {
     await page.addInitScript((ignoreServerMessages) => {
-        const push = { connections: 0, ignoreServerMessages, streams: new Set<TransformStreamDefaultController<Uint8Array>>() };
+        const push = { connections: 0, streams: new Set<TransformStreamDefaultController<Uint8Array>>() };
         (window as PushTestWindow).__exceptionlessE2EPush = push;
 
         // The app streams only when the browser reports HTTP/2, and page.clock.install() hides what it reports.
@@ -81,7 +69,7 @@ export async function installPushTestHarness(page: Page, options: { ignoreServer
                         init!.signal!.addEventListener('abort', () => push.streams.delete(stream));
                     },
                     transform(chunk, stream) {
-                        stream.enqueue(push.ignoreServerMessages ? new TextEncoder().encode('data: {}\n\n') : chunk);
+                        stream.enqueue(ignoreServerMessages ? new TextEncoder().encode('data: {}\n\n') : chunk);
                     }
                 })
             );

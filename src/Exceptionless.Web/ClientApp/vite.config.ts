@@ -15,10 +15,7 @@ const apiProxy: ProxyOptions = {
     changeOrigin: true,
     // Vite's HTTP/2 proxy keeps reading from the API after a browser disconnects, which would leave every push stream open.
     configure: (proxy) => {
-        proxy.on('start', (_, response) => {
-            const disconnected = new Promise((resolve) => response.once('close', resolve));
-            response.once('pipe', (source) => void disconnected.then(() => source.destroy()));
-        });
+        proxy.on('proxyReq', (request, _, response) => void response.once('close', () => request.destroy()));
     },
     target: apiTarget
 };

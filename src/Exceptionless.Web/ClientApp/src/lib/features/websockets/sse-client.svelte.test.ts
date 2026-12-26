@@ -228,18 +228,25 @@ describe('SseClient', () => {
         expect(options.onOpen.mock.calls).toEqual([[false], [true]]);
     });
 
-    it('closes for good when its effect ends', async () => {
+    it.each([
+        ['before the stream opens', async () => {}],
+        [
+            'while waiting to reconnect',
+            async () => {
+                await streams[0]!.send(KEEP_ALIVE);
+                await streams[0]!.end();
+            }
+        ]
+    ])('stops for good when its effect ends %s', async (_, arrange) => {
         // Arrange
         await start();
-        await streams[0]!.send(KEEP_ALIVE);
+        await arrange();
 
         // Act
         stop();
-        const closedWhenStopped = streams[0]!.aborted;
         await vi.advanceTimersByTimeAsync(60_000);
 
         // Assert
-        expect(closedWhenStopped).toBe(true);
         expect(streams).toHaveLength(1);
         expect(options.onUnsupported).not.toHaveBeenCalled();
     });

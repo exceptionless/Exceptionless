@@ -1,7 +1,7 @@
 import type { APIRequestContext, Page } from '@playwright/test';
 
 import { expect, test } from '../fixtures/e2e-test';
-import { disconnectPushAfter, installPushTestHarness, waitForPushConnection } from '../support/push';
+import { installPushTestHarness, setDocumentHidden, waitForPushConnection } from '../support/push';
 
 const SAVED_VIEW_NOT_FOUND_HEADING = "We couldn't find that page";
 
@@ -193,9 +193,9 @@ test('a view deleted while disconnected keeps the app open after reconnecting', 
     await waitForPushConnection(page);
 
     // Act
-    await disconnectPushAfter(page, async () => {
-        await request.delete(`/api/v2/saved-views/${savedView.id}`, { failOnStatusCode: true, headers: { Authorization: `Bearer ${token}` } });
-    });
+    await setDocumentHidden(page, true);
+    await request.delete(`/api/v2/saved-views/${savedView.id}`, { failOnStatusCode: true, headers: { Authorization: `Bearer ${token}` } });
+    await setDocumentHidden(page, false);
 
     // Assert
     await expect(page.getByRole('heading', { name: SAVED_VIEW_NOT_FOUND_HEADING })).toBeVisible({ timeout: 30_000 });
