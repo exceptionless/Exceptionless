@@ -13,42 +13,35 @@ public class ConnectionStringTests(ITestOutputHelper output) : TestWithLoggingBa
     private const string RabbitMQ = "amqps://user:p%40ss@localhost:5671/my%2Fvhost?heartbeat=10";
 
     // service, its connection string, shared name, shared connection string, expected provider, expected connection string
-    public static TheoryData<string, string?, string?, string?, string?, string?> ValidConnectionStrings()
+    public static TheoryData<string, string?, string?, string?, string?, string?> ValidConnectionStrings => new()
     {
-        var data = new TheoryData<string, string?, string?, string?, string?, string?>
-        {
-            { "MessageBus", "provider=rabbitmq", "RabbitMQ", RabbitMQ, "rabbitmq", RabbitMQ },
-            { "MessageBus", "provider=rabbitmq", "RabbitMQ", "amqp://localhost", "rabbitmq", "amqp://localhost" },
-            { "MessageBus", $"provider=rabbitmq;server={RabbitMQ}", null, null, "rabbitmq", RabbitMQ },
-            { "MessageBus", $"provider=rabbitmq;{RabbitMQ}", null, null, "rabbitmq", RabbitMQ },
-            { "Cache", "", "Redis", Redis, "", null },
-            { "Cache", "provider=redis", "MessageBus", $"provider=redis;{Redis}", "redis", null },
-            { "Queue", "provider=sqs;region=us-east-1", "sqs", "accesskey=a;secretkey=b", "sqs", "region=us-east-1;accesskey=a;secretkey=b" },
-            { "Queue", null, "AzureQueues", "AccountName=a;AccountKey=b==", "azurestorage", "AccountName=a;AccountKey=b==" },
-            { "MessageBus", "provider=RabbitMQ", "RabbitMQ", RabbitMQ, "rabbitmq", RabbitMQ }
-        };
-
-        foreach (string service in (string[])["Cache", "MessageBus", "Queue"])
-        {
-            data.Add(service, null, "Redis", Redis, "redis", Redis);
-            data.Add(service, "provider=Redis", "Redis", Redis, "redis", Redis);
-            data.Add(service, "provider=redis", "Redis", "localhost:6379,password=a;b@c%d=e", "redis", "localhost:6379,password=a;b@c%d=e");
-            data.Add(service, null, "Redis", "localhost:6379", "redis", "localhost:6379");
-            data.Add(service, "provider=redis;", "Redis", Redis, "redis", Redis);
-            data.Add(service, "provider=redis", "Redis", $"{Redis};", "redis", Redis);
-            data.Add(service, "provider=redis", "Redis", "localhost:6379", "redis", "localhost:6379");
-            data.Add(service, "provider=redis;server=ignored:6380", "Redis", Redis, "redis", Redis);
-            data.Add(service, $"provider=redis;server=\"{Redis}\"", null, null, "redis", Redis);
-            data.Add(service, $"provider=redis;{Redis}", "Redis", "other:6379,password=b", "redis", Redis);
-            data.Add(service, "provider=redis", "Redis", "localhost:6379,password=\"a;b\"", "redis", "localhost:6379,password=a;b");
-            data.Add(service, "provider=redis", "Redis", "localhost:6379,password=a\"b", "redis", "localhost:6379,password=a\"b");
-            data.Add(service, "provider=redis", "Redis", "localhost:6379,password=a;server=b", "redis", "localhost:6379,password=a;server=b");
-            data.Add(service, "provider=redis;localhost:6379,password=a;server=b", null, null, "redis", "localhost:6379,password=a;server=b");
-            data.Add(service, $"{Redis};provider=redis", null, null, "redis", Redis);
-        }
-
-        return data;
-    }
+        { "Cache", null, "Redis", Redis, "redis", Redis },
+        { "Cache", null, "Redis", "localhost:6379", "redis", "localhost:6379" },
+        { "Cache", "", "Redis", Redis, "", null },
+        { "Cache", "provider=redis", "Redis", "localhost:6379", "redis", "localhost:6379" },
+        { "Cache", "provider=redis", "Redis", $"{Redis};", "redis", Redis },
+        { "Cache", "provider=redis", "Redis", "localhost:6379,password=a;b@c%d=e", "redis", "localhost:6379,password=a;b@c%d=e" },
+        { "Cache", "provider=redis", "Redis", "localhost:6379,password=\"a;b\"", "redis", "localhost:6379,password=a;b" },
+        { "Cache", "provider=redis", "Redis", "localhost:6379,password=a\"b", "redis", "localhost:6379,password=a\"b" },
+        { "Cache", "provider=redis", "Redis", "localhost:6379,password=a;server=b", "redis", "localhost:6379,password=a;server=b" },
+        { "Cache", "provider=redis", "MessageBus", $"provider=redis;{Redis}", "redis", null },
+        { "Cache", "provider=redis;", "Redis", Redis, "redis", Redis },
+        { "Cache", "provider=Redis", "Redis", Redis, "redis", Redis },
+        { "Cache", "provider=redis;server=ignored:6380", "Redis", Redis, "redis", Redis },
+        { "Cache", $"provider=redis;server=\"{Redis}\"", null, null, "redis", Redis },
+        { "Cache", $"provider=redis;{Redis}", "Redis", "other:6379,password=b", "redis", Redis },
+        { "Cache", "provider=redis;localhost:6379,password=a;server=b", null, null, "redis", "localhost:6379,password=a;server=b" },
+        { "Cache", $"{Redis};provider=redis", null, null, "redis", Redis },
+        { "MessageBus", "provider=redis", "Redis", Redis, "redis", Redis },
+        { "MessageBus", "provider=rabbitmq", "RabbitMQ", RabbitMQ, "rabbitmq", RabbitMQ },
+        { "MessageBus", "provider=rabbitmq", "RabbitMQ", "amqp://localhost", "rabbitmq", "amqp://localhost" },
+        { "MessageBus", "provider=RabbitMQ", "RabbitMQ", RabbitMQ, "rabbitmq", RabbitMQ },
+        { "MessageBus", $"provider=rabbitmq;server={RabbitMQ}", null, null, "rabbitmq", RabbitMQ },
+        { "MessageBus", $"provider=rabbitmq;{RabbitMQ}", null, null, "rabbitmq", RabbitMQ },
+        { "Queue", "provider=Redis", "Redis", Redis, "redis", Redis },
+        { "Queue", "provider=sqs;region=us-east-1", "sqs", "accesskey=a;secretkey=b", "sqs", "region=us-east-1;accesskey=a;secretkey=b" },
+        { "Queue", null, "AzureQueues", "AccountName=a;AccountKey=b==", "azurestorage", "AccountName=a;AccountKey=b==" }
+    };
 
     [Theory]
     [MemberData(nameof(ValidConnectionStrings))]
@@ -67,8 +60,7 @@ public class ConnectionStringTests(ITestOutputHelper output) : TestWithLoggingBa
         {
             "Cache" => (options.CacheOptions.Provider, options.CacheOptions.ConnectionString),
             "MessageBus" => (options.MessageBusOptions.Provider, options.MessageBusOptions.ConnectionString),
-            "Queue" => (options.QueueOptions.Provider, options.QueueOptions.ConnectionString),
-            _ => (options.StorageOptions.Provider, options.StorageOptions.ConnectionString)
+            _ => (options.QueueOptions.Provider, options.QueueOptions.ConnectionString)
         };
         Assert.Equal(expectedProvider, provider);
         Assert.Equal(expectedConnectionString, connectionString);

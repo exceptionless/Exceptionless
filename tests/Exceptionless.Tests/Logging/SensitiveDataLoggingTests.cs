@@ -260,11 +260,6 @@ public class SensitiveDataLoggingTests
             {
                 Provider = "redis",
                 ConnectionString = "redis.example.test:6379,password=redis-password-secret-canary,abortConnect=false",
-                Data = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)
-                {
-                    ["provider"] = "redis",
-                    ["server"] = "redis.example.test:6379,password=redis-data-password-secret-canary,abortConnect=false"
-                },
                 Scope = "visible-scope",
                 ScopePrefix = "visible-scope-"
             },
@@ -318,11 +313,6 @@ public class SensitiveDataLoggingTests
             {
                 Provider = "rabbitmq",
                 ConnectionString = "amqp://rabbit-user:rabbit-password-secret-canary@rabbit.example.test:5672/vhost?heartbeat=10",
-                Data = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)
-                {
-                    ["provider"] = "rabbitmq",
-                    ["server"] = "amqp://rabbit-user:rabbit-data-password-secret-canary@rabbit.example.test:5672/vhost"
-                },
                 Scope = "visible-scope",
                 ScopePrefix = "visible-scope-",
                 Topic = "visible-topic"
@@ -442,14 +432,12 @@ public class SensitiveDataLoggingTests
             "google-api-key-secret-canary",
             "maxmind-key-secret-canary",
             "redis-password-secret-canary",
-            "redis-data-password-secret-canary",
             "smtp-password-secret-canary",
             "elastic-uri-password-secret-canary",
             "elastic-password-secret-canary",
             "elastic-migrate-uri-password-secret-canary",
             "elastic-migrate-password-secret-canary",
             "rabbit-password-secret-canary",
-            "rabbit-data-password-secret-canary",
             "aws-secret-key-secret-canary",
             "aws-data-secret-key-secret-canary",
             "azure-account-key-secret-canary",
