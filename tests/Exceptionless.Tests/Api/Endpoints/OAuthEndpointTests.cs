@@ -1151,7 +1151,7 @@ public sealed class OAuthEndpointTests : IntegrationTestsBase
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token.AccessToken);
 
         // Act
-        using var response = await _server.CreateClient().SendAsync(request, HttpCompletionOption.ResponseHeadersRead, TestContext.Current.CancellationToken);
+        using var response = await _server.CreateClient().SendAsync(request, HttpCompletionOption.ResponseHeadersRead, TestCancellationToken);
 
         // Assert
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);

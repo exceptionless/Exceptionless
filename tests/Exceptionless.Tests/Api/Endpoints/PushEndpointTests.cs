@@ -4,6 +4,7 @@ using System.Net.ServerSentEvents;
 using System.Net.WebSockets;
 using System.Text;
 using Exceptionless.Core.Messaging.Models;
+using Exceptionless.Core.Models;
 using Exceptionless.Core.Repositories;
 using Exceptionless.Core.Utility;
 using Exceptionless.Tests.Extensions;
@@ -66,8 +67,11 @@ public sealed class PushEndpointTests : IntegrationTestsBase
     [InlineData(SampleDataService.TEST_USER_API_KEY)]
     public async Task GetAsync_NotSignedIn_ReturnsUnauthorized(string? token)
     {
+        // Arrange
+        using var client = _server.CreateClient();
+
         // Act
-        using var response = await SendPushRequestAsync(token);
+        using var response = await SendPushRequestAsync(token, client);
 
         // Assert
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
@@ -152,30 +156,56 @@ public sealed class PushEndpointTests : IntegrationTestsBase
     }
 
     [Fact]
-    public async Task GetAsync_MembershipChangesWhileConnected_FollowsCurrentAccess()
+    public async Task GetAsync_UserRemovedFromOrganization_StopsItsMessages()
+    {
+        // Arrange
+        await using var stream = await ConnectAsync(await LoginAsync());
+        var user = await GetUserAsync();
+
+        // Act
+        await PublishMembershipChangedAsync(ChangeType.Removed, SampleDataService.TEST_ORG_ID, user.Id);
+        await _publisher.PublishAsync(new PlanChanged { OrganizationId = SampleDataService.TEST_ORG_ID }, cancellationToken: TestCancellationToken);
+        await _publisher.PublishAsync(new EntityChanged { ChangeType = ChangeType.Saved, Id = user.Id, Type = nameof(User) }, cancellationToken: TestCancellationToken);
+        string removed = await stream.ReadMessageAsync();
+        string next = await stream.ReadMessageAsync();
+
+        // Assert
+        Assert.Contains("UserMembershipChanged", removed);
+        Assert.Contains("UserChanged", next);
+    }
+
+    [Fact]
+    public async Task GetAsync_UserJoinsOrganization_StreamsItsMessages()
+    {
+        // Arrange
+        await using var stream = await ConnectAsync(await LoginAsync());
+        var user = await GetUserAsync();
+
+        // Act
+        await PublishMembershipChangedAsync(ChangeType.Added, SampleDataService.FREE_ORG_ID, user.Id);
+        await _publisher.PublishAsync(new PlanChanged { OrganizationId = SampleDataService.FREE_ORG_ID }, cancellationToken: TestCancellationToken);
+        string added = await stream.ReadMessageAsync();
+        string next = await stream.ReadMessageAsync();
+
+        // Assert
+        Assert.Contains("UserMembershipChanged", added);
+        Assert.Contains("PlanChanged", next);
+    }
+
+    [Fact]
+    public async Task GetAsync_StreamEndsAfterUserJoinsOrganization_UnregistersFromIt()
     {
         // Arrange
         string token = await LoginAsync();
         await using var stream = await ConnectAsync(token);
-        var user = await _userRepository.GetByEmailAddressAsync(SampleDataService.TEST_ORG_USER_EMAIL);
-        Assert.NotNull(user);
+        await PublishMembershipChangedAsync(ChangeType.Added, SampleDataService.FREE_ORG_ID, (await GetUserAsync()).Id);
+        await stream.ReadMessageAsync();
 
         // Act
-        await _publisher.PublishAsync(new UserMembershipChanged { ChangeType = ChangeType.Removed, OrganizationId = SampleDataService.TEST_ORG_ID, UserId = user.Id }, cancellationToken: TestCancellationToken);
-        await _publisher.PublishAsync(new PlanChanged { OrganizationId = SampleDataService.TEST_ORG_ID }, cancellationToken: TestCancellationToken);
-        await _publisher.PublishAsync(new UserMembershipChanged { ChangeType = ChangeType.Added, OrganizationId = SampleDataService.FREE_ORG_ID, UserId = user.Id }, cancellationToken: TestCancellationToken);
-        await _publisher.PublishAsync(new PlanChanged { OrganizationId = SampleDataService.FREE_ORG_ID }, cancellationToken: TestCancellationToken);
-        string[] messages = [await stream.ReadMessageAsync(), await stream.ReadMessageAsync(), await stream.ReadMessageAsync()];
         await SendRequestAsync(r => r.BearerToken(token).AppendPath("auth/logout").StatusCodeShouldBeOk());
         string? next = await stream.ReadAsync();
 
         // Assert
-        Assert.Contains("UserMembershipChanged", messages[0]);
-        Assert.Contains(SampleDataService.TEST_ORG_ID, messages[0]);
-        Assert.Contains("UserMembershipChanged", messages[1]);
-        Assert.Contains(SampleDataService.FREE_ORG_ID, messages[1]);
-        Assert.Contains("PlanChanged", messages[2]);
-        Assert.Contains(SampleDataService.FREE_ORG_ID, messages[2]);
         Assert.Null(next);
         Assert.Equal(0, await GetService<IConnectionMapping>().GetGroupConnectionCountAsync(SampleDataService.FREE_ORG_ID));
     }
@@ -189,6 +219,19 @@ public sealed class PushEndpointTests : IntegrationTestsBase
             .StatusCodeShouldBeOk());
         Assert.NotNull(result);
         return result.Token;
+    }
+
+    private async Task<User> GetUserAsync()
+    {
+        var user = await _userRepository.GetByEmailAddressAsync(SampleDataService.TEST_ORG_USER_EMAIL);
+        Assert.NotNull(user);
+        return user;
+    }
+
+    private Task PublishMembershipChangedAsync(ChangeType changeType, string organizationId, string userId)
+    {
+        var message = new UserMembershipChanged { ChangeType = changeType, OrganizationId = organizationId, UserId = userId };
+        return _publisher.PublishAsync(message, cancellationToken: TestCancellationToken);
     }
 
     private Task<HttpResponseMessage> SendPushRequestAsync(string? token, HttpClient? client = null)
@@ -224,9 +267,7 @@ public sealed class PushEndpointTests : IntegrationTestsBase
     /// </summary>
     private async Task WaitForConnectionCountAsync(int expected)
     {
-        var user = await _userRepository.GetByEmailAddressAsync(SampleDataService.TEST_ORG_USER_EMAIL);
-        Assert.NotNull(user);
-
+        var user = await GetUserAsync();
         var connectionMapping = GetService<IConnectionMapping>();
         using var timeout = CreateTimeout();
         while (await connectionMapping.GetGroupConnectionCountAsync(SampleDataService.TEST_ORG_ID) != expected
@@ -242,7 +283,7 @@ public sealed class PushEndpointTests : IntegrationTestsBase
         {
             var result = await socket.ReceiveAsync(buffer, timeout.Token);
             string message = Encoding.UTF8.GetString(buffer, 0, result.Count);
-            if (message is not "{}")
+            if (!String.Equals(message, "{}"))
                 return message;
         }
     }
@@ -269,7 +310,7 @@ public sealed class PushEndpointTests : IntegrationTestsBase
             do
             {
                 data = await ReadAsync();
-            } while (data is "{}");
+            } while (String.Equals(data, "{}"));
 
             return Assert.IsType<string>(data);
         }
