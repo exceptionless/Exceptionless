@@ -1,11 +1,20 @@
+using Elastic.Clients.Elasticsearch;
+using Elastic.Clients.Elasticsearch.Mapping;
 using Exceptionless.Core;
 using Exceptionless.Core.Billing;
 using Exceptionless.Core.Jobs;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Repositories;
+using Exceptionless.Core.Repositories.Configuration;
 using Exceptionless.Tests.Utility;
+using Foundatio.Jobs;
 using Foundatio.Repositories;
+using Foundatio.Repositories.Exceptions;
 using Foundatio.Repositories.Utility;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace Exceptionless.Tests.Jobs;
@@ -13,6 +22,7 @@ namespace Exceptionless.Tests.Jobs;
 public class CleanupOrphanedDataJobTests : IntegrationTestsBase
 {
     private readonly CleanupOrphanedDataJob _job;
+    private readonly ExceptionlessElasticConfiguration _elasticConfiguration;
     private readonly OrganizationData _organizationData;
     private readonly IOrganizationRepository _organizationRepository;
     private readonly ProjectData _projectData;
@@ -27,6 +37,7 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
     public CleanupOrphanedDataJobTests(ITestOutputHelper output, AppWebHostFactory factory) : base(output, factory)
     {
         _job = GetService<CleanupOrphanedDataJob>();
+        _elasticConfiguration = GetService<ExceptionlessElasticConfiguration>();
         _organizationData = GetService<OrganizationData>();
         _organizationRepository = GetService<IOrganizationRepository>();
         _projectData = GetService<ProjectData>();
@@ -554,5 +565,296 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
 
         var totalAfter = await _eventRepository.CountAsync(o => o.IncludeSoftDeletes().ImmediateConsistency());
         Assert.Equal(0, totalAfter);
+    }
+
+    [Fact]
+    public async Task RunAsync_UnreadableParent_KeepsEvents()
+    {
+        // Arrange - A closed index makes every multi-get item an error inside a successful response
+        await AddValidEventsAsync(5);
+        string parentIndex = _elasticConfiguration.Stacks.VersionedName;
+        await _elasticConfiguration.Client.Indices.CloseAsync(parentIndex, TestCancellationToken);
+
+        // Act
+        Exception? exception;
+        try
+        {
+            exception = await Record.ExceptionAsync(RunJobAsync);
+        }
+        finally
+        {
+            await _elasticConfiguration.Client.Indices.OpenAsync(parentIndex, TestCancellationToken);
+        }
+
+        // Assert
+        Assert.Equal(5, await _eventRepository.CountAsync(o => o.IncludeSoftDeletes().ImmediateConsistency()));
+        Assert.IsType<DocumentException>(exception);
+    }
+
+    [Fact]
+    public async Task RunAsync_OlderParentIndexClosed_KeepsEvents()
+    {
+        // Arrange - The older index may be the only one with the organization, but it cannot be asked
+        await AddValidEventsAsync(0);
+        await _eventRepository.AddAsync(_eventData.GenerateEvents(1, TestConstants.OrganizationId2, TestConstants.ProjectId, TestConstants.StackId), o => o.ImmediateConsistency());
+        var client = _elasticConfiguration.Client;
+        string olderIndex = $"{_elasticConfiguration.Organizations.Name}-v{_elasticConfiguration.Organizations.Version - 1}";
+        await client.Indices.CreateAsync(olderIndex, TestCancellationToken);
+
+        // Act
+        Exception? exception;
+        try
+        {
+            await client.Indices.CloseAsync(olderIndex, TestCancellationToken);
+            exception = await Record.ExceptionAsync(RunJobAsync);
+        }
+        finally
+        {
+            await client.Indices.DeleteAsync(olderIndex, TestCancellationToken);
+        }
+
+        // Assert
+        Assert.IsType<DocumentException>(exception);
+        Assert.Contains(olderIndex, exception.Message);
+        Assert.Equal(1, await _eventRepository.CountAsync(o => o.IncludeSoftDeletes().ImmediateConsistency()));
+    }
+
+    [Fact]
+    public async Task DeleteOrphanedEventsByOrganization_OnlyInReindexErrorIndex_DeletesItsEvents()
+    {
+        // Arrange - A reindex stores a record of each document it could not copy, under the ID of that document
+        await _eventRepository.AddAsync(_eventData.GenerateEvents(3, TestConstants.OrganizationId2, TestConstants.ProjectId, TestConstants.StackId), o => o.ImmediateConsistency());
+        var client = _elasticConfiguration.Client;
+        string errorIndex = $"{_elasticConfiguration.Organizations.VersionedName}-error";
+        await client.IndexAsync(new { Status = 403 }, i => i.Index(errorIndex).Id(TestConstants.OrganizationId2), TestCancellationToken);
+
+        // Act
+        try
+        {
+            await _job.DeleteOrphanedEventsByOrganizationAsync(new JobContext(TestCancellationToken));
+        }
+        finally
+        {
+            await client.Indices.DeleteAsync(errorIndex, TestCancellationToken);
+        }
+
+        // Assert
+        Assert.Equal(0, await _eventRepository.CountAsync(o => o.IncludeSoftDeletes().ImmediateConsistency()));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DeleteOrphanedEventsByOrganization_AddedDuringReindex_KeepsItsEvents(bool catchUpFails)
+    {
+        // Arrange - Only an outdated index is reindexed, so move the organizations back one version
+        await AddValidEventsAsync(0);
+        await _eventRepository.AddAsync(_eventData.GenerateEvents(1, ObjectId.GenerateNewId().ToString(), TestConstants.ProjectId, TestConstants.StackId), o => o.ImmediateConsistency());
+        var client = _elasticConfiguration.Client;
+        var index = _elasticConfiguration.Organizations;
+        string outdatedIndex = $"{index.Name}-v{index.Version - 1}";
+        await client.Indices.CreateAsync(outdatedIndex, TestCancellationToken);
+        await client.Indices.UpdateAliasesAsync(a => a.Actions(
+            r => r.Remove(d => d.Index(index.VersionedName).Alias(index.Name)),
+            r => r.Add(d => d.Index(outdatedIndex).Alias(index.Name))), TestCancellationToken);
+
+        // The reindexer copies the index, moves the alias (92%) and only then copies what was written during the first copy
+        var organization = _organizationData.GenerateOrganization(_billingManager, _plans, id: TestConstants.OrganizationId2);
+        var deletedOrganization = _organizationData.GenerateOrganization(_billingManager, _plans, id: ObjectId.GenerateNewId().ToString());
+        deletedOrganization.IsDeleted = true;
+        long remainingDuringReindex = 0;
+        async Task RunDuringReindexAsync(int progress, string? message)
+        {
+            if (progress is 91)
+            {
+                await _organizationRepository.AddAsync([organization, deletedOrganization], o => o.ImmediateConsistency());
+                await _eventRepository.AddAsync(_eventData.GenerateEvents(5, organization.Id, TestConstants.ProjectId, TestConstants.StackId), o => o.ImmediateConsistency());
+                await _eventRepository.AddAsync(_eventData.GenerateEvents(1, deletedOrganization.Id, TestConstants.ProjectId, TestConstants.StackId), o => o.ImmediateConsistency());
+            }
+            else if (progress is 92 && remainingDuringReindex is 0)
+            {
+                await _job.DeleteOrphanedEventsByOrganizationAsync(new JobContext(TestCancellationToken));
+                remainingDuringReindex = await _eventRepository.CountAsync(o => o.IncludeSoftDeletes().ImmediateConsistency());
+                if (catchUpFails)
+                    await client.Indices.PutSettingsAsync(index.VersionedName, s => s.Settings(i => i.Blocks(b => b.Write(true))), TestCancellationToken);
+            }
+        }
+
+        // Act
+        bool outdatedIndexRemains;
+        try
+        {
+            await index.ReindexAsync(RunDuringReindexAsync);
+            outdatedIndexRemains = (await client.Indices.ExistsAsync(outdatedIndex, TestCancellationToken)).Exists;
+            await _job.DeleteOrphanedEventsByOrganizationAsync(new JobContext(TestCancellationToken));
+        }
+        finally
+        {
+            await client.Indices.PutSettingsAsync(index.VersionedName, s => s.Settings(i => i.Blocks(b => b.Write(false))), TestCancellationToken);
+            await client.Indices.DeleteAsync($"{outdatedIndex},{index.VersionedName}-error", d => d.IgnoreUnavailable(), TestCancellationToken);
+        }
+
+        // Assert
+        Assert.Equal(catchUpFails, outdatedIndexRemains);
+        Assert.Equal(5, remainingDuringReindex);
+        Assert.Equal(5, await _eventRepository.CountAsync(o => o.IncludeSoftDeletes().ImmediateConsistency()));
+    }
+
+    [Fact]
+    public async Task RunAsync_PartialCandidateSearch_FailsTheJob()
+    {
+        // Arrange - An event index with an unaggregatable ID field fails its shard while the others answer
+        var stack = await AddValidEventsAsync(5);
+        string brokenIndex = $"{_elasticConfiguration.Events.VersionedName}-broken";
+        var client = _elasticConfiguration.Client;
+        await client.Indices.CreateAsync(brokenIndex, c => c.Mappings(m => m.Properties<PersistentEvent>(p => p.Text(e => e.StackId))), TestCancellationToken);
+
+        // Act
+        Exception? exception;
+        try
+        {
+            await client.IndexAsync(_eventData.GenerateEvent(stack.OrganizationId, stack.ProjectId, stack.Id), i => i.Index(brokenIndex).Refresh(Refresh.True), TestCancellationToken);
+            exception = await Record.ExceptionAsync(RunJobAsync);
+        }
+        finally
+        {
+            await client.Indices.DeleteAsync(brokenIndex, TestCancellationToken);
+        }
+
+        // Assert
+        Assert.IsType<DocumentException>(exception);
+        Assert.Contains("shards failed", exception.Message);
+    }
+
+    [Theory]
+    [InlineData("/_search")]
+    [InlineData("/_mget")]
+    [InlineData("/_resolve/")]
+    [InlineData("/_delete_by_query")]
+    public async Task RunAsync_RequestRejected_FailsTheJob(string rejectedPath)
+    {
+        // Arrange
+        await AddOrphanedEventsAsync(3);
+        var job = await CreateJobAsync(path => Task.FromResult(path.Contains(rejectedPath)));
+
+        // Act
+        var exception = await Record.ExceptionAsync(async () => await job.RunAsync(TestCancellationToken));
+
+        // Assert
+        Assert.IsType<DocumentException>(exception);
+        Assert.Equal(3, await _eventRepository.CountAsync(o => o.IncludeSoftDeletes().ImmediateConsistency()));
+    }
+
+    [Fact]
+    public async Task DeleteOrphanedEventsByStack_DeleteRejected_FailsTheJob()
+    {
+        // Arrange
+        await AddOrphanedEventsAsync(3);
+        string indexes = $"{_elasticConfiguration.Events.VersionedName}-*";
+        await _elasticConfiguration.Client.Indices.PutSettingsAsync<PersistentEvent>(indexes, s => s.Settings(i => i.Blocks(b => b.Write(true))), TestCancellationToken);
+
+        // Act
+        Exception? exception;
+        try
+        {
+            exception = await Record.ExceptionAsync(() => _job.DeleteOrphanedEventsByStackAsync(new JobContext(TestCancellationToken)));
+        }
+        finally
+        {
+            await _elasticConfiguration.Client.Indices.PutSettingsAsync<PersistentEvent>(indexes, s => s.Settings(i => i.Blocks(b => b.Write(false))), TestCancellationToken);
+        }
+
+        // Assert
+        Assert.IsType<DocumentException>(exception);
+        Assert.Contains("failures", exception.Message);
+    }
+
+    [Fact]
+    public async Task RunAsync_OnlyEmptyParentId_KeepsTheEvent()
+    {
+        // Arrange - An empty ID leaves nothing to look up
+        var stack = await AddValidEventsAsync(0);
+        var persistentEvent = _eventData.GenerateEvent(stack.OrganizationId, stack.ProjectId, stack.Id);
+        persistentEvent.StackId = String.Empty;
+        await _eventRepository.AddAsync(persistentEvent, o => o.ImmediateConsistency().SkipValidation());
+
+        // Act
+        await RunJobAsync();
+
+        // Assert
+        Assert.Equal(1, await _eventRepository.CountAsync(o => o.IncludeSoftDeletes().ImmediateConsistency()));
+    }
+
+    [Fact]
+    public async Task DeleteOrphanedEventsByStack_SoftDeletedStack_DeletesItsEvents()
+    {
+        // Arrange
+        var stack = await AddValidEventsAsync(5);
+        stack.IsDeleted = true;
+        await _stackRepository.SaveAsync(stack, o => o.ImmediateConsistency());
+
+        // Act
+        await _job.DeleteOrphanedEventsByStackAsync(new JobContext(TestCancellationToken));
+
+        // Assert
+        Assert.Equal(0, await _eventRepository.CountAsync(o => o.IncludeSoftDeletes().ImmediateConsistency()));
+    }
+
+    /// <summary>Creates a job that calls <paramref name="shouldRejectAsync"/> with the path of each request before Elasticsearch gets it.</summary>
+    private async Task<CleanupOrphanedDataJob> CreateJobAsync(Func<string, Task<bool>> shouldRejectAsync)
+    {
+        var client = new HttpClient { BaseAddress = _elasticConfiguration.Client.ElasticsearchClientSettings.NodePool.Nodes.First().Uri };
+        _disposables.Add(client);
+        var proxy = WebApplication.CreateSlimBuilder().Build();
+        proxy.Urls.Add("http://127.0.0.1:0");
+        proxy.Run(async context =>
+        {
+            if (await shouldRejectAsync(context.Request.Path.Value!))
+            {
+                context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                return;
+            }
+
+            using var request = new HttpRequestMessage(new HttpMethod(context.Request.Method), $"{context.Request.Path}{context.Request.QueryString}") { Content = new StreamContent(context.Request.Body) };
+            foreach (var header in context.Request.Headers.Where(h => h.Key.StartsWith("Content-", StringComparison.OrdinalIgnoreCase)))
+                request.Content.Headers.TryAddWithoutValidation(header.Key, header.Value.ToArray());
+            request.Headers.TryAddWithoutValidation("Accept", context.Request.Headers.Accept.ToArray());
+
+            using var response = await client.SendAsync(request, context.RequestAborted);
+            context.Response.StatusCode = (int)response.StatusCode;
+            context.Response.ContentType = response.Content.Headers.ContentType?.ToString();
+            context.Response.Headers["X-Elastic-Product"] = "Elasticsearch";
+            await response.Content.CopyToAsync(context.Response.Body, context.RequestAborted);
+        });
+        _disposables.Add(proxy);
+        await proxy.StartAsync(TestCancellationToken);
+
+        var services = GetService<IServiceProvider>();
+        var appOptions = AppOptions.ReadFromConfiguration(GetService<IConfiguration>());
+        appOptions.ElasticsearchOptions.ServerUrl = proxy.Urls.Single();
+        var configuration = ActivatorUtilities.CreateInstance<ExceptionlessElasticConfiguration>(services, appOptions);
+        _disposables.Add(configuration);
+
+        return ActivatorUtilities.CreateInstance<CleanupOrphanedDataJob>(services, configuration);
+    }
+
+    private Task RunJobAsync() => _job.RunAsync(TestCancellationToken);
+
+    private async Task<Stack> AddValidEventsAsync(int count)
+    {
+        var organization = await _organizationRepository.AddAsync(_organizationData.GenerateOrganization(_billingManager, _plans, id: TestConstants.OrganizationId), o => o.ImmediateConsistency());
+        var project = await _projectRepository.AddAsync(_projectData.GenerateProject(id: TestConstants.ProjectId, organizationId: organization.Id), o => o.ImmediateConsistency());
+        var stack = await _stackRepository.AddAsync(_stackData.GenerateStack(id: TestConstants.StackId, organizationId: organization.Id, projectId: project.Id), o => o.ImmediateConsistency());
+        await _eventRepository.AddAsync(_eventData.GenerateEvents(count, organization.Id, project.Id, stack.Id), o => o.ImmediateConsistency());
+
+        return stack;
+    }
+
+    private async Task<PersistentEvent[]> AddOrphanedEventsAsync(int count)
+    {
+        var events = _eventData.GenerateEvents(count, TestConstants.OrganizationId, TestConstants.ProjectId, ObjectId.GenerateNewId().ToString()).ToArray();
+        await _eventRepository.AddAsync(events, o => o.ImmediateConsistency());
+
+        return events;
     }
 }
