@@ -54,6 +54,12 @@ public class Project : IOwnedByOrganizationWithIdentity, IData, IHaveDates, ISup
     public DateTime? LastEventDateUtc { get; set; }
 
     /// <summary>
+    /// The most events this project can save each month, or null when only the organization's limit applies.
+    /// </summary>
+    [Range(1, Int32.MaxValue)]
+    public int? MaxEventsPerMonth { get; set; }
+
+    /// <summary>
     /// Optional data entries that contain additional configuration information for this project.
     /// </summary>
     public DataDictionary? Data { get; set; }

@@ -46,6 +46,8 @@ internal sealed class AppUrlBuilder
 
     public string ProjectConfigure(string projectId) => Build($"project/{projectId}/configure");
 
+    public string ProjectUsage(string projectId) => Build($"project/{projectId}/usage");
+
     public string ProjectMostFrequent(string projectId) => Build($"project/{projectId}/dashboard?type=error&view=stacks");
 
     public string ProjectNewest(string projectId) => Build($"project/{projectId}/dashboard?type=error&view=stacks");

@@ -88,7 +88,9 @@ public sealed record ProjectDailySummaryEmail(
     string UpgradeUrl,
     string MostFrequentUrl,
     string NewestUrl,
-    string NotificationSettingsUrl)
+    string NotificationSettingsUrl,
+    // Set when the project has its own event limit. Blocked events are not counted by limit, so the email then covers both.
+    string? LimitedProjectUsageUrl = null)
     : EmailTemplate(
         Subject,
         HasSubmittedEvents ? new EmailAction("View Timeline", TimelineUrl) : new EmailAction("Configure Project", ConfigureUrl));
