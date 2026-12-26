@@ -62,6 +62,31 @@ public sealed class SseConnectionManagerTests : TestWithServices
     }
 
     [Fact]
+    public async Task AddOrganizationAsync_StreamEndsBeforeItIsRegistered_LeavesNoRegistration()
+    {
+        // Arrange
+        var connectionMapping = new DelayedConnectionMapping(_connectionMapping);
+        using var connectionManager = new SseConnectionManager(connectionMapping, GetService<ITextSerializer>(), _time);
+        await using var stream = connectionManager.StreamAsync(UserId, [], DateTimeOffset.MaxValue, () => { }, TestCancellationToken).GetAsyncEnumerator(TestCancellationToken);
+        await stream.MoveNextAsync();
+        string connectionId = Assert.Single(await _connectionMapping.GetUserIdConnectionsAsync(UserId));
+        var canAdd = new TaskCompletionSource();
+        connectionMapping.CanAdd = canAdd.Task;
+
+        // Act
+        var joined = connectionManager.AddOrganizationAsync(connectionId, OrganizationId);
+        connectionManager.Close(connectionId);
+        bool hasMore = await stream.MoveNextAsync();
+        canAdd.SetResult();
+        bool isOwner = await joined;
+
+        // Assert
+        Assert.True(isOwner);
+        Assert.False(hasMore);
+        Assert.Equal(0, _connectionMapping.TrackedKeyCount);
+    }
+
+    [Fact]
     public async Task Send_ClientStopsReading_AbortsAndEndsOnlyThatStream()
     {
         // Arrange
@@ -88,5 +113,20 @@ public sealed class SseConnectionManagerTests : TestWithServices
         Assert.Equal(SseConnectionManager.MaxPendingMessages, drained);
         Assert.Equal(1, stalledAborts);
         Assert.Equal(0, healthyAborts);
+    }
+
+    private sealed class DelayedConnectionMapping(IConnectionMapping inner) : IConnectionMapping
+    {
+        public Task CanAdd { get; set; } = Task.CompletedTask;
+
+        public async Task AddAsync(string key, string connectionId)
+        {
+            await CanAdd;
+            await inner.AddAsync(key, connectionId);
+        }
+
+        public Task<ICollection<string>> GetConnectionsAsync(string key) => inner.GetConnectionsAsync(key);
+        public Task<int> GetConnectionCountAsync(string key) => inner.GetConnectionCountAsync(key);
+        public Task RemoveAsync(string key, string connectionId) => inner.RemoveAsync(key, connectionId);
     }
 }

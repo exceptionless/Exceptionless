@@ -69,12 +69,22 @@ public sealed class SseConnectionManager : IDisposable
     }
 
     /// <summary>
-    /// Records an organization the user joined while connected, so the stream leaves its group when it ends.
+    /// Registers a stream for an organization its user joined while connected.
+    /// Returns <c>false</c> when this replica does not own the connection.
     /// </summary>
-    public void AddOrganization(string connectionId, string organizationId)
+    public async Task<bool> AddOrganizationAsync(string connectionId, string organizationId)
     {
-        if (_connections.TryGetValue(connectionId, out var connection))
-            connection.OrganizationIds.Add(organizationId);
+        if (!_connections.TryGetValue(connectionId, out var connection))
+            return false;
+
+        connection.OrganizationIds.Add(organizationId);
+        await _connectionMapping.GroupAddAsync(organizationId, connectionId);
+
+        // A stream that ended in the meantime may have unregistered too early.
+        if (!_connections.ContainsKey(connectionId))
+            await _connectionMapping.GroupRemoveAsync(organizationId, connectionId);
+
+        return true;
     }
 
     /// <summary>
