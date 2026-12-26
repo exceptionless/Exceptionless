@@ -49,7 +49,7 @@ tests/                         # C# tests and HTTP samples
 
 ## Testing and Safety
 
-- **Test structure (all languages):** Use explicit `// Arrange`, `// Act`, and `// Assert` sections in tests, including JavaScript, TypeScript, and Storybook play functions. Separate the sections with blank lines and keep assertions out of the action. For multi-step journeys, repeat the sections within each scenario as needed.
+- **Test structure (all languages):** Use explicit `// Arrange`, `// Act`, and `// Assert` sections in tests, including JavaScript, TypeScript, and Storybook play functions. Separate the sections with blank lines and keep assertions out of the action. Each test has exactly one of each section. Split a multi-step journey into separate tests.
 - **C# test conventions:** Inherit the appropriate existing test base (`TestWithLoggingBase` for isolated tests, `TestWithServices` for DI, or `IntegrationTestsBase` with `AppWebHostFactory` for application integration). Use the inherited `TestCancellationToken` and idiomatic `using var` declarations. Reuse repository fixtures and HTTP helpers rather than duplicating application startup or service registration. Read `.agents/skills/backend-testing/SKILL.md` before adding or changing backend tests.
 - **Test value and runtime:** Before adding a test, identify the distinct failure it catches and check existing coverage. Extend an existing test or use parameterized cases when the setup and behavior are the same. Combine related assertions in one scenario when they share expensive setup; keep independent behaviors separately diagnosable. Do not add tests for trivial accessors, framework behavior, implementation details, or duplicate coverage merely to increase test counts.
 - Use the cheapest reliable layer: pure logic in unit tests, service/API contracts in integration tests, and browser tests for user journeys or behavior that requires a real browser. Keep a representative browser integration case when moving a data matrix to unit/component tests.
@@ -77,7 +77,10 @@ tests/                         # C# tests and HTTP samples
 - **Exception logging:** Pass the exception object and include `: {Message}` with `exception.Message`. Do not end log templates with punctuation. In tests, reuse the inherited `_logger` rather than creating another logger.
 - **API contracts:** When an endpoint's route, response, or authorization changes, update `tests/Exceptionless.Tests/Api/Data/openapi.json`, then run the focused endpoint tests and `OpenApiSnapshotTests`.
 - **HTTP examples:** `.http` files are curated requests for trying things manually or showing users how to use the API. Add or change an example only when it serves one of those purposes. API changes do not require `.http` updates. Keep these files concise; automated tests own regression coverage, assertions, and edge cases.
+- **Elasticsearch requests:** Call `_logger.LogRequest(response)` after every direct Elasticsearch client request.
+- **UTC names:** End the names of UTC dates with `Utc`, such as `CreatedUtc`, `snoozeUntilUtc`, or `oldestUtc`, including in tests. The current time is the exception: name it `utcNow`. Do not rename existing names that start with `Utc`, such as `UtcStart` and `UtcEnd`.
 - **Abbreviations:** Never abbreviate `Organization` as `org` in code (variable names, parameters, method names, or comments). Always spell out `organization`.
+- **No ignore comments:** Never add a comment that silences a compiler, type checker, linter, or analyzer, such as `svelte-ignore`, `@ts-ignore`, `@ts-expect-error`, `eslint-disable`, or `#pragma warning disable`. This includes tests. Fix the code the warning points to. Treat a new one as a BLOCKER in reviews.
 - **Fix what you cause or block:** Fix regressions caused by the change and failures that block its verification. Report unrelated pre-existing issues with evidence; do not expand scope without approval.
 
 ## Persisted Data Synchronization
