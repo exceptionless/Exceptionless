@@ -886,36 +886,22 @@ public sealed class SavedViewEndpointTests : IntegrationTestsBase
         original.Data["billing_name"] = "Acme Billing";
         await _organizationRepository.SaveAsync(original, o => o.Cache().ImmediateConsistency());
 
-        var initializing = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var continueInitialization = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        using var handler = _savedViewRepository.DocumentsChanging.AddHandler(async (_, args) =>
+        // The views are saved after the organization is loaded, so this adds the invitation in the middle of the initialization.
+        using var handler = _savedViewRepository.DocumentsChanging.AddHandler(async (_, _) =>
         {
-            if (!args.Documents.Any(document => String.Equals(document.Value.OrganizationId, SampleDataService.TEST_ORG_ID)))
+            var current = await _organizationRepository.GetByIdAsync(SampleDataService.TEST_ORG_ID);
+            if (current is null || current.Invites.Count > 0)
                 return;
 
-            initializing.TrySetResult();
-            await continueInitialization.Task.WaitAsync(TimeSpan.FromSeconds(10), TestCancellationToken);
+            current.Invites.Add(new Invite { DateAdded = TimeProvider.GetUtcNow().UtcDateTime, EmailAddress = email, Token = "concurrent-invite" });
+            await _organizationRepository.SaveAsync(current, o => o.Cache().ImmediateConsistency());
         });
 
         // Act
-        var loadingViews = SendRequestAsAsync<List<ViewSavedView>>(r => r
+        var views = await SendRequestAsAsync<List<ViewSavedView>>(r => r
             .AsTestOrganizationUser()
             .AppendPaths("organizations", SampleDataService.TEST_ORG_ID, "saved-views")
             .StatusCodeShouldBeOk());
-        try
-        {
-            await initializing.Task.WaitAsync(TimeSpan.FromSeconds(10), TestCancellationToken);
-            await SendRequestAsAsync<User>(r => r.Post()
-                .AsGlobalAdminUser()
-                .AppendPaths("organizations", SampleDataService.TEST_ORG_ID, "users", email)
-                .StatusCodeShouldBeOk());
-        }
-        finally
-        {
-            continueInitialization.TrySetResult();
-        }
-
-        var views = await loadingViews;
 
         // Assert
         Assert.NotNull(views);
