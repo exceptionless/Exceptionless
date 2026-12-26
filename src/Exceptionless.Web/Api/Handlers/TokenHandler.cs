@@ -40,7 +40,7 @@ public class TokenHandler(
         var tokens = await repository.GetByTypeAndOrganizationIdAsync(TokenType.Access, message.OrganizationId, o => o.PageNumber(page).PageLimit(limit));
         var viewTokens = mapper.MapToViewTokens(tokens.Documents);
         AfterResultMap(viewTokens);
-        return new PagedResult<ViewToken>(viewTokens, tokens.HasMore && !Pagination.NextPageExceedsSkipLimit(page, limit), page, tokens.Total);
+        return new PagedResult<ViewToken>(viewTokens, tokens.HasMore, page, tokens.Total);
     }
 
     public async Task<Result<PagedResult<ViewToken>>> Handle(GetTokensByProject message)
@@ -57,7 +57,7 @@ public class TokenHandler(
         var tokens = await repository.GetByTypeAndProjectIdAsync(TokenType.Access, message.ProjectId, o => o.PageNumber(page).PageLimit(limit));
         var viewTokens = mapper.MapToViewTokens(tokens.Documents);
         AfterResultMap(viewTokens);
-        return new PagedResult<ViewToken>(viewTokens, tokens.HasMore && !Pagination.NextPageExceedsSkipLimit(page, limit), page, tokens.Total);
+        return new PagedResult<ViewToken>(viewTokens, tokens.HasMore, page, tokens.Total);
     }
 
     public async Task<Result<ViewToken>> Handle(GetDefaultToken message)

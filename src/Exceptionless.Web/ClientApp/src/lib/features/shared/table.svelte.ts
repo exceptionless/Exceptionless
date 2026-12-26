@@ -427,6 +427,11 @@ export function resolvePageCount(
         return Math.max(previousPageCount, currentPage + 1, totalPages ?? 0);
     }
 
+    // The API can stop before the total, so a page without a next link is the last one.
+    if (strategy === 'offset' && meta && !hasNextPage) {
+        return Math.min(currentPage, totalPages ?? currentPage);
+    }
+
     return totalPages ?? (hasNextPage ? Math.max(previousPageCount, currentPage + 1) : currentPage);
 }
 

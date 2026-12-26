@@ -30,7 +30,7 @@ public class OAuthApplicationHandler(
 
         var results = await repository.GetByCriteriaAsync(message.Criteria, organizationIds, message.Authorized, message.Sort, o => o.PageNumber(page).PageLimit(limit));
         var applications = await MapApplicationsAsync(results.Documents);
-        return new PagedResult<ViewOAuthApplication>(applications, results.HasMore && !Pagination.NextPageExceedsSkipLimit(page, limit), page, results.Total);
+        return new PagedResult<ViewOAuthApplication>(applications, results.HasMore, page, results.Total);
     }
 
     public async Task<Result<ViewOAuthApplication>> Handle(GetOAuthApplication message)
