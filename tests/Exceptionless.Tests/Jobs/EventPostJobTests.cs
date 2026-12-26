@@ -219,6 +219,32 @@ public class EventPostJobTests : IntegrationTestsBase
         Assert.All(events, ev => Assert.False(ev.Data?.ContainsKey("environment") ?? false));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RunAsync_BatchFailsAtProjectLimit_SavesTheLimitAndBlocksTheRest(bool throwException)
+    {
+        // Arrange
+        await SetProjectEventLimitAsync(2);
+        await EnqueueEventPostAsync(Enumerable.Range(0, 3).Select(_ => GenerateEvent(type: Event.KnownTypes.Log)).ToList());
+
+        var services = GetService<IServiceProvider>();
+        var failingPipeline = new FailingPipeline(services, _options, Log) { ThrowException = throwException };
+        var failingJob = ActivatorUtilities.CreateInstance<EventPostsJob>(services, failingPipeline);
+
+        // Act
+        await failingJob.RunAsync(TestCancellationToken);
+        await _job.RunAsync(TestCancellationToken);
+        await _job.RunAsync(TestCancellationToken);
+        await RefreshDataAsync();
+
+        // Assert
+        Assert.Equal(2, await _eventRepository.CountAsync());
+        var usage = await _usageService.GetUsageAsync(TestConstants.OrganizationId, TestConstants.ProjectId);
+        Assert.Equal(2, usage.CurrentUsage.Total);
+        Assert.Equal(1, usage.CurrentUsage.Blocked);
+    }
+
     [Fact]
     public async Task RunAsync_RecordingUsageFails_DoesNotSaveEventsTwice()
     {
@@ -243,13 +269,26 @@ public class EventPostJobTests : IntegrationTestsBase
         Assert.Equal(2, await _eventRepository.CountAsync());
     }
 
+    private async Task SetProjectEventLimitAsync(int maxEventsPerMonth)
+    {
+        var project = await _projectRepository.GetByIdAsync(TestConstants.ProjectId);
+        Assert.NotNull(project);
+        project.MaxEventsPerMonth = maxEventsPerMonth;
+        await _projectRepository.SaveAsync(project, o => o.Cache().ImmediateConsistency());
+    }
+
     private sealed class FailingPipeline(IServiceProvider services, AppOptions options, ILoggerFactory loggerFactory)
         : EventPipeline(services, options, loggerFactory)
     {
+        public bool ThrowException { get; init; }
+
         protected override IList<Type> GetActionTypes() => [];
 
         public override Task<ICollection<EventContext>> RunAsync(ICollection<EventContext> contexts)
         {
+            if (ThrowException)
+                throw new InvalidOperationException("Simulated pipeline failure");
+
             foreach (var context in contexts)
                 context.SetError("Simulated transient batch failure", new InvalidOperationException("Retry this event"));
 
