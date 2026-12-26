@@ -26,6 +26,7 @@ namespace Exceptionless.Tests.Jobs;
 
 public class CleanupOrphanedDataJobTests : IntegrationTestsBase
 {
+    private static readonly DateTime s_utcNow = new(2026, 1, 10, 12, 0, 0, DateTimeKind.Utc);
     private readonly CleanupOrphanedDataJob _job;
     private readonly ExceptionlessElasticConfiguration _elasticConfiguration;
     private readonly OrganizationData _organizationData;
@@ -960,6 +961,76 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
         Assert.Equal(0, await _eventRepository.CountAsync(o => o.IncludeSoftDeletes().ImmediateConsistency()));
     }
 
+    [Fact]
+    public async Task RunAsync_LastFullCheckAWeekAgo_ChecksAllHistory()
+    {
+        // Arrange
+        TimeProvider.SetUtcNow(s_utcNow);
+        await _job.RunAsync(TestCancellationToken);
+        TimeProvider.Advance(TimeSpan.FromDays(7));
+        await AddOrphanedEventsAsync(1, ingestedDaysAgo: 30);
+
+        // Act
+        await _job.RunAsync(TestCancellationToken);
+
+        // Assert
+        Assert.Equal(0, await _eventRepository.CountAsync(o => o.IncludeSoftDeletes().ImmediateConsistency()));
+    }
+
+    [Fact]
+    public async Task RunAsync_BetweenFullChecks_ChecksOnlyEventsIngestedSinceTheLastOne()
+    {
+        // Arrange - Later runs must not move the start of the range
+        TimeProvider.SetUtcNow(s_utcNow);
+        await _job.RunAsync(TestCancellationToken);
+        TimeProvider.Advance(TimeSpan.FromDays(5));
+        await _job.RunAsync(TestCancellationToken);
+        TimeProvider.Advance(TimeSpan.FromDays(1));
+        await AddOrphanedEventsAsync(1, ingestedDaysAgo: 7);
+        await AddOrphanedEventsAsync(1, ingestedDaysAgo: 5);
+
+        // Act
+        await _job.RunAsync(TestCancellationToken);
+
+        // Assert
+        Assert.Equal(1, await _eventRepository.CountAsync(o => o.IncludeSoftDeletes().ImmediateConsistency()));
+    }
+
+    [Fact]
+    public async Task RunAsync_RecentOrphanSharesMissingStack_DeletesOlderEventsToo()
+    {
+        // Arrange
+        TimeProvider.SetUtcNow(s_utcNow);
+        await _job.RunAsync(TestCancellationToken);
+        TimeProvider.Advance(TimeSpan.FromDays(1));
+        string stackId = ObjectId.GenerateNewId().ToString();
+        await AddOrphanedEventsAsync(1, ingestedDaysAgo: 30, stackId);
+        await AddOrphanedEventsAsync(1, ingestedDaysAgo: 0, stackId);
+
+        // Act
+        await _job.RunAsync(TestCancellationToken);
+
+        // Assert
+        Assert.Equal(0, await _eventRepository.CountAsync(o => o.IncludeSoftDeletes().ImmediateConsistency()));
+    }
+
+    [Fact]
+    public async Task RunAsync_FullCheckFailed_ChecksAllHistoryAgain()
+    {
+        // Arrange - The clock does not move, so only another check of all history finds the orphan
+        TimeProvider.SetUtcNow(s_utcNow);
+        await AddOrphanedEventsAsync(1, ingestedDaysAgo: 30);
+        var failingJob = await CreateJobAsync(path => Task.FromResult(path.Contains("/_delete_by_query")));
+        var failure = await Record.ExceptionAsync(async () => await failingJob.RunAsync(TestCancellationToken));
+
+        // Act
+        await _job.RunAsync(TestCancellationToken);
+
+        // Assert
+        Assert.IsType<DocumentException>(failure);
+        Assert.Equal(0, await _eventRepository.CountAsync(o => o.IncludeSoftDeletes().ImmediateConsistency()));
+    }
+
     /// <summary>Creates a job that calls <paramref name="shouldRejectAsync"/> with the path of each request before Elasticsearch gets it.</summary>
     private async Task<CleanupOrphanedDataJob> CreateJobAsync(Func<string, Task<bool>> shouldRejectAsync)
     {
@@ -1039,9 +1110,12 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
         return (target, duplicate);
     }
 
-    private async Task<PersistentEvent[]> AddOrphanedEventsAsync(int count)
+    private async Task<PersistentEvent[]> AddOrphanedEventsAsync(int count, int ingestedDaysAgo = 0, string? stackId = null)
     {
-        var events = _eventData.GenerateEvents(count, TestConstants.OrganizationId, TestConstants.ProjectId, ObjectId.GenerateNewId().ToString()).ToArray();
+        var events = _eventData.GenerateEvents(count, TestConstants.OrganizationId, TestConstants.ProjectId, stackId ?? ObjectId.GenerateNewId().ToString()).ToArray();
+        foreach (var ev in events)
+            ev.CreatedUtc = TimeProvider.GetUtcNow().UtcDateTime.AddDays(-ingestedDaysAgo);
+
         await _eventRepository.AddAsync(events, o => o.ImmediateConsistency());
 
         return events;

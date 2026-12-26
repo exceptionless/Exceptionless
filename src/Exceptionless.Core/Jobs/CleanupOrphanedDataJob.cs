@@ -27,6 +27,9 @@ namespace Exceptionless.Core.Jobs;
 [Job(Description = "Deletes orphaned data.", IsContinuous = false)]
 public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
 {
+    private const string LastFullCheckCacheKey = $"{nameof(CleanupOrphanedDataJob)}:last-full-check";
+    // Shorter than the weekly schedule of the Helm chart, where a run that starts a second early would otherwise put off the full check by a week.
+    private static readonly TimeSpan FullCheckInterval = TimeSpan.FromDays(6.75);
     private readonly ExceptionlessElasticConfiguration _config;
     private readonly ElasticsearchClient _elasticClient;
     private readonly IStackRepository _stackRepository;
@@ -57,29 +60,45 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
 
     protected override async Task<JobResult> RunInternalAsync(JobContext context)
     {
-        await DeleteOrphanedEventsByStackAsync(context);
-        await DeleteOrphanedEventsByProjectAsync(context);
-        await DeleteOrphanedEventsByOrganizationAsync(context);
+        // Until the last full check expires, only events ingested since then are searched. An orphan those runs miss is found by the next full check.
+        var startedUtc = _timeProvider.GetUtcNow().UtcDateTime;
+        var lastFullCheckUtc = await _cacheClient.GetAsync<DateTime>(LastFullCheckCacheKey);
+        bool isFullCheck = !lastFullCheckUtc.HasValue;
+        DateTime? ingestedSinceUtc = isFullCheck ? null : lastFullCheckUtc.Value;
+        _logger.LogInformation("Checking for orphaned events ingested since {IngestedSinceUtc}", ingestedSinceUtc?.ToString("O") ?? "the beginning");
+
+        await DeleteOrphanedEventsByStackAsync(context, ingestedSinceUtc);
+        await DeleteOrphanedEventsByProjectAsync(context, ingestedSinceUtc);
+        await DeleteOrphanedEventsByOrganizationAsync(context, ingestedSinceUtc);
+
+        if (isFullCheck)
+            await _cacheClient.SetAsync(LastFullCheckCacheKey, startedUtc, startedUtc.Add(FullCheckInterval));
 
         await FixDuplicateStacks(context);
 
         return JobResult.Success;
     }
 
-    public Task DeleteOrphanedEventsByStackAsync(JobContext context) => DeleteOrphanedEventsAsync<Stack>(context, _config.Stacks, e => e.StackId);
+    public Task DeleteOrphanedEventsByStackAsync(JobContext context, DateTime? ingestedSinceUtc = null) => DeleteOrphanedEventsAsync<Stack>(context, _config.Stacks, e => e.StackId, ingestedSinceUtc);
 
-    public Task DeleteOrphanedEventsByProjectAsync(JobContext context) => DeleteOrphanedEventsAsync<Project>(context, _config.Projects, e => e.ProjectId);
+    public Task DeleteOrphanedEventsByProjectAsync(JobContext context, DateTime? ingestedSinceUtc = null) => DeleteOrphanedEventsAsync<Project>(context, _config.Projects, e => e.ProjectId, ingestedSinceUtc);
 
-    public Task DeleteOrphanedEventsByOrganizationAsync(JobContext context) => DeleteOrphanedEventsAsync<Organization>(context, _config.Organizations, e => e.OrganizationId);
+    public Task DeleteOrphanedEventsByOrganizationAsync(JobContext context, DateTime? ingestedSinceUtc = null) => DeleteOrphanedEventsAsync<Organization>(context, _config.Organizations, e => e.OrganizationId, ingestedSinceUtc);
 
-    private async Task DeleteOrphanedEventsAsync<T>(JobContext context, IIndex index, Expression<Func<PersistentEvent, object?>> parentId) where T : class, ISupportSoftDeletes
+    private async Task DeleteOrphanedEventsAsync<T>(JobContext context, IIndex index, Expression<Func<PersistentEvent, object?>> parentId, DateTime? ingestedSinceUtc) where T : class, ISupportSoftDeletes
     {
         string parentType = typeof(T).Name;
+
+        // Only the search for parents is bounded. Once a parent is known to be missing, all of its events are deleted.
+        Query candidates = ingestedSinceUtc.HasValue
+            ? new DateRangeQuery(Infer.Field<PersistentEvent>(e => e.CreatedUtc)) { Gte = ingestedSinceUtc.Value }
+            : new MatchAllQuery();
 
         // get approximate number of unique parent ids
         var parentCardinality = await SearchAsync<PersistentEvent>(s => s
             .Indices(GetEventIndexPattern())
             .Size(0)
+            .Query(candidates)
             .AddAggregation("cardinality_parent_id", a => a.Cardinality(c => c.Field(parentId).PrecisionThreshold(40000))), $"counting {parentType} IDs");
 
         double? uniqueParentIdCount = parentCardinality.Aggregations?.GetCardinality("cardinality_parent_id")?.Value;
@@ -99,6 +118,7 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
             var parentIdTerms = await SearchAsync<PersistentEvent>(s => s
                 .Indices(GetEventIndexPattern())
                 .Size(0)
+                .Query(candidates)
                 .AddAggregation("terms_parent_id", a => a.Terms(c => c.Field(parentId).Include(new TermsInclude(batchNumber, buckets)).Size(batchSize * 2))), $"listing {parentType} IDs");
 
             string[] parentIds = parentIdTerms.Aggregations?.GetStringTerms("terms_parent_id")?.Buckets.Select(b => b.Key.ToString()!).ToArray() ?? [];
