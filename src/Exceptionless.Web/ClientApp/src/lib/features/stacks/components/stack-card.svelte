@@ -32,6 +32,7 @@
     import { getProjectQuery } from '#features/projects/api.svelte.ts';
     import * as agg from '#features/shared/api/aggregations.ts';
     import TagList from '#features/shared/components/tag-list.svelte';
+    import { canKeepLoadedData } from '#features/shared/query-problems.ts';
     import { fillDateSeries } from '#features/shared/utils/charts.ts';
     import { getStackQuery } from '#features/stacks/api.svelte.ts';
     import { getDateHistogramTerm } from '#shared/api/api.svelte.ts';
@@ -155,7 +156,7 @@
     });
 
     $effect(() => {
-        if (!stackQuery.isError || handledErrorForStackId === id) {
+        if (!stackQuery.isError || canKeepLoadedData(stackQuery) || handledErrorForStackId === id) {
             return;
         }
 
