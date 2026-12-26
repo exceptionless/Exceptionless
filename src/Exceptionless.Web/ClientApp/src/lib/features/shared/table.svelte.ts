@@ -149,11 +149,13 @@ export function getSharedTableOptions<TData extends RowData, TPaginationStrategy
             configuration.queryParameters.limit = currentPageInfo.pageSize;
         }
 
-        // Handle memory pagination directly (no parameter change needed)
         if (isMemoryPaging && allData().length > 0) {
             const start = currentPageInfo.pageIndex * currentPageInfo.pageSize;
             setData(allData().slice(start, start + currentPageInfo.pageSize));
-        } else if (isCursorPaging) {
+        }
+
+        // The query parameters own the current page; an effect below resets the table to the page they hold.
+        if (isCursorPaging) {
             updateCursorPagingParameters(configuration.queryParameters as TableCursorPagingParameters, meta(), paginationChange);
         } else if (isOffsetPaging || isMemoryPaging) {
             updatePageNumberPagingParameters(configuration.queryParameters as TableMemoryPagingParameters | TableOffsetPagingParameters, currentPageInfo);
@@ -202,6 +204,10 @@ export function getSharedTableOptions<TData extends RowData, TPaginationStrategy
                     ...prev,
                     pageIndex: targetPageIndex
                 }));
+                updatePageNumberPagingParameters(configuration.queryParameters as TableMemoryPagingParameters, {
+                    pageIndex: targetPageIndex,
+                    pageSize
+                });
             }
 
             // Calculate slice with the appropriate page index
