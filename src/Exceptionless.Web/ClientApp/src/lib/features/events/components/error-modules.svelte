@@ -3,6 +3,7 @@
     import ArrowUp from '@lucide/svelte/icons/arrow-up';
     import ChevronsUpDown from '@lucide/svelte/icons/chevrons-up-down';
 
+    import Number from '#comp/formatters/number.svelte';
     import SearchInput from '#comp/search-input.svelte';
     import { H3, Muted } from '#comp/typography/index.ts';
     import { Button } from '#comp/ui/button/index.ts';
@@ -81,7 +82,7 @@
 <div class="mt-4 mb-2 flex flex-wrap items-center justify-between gap-2">
     <H3 id={`${id}-heading`}>Modules</H3>
     <div class="flex items-center gap-2">
-        <Muted class="whitespace-nowrap" role="status">{visibleRows.length} of {rows.length}</Muted>
+        <Muted class="whitespace-nowrap" role="status"><Number value={visibleRows.length} /> of <Number value={rows.length} /></Muted>
         <SearchInput
             aria-label="Search modules"
             bind:value={search}

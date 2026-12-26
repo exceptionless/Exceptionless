@@ -39,7 +39,11 @@ describe('Error modules', () => {
         expect(screen.getByRole('columnheader', { name: 'Name' })).toHaveAttribute('aria-sort', 'ascending');
     });
 
-    it('searches module names and versions and keeps every version of a match', async () => {
+    it.each([
+        ['part of a version and keeps the other versions', ' abcdef01 ', [['Example.App', '2.0.0 | 1.0.0+ABCDEF0123456789']], '1 of 2'],
+        ['part of a name in any case', '@EXAMPLE', [['@example/tools', '3.0.0']], '1 of 2'],
+        ['no module and says so', 'missing', [['No modules match your search.']], '0 of 2']
+    ])('search matches %s', async (_match, query, rows, count) => {
         // Arrange
         render(ErrorModules, {
             modules: [
@@ -48,27 +52,13 @@ describe('Error modules', () => {
                 { name: '@example/tools', version: '3.0.0' }
             ]
         });
-        const search = screen.getByRole('searchbox', { name: 'Search modules' });
 
         // Act
-        await fireEvent.input(search, { target: { value: ' abcdef01 ' } });
+        await fireEvent.input(screen.getByRole('searchbox', { name: 'Search modules' }), { target: { value: query } });
 
         // Assert
-        expect(getModuleRows()).toEqual([['Example.App', '2.0.0 | 1.0.0+ABCDEF0123456789']]);
-        expect(screen.getByRole('status')).toHaveTextContent('1 of 2');
-
-        // Act
-        await fireEvent.input(search, { target: { value: '@EXAMPLE' } });
-
-        // Assert
-        expect(getModuleRows()).toEqual([['@example/tools', '3.0.0']]);
-
-        // Act
-        await fireEvent.input(search, { target: { value: 'missing' } });
-
-        // Assert
-        expect(getModuleRows()).toEqual([['No modules match your search.']]);
-        expect(screen.getByRole('status')).toHaveTextContent('0 of 2');
+        expect(getModuleRows()).toEqual(rows);
+        expect(screen.getByRole('status')).toHaveTextContent(count);
     });
 
     it('clears the search on Escape before the surrounding sheet can close', async () => {
@@ -87,36 +77,40 @@ describe('Error modules', () => {
         expect(search).toHaveValue('');
         expect(getModuleRows()).toHaveLength(2);
         expect(closeSheet).not.toHaveBeenCalled();
+    });
+
+    it('lets Escape close the surrounding sheet when the search is empty', async () => {
+        // Arrange
+        const closeSheet = vi.fn();
+        document.addEventListener('keydown', closeSheet);
+        onTestFinished(() => document.removeEventListener('keydown', closeSheet));
+        render(ErrorModules, { modules: [{ name: 'Example.App' }] });
 
         // Act
-        await fireEvent.keyDown(search, { key: 'Escape' });
+        await fireEvent.keyDown(screen.getByRole('searchbox', { name: 'Search modules' }), { key: 'Escape' });
 
         // Assert
         expect(closeSheet).toHaveBeenCalledOnce();
     });
 
-    it('sorts by name or numeric version and reports the sorted column', async () => {
+    it.each([
+        ['ascending', 1, ['Example.Worker', 'Example.Tools', 'Example.App']],
+        ['descending', 2, ['Example.App', 'Example.Tools', 'Example.Worker']]
+    ])('sorts versions as numbers in %s order', async (direction, clicks, names) => {
         // Arrange
         render(ErrorModules, {
             modules: [{ name: 'Example.App', version: '10.0.0' }, { name: 'Example.Tools', version: '9.0.0' }, { name: 'Example.Worker' }]
         });
-        const nameHeader = screen.getByRole('columnheader', { name: 'Name' });
         const versionHeader = screen.getByRole('columnheader', { name: 'Version' });
-        const getNames = () => getModuleRows().map(([name]) => name);
 
         // Act
-        await fireEvent.click(within(versionHeader).getByRole('button', { name: 'Version' }));
+        for (let click = 0; click < clicks; click++) {
+            await fireEvent.click(within(versionHeader).getByRole('button', { name: 'Version' }));
+        }
 
         // Assert
-        expect(versionHeader).toHaveAttribute('aria-sort', 'ascending');
-        expect(nameHeader).not.toHaveAttribute('aria-sort');
-        expect(getNames()).toEqual(['Example.Worker', 'Example.Tools', 'Example.App']);
-
-        // Act
-        await fireEvent.click(within(versionHeader).getByRole('button', { name: 'Version' }));
-
-        // Assert
-        expect(versionHeader).toHaveAttribute('aria-sort', 'descending');
-        expect(getNames()).toEqual(['Example.App', 'Example.Tools', 'Example.Worker']);
+        expect(versionHeader).toHaveAttribute('aria-sort', direction);
+        expect(screen.getByRole('columnheader', { name: 'Name' })).not.toHaveAttribute('aria-sort');
+        expect(getModuleRows().map(([name]) => name)).toEqual(names);
     });
 });
