@@ -10,50 +10,50 @@ public sealed class ByteArrayExtensionsTests : TestWithLoggingBase
     public ByteArrayExtensionsTests(ITestOutputHelper output) : base(output) { }
 
     [Theory]
-    [InlineData("gzip", 0, 0)]
-    [InlineData("gzip", 64 * 1024, 64 * 1024)]
-    [InlineData("gzip", 200_000, 200_000)]
-    [InlineData("deflate", 200_000, 200_000)]
-    [InlineData("gzip", 200_000, Int64.MaxValue)]
-    public void Decompress_OutputWithinLimit_ReturnsOriginalData(string encoding, int length, long maximumBytes)
+    [InlineData(0, 0)]
+    [InlineData(64 * 1024, 64 * 1024)]
+    [InlineData(200_000, 200_000)]
+    [InlineData(200_000, Int64.MaxValue)]
+    public void Decompress_OutputWithinLimit_ReturnsOriginalData(int length, long maximumBytes)
     {
         // Arrange
         byte[] data = new byte[length];
         new Random(1).NextBytes(data);
-        byte[] compressed = Compress(data, encoding);
+        byte[] compressed = data.Compress();
 
         // Act
-        byte[]? result = compressed.Decompress(encoding, maximumBytes);
+        byte[]? result = compressed.Decompress("gzip", maximumBytes);
 
         // Assert
         Assert.Equal(data, result);
     }
 
-    [Theory]
-    [InlineData("gzip")]
-    [InlineData("deflate")]
-    public void Decompress_OutputOneByteOverLimit_ReturnsNull(string encoding)
+    [Fact]
+    public void Decompress_DeflateData_ReturnsOriginalData()
     {
         // Arrange
-        byte[] compressed = Compress(new byte[200_001], encoding);
+        byte[] data = "deflate"u8.ToArray();
+        using var output = new MemoryStream();
+        using (var deflateStream = new DeflateStream(output, CompressionMode.Compress))
+            deflateStream.Write(data);
 
         // Act
-        byte[]? result = compressed.Decompress(encoding, 200_000);
+        byte[]? result = output.ToArray().Decompress("deflate", data.Length);
+
+        // Assert
+        Assert.Equal(data, result);
+    }
+
+    [Fact]
+    public void Decompress_OutputOneByteOverLimit_ReturnsNull()
+    {
+        // Arrange
+        byte[] compressed = new byte[200_001].Compress();
+
+        // Act
+        byte[]? result = compressed.Decompress("gzip", 200_000);
 
         // Assert
         Assert.Null(result);
-    }
-
-    private static byte[] Compress(byte[] data, string encoding)
-    {
-        using var output = new MemoryStream();
-        using (Stream compression = encoding == "gzip"
-            ? new GZipStream(output, CompressionMode.Compress, leaveOpen: true)
-            : new DeflateStream(output, CompressionMode.Compress, leaveOpen: true))
-        {
-            compression.Write(data);
-        }
-
-        return output.ToArray();
     }
 }

@@ -265,7 +265,7 @@ public class EventPostJobTests : IntegrationTestsBase
     {
         // Arrange
         byte[] payload = Encoding.UTF8.GetBytes("""{"type":"log","message":"padded"}""".PadRight(uncompressedSize));
-        await EnqueuePayloadAsync(payload.Compress(), "gzip");
+        await EnqueuePayloadAsync(payload.Compress());
 
         // The instrument is shared, so ignore posts that other test classes process at the same time.
         var isThisTest = new AsyncLocal<bool> { Value = true };
@@ -296,7 +296,7 @@ public class EventPostJobTests : IntegrationTestsBase
     public async Task RunAsync_CorruptCompressedPost_CompletesWithoutSavingEvent()
     {
         // Arrange
-        await EnqueuePayloadAsync("not compressed"u8.ToArray(), "gzip");
+        await EnqueuePayloadAsync("not compressed"u8.ToArray());
 
         // Act
         var result = await _job.RunAsync(TestCancellationToken);
@@ -382,10 +382,10 @@ public class EventPostJobTests : IntegrationTestsBase
 
     private Task<string?> EnqueueEventPostAsync(List<PersistentEvent> ev)
     {
-        return EnqueuePayloadAsync(_serializer.SerializeToBytes(ev).Compress(), "gzip");
+        return EnqueuePayloadAsync(_serializer.SerializeToBytes(ev).Compress());
     }
 
-    private Task<string?> EnqueuePayloadAsync(byte[] payload, string contentEncoding)
+    private Task<string?> EnqueuePayloadAsync(byte[] payload)
     {
         var eventPostInfo = new EventPost(_options.EnableArchive)
         {
@@ -393,7 +393,7 @@ public class EventPostJobTests : IntegrationTestsBase
             ProjectId = TestConstants.ProjectId,
             ApiVersion = 2,
             CharSet = "utf-8",
-            ContentEncoding = contentEncoding,
+            ContentEncoding = "gzip",
             MediaType = "application/json",
             UserAgent = "exceptionless-test",
         };
