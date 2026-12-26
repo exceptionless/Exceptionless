@@ -85,9 +85,12 @@
     $effect(() => {
         if (open) {
             // The view can change elsewhere while the user is typing, so read it only when the dialog opens.
-            renameName = untrack(() => name);
-            renameSlug = untrack(() => savedViewSlug(slug || name));
-            isSlugDirty = false;
+            untrack(() => {
+                renameName = name;
+                renameSlug = savedViewSlug(slug || name);
+                // Keep a custom URL name when the display name changes.
+                isSlugDirty = renameSlug !== savedViewSlug(name);
+            });
             attemptedSubmit = false;
         }
     });
