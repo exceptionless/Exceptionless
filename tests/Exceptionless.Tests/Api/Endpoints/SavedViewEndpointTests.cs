@@ -925,7 +925,9 @@ public sealed class SavedViewEndpointTests : IntegrationTestsBase
         Assert.Equal("Acme Billing", organization.Data["billing_name"]?.ToString());
         Assert.False(String.IsNullOrWhiteSpace(organization.Data[PredefinedSavedViewsDataSeed.PredefinedSavedViewsContentHashDataKey]?.ToString()));
         var invite = Assert.Single(organization.Invites, invite => String.Equals(invite.EmailAddress, email));
-        Assert.NotNull(await _organizationRepository.GetByInviteTokenAsync(invite.Token));
+        var invitedOrganization = await _organizationRepository.GetByInviteTokenAsync(invite.Token);
+        Assert.NotNull(invitedOrganization?.Data);
+        Assert.Contains(PredefinedSavedViewsDataSeed.PredefinedSavedViewsContentHashDataKey, invitedOrganization.Data);
     }
 
     [Fact]

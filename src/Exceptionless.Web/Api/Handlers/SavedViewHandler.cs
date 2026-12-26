@@ -703,13 +703,12 @@ public partial class SavedViewHandler(
 
             if (!upsertResult.HasSkippedCustomizations)
             {
-                await organizationRepository.PatchAsync(organizationId, new PartialPatch(new
-                {
-                    data = new DataDictionary
-                    {
-                        [PredefinedSavedViewsDataSeed.PredefinedSavedViewsContentHashDataKey] = definitionsContentHash
-                    }
-                }), o => o.ImmediateConsistency().Notifications(false));
+                // Elasticsearch merges this into the stored data, so only this key changes. SaveAsync and ActionPatch
+                // write back the whole organization, which can undo a concurrent change.
+                // Refresh, because accepting an invitation finds the organization by search and then saves all of it;
+                // a stale copy would erase the hash. Clients only need the notifications the saved views already send.
+                var data = new DataDictionary { [PredefinedSavedViewsDataSeed.PredefinedSavedViewsContentHashDataKey] = definitionsContentHash };
+                await organizationRepository.PatchAsync(organizationId, new PartialPatch(new { data }), o => o.ImmediateConsistency().Notifications(false));
             }
         }, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(15));
 
