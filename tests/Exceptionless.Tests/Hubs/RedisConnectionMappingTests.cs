@@ -46,9 +46,9 @@ public sealed class RedisConnectionMappingTests : TestWithLoggingBase, IClassFix
 
         // Act
         _time.Advance(RedisConnectionMapping.HeartbeatInterval);
+        await WaitForServerCountAsync(1);
 
         // Assert
-        await WaitForServerCountAsync(1);
         Assert.Equal(["previous-version", "running"], (await runningServer.GetGroupConnectionsAsync(OrganizationId)).Order());
         Assert.Equal(["running"], await runningServer.GetUserIdConnectionsAsync(UserId));
         Assert.Equal(1, await CountServerRecordsAsync());
@@ -97,9 +97,8 @@ public sealed class RedisConnectionMappingTests : TestWithLoggingBase, IClassFix
     public sealed class RedisFixture : IAsyncLifetime
     {
         private DistributedApplication? _app;
-        private ConnectionMultiplexer? _connection;
 
-        public IConnectionMultiplexer Connection => _connection ?? throw new InvalidOperationException("Redis has not started");
+        public ConnectionMultiplexer Connection { get; private set; } = null!;
         public IDatabase Database => Connection.GetDatabase();
 
         public async ValueTask InitializeAsync()
@@ -111,13 +110,13 @@ public sealed class RedisConnectionMappingTests : TestWithLoggingBase, IClassFix
             _app = await builder.BuildAsync(TestContext.Current.CancellationToken);
             await _app.StartAsync(TestContext.Current.CancellationToken);
             await _app.ResourceNotifications.WaitForResourceHealthyAsync("Redis", TestContext.Current.CancellationToken);
-            _connection = await ConnectionMultiplexer.ConnectAsync($"{await redis.Resource.GetConnectionStringAsync(TestContext.Current.CancellationToken)},allowAdmin=true");
+            Connection = await ConnectionMultiplexer.ConnectAsync($"{await redis.Resource.GetConnectionStringAsync(TestContext.Current.CancellationToken)},allowAdmin=true");
         }
 
         public async ValueTask DisposeAsync()
         {
-            if (_connection is not null)
-                await _connection.DisposeAsync();
+            if (Connection is not null)
+                await Connection.DisposeAsync();
 
             if (_app is not null)
                 await _app.DisposeAsync();

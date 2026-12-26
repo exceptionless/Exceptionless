@@ -87,8 +87,8 @@ public sealed class RedisConnectionMapping : IConnectionMapping, IDisposable
             var utcNow = _timeProvider.GetUtcNow();
             await Database.SortedSetAddAsync(ServersKey, _serverId, utcNow.ToUnixTimeSeconds());
 
-            long deadBefore = (utcNow - DeadServerAge).ToUnixTimeSeconds();
-            foreach (var serverId in await Database.SortedSetRangeByScoreAsync(ServersKey, stop: deadBefore))
+            var deadBeforeUtc = utcNow - DeadServerAge;
+            foreach (var serverId in await Database.SortedSetRangeByScoreAsync(ServersKey, stop: deadBeforeUtc.ToUnixTimeSeconds()))
                 await RemoveServerAsync(serverId.ToString());
         }
         catch (Exception ex)
