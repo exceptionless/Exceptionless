@@ -144,7 +144,7 @@ public sealed class WebSocketTests : TestWithServices
         entityChanged.Data[ExtendedEntityChanged.KnownKeys.IsAuthenticationToken] = true;
 
         // Act
-        var handled = _broker.OnEntityChangedAsync(entityChanged, CancellationToken.None);
+        var handled = _broker.OnEntityChangedAsync(entityChanged, TestCancellationToken);
         int closing = sockets.Count(s => s.CloseCount == 1);
         await handled.WaitAsync(TimeSpan.FromSeconds(30), TestCancellationToken);
 
