@@ -2,24 +2,11 @@ import { describe, expect, it } from 'vitest';
 
 import type { RateNotification } from '#features/projects/models.ts';
 
-import { addOrReplaceRateNotification, formatMinutes } from '#features/projects/rate-notifications.ts';
+import { addOrReplaceRateNotification } from '#features/projects/rate-notifications.ts';
 import { RateNotificationEvents } from '#generated/api.ts';
 
 const errors: RateNotification = { cooldown_minutes: 60, events: RateNotificationEvents.Errors, threshold: 1000, window_minutes: 5 };
 const events: RateNotification = { ...errors, events: RateNotificationEvents.All, threshold: 1, window_minutes: 30 };
-
-describe('formatMinutes', () => {
-    it('formats minutes in the largest whole unit', () => {
-        // Arrange
-        const minutes = [60, 90, 240, 1440];
-
-        // Act
-        const formatted = minutes.map(formatMinutes);
-
-        // Assert
-        expect(formatted).toEqual(['1 hour', '90 minutes', '4 hours', '1 day']);
-    });
-});
 
 describe('addOrReplaceRateNotification', () => {
     it.each([
@@ -34,7 +21,8 @@ describe('addOrReplaceRateNotification', () => {
             name: 'adds an edited rule that was removed in another tab'
         }
     ])('$name', ({ changes, editing, expected }) => {
-        // Arrange: the rules are new objects after each refresh.
+        // Arrange
+        // The rules are new objects after each refresh.
         const rules = [{ ...errors }, { ...events }];
         const rule = { ...errors, ...changes };
 

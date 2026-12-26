@@ -5,10 +5,11 @@
 
     import type { RateNotification } from '#features/projects/models.ts';
 
-    import { H4, Muted } from '#comp/typography/index.ts';
+    import Duration from '#comp/formatters/duration.svelte';
+    import { H4, Muted, Small } from '#comp/typography/index.ts';
     import { Button } from '#comp/ui/button/index.ts';
     import RateNotificationDialog from '#features/projects/components/dialogs/rate-notification-dialog.svelte';
-    import { addOrReplaceRateNotification, describeRateNotification, formatMinutes, MAX_RATE_NOTIFICATIONS } from '#features/projects/rate-notifications.ts';
+    import { addOrReplaceRateNotification, describeRateNotification, MAX_RATE_NOTIFICATIONS } from '#features/projects/rate-notifications.ts';
 
     interface Props {
         /** Whether no emails can be sent. Rules can still be removed. */
@@ -55,8 +56,8 @@
                 {@const description = describeRateNotification(rule)}
                 <li class="flex items-center justify-between gap-2 rounded-lg border p-4">
                     <div class:opacity-60={disabled}>
-                        <div class="text-sm font-medium">{description}</div>
-                        <Muted class="text-xs">Waits {formatMinutes(rule.cooldown_minutes)} before the next email.</Muted>
+                        <Small>{description}</Small>
+                        <Muted class="text-xs">Waits <Duration value={rule.cooldown_minutes * 60 * 1000} /> before the next email.</Muted>
                     </div>
                     <div class="flex shrink-0 gap-1">
                         <Button

@@ -9,8 +9,8 @@ export const rateNotificationEventsOptions = [
     { label: 'All events', value: RateNotificationEvents.All }
 ];
 
-export const windowMinutesOptions = [5, 15, 30].map(toDurationOption);
-export const cooldownMinutesOptions = [60, 240, 1440].map(toDurationOption);
+export const windowMinutesOptions = [5, 15, 30];
+export const cooldownMinutesOptions = [60, 240, 1440];
 
 export const defaultRateNotification: RateNotification = {
     cooldown_minutes: 60,
@@ -29,19 +29,9 @@ export function addOrReplaceRateNotification(rules: RateNotification[], rule: Ra
 /** Describes when the rule sends an email, such as "100 errors in 5 minutes". */
 export function describeRateNotification(rule: RateNotification): string {
     const noun = rule.events === RateNotificationEvents.Errors ? 'error' : 'event';
-    return `${rule.threshold.toLocaleString('en-US')} ${noun}${rule.threshold === 1 ? '' : 's'} in ${formatMinutes(rule.window_minutes)}`;
-}
-
-/** Formats minutes in the largest whole unit, such as "5 minutes", "1 hour", or "1 day". */
-export function formatMinutes(minutes: number): string {
-    const [value, unit] = minutes % 1440 === 0 ? [minutes / 1440, 'day'] : minutes % 60 === 0 ? [minutes / 60, 'hour'] : [minutes, 'minute'];
-    return new Intl.NumberFormat('en-US', { style: 'unit', unit, unitDisplay: 'long' }).format(value);
+    return `${Intl.NumberFormat().format(rule.threshold)} ${noun}${rule.threshold === 1 ? '' : 's'} in ${rule.window_minutes} minutes`;
 }
 
 function countsTheSame(a: RateNotification, b: RateNotification): boolean {
     return a.events === b.events && a.threshold === b.threshold && a.window_minutes === b.window_minutes;
-}
-
-function toDurationOption(minutes: number) {
-    return { label: formatMinutes(minutes), value: minutes };
 }

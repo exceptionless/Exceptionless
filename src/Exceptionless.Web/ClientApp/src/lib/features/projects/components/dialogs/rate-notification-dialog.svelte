@@ -5,6 +5,7 @@
     import type { RateNotification } from '#features/projects/models.ts';
 
     import ErrorMessage from '#comp/error-message.svelte';
+    import Duration from '#comp/formatters/duration.svelte';
     import * as AlertDialog from '#comp/ui/alert-dialog/index.ts';
     import * as Field from '#comp/ui/field/index.ts';
     import { Input } from '#comp/ui/input/index.ts';
@@ -12,7 +13,6 @@
     import {
         cooldownMinutesOptions,
         defaultRateNotification,
-        formatMinutes,
         rateNotificationEventsOptions,
         windowMinutesOptions
     } from '#features/projects/rate-notifications.ts';
@@ -138,10 +138,10 @@
                             <Field.Field data-invalid={ariaInvalid(field)}>
                                 <Field.Label for={field.name}>{label}</Field.Label>
                                 <Select.Root type="single" value={String(field.state.value)} onValueChange={(value) => field.handleChange(Number(value))}>
-                                    <Select.Trigger id={field.name} class="w-full">{formatMinutes(field.state.value)}</Select.Trigger>
+                                    <Select.Trigger id={field.name} class="w-full"><Duration value={field.state.value * 60 * 1000} /></Select.Trigger>
                                     <Select.Content>
-                                        {#each options as option (option.value)}
-                                            <Select.Item value={String(option.value)}>{option.label}</Select.Item>
+                                        {#each options as minutes (minutes)}
+                                            <Select.Item value={String(minutes)}><Duration value={minutes * 60 * 1000} /></Select.Item>
                                         {/each}
                                     </Select.Content>
                                 </Select.Root>
