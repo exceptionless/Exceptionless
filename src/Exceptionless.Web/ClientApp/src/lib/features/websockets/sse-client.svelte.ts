@@ -69,7 +69,6 @@ export class SseClient {
         try {
             const response = await fetch(getApiUrl('push'), {
                 headers: {
-                    Accept: 'text/event-stream',
                     Authorization: `Bearer ${this.accessToken}`
                 },
                 signal: request.signal

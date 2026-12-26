@@ -14,8 +14,13 @@ const apiTarget = process.env.API_HTTPS || process.env.API_HTTP;
 const apiProxy: ProxyOptions = {
     changeOrigin: true,
     // Vite's HTTP/2 proxy keeps reading from the API after a browser disconnects, which would leave every push stream open.
+    // Other methods must finish, because the app still sends events while a page closes.
     configure: (proxy) => {
-        proxy.on('proxyReq', (request, _, response) => void response.once('close', () => request.destroy()));
+        proxy.on('proxyReq', (request, { method }, response) => {
+            if (method === 'GET') {
+                response.once('close', () => request.destroy());
+            }
+        });
     },
     target: apiTarget
 };

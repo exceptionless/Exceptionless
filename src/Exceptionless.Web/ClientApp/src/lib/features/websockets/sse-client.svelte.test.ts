@@ -114,20 +114,19 @@ describe('SseClient', () => {
         ['requests are throttled', () => Promise.resolve(new Response(null, { status: 429 }))]
     ])('backs off to 30 seconds while %s', async (_, respond) => {
         // Arrange
-        fetchMock.mockImplementation(respond);
+        const attempts: number[] = [];
+        fetchMock.mockImplementation(() => {
+            attempts.push(Date.now());
+            return respond();
+        });
+
+        // Act
         await start();
+        await vi.advanceTimersByTimeAsync(91_000);
 
-        for (const [index, seconds] of [1, 2, 4, 8, 16, 30, 30].entries()) {
-            // Act
-            await vi.advanceTimersByTimeAsync(seconds * 1000 - 1);
-            const attemptsBeforeDelay = fetchMock.mock.calls.length;
-            await vi.advanceTimersByTimeAsync(1);
-
-            // Assert
-            expect(attemptsBeforeDelay).toBe(index + 1);
-            expect(fetchMock).toHaveBeenCalledTimes(index + 2);
-        }
-
+        // Assert
+        const delays = attempts.slice(1).map((attempt, index) => (attempt - attempts[index]!) / 1000);
+        expect(delays).toEqual([1, 2, 4, 8, 16, 30, 30]);
         expect(options.onUnsupported).not.toHaveBeenCalled();
     });
 
