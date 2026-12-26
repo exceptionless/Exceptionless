@@ -1,18 +1,21 @@
 <script lang="ts">
     import { createTable } from '@tanstack/svelte-table';
+    import { untrack } from 'svelte';
 
     import DataTablePager from '#comp/data-table/data-table-pager.svelte';
 
     import { getSharedTableOptions, type TableMemoryPagingParameters } from './table.svelte';
 
     interface Props {
+        page?: number;
         rows: { id: string }[];
     }
 
-    let { rows }: Props = $props();
+    let { page, rows }: Props = $props();
 
     const queryParameters: TableMemoryPagingParameters = $state({
-        limit: 5
+        limit: 5,
+        page: untrack(() => page)
     });
 
     const table = createTable(

@@ -195,7 +195,8 @@ export function getSharedTableOptions<TData extends RowData, TPaginationStrategy
             const pageInfo = pagination();
             const pageSize = pageInfo.pageSize;
             const maxValidPageIndex = Math.max(0, Math.ceil(data.length / pageSize) - 1);
-            const needsAdjustment = pageInfo.pageIndex > maxValidPageIndex;
+            // No rows can mean they are still loading, so keep the requested page until there are some.
+            const needsAdjustment = data.length > 0 && pageInfo.pageIndex > maxValidPageIndex;
             const targetPageIndex = needsAdjustment ? maxValidPageIndex : pageInfo.pageIndex;
 
             // Update pagination state only if needed

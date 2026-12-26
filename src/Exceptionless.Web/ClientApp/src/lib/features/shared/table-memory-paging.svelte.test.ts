@@ -46,6 +46,18 @@ describe('shared table memory paging', () => {
         expect(screen.getByLabelText('Page 2 of 2')).toBeTruthy();
         expect(getVisibleRows()).toBe('6,7');
     });
+
+    it('opens on the requested page when the rows load later', async () => {
+        // Arrange
+        const { rerender } = render(TableMemoryPagingTestHarness, { page: 2, rows: [] });
+
+        // Act
+        await rerender({ rows: createRows(12) });
+
+        // Assert
+        expect(screen.getByLabelText('Page 2 of 3')).toBeTruthy();
+        expect(getVisibleRows()).toBe('6,7,8,9,10');
+    });
 });
 
 function createRows(count: number) {

@@ -43,7 +43,7 @@
     });
 
     const organizationsQuery = getOrganizationsQuery({
-        // The API returns every organization, so the table's page and limit are not part of the request.
+        // The API returns all of the user's organizations at once and ignores page and limit.
         get params() {
             return {
                 filter: organizationsQueryParameters.filter,
