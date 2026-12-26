@@ -1,0 +1,35 @@
+name: Docs frontmatter
+
+# Runs on every pull request, unlike the website build. Moving or deleting a file that a docs page lists in `sources`
+# breaks that page without changing docs/.
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docs-frontmatter-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Verify docs frontmatter
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: docs
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: 2.9.7
+          cache: true
+
+      - name: Verify
+        run: deno task verify:frontmatter
