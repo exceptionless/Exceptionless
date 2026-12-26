@@ -26,19 +26,20 @@ function createNotFoundError(): unknown {
     }
 }
 
-function createUnavailableProblem(): ProblemDetails {
-    const problem = new ProblemDetails();
-    problem.status = 503;
-    return problem;
+function createProblem(status: number): ProblemDetails {
+    return Object.assign(new ProblemDetails(), { status });
 }
 
-it('returns to the event list when the event is missing', async () => {
+it.each([
+    { name: 'missing', problem: createNotFoundError() },
+    { name: 'off limits', problem: createProblem(403) }
+])('returns to the event list when the event is $name', async ({ problem }) => {
     // Arrange
     render(EventPage);
     const { handleError } = mocks.overview.mock.lastCall![1];
 
     // Act
-    await handleError(createNotFoundError());
+    await handleError(problem);
 
     // Assert
     expect(mocks.toastError).toHaveBeenCalledExactlyOnceWith('The event "event-id" could not be found.');
@@ -51,7 +52,7 @@ it('stays on the page when the event fails to load for a temporary reason', asyn
     const { handleError } = mocks.overview.mock.lastCall![1];
 
     // Act
-    await handleError(createUnavailableProblem());
+    await handleError(createProblem(503));
 
     // Assert
     expect(mocks.toastError).toHaveBeenCalledExactlyOnceWith('Unable to load event details.');

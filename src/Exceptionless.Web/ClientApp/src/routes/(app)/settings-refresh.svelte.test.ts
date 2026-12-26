@@ -71,22 +71,21 @@ const layouts = [
     { Layout: ProjectLayout, listHref: '/project/list', name: 'project', path: 'projects/project-id', queryKey: projectQueryKeys.id('project-id') }
 ];
 
-function createUnavailableProblem(): ProblemDetails {
-    const problem = new ProblemDetails();
-    problem.status = 503;
-    problem.title = 'Service Unavailable';
-    return problem;
-}
-
 function failRequests(path: string, fail: () => unknown): void {
     mocks.getJSON.mockImplementation(async (requestPath: string) => (requestPath === path ? fail() : { data: responses[requestPath] ?? [] }));
 }
 
-// The response middleware raises a missing or inaccessible resource as a SvelteKit error.
-const notFound = () => error(404, 'Not found');
-const unavailable = () => {
-    throw createUnavailableProblem();
-};
+function throwProblem(status: number): never {
+    throw Object.assign(new ProblemDetails(), { status });
+}
+
+const unavailable = () => throwProblem(503);
+
+const lostAccess = layouts.flatMap((layout) => [
+    { ...layout, fail: () => throwProblem(403), status: 403 },
+    // The response middleware raises a 404 as a SvelteKit error.
+    { ...layout, fail: () => error(404, 'Not found'), status: 404 }
+]);
 
 // Applies the refresh result to the page, so a test can assert that nothing happened.
 notifyManager.setScheduler((callback) => callback());
@@ -132,11 +131,11 @@ describe('settings pages when their organization or project cannot be read', () 
         expect(input.value).toBe('draft');
     });
 
-    it.each(layouts)('leaves the $name page when a refresh returns 404', async ({ Layout, listHref, name, path, queryKey }) => {
+    it.each(lostAccess)('leaves the $name page when a refresh returns $status', async ({ fail, Layout, listHref, name, path, queryKey }) => {
         // Arrange
         render(SettingsHarness, { client, Layout });
         await screen.findByText(/^(to )?Example (organization|project)$/);
-        failRequests(path, notFound);
+        failRequests(path, fail);
 
         // Act
         await refresh(queryKey);
@@ -146,9 +145,9 @@ describe('settings pages when their organization or project cannot be read', () 
         expect(mocks.toast.error).toHaveBeenCalledExactlyOnceWith(`The ${name} "${name}-id" could not be found.`);
     });
 
-    it.each(layouts)('leaves the $name page when the first load returns 404', async ({ Layout, listHref, name, path }) => {
+    it.each(lostAccess)('leaves the $name page when the first load returns $status', async ({ fail, Layout, listHref, name, path }) => {
         // Arrange
-        failRequests(path, notFound);
+        failRequests(path, fail);
 
         // Act
         render(SettingsHarness, { client, Layout });

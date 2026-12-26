@@ -2,7 +2,6 @@
     import { goto } from '$app/navigation';
     import { resolve } from '$app/paths';
     import { page } from '$app/state';
-    import { isHttpError } from '@sveltejs/kit';
     import { toast } from 'svelte-sonner';
 
     import ErrorMessage from '#comp/error-message.svelte';
@@ -11,6 +10,7 @@
     import OrganizationAdminActionsDropdownMenu from '#features/organizations/components/organization-admin-actions-dropdown-menu.svelte';
     import { organization } from '#features/organizations/context.svelte.ts';
     import { getProjectQuery } from '#features/projects/api.svelte.ts';
+    import { isMissingOrDenied } from '#features/shared/query-problems.ts';
     import GlobalUser from '#features/users/components/global-user.svelte';
 
     import { routes } from './routes.svelte';
@@ -61,8 +61,8 @@
     }
 
     $effect(() => {
-        // Only a 404 means the project is missing or inaccessible. After any other failure, stay on the page.
-        if (isHttpError(projectQuery.error, 404)) {
+        // After any other failure, such as a failed background refresh, stay on the page.
+        if (isMissingOrDenied(projectQuery.error)) {
             toast.error(`The project "${projectId}" could not be found.`);
             goto(resolve('/(app)/project/list'));
             return;

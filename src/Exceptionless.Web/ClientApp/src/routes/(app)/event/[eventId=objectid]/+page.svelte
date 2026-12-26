@@ -4,7 +4,6 @@
     import { goto } from '$app/navigation';
     import { resolve } from '$app/paths';
     import { page } from '$app/state';
-    import { isHttpError } from '@sveltejs/kit';
     import { toast } from 'svelte-sonner';
 
     import type { PersistentEvent } from '#features/events/models/index.ts';
@@ -15,6 +14,7 @@
     import EventsOverview from '#features/events/components/events-overview.svelte';
     import { buildEventDetailsHref } from '#features/events/components/summary/index.ts';
     import { organization } from '#features/organizations/context.svelte.ts';
+    import { isMissingOrDenied } from '#features/shared/query-problems.ts';
 
     import { getDetailsNavigationOptions, redirectToEventsWithFilter } from '../../redirect-to-events.svelte.ts';
 
@@ -29,7 +29,7 @@
             return;
         }
 
-        if (!isHttpError(problem, 404)) {
+        if (!isMissingOrDenied(problem)) {
             toast.error('Unable to load event details.');
             return;
         }
