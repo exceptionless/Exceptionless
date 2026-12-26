@@ -96,8 +96,9 @@
         try {
             await updateProjectNotificationSettings.mutateAsync(settings);
             toastId = toast.success('Project notification preference saved.');
-        } catch {
+        } catch (error) {
             toastId = toast.error('An error occurred while saving your project notification preferences.');
+            throw error;
         }
     }
 
@@ -201,12 +202,14 @@
             </Select.Root>
         </div>
 
-        <UserNotificationSettingsForm
-            upgrade={handleUpgrade}
-            settings={selectedProjectNotificationSettings?.data}
-            save={onProjectNotificationChanged}
-            {emailNotificationsEnabled}
-            hasPremiumFeatures={selectedProject.has_premium_features}
-        />
+        {#key selectedProject.id}
+            <UserNotificationSettingsForm
+                upgrade={handleUpgrade}
+                settings={selectedProjectNotificationSettings?.data}
+                save={onProjectNotificationChanged}
+                {emailNotificationsEnabled}
+                hasPremiumFeatures={selectedProject.has_premium_features}
+            />
+        {/key}
     {/if}
 </div>

@@ -10,11 +10,13 @@ keywords:
 sources:
   - src/Exceptionless.Web/ClientApp/src/routes/(app)/account/notifications/+page.svelte
   - src/Exceptionless.Web/ClientApp/src/lib/features/projects/components/user-notification-settings-form.svelte
+  - src/Exceptionless.Web/ClientApp/src/lib/features/projects/components/rate-notifications.svelte
   - src/Exceptionless.Web/ClientApp/src/lib/features/projects/components/integration-notification-settings-form.svelte
   - src/Exceptionless.Web/ClientApp/src/routes/(app)/project/[projectId]/integrations/+page.svelte
   - src/Exceptionless.Web/ClientApp/src/routes/(app)/project/[projectId]/manage/+page.svelte
   - src/Exceptionless.Web/ClientApp/src/lib/features/stacks/components/stack-options-dropdown-menu.svelte
   - src/Exceptionless.Core/Pipeline/070_QueueNotificationAction.cs
+  - src/Exceptionless.Core/Pipeline/075_CheckRateNotificationsAction.cs
   - src/Exceptionless.Core/Jobs/EventNotificationsJob.cs
   - src/Exceptionless.Core/Jobs/DailySummaryJob.cs
   - src/Exceptionless.Core/Jobs/WebHooksJob.cs
@@ -79,6 +81,24 @@ Some things to know:
 - When you create a project, your **Daily Project Summary**, **New Errors**, **Critical Errors**, and **Error
   Regressions** notifications start on. Other members of the organization start with nothing turned on for it.
 - On the Free plan, the **Event Notifications** switches are disabled, with an **Upgrade now** link.
+
+## Get an email when a project gets busy {#rate-notifications}
+
+A rate notification emails you when a project receives many events in a short time, such as 100 errors in 5 minutes. Use
+it to find out about a sudden problem even when the errors come from stacks you already know about.
+
+1. Open **Notifications** and choose the project.
+2. Under **Rate Notifications**, click **Add Rate Notification**.
+3. Choose what to count (**Errors** or **All events**), the **Threshold**, and how short the time is: 5, 15, or 30
+   minutes.
+4. Choose how long to wait before the next email: 1 hour, 4 hours, or 1 day. Then click **Save**.
+
+You can have up to 10 rate notifications for each project. They need a paid plan or an active trial. Bots, environments
+whose notifications are off, and stacks that are fixed, snoozed, ignored, or discarded don't count, the same as for
+other notifications. Events that a plan limit blocks don't count either.
+
+Rate notifications are separate from the limit of 10 events every 30 minutes, so you still get them when many errors
+happen at once. They go to email only, not to Slack.
 
 ## Stop notifications for one stack {#stop-notifications-for-one-stack}
 

@@ -7,6 +7,7 @@ export type {
     ProjectDiscardedEnvironments,
     ProjectEnvironment,
     ProjectEnvironmentSettings,
+    RateNotification,
     UpdateProject,
     UpdateProjectEnvironment,
     UpdateProjectEnvironmentSettings,
