@@ -42,6 +42,7 @@ public sealed class RedisConnectionMapping : IConnectionMapping, IDisposable
 
         // Sent in this order so that a server killed part way through leaves nothing the others can't find.
         return Task.WhenAll(
+            Database.SortedSetAddAsync(ServersKey, _serverId, _timeProvider.GetUtcNow().ToUnixTimeSeconds(), When.NotExists),
             Database.SetAddAsync(GetServerKey(_serverId), GetRegistration(key, connectionId)),
             Database.SetAddAsync(String.Concat(KeyPrefix, key), connectionId));
     }

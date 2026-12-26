@@ -55,6 +55,21 @@ public sealed class RedisConnectionMappingTests : TestWithLoggingBase, IClassFix
     }
 
     [Fact]
+    public async Task AddAsync_HeartbeatNotRecorded_ListsServerForCleanup()
+    {
+        // Arrange
+        using var server = CreateServer();
+        await WaitForServerCountAsync(1);
+        await _redis.Database.KeyDeleteAsync("Hub:servers");
+
+        // Act
+        await server.GroupAddAsync(OrganizationId, "connected");
+
+        // Assert
+        Assert.Equal(1, await _redis.Database.SortedSetLengthAsync("Hub:servers"));
+    }
+
+    [Fact]
     public async Task RemoveAsync_ConnectionClosed_RemovesRegistrationAndServerRecord()
     {
         // Arrange
