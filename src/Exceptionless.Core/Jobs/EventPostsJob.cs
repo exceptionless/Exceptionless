@@ -1,4 +1,3 @@
-using System.Text;
 using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Pipeline;
@@ -268,13 +267,9 @@ public class EventPostsJob : QueueJobBase<EventPost>
             var events = new List<PersistentEvent>();
             try
             {
-                var encoding = Encoding.UTF8;
-                if (!String.IsNullOrEmpty(ep.CharSet))
-                    encoding = Encoding.GetEncoding(ep.CharSet);
-
                 AppDiagnostics.PostsParsingTime.Time(() =>
                 {
-                    string input = encoding.GetString(uncompressedData);
+                    string input = uncompressedData.GetString(ep.CharSet);
                     events = _eventParserPluginManager.ParseEvents(input, ep.ApiVersion, ep.UserAgent);
                     foreach (var ev in events)
                     {
@@ -320,7 +315,7 @@ public class EventPostsJob : QueueJobBase<EventPost>
                 await _eventPostService.EnqueueAsync(new EventPost(false)
                 {
                     ApiVersion = ep.ApiVersion,
-                    CharSet = ep.CharSet,
+                    CharSet = null, // Events are serialized as UTF-8.
                     ClientKeyHash = ep.ClientKeyHash,
                     ContentEncoding = null,
                     IpAddress = ep.IpAddress,

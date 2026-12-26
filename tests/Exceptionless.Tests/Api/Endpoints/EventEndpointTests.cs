@@ -624,6 +624,32 @@ public partial class EventEndpointTests : IntegrationTestsBase
         Assert.Equal(message, ev.Message);
     }
 
+    [Theory]
+    [InlineData("application/json; charset=\"utf-8\"", "GZIP")]
+    [InlineData("application/json; charset=utf8", "x-gzip")]
+    public async Task PostAsync_UnusualHeaderSpelling_SavesEvent(string contentType, string contentEncoding)
+    {
+        // Arrange
+        byte[] body = Encoding.UTF8.GetBytes("""{"type":"log","message":"Café"}""");
+        using var content = new ByteArrayContent(body.Compress());
+        content.Headers.TryAddWithoutValidation("Content-Type", contentType);
+        content.Headers.TryAddWithoutValidation("Content-Encoding", contentEncoding);
+        using var client = CreateHttpClient();
+        client.DefaultRequestHeaders.Add("Authorization", "Bearer " + TestConstants.ApiKey);
+        var job = GetService<EventPostsJob>();
+
+        // Act
+        using var response = await client.PostAsync("events", content, TestCancellationToken);
+        await job.RunAsync(TestCancellationToken);
+        await RefreshDataAsync();
+        var events = (await _eventRepository.GetAllAsync()).Documents;
+
+        // Assert
+        Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
+        var ev = Assert.Single(events);
+        Assert.Equal("Café", ev.Message);
+    }
+
     [Fact]
     public async Task PostAsync_V1Event_ReturnsLegacyConfigurationVersionHeader()
     {
