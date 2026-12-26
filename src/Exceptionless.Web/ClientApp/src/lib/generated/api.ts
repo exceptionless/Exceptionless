@@ -319,6 +319,8 @@ export interface NewProject {
    * @max 2147483647
    */
   max_events_per_month?: null | number;
+  /** If true, only a sample of this project's events is stored while it sends so many that the organization would be throttled. Off by default. Null does not change it. */
+  event_sampling_enabled?: null | boolean;
 }
 
 export interface NewProjectEnvironment {
@@ -818,6 +820,7 @@ export interface UpdateProject {
   delete_bot_data_enabled: boolean;
   promoted_tabs?: string[] | null;
   max_events_per_month?: null | number;
+  event_sampling_enabled?: null | boolean;
 }
 
 export interface UpdateProjectEnvironment {
@@ -1167,6 +1170,8 @@ export interface ViewProject {
    * @format int32
    */
   max_events_per_month?: null | number;
+  /** Whether only a sample of this project's events is stored while it sends so many that the organization would be throttled. */
+  event_sampling_enabled: boolean;
   /** The environments that the project lists, in the casing they were entered. Change them with the project environment endpoints. */
   environments: ProjectEnvironment[];
   discard_unlisted_environments: boolean;
