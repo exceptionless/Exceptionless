@@ -890,7 +890,7 @@ public sealed class SavedViewEndpointTests : IntegrationTestsBase
         var continueInitialization = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         using var handler = _savedViewRepository.DocumentsChanging.AddHandler(async (_, args) =>
         {
-            if (!args.Documents.Any(document => document.Value.OrganizationId == SampleDataService.TEST_ORG_ID))
+            if (!args.Documents.Any(document => String.Equals(document.Value.OrganizationId, SampleDataService.TEST_ORG_ID)))
                 return;
 
             initializing.TrySetResult();
@@ -924,7 +924,7 @@ public sealed class SavedViewEndpointTests : IntegrationTestsBase
         Assert.NotNull(organization?.Data);
         Assert.Equal("Acme Billing", organization.Data["billing_name"]?.ToString());
         Assert.False(String.IsNullOrWhiteSpace(organization.Data[PredefinedSavedViewsDataSeed.PredefinedSavedViewsContentHashDataKey]?.ToString()));
-        var invite = Assert.Single(organization.Invites, invite => invite.EmailAddress == email);
+        var invite = Assert.Single(organization.Invites, invite => String.Equals(invite.EmailAddress, email));
         Assert.NotNull(await _organizationRepository.GetByInviteTokenAsync(invite.Token));
     }
 
