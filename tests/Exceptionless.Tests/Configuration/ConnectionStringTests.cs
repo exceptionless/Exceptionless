@@ -15,8 +15,6 @@ public class ConnectionStringTests(ITestOutputHelper output) : TestWithLoggingBa
     // service, its connection string, shared name, shared connection string, expected provider, expected connection string
     public static TheoryData<string, string?, string?, string?, string?, string?> ValidConnectionStrings => new()
     {
-        { "Cache", null, "Redis", Redis, "redis", Redis },
-        { "Cache", null, "Redis", "localhost:6379", "redis", "localhost:6379" },
         { "Cache", "", "Redis", Redis, "", null },
         { "Cache", "provider=redis", "Redis", "localhost:6379", "redis", "localhost:6379" },
         { "Cache", "provider=redis", "Redis", $"{Redis};", "redis", Redis },
@@ -40,6 +38,7 @@ public class ConnectionStringTests(ITestOutputHelper output) : TestWithLoggingBa
         { "MessageBus", "provider=RabbitMQ", "RabbitMQ", RabbitMQ, "rabbitmq", RabbitMQ },
         { "MessageBus", $"provider=rabbitmq;server={RabbitMQ}", null, null, "rabbitmq", RabbitMQ },
         { "MessageBus", $"provider=rabbitmq;{RabbitMQ}", null, null, "rabbitmq", RabbitMQ },
+        { "Queue", null, "Redis", "localhost:6379", "redis", "localhost:6379" },
         { "Queue", "provider=Redis", "Redis", Redis, "redis", Redis },
         { "Queue", "provider=sqs;region=us-east-1", "sqs", "accesskey=a;secretkey=b", "sqs", "region=us-east-1;accesskey=a;secretkey=b" },
         { "Queue", null, "AzureQueues", "AccountName=a;AccountKey=b==", "azurestorage", "AccountName=a;AccountKey=b==" }
