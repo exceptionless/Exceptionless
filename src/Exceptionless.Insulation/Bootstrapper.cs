@@ -24,6 +24,7 @@ using Foundatio.Resilience;
 using Foundatio.Serializer;
 using Foundatio.Storage;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using RabbitMQ.Client;
 using Serilog.Sinks.Exceptionless;
@@ -64,7 +65,7 @@ public class Bootstrapper
         if (!String.IsNullOrEmpty(appOptions.MaxMindGeoIpKey))
             services.ReplaceSingleton<IGeoIpService, MaxMindGeoIpService>();
 
-        ValidateConnectionStrings(appOptions.CacheOptions, appOptions.MessageBusOptions);
+        ValidateConnectionStrings(appOptions.CacheOptions, appOptions.MessageBusOptions, appOptions.QueueOptions);
         RegisterCache(services, appOptions.CacheOptions);
         RegisterMessageBus(services, appOptions.MessageBusOptions);
         RegisterQueue(services, appOptions.QueueOptions, runMaintenanceTasks);
@@ -154,16 +155,18 @@ public class Bootstrapper
     }
 
     // Driver errors can repeat the credentials, so these checks run first and replace them.
-    private static void ValidateConnectionStrings(CacheOptions cache, MessageBusOptions messageBus)
+    private static void ValidateConnectionStrings(CacheOptions cache, MessageBusOptions messageBus, QueueOptions queue)
     {
         if (messageBus.Provider == "rabbitmq")
             ValidateRabbitMQConnectionString(messageBus.ConnectionString);
 
-        // Every service shares one Redis connection, and the message bus registers it last.
+        // Every service shares one Redis connection: the message bus's, or else the cache's, or else the queue's.
         if (messageBus.Provider == "redis")
             ValidateRedisConnectionString("MessageBus", messageBus.ConnectionString);
         else if (cache.Provider == "redis")
             ValidateRedisConnectionString("Cache", cache.ConnectionString);
+        else if (queue.Provider == "redis")
+            ValidateRedisConnectionString("Queue", queue.ConnectionString);
     }
 
     private static void ValidateRabbitMQConnectionString(string? connectionString)
@@ -205,6 +208,9 @@ public class Bootstrapper
         }
         else if (String.Equals(options.Provider, "redis"))
         {
+            // The cache or message bus connection wins when there is one.
+            container.TryAddSingleton(s => GetRedisConnection(options.ConnectionString!, s.GetRequiredService<ILoggerFactory>()));
+
             container.ReplaceSingleton(s => CreateRedisQueue<EventPost>(s, options, runMaintenanceTasks, retries: 1));
             container.ReplaceSingleton(s => CreateRedisQueue<EventUserDescription>(s, options, runMaintenanceTasks));
             container.ReplaceSingleton(s => CreateRedisQueue<EventNotification>(s, options, runMaintenanceTasks));

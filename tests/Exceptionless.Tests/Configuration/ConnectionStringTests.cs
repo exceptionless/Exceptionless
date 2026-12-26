@@ -2,6 +2,7 @@ using Exceptionless.Core;
 using Foundatio.Xunit;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using StackExchange.Redis;
 using Xunit;
 
 namespace Exceptionless.Tests.Configuration;
@@ -73,11 +74,26 @@ public class ConnectionStringTests(ITestOutputHelper output) : TestWithLoggingBa
         Assert.Equal(expectedConnectionString, connectionString);
     }
 
+    [Fact]
+    public void RegisterServices_OnlyQueueUsesRedis_RegistersConnection()
+    {
+        // Arrange
+        var options = AppOptions.ReadFromConfiguration(CreateConfiguration("Queue", $"provider=redis;{Redis}", null, null));
+        var services = new ServiceCollection();
+
+        // Act
+        Insulation.Bootstrapper.RegisterServices(services, options, runMaintenanceTasks: false);
+
+        // Assert
+        Assert.Contains(services, s => s.ServiceType == typeof(IConnectionMultiplexer));
+    }
+
     [Theory]
     [InlineData("Cache", "provider=redis;server=rediss://user:hunter2@localhost:6380", null, null)]
     [InlineData("Cache", "provider=redis;server=localhost:6379;password=hunter2", null, null)]
     [InlineData("MessageBus", "provider=redis", "Redis", "redis://user:hunter2@localhost:6379?ssl=true")]
     [InlineData("MessageBus", "provider=redis;password=hunter2", null, null)]
+    [InlineData("Queue", "provider=redis;password=hunter2", null, null)]
     [InlineData("MessageBus", "provider=rabbitmq", "RabbitMQ", "user:hunter2@localhost:5672")]
     [InlineData("MessageBus", "provider=rabbitmq", null, null)]
     public void RegisterServices_MalformedConnectionString_NamesSettingWithoutCredentials(
