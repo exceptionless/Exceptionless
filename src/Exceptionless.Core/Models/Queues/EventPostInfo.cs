@@ -21,5 +21,11 @@ public record EventPost : EventPostInfo
     }
 
     public bool ShouldArchive { get; init; }
+
+    /// <summary>
+    /// True once sampling has chosen which events of this post to store, so that a retry does not choose again.
+    /// </summary>
+    public bool SkipSampling { get; set; }
+
     public string FilePath { get; set; } = null!;
 }
