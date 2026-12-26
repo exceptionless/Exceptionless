@@ -28,6 +28,7 @@ describe('canKeepLoadedData', () => {
         { error: createProblem(503), expected: true, isRefetchError: true, name: 'a refresh that fails with a server error' },
         { error: new TypeError('Failed to fetch'), expected: true, isRefetchError: true, name: 'a refresh that never reaches the server' },
         { error: createNotFoundError(), expected: false, isRefetchError: true, name: 'a refresh that returns 404' },
+        { error: createProblem(403), expected: false, isRefetchError: true, name: 'a refresh that is denied' },
         { error: createProblem(426), expected: false, isRefetchError: true, name: 'a refresh that needs an upgrade' },
         { error: createProblem(503), expected: false, isRefetchError: false, name: 'a failed first load' },
         { error: null, expected: false, isRefetchError: false, name: 'a successful query' }
