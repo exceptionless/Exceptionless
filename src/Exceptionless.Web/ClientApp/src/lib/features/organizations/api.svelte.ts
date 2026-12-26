@@ -122,7 +122,15 @@ export const queryKeys = {
             : ([...queryKeys.type, id] as const),
     ids: (ids: string[] | undefined) => [...queryKeys.type, ...(ids ?? [])] as const,
     invoice: (id: string | undefined) => [...queryKeys.type, 'invoice', id] as const,
-    invoices: (id: string | undefined) => [...queryKeys.type, id, 'invoices'] as const,
+    invoices: (id: string | undefined, params?: GetInvoicesRequest['params']) =>
+        [
+            ...queryKeys.type,
+            id,
+            'invoices',
+            {
+                params
+            }
+        ] as const,
     list: (mode: 'stats' | undefined) =>
         mode
             ? ([
@@ -469,7 +477,7 @@ export function getInvoicesQuery(request: GetInvoicesRequest) {
 
             return response;
         },
-        queryKey: queryKeys.invoices(request.route.organizationId)
+        queryKey: queryKeys.invoices(request.route.organizationId, request.params)
     }));
 }
 
