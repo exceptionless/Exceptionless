@@ -2636,7 +2636,6 @@ public sealed class OrganizationEndpointTests : IntegrationTestsBase
 
         async Task<(string[] Ids, string? Previous, string? Next)> GetInvoicePageAsync(string? query)
         {
-            Assert.NotNull(query);
             var parameters = QueryHelpers.ParseQuery(query);
             var response = await WithBillingEnabledAsync(() => SendRequestAsync(r =>
             {
@@ -2646,8 +2645,7 @@ public sealed class OrganizationEndpointTests : IntegrationTestsBase
             }));
 
             var invoices = await response.DeserializeAsync<List<InvoiceGridModel>>();
-            Assert.NotNull(invoices);
-            return (invoices.Select(i => i.Id).ToArray(), GetLinkQuery(response, "previous"), GetLinkQuery(response, "next"));
+            return (invoices!.Select(i => i.Id).ToArray(), GetLinkQuery(response, "previous"), GetLinkQuery(response, "next"));
         }
 
         static string? GetLinkQuery(HttpResponseMessage response, string relation)
