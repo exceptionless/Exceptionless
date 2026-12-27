@@ -31,7 +31,8 @@
 
     const form = createForm(() => ({
         defaultValues: {
-            thresholds: organization.budget_alert_thresholds.join(', ')
+            // An older API instance omits the field during a rolling deploy.
+            thresholds: organization.budget_alert_thresholds?.join(', ') ?? ''
         } as BudgetAlertFormData,
         validators: {
             onSubmit: BudgetAlertSchema,
