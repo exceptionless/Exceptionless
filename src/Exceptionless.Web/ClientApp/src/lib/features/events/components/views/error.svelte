@@ -28,7 +28,11 @@
 
     let code = $derived(event.data?.['@error']?.code);
     let message = $derived(getMessage(event));
-    let modules = $derived(event.data?.['@error']?.modules || []);
+    let modules = $derived.by(() => {
+        // Clients can send any JSON here, and a malformed list must not stop the event from opening.
+        const reported = event.data?.['@error']?.modules;
+        return Array.isArray(reported) ? reported.filter(Boolean) : [];
+    });
     let submissionMethod = $derived(event.data?.['@submission_method']);
 </script>
 

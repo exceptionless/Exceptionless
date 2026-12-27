@@ -94,12 +94,18 @@ describe('Error modules', () => {
     });
 
     it.each([
-        ['ascending', 1, ['Example.Worker', 'Example.Tools', 'Example.App']],
-        ['descending', 2, ['Example.App', 'Example.Tools', 'Example.Worker']]
-    ])('sorts versions as numbers in %s order', async (direction, clicks, names) => {
+        ['ascending', 1, ['Example.Worker', 'Example.Api', 'Example.Tools', 'Example.App']],
+        ['descending', 2, ['Example.App', 'Example.Api', 'Example.Tools', 'Example.Worker']]
+    ])('sorts by highest version, then name, in %s order', async (direction, clicks, names) => {
         // Arrange
         render(ErrorModules, {
-            modules: [{ name: 'Example.App', version: '10.0.0' }, { name: 'Example.Tools', version: '9.0.0' }, { name: 'Example.Worker' }]
+            modules: [
+                { name: 'Example.App', version: '1.0.0' },
+                { name: 'Example.App', version: '10.0.0' },
+                { name: 'Example.Tools', version: '9.0.0' },
+                { name: 'Example.Api', version: '9.0.0' },
+                { name: 'Example.Worker' }
+            ]
         });
         const versionHeader = screen.getByRole('columnheader', { name: 'Version' });
 
