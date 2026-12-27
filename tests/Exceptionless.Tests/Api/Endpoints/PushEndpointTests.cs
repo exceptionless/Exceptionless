@@ -283,7 +283,7 @@ public sealed class PushEndpointTests : IntegrationTestsBase
         {
             var result = await socket.ReceiveAsync(buffer, timeout.Token);
             string message = Encoding.UTF8.GetString(buffer, 0, result.Count);
-            if (!String.Equals(message, "{}"))
+            if (!String.Equals(message, "{}", StringComparison.Ordinal))
                 return message;
         }
     }
@@ -310,7 +310,7 @@ public sealed class PushEndpointTests : IntegrationTestsBase
             do
             {
                 data = await ReadAsync();
-            } while (String.Equals(data, "{}"));
+            } while (String.Equals(data, "{}", StringComparison.Ordinal));
 
             return Assert.IsType<string>(data);
         }
