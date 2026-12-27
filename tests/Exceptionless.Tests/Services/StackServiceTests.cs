@@ -1,9 +1,11 @@
+using System.Reflection;
 using Exceptionless.Core.Repositories;
 using Exceptionless.Core.Services;
 using Exceptionless.DateTimeExtensions;
 using Exceptionless.Tests.Utility;
 using Foundatio.Caching;
 using Foundatio.Repositories;
+using Foundatio.Repositories.Utility;
 using Xunit;
 using LogLevel = Microsoft.Extensions.Logging.LogLevel;
 
@@ -145,5 +147,99 @@ public class StackServiceTests : IntegrationTestsBase
         Assert.Equal(10, stack.TotalOccurrences);
         Assert.Equal(minOccurrenceDate, stack.FirstOccurrence);
         Assert.Equal(maxOccurrenceDate, stack.LastOccurrence);
+    }
+
+    [Fact]
+    public async Task SaveStackUsagesAsync_ManyStacks_SavesEachStackOnce()
+    {
+        // Arrange
+        var utcNow = DateTime.UtcNow.Floor(TimeSpan.FromMilliseconds(1));
+        var stacks = Enumerable.Range(0, 25).Select(_ => _stackData.GenerateStack(generateId: true, projectId: TestConstants.ProjectId, organizationId: TestConstants.OrganizationId, utcFirstOccurrence: utcNow.AddDays(-1), utcLastOccurrence: utcNow.AddDays(-1), totalOccurrences: 1)).ToList();
+        await _stackRepository.AddAsync(stacks);
+        for (int i = 0; i < stacks.Count; i++)
+            await _stackService.IncrementStackUsageAsync(TestConstants.OrganizationId, TestConstants.ProjectId, stacks[i].Id, utcNow.AddMinutes(-i), utcNow.AddMinutes(i), i + 1);
+
+        string deletedStackId = ObjectId.GenerateNewId().ToString();
+        await _stackService.IncrementStackUsageAsync(TestConstants.OrganizationId, TestConstants.ProjectId, deletedStackId, utcNow, utcNow, 5);
+
+        // Act
+        await _stackService.SaveStackUsagesAsync(false, TestCancellationToken);
+        await _stackService.SaveStackUsagesAsync(false, TestCancellationToken);
+
+        // Assert
+        var savedStacks = await _stackRepository.GetByIdsAsync(stacks.Select(s => s.Id).ToArray());
+        Assert.Equal(
+            stacks.Select((s, i) => (s.Id, i + 2, utcNow.AddDays(-1), utcNow.AddMinutes(i))),
+            savedStacks.OrderBy(s => stacks.FindIndex(stack => String.Equals(stack.Id, s.Id, StringComparison.Ordinal))).Select(s => (s.Id, s.TotalOccurrences, s.FirstOccurrence, s.LastOccurrence)));
+
+        var pendingStacks = await _cache.GetListAsync<StackUsageKey>(StackService.GetStackOccurrenceSetCacheKey());
+        Assert.True(!pendingStacks.HasValue || pendingStacks.Value.Count == 0);
+        foreach (string stackId in stacks.Select(s => s.Id).Append(deletedStackId))
+            Assert.Equal(0, await _cache.GetAsync<long>(StackService.GetStackOccurrenceCountCacheKey(stackId), 0));
+    }
+
+    [Fact]
+    public async Task SaveStackUsagesAsync_SomeStacksFail_KeepsTheirPendingCounts()
+    {
+        // Arrange
+        var utcNow = DateTime.UtcNow.Floor(TimeSpan.FromMilliseconds(1));
+        var stacks = Enumerable.Range(0, 8).Select(_ => _stackData.GenerateStack(generateId: true, projectId: TestConstants.ProjectId, organizationId: TestConstants.OrganizationId)).ToList();
+        await _stackRepository.AddAsync(stacks);
+        foreach (var stack in stacks)
+            await _stackService.IncrementStackUsageAsync(TestConstants.OrganizationId, TestConstants.ProjectId, stack.Id, utcNow, utcNow, 3);
+
+        var cache = DispatchProxy.Create<ICacheClient, FailingProxy>();
+        ((FailingProxy)(object)cache).Configure(_cache, args => args is [string key, ..] && String.Equals(key, StackService.GetStackOccurrenceCountCacheKey(stacks[2].Id), StringComparison.Ordinal));
+        var repository = DispatchProxy.Create<IStackRepository, FailingProxy>();
+        ((FailingProxy)(object)repository).Configure(_stackRepository, args => args is [_, _, string stackId, ..] && String.Equals(stackId, stacks[5].Id, StringComparison.Ordinal));
+        var failingService = new StackService(repository, cache, TimeProvider, Log);
+
+        // Act
+        await failingService.SaveStackUsagesAsync(false, TestCancellationToken);
+        var stacksAfterFailure = await _stackRepository.GetByIdsAsync(stacks.Select(s => s.Id).ToArray());
+        await _stackService.SaveStackUsagesAsync(false, TestCancellationToken);
+
+        // Assert
+        Assert.Equal(new[] { stacks[2].Id, stacks[5].Id }.Order(StringComparer.Ordinal), stacksAfterFailure.Where(s => s.TotalOccurrences == 0).Select(s => s.Id).Order(StringComparer.Ordinal));
+        var savedStacks = await _stackRepository.GetByIdsAsync(stacks.Select(s => s.Id).ToArray());
+        Assert.Equal(8, savedStacks.Count);
+        Assert.All(savedStacks, s => Assert.Equal(3, s.TotalOccurrences));
+    }
+
+    private class FailingProxy : DispatchProxy
+    {
+        private object _inner = null!;
+        private Func<object?[], bool> _shouldFail = null!;
+
+        public void Configure(object inner, Func<object?[], bool> shouldFail)
+        {
+            _inner = inner;
+            _shouldFail = shouldFail;
+        }
+
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
+        {
+            if (_shouldFail(args ?? []))
+                throw new InvalidOperationException("Not available");
+
+            return targetMethod!.Invoke(_inner, args);
+        }
+    }
+
+    [Fact]
+    public async Task SaveStackUsagesAsync_AlreadyCancelled_KeepsPendingCounts()
+    {
+        // Arrange
+        var stack = await _stackRepository.AddAsync(_stackData.GenerateStack(id: TestConstants.StackId, projectId: TestConstants.ProjectId, organizationId: TestConstants.OrganizationId));
+        await _stackService.IncrementStackUsageAsync(TestConstants.OrganizationId, TestConstants.ProjectId, stack.Id, DateTime.UtcNow, DateTime.UtcNow, 10);
+        using var cancellationTokenSource = new CancellationTokenSource();
+        await cancellationTokenSource.CancelAsync();
+
+        // Act
+        await _stackService.SaveStackUsagesAsync(false, cancellationTokenSource.Token);
+
+        // Assert
+        Assert.Equal(10, await _cache.GetAsync<long>(StackService.GetStackOccurrenceCountCacheKey(stack.Id), 0));
+        Assert.Equal(0, (await _stackRepository.GetByIdAsync(stack.Id))!.TotalOccurrences);
     }
 }
