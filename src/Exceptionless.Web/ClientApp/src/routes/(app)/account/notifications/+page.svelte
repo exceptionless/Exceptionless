@@ -67,9 +67,6 @@
 
     const updateProjectNotificationSettings = postProjectUserNotificationSettings({
         route: {
-            get id() {
-                return selectedProject?.id;
-            },
             get userId() {
                 return meQuery.data?.id;
             }
@@ -90,11 +87,14 @@
         }
     }
 
-    async function onProjectNotificationChanged(settings: NotificationSettings) {
+    async function onProjectNotificationChanged(projectId: string, settings: NotificationSettings) {
         toast.dismiss(toastId);
 
         try {
-            await updateProjectNotificationSettings.mutateAsync(settings);
+            await updateProjectNotificationSettings.mutateAsync({
+                projectId,
+                settings
+            });
             toastId = toast.success('Project notification preference saved.');
         } catch (error) {
             toastId = toast.error('An error occurred while saving your project notification preferences.');
@@ -206,6 +206,7 @@
             <UserNotificationSettingsForm
                 upgrade={handleUpgrade}
                 settings={selectedProjectNotificationSettings?.data}
+                projectId={selectedProject.id}
                 save={onProjectNotificationChanged}
                 {emailNotificationsEnabled}
                 hasPremiumFeatures={selectedProject.has_premium_features}

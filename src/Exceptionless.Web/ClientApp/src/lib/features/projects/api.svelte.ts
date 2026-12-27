@@ -1,5 +1,5 @@
 import { type FetchClientResponse, type ProblemDetails, useFetchClient } from '@foundatiofx/fetchclient';
-import { createMutation, createQuery, QueryClient, type QueryKey, useQueryClient } from '@tanstack/svelte-query';
+import { createMutation, createQuery, QueryClient, useQueryClient } from '@tanstack/svelte-query';
 
 import type {
     ClientConfiguration,
@@ -81,7 +81,7 @@ export const queryKeys = {
     postProject: () => [...queryKeys.type, 'post-project'] as const,
     postPromotedTab: (id: string | undefined) => [...queryKeys.id(id), 'promote-tab'] as const,
     postSlack: (id: string | undefined) => [...queryKeys.id(id), 'post-slack'] as const,
-    postUserNotificationSettings: (id: string | undefined, userId: string | undefined) => [...queryKeys.id(id), userId, 'post-notification-settings'] as const,
+    postUserNotificationSettings: (userId: string | undefined) => [...queryKeys.type, userId, 'post-notification-settings'] as const,
     projects: () => [...queryKeys.type, 'projects'] as const,
     putIntegrationNotificationSettings: (id: string | undefined, integration: string) =>
         [...queryKeys.id(id), integration, 'put-notification-settings'] as const,
@@ -215,9 +215,13 @@ export interface PostDataParams {
     value: string;
 }
 
+export interface PostProjectUserNotificationSettingsParams {
+    projectId: string;
+    settings: NotificationSettings;
+}
+
 export interface PostProjectUserNotificationSettingsRequest {
     route: {
-        id: string | undefined;
         userId: string | undefined;
     };
 }
@@ -771,21 +775,19 @@ export function postProjectEnvironment(request: EnvironmentRequest) {
 export function postProjectUserNotificationSettings(request: PostProjectUserNotificationSettingsRequest) {
     const queryClient = useQueryClient();
 
-    return createMutation<boolean, ProblemDetails, NotificationSettings, QueryKey>(() => ({
-        enabled: () => !!accessToken.current && !!request.route.id && !!request.route.userId,
-        mutationFn: async (settings: NotificationSettings) => {
+    return createMutation<boolean, ProblemDetails, PostProjectUserNotificationSettingsParams>(() => ({
+        enabled: () => !!accessToken.current && !!request.route.userId,
+        mutationFn: async ({ projectId, settings }: PostProjectUserNotificationSettingsParams) => {
             const client = useFetchClient();
-            const response = await client.post(`users/${request.route.userId}/projects/${request.route.id}/notifications`, settings);
+            const response = await client.post(`users/${request.route.userId}/projects/${projectId}/notifications`, settings);
             return response.ok;
         },
-        mutationKey: queryKeys.postUserNotificationSettings(request.route.id, request.route.userId),
-        // The selected project can change during the save.
-        onMutate: () => queryKeys.userNotificationSettings(request.route.id, request.route.userId),
-        onSuccess: (_: boolean, variables: NotificationSettings, queryKey: QueryKey) => {
+        mutationKey: queryKeys.postUserNotificationSettings(request.route.userId),
+        onSuccess: (_: boolean, { projectId, settings }: PostProjectUserNotificationSettingsParams) => {
             // The server keeps the rate notifications when they are left out.
-            queryClient.setQueryData<NotificationSettings>(queryKey, (current) => ({
+            queryClient.setQueryData<NotificationSettings>(queryKeys.userNotificationSettings(projectId, request.route.userId), (current) => ({
                 ...current,
-                ...variables
+                ...settings
             }));
         }
     }));

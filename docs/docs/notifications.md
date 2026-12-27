@@ -95,7 +95,8 @@ it to find out about a sudden problem even when the errors come from stacks you 
 
 You can have up to 10 rate notifications for each project. They need a paid plan or an active trial. Bots, environments
 whose notifications are off, and stacks that are fixed, snoozed, ignored, or discarded don't count, the same as for
-other notifications. Events that a plan limit blocks don't count either.
+other notifications. Events that a plan limit blocks don't count either. The count can include events from up to a
+minute before the time you chose.
 
 Rate notifications are separate from the limit of 10 events every 30 minutes, so you still get them when many errors
 happen at once. They go to email only, not to Slack.

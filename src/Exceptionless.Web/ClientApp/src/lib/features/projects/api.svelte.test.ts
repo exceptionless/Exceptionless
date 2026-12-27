@@ -152,19 +152,15 @@ describe('project read lifecycle', () => {
         const otherQueryKey = queryKeys.userNotificationSettings('other-project-id', 'user-id');
         client.setQueryData(queryKey, { rate_notifications: rateNotifications, report_new_errors: false });
         client.setQueryData(otherQueryKey, { rate_notifications: [], report_new_errors: false });
-        const route = { id: 'project-id', userId: 'user-id' };
-        mocks.post.mockImplementation(async () => {
-            // The user switches projects during the save.
-            route.id = 'other-project-id';
-            return { ok: true };
-        });
-        postProjectUserNotificationSettings({ route });
+        mocks.post.mockResolvedValue({ ok: true });
+        postProjectUserNotificationSettings({ route: { userId: 'user-id' } });
         const mutation = new MutationObserver(client, mocks.createMutation.mock.calls[0]![0]());
 
         // Act
-        await mutation.mutate({ report_new_errors: true } as never);
+        await mutation.mutate({ projectId: 'project-id', settings: { report_new_errors: true } } as never);
 
         // Assert
+        expect(mocks.post).toHaveBeenCalledExactlyOnceWith('users/user-id/projects/project-id/notifications', { report_new_errors: true });
         expect(client.getQueryData<NotificationSettings>(queryKey)).toEqual({ rate_notifications: rateNotifications, report_new_errors: true });
         expect(client.getQueryData<NotificationSettings>(otherQueryKey)).toEqual({ rate_notifications: [], report_new_errors: false });
     });

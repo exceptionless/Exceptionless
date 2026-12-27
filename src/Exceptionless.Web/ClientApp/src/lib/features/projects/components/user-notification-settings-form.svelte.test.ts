@@ -39,15 +39,16 @@ function renderForm(
         settings = { ...settings, ...changes };
         await rerender({ settings });
     });
-    const { rerender, unmount } = render(UserNotificationSettingsForm, {
+    const { rerender } = render(UserNotificationSettingsForm, {
         hasPremiumFeatures: true,
-        save,
+        projectId: 'project-id',
+        save: (_projectId: string, changes: NotificationSettings) => save(changes),
         settings,
         upgrade: vi.fn(),
         ...options
     });
 
-    return { save, unmount };
+    return { save };
 }
 
 describe('UserNotificationSettingsForm', () => {
@@ -139,20 +140,6 @@ describe('UserNotificationSettingsForm', () => {
         // Assert
         expect(save).not.toHaveBeenCalled();
         expect(areRuleChangesBlocked()).toBe(true);
-    });
-
-    it('does not save a waiting switch change to another project', async () => {
-        // Arrange
-        vi.useFakeTimers();
-        const { save, unmount } = renderForm([rule]);
-        await fireEvent.click(screen.getAllByRole('switch')[0]!);
-
-        // Act
-        unmount();
-        await vi.advanceTimersByTimeAsync(1000);
-
-        // Assert
-        expect(save).not.toHaveBeenCalled();
     });
 
     it('keeps the dialog open with the entered values when saving fails', async () => {

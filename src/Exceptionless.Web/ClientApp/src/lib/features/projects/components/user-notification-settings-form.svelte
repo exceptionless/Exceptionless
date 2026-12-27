@@ -1,6 +1,6 @@
 <script lang="ts">
     import InfoIcon from '@lucide/svelte/icons/info';
-    import { onDestroy, untrack } from 'svelte';
+    import { untrack } from 'svelte';
     import { debounce } from 'throttle-debounce';
 
     import type { NotificationSettings, RateNotification } from '#features/projects/models.ts';
@@ -15,12 +15,16 @@
     interface Props {
         emailNotificationsEnabled?: boolean;
         hasPremiumFeatures?: boolean;
-        save: (settings: NotificationSettings) => Promise<void>;
+        projectId: string;
+        save: (projectId: string, settings: NotificationSettings) => Promise<void>;
         settings?: NotificationSettings;
         upgrade: () => Promise<void> | void;
     }
 
-    let { emailNotificationsEnabled = true, hasPremiumFeatures = false, save, settings, upgrade }: Props = $props();
+    let { emailNotificationsEnabled = true, hasPremiumFeatures = false, projectId, save, settings, upgrade }: Props = $props();
+
+    // A switch change can still be waiting when the user leaves this project, so keep the project that it belongs to.
+    const formProjectId = untrack(() => projectId);
     let errorMessage = $state<string>();
 
     // Each save replaces all of the settings, so changes are saved one at a time.
@@ -75,7 +79,7 @@
         isSaving = true;
 
         try {
-            await save(newSettings);
+            await save(formProjectId, newSettings);
         } finally {
             isSaving = false;
         }
@@ -96,7 +100,6 @@
             errorMessage = 'Error saving notification settings. Please try again.';
         }
     });
-    onDestroy(() => debouncedSave.cancel());
 </script>
 
 {#if settings?.send_daily_summary !== undefined}
