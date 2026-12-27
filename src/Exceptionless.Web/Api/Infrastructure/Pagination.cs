@@ -41,6 +41,6 @@ public static class Pagination
         if (page is null)
             return false;
 
-        return (page + 1) * limit >= MaximumSkip;
+        return GetSkip(page.Value + 1, limit) > MaximumSkip;
     }
 }

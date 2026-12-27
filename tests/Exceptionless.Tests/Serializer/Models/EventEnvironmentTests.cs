@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 using Exceptionless.Core;
 using Exceptionless.Core.Extensions;
@@ -51,7 +52,7 @@ public sealed class EventEnvironmentTests : TestWithServices
         string input = $$"""[{"type":"error","message":"first","environment":{{environment}}},{"type":"log","message":"second","environment":"staging"}]""";
 
         // Act
-        var events = parser.ParseEvents(input, 2, null);
+        var events = parser.ParseEvents(Encoding.UTF8.GetBytes(input), 2, null);
 
         // Assert
         Assert.NotNull(events);
@@ -187,9 +188,9 @@ public sealed class EventEnvironmentTests : TestWithServices
         string input = $$$"""{"{{{propertyName}}}":{{{JsonSerializer.Serialize(environment)}}},"data":{"kept":true}}""";
 
         // Act
-        var parsed = parser.ParseEvents(input, 2, null);
+        var parsed = parser.ParseEvents(Encoding.UTF8.GetBytes(input), 2, null);
         string? serialized = serializer.SerializeToString(parsed?.SingleOrDefault());
-        var reparsed = parser.ParseEvents(serialized!, 2, null);
+        var reparsed = parser.ParseEvents(Encoding.UTF8.GetBytes(serialized!), 2, null);
 
         // Assert
         var ev = Assert.Single(Assert.IsType<List<PersistentEvent>>(parsed));

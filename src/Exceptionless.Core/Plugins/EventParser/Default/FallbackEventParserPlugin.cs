@@ -1,4 +1,5 @@
-﻿using Exceptionless.Core.Extensions;
+﻿using System.Text;
+using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Pipeline;
 using Microsoft.Extensions.Logging;
@@ -16,9 +17,9 @@ public class FallbackEventParserPlugin : PluginBase, IEventParserPlugin
         _timeProvider = timeProvider;
     }
 
-    public List<PersistentEvent>? ParseEvents(string input, int apiVersion, string? userAgent)
+    public List<PersistentEvent>? ParseEvents(ReadOnlySpan<byte> utf8Input, int apiVersion, string? userAgent)
     {
-        var events = input.SplitLines().Select(entry => new PersistentEvent
+        var events = Encoding.UTF8.GetString(utf8Input).SplitLines().Select(entry => new PersistentEvent
         {
             Date = _timeProvider.GetLocalNow(),
             Type = "log",

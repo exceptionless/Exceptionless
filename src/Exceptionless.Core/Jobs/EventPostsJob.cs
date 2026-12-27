@@ -100,7 +100,7 @@ public class EventPostsJob : QueueJobBase<EventPost>
         }
 
         long maxEventPostSize = _appOptions.MaximumEventPostSize;
-        byte[] uncompressedData = payload;
+        byte[]? uncompressedData = payload;
         if (!String.IsNullOrEmpty(ep.ContentEncoding))
         {
             if (!isInternalProject && isDebugLogLevelEnabled)
@@ -114,7 +114,7 @@ public class EventPostsJob : QueueJobBase<EventPost>
             {
                 AppDiagnostics.PostsDecompressionTime.Time(() =>
                 {
-                    uncompressedData = uncompressedData.Decompress(ep.ContentEncoding);
+                    uncompressedData = payload.Decompress(ep.ContentEncoding, maxEventPostSize);
                 });
             }
             catch (Exception ex)
@@ -125,8 +125,10 @@ public class EventPostsJob : QueueJobBase<EventPost>
             }
         }
 
-        AppDiagnostics.PostsUncompressedSize.Record(payload.LongLength);
-        if (uncompressedData.Length > maxEventPostSize)
+        if (uncompressedData is not null)
+            AppDiagnostics.PostsUncompressedSize.Record(uncompressedData.LongLength);
+
+        if (uncompressedData is null || uncompressedData.Length > maxEventPostSize)
         {
             var org = await organizationTask;
             if (org is not null)
@@ -134,7 +136,7 @@ public class EventPostsJob : QueueJobBase<EventPost>
             else
                 _logger.LogWarning("Organization {OrganizationId} not found, skipping too-big usage increment for event post {EventPostId}", ep.OrganizationId, entry.Id);
             await CompleteEntryAsync(entry, ep, _timeProvider.GetUtcNow().UtcDateTime);
-            return JobResult.FailedWithMessage($"Unable to process decompressed EventPost data '{payloadPath}' ({payload.Length} bytes compressed, {uncompressedData.Length} bytes): Maximum uncompressed event post size limit ({maxEventPostSize} bytes) reached.");
+            return JobResult.FailedWithMessage($"Unable to process decompressed EventPost data '{payloadPath}' ({payload.Length} bytes compressed): Maximum uncompressed event post size limit ({maxEventPostSize} bytes) reached.");
         }
 
         if (!isInternalProject && isDebugLogLevelEnabled)
@@ -211,7 +213,7 @@ public class EventPostsJob : QueueJobBase<EventPost>
                     _logger.LogDebug("Ran {@Value} events through the pipeline: id={QueueEntryId} success={SuccessCount} error={ErrorCount}", contexts.Count, entry.Id, contexts.Count(r => r.IsProcessed), contexts.Count(r => r.HasError));
             }
 
-            await RecordUsageAsync(entry, project, contexts, isInternalProject);
+            await TryRecordUsageAsync(organization, project, contexts, entry.Id, isInternalProject);
 
             foreach (var ctx in contexts)
             {
@@ -241,7 +243,7 @@ public class EventPostsJob : QueueJobBase<EventPost>
                 _logger.LogError(ex, "Error processing EventPost {QueueEntryId} {FilePath}: {Message}", entry.Id, payloadPath, ex.Message);
 
             // Retries are new posts, so give them back the events that this post reserved.
-            await _projectEventLimitService.CompleteAsync(project, entry.Id, 0);
+            await TryCompleteReservationAsync(project, entry.Id, 0, isInternalProject);
 
             if (ex is ArgumentException || ex is DocumentNotFoundException)
             {
@@ -275,14 +277,10 @@ public class EventPostsJob : QueueJobBase<EventPost>
             var events = new List<PersistentEvent>();
             try
             {
-                var encoding = Encoding.UTF8;
-                if (!String.IsNullOrEmpty(ep.CharSet))
-                    encoding = Encoding.GetEncoding(ep.CharSet);
-
+                var encoding = uncompressedData.DetectEncoding(ep.CharSet);
                 AppDiagnostics.PostsParsingTime.Time(() =>
                 {
-                    string input = encoding.GetString(uncompressedData);
-                    events = _eventParserPluginManager.ParseEvents(input, ep.ApiVersion, ep.UserAgent);
+                    events = _eventParserPluginManager.ParseEvents(uncompressedData, encoding, ep.ApiVersion, ep.UserAgent);
                     foreach (var ev in events)
                     {
                         ev.CreatedUtc = createdUtc;
@@ -314,27 +312,41 @@ public class EventPostsJob : QueueJobBase<EventPost>
         }
     }
 
-    private async Task RecordUsageAsync(IQueueEntry<EventPost> entry, Project project, ICollection<EventContext> contexts, bool isInternalProject)
+    private async Task TryRecordUsageAsync(Organization organization, Project project, ICollection<EventContext> contexts, string queueEntryId, bool isInternalProject)
     {
         try
         {
             int processedEvents = contexts.Count(c => c.IsProcessed);
-            await _projectEventLimitService.CompleteAsync(project, entry.Id, processedEvents);
+            await TryCompleteReservationAsync(project, queueEntryId, processedEvents, isInternalProject);
 
             // increment the plan usage counters (note: OverageHandler already incremented usage by 1)
-            await _usageService.IncrementTotalAsync(entry.Value.OrganizationId, project.Id, processedEvents);
+            await _usageService.IncrementTotalAsync(organization.Id, project.Id, processedEvents);
 
             int blockedEvents = contexts.Count(c => c.IsBlocked);
-            await _usageService.IncrementBlockedAsync(entry.Value.OrganizationId, project.Id, blockedEvents);
+            await _usageService.IncrementBlockedAsync(organization.Id, project.Id, blockedEvents);
 
             int discardedEvents = contexts.Count(c => c.IsDiscarded);
-            await _usageService.IncrementDiscardedAsync(entry.Value.OrganizationId, project.Id, discardedEvents);
+            await _usageService.IncrementDiscardedAsync(organization.Id, project.Id, discardedEvents);
         }
         catch (Exception ex)
         {
             // The events are already saved, so retrying the post would save and count them twice.
             if (!isInternalProject)
-                _logger.LogError(ex, "Error recording usage for EventPost {QueueEntryId}: {Message}", entry.Id, ex.Message);
+                _logger.LogError(ex, "Error recording usage for EventPost {QueueEntryId}: {Message}", queueEntryId, ex.Message);
+        }
+    }
+
+    private async Task TryCompleteReservationAsync(Project project, string queueEntryId, int savedEventCount, bool isInternalProject)
+    {
+        try
+        {
+            await _projectEventLimitService.CompleteAsync(project, queueEntryId, savedEventCount);
+        }
+        catch (Exception ex)
+        {
+            // The reservation expires by itself. Usage must still be recorded and failed events must still be retried.
+            if (!isInternalProject)
+                _logger.LogError(ex, "Error completing the event reservation of EventPost {QueueEntryId}: {Message}", queueEntryId, ex.Message);
         }
     }
 
@@ -345,13 +357,14 @@ public class EventPostsJob : QueueJobBase<EventPost>
         {
             try
             {
+                // This is the parsed event serialized again as uncompressed UTF-8, not the raw payload, so the original charset no longer applies.
                 using var stream = new MemoryStream(ev.GetBytes(_serializer));
 
                 // Put this single event back into the queue so we can retry it separately.
                 await _eventPostService.EnqueueAsync(new EventPost(false)
                 {
                     ApiVersion = ep.ApiVersion,
-                    CharSet = ep.CharSet,
+                    CharSet = Encoding.UTF8.WebName,
                     ClientKeyHash = ep.ClientKeyHash,
                     ContentEncoding = null,
                     IpAddress = ep.IpAddress,

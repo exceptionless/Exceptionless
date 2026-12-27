@@ -1,5 +1,6 @@
 using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Models;
+using Exceptionless.DateTimeExtensions;
 using Foundatio.AsyncEx;
 using Foundatio.Caching;
 using Foundatio.Serializer;
@@ -73,7 +74,8 @@ public class ProjectEventLimitService(UsageService usageService, ICacheClient ca
             var current = await cacheClient.GetAsync<string>(key);
             var state = current.HasValue ? serializer.Deserialize<LimitState>(current.Value)! : await CreateStateAsync(project);
 
-            state.Reservations.RemoveAll(r => String.Equals(r.PostId, postId) || r.ExpiresUtc <= timeProvider.GetUtcNow().UtcDateTime);
+            var utcNow = timeProvider.GetUtcNow().UtcDateTime;
+            state.Reservations.RemoveAll(r => String.Equals(r.PostId, postId, StringComparison.Ordinal) || r.ExpiresUtc.IsBeforeOrEqual(utcNow));
             update(state);
 
             // Losing a race means that another worker changed the state, so apply the update to the new state.
@@ -81,7 +83,7 @@ public class ProjectEventLimitService(UsageService usageService, ICacheClient ca
             using (await _saveLock.LockAsync())
             {
                 bool isSaved = current.HasValue
-                    ? String.Equals(updated, current.Value) || await cacheClient.ReplaceIfEqualAsync(key, updated, current.Value, _stateLifetime)
+                    ? String.Equals(updated, current.Value, StringComparison.Ordinal) || await cacheClient.ReplaceIfEqualAsync(key, updated, current.Value, _stateLifetime)
                     : await cacheClient.AddAsync(key, updated, _stateLifetime);
                 if (isSaved)
                     return;

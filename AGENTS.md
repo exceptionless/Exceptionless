@@ -80,6 +80,7 @@ tests/                         # C# tests and HTTP samples
 - **Elasticsearch requests:** Call `_logger.LogRequest(response)` after every direct Elasticsearch client request.
 - **UTC names:** End the names of UTC dates with `Utc`, such as `CreatedUtc`, `snoozeUntilUtc`, or `oldestUtc`, including in tests. The current time is the exception: name it `utcNow`. Do not rename existing names that start with `Utc`, such as `UtcStart` and `UtcEnd`.
 - **Abbreviations:** Never abbreviate `Organization` as `org` in code (variable names, parameters, method names, or comments). Always spell out `organization`.
+- **String comparisons:** In C#, never compare strings with `==` or `!=`, including in tests and LINQ lambdas. Use `String.Equals(a, b, StringComparison.Ordinal)`, or `OrdinalIgnoreCase` when case should not matter, and negate it for inequality. Use `is null`, `String.IsNullOrEmpty`, or a constant pattern where they fit. Check the lines you added before committing, and treat a new `==` string comparison as a BLOCKER in reviews.
 - **No ignore comments:** Never add a comment that silences a compiler, type checker, linter, or analyzer, such as `svelte-ignore`, `@ts-ignore`, `@ts-expect-error`, `eslint-disable`, or `#pragma warning disable`. This includes tests. Fix the code the warning points to. Treat a new one as a BLOCKER in reviews.
 - **Fix what you cause or block:** Fix regressions caused by the change and failures that block its verification. Report unrelated pre-existing issues with evidence; do not expand scope without approval.
 

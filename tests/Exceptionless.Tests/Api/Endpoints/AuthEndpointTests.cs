@@ -1834,6 +1834,23 @@ public class AuthEndpointTests : IntegrationTestsBase
     }
 
     [Fact]
+    public async Task CancelResetPasswordAsync_WithUnknownToken_ReturnsOk()
+    {
+        // Arrange
+        // A retry can send a token that the first request already cleared.
+        const string token = "unknown-token";
+
+        // Act
+        using var response = await SendRequestAsync(r => r
+            .Post()
+            .AppendPath($"auth/cancel-reset-password/{token}")
+            .StatusCodeShouldBeOk());
+
+        // Assert
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
     public async Task CancelResetPasswordClearsTokenAsync()
     {
         const string email = "cancel-reset-password@exceptionless.io";

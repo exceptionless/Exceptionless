@@ -4,6 +4,8 @@ using Exceptionless.Core;
 using Exceptionless.Core.Configuration;
 using Exceptionless.Insulation.Security;
 using Exceptionless.Models;
+using Exceptionless.Models.Data;
+using Exceptionless.Plugins;
 using Exceptionless.Serializer;
 using Serilog;
 using Serilog.Core;
@@ -358,6 +360,63 @@ public class SensitiveDataLoggingTests
             OAuthServerOptions = new OAuthServerOptions(),
             SourceMapOptions = new SourceMapOptions()
         };
+    }
+
+    [Theory]
+    [InlineData("/api/v2/auth/cancel-reset-password/", "")]
+    [InlineData("/api/v2/users/verify-email-address/", "")]
+    [InlineData("/reset-password/", "/")]
+    public void ApplySensitiveDataLogging_RequestPathWithToken_RedactsToken(string prefix, string suffix)
+    {
+        // Arrange
+        var sink = new CollectingSink();
+        using var logger = new LoggerConfiguration()
+            .ApplySensitiveDataLogging()
+            .WriteTo.Sink(sink)
+            .CreateLogger();
+        string path = $"{prefix}{Exceptionless.Core.Extensions.StringExtensions.GetNewToken()}{suffix}";
+
+        // Act
+        logger.ForContext("Path", path).Error("HTTP {RequestPath} responded 500", path);
+
+        // Assert
+        var logEvent = Assert.Single(sink.Events);
+        string expectedPath = $"{prefix}[REDACTED]{suffix}";
+        Assert.Equal($"HTTP \"{expectedPath}\" responded 500", logEvent.RenderMessage());
+        Assert.Equal(expectedPath, Assert.IsType<ScalarValue>(logEvent.Properties["Path"]).Value);
+    }
+
+    [Fact]
+    public void RedactRequestPathTokens_ExceptionlessEvent_RedactsRequestPathAndSource()
+    {
+        // Arrange
+        using var client = new ExceptionlessClient(c => c.ApiKey = "local-test-api-key");
+        client.Configuration.RedactRequestPathTokens();
+        const string path = "/api/v2/auth/cancel-reset-password/token-secret-canary";
+        var ev = new Event { Source = path };
+        ev.Data[Event.KnownDataKeys.RequestInfo] = new RequestInfo { Path = path };
+        var context = new EventPluginContext(client, ev);
+
+        // Act
+        EventPluginManager.Run(context);
+
+        // Assert
+        const string expectedPath = "/api/v2/auth/cancel-reset-password/[REDACTED]";
+        Assert.False(context.Cancel);
+        Assert.Equal(expectedPath, ev.Source);
+        Assert.Equal(expectedPath, Assert.IsType<RequestInfo>(ev.Data[Event.KnownDataKeys.RequestInfo]).Path);
+    }
+
+    [Theory]
+    [InlineData("/api/v2/auth/reset-password")]
+    [InlineData("/api/v2/events/6512bd43d9caa6e02c990b0a")]
+    public void RedactRequestPathTokens_PathWithoutToken_ReturnsSamePath(string path)
+    {
+        // Act
+        string redacted = SensitiveDataLogging.RedactRequestPathTokens(path);
+
+        // Assert
+        Assert.Equal(path, redacted);
     }
 
     private static MetricOptions CreateMetricOptions()

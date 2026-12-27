@@ -27,6 +27,7 @@
     import { getExtendedDataItems, hasErrorOrSimpleError } from '#features/events/persistent-event.ts';
     import { getOrganizationQuery } from '#features/organizations/api.svelte.ts';
     import { getProjectQuery, updateProject } from '#features/projects/api.svelte.ts';
+    import { canKeepLoadedData } from '#features/shared/query-problems.ts';
     import StackCard from '#features/stacks/components/stack-card.svelte';
 
     import type { PersistentEvent } from '../models/index';
@@ -302,11 +303,11 @@
     }
 
     $effect(() => {
-        if (projectQuery.isError) {
+        if (projectQuery.isError && !canKeepLoadedData(projectQuery)) {
             handleError(projectQuery.error);
         }
 
-        if (eventQuery.isError) {
+        if (eventQuery.isError && !canKeepLoadedData(eventQuery)) {
             handleError(eventQuery.error);
         }
     });

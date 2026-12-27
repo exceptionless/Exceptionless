@@ -1464,6 +1464,16 @@
                 }
               }
             }
+          },
+          "415": {
+            "description": "The content type or content encoding is not supported.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           }
         },
         "deprecated": true
@@ -1531,6 +1541,16 @@
           },
           "413": {
             "description": "Payload Too Large"
+          },
+          "415": {
+            "description": "The content type or content encoding is not supported.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           }
         },
         "deprecated": true
@@ -1607,6 +1627,16 @@
           },
           "413": {
             "description": "Payload Too Large"
+          },
+          "415": {
+            "description": "The content type or content encoding is not supported.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           }
         },
         "deprecated": true
@@ -9758,6 +9788,16 @@
           },
           "413": {
             "description": "Payload Too Large"
+          },
+          "415": {
+            "description": "The content type or content encoding is not supported.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           }
         }
       }
@@ -10130,6 +10170,16 @@
           },
           "413": {
             "description": "Payload Too Large"
+          },
+          "415": {
+            "description": "The content type or content encoding is not supported.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           }
         }
       }

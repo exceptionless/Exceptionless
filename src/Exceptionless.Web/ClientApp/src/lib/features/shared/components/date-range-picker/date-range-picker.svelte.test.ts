@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import DateRangePicker from './date-range-picker.svelte';
 
@@ -19,6 +19,10 @@ function getCalendarDay(day: number): HTMLElement {
 }
 
 describe('DateRangePicker', () => {
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
     it('previews a whole month and applies the original expression unchanged', async () => {
         const onselect = vi.fn();
         const view = render(DateRangePicker, { onselect, value: '[2025-01 TO 2025-01]' });
@@ -94,16 +98,22 @@ describe('DateRangePicker', () => {
     });
 
     it('keeps a rolling end when only the start of a quick range is changed', async () => {
+        // Arrange
+        // With the real clock, raising the hour at 23:00 gives midnight, which is applied as a date without a time.
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(new Date(2026, 7, 11, 9, 35));
         const onselect = vi.fn();
         render(DateRangePicker, { onselect, value: '[now-90d TO now]' });
-
         await fireEvent.click(screen.getByRole('button', { name: 'Custom range' }));
         const [startHour] = Array.from(document.querySelectorAll<HTMLElement>('[data-segment="hour"]'));
         startHour!.focus();
+
+        // Act
         await fireEvent.keyDown(startHour!, { key: 'ArrowUp' });
         await fireEvent.click(getApplyButton());
 
-        expect(onselect).toHaveBeenLastCalledWith(expect.stringMatching(/^\[\d{4}-\d{2}-\d{2}T\d{2}:\d{2} TO now\]$/));
+        // Assert
+        expect(onselect).toHaveBeenLastCalledWith('[2026-05-13T10:35 TO now]');
     });
 
     it('puts back the original expression when switching to the absolute tab with one that does not parse', async () => {

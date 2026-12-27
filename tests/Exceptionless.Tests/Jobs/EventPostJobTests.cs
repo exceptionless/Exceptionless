@@ -1,3 +1,5 @@
+using System.Diagnostics.Metrics;
+using System.Text;
 using Exceptionless.Core;
 using Exceptionless.Core.Billing;
 using Exceptionless.Core.Extensions;
@@ -5,6 +7,7 @@ using Exceptionless.Core.Jobs;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Models.Billing;
 using Exceptionless.Core.Pipeline;
+using Exceptionless.Core.Plugins.EventParser;
 using Exceptionless.Core.Plugins.EventProcessor;
 using Exceptionless.Core.Queues.Models;
 using Exceptionless.Core.Repositories;
@@ -12,11 +15,12 @@ using Exceptionless.Core.Services;
 using Exceptionless.DateTimeExtensions;
 using Exceptionless.Tests.Utility;
 using Foundatio.Caching;
+using Foundatio.Jobs;
 using Foundatio.Queues;
 using Foundatio.Repositories;
+using Foundatio.Resilience;
 using Foundatio.Serializer;
 using Foundatio.Storage;
-using Moq;
 using Xunit;
 using DataDictionary = Exceptionless.Core.Models.DataDictionary;
 
@@ -228,15 +232,11 @@ public class EventPostJobTests : IntegrationTestsBase
         // Arrange
         await SetProjectEventLimitAsync(2);
         await EnqueueEventPostAsync(Enumerable.Range(0, 3).Select(_ => GenerateEvent(type: Event.KnownTypes.Log)).ToList());
-
-        var services = GetService<IServiceProvider>();
-        var failingPipeline = new FailingPipeline(services, _options, Log) { ThrowException = throwException };
-        var failingJob = ActivatorUtilities.CreateInstance<EventPostsJob>(services, failingPipeline);
+        var failingJob = CreateJob(new FailingPipeline(GetService<IServiceProvider>(), _options, Log) { ThrowException = throwException });
 
         // Act
         await failingJob.RunAsync(TestCancellationToken);
-        await _job.RunAsync(TestCancellationToken);
-        await _job.RunAsync(TestCancellationToken);
+        await _job.RunUntilEmptyAsync(TestCancellationToken);
         await RefreshDataAsync();
 
         // Assert
@@ -246,28 +246,85 @@ public class EventPostJobTests : IntegrationTestsBase
         Assert.Equal(1, usage.CurrentUsage.Blocked);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RunAsync_ProjectLimitStateUnavailableAfterSaving_CountsEventsAndRetriesFailedBatch(bool throwException)
+    {
+        // Arrange
+        await SetProjectEventLimitAsync(10);
+        await EnqueueEventPostAsync(Enumerable.Range(0, 3).Select(_ => GenerateEvent(type: Event.KnownTypes.Log)).ToList());
+        await EnqueueEventPostAsync(GenerateEvent(type: Event.KnownTypes.Log));
+        var cacheClient = GetService<ICacheClient>();
+        string limitStateKey = $"usage:project-limit:{TimeProvider.GetUtcNow():yyyyMM}:{TestConstants.ProjectId}";
+        var job = CreateJob(new UnavailableLimitStatePipeline(GetService<IServiceProvider>(), _options, Log, cacheClient, limitStateKey, throwException));
+
+        // Act
+        await job.RunAsync(TestCancellationToken);
+        await cacheClient.RemoveAsync(limitStateKey);
+        await _job.RunUntilEmptyAsync(TestCancellationToken);
+        await RefreshDataAsync();
+
+        // Assert
+        Assert.Equal(4, await _eventRepository.CountAsync());
+        var usage = await _usageService.GetUsageAsync(TestConstants.OrganizationId, TestConstants.ProjectId);
+        Assert.Equal(4, usage.CurrentUsage.Total);
+    }
+
+    [Fact]
+    public async Task RunAsync_RetryingUtf16Batch_PreservesMessages()
+    {
+        // Arrange
+        var first = GenerateEvent(type: Event.KnownTypes.Log);
+        first.Message = "Café";
+        var second = GenerateEvent(type: Event.KnownTypes.Log);
+        second.Message = "Zürich";
+        string json = Encoding.UTF8.GetString(_serializer.SerializeToBytes(new List<PersistentEvent> { first, second }));
+        using var stream = new MemoryStream(Encoding.Unicode.GetBytes(json));
+        await _eventPostService.EnqueueAsync(new EventPost(_options.EnableArchive)
+        {
+            OrganizationId = first.OrganizationId,
+            ProjectId = first.ProjectId,
+            ApiVersion = 2,
+            CharSet = "utf-16",
+            MediaType = "application/json",
+            UserAgent = "exceptionless-test"
+        }, stream, TestCancellationToken);
+
+        var services = GetService<IServiceProvider>();
+        var failingPipeline = new FailingPipeline(services, _options, Log);
+        var failingJob = ActivatorUtilities.CreateInstance<EventPostsJob>(services, failingPipeline);
+
+        // Act
+        await failingJob.RunAsync(TestCancellationToken);
+        await _job.RunAsync(TestCancellationToken);
+        await _job.RunAsync(TestCancellationToken);
+        await RefreshDataAsync();
+        var events = (await _eventRepository.GetAllAsync()).Documents;
+
+        // Assert
+        Assert.Equal(["Café", "Zürich"], events.Select(ev => ev.Message).Order(StringComparer.Ordinal));
+    }
+
     [Fact]
     public async Task RunAsync_RecordingUsageFails_DoesNotSaveEventsTwice()
     {
         // Arrange
-        var cache = new Mock<ICacheClient>();
-        cache.Setup(c => c.GetAsync<int>(It.IsAny<string>())).ReturnsAsync(CacheValue<int>.NoValue);
-        cache.Setup(c => c.GetAsync<bool>(It.IsAny<string>())).ReturnsAsync(CacheValue<bool>.NoValue);
-        cache.Setup(c => c.IncrementAsync(It.IsAny<string>(), It.IsAny<long>(), It.IsAny<TimeSpan?>())).ThrowsAsync(new InvalidOperationException("Simulated cache failure"));
-        var services = GetService<IServiceProvider>();
-        var usageService = ActivatorUtilities.CreateInstance<UsageService>(services, cache.Object);
-        var failingJob = ActivatorUtilities.CreateInstance<EventPostsJob>(services, usageService);
+        var utcNow = TimeProvider.GetUtcNow();
+        TimeProvider.SetUtcNow(utcNow);
+        int usageBucket = utcNow.UtcDateTime.Floor(TimeSpan.FromMinutes(5)).ToEpoch();
+        var cache = GetService<ICacheClient>();
+        // The usage service adds the organization to this list, which fails while the key holds text.
+        await cache.SetAsync($"usage:{usageBucket}:organizations", "not a list");
         await EnqueueEventPostAsync([GenerateEvent(type: Event.KnownTypes.Log), GenerateEvent(type: Event.KnownTypes.Log)]);
 
         // Act
-        await failingJob.RunAsync(TestCancellationToken);
-        while ((await _eventQueue.GetQueueStatsAsync()).Queued > 0)
-            await _job.RunAsync(TestCancellationToken);
+        await _job.RunUntilEmptyAsync(TestCancellationToken);
         await RefreshDataAsync();
 
         // Assert
-        cache.Verify(c => c.IncrementAsync(It.IsAny<string>(), It.IsAny<long>(), It.IsAny<TimeSpan?>()), Times.Once);
         Assert.Equal(2, await _eventRepository.CountAsync());
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _usageService.IncrementTotalAsync(TestConstants.OrganizationId, TestConstants.ProjectId));
     }
 
     [Fact]
@@ -289,8 +346,7 @@ public class EventPostJobTests : IntegrationTestsBase
         }, new MemoryStream(_serializer.SerializeToBytes(GenerateLogEvents(4))), TestCancellationToken);
 
         // Act
-        for (int i = 0; i < 11; i++)
-            await _job.RunAsync(TestCancellationToken);
+        await _job.RunUntilEmptyAsync(TestCancellationToken);
         await RefreshDataAsync();
 
         // Assert
@@ -302,35 +358,44 @@ public class EventPostJobTests : IntegrationTestsBase
         Assert.Equal(noisyUsage.Total + otherUsage.Total, await _eventRepository.CountAsync());
     }
 
-    [Theory]
-    [InlineData(1, null)]
-    [InlineData(5, typeof(SampleEventsAction))]
-    public async Task RunAsync_ChosenOrRedeliveredEventsFail_SavesEveryRetriedEvent(int eventCount, Type? lastAction)
+    [Fact]
+    public async Task RunAsync_ChosenEventsFail_SavesEveryRetriedEvent()
     {
         // Arrange
         await EnableEventSamplingAsync();
         await EnqueueEventPostAsync(GenerateLogEvents(1));
         await _job.RunAsync(TestCancellationToken);
-        await EnqueueEventPostAsync(GenerateLogEvents(eventCount));
-        var services = GetService<IServiceProvider>();
-        var failingJob = ActivatorUtilities.CreateInstance<EventPostsJob>(services, new FailingPipeline(services, _options, Log, lastAction));
+        await EnqueueEventPostAsync(GenerateLogEvents(5));
+        var failingJob = CreateJob(new FailingPipeline(GetService<IServiceProvider>(), _options, Log, typeof(SampleEventsAction)));
 
         // Act
         await failingJob.RunAsync(TestCancellationToken);
-        for (int i = 0; i < 100 && (await _eventQueue.GetQueueStatsAsync()).Queued < eventCount; i++)
-        {
-            // The queue schedules a redelivery in the background, so it may not have started to wait yet.
-            TimeProvider.Advance(TimeSpan.FromMinutes(1));
-            await Task.Delay(50, TestCancellationToken);
-        }
-
         await UseUpSampleAsync();
-        for (int i = 0; i < eventCount; i++)
-            await _job.RunAsync(TestCancellationToken);
+        await _job.RunUntilEmptyAsync(TestCancellationToken);
         await RefreshDataAsync();
 
         // Assert
-        Assert.Equal(1 + eventCount, await _eventRepository.CountAsync());
+        Assert.Equal(6, await _eventRepository.CountAsync());
+    }
+
+    [Fact]
+    public async Task ProcessAsync_RedeliveredPost_SavesEveryEvent()
+    {
+        // Arrange
+        await EnableEventSamplingAsync();
+        await EnqueueEventPostAsync(GenerateLogEvents(1));
+        await _job.RunAsync(TestCancellationToken);
+        await UseUpSampleAsync();
+        await EnqueueEventPostAsync(GenerateLogEvents(5));
+        var entry = Assert.IsType<QueueEntry<EventPost>>(await _eventQueue.DequeueAsync(TestCancellationToken));
+        entry.Attempts = 2;
+
+        // Act
+        await _job.ProcessAsync(entry, TestCancellationToken);
+        await RefreshDataAsync();
+
+        // Assert
+        Assert.Equal(6, await _eventRepository.CountAsync());
     }
 
     [Fact]
@@ -344,14 +409,11 @@ public class EventPostJobTests : IntegrationTestsBase
         var events = GenerateLogEvents(5);
         events[0].Source = "new";
         await EnqueueEventPostAsync(events);
-        var services = GetService<IServiceProvider>();
-        var failingPipeline = new FailingPipeline(services, _options, Log, typeof(AssignToStackAction)) { ThrowException = true };
-        var failingJob = ActivatorUtilities.CreateInstance<EventPostsJob>(services, failingPipeline);
+        var failingJob = CreateJob(new FailingPipeline(GetService<IServiceProvider>(), _options, Log, typeof(AssignToStackAction)) { ThrowException = true });
 
         // Act
         await failingJob.RunAsync(TestCancellationToken);
-        for (int i = 0; i < events.Count; i++)
-            await _job.RunAsync(TestCancellationToken);
+        await _job.RunUntilEmptyAsync(TestCancellationToken);
         await RefreshDataAsync();
 
         // Assert
@@ -376,8 +438,7 @@ public class EventPostJobTests : IntegrationTestsBase
         await EnqueueEventPostAsync(criticalEvents);
 
         // Act
-        await _job.RunAsync(TestCancellationToken);
-        await _job.RunAsync(TestCancellationToken);
+        await _job.RunUntilEmptyAsync(TestCancellationToken);
         await RefreshDataAsync();
 
         // Assert
@@ -385,6 +446,12 @@ public class EventPostJobTests : IntegrationTestsBase
         var usage = await _usageService.GetUsageAsync(TestConstants.OrganizationId, TestConstants.ProjectId);
         Assert.Equal(3, usage.CurrentUsage.Total);
         Assert.Equal(8, usage.CurrentUsage.Blocked);
+    }
+
+    private EventPostsJob CreateJob(EventPipeline pipeline)
+    {
+        return new EventPostsJob(_eventQueue, _eventPostService, GetService<EventParserPluginManager>(), pipeline, _usageService, GetService<ProjectEventLimitService>(),
+            _organizationRepository, _projectRepository, _serializer, _options, TimeProvider, GetService<IResiliencePolicyProvider>(), Log);
     }
 
     private Task SetProjectEventLimitAsync(int maxEventsPerMonth)
@@ -461,6 +528,20 @@ public class EventPostJobTests : IntegrationTestsBase
         }
     }
 
+    private sealed class UnavailableLimitStatePipeline(IServiceProvider services, AppOptions options, ILoggerFactory loggerFactory, ICacheClient cacheClient, string limitStateKey, bool throwException)
+        : EventPipeline(services, options, loggerFactory)
+    {
+        public override async Task<ICollection<EventContext>> RunAsync(ICollection<EventContext> contexts)
+        {
+            // The events are already reserved. Completing the reservation can't read this value, so it fails.
+            await cacheClient.SetAsync(limitStateKey, "invalid");
+            if (throwException)
+                throw new InvalidOperationException("Simulated pipeline failure");
+
+            return await base.RunAsync(contexts);
+        }
+    }
+
     [Fact]
     public async Task CanRunJobWithMassiveEventAsync()
     {
@@ -484,6 +565,59 @@ public class EventPostJobTests : IntegrationTestsBase
 
         files = await _storage.GetFileListAsync(cancellationToken: TestCancellationToken);
         Assert.Empty(files);
+    }
+
+    [Theory]
+    [InlineData(2_000_000, true, 1, 0, new double[] { 2_000_000 })]
+    [InlineData(2_000_001, false, 0, 1, new double[0])]
+    public async Task RunAsync_CompressedPostAtUncompressedLimit_OnlyRejectsLargerPost(int uncompressedSize, bool expectedSuccess, int expectedEvents, int expectedTooBig, double[] expectedRecordedSizes)
+    {
+        // Arrange
+        byte[] payload = Encoding.UTF8.GetBytes("""{"type":"log","message":"padded"}""".PadRight(uncompressedSize));
+        await EnqueuePayloadAsync(payload.Compress());
+
+        // The instrument is shared, so ignore posts that other test classes process at the same time.
+        var isThisTest = new AsyncLocal<bool> { Value = true };
+        var uncompressedSizes = new List<double>();
+        using var listener = new MeterListener();
+        listener.SetMeasurementEventCallback<double>((_, size, _, _) =>
+        {
+            if (isThisTest.Value)
+                uncompressedSizes.Add(size);
+        });
+        listener.EnableMeasurementEvents(AppDiagnostics.PostsUncompressedSize);
+
+        // Act
+        var result = await _job.RunAsync(TestCancellationToken);
+        await RefreshDataAsync();
+
+        // Assert
+        Assert.Equal(expectedSuccess, result.IsSuccess);
+        Assert.Equal(expectedEvents, await _eventRepository.CountAsync());
+        Assert.Equal(expectedRecordedSizes, uncompressedSizes);
+        var usage = await _usageService.GetUsageAsync(TestConstants.OrganizationId, TestConstants.ProjectId);
+        Assert.Equal(expectedTooBig, usage.CurrentUsage.TooBig);
+        Assert.Equal(1, (await _eventQueue.GetQueueStatsAsync()).Completed);
+        Assert.Empty(await _storage.GetFileListAsync(cancellationToken: TestCancellationToken));
+    }
+
+    [Fact]
+    public async Task RunAsync_CorruptCompressedPost_CompletesWithoutSavingEvent()
+    {
+        // Arrange
+        await EnqueuePayloadAsync("not compressed"u8.ToArray());
+
+        // Act
+        var result = await _job.RunAsync(TestCancellationToken);
+        await RefreshDataAsync();
+
+        // Assert
+        Assert.False(result.IsSuccess);
+        Assert.Equal(0, await _eventRepository.CountAsync());
+        var usage = await _usageService.GetUsageAsync(TestConstants.OrganizationId, TestConstants.ProjectId);
+        Assert.Equal(0, usage.CurrentUsage.TooBig);
+        Assert.Equal(1, (await _eventQueue.GetQueueStatsAsync()).Completed);
+        Assert.Empty(await _storage.GetFileListAsync(cancellationToken: TestCancellationToken));
     }
 
     [Fact]
@@ -557,12 +691,15 @@ public class EventPostJobTests : IntegrationTestsBase
 
     private Task<string?> EnqueueEventPostAsync(List<PersistentEvent> ev)
     {
-        var first = ev.First();
+        return EnqueuePayloadAsync(_serializer.SerializeToBytes(ev).Compress());
+    }
 
+    private Task<string?> EnqueuePayloadAsync(byte[] payload)
+    {
         var eventPostInfo = new EventPost(_options.EnableArchive)
         {
-            OrganizationId = first.OrganizationId,
-            ProjectId = first.ProjectId,
+            OrganizationId = TestConstants.OrganizationId,
+            ProjectId = TestConstants.ProjectId,
             ApiVersion = 2,
             CharSet = "utf-8",
             ContentEncoding = "gzip",
@@ -570,8 +707,7 @@ public class EventPostJobTests : IntegrationTestsBase
             UserAgent = "exceptionless-test",
         };
 
-        var stream = new MemoryStream(_serializer.SerializeToBytes(ev).Compress());
-        return _eventPostService.EnqueueAsync(eventPostInfo, stream);
+        return _eventPostService.EnqueueAsync(eventPostInfo, new MemoryStream(payload));
     }
 
     private PersistentEvent GenerateEvent(DateTimeOffset? occurrenceDate = null, string? userIdentity = null, string? type = null, string? source = null, string? sessionId = null)

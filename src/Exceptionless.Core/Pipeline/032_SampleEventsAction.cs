@@ -30,6 +30,9 @@ public class SampleEventsAction(UsageService usageService, ICacheClient cacheCli
         if (usageService.GetThrottledBucket(first.Organization) is not var (bucket, eventLimit))
             return;
 
+        // A retry can't tell which events were important, so it stores them all.
+        post.SkipSampling = true;
+
         try
         {
             // Count every event before choosing any, so workers that choose at the same time can't use the same part of the window.
@@ -50,7 +53,6 @@ public class SampleEventsAction(UsageService usageService, ICacheClient cacheCli
                     ctx.IsBlocked = ctx.IsCancelled = true;
             }
 
-            post.SkipSampling = true;
             int blocked = contexts.Count(c => c.IsBlocked);
             if (blocked > 0)
                 await cacheClient.DecrementAsync(key, blocked, TimeSpan.FromHours(8));

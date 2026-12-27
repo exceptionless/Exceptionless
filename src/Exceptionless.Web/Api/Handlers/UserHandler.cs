@@ -170,7 +170,7 @@ public class UserHandler(
         int page = Pagination.GetPage(message.Page);
         int limit = Pagination.GetLimit(message.Limit);
         int skip = Pagination.GetSkip(page, limit);
-        if (skip > 1000)
+        if (skip > Pagination.MaximumSkip)
             return new PagedResult<ViewUser>(Array.Empty<ViewUser>(), false, page, 0);
 
         var results = await repository.GetByOrganizationIdAsync(message.OrganizationId, o => o.PageLimit(1000));
@@ -190,7 +190,7 @@ public class UserHandler(
 
         long total = results.Total + organization.Invites.Count;
         var pagedUsers = users.Skip(skip).Take(limit).ToList();
-        return new PagedResult<ViewUser>(pagedUsers, total > Pagination.GetSkip(page + 1, limit), page, total);
+        return new PagedResult<ViewUser>(pagedUsers, total > Pagination.GetSkip(page + 1, limit) && !Pagination.NextPageExceedsSkipLimit(page, limit), page, total);
     }
 
     public async Task<Result<object>> Handle(UpdateUserMessage message)

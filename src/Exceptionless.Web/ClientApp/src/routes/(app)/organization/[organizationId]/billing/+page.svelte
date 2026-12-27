@@ -24,7 +24,7 @@
         }
     });
 
-    const canChangePlan = $derived(organizationQuery.isSuccess && !!PUBLIC_STRIPE_PUBLISHABLE_KEY);
+    const canChangePlan = $derived(!!organizationQuery.data && !!PUBLIC_STRIPE_PUBLISHABLE_KEY);
 
     const params = createQueryParameters({
         defaults: {
@@ -104,7 +104,7 @@
             <Skeleton class="h-12 w-3/4" />
             <Skeleton class="h-50 w-full" />
         </div>
-    {:else if organizationQuery.error}
+    {:else if organizationQuery.isLoadingError}
         <ErrorMessage message="Unable to load organization data." />
     {:else}
         <div class="space-y-6">
