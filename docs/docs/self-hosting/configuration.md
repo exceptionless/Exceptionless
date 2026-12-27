@@ -93,6 +93,9 @@ Connection strings use `key=value` pairs separated by semicolons. The Cache, Que
 strings name a `provider`. If another connection string has the provider's name, its values are added, so
 `provider=redis` reuses `EX_ConnectionStrings__Redis`.
 
+Redis and RabbitMQ values aren't combined: a connection string written directly after `provider=redis;` or
+`provider=rabbitmq;` is used instead of the shared one.
+
 | Environment variable                  | Example                                     | What it does                                                                                                                                                                                         |
 | ------------------------------------- | ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `EX_ConnectionStrings__Elasticsearch` | `server=http://elasticsearch:9200`          | Elasticsearch. See [Elasticsearch options](#elasticsearch-options).                                                                                                                                  |

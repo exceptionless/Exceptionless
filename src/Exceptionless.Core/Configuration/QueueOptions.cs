@@ -29,7 +29,7 @@ public class QueueOptions
         {
             var data = cs.ParseConnectionString();
             options.Provider = data.GetString(nameof(options.Provider)).ToLowerInvariant();
-            if (String.Equals(options.Provider, "redis"))
+            if (String.Equals(options.Provider, "redis", StringComparison.Ordinal))
             {
                 options.ConnectionString = config.GetNativeConnectionString(options.Provider, data);
                 return options;

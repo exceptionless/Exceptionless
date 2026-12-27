@@ -157,15 +157,15 @@ public class Bootstrapper
     // Driver errors can repeat the credentials, so these checks run first and replace them.
     private static void ValidateConnectionStrings(CacheOptions cache, MessageBusOptions messageBus, QueueOptions queue)
     {
-        if (String.Equals(messageBus.Provider, "rabbitmq"))
+        if (String.Equals(messageBus.Provider, "rabbitmq", StringComparison.Ordinal))
             ValidateRabbitMQConnectionString(messageBus.ConnectionString);
 
         // Every service shares one Redis connection: the message bus's, or else the cache's, or else the queue's.
-        if (String.Equals(messageBus.Provider, "redis"))
+        if (String.Equals(messageBus.Provider, "redis", StringComparison.Ordinal))
             ValidateRedisConnectionString("MessageBus", messageBus.ConnectionString);
-        else if (String.Equals(cache.Provider, "redis"))
+        else if (String.Equals(cache.Provider, "redis", StringComparison.Ordinal))
             ValidateRedisConnectionString("Cache", cache.ConnectionString);
-        else if (String.Equals(queue.Provider, "redis"))
+        else if (String.Equals(queue.Provider, "redis", StringComparison.Ordinal))
             ValidateRedisConnectionString("Queue", queue.ConnectionString);
     }
 
