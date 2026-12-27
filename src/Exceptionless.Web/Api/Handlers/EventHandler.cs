@@ -528,11 +528,12 @@ public class EventHandler(
             if (httpContext.Request.ContentType is not null && MediaTypeHeaderValue.TryParse(httpContext.Request.ContentType, out var contentTypeHeader))
                 mediaType = contentTypeHeader.MediaType.ToString();
 
-            // The request's charset and content coding do not describe this body, which is uncompressed UTF-8.
+            // The payload is the event built from the query string, serialized here as uncompressed UTF-8, so the request's charset and content encoding do not apply.
             using var stream = new MemoryStream(ev.GetBytes(serializer));
             await eventPostService.EnqueueAsync(new EventPost(appOptions.EnableArchive)
             {
                 ApiVersion = message.ApiVersion,
+                CharSet = Encoding.UTF8.WebName,
                 IpAddress = httpContext.Request.GetClientIpAddress(),
                 MediaType = mediaType,
                 OrganizationId = project.OrganizationId,

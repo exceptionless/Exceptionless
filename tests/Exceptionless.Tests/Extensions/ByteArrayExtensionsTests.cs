@@ -8,6 +8,7 @@ namespace Exceptionless.Tests.Extensions;
 
 public sealed class ByteArrayExtensionsTests : TestWithLoggingBase
 {
+    /* language=json */
     private const string Json = """{"message":"Café"}""";
 
     public ByteArrayExtensionsTests(ITestOutputHelper output) : base(output) { }

@@ -20,6 +20,7 @@ public class EventParserPluginManager : PluginManagerBase<IEventParserPlugin>
     /// </summary>
     public List<PersistentEvent> ParseEvents(byte[] input, Encoding encoding, int apiVersion, string? userAgent)
     {
+        // Decoding keeps a byte order mark, and the parsers would then not recognize the text as JSON. Encodings without a mark have an empty preamble.
         if (encoding.Preamble.Length > 0 && input.AsSpan().StartsWith(encoding.Preamble))
             input = input[encoding.Preamble.Length..];
 

@@ -1,3 +1,4 @@
+using System.Text;
 using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Pipeline;
@@ -311,13 +312,14 @@ public class EventPostsJob : QueueJobBase<EventPost>
         {
             try
             {
+                // This is the parsed event serialized again as uncompressed UTF-8, not the raw payload, so the original charset no longer applies.
                 using var stream = new MemoryStream(ev.GetBytes(_serializer));
 
                 // Put this single event back into the queue so we can retry it separately.
                 await _eventPostService.EnqueueAsync(new EventPost(false)
                 {
                     ApiVersion = ep.ApiVersion,
-                    CharSet = null, // Events are serialized as UTF-8.
+                    CharSet = Encoding.UTF8.WebName,
                     ClientKeyHash = ep.ClientKeyHash,
                     ContentEncoding = null,
                     IpAddress = ep.IpAddress,

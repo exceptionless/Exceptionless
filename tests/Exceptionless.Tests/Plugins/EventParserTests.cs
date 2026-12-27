@@ -97,8 +97,10 @@ public sealed class EventParserTests : TestWithServices
     public void ParseEvents_JsonWithByteOrderMark_ReturnsEvent(string charSet)
     {
         // Arrange
+        /* language=json */
+        const string json = """{"message":"café"}""";
         var encoding = Encoding.GetEncoding(charSet);
-        byte[] input = [.. encoding.GetPreamble(), .. encoding.GetBytes("""{"message":"café"}""")];
+        byte[] input = [.. encoding.GetPreamble(), .. encoding.GetBytes(json)];
 
         // Act
         var events = _parser.ParseEvents(input, encoding, 2, "exceptionless/2.0.0.0");

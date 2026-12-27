@@ -630,8 +630,9 @@ public partial class EventEndpointTests : IntegrationTestsBase
     public async Task PostAsync_UnusualHeaderSpelling_SavesEvent(string contentType, string contentEncoding)
     {
         // Arrange
-        byte[] body = Encoding.UTF8.GetBytes("""{"type":"log","message":"Café"}""");
-        using var content = new ByteArrayContent(body.Compress());
+        /* language=json */
+        const string json = """{"type":"log","message":"Café"}""";
+        using var content = new ByteArrayContent(Encoding.UTF8.GetBytes(json).Compress());
         content.Headers.TryAddWithoutValidation("Content-Type", contentType);
         content.Headers.TryAddWithoutValidation("Content-Encoding", contentEncoding);
         using var client = CreateHttpClient();
@@ -656,7 +657,9 @@ public partial class EventEndpointTests : IntegrationTestsBase
     public async Task PostAsync_UnsupportedContentEncoding_ReturnsUnsupportedMediaType(string contentEncoding)
     {
         // Arrange
-        using var content = new StringContent("""{"message":"unreadable"}""", Encoding.UTF8, "application/json");
+        /* language=json */
+        const string json = """{"message":"unreadable"}""";
+        using var content = new StringContent(json, Encoding.UTF8, "application/json");
         content.Headers.TryAddWithoutValidation("Content-Encoding", contentEncoding);
         using var client = CreateHttpClient();
         client.DefaultRequestHeaders.Add("Authorization", "Bearer " + TestConstants.ApiKey);
