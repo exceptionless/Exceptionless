@@ -1003,13 +1003,19 @@ public class OrganizationHandler(
             model.Data?.RemoveSensitiveData();
 
         var viewOrganizations = models.OfType<ViewOrganization>().ToList();
+        if (viewOrganizations.Count == 0)
+            return;
+
+        var usageByOrganizationId = await usageService.GetOrganizationUsageAsync(viewOrganizations.Select(o => o.Id).ToArray());
         foreach (var viewOrganization in viewOrganizations)
         {
             viewOrganization.IconUrl = GetOrganizationIconUrl(viewOrganization.Id, viewOrganization.IconUrl);
-
-            var realTimeUsage = await usageService.GetUsageAsync(viewOrganization.Id);
             viewOrganization.EnsureUsage(timeProvider);
             viewOrganization.TrimUsage(timeProvider);
+
+            // An organization can be deleted after the list query ran.
+            if (!usageByOrganizationId.TryGetValue(viewOrganization.Id, out var realTimeUsage))
+                continue;
 
             var currentUsage = viewOrganization.GetCurrentUsage(timeProvider);
             currentUsage.Limit = viewOrganization.GetMaxEventsPerMonthWithBonus(timeProvider);

@@ -1,3 +1,4 @@
+using System.Reflection;
 using Exceptionless.Core.Billing;
 using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Messaging.Models;
@@ -1055,6 +1056,49 @@ public sealed class UsageServiceTests : IntegrationTestsBase
         Assert.Equal(5, projectUsageResponse.CurrentHourUsage.Deleted);
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("000000000000000000000002")]
+    public async Task GetUsageAsync_UnknownOrganizationOrProject_ThrowsUsageServiceException(string? projectId)
+    {
+        // Arrange
+        const string organizationId = "000000000000000000000001";
+
+        // Act
+        var exception = await Record.ExceptionAsync(async () => await _usageService.GetUsageAsync(organizationId, projectId));
+
+        // Assert
+        var usageException = Assert.IsType<UsageServiceException>(exception);
+        Assert.Contains(projectId ?? organizationId, usageException.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task GetProjectUsageAsync_MoreCountersThanOneRead_ReturnsEveryProjectWithoutReadingPerProject()
+    {
+        // Arrange
+        // Ten counters per project, so 101 projects need a second read of 1000 keys.
+        const string deletedProjectId = "000000000000000000000001";
+        var organization = await _organizationRepository.AddAsync(new Organization { Name = "Test", MaxEventsPerMonth = 750, PlanId = _plans.SmallPlan.Id }, o => o.ImmediateConsistency().Cache());
+        var projects = Enumerable.Range(1, 101).Select(number => new Project { Name = $"Test {number}", OrganizationId = organization.Id, NextSummaryEndOfDayTicks = TimeProvider.GetUtcNow().UtcDateTime.Ticks }).ToList();
+        await _projectRepository.AddAsync(projects, o => o.ImmediateConsistency().Cache());
+        var expectedTotals = projects.Select((project, index) => (project.Id, Total: index + 1)).ToList();
+        foreach (var (projectId, total) in expectedTotals)
+            await _usageService.IncrementTotalAsync(organization.Id, projectId, total);
+
+        var cache = DispatchProxy.Create<ICacheClient, CountingCacheClient>();
+        var counter = (CountingCacheClient)cache;
+        counter.Inner = GetService<ICacheClient>();
+        var usageService = new UsageService(_organizationRepository, _projectRepository, cache, GetService<IMessagePublisher>(), _notificationService, TimeProvider, Log);
+
+        // Act
+        var usage = await usageService.GetProjectUsageAsync([.. projects.Select(p => p.Id), deletedProjectId]);
+
+        // Assert
+        Assert.Equal(expectedTotals, projects.Select(p => (p.Id, usage[p.Id].CurrentUsage.Total)));
+        Assert.DoesNotContain(deletedProjectId, usage.Keys);
+        Assert.Equal(4, counter.Calls);
+    }
+
     private sealed class FailOnceHourlyPlanOveragePublisher(IMessagePublisher inner) : IMessagePublisher
     {
         private int _hourlyAttempts;
@@ -1067,6 +1111,21 @@ public sealed class UsageServiceTests : IntegrationTestsBase
                 return Task.FromException(new InvalidOperationException("Simulated hourly overage publication failure."));
 
             return inner.PublishAsync(messageType, message, options, cancellationToken);
+        }
+    }
+
+    // DispatchProxy requires an unsealed type.
+    private class CountingCacheClient : DispatchProxy
+    {
+        private int _calls;
+
+        public ICacheClient Inner { get; set; } = null!;
+        public int Calls => _calls;
+
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
+        {
+            Interlocked.Increment(ref _calls);
+            return targetMethod!.Invoke(Inner, args);
         }
     }
 }
