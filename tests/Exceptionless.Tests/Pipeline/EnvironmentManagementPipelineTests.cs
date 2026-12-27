@@ -228,42 +228,38 @@ public sealed class EnvironmentManagementPipelineTests : IntegrationTestsBase
     [Theory]
     [InlineData(false, 0, 1)]
     [InlineData(true, 1, 2)]
-    public async Task ProcessAsync_WhenStackIsKnown_LooksUpWebHooksOnlyForCriticalEvents(bool critical, int expectedLookups, int expectedWebHooks)
+    public async Task RunAsync_WhenStackIsKnown_LooksUpWebHooksOnlyForCriticalEvents(bool critical, int expectedLookups, int expectedWebHooks)
+    {
+        // Arrange
+        await AddWebHookAsync();
+        var project = await ConfigureProjectAsync(_ => { });
+        await RunAsync(project, "production");
+        int lookups = 0;
+        using var subscription = _webHookRepository.BeforeQuery.AddSyncHandler((_, _) => lookups++);
+
+        // Act
+        await RunAsync(project, "production", critical: critical);
+
+        // Assert
+        Assert.Equal(expectedLookups, lookups);
+        Assert.Equal(expectedWebHooks, (await _webHookQueue.GetQueueStatsAsync()).Enqueued);
+    }
+
+    [Fact]
+    public async Task RunAsync_WhenAKnownStackRegresses_QueuesTheWebHook()
     {
         // Arrange
         await AddWebHookAsync();
         var project = await ConfigureProjectAsync(_ => { });
         var first = await RunAsync(project, "production");
-        var webHooks = DispatchProxy.Create<IWebHookRepository, CountingWebHookRepositoryProxy>();
-        var counter = (CountingWebHookRepositoryProxy)(object)webHooks;
-        counter.Inner = _webHookRepository;
-        var action = ActivatorUtilities.CreateInstance<QueueNotificationAction>(GetService<IServiceProvider>(), webHooks);
-        var ev = NewEvent("production", "test");
-        ev.StackId = first.Stack!.Id;
-        if (critical)
-            ev.Tags!.Add(Event.KnownTags.Critical);
-        var context = new EventContext(ev, await GetOrganizationAsync(), project) { Stack = await _stackRepository.GetByIdAsync(first.Stack.Id) };
+        await MarkFixedAsync(first.Event.StackId);
 
         // Act
-        await action.ProcessAsync(context);
+        var regression = await RunAsync(project, "production");
 
         // Assert
-        Assert.Equal(expectedLookups, counter.Lookups);
-        Assert.Equal(expectedWebHooks, (await _webHookQueue.GetQueueStatsAsync()).Enqueued);
-    }
-
-    private class CountingWebHookRepositoryProxy : DispatchProxy
-    {
-        public IWebHookRepository Inner { get; set; } = null!;
-        public int Lookups { get; private set; }
-
-        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
-        {
-            if (String.Equals(targetMethod!.Name, nameof(IWebHookRepository.GetByOrganizationIdOrProjectIdAsync), StringComparison.Ordinal))
-                Lookups++;
-
-            return targetMethod.Invoke(Inner, args);
-        }
+        Assert.True(regression.IsRegression);
+        Assert.Equal(2, (await _webHookQueue.GetQueueStatsAsync()).Enqueued);
     }
 
     private class FailingEnqueueProxy : DispatchProxy
