@@ -51,6 +51,16 @@ public class ProjectRepository : RepositoryOwnedByOrganization<Project>, IProjec
         return CountAsync(q => q.Organization(organizationId), o => o.Cache(OrganizationCacheKey(organizationId)));
     }
 
+    public async Task<IReadOnlyDictionary<string, long>> GetCountsByOrganizationIdsAsync(IReadOnlyCollection<string> organizationIds)
+    {
+        if (organizationIds.Count == 0)
+            return new Dictionary<string, long>();
+
+        var result = await CountAsync(q => q.Organization(organizationIds).AggregationsExpression($"terms:(organization_id~{organizationIds.Count})"));
+        var buckets = result.Aggregations.Terms<string>("terms_organization_id")?.Buckets ?? [];
+        return buckets.ToDictionary(b => b.Key, b => b.Total.GetValueOrDefault(), StringComparer.Ordinal);
+    }
+
     public Task<FindResults<Project>> GetByOrganizationIdsAsync(ICollection<string> organizationIds, CommandOptionsDescriptor<Project>? options = null)
     {
         ArgumentNullException.ThrowIfNull(organizationIds);
