@@ -464,7 +464,7 @@ public class UsageService : IAssistantUsageRecorder
 
         // Unsaved buckets from the previous month do not count toward the current month.
         var startOfMonthUtc = utcNow.StartOfMonth();
-        var bucketUtc = lastUsageSave > startOfMonthUtc ? lastUsageSave : startOfMonthUtc;
+        var bucketUtc = lastUsageSave.IsAfter(startOfMonthUtc) ? lastUsageSave : startOfMonthUtc;
         var currentBucketUtc = utcNow.Floor(_bucketSize);
         var isThrottled = await _cache.GetAsync<bool>(GetThrottledKey(currentBucketUtc, organizationId));
 
@@ -569,7 +569,7 @@ public class UsageService : IAssistantUsageRecorder
 
         // get previous bucket counter and add it to total since it might not be saved yet, unless it belongs to the previous month
         var previousBucketUtc = utcNow.Subtract(_bucketSize);
-        if (previousBucketUtc.Month == utcNow.Month)
+        if (previousBucketUtc.IsAfterOrEqual(utcNow.StartOfMonth()))
         {
             var previousBucketTotal = await _cache.GetAsync<int>(GetBucketTotalCacheKey(previousBucketUtc, organizationId));
             if (previousBucketTotal.HasValue)

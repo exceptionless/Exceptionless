@@ -14,6 +14,7 @@ using Exceptionless.Core.Services;
 using Exceptionless.DateTimeExtensions;
 using Exceptionless.Tests.Utility;
 using Foundatio.Caching;
+using Foundatio.Jobs;
 using Foundatio.Queues;
 using Foundatio.Repositories;
 using Foundatio.Serializer;
@@ -269,10 +270,7 @@ public class EventPostJobTests : IntegrationTestsBase
         await EnqueueEventPostAsync([GenerateEvent(type: Event.KnownTypes.Log), GenerateEvent(type: Event.KnownTypes.Log)]);
 
         // Act
-        do
-        {
-            await _job.RunAsync(TestCancellationToken);
-        } while ((await _eventQueue.GetQueueStatsAsync()).Queued > 0);
+        await _job.RunUntilEmptyAsync(TestCancellationToken);
         await RefreshDataAsync();
 
         // Assert
