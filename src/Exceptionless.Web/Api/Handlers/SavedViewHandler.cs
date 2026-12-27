@@ -901,19 +901,16 @@ public partial class SavedViewHandler(
 
     private async Task<IReadOnlyCollection<PredefinedSavedViewDefinition>> GetPredefinedSavedViewsAsync()
     {
-        var definitions = new List<PredefinedSavedViewDefinition>();
+        // Every saved view request needs these definitions, so read all view types with one query.
+        var results = await repository.FindAsync(
+            q => q.Organization(PredefinedSavedViewsDataSeed.SystemOrganizationId).SortAscending(view => view.Name),
+            o => o.PageLimit(1000 * NewSavedView.ValidViewTypes.Length));
+        var savedViewsByViewType = results.Documents.Where(view => view.UserId is null).ToLookup(view => view.ViewType, StringComparer.Ordinal);
 
-        foreach (var viewType in NewSavedView.ValidViewTypes)
-        {
-            var savedViews = await GetSystemPredefinedSavedViewsAsync(viewType);
-            foreach (var savedView in savedViews)
-            {
-                var key = GetPredefinedKey(savedView);
-                definitions.Add(ToPredefinedSavedView(savedView, key));
-            }
-        }
-
-        return definitions;
+        return NewSavedView.ValidViewTypes
+            .SelectMany(viewType => savedViewsByViewType[viewType])
+            .Select(savedView => ToPredefinedSavedView(savedView, GetPredefinedKey(savedView)))
+            .ToList();
     }
 
     private async Task DeleteSystemPredefinedSavedViewAsync(SavedView source)
