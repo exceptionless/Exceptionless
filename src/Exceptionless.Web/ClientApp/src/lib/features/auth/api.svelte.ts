@@ -22,11 +22,7 @@ const EXISTING_ACCOUNT_MESSAGE = 'An account with this email address already exi
 
 export async function cancelResetPassword(token: string) {
     const client = useFetchClient();
-    const response = await client.post(`auth/cancel-reset-password/${token}`, {
-        expectedStatusCodes: [400]
-    });
-
-    return response;
+    return await client.post(`auth/cancel-reset-password/${token}`);
 }
 
 export async function changePassword(currentPassword: string | undefined, newPassword: string) {
