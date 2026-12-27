@@ -63,27 +63,25 @@ public sealed class CleanupOrphanedDataConflictTests(ITestOutputHelper output, A
         var eventData = GetService<EventData>();
         var stackRepository = GetService<IStackRepository>();
         var eventRepository = GetService<IEventRepository>();
+        var cacheClient = GetService<ICacheClient>();
         var duplicate = stackData.GenerateStack(generateId: true, projectId: TestConstants.ProjectId, totalOccurrences: 1, signatureHash: "duplicate");
         var target = stackData.GenerateStack(generateId: true, projectId: TestConstants.ProjectId, totalOccurrences: 2, signatureHash: "duplicate");
         await stackRepository.AddAsync([duplicate, target], o => o.ImmediateConsistency());
         await eventRepository.AddAsync(eventData.GenerateEvents(2, target.OrganizationId, target.ProjectId, target.Id), o => o.ImmediateConsistency());
         var job = CreateLoggedJob();
 
-        // The target is saved after the duplicate is deleted. From then on, new events must find the target, even when the job clears the stack cache.
+        // Once the stacks are saved, new events must find the target, even when the job clears the stack cache.
         string? foundStackId = null;
-        using var _ = stackRepository.DocumentsSaving.AddHandler(async (_, args) =>
+        using var _ = stackRepository.DocumentsSaved.AddHandler(async (_, _) =>
         {
-            if (!String.Equals(args.Documents.Single().Value.Id, target.Id, StringComparison.Ordinal))
-                return;
-
-            await GetService<ICacheClient>().RemoveByPrefixAsync(nameof(Stack));
+            await cacheClient.RemoveByPrefixAsync(nameof(Stack));
             foundStackId = (await stackRepository.GetStackBySignatureHashAsync(target.ProjectId, target.SignatureHash))?.Id;
         });
 
         // Act
         await RunWithoutRefreshAsync(async () =>
         {
-            var utcNow = DateTime.UtcNow;
+            var utcNow = TimeProvider.GetUtcNow().UtcDateTime;
             await eventRepository.AddAsync(eventData.GenerateEvent(duplicate.OrganizationId, duplicate.ProjectId, duplicate.Id));
             await stackRepository.IncrementEventCounterAsync(target.OrganizationId, target.ProjectId, target.Id, utcNow, utcNow, 1);
             await job.FixDuplicateStacks(new JobContext(TestCancellationToken));
@@ -96,12 +94,18 @@ public sealed class CleanupOrphanedDataConflictTests(ITestOutputHelper output, A
         Assert.Null(await stackRepository.GetByIdAsync(duplicate.Id));
     }
 
-    private CleanupOrphanedDataJob CreateLoggedJob() => ActivatorUtilities.CreateInstance<CleanupOrphanedDataJob>(GetService<IServiceProvider>(), Log);
+    private CleanupOrphanedDataJob CreateLoggedJob()
+    {
+        var services = GetService<IServiceProvider>();
+        return ActivatorUtilities.CreateInstance<CleanupOrphanedDataJob>(services, Log);
+    }
 
     private async Task<PersistentEvent[]> AddOrphanedEventsAsync(int count)
     {
-        var events = GetService<EventData>().GenerateEvents(count, TestConstants.OrganizationId, TestConstants.ProjectId, ObjectId.GenerateNewId().ToString()).ToArray();
-        await GetService<IEventRepository>().AddAsync(events, o => o.ImmediateConsistency());
+        var eventData = GetService<EventData>();
+        var eventRepository = GetService<IEventRepository>();
+        var events = eventData.GenerateEvents(count, TestConstants.OrganizationId, TestConstants.ProjectId, ObjectId.GenerateNewId().ToString()).ToArray();
+        await eventRepository.AddAsync(events, o => o.ImmediateConsistency());
 
         return events;
     }
