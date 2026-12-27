@@ -1672,13 +1672,13 @@ public sealed partial class ProjectEndpointTests : IntegrationTestsBase
     }
 
     [Theory]
-    [InlineData("""{ "report_new_errors": true }""", 1)]
-    [InlineData("""{ "report_new_errors": true, "rate_notifications": [] }""", 0)]
+    [InlineData(/* language=json */ """{ "report_new_errors": true }""", 1)]
+    [InlineData(/* language=json */ """{ "report_new_errors": true, "rate_notifications": [] }""", 0)]
     public async Task SetNotificationSettingsAsync_ExistingRateNotifications_ChangesRulesOnlyWhenSent(string json, int expectedRules)
     {
         // Arrange
         var user = await _userRepository.GetByEmailAddressAsync(SampleDataService.TEST_ORG_USER_EMAIL);
-        await SaveAsync("""{ "rate_notifications": [{ "events": "All", "threshold": 250, "window_minutes": 15, "cooldown_minutes": 240 }] }""");
+        await SaveAsync(/* language=json */ """{ "rate_notifications": [{ "events": "All", "threshold": 250, "window_minutes": 15, "cooldown_minutes": 240 }] }""");
 
         // Act
         await SaveAsync(json);
@@ -1701,15 +1701,15 @@ public sealed partial class ProjectEndpointTests : IntegrationTestsBase
     }
 
     [Theory]
-    [InlineData(1, """{ "events": "Errors", "threshold": 0, "window_minutes": 5, "cooldown_minutes": 60 }""", "threshold")]
-    [InlineData(1, """{ "events": "Errors", "threshold": 1000001, "window_minutes": 5, "cooldown_minutes": 60 }""", "threshold")]
-    [InlineData(1, """{ "events": "Errors", "threshold": 100, "window_minutes": 7, "cooldown_minutes": 60 }""", "window_minutes")]
-    [InlineData(1, """{ "events": "Errors", "threshold": 100, "window_minutes": 5, "cooldown_minutes": 59 }""", "cooldown_minutes")]
-    [InlineData(1, """{ "events": "Errors", "threshold": 100, "window_minutes": 5, "cooldown_minutes": 1441 }""", "cooldown_minutes")]
-    [InlineData(1, """{ "events": 99, "threshold": 100, "window_minutes": 5, "cooldown_minutes": 60 }""", "events")]
+    [InlineData(1, /* language=json */ """{ "events": "Errors", "threshold": 0, "window_minutes": 5, "cooldown_minutes": 60 }""", "threshold")]
+    [InlineData(1, /* language=json */ """{ "events": "Errors", "threshold": 1000001, "window_minutes": 5, "cooldown_minutes": 60 }""", "threshold")]
+    [InlineData(1, /* language=json */ """{ "events": "Errors", "threshold": 100, "window_minutes": 7, "cooldown_minutes": 60 }""", "window_minutes")]
+    [InlineData(1, /* language=json */ """{ "events": "Errors", "threshold": 100, "window_minutes": 5, "cooldown_minutes": 59 }""", "cooldown_minutes")]
+    [InlineData(1, /* language=json */ """{ "events": "Errors", "threshold": 100, "window_minutes": 5, "cooldown_minutes": 1441 }""", "cooldown_minutes")]
+    [InlineData(1, /* language=json */ """{ "events": 99, "threshold": 100, "window_minutes": 5, "cooldown_minutes": 60 }""", "events")]
     [InlineData(1, "null", "rate_notifications")]
-    [InlineData(2, """{ "events": "Errors", "threshold": 100, "window_minutes": 5, "cooldown_minutes": 6{n} }""", "rate_notifications")]
-    [InlineData(11, """{ "events": "Errors", "threshold": {n}, "window_minutes": 5, "cooldown_minutes": 60 }""", "rate_notifications")]
+    [InlineData(2, /* language=json */ """{ "events": "Errors", "threshold": 100, "window_minutes": 5, "cooldown_minutes": 6{n} }""", "rate_notifications")]
+    [InlineData(11, /* language=json */ """{ "events": "Errors", "threshold": {n}, "window_minutes": 5, "cooldown_minutes": 60 }""", "rate_notifications")]
     public async Task SetNotificationSettingsAsync_InvalidRateNotifications_ReturnsValidationProblem(int count, string rule, string expectedError)
     {
         // Arrange
@@ -1721,7 +1721,7 @@ public sealed partial class ProjectEndpointTests : IntegrationTestsBase
             .AsTestOrganizationUser()
             .Put()
             .AppendPaths("users", user!.Id, "projects", SampleDataService.TEST_PROJECT_ID, "notifications")
-            .Content($$"""{ "rate_notifications": [{{rules}}] }""", "application/json")
+            .Content(/* language=json */ $$"""{ "rate_notifications": [{{rules}}] }""", "application/json")
             .StatusCodeShouldBeUnprocessableEntity());
 
         // Assert

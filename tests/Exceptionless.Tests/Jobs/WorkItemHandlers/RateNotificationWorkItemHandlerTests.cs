@@ -91,11 +91,10 @@ public sealed class RateNotificationWorkItemHandlerTests : IntegrationTestsBase
     {
         // Arrange
         await IngestAsync(Threshold - 1);
-        await RunQueuedWorkItemsAsync();
 
         // Act
         await IngestAsync(2);
-        await RunQueuedWorkItemsAsync();
+        await _workItemJob.RunUntilEmptyAsync(TestCancellationToken);
 
         // Assert
         Assert.Equal(new RateNotificationCall(UserId, ProjectId, _rule, 4, TimeProvider.GetUtcNow().UtcDateTime), Assert.Single(_mailer.RateNotificationCalls));
@@ -106,11 +105,11 @@ public sealed class RateNotificationWorkItemHandlerTests : IntegrationTestsBase
     {
         // Arrange
         await IngestAsync(Threshold);
-        await RunQueuedWorkItemsAsync();
+        await _workItemJob.RunUntilEmptyAsync(TestCancellationToken);
         await EnqueueAgainAsync();
 
         // Act
-        await RunQueuedWorkItemsAsync();
+        await _workItemJob.RunUntilEmptyAsync(TestCancellationToken);
 
         // Assert
         Assert.Single(_mailer.RateNotificationCalls);
@@ -210,7 +209,7 @@ public sealed class RateNotificationWorkItemHandlerTests : IntegrationTestsBase
         // Arrange
         await UpdateUserAsync(u => u.EmailNotificationsEnabled = false);
         await IngestAsync(Threshold);
-        await RunQueuedWorkItemsAsync();
+        await _workItemJob.RunUntilEmptyAsync(TestCancellationToken);
         TimeProvider.Advance(TimeSpan.FromMinutes(6));
 
         // Act
@@ -249,7 +248,7 @@ public sealed class RateNotificationWorkItemHandlerTests : IntegrationTestsBase
         await UpdateProjectAsync(p => p.NotificationSettings[UserId].RateNotifications = [_rule with { CooldownMinutes = 1440 }]);
 
         // Act
-        await RunQueuedWorkItemsAsync();
+        await _workItemJob.RunUntilEmptyAsync(TestCancellationToken);
 
         // Assert
         Assert.Equal(1440, Assert.Single(_mailer.RateNotificationCalls).Rule.CooldownMinutes);
@@ -314,7 +313,7 @@ public sealed class RateNotificationWorkItemHandlerTests : IntegrationTestsBase
         TimeProvider.Advance(TimeSpan.FromHours(1));
 
         // Act
-        await RunQueuedWorkItemsAsync();
+        await _workItemJob.RunUntilEmptyAsync(TestCancellationToken);
 
         // Assert
         Assert.NotNull(abandonedLock);
@@ -329,15 +328,6 @@ public sealed class RateNotificationWorkItemHandlerTests : IntegrationTestsBase
         EventCount = Threshold,
         ReachedUtc = TimeProvider.GetUtcNow().UtcDateTime
     };
-
-    /// <summary>
-    /// RunUntilEmptyAsync would wait 30 seconds for a work item when nothing is queued.
-    /// </summary>
-    private async Task RunQueuedWorkItemsAsync()
-    {
-        while ((await _workItemQueue.GetQueueStatsAsync()).Queued > 0)
-            await _workItemJob.RunAsync(TestCancellationToken);
-    }
 
     private Task EnqueueAgainAsync() => _workItemQueue.EnqueueAsync(CreateWorkItem());
 

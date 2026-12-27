@@ -102,7 +102,7 @@ public class RateNotificationService(IQueue<WorkItemData> workItemQueue, ICacheC
 
     private static bool IsCoolingDown(RateNotification rule, CacheValue<DateTime> sentUtc, DateTime utcNow)
     {
-        return sentUtc.HasValue && sentUtc.Value.AddMinutes(rule.CooldownMinutes) > utcNow;
+        return sentUtc.HasValue && sentUtc.Value.AddMinutes(rule.CooldownMinutes).IsAfter(utcNow);
     }
 
     private static string GetSentKey(string projectId, string userId, RateNotification rule)
