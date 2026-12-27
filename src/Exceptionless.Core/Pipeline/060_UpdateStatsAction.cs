@@ -21,11 +21,11 @@ public class UpdateStatsAction : EventPipelineActionBase
         return Task.CompletedTask;
     }
 
-    public override async Task ProcessBatchAsync(ICollection<EventContext> contexts)
+    public override Task ProcessBatchAsync(ICollection<EventContext> contexts)
     {
+        // Each stack has its own counters and handles its own errors, so there is no need to wait for one before starting the next.
         var stacks = contexts.Where(c => !c.IsNew).GroupBy(c => c.Event.StackId);
-        foreach (var stackGroup in stacks)
-            await IncrementEventCountersAsync(stackGroup);
+        return Task.WhenAll(stacks.Select(IncrementEventCountersAsync));
     }
 
     private async Task IncrementEventCountersAsync(IGrouping<string, EventContext> stackGroup)
