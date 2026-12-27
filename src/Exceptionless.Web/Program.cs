@@ -256,7 +256,10 @@ public partial class Program
             app.UseWaitForStartupActionsBeforeServingRequests();
 
             if (!String.IsNullOrEmpty(options.ExceptionlessApiKey) && !String.IsNullOrEmpty(options.ExceptionlessServerUrl))
+            {
                 app.UseExceptionless(ExceptionlessClient.Default);
+                ExceptionlessClient.Default.Configuration.RedactRequestPathTokens();
+            }
 
             app.Use(async (context, next) =>
             {
