@@ -10,7 +10,7 @@ const MAX_RECONNECT_DELAY = 30_000;
 
 export interface SseClientOptions {
     onMessage: (data: string) => void;
-    onOpen: (isReconnect: boolean) => void;
+    onOpen: (mayHaveMissedMessages: boolean) => void;
     /** Streaming can't work here: the server doesn't offer it, or a proxy holds back the response. */
     onUnsupported: () => void;
 }
@@ -21,6 +21,7 @@ type StreamResult = 'disconnected' | 'unauthorized' | 'unsupported';
 export class SseClient {
     private failedAttempts = 0;
     private hasConnectedBefore = false;
+    private mayHaveMissedMessages = false;
 
     constructor(
         private readonly accessToken: string,
@@ -30,6 +31,7 @@ export class SseClient {
 
         $effect(() => {
             if (!visibility.visible) {
+                this.mayHaveMissedMessages = true;
                 return;
             }
 
@@ -50,6 +52,8 @@ export class SseClient {
                 this.options.onUnsupported();
                 return;
             }
+
+            this.mayHaveMissedMessages = true;
 
             // Up to 1s, 2s, 4s, 8s, 16s, max 30s. The random part keeps clients from all reconnecting at once after a deploy.
             const delay = Math.min(1000 * 2 ** this.failedAttempts, MAX_RECONNECT_DELAY) * (0.5 + Math.random() / 2);
@@ -107,7 +111,7 @@ export class SseClient {
                         this.failedAttempts = 0;
                     } else {
                         isOpen = true;
-                        this.options.onOpen(this.hasConnectedBefore);
+                        this.options.onOpen(this.mayHaveMissedMessages);
                         this.hasConnectedBefore = true;
                     }
 

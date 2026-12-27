@@ -207,6 +207,35 @@ describe('SseClient', () => {
         expect(fetchMock.mock.calls[0]![1]!.signal!.aborted).toBe(true);
     });
 
+    it.each([
+        [
+            'the first attempt fails',
+            async () => {
+                fetchMock.mockResolvedValueOnce(new Response(null, { status: 503 }));
+                await start();
+                await vi.advanceTimersByTimeAsync(1000);
+            }
+        ],
+        [
+            'the page starts hidden',
+            async () => {
+                setHidden(true);
+                await start();
+                setHidden(false);
+                await settle();
+            }
+        ]
+    ])('reports possibly missed messages on the first open when %s', async (_, arrange) => {
+        // Arrange
+        await arrange();
+
+        // Act
+        await streams[0]!.send(KEEP_ALIVE);
+
+        // Assert
+        expect(options.onOpen.mock.calls).toEqual([[true]]);
+    });
+
     it('closes while the page is hidden and reports a reconnect when it is visible again', async () => {
         // Arrange
         await start();
