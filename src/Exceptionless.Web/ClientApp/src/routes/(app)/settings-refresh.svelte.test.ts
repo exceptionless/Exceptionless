@@ -48,6 +48,7 @@ vi.mock('@foundatiofx/fetchclient', async (importOriginal) => ({
 
 const responses: Record<string, unknown> = {
     'organizations/organization-id': {
+        budget_alert_thresholds: [],
         id: 'organization-id',
         max_events_per_month: 3000,
         name: 'Example organization',
