@@ -31,5 +31,6 @@ test('paused Stream keeps an event deleted in another tab hidden after it resume
     // Assert
     await expect(page.getByRole('row').filter({ hasText: newMessage })).toBeVisible();
     await expect(page.getByRole('row').filter({ hasText: retainedMessage })).toBeVisible();
-    await expect(deletedRow).toHaveCount(0);
+    // Don't wait here. The row must not come back even for a moment.
+    expect(await deletedRow.count()).toBe(0);
 });

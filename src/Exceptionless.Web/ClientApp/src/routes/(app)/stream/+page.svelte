@@ -4,6 +4,7 @@
     import { createTable } from '@tanstack/svelte-table';
     import { useEventListener, watch } from 'runed';
     import { onDestroy } from 'svelte';
+    import { SvelteSet } from 'svelte/reactivity';
     import { debounce } from 'throttle-debounce';
 
     import type { GetEventsParams } from '#features/events/api.svelte.ts';
@@ -231,6 +232,8 @@
     const clientStatus = useFetchClientStatus(client);
     let clientResponse = $state<FetchClientResponse<EventSummaryModel<SummaryTemplateKeys>[]>>();
     let queryData = $state<EventSummaryModel<SummaryTemplateKeys>[]>([]);
+    /** The API can still return a deleted event for a moment after its notification. */
+    const deletedEventIds = new SvelteSet<string>();
 
     const table = createTable(
         getSharedTableOptions<EventSummaryModel<SummaryTemplateKeys>>({
@@ -312,7 +315,7 @@
 
         if (clientResponse.ok) {
             // Replace the rows instead of appending newer events, so deleted or filtered out events don't stay in the Stream.
-            queryData = clientResponse.data?.reverse() ?? [];
+            queryData = clientResponse.data?.filter((event) => !deletedEventIds.has(event.id)).reverse() ?? [];
         }
     }
 
@@ -323,6 +326,7 @@
     });
     function onPersistentEventChanged(message: WebSocketMessageValue<'PersistentEventChanged'>) {
         if (message.id && message.change_type === ChangeType.Removed) {
+            deletedEventIds.add(message.id);
             if (removeTableData(table, (doc) => doc.id === message.id)) {
                 // If the grid data is empty from all events being removed, we should refresh the data.
                 if (isTableEmpty(table) && !paused) {
@@ -337,7 +341,7 @@
             return;
         }
 
-        // Schedule this even while paused. The API can still return a deleted event if the Stream resumes right after the notification.
+        // Schedule this even while paused. The API lists a new event shortly after its notification, so a Stream resumed in between needs another load.
         debouncedLoadData();
     }
 
