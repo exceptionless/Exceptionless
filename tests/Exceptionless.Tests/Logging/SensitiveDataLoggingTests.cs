@@ -1,10 +1,20 @@
+using System.Diagnostics;
 using System.Reflection;
 using Exceptionless;
 using Exceptionless.Core;
 using Exceptionless.Core.Configuration;
 using Exceptionless.Insulation.Security;
 using Exceptionless.Models;
+using Exceptionless.Models.Data;
+using Exceptionless.Plugins;
 using Exceptionless.Serializer;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using OpenTelemetry;
+using OpenTelemetry.Trace;
 using Serilog;
 using Serilog.Core;
 using Serilog.Events;
@@ -360,6 +370,81 @@ public class SensitiveDataLoggingTests
         };
     }
 
+    [Theory]
+    [InlineData("/api/v2/auth/cancel-reset-password/", "")]
+    [InlineData("/api/v2/users/verify-email-address/", "")]
+    [InlineData("/reset-password/", "/")]
+    public async Task RequestPipeline_PathWithToken_RedactsTokenInLogsAndTraces(string prefix, string suffix)
+    {
+        // Arrange
+        string token = Exceptionless.Core.Extensions.StringExtensions.GetNewToken();
+        var sink = new CollectingSink();
+        var traceId = ActivityTraceId.CreateRandom();
+        var trace = new RequestTraceProcessor(traceId);
+        await using var logger = new LoggerConfiguration()
+            .ApplySensitiveDataLogging()
+            .WriteTo.Sink(sink)
+            .CreateLogger();
+        var builder = WebApplication.CreateBuilder();
+        builder.WebHost.UseTestServer();
+        builder.Logging.ClearProviders();
+        builder.Host.UseSerilog(logger);
+        builder.Services.AddOpenTelemetry().WithTracing(b => b
+            .AddAspNetCoreInstrumentation(o => o.EnrichWithHttpRequest = (activity, _) => activity.RedactRequestPathTokens())
+            .AddProcessor(trace));
+        await using var app = builder.Build();
+        app.UseSerilogRequestLogging();
+        app.MapFallback(() => Results.StatusCode(StatusCodes.Status500InternalServerError));
+        await app.StartAsync(TestContext.Current.CancellationToken);
+        using var client = app.GetTestClient();
+        client.DefaultRequestHeaders.Add("traceparent", $"00-{traceId}-{ActivitySpanId.CreateRandom()}-01");
+
+        // Act
+        using var response = await client.GetAsync($"{prefix}{token}{suffix}", TestContext.Current.CancellationToken);
+        // The response arrives before the request is logged and traced. The trace ends last.
+        var tags = await trace.Tags.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        // Assert
+        string expectedPath = $"{prefix}[REDACTED]{suffix}";
+        Assert.Contains(sink.Events, e => e.RenderMessage().Contains(expectedPath, StringComparison.Ordinal));
+        Assert.DoesNotContain(sink.Events, e => $"{e.RenderMessage()} {String.Join(' ', e.Properties)}".Contains(token, StringComparison.Ordinal));
+        Assert.Contains(tags, tag => String.Equals(tag.Key, "url.path", StringComparison.Ordinal) && Equals(tag.Value, expectedPath));
+        Assert.DoesNotContain(tags, tag => tag.Value?.ToString()?.Contains(token, StringComparison.Ordinal) is true);
+    }
+
+    [Fact]
+    public void RedactRequestPathTokens_ExceptionlessEvent_RedactsRequestPathAndSource()
+    {
+        // Arrange
+        using var client = new ExceptionlessClient(c => c.ApiKey = "local-test-api-key");
+        client.Configuration.RedactRequestPathTokens();
+        const string path = "/api/v2/auth/cancel-reset-password/token-secret-canary";
+        var ev = new Event { Source = path };
+        ev.Data[Event.KnownDataKeys.RequestInfo] = new RequestInfo { Path = path };
+        var context = new EventPluginContext(client, ev);
+
+        // Act
+        EventPluginManager.Run(context);
+
+        // Assert
+        const string expectedPath = "/api/v2/auth/cancel-reset-password/[REDACTED]";
+        Assert.False(context.Cancel);
+        Assert.Equal(expectedPath, ev.Source);
+        Assert.Equal(expectedPath, Assert.IsType<RequestInfo>(ev.Data[Event.KnownDataKeys.RequestInfo]).Path);
+    }
+
+    [Theory]
+    [InlineData("/api/v2/auth/reset-password")]
+    [InlineData("/api/v2/events/6512bd43d9caa6e02c990b0a")]
+    public void RedactRequestPathTokens_PathWithoutToken_ReturnsSamePath(string path)
+    {
+        // Act
+        string redacted = SensitiveDataLogging.RedactRequestPathTokens(path);
+
+        // Assert
+        Assert.Equal(path, redacted);
+    }
+
     private static MetricOptions CreateMetricOptions()
     {
         return new MetricOptions
@@ -445,6 +530,20 @@ public class SensitiveDataLoggingTests
                 ValueAccessCount++;
                 return "visible";
             }
+        }
+    }
+
+    private sealed class RequestTraceProcessor(ActivityTraceId traceId) : BaseProcessor<Activity>
+    {
+        private readonly TaskCompletionSource<KeyValuePair<string, object?>[]> _tags = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Task<KeyValuePair<string, object?>[]> Tags => _tags.Task;
+
+        // Tests that run at the same time share the ASP.NET Core activity source.
+        public override void OnEnd(Activity activity)
+        {
+            if (activity.TraceId == traceId)
+                _tags.TrySetResult(activity.TagObjects.ToArray());
         }
     }
 }
