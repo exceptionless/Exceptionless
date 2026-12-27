@@ -2,6 +2,7 @@ using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Repositories.Configuration;
 using Exceptionless.Core.Validation;
+using Foundatio.Caching;
 using Foundatio.Repositories;
 using Foundatio.Repositories.Exceptions;
 using Foundatio.Repositories.Models;
@@ -242,7 +243,17 @@ if (ctx._source.{field} == true) {{
         if (signatureHashes.Count == 0)
             return stacks;
 
-        var cachedHits = await Cache.GetAllAsync<ICollection<FindHit<Stack>>>(signatureHashes.Select(hash => GetStackSignatureCacheKey(projectId, hash)).Distinct(StringComparer.Ordinal));
+        IDictionary<string, CacheValue<ICollection<FindHit<Stack>>>> cachedHits;
+        try
+        {
+            cachedHits = await Cache.GetAllAsync<ICollection<FindHit<Stack>>>(signatureHashes.Select(hash => GetStackSignatureCacheKey(projectId, hash)).Distinct(StringComparer.Ordinal));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error getting cached stacks by signature: {Message}", ex.Message);
+            cachedHits = new Dictionary<string, CacheValue<ICollection<FindHit<Stack>>>>();
+        }
+
         var uncachedHashes = new List<string>();
         foreach (string signatureHash in signatureHashes.Distinct(StringComparer.Ordinal))
         {
