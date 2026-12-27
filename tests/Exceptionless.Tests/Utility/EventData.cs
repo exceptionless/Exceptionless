@@ -1,3 +1,4 @@
+using System.Text;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Models.Data;
 using Exceptionless.Core.Plugins.EventParser;
@@ -205,7 +206,7 @@ public class EventData
             if (file.EndsWith("summary.json"))
                 continue;
 
-            var events = _parserPluginManager.ParseEvents(await File.ReadAllTextAsync(file), 2, "exceptionless/2.0.0.0");
+            var events = _parserPluginManager.ParseEvents(Encoding.UTF8.GetBytes(await File.ReadAllTextAsync(file)), Encoding.UTF8, 2, "exceptionless/2.0.0.0");
             Assert.NotNull(events);
             Assert.True(events.Count > 0);
             foreach (var ev in events)

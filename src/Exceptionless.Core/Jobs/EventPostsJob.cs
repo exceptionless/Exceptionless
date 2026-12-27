@@ -97,7 +97,7 @@ public class EventPostsJob : QueueJobBase<EventPost>
         }
 
         long maxEventPostSize = _appOptions.MaximumEventPostSize;
-        byte[] uncompressedData = payload;
+        byte[]? uncompressedData = payload;
         if (!String.IsNullOrEmpty(ep.ContentEncoding))
         {
             if (!isInternalProject && isDebugLogLevelEnabled)
@@ -111,7 +111,7 @@ public class EventPostsJob : QueueJobBase<EventPost>
             {
                 AppDiagnostics.PostsDecompressionTime.Time(() =>
                 {
-                    uncompressedData = uncompressedData.Decompress(ep.ContentEncoding);
+                    uncompressedData = payload.Decompress(ep.ContentEncoding, maxEventPostSize);
                 });
             }
             catch (Exception ex)
@@ -122,8 +122,10 @@ public class EventPostsJob : QueueJobBase<EventPost>
             }
         }
 
-        AppDiagnostics.PostsUncompressedSize.Record(payload.LongLength);
-        if (uncompressedData.Length > maxEventPostSize)
+        if (uncompressedData is not null)
+            AppDiagnostics.PostsUncompressedSize.Record(uncompressedData.LongLength);
+
+        if (uncompressedData is null || uncompressedData.Length > maxEventPostSize)
         {
             var org = await organizationTask;
             if (org is not null)
@@ -131,7 +133,7 @@ public class EventPostsJob : QueueJobBase<EventPost>
             else
                 _logger.LogWarning("Organization {OrganizationId} not found, skipping too-big usage increment for event post {EventPostId}", ep.OrganizationId, entry.Id);
             await CompleteEntryAsync(entry, ep, _timeProvider.GetUtcNow().UtcDateTime);
-            return JobResult.FailedWithMessage($"Unable to process decompressed EventPost data '{payloadPath}' ({payload.Length} bytes compressed, {uncompressedData.Length} bytes): Maximum uncompressed event post size limit ({maxEventPostSize} bytes) reached.");
+            return JobResult.FailedWithMessage($"Unable to process decompressed EventPost data '{payloadPath}' ({payload.Length} bytes compressed): Maximum uncompressed event post size limit ({maxEventPostSize} bytes) reached.");
         }
 
         if (!isInternalProject && isDebugLogLevelEnabled)
@@ -274,8 +276,7 @@ public class EventPostsJob : QueueJobBase<EventPost>
 
                 AppDiagnostics.PostsParsingTime.Time(() =>
                 {
-                    string input = encoding.GetString(uncompressedData);
-                    events = _eventParserPluginManager.ParseEvents(input, ep.ApiVersion, ep.UserAgent);
+                    events = _eventParserPluginManager.ParseEvents(uncompressedData, encoding, ep.ApiVersion, ep.UserAgent);
                     foreach (var ev in events)
                     {
                         ev.CreatedUtc = createdUtc;

@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Plugins.EventParser;
@@ -40,7 +41,7 @@ public sealed class EventParserTests : TestWithServices
     [MemberData(nameof(EventData))]
     public void ParseEvents(string input, int expectedEvents, string?[]? expectedMessage, string expectedType)
     {
-        var events = _parser.ParseEvents(input, 2, "exceptionless/2.0.0.0");
+        var events = _parser.ParseEvents(Encoding.UTF8.GetBytes(input), Encoding.UTF8, 2, "exceptionless/2.0.0.0");
         Assert.Equal(expectedEvents, events.Count);
         for (int index = 0; index < events.Count; index++)
         {
@@ -57,7 +58,7 @@ public sealed class EventParserTests : TestWithServices
     {
         string json = File.ReadAllText(eventsFilePath);
 
-        var events = _parser.ParseEvents(json, 2, "exceptionless/2.0.0.0");
+        var events = _parser.ParseEvents(Encoding.UTF8.GetBytes(json), Encoding.UTF8, 2, "exceptionless/2.0.0.0");
         Assert.Single(events);
         var ev = events.Single();
 
@@ -67,6 +68,44 @@ public sealed class EventParserTests : TestWithServices
         string expectedContent = File.ReadAllText(eventsFilePath);
         string actualContent = JsonSerializer.Serialize(ev, _jsonOptions);
         JsonAssert.AssertJsonEquivalent(expectedContent, actualContent);
+    }
+
+    [Theory]
+    [InlineData("iso-8859-1", "utf-8", "caf\u00E9", "caf\uFFFD")]
+    [InlineData("iso-8859-1", "iso-8859-1", "caf\u00E9", "caf\u00E9")]
+    [InlineData("utf-8", "iso-8859-1", "caf\u00E9", "caf\u00C3\u00A9")]
+    [InlineData("utf-16", "utf-16", "coffee", "coffee")]
+    public void ParseEvents_JsonWithNonUtf8Bytes_DecodesUsingCharSet(string inputCharSet, string charSet, string message, string expectedMessage)
+    {
+        // Arrange
+        byte[] input = Encoding.GetEncoding(inputCharSet).GetBytes($$$"""{"message":"{{{message}}}","data":{"kept":true}}""");
+
+        // Act
+        var events = _parser.ParseEvents(input, Encoding.GetEncoding(charSet), 2, "exceptionless/2.0.0.0");
+
+        // Assert
+        var ev = Assert.Single(events);
+        Assert.Equal(expectedMessage, ev.Message);
+        Assert.Equal(true, ev.Data?["kept"]);
+    }
+
+    [Theory]
+    [InlineData("utf-16", "utf-8", "{\"message\":\"coffee\"}")]
+    [InlineData("utf-8", "utf-16", "{\"message\":\"coffee\"}")]
+    [InlineData("iso-8859-1", "utf-8", "caf\u00E9 failed")]
+    public void ParseEvents_UnreadableAsJson_KeepsDecodedTextAsLogMessage(string inputCharSet, string charSet, string body)
+    {
+        // Arrange
+        byte[] input = Encoding.GetEncoding(inputCharSet).GetBytes(body);
+        var encoding = Encoding.GetEncoding(charSet);
+
+        // Act
+        var events = _parser.ParseEvents(input, encoding, 2, "exceptionless/2.0.0.0");
+
+        // Assert
+        var ev = Assert.Single(events);
+        Assert.Equal("log", ev.Type);
+        Assert.Equal(encoding.GetString(input), ev.Message);
     }
 
     [Theory]

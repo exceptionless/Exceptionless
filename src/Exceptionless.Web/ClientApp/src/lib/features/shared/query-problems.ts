@@ -2,6 +2,13 @@ import { ProblemDetails } from '@foundatiofx/fetchclient';
 import { isHttpError } from '@sveltejs/kit';
 import { toast } from 'svelte-sonner';
 
+import { isUpgradeRequired } from '#features/billing/upgrade-required.svelte.ts';
+
+/** True when only a refresh failed, so the loaded data can stay on screen. A 403, 404 or upgrade prompt still has to be handled. */
+export function canKeepLoadedData({ error, isRefetchError }: { error: unknown; isRefetchError: boolean }): boolean {
+    return isRefetchError && !isMissingOrDenied(error) && !isUpgradeRequired(error);
+}
+
 /** True when the API says the resource is missing or off limits. Other failures say nothing about the resource. */
 export function isMissingOrDenied(error: unknown): boolean {
     return isHttpError(error, 404) || (error instanceof ProblemDetails && error.status === 403);
