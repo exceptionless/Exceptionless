@@ -4,7 +4,9 @@ using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Jobs;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Repositories;
+using Exceptionless.Core.Services;
 using Exceptionless.Core.Utility;
+using Exceptionless.DateTimeExtensions;
 using Exceptionless.Tests.Extensions;
 using Exceptionless.Tests.Utility;
 using Exceptionless.Web.Api.Results;
@@ -23,6 +25,7 @@ public sealed partial class ProjectEndpointTests : IntegrationTestsBase
     private readonly IOrganizationRepository _organizationRepository;
     private readonly IProjectRepository _projectRepository;
     private readonly IStackRepository _stackRepository;
+    private readonly UsageService _usageService;
 
     public ProjectEndpointTests(ITestOutputHelper output, AppWebHostFactory factory) : base(output, factory)
     {
@@ -30,6 +33,7 @@ public sealed partial class ProjectEndpointTests : IntegrationTestsBase
         _organizationRepository = GetService<IOrganizationRepository>();
         _projectRepository = GetService<IProjectRepository>();
         _stackRepository = GetService<IStackRepository>();
+        _usageService = GetService<UsageService>();
     }
 
     protected override async Task ResetDataAsync()
@@ -359,6 +363,49 @@ public sealed partial class ProjectEndpointTests : IntegrationTestsBase
         Assert.NotNull(projects);
         Assert.True(projects.Count >= 2);
         Assert.All(projects, p => Assert.Equal(SampleDataService.TEST_ORG_ID, p.OrganizationId));
+    }
+
+    [Fact]
+    public async Task GetByOrganizationAsync_ProjectsWithSavedAndPendingUsage_ReturnsUsageForEachProject()
+    {
+        // Arrange
+        TimeProvider.SetUtcNow(DateTimeOffset.UtcNow.StartOfMonth());
+        const string organizationId = SampleDataService.TEST_ORG_ID;
+        const string busyProjectId = SampleDataService.TEST_PROJECT_ID;
+        const string quietProjectId = SampleDataService.TEST_ROCKET_SHIP_PROJECT_ID;
+        var idleProject = await _projectRepository.AddAsync(new Project { Name = "Idle", OrganizationId = organizationId, NextSummaryEndOfDayTicks = TimeProvider.GetUtcNow().UtcDateTime.Ticks }, o => o.ImmediateConsistency());
+        await _usageService.IncrementTotalAsync(organizationId, busyProjectId, 10);
+        await _usageService.IncrementDiscardedAsync(organizationId, busyProjectId, 3);
+        await _usageService.IncrementTotalAsync(organizationId, quietProjectId, 4);
+        TimeProvider.Advance(TimeSpan.FromMinutes(5));
+        await _usageService.SavePendingUsageAsync();
+        await _usageService.IncrementTotalAsync(organizationId, busyProjectId, 5);
+        await _usageService.IncrementBlockedAsync(organizationId, quietProjectId, 2);
+        TimeProvider.Advance(TimeSpan.FromMinutes(5));
+        await _usageService.IncrementTooBigAsync(organizationId, busyProjectId);
+        await _usageService.IncrementDeletedAsync(organizationId, quietProjectId, 6);
+
+        // Act
+        var projects = await SendRequestAsAsync<List<ViewProject>>(r => r
+            .AsTestOrganizationUser()
+            .AppendPaths("organizations", organizationId, "projects")
+            .StatusCodeShouldBeOk()
+        );
+
+        // Assert
+        Assert.NotNull(projects);
+        AssertUsage(busyProjectId, total: 15, blocked: 0, discarded: 3, tooBig: 1, deleted: 0);
+        AssertUsage(quietProjectId, total: 4, blocked: 2, discarded: 0, tooBig: 0, deleted: 6);
+        AssertUsage(idleProject.Id, total: 0, blocked: 0, discarded: 0, tooBig: 0, deleted: 0);
+
+        void AssertUsage(string projectId, int total, int blocked, int discarded, int tooBig, int deleted)
+        {
+            var project = Assert.Single(projects, p => String.Equals(p.Id, projectId, StringComparison.Ordinal));
+            var month = project.GetCurrentUsage(-1, TimeProvider);
+            var hour = project.GetCurrentHourlyUsage(TimeProvider);
+            Assert.Equal((total, blocked, discarded, tooBig, deleted), (month.Total, month.Blocked, month.Discarded, month.TooBig, month.Deleted));
+            Assert.Equal((total, blocked, discarded, tooBig, deleted), (hour.Total, hour.Blocked, hour.Discarded, hour.TooBig, hour.Deleted));
+        }
     }
 
     [Fact]
