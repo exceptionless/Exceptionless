@@ -14,8 +14,8 @@ vi.mock('#features/organizations/api.svelte.ts', () => ({
 
 import OrganizationBillingInformationForm from './organization-billing-information-form.svelte';
 
-function getField(name: string) {
-    return screen.getByRole('textbox', { name });
+function getField<T extends HTMLElement>(name: string) {
+    return screen.getByRole<T>('textbox', { name });
 }
 
 function getOrganization(data?: Record<string, string>) {
@@ -86,12 +86,15 @@ describe('OrganizationBillingInformationForm', () => {
         await fireEvent.input(getField('Billing name'), { target: { value: 'Acme GmbH' } });
 
         // Act
-        await rerender({ organization: getOrganization({ billing_address: 'Berlin', billing_name: 'Acme' }) });
+        await rerender({ organization: getOrganization({ billing_name: 'Acme', billing_vat_id: 'DE123' }) });
+        const shownVatId = getField<HTMLInputElement>('VAT ID').value;
+        await fireEvent.input(getField('VAT ID'), { target: { value: `${shownVatId}x` } });
+        await fireEvent.input(getField('VAT ID'), { target: { value: shownVatId } });
         await fireEvent.click(getSaveButton());
 
         // Assert
         await waitFor(() => expect(state.save).toHaveBeenCalledExactlyOnceWith({ billing_name: 'Acme GmbH' }));
-        await waitFor(() => expect(getField('Billing address')).toHaveValue('Berlin'));
+        expect(shownVatId).toBe('DE123');
     });
 
     it('does not send a field whose edit was undone', async () => {

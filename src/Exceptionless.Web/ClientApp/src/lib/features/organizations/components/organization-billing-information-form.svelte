@@ -1,5 +1,6 @@
 <script lang="ts">
     import { createForm } from '@tanstack/svelte-form';
+    import { watch } from 'runed';
     import { toast } from 'svelte-sonner';
 
     import type { ViewOrganization } from '#features/organizations/models.ts';
@@ -89,6 +90,18 @@
             }
         }
     }));
+
+    // Once one field is edited, the form no longer picks up new defaults. Show what someone else saved in the other fields.
+    watch(
+        () => savedValues,
+        () => {
+            for (const { name } of fields) {
+                if (!form.getFieldMeta(name)?.isDirty) {
+                    form.resetField(name);
+                }
+            }
+        }
+    );
 </script>
 
 <form
