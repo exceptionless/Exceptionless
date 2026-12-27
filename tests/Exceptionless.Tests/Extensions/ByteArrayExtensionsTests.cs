@@ -13,6 +13,51 @@ public sealed class ByteArrayExtensionsTests : TestWithLoggingBase
     public ByteArrayExtensionsTests(ITestOutputHelper output) : base(output) { }
 
     [Theory]
+    [InlineData(0, 0)]
+    [InlineData(64 * 1024, 64 * 1024)]
+    [InlineData(200_000, 200_000)]
+    [InlineData(200_000, Int64.MaxValue)]
+    public void Decompress_OutputWithinLimit_ReturnsOriginalData(int length, long maximumBytes)
+    {
+        // Arrange
+        byte[] data = new byte[length];
+        new Random(1).NextBytes(data);
+        byte[] compressed = data.Compress();
+
+        // Act
+        byte[]? result = compressed.Decompress("gzip", maximumBytes);
+
+        // Assert
+        Assert.Equal(data, result);
+    }
+
+    [Fact]
+    public void Decompress_IdentityOverLimit_ReturnsNull()
+    {
+        // Arrange
+        byte[] data = [1, 2, 3];
+
+        // Act
+        byte[]? result = data.Decompress("identity", 2);
+
+        // Assert
+        Assert.Null(result);
+    }
+
+    [Fact]
+    public void Decompress_OutputOneByteOverLimit_ReturnsNull()
+    {
+        // Arrange
+        byte[] compressed = new byte[200_001].Compress();
+
+        // Act
+        byte[]? result = compressed.Decompress("gzip", 200_000);
+
+        // Assert
+        Assert.Null(result);
+    }
+
+    [Theory]
     [InlineData("gzip")]
     [InlineData("GZIP")]
     [InlineData("x-gzip")]
@@ -23,7 +68,7 @@ public sealed class ByteArrayExtensionsTests : TestWithLoggingBase
         byte[] compressed = expected.Compress();
 
         // Act
-        byte[] actual = compressed.Decompress(encoding);
+        byte[]? actual = compressed.Decompress(encoding, expected.Length);
 
         // Assert
         Assert.Equal(expected, actual);
@@ -36,7 +81,7 @@ public sealed class ByteArrayExtensionsTests : TestWithLoggingBase
         byte[] expected = Encoding.UTF8.GetBytes(Json);
 
         // Act
-        byte[] actual = expected.Decompress("identity");
+        byte[]? actual = expected.Decompress("identity", expected.Length);
 
         // Assert
         Assert.Equal(expected, actual);
@@ -62,7 +107,7 @@ public sealed class ByteArrayExtensionsTests : TestWithLoggingBase
         byte[] compressed = output.ToArray();
 
         // Act
-        byte[] actual = compressed.Decompress("deflate");
+        byte[]? actual = compressed.Decompress("deflate", expected.Length);
 
         // Assert
         Assert.Equal(expected, actual);
@@ -78,13 +123,13 @@ public sealed class ByteArrayExtensionsTests : TestWithLoggingBase
     [InlineData("utf8", "utf-8")]
     [InlineData("utf-7", "utf-8")]
     [InlineData("unknown", "utf-8")]
-    public void GetString_CharSet_DecodesText(string? charSet, string bodyEncoding)
+    public void DetectEncoding_CharSet_DecodesText(string? charSet, string bodyEncoding)
     {
         // Arrange
         byte[] data = Encoding.GetEncoding(bodyEncoding).GetBytes(Json);
 
         // Act
-        string actual = data.GetString(charSet);
+        string actual = data.DetectEncoding(charSet).GetString(data);
 
         // Assert
         Assert.Equal(Json, actual);
@@ -98,16 +143,16 @@ public sealed class ByteArrayExtensionsTests : TestWithLoggingBase
     [InlineData("utf-16", "utf-16")]
     [InlineData("utf-16BE", "utf-16")]
     [InlineData("utf-32", "utf-32")]
-    public void GetString_ByteOrderMark_OverridesCharSetAndIsRemoved(string bodyEncoding, string? charSet)
+    public void DetectEncoding_ByteOrderMark_OverridesCharSet(string bodyEncoding, string? charSet)
     {
         // Arrange
-        var encoding = Encoding.GetEncoding(bodyEncoding);
-        byte[] data = [.. encoding.GetPreamble(), .. encoding.GetBytes(Json)];
+        var expected = Encoding.GetEncoding(bodyEncoding);
+        byte[] data = [.. expected.GetPreamble(), .. expected.GetBytes(Json)];
 
         // Act
-        string actual = data.GetString(charSet);
+        var actual = data.DetectEncoding(charSet);
 
         // Assert
-        Assert.Equal(Json, actual);
+        Assert.Equal(expected.CodePage, actual.CodePage);
     }
 }

@@ -1,3 +1,4 @@
+using System.Diagnostics.Metrics;
 using System.Text;
 using Exceptionless.Core;
 using Exceptionless.Core.Billing;
@@ -292,6 +293,59 @@ public class EventPostJobTests : IntegrationTestsBase
         Assert.Empty(files);
     }
 
+    [Theory]
+    [InlineData(2_000_000, true, 1, 0, new double[] { 2_000_000 })]
+    [InlineData(2_000_001, false, 0, 1, new double[0])]
+    public async Task RunAsync_CompressedPostAtUncompressedLimit_OnlyRejectsLargerPost(int uncompressedSize, bool expectedSuccess, int expectedEvents, int expectedTooBig, double[] expectedRecordedSizes)
+    {
+        // Arrange
+        byte[] payload = Encoding.UTF8.GetBytes("""{"type":"log","message":"padded"}""".PadRight(uncompressedSize));
+        await EnqueuePayloadAsync(payload.Compress());
+
+        // The instrument is shared, so ignore posts that other test classes process at the same time.
+        var isThisTest = new AsyncLocal<bool> { Value = true };
+        var uncompressedSizes = new List<double>();
+        using var listener = new MeterListener();
+        listener.SetMeasurementEventCallback<double>((_, size, _, _) =>
+        {
+            if (isThisTest.Value)
+                uncompressedSizes.Add(size);
+        });
+        listener.EnableMeasurementEvents(AppDiagnostics.PostsUncompressedSize);
+
+        // Act
+        var result = await _job.RunAsync(TestCancellationToken);
+        await RefreshDataAsync();
+
+        // Assert
+        Assert.Equal(expectedSuccess, result.IsSuccess);
+        Assert.Equal(expectedEvents, await _eventRepository.CountAsync());
+        Assert.Equal(expectedRecordedSizes, uncompressedSizes);
+        var usage = await _usageService.GetUsageAsync(TestConstants.OrganizationId, TestConstants.ProjectId);
+        Assert.Equal(expectedTooBig, usage.CurrentUsage.TooBig);
+        Assert.Equal(1, (await _eventQueue.GetQueueStatsAsync()).Completed);
+        Assert.Empty(await _storage.GetFileListAsync(cancellationToken: TestCancellationToken));
+    }
+
+    [Fact]
+    public async Task RunAsync_CorruptCompressedPost_CompletesWithoutSavingEvent()
+    {
+        // Arrange
+        await EnqueuePayloadAsync("not compressed"u8.ToArray());
+
+        // Act
+        var result = await _job.RunAsync(TestCancellationToken);
+        await RefreshDataAsync();
+
+        // Assert
+        Assert.False(result.IsSuccess);
+        Assert.Equal(0, await _eventRepository.CountAsync());
+        var usage = await _usageService.GetUsageAsync(TestConstants.OrganizationId, TestConstants.ProjectId);
+        Assert.Equal(0, usage.CurrentUsage.TooBig);
+        Assert.Equal(1, (await _eventQueue.GetQueueStatsAsync()).Completed);
+        Assert.Empty(await _storage.GetFileListAsync(cancellationToken: TestCancellationToken));
+    }
+
     [Fact]
     public async Task CanRunJobWithNonExistingEventDataAsync()
     {
@@ -363,12 +417,15 @@ public class EventPostJobTests : IntegrationTestsBase
 
     private Task<string?> EnqueueEventPostAsync(List<PersistentEvent> ev)
     {
-        var first = ev.First();
+        return EnqueuePayloadAsync(_serializer.SerializeToBytes(ev).Compress());
+    }
 
+    private Task<string?> EnqueuePayloadAsync(byte[] payload)
+    {
         var eventPostInfo = new EventPost(_options.EnableArchive)
         {
-            OrganizationId = first.OrganizationId,
-            ProjectId = first.ProjectId,
+            OrganizationId = TestConstants.OrganizationId,
+            ProjectId = TestConstants.ProjectId,
             ApiVersion = 2,
             CharSet = "utf-8",
             ContentEncoding = "gzip",
@@ -376,8 +433,7 @@ public class EventPostJobTests : IntegrationTestsBase
             UserAgent = "exceptionless-test",
         };
 
-        var stream = new MemoryStream(_serializer.SerializeToBytes(ev).Compress());
-        return _eventPostService.EnqueueAsync(eventPostInfo, stream);
+        return _eventPostService.EnqueueAsync(eventPostInfo, new MemoryStream(payload));
     }
 
     private PersistentEvent GenerateEvent(DateTimeOffset? occurrenceDate = null, string? userIdentity = null, string? type = null, string? source = null, string? sessionId = null)
