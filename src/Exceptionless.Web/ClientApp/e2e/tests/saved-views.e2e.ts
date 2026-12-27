@@ -1,6 +1,8 @@
-import type { Locator, Page, Request } from '@playwright/test';
+import type { APIRequestContext, Locator, Page, Request } from '@playwright/test';
 
-import { expect, test } from '../fixtures/e2e-test';
+import type { E2EApiClient } from '../fixtures/api-client';
+
+import { type E2EScenario, expect, test } from '../fixtures/e2e-test';
 import { isApplicationApiRequest, trackPendingApiRequests } from '../support/api-request-monitor';
 import { seedRepresentativeEvent } from '../support/event-data';
 import { ExceptionlessE2EJourney } from '../support/exceptionless-journey';
@@ -265,8 +267,7 @@ test('events saved view can be saved, renamed, loaded, and deleted', async ({ e2
     const suffix = journey.run.slice(-36);
     const viewName = `E2E Events ${suffix}`;
     const renamedViewName = `E2E Events Renamed ${suffix}`;
-    const initialViewSlug = savedViewSlug(viewName);
-    const viewSlug = savedViewSlug(renamedViewName);
+    const viewSlug = savedViewSlug(viewName);
 
     await test.step('submit a representative event', async () => {
         await journey.submitRepresentativeEvent();
@@ -283,61 +284,28 @@ test('events saved view can be saved, renamed, loaded, and deleted', async ({ e2
         const dialog = page.getByRole('dialog', { name: 'Save View' });
         await expect(dialog).toBeVisible();
         await dialog.getByLabel('Name', { exact: true }).fill(viewName);
-        await expect(dialog.getByLabel('URL name', { exact: true })).toHaveValue(initialViewSlug);
+        await expect(dialog.getByLabel('URL name', { exact: true })).toHaveValue(viewSlug);
         await dialog.getByRole('button', { name: 'Save' }).click();
         await expect(dialog).toBeHidden({ timeout: 30_000 });
 
         await expect(page.getByRole('heading', { name: viewName })).toBeVisible({ timeout: 30_000 });
-        await expect(page).toHaveURL(new RegExp(`/event/${escapeRegExp(initialViewSlug)}(?:[?#]|$)`));
+        await expect(page).toHaveURL(new RegExp(`/event/${escapeRegExp(viewSlug)}(?:[?#]|$)`));
         await expect(getVisibleText(page, journey.message)).toBeVisible();
     });
 
-    await test.step('rename the saved view and follow its new URL with the current filters', async () => {
-        // Arrange
-        const dateFilter = page.getByRole('button', { name: /^Date/ }).filter({ visible: true }).first();
-        await dateFilter.click();
-        await page.getByRole('button', { name: 'Last 30 days' }).click();
-        await expect(page).toHaveURL(/[?&]time=30d(?:&|$)/);
-        const firstChip = page.locator('[data-filter-chip]').first();
-        await expect(firstChip).toContainText('Date');
-        await page.keyboard.press('Escape');
-        await expect(page.getByRole('button', { name: 'Move filter left' })).toBeHidden();
-        await page
-            .getByRole('button', { name: /^Reference/ })
-            .filter({ visible: true })
-            .first()
-            .click();
-        await page.getByRole('button', { name: 'Move filter left' }).click();
-        await page.keyboard.press('Escape');
-        await expect(firstChip).toContainText('Reference');
-        const rowCheckbox = page.getByRole('checkbox', { name: 'Select row' }).filter({ visible: true }).first();
-        await rowCheckbox.click();
-        await expect(rowCheckbox).toBeChecked();
-
-        // Act
+    await test.step('rename the saved view and keep the saved route active', async () => {
         await openViewMenu(page);
         await page.getByRole('menuitem', { exact: true, name: 'Rename' }).click();
 
         const dialog = page.getByRole('dialog', { name: 'Rename View' });
+        await expect(dialog).toBeVisible();
         await dialog.getByLabel('Name', { exact: true }).fill(renamedViewName);
         await dialog.getByLabel('URL name', { exact: true }).fill(viewSlug);
         await dialog.getByRole('button', { name: 'Rename' }).click();
-
-        // Assert
         await expect(dialog).toBeHidden({ timeout: 30_000 });
-        await expect(page).toHaveURL((url) => url.pathname === `/event/${viewSlug}` && url.searchParams.get('time') === '30d');
+
         await expect(page.getByRole('heading', { name: renamedViewName })).toBeVisible({ timeout: 30_000 });
-        await expect(getVisibleText(page, journey.message)).toBeVisible();
-        await expect(firstChip).toContainText('Reference');
-        await expect(rowCheckbox).toBeChecked();
-
-        // Act: the renamed view must keep loading, not just keep its last results.
-        const reloaded = page.waitForRequest((request) => /\/events$/.test(new URL(request.url()).pathname) && request.url().includes('now-90d'));
-        await dateFilter.click();
-        await page.getByRole('button', { name: 'Last 90 days' }).click();
-
-        // Assert
-        await reloaded;
+        await expect(page).toHaveURL(new RegExp(`/event/${escapeRegExp(viewSlug)}(?:[?#]|$)`));
         await expect(getVisibleText(page, journey.message)).toBeVisible();
     });
 
@@ -433,6 +401,57 @@ test('events saved view can be saved, renamed, loaded, and deleted', async ({ e2
     });
 
     expect(failedApiRequests).toEqual([]);
+});
+
+test('renaming an open saved view follows its new URL and keeps its filters, their order, and the selection', async ({
+    e2eApi,
+    e2eScenario,
+    page,
+    request
+}) => {
+    // Arrange
+    const renamedViewName = `E2E Renamed ${e2eScenario.run.slice(-28)}`;
+    await openSavedViewWithUnsavedFilters(page, request, e2eApi, e2eScenario);
+    const firstChip = page.locator('[data-filter-chip]').first();
+    await expect(firstChip).toContainText('Date');
+    await page
+        .getByRole('button', { name: /^Reference/ })
+        .filter({ visible: true })
+        .first()
+        .click();
+    await page.getByRole('button', { name: 'Move filter left' }).click();
+    await page.keyboard.press('Escape');
+    await expect(firstChip).toContainText('Reference');
+    const rowCheckbox = page.getByRole('checkbox', { name: 'Select row' }).filter({ visible: true }).first();
+    await rowCheckbox.click();
+    await expect(rowCheckbox).toBeChecked();
+
+    // Act
+    await renameOpenView(page, renamedViewName);
+
+    // Assert
+    await expect(page).toHaveURL((url) => url.pathname === `/event/${savedViewSlug(renamedViewName)}` && url.searchParams.get('time') === '30d');
+    await expect(page.getByRole('heading', { name: renamedViewName })).toBeVisible();
+    await expect(getVisibleText(page, e2eScenario.message)).toBeVisible();
+    await expect(firstChip).toContainText('Reference');
+    await expect(rowCheckbox).toBeChecked();
+});
+
+test('a renamed saved view reloads its events when a filter changes', async ({ e2eApi, e2eScenario, page, request }) => {
+    // Arrange
+    const renamedViewName = `E2E Renamed ${e2eScenario.run.slice(-28)}`;
+    await openSavedViewWithUnsavedFilters(page, request, e2eApi, e2eScenario);
+    await renameOpenView(page, renamedViewName);
+    await expect(page).toHaveURL((url) => url.pathname === `/event/${savedViewSlug(renamedViewName)}`);
+    const reloaded = page.waitForResponse((response) => /\/events$/.test(new URL(response.url()).pathname) && response.url().includes('now-90d'));
+
+    // Act
+    await page.getByRole('button', { name: /^Date/ }).filter({ visible: true }).first().click();
+    await page.getByRole('button', { name: 'Last 90 days' }).click();
+
+    // Assert
+    expect((await reloaded).ok()).toBe(true);
+    await expect(getVisibleText(page, e2eScenario.message)).toBeVisible();
 });
 
 test('an open saved view deleted elsewhere returns to the page instead of showing not found', async ({ e2eScenario, page, request }) => {
@@ -1355,8 +1374,29 @@ async function navigateClientSide(page: Page, href: string): Promise<void> {
     }, href);
 }
 
+async function openSavedViewWithUnsavedFilters(page: Page, request: APIRequestContext, e2eApi: E2EApiClient, scenario: E2EScenario): Promise<void> {
+    await seedRepresentativeEvent(e2eApi, scenario.userToken, scenario);
+    const name = `E2E Open ${scenario.run.slice(-28)}`;
+    const created = await request.post(`/api/v2/organizations/${scenario.organizationId}/saved-views`, {
+        data: { filter_definitions: '[]', name, organization_id: scenario.organizationId, view_type: 'events' },
+        headers: { Authorization: `Bearer ${scenario.userToken}` }
+    });
+    expect(created.status()).toBe(201);
+    await page.goto(`/event/${savedViewSlug(name)}?time=30d&reference=${encodeURIComponent(scenario.referenceId)}`);
+    await expect(getVisibleText(page, scenario.message)).toBeVisible({ timeout: 30_000 });
+}
+
 async function openViewMenu(page: Page): Promise<void> {
     await page.getByRole('button', { name: /^View/ }).filter({ visible: true }).first().click();
+}
+
+async function renameOpenView(page: Page, name: string): Promise<void> {
+    await openViewMenu(page);
+    await page.getByRole('menuitem', { exact: true, name: 'Rename' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Rename View' });
+    await dialog.getByLabel('Name', { exact: true }).fill(name);
+    await dialog.getByRole('button', { name: 'Rename' }).click();
+    await expect(dialog).toBeHidden({ timeout: 30_000 });
 }
 
 function savedViewSlug(value: string): string {
