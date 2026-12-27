@@ -70,6 +70,9 @@ public class QueueNotificationAction : EventPipelineActionBase
             }
         }
 
+        if (!CanTriggerWebHook(ctx, isNew, isRegression))
+            return;
+
         var webHooks = await _webHookRepository.GetByOrganizationIdOrProjectIdAsync(ctx.Event.OrganizationId, ctx.Event.ProjectId);
         foreach (var hook in webHooks.Documents)
         {
@@ -168,6 +171,19 @@ public class QueueNotificationAction : EventPipelineActionBase
         return stack.DateFixed is not { } dateFixed || dateFixed < ctx.Event.Date.UtcDateTime;
     }
 
+    /// <summary>
+    /// Checks whether the event could trigger any web hook, so the web hook lookup can be skipped when it can't. This must return true
+    /// whenever <see cref="ShouldCallWebHook"/> could, so update both when adding an event type or changing when one is sent.
+    /// </summary>
+    private static bool CanTriggerWebHook(EventContext ctx, bool isNew, bool isRegression)
+    {
+        return isNew || isRegression || ctx.Event.IsCritical();
+    }
+
+    /// <summary>
+    /// Checks whether the event triggers this web hook. It only runs when <see cref="CanTriggerWebHook"/> returns true, so any condition
+    /// added here must also be allowed there or the web hook is never sent.
+    /// </summary>
     private bool ShouldCallWebHook(WebHook hook, EventContext ctx, bool isNew, bool isRegression)
     {
         if (!hook.IsEnabled)
