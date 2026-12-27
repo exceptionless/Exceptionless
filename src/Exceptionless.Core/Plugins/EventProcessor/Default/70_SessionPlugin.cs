@@ -43,17 +43,15 @@ public sealed class SessionPlugin : EventProcessorPluginBase
 
     private async Task ProcessManualSessionsAsync(ICollection<EventContext> contexts)
     {
-        var sessionIdGroups = contexts
+        var sessions = contexts
             .OrderBy(c => c.Event.Date)
-            .GroupBy(c => c.Event.GetSessionId());
+            .GroupBy(c => (ProjectId: c.Project.Id, SessionId: c.Event.GetSessionId()!))
+            .ToList();
+        if (sessions.Count == 0)
+            return;
 
-        foreach (var session in sessionIdGroups)
+        foreach (var session in sessions)
         {
-            if (String.IsNullOrEmpty(session.Key))
-                continue;
-
-            string projectId = session.First().Project.Id;
-
             var firstSessionEvent = session.First();
             var lastSessionEvent = session.Last();
 
@@ -87,9 +85,21 @@ public sealed class SessionPlugin : EventProcessorPluginBase
                 ctx.IsDiscarded = true;
                 ctx.IsCancelled = true;
             });
+        }
 
-            // try to update an existing session
-            string? sessionStartEventId = await UpdateSessionStartEventAsync(projectId, session.Key, lastSessionEvent.Event.Date.UtcDateTime, sessionEndEvent is not null);
+        // try to update the existing sessions
+        var sessionStartEventIds = await UpdateSessionStartEventsAsync(sessions
+            .Select(s => new SessionActivity(s.Key.ProjectId, s.Key.SessionId, s.Last().Event.Date.UtcDateTime, s.Any(c => c.Event.IsSessionEnd())))
+            .ToList());
+
+        var newSessions = new List<NewSession>();
+        foreach (var session in sessions)
+        {
+            var firstSessionEvent = session.First();
+            var lastSessionEvent = session.Last();
+            var sessionStartEvent = session.FirstOrDefault(ev => ev.Event.IsSessionStart());
+            var sessionEndEvent = session.FirstOrDefault(ev => ev.Event.IsSessionEnd());
+            string? sessionStartEventId = sessionStartEventIds.GetValueOrDefault(session.Key);
 
             // do we already have a session start for this session id?
             if (!String.IsNullOrEmpty(sessionStartEventId) && sessionStartEvent is not null)
@@ -115,23 +125,31 @@ public sealed class SessionPlugin : EventProcessorPluginBase
                     continue;
                 }
 
-                // create a new session start event
-                await CreateSessionStartEventAsync(firstSessionEvent, lastSessionEvent.Event.Date.UtcDateTime, sessionEndEvent is not null);
+                newSessions.Add(new NewSession(firstSessionEvent, lastSessionEvent.Event.Date.UtcDateTime, sessionEndEvent is not null));
             }
         }
+
+        await CreateSessionStartEventsAsync(newSessions);
     }
 
     private async Task ProcessAutoSessionsAsync(ICollection<EventContext> contexts)
     {
         var identityGroups = contexts
             .OrderBy(c => c.Event.Date)
-            .GroupBy(c => (c.Event.ProjectId, Environment: c.Event.Environment?.ToLowerInvariant(), Identity: c.Event.GetUserIdentity(_serializer, _logger)?.Identity));
+            .GroupBy(c => (c.Event.ProjectId, Environment: c.Event.Environment?.ToLowerInvariant(), Identity: c.Event.GetUserIdentity(_serializer, _logger)?.Identity))
+            .Where(g => !String.IsNullOrEmpty(g.Key.Identity))
+            .Select(g => (Contexts: g, CacheKey: GetIdentitySessionIdCacheKey(g.First().Project.Id, g.Key.Identity!, g.Key.Environment)))
+            .ToList();
+        if (identityGroups.Count == 0)
+            return;
 
-        foreach (var identityGroup in identityGroups)
+        var identitySessionIds = await GetSessionValuesAsync(identityGroups.Select(g => g.CacheKey).ToList(), _sessionTimeout);
+        var newIdentitySessionIds = new Dictionary<string, string>();
+        var newSessions = new List<NewSession>();
+        var existingSessions = new List<SessionActivity>();
+
+        foreach (var (identityGroup, identityCacheKey) in identityGroups)
         {
-            if (String.IsNullOrEmpty(identityGroup.Key.Identity))
-                continue;
-
             string projectId = identityGroup.First().Project.Id;
 
             // group events into sessions (split by session ends)
@@ -160,7 +178,7 @@ public sealed class SessionPlugin : EventProcessorPluginBase
                     ctx.IsCancelled = true;
                 });
 
-                string? sessionId = await GetIdentitySessionIdAsync(projectId, identityGroup.Key.Identity, identityGroup.Key.Environment);
+                string? sessionId = identitySessionIds.GetValueOrDefault(identityCacheKey);
 
                 // if session end, without any session events, cancel
                 if (String.IsNullOrEmpty(sessionId) && session.Count == 1 && firstSessionEvent.Event.IsSessionEnd())
@@ -188,11 +206,11 @@ public sealed class SessionPlugin : EventProcessorPluginBase
                     }
                     else
                     {
-                        await CreateSessionStartEventAsync(firstSessionEvent, lastSessionEvent.Event.Date.UtcDateTime, lastSessionEvent.Event.IsSessionEnd());
+                        newSessions.Add(new NewSession(firstSessionEvent, lastSessionEvent.Event.Date.UtcDateTime, lastSessionEvent.Event.IsSessionEnd()));
                     }
 
                     if (!lastSessionEvent.Event.IsSessionEnd())
-                        await SetIdentitySessionIdAsync(projectId, identityGroup.Key.Identity, sessionId, identityGroup.Key.Environment);
+                        newIdentitySessionIds[identityCacheKey] = sessionId;
                 }
                 else
                 {
@@ -203,10 +221,17 @@ public sealed class SessionPlugin : EventProcessorPluginBase
                         sessionStartEvent.IsCancelled = true;
                     }
 
-                    await UpdateSessionStartEventAsync(projectId, sessionId, lastSessionEvent.Event.Date.UtcDateTime, lastSessionEvent.Event.IsSessionEnd());
+                    existingSessions.Add(new SessionActivity(projectId, sessionId, lastSessionEvent.Event.Date.UtcDateTime, lastSessionEvent.Event.IsSessionEnd()));
                 }
             }
         }
+
+        await CreateSessionStartEventsAsync(newSessions);
+        if (newIdentitySessionIds.Count > 0)
+            await _cache.SetAllAsync(newIdentitySessionIds, _sessionTimeout);
+
+        // An ended session has no start event to find any more, so only its first activity in the batch applies.
+        await UpdateSessionStartEventsAsync(existingSessions.DistinctBy(s => (s.ProjectId, s.SessionId)).ToList());
     }
 
     public override Task EventProcessedAsync(EventContext context)
@@ -244,14 +269,17 @@ public sealed class SessionPlugin : EventProcessorPluginBase
         return String.Concat(projectId, ":start:", sessionId);
     }
 
-    private async Task<string?> GetSessionStartEventIdAsync(string projectId, string sessionId)
+    /// <summary>
+    /// Gets the cached values that exist and extends their expiration.
+    /// </summary>
+    private async Task<IReadOnlyDictionary<string, string>> GetSessionValuesAsync(IReadOnlyCollection<string> cacheKeys, TimeSpan expiresIn)
     {
-        string cacheKey = GetSessionStartEventIdCacheKey(projectId, sessionId);
-        string? eventId = await _cache.GetAsync<string?>(cacheKey, null);
-        if (!String.IsNullOrEmpty(eventId))
-            await _cache.SetExpirationAsync(cacheKey, TimeSpan.FromDays(1));
+        var cachedValues = await _cache.GetAllAsync<string>(cacheKeys);
+        var values = cachedValues.Where(kvp => kvp.Value.HasValue && !String.IsNullOrEmpty(kvp.Value.Value)).ToDictionary(kvp => kvp.Key, kvp => kvp.Value.Value!, StringComparer.Ordinal);
+        if (values.Count > 0)
+            await _cache.SetAllExpirationAsync(values.Keys.ToDictionary(key => key, _ => (TimeSpan?)expiresIn));
 
-        return eventId;
+        return values;
     }
 
     private Task<bool> SetSessionStartEventIdAsync(string projectId, string sessionId, string eventId)
@@ -269,55 +297,65 @@ public sealed class SessionPlugin : EventProcessorPluginBase
         return String.Concat(projectId, ":identity:", identity.ToSHA1());
     }
 
-    private async Task<string?> GetIdentitySessionIdAsync(string projectId, string identity, string? environment)
+    private async Task CreateSessionStartEventsAsync(IReadOnlyCollection<NewSession> sessions)
     {
-        string cacheKey = GetIdentitySessionIdCacheKey(projectId, identity, environment);
-        string? sessionId = await _cache.GetAsync<string?>(cacheKey, null);
-        if (!String.IsNullOrEmpty(sessionId))
-        {
-            await Task.WhenAll(
-                _cache.SetExpirationAsync(cacheKey, _sessionTimeout),
-                _cache.SetExpirationAsync(GetSessionStartEventIdCacheKey(projectId, sessionId), TimeSpan.FromDays(1))
-            );
-        }
+        if (sessions.Count == 0)
+            return;
 
-        return sessionId;
-    }
-
-    private Task<bool> SetIdentitySessionIdAsync(string projectId, string identity, string sessionId, string? environment)
-    {
-        return _cache.SetAsync<string>(GetIdentitySessionIdCacheKey(projectId, identity, environment), sessionId, _sessionTimeout);
-    }
-
-    private async Task<PersistentEvent> CreateSessionStartEventAsync(EventContext startContext, DateTime? lastActivityUtc, bool? isSessionEnd)
-    {
-        var startEvent = startContext.Event.ToSessionStartEvent(_serializer, _logger, lastActivityUtc, isSessionEnd, startContext.Organization.HasPremiumFeatures, startContext.IncludePrivateInformation);
-        var startEventContexts = new List<EventContext> {
-                new(startEvent, startContext.Organization, startContext.Project)
-            };
+        var startEventContexts = sessions.Select(s => new EventContext(
+            s.FirstEvent.Event.ToSessionStartEvent(_serializer, _logger, s.LastActivityUtc, s.HasEnded, s.FirstEvent.Organization.HasPremiumFeatures, s.FirstEvent.IncludePrivateInformation),
+            s.FirstEvent.Organization,
+            s.FirstEvent.Project)).ToList();
 
         if (_assignToStack.Enabled)
             await _assignToStack.ProcessBatchAsync(startEventContexts);
         if (_updateStats.Enabled)
             await _updateStats.ProcessBatchAsync(startEventContexts);
-        await _eventRepository.AddAsync(startEvent);
+        await _eventRepository.AddAsync(startEventContexts.Select(c => c.Event).ToList());
         if (_locationPlugin.Enabled)
             await _locationPlugin.EventBatchProcessedAsync(startEventContexts);
 
-        await SetSessionStartEventIdAsync(startContext.Project.Id, startContext.Event.GetSessionId()!, startEvent.Id);
-        return startEvent;
+        var startEventIds = sessions.Zip(startEventContexts).ToDictionary(
+            s => GetSessionStartEventIdCacheKey(s.First.FirstEvent.Project.Id, s.First.FirstEvent.Event.GetSessionId()!),
+            s => s.Second.Event.Id);
+        await _cache.SetAllAsync(startEventIds, TimeSpan.FromDays(1));
     }
 
-    private async Task<string?> UpdateSessionStartEventAsync(string projectId, string sessionId, DateTime lastActivityUtc, bool isSessionEnd = false, bool hasError = false)
+    /// <summary>
+    /// Records the last activity of the sessions that have a known start event, and returns the ids of those start events.
+    /// </summary>
+    private async Task<IReadOnlyDictionary<(string ProjectId, string SessionId), string>> UpdateSessionStartEventsAsync(IReadOnlyCollection<SessionActivity> sessions)
     {
-        string? sessionStartEventId = await GetSessionStartEventIdAsync(projectId, sessionId);
-        if (!String.IsNullOrEmpty(sessionStartEventId))
+        var sessionStartEventIds = new Dictionary<(string ProjectId, string SessionId), string>();
+        if (sessions.Count == 0)
+            return sessionStartEventIds;
+
+        var cachedEventIds = await GetSessionValuesAsync(sessions.Select(s => GetSessionStartEventIdCacheKey(s.ProjectId, s.SessionId)).ToList(), TimeSpan.FromDays(1));
+        var activities = new List<SessionStartActivity>();
+        foreach (var session in sessions)
         {
-            bool isValidSessionStartEvent = await _eventRepository.UpdateSessionStartLastActivityAsync(sessionStartEventId, lastActivityUtc, isSessionEnd, hasError);
-            if (!isValidSessionStartEvent || isSessionEnd)
-                await _cache.RemoveAsync(GetSessionStartEventIdCacheKey(projectId, sessionId));
+            if (!cachedEventIds.TryGetValue(GetSessionStartEventIdCacheKey(session.ProjectId, session.SessionId), out string? eventId))
+                continue;
+
+            sessionStartEventIds.Add((session.ProjectId, session.SessionId), eventId);
+            activities.Add(new SessionStartActivity(eventId, session.LastActivityUtc, session.HasEnded));
         }
 
-        return sessionStartEventId;
+        if (activities.Count == 0)
+            return sessionStartEventIds;
+
+        var updatedEventIds = await _eventRepository.UpdateSessionStartLastActivityAsync(activities);
+        var keysToRemove = sessions
+            .Where(s => sessionStartEventIds.TryGetValue((s.ProjectId, s.SessionId), out string? eventId) && (s.HasEnded || !updatedEventIds.Contains(eventId)))
+            .Select(s => GetSessionStartEventIdCacheKey(s.ProjectId, s.SessionId))
+            .ToList();
+        if (keysToRemove.Count > 0)
+            await _cache.RemoveAllAsync(keysToRemove);
+
+        return sessionStartEventIds;
     }
+
+    private sealed record NewSession(EventContext FirstEvent, DateTime LastActivityUtc, bool HasEnded);
+
+    private sealed record SessionActivity(string ProjectId, string SessionId, DateTime LastActivityUtc, bool HasEnded);
 }
