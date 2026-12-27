@@ -10,7 +10,13 @@ public interface IEventRepository : IRepositoryOwnedByOrganizationAndProject<Per
     Task<FindResults<PersistentEvent>> GetByReferenceIdAsync(string projectId, string referenceId);
     Task<PreviousAndNextEventIdResult> GetPreviousAndNextEventIdsAsync(PersistentEvent ev, AppFilter? systemFilter = null, DateTime? utcStart = null, DateTime? utcEnd = null);
     Task<FindResults<PersistentEvent>> GetOpenSessionsAsync(DateTime createdBeforeUtc, CommandOptionsDescriptor<PersistentEvent>? options = null);
-    Task<bool> UpdateSessionStartLastActivityAsync(string id, DateTime lastActivityUtc, bool isSessionEnd = false, bool hasError = false, bool sendNotifications = true);
+
+    /// <summary>
+    /// Records the last activity of many session start events with one read and one write. Returns the ids of the events that were updated;
+    /// an id that is missing from the result does not exist or is not a session start.
+    /// </summary>
+    Task<IReadOnlySet<string>> UpdateSessionStartLastActivityAsync(IReadOnlyCollection<SessionStartActivity> activities, bool sendNotifications = true);
+
     Task<long> RemoveAllByOrganizationAndClientIpAsync(string organizationId, string? clientIpAddress, DateTime? startUtc, DateTime? endUtc, CommandOptionsDescriptor<PersistentEvent>? options = null);
     Task<long> RemoveAllByProjectAndClientIpAsync(string organizationId, string projectId, string clientIpAddress, DateTime? startUtc, DateTime? endUtc, CommandOptionsDescriptor<PersistentEvent>? options = null);
     Task<long> RemoveAllByStackIdsAsync(string[] stackIds);
@@ -33,6 +39,9 @@ public interface IEventRepository : IRepositoryOwnedByOrganizationAndProject<Per
 
 /// <summary>A page of ids. <see cref="NextCursor"/> is null when there are no more pages.</summary>
 public record IdPage(IReadOnlyList<string> Ids, string? NextCursor);
+
+/// <summary>The last activity of the session that the start event belongs to.</summary>
+public sealed record SessionStartActivity(string EventId, DateTime LastActivityUtc, bool IsSessionEnd);
 
 public static class EventRepositoryExtensions
 {
