@@ -1672,6 +1672,39 @@ public sealed partial class ProjectEndpointTests : IntegrationTestsBase
     }
 
     [Theory]
+    [InlineData("GET", true)]
+    [InlineData("PUT", true)]
+    [InlineData("POST", true)]
+    [InlineData("DELETE", true)]
+    [InlineData("GET", false)]
+    [InlineData("PUT", false)]
+    [InlineData("POST", false)]
+    [InlineData("DELETE", false)]
+    public async Task NotificationSettingsAsync_AsAnotherUser_ReturnsNotFoundAndKeepsTheSettings(string method, bool isSameOrganization)
+    {
+        // Arrange
+        var rule = new RateNotification { Events = RateNotificationEvents.Errors, Threshold = 100, WindowMinutes = 5, CooldownMinutes = 60 };
+        var project = await _projectRepository.GetByIdAsync(SampleDataService.TEST_PROJECT_ID);
+        project!.NotificationSettings[TestConstants.UserId] = new NotificationSettings { RateNotifications = [rule] };
+        await _projectRepository.SaveAsync(project, o => o.ImmediateConsistency().Cache());
+
+        // Act
+        await SendRequestAsync(r =>
+        {
+            (isSameOrganization ? r.AsTestOrganizationUser() : r.AsFreeOrganizationUser())
+                .Method(new HttpMethod(method))
+                .AppendPaths("users", TestConstants.UserId, "projects", SampleDataService.TEST_PROJECT_ID, "notifications")
+                .StatusCodeShouldBeNotFound();
+            if (method is "PUT" or "POST")
+                r.Content(new NotificationSettings());
+        });
+
+        // Assert
+        project = await _projectRepository.GetByIdAsync(SampleDataService.TEST_PROJECT_ID);
+        Assert.Equal([rule], project!.NotificationSettings[TestConstants.UserId].RateNotifications);
+    }
+
+    [Theory]
     [InlineData(/* language=json */ """{ "report_new_errors": true }""", 1)]
     [InlineData(/* language=json */ """{ "report_new_errors": true, "rate_notifications": [] }""", 0)]
     public async Task SetNotificationSettingsAsync_ExistingRateNotifications_ChangesRulesOnlyWhenSent(string json, int expectedRules)
