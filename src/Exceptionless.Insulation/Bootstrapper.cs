@@ -173,12 +173,16 @@ public class Bootstrapper
     {
         try
         {
-            _ = new ConnectionFactory { Uri = new Uri(connectionString!) };
+            var uri = new Uri(connectionString!);
+            _ = new ConnectionFactory { Uri = uri };
+
+            // An unescaped "#", "/", or "?" in the password ends the host too early, which leaves the "@" outside the user info.
+            if (uri.UserInfo.Length > 0 || !uri.OriginalString.Contains('@'))
+                return;
         }
-        catch (Exception)
-        {
-            throw new ArgumentException("ConnectionStrings:MessageBus needs a RabbitMQ URI such as amqp://user:password@host:5672/vhost. Set it in ConnectionStrings:RabbitMQ, or as server=\"...\" in ConnectionStrings:MessageBus.");
-        }
+        catch (Exception) { }
+
+        throw new ArgumentException("ConnectionStrings:MessageBus needs a RabbitMQ URI such as amqp://user:password@host:5672/vhost, with special characters percent-encoded. Set it in ConnectionStrings:RabbitMQ, or as server=\"...\" in ConnectionStrings:MessageBus.");
     }
 
     private static void ValidateRedisConnectionString(string name, string? connectionString)

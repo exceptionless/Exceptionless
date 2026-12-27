@@ -89,6 +89,7 @@ public class ConnectionStringTests(ITestOutputHelper output) : TestWithLoggingBa
     [InlineData("MessageBus", "provider=redis;password=hunter2", null, null)]
     [InlineData("Queue", "provider=redis;password=hunter2", null, null)]
     [InlineData("MessageBus", "provider=rabbitmq", "RabbitMQ", "user:hunter2@localhost:5672")]
+    [InlineData("MessageBus", "provider=rabbitmq", "RabbitMQ", "amqp://user:20#hunter2@localhost:5672")]
     [InlineData("MessageBus", "provider=rabbitmq", null, null)]
     public void RegisterServices_MalformedConnectionString_NamesSettingWithoutCredentials(
         string service, string value, string? sharedName, string? sharedValue)
