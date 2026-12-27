@@ -27,18 +27,20 @@ public class EventPostsJob : QueueJobBase<EventPost>
     private readonly EventPostService _eventPostService;
     private readonly EventParserPluginManager _eventParserPluginManager;
     private readonly EventPipeline _eventPipeline;
+    private readonly CheckForDuplicateReferenceIdPlugin _duplicateReferenceIdPlugin;
     private readonly UsageService _usageService;
     private readonly IOrganizationRepository _organizationRepository;
     private readonly IProjectRepository _projectRepository;
     private readonly ITextSerializer _serializer;
     private readonly AppOptions _appOptions;
 
-    public EventPostsJob(IQueue<EventPost> queue, EventPostService eventPostService, EventParserPluginManager eventParserPluginManager, EventPipeline eventPipeline, UsageService usageService, IOrganizationRepository organizationRepository, IProjectRepository projectRepository, ITextSerializer serializer, AppOptions appOptions, TimeProvider timeProvider,
+    public EventPostsJob(IQueue<EventPost> queue, EventPostService eventPostService, EventParserPluginManager eventParserPluginManager, EventPipeline eventPipeline, CheckForDuplicateReferenceIdPlugin duplicateReferenceIdPlugin, UsageService usageService, IOrganizationRepository organizationRepository, IProjectRepository projectRepository, ITextSerializer serializer, AppOptions appOptions, TimeProvider timeProvider,
         IResiliencePolicyProvider resiliencePolicyProvider, ILoggerFactory loggerFactory) : base(queue, timeProvider, resiliencePolicyProvider, loggerFactory)
     {
         _eventPostService = eventPostService;
         _eventParserPluginManager = eventParserPluginManager;
         _eventPipeline = eventPipeline;
+        _duplicateReferenceIdPlugin = duplicateReferenceIdPlugin;
         _usageService = usageService;
         _organizationRepository = organizationRepository;
         _projectRepository = projectRepository;
@@ -194,11 +196,11 @@ public class EventPostsJob : QueueJobBase<EventPost>
             await _usageService.IncrementBlockedAsync(organization.Id, project.Id, discarded);
         }
 
-        int errorCount = 0;
+        var contexts = events.Select(ev => new EventContext(ev, organization, project, ep)).ToList();
         var eventsToRetry = new List<PersistentEvent>();
         try
         {
-            var contexts = await _eventPipeline.RunAsync(events, organization, project, ep);
+            await _eventPipeline.RunAsync(contexts);
             if (!isInternalProject && isDebugLogLevelEnabled)
             {
                 using (_logger.BeginScope(new ExceptionlessState().Value(contexts.Count)))
@@ -206,6 +208,7 @@ public class EventPostsJob : QueueJobBase<EventPost>
             }
 
             await TryRecordUsageAsync(organization, project, contexts, entry.Id, isInternalProject);
+            await _duplicateReferenceIdPlugin.ReleaseReferenceIdsAsync(contexts.Where(c => c.HasError));
 
             foreach (var ctx in contexts)
             {
@@ -221,12 +224,9 @@ public class EventPostsJob : QueueJobBase<EventPost>
                 if (ctx.Exception is MiniValidatorException)
                     continue;
 
-                errorCount++;
-                if (!isSingleEvent)
-                {
-                    // Put this single event back into the queue so we can retry it separately.
+                // Retrying a saved event would save it twice.
+                if (!ctx.IsSaved)
                     eventsToRetry.Add(ctx.Event);
-                }
             }
         }
         catch (Exception ex)
@@ -234,21 +234,22 @@ public class EventPostsJob : QueueJobBase<EventPost>
             if (!isInternalProject)
                 _logger.LogError(ex, "Error processing EventPost {QueueEntryId} {FilePath}: {Message}", entry.Id, payloadPath, ex.Message);
 
+            await _duplicateReferenceIdPlugin.ReleaseReferenceIdsAsync(contexts);
+
             if (ex is ArgumentException || ex is DocumentNotFoundException)
             {
                 await CompleteEntryAsync(entry, ep, createdUtc);
                 return JobResult.Success;
             }
 
-            errorCount++;
-            if (!isSingleEvent)
-                eventsToRetry.AddRange(events);
+            eventsToRetry.AddRange(contexts.Where(c => !c.IsSaved).Select(c => c.Event));
         }
 
-        if (eventsToRetry.Count > 0)
+        // The queue retries a post with a single event. Other events are put back into the queue so each one is retried separately.
+        if (!isSingleEvent && eventsToRetry.Count > 0)
             await AppDiagnostics.PostsRetryTime.TimeAsync(() => RetryEventsAsync(eventsToRetry, ep, entry, project, isInternalProject));
 
-        if (isSingleEvent && errorCount > 0)
+        if (isSingleEvent && eventsToRetry.Count > 0)
             await AbandonEntryAsync(entry);
         else
             await CompleteEntryAsync(entry, ep, createdUtc);
@@ -305,7 +306,8 @@ public class EventPostsJob : QueueJobBase<EventPost>
     {
         try
         {
-            int processedEvents = contexts.Count(c => c.IsProcessed);
+            // A saved event is not retried when a later step fails, so it must be counted here.
+            int processedEvents = contexts.Count(c => c.IsProcessed || c.IsSaved);
 
             // increment the plan usage counters (note: OverageHandler already incremented usage by 1)
             await _usageService.IncrementTotalAsync(organization.Id, project.Id, processedEvents);
