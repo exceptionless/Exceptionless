@@ -20,7 +20,7 @@
     <PackageReference Include="Serilog.Sinks.ExceptionLess" Version="5.0.0" />
     <!-- AWSSDK.Extensions.CborProtocol (via Foundatio.AWS) pins 9.0.5, which has GHSA-vmv3-wvjp-wqpj. -->
     <PackageReference Include="System.Formats.Cbor" Version="11.0.1" />
-    <PackageReference Include="YamlDotNet" Version="18.1.1" />
+    <PackageReference Include="YamlDotNet" Version="18.1.2" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Exceptionless.Core\Exceptionless.Core.csproj" />

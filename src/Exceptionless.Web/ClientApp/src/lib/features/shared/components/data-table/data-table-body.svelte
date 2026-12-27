@@ -338,7 +338,7 @@
                         tabindex={rowClick ? 0 : undefined}
                         onkeydown={rowClick
                             ? (event) => {
-                                  if (event.key === 'Enter' || event.key === ' ') {
+                                  if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) {
                                       event.preventDefault();
                                       const firstCell = row.getVisibleCells()[0];
                                       if (firstCell) {

@@ -14,6 +14,7 @@
     import EventsOverview from '#features/events/components/events-overview.svelte';
     import { buildEventDetailsHref } from '#features/events/components/summary/index.ts';
     import { organization } from '#features/organizations/context.svelte.ts';
+    import { isMissingOrDenied } from '#features/shared/query-problems.ts';
 
     import { getDetailsNavigationOptions, redirectToEventsWithFilter } from '../../redirect-to-events.svelte.ts';
 
@@ -25,6 +26,11 @@
 
     async function handleError(problem: ProblemDetails) {
         if (showBillingDialogOnUpgradeProblem(problem, organization.current)) {
+            return;
+        }
+
+        if (!isMissingOrDenied(problem)) {
+            toast.error('Unable to load event details.');
             return;
         }
 

@@ -24,7 +24,7 @@ Use focused verification while iterating. Do not run broad Svelte validation aft
 
 ## App Rules
 
-- Use explicit `// Arrange`, `// Act`, and `// Assert` sections in JavaScript/TypeScript tests and Storybook play functions. Separate sections with blank lines and keep assertions out of the action.
+- Use explicit `// Arrange`, `// Act`, and `// Assert` sections in JavaScript/TypeScript tests and Storybook play functions. Each test has exactly one of each section. Separate sections with blank lines and keep assertions out of the action.
 - Before adding tests, check existing coverage and name the distinct regression being protected. Extend or parameterize an existing scenario where possible; do not duplicate coverage or test framework/implementation details just to add tests.
 - Prefer Vitest for logic, data matrices, and component state; reserve Playwright for real browser integration, layout, and user journeys. Share expensive setup within a coherent journey using `test.step`, while retaining useful failure diagnostics. Keep representative browser coverage when moving repeated cases to Vitest.
 - Browser shards use isolated application instances and one worker each because some tests change the shared administrator's preferences. New tests must own and clean up their data and must not depend on file order. Use condition-based waits and bounded request assertions; retain intentional observation windows only when testing the absence of repeated work.
@@ -34,6 +34,7 @@ Use focused verification while iterating. Do not run broad Svelte validation aft
 - Use TanStack Query for server state and TanStack Form with Zod for forms.
 - Use `createQueryParameters` from `#shared/query-params/index.ts` for route query parameters instead of ad-hoc URL parsing.
 - Prefer shared components and formatters from `#comp`, `#shared`, and `#lib` before creating new primitives. These are `package.json` subpath imports, so specifiers name the file on disk, such as `#lib/utils.ts`, `#comp/ui/button/index.ts`, or `#comp/logo.svelte`.
+- Use the typography components from `#comp/typography/index.ts`, such as `Muted`, `P`, `H3`, and `A`, instead of raw text elements with text classes.
 - Use installed shadcn-svelte components from `#comp/ui/*`; check `components.json` and the `src/lib/features/shared/components/ui` directory before importing a component.
 
 ## Applying Installed Skills

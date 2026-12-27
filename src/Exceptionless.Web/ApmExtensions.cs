@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text.RegularExpressions;
 using Exceptionless.Core.Services;
+using Exceptionless.Insulation.Security;
 using OpenTelemetry.Logs;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Resources;
@@ -46,6 +47,7 @@ public static partial class ApmExtensions
 
                         return true;
                     });
+                    o.EnrichWithHttpRequest = (activity, _) => activity.RedactRequestPathTokens();
                 });
 
                 b.AddElasticsearchClientInstrumentation(c =>
