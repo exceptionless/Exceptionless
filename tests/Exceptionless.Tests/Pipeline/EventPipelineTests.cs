@@ -1367,7 +1367,7 @@ public sealed class EventPipelineTests : IntegrationTestsBase
     {
         var pipeline = GetService<EventPipeline>();
         var parserPluginManager = GetService<EventParserPluginManager>();
-        var events = parserPluginManager.ParseEvents(await File.ReadAllTextAsync(errorFilePath, TestCancellationToken), 2, "exceptionless/2.0.0.0");
+        var events = parserPluginManager.ParseEvents(Encoding.UTF8.GetBytes(await File.ReadAllTextAsync(errorFilePath, TestCancellationToken)), Encoding.UTF8, 2, "exceptionless/2.0.0.0");
         Assert.NotNull(events);
         Assert.True(events.Count > 0);
 
@@ -1398,7 +1398,7 @@ public sealed class EventPipelineTests : IntegrationTestsBase
         string path = Path.Combine("..", "..", "..", "Pipeline", "Data");
         foreach (string file in Directory.GetFiles(path, "*.json", SearchOption.AllDirectories))
         {
-            var events = parserPluginManager.ParseEvents(await File.ReadAllTextAsync(file, TestCancellationToken), 2, "exceptionless/2.0.0.0");
+            var events = parserPluginManager.ParseEvents(await File.ReadAllBytesAsync(file, TestCancellationToken), Encoding.UTF8, 2, "exceptionless/2.0.0.0");
             Assert.NotNull(events);
             Assert.True(events.Count > 0);
 
@@ -1455,8 +1455,7 @@ public sealed class EventPipelineTests : IntegrationTestsBase
             if (!String.IsNullOrEmpty(eventPostInfo.CharSet))
                 encoding = Encoding.GetEncoding(eventPostInfo.CharSet);
 
-            string input = encoding.GetString(data);
-            var events = parserPluginManager.ParseEvents(input, eventPostInfo.ApiVersion, eventPostInfo.UserAgent);
+            var events = parserPluginManager.ParseEvents(data, encoding, eventPostInfo.ApiVersion, eventPostInfo.UserAgent);
 
             foreach (var ev in events)
             {

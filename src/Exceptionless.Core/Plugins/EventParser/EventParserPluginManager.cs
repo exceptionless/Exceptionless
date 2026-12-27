@@ -1,4 +1,6 @@
-﻿using Exceptionless.Core.Models;
+﻿using System.Text;
+using System.Text.Unicode;
+using Exceptionless.Core.Models;
 using Microsoft.Extensions.Logging;
 
 namespace Exceptionless.Core.Plugins.EventParser;
@@ -14,10 +16,14 @@ public class EventParserPluginManager : PluginManagerBase<IEventParserPlugin>
     }
 
     /// <summary>
-    /// Runs through the formatting plugins to calculate an html summary for the stack based on the event data.
+    /// Returns the events from the first plugin that can parse the input.
     /// </summary>
-    public List<PersistentEvent> ParseEvents(string input, int apiVersion, string? userAgent)
+    public List<PersistentEvent> ParseEvents(byte[] input, Encoding encoding, int apiVersion, string? userAgent)
     {
+        // Decoding replaces invalid UTF-8, which the JSON reader would reject.
+        if (encoding is not UTF8Encoding || !Utf8.IsValid(input))
+            input = Encoding.UTF8.GetBytes(encoding.GetString(input));
+
         string metricPrefix = "events.parse.";
         foreach (var plugin in Plugins.Values.ToList())
         {
