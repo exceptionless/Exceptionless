@@ -51,12 +51,14 @@ public class UsageService : IAssistantUsageRecorder
     private readonly ICacheClient _cache;
     private readonly IMessagePublisher _messagePublisher;
     private readonly NotificationService _notificationService;
+    private readonly BudgetAlertService _budgetAlertService;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger _logger;
     private readonly TimeSpan _bucketSize = TimeSpan.FromMinutes(5);
 
     public UsageService(IOrganizationRepository organizationRepository, IProjectRepository projectRepository, ICacheClient cache, IMessagePublisher messagePublisher,
         NotificationService notificationService,
+        BudgetAlertService budgetAlertService,
         TimeProvider timeProvider,
         ILoggerFactory loggerFactory)
     {
@@ -65,6 +67,7 @@ public class UsageService : IAssistantUsageRecorder
         _cache = cache;
         _messagePublisher = messagePublisher;
         _notificationService = notificationService;
+        _budgetAlertService = budgetAlertService;
         _timeProvider = timeProvider;
         _logger = loggerFactory.CreateLogger<UsageService>();
     }
@@ -271,6 +274,7 @@ public class UsageService : IAssistantUsageRecorder
                     ]);
                     // The bucket can be the last one of the previous month, whose total must not count toward the new month.
                     await _cache.SetAsync(GetTotalCacheKey(bucketUtc, organizationId), usageTotal, TimeSpan.FromHours(8));
+                    await _budgetAlertService.EnqueueDueAlertAsync(organization);
                 }
 
                 await _cache.RemoveAsync(GetOrganizationSetKey(bucketUtc));
