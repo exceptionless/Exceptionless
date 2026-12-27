@@ -145,6 +145,16 @@ export function formatLongDate(value: Date): string {
     });
 }
 
+/**
+ * Formats the full local date and time with the time zone, for timestamp titles and screen reader text.
+ */
+export function formatTimestampTitle(value: Date | string): string {
+    return new Date(value).toLocaleString(undefined, {
+        dateStyle: 'medium',
+        timeStyle: 'long'
+    });
+}
+
 export function getDifferenceInSeconds(value: Date | string): number {
     return (new Date().getTime() - new Date(value).getTime()) / 1000;
 }
