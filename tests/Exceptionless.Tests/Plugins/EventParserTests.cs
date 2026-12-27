@@ -90,6 +90,27 @@ public sealed class EventParserTests : TestWithServices
     }
 
     [Theory]
+    [InlineData("utf-8")]
+    [InlineData("utf-16")]
+    [InlineData("utf-16BE")]
+    [InlineData("utf-32")]
+    public void ParseEvents_JsonWithByteOrderMark_ReturnsEvent(string charSet)
+    {
+        // Arrange
+        /* language=json */
+        const string json = """{"message":"café"}""";
+        var encoding = Encoding.GetEncoding(charSet);
+        byte[] input = [.. encoding.GetPreamble(), .. encoding.GetBytes(json)];
+
+        // Act
+        var events = _parser.ParseEvents(input, encoding, 2, "exceptionless/2.0.0.0");
+
+        // Assert
+        var ev = Assert.Single(events);
+        Assert.Equal("café", ev.Message);
+    }
+
+    [Theory]
     [InlineData("utf-16", "utf-8", "{\"message\":\"coffee\"}")]
     [InlineData("utf-8", "utf-16", "{\"message\":\"coffee\"}")]
     [InlineData("iso-8859-1", "utf-8", "caf\u00E9 failed")]

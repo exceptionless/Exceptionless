@@ -219,6 +219,41 @@ public class EventPostJobTests : IntegrationTestsBase
         Assert.All(events, ev => Assert.False(ev.Data?.ContainsKey("environment") ?? false));
     }
 
+    [Fact]
+    public async Task RunAsync_RetryingUtf16Batch_PreservesMessages()
+    {
+        // Arrange
+        var first = GenerateEvent(type: Event.KnownTypes.Log);
+        first.Message = "Café";
+        var second = GenerateEvent(type: Event.KnownTypes.Log);
+        second.Message = "Zürich";
+        string json = Encoding.UTF8.GetString(_serializer.SerializeToBytes(new List<PersistentEvent> { first, second }));
+        using var stream = new MemoryStream(Encoding.Unicode.GetBytes(json));
+        await _eventPostService.EnqueueAsync(new EventPost(_options.EnableArchive)
+        {
+            OrganizationId = first.OrganizationId,
+            ProjectId = first.ProjectId,
+            ApiVersion = 2,
+            CharSet = "utf-16",
+            MediaType = "application/json",
+            UserAgent = "exceptionless-test"
+        }, stream, TestCancellationToken);
+
+        var services = GetService<IServiceProvider>();
+        var failingPipeline = new FailingPipeline(services, _options, Log);
+        var failingJob = ActivatorUtilities.CreateInstance<EventPostsJob>(services, failingPipeline);
+
+        // Act
+        await failingJob.RunAsync(TestCancellationToken);
+        await _job.RunAsync(TestCancellationToken);
+        await _job.RunAsync(TestCancellationToken);
+        await RefreshDataAsync();
+        var events = (await _eventRepository.GetAllAsync()).Documents;
+
+        // Assert
+        Assert.Equal(["Café", "Zürich"], events.Select(ev => ev.Message).Order(StringComparer.Ordinal));
+    }
+
     private sealed class FailingPipeline(IServiceProvider services, AppOptions options, ILoggerFactory loggerFactory)
         : EventPipeline(services, options, loggerFactory)
     {

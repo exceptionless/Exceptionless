@@ -455,7 +455,6 @@ public class EventHandler(
         // Set the project for the configuration response filter.
         httpContext.Request.SetProject(project);
 
-        string? contentEncoding = httpContext.Request.Headers.TryGetAndReturn(Headers.ContentEncoding);
         var ev = new Event
         {
             Type = !String.IsNullOrEmpty(message.Type) ? message.Type : Event.KnownTypes.Log
@@ -526,19 +525,15 @@ public class EventHandler(
         try
         {
             string mediaType = String.Empty;
-            string charSet = String.Empty;
             if (httpContext.Request.ContentType is not null && MediaTypeHeaderValue.TryParse(httpContext.Request.ContentType, out var contentTypeHeader))
-            {
                 mediaType = contentTypeHeader.MediaType.ToString();
-                charSet = contentTypeHeader.Charset.ToString();
-            }
 
+            // The payload is the event built from the query string, serialized here as uncompressed UTF-8, so the request's charset and content encoding do not apply.
             using var stream = new MemoryStream(ev.GetBytes(serializer));
             await eventPostService.EnqueueAsync(new EventPost(appOptions.EnableArchive)
             {
                 ApiVersion = message.ApiVersion,
-                CharSet = charSet,
-                ContentEncoding = contentEncoding,
+                CharSet = Encoding.UTF8.WebName,
                 IpAddress = httpContext.Request.GetClientIpAddress(),
                 MediaType = mediaType,
                 OrganizationId = project.OrganizationId,
