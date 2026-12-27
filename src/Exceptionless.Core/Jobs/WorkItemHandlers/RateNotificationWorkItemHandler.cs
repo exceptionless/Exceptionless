@@ -68,8 +68,8 @@ public class RateNotificationWorkItemHandler : WorkItemHandlerBase
         {
             Log.LogInformation("Skipping rate notification for project {ProjectId} because user {UserId} cannot receive it", wi.ProjectId, wi.UserId);
 
-            // Start the cooldown anyway, or the rule stays due and is queued again every few minutes.
-            await _rateNotificationService.MarkSentAsync(project.Id, wi.UserId, rule);
+            // The rule stays due, so it would be queued again every minute.
+            await _rateNotificationService.PauseAsync(project.Id, wi.UserId, rule);
             return;
         }
 

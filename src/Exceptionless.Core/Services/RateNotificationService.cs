@@ -28,7 +28,10 @@ public class RateNotificationService(IQueue<WorkItemData> workItemQueue, ICacheC
     private static readonly TimeSpan _sentMarkerLifetime = TimeSpan.FromDays(2);
 
     // Queues a due rule once instead of on every batch of events, and again if it is still due after this long.
-    private static readonly TimeSpan _queueInterval = TimeSpan.FromMinutes(5);
+    private static readonly TimeSpan _queueInterval = TimeSpan.FromMinutes(1);
+
+    // The shortest cooldown.
+    private static readonly TimeSpan _pauseInterval = TimeSpan.FromHours(1);
 
     /// <summary>
     /// Counts the events and queues every rule that reached its threshold and is not cooling down.
@@ -56,17 +59,27 @@ public class RateNotificationService(IQueue<WorkItemData> workItemQueue, ICacheC
             var sentUtc = await cacheClient.GetAllAsync<DateTime>(reached.Keys);
             foreach (var (sentKey, (userId, rule)) in reached.Where(r => !IsCoolingDown(r.Value.Rule, sentUtc[r.Key], utcNow)))
             {
-                if (!await cacheClient.AddAsync($"{sentKey}:queued", true, _queueInterval))
+                string queuedKey = GetQueuedKey(sentKey);
+                if (!await cacheClient.AddAsync(queuedKey, true, _queueInterval))
                     continue;
 
-                await workItemQueue.EnqueueAsync(new RateNotificationWorkItem
+                try
                 {
-                    ProjectId = project.Id,
-                    UserId = userId,
-                    RuleKey = rule.GetKey(),
-                    EventCount = windowCounts[rule.WindowMinutes],
-                    ReachedUtc = utcNow
-                });
+                    await workItemQueue.EnqueueAsync(new RateNotificationWorkItem
+                    {
+                        ProjectId = project.Id,
+                        UserId = userId,
+                        RuleKey = rule.GetKey(),
+                        EventCount = windowCounts[rule.WindowMinutes],
+                        ReachedUtc = utcNow
+                    });
+                }
+                catch
+                {
+                    // Let the next event queue the rule.
+                    await cacheClient.RemoveAsync(queuedKey);
+                    throw;
+                }
             }
         }
     }
@@ -82,6 +95,14 @@ public class RateNotificationService(IQueue<WorkItemData> workItemQueue, ICacheC
     public Task MarkSentAsync(string projectId, string userId, RateNotification rule)
     {
         return cacheClient.SetAsync(GetSentKey(projectId, userId, rule), timeProvider.GetUtcNow().UtcDateTime, _sentMarkerLifetime);
+    }
+
+    /// <summary>
+    /// Stops queueing the rule for an hour, for a user who cannot receive email. The cooldown only starts when an email is sent.
+    /// </summary>
+    public Task PauseAsync(string projectId, string userId, RateNotification rule)
+    {
+        return cacheClient.SetAsync(GetQueuedKey(GetSentKey(projectId, userId, rule)), true, _pauseInterval);
     }
 
     /// <summary>
@@ -108,5 +129,10 @@ public class RateNotificationService(IQueue<WorkItemData> workItemQueue, ICacheC
     private static string GetSentKey(string projectId, string userId, RateNotification rule)
     {
         return $"Project:{projectId}:rate-notification:{userId}:{rule.GetKey()}:sent";
+    }
+
+    private static string GetQueuedKey(string sentKey)
+    {
+        return $"{sentKey}:queued";
     }
 }

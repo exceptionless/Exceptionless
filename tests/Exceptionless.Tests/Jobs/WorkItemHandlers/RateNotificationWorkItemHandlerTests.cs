@@ -203,21 +203,24 @@ public sealed class RateNotificationWorkItemHandlerTests : IntegrationTestsBase
         Assert.Empty(_mailer.RateNotificationCalls);
     }
 
-    [Fact]
-    public async Task RunAsync_UserCannotReceiveEmail_StartsTheCooldown()
+    [Theory]
+    [InlineData(59, 1)]
+    [InlineData(61, 2)]
+    public async Task RunAsync_UserCannotReceiveEmail_PausesTheRuleForAnHourInsteadOfItsCooldown(int minutes, int expectedWorkItems)
     {
         // Arrange
+        await UpdateProjectAsync(p => p.NotificationSettings[UserId].RateNotifications = [_rule with { CooldownMinutes = 1440 }]);
         await UpdateUserAsync(u => u.EmailNotificationsEnabled = false);
         await IngestAsync(Threshold);
         await _workItemJob.RunUntilEmptyAsync(TestCancellationToken);
-        TimeProvider.Advance(TimeSpan.FromMinutes(6));
+        TimeProvider.Advance(TimeSpan.FromMinutes(minutes));
 
         // Act
         await IngestAsync(Threshold);
         var queue = await _workItemQueue.GetQueueStatsAsync();
 
         // Assert
-        Assert.Equal(1, queue.Enqueued);
+        Assert.Equal(expectedWorkItems, queue.Enqueued);
         Assert.Empty(_mailer.RateNotificationCalls);
     }
 
@@ -338,7 +341,9 @@ public sealed class RateNotificationWorkItemHandlerTests : IntegrationTestsBase
         var events = CreateEvents(count, configure);
 
         var contexts = await _pipeline.RunAsync(events, organization!, project!);
-        Assert.All(contexts, context => Assert.True(context.IsProcessed, context.ErrorMessage));
+        if (contexts.FirstOrDefault(context => !context.IsProcessed) is { } failed)
+            throw new InvalidOperationException(failed.ErrorMessage);
+
         return events;
     }
 

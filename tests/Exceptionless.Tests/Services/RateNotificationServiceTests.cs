@@ -125,10 +125,11 @@ public sealed class RateNotificationServiceTests : TestWithServices
     {
         // Arrange
         AddRules(UserId, _rule);
+        TimeProvider.SetUtcNow(_startUtc.AddSeconds(59));
         await SendAsync(errors: 10);
         await SendAsync(errors: 1);
         var lostWorkItems = await DequeueAllAsync();
-        TimeProvider.Advance(TimeSpan.FromMinutes(5).Add(TimeSpan.FromSeconds(1)));
+        TimeProvider.Advance(TimeSpan.FromMinutes(5));
 
         // Act
         await SendAsync(errors: 1);
@@ -136,6 +137,25 @@ public sealed class RateNotificationServiceTests : TestWithServices
         // Assert
         Assert.Equal(10, Assert.Single(lostWorkItems).EventCount);
         Assert.Equal(12, Assert.Single(await DequeueAllAsync()).EventCount);
+    }
+
+    [Fact]
+    public async Task ProcessEventsAsync_QueueFails_QueuesTheRuleWithTheNextEvent()
+    {
+        // Arrange
+        AddRules(UserId, _rule);
+        Exception? failure;
+        using (_workItemQueue.Enqueuing.AddSyncHandler((_, _) => throw new InvalidOperationException("The queue is unavailable.")))
+        {
+            failure = await Record.ExceptionAsync(() => SendAsync(errors: 10));
+        }
+
+        // Act
+        await SendAsync(errors: 1);
+
+        // Assert
+        Assert.IsType<InvalidOperationException>(failure);
+        Assert.Equal(11, Assert.Single(await DequeueAllAsync()).EventCount);
     }
 
     private void AddRules(string userId, params List<RateNotification> rules)
