@@ -3,6 +3,7 @@ using Exceptionless.Core.Models;
 using Exceptionless.Core.Pipeline;
 using Exceptionless.Core.Repositories;
 using Foundatio.Caching;
+using Foundatio.Repositories.Exceptions;
 using Foundatio.Repositories.Utility;
 using Foundatio.Serializer;
 using Microsoft.Extensions.Logging;
@@ -12,6 +13,7 @@ namespace Exceptionless.Core.Plugins.EventProcessor.Default;
 [Priority(70)]
 public sealed class SessionPlugin : EventProcessorPluginBase
 {
+    private const int MaxStartEventSaveFailures = 3;
     private static readonly TimeSpan _sessionTimeout = TimeSpan.FromMinutes(15);
     private readonly ScopedCacheClient _cache;
     private readonly IEventRepository _eventRepository;
@@ -226,7 +228,10 @@ public sealed class SessionPlugin : EventProcessorPluginBase
             }
         }
 
-        await CreateSessionStartEventsAsync(newSessions);
+        // The next event of a session that has no start event starts a new session.
+        var failedSessionIds = await CreateSessionStartEventsAsync(newSessions);
+        foreach (string cacheKey in newIdentitySessionIds.Where(kvp => failedSessionIds.Contains(kvp.Value)).Select(kvp => kvp.Key).ToList())
+            newIdentitySessionIds.Remove(cacheKey);
         if (newIdentitySessionIds.Count > 0)
             await _cache.SetAllAsync(newIdentitySessionIds, _sessionTimeout);
 
@@ -297,28 +302,104 @@ public sealed class SessionPlugin : EventProcessorPluginBase
         return String.Concat(projectId, ":identity:", identity.ToSHA1());
     }
 
-    private async Task CreateSessionStartEventsAsync(IReadOnlyCollection<NewSession> sessions)
+    /// <summary>
+    /// Creates the start events of new sessions. Returns the ids of the sessions that have no start event because creating it failed.
+    /// </summary>
+    private async Task<IReadOnlySet<string>> CreateSessionStartEventsAsync(IReadOnlyCollection<NewSession> sessions)
     {
-        if (sessions.Count == 0)
-            return;
+        var failedSessionIds = sessions.Select(s => s.FirstEvent.Event.GetSessionId()!).ToHashSet(StringComparer.Ordinal);
+        var startEventContexts = new List<EventContext>(sessions.Count);
+        foreach (var session in sessions)
+        {
+            try
+            {
+                var context = session.FirstEvent;
+                var startEvent = context.Event.ToSessionStartEvent(_serializer, _logger, session.LastActivityUtc, session.HasEnded, context.Organization.HasPremiumFeatures, context.IncludePrivateInformation);
+                startEventContexts.Add(new EventContext(startEvent, context.Organization, context.Project));
+            }
+            catch (Exception ex)
+            {
+                // Clients choose their own session ids, so one invalid id must not affect the other sessions.
+                _logger.LogError(ex, "Unable to create session start event: {Message}", ex.Message);
+            }
+        }
 
-        var startEventContexts = sessions.Select(s => new EventContext(
-            s.FirstEvent.Event.ToSessionStartEvent(_serializer, _logger, s.LastActivityUtc, s.HasEnded, s.FirstEvent.Organization.HasPremiumFeatures, s.FirstEvent.IncludePrivateInformation),
-            s.FirstEvent.Organization,
-            s.FirstEvent.Project)).ToList();
-
-        if (_assignToStack.Enabled)
+        if (_assignToStack.Enabled && startEventContexts.Count > 0)
             await _assignToStack.ProcessBatchAsync(startEventContexts);
+
+        foreach (var context in startEventContexts.Where(c => c.HasError))
+            _logger.LogError(context.Exception, "Unable to assign session start event to a stack: {Message}", context.ErrorMessage);
+
+        startEventContexts.RemoveAll(c => c.HasError);
+        if (startEventContexts.Count == 0)
+            return failedSessionIds;
+
         if (_updateStats.Enabled)
             await _updateStats.ProcessBatchAsync(startEventContexts);
-        await _eventRepository.AddAsync(startEventContexts.Select(c => c.Event).ToList());
-        if (_locationPlugin.Enabled)
-            await _locationPlugin.EventBatchProcessedAsync(startEventContexts);
 
-        var startEventIds = sessions.Zip(startEventContexts).ToDictionary(
-            s => GetSessionStartEventIdCacheKey(s.First.FirstEvent.Project.Id, s.First.FirstEvent.Event.GetSessionId()!),
-            s => s.Second.Event.Id);
-        await _cache.SetAllAsync(startEventIds, TimeSpan.FromDays(1));
+        var savedEventIds = await AddSessionStartEventsAsync(startEventContexts.Select(c => c.Event).ToList());
+        startEventContexts.RemoveAll(c => !savedEventIds.Contains(c.Event.Id));
+        if (startEventContexts.Count == 0)
+            return failedSessionIds;
+
+        // Remember the start events before anything else can fail. A session without a known start event gets another one.
+        await _cache.SetAllAsync(startEventContexts.ToDictionary(c => GetSessionStartEventIdCacheKey(c.Project.Id, c.Event.GetSessionId()!), c => c.Event.Id), TimeSpan.FromDays(1));
+        failedSessionIds.ExceptWith(startEventContexts.Select(c => c.Event.GetSessionId()!));
+
+        if (_locationPlugin.Enabled)
+        {
+            try
+            {
+                await _locationPlugin.EventBatchProcessedAsync(startEventContexts);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Unable to queue locations of session start events: {Message}", ex.Message);
+            }
+        }
+
+        return failedSessionIds;
+    }
+
+    private async Task<IReadOnlySet<string>> AddSessionStartEventsAsync(IReadOnlyCollection<PersistentEvent> startEvents)
+    {
+        try
+        {
+            await _eventRepository.AddAsync(startEvents);
+            return startEvents.Select(e => e.Id).ToHashSet(StringComparer.Ordinal);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Unable to save session start events together, saving them one by one: {Message}", ex.Message);
+        }
+
+        int failures = 0;
+        var savedEventIds = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var startEvent in startEvents)
+        {
+            try
+            {
+                await _eventRepository.AddAsync(startEvent);
+            }
+            catch (DuplicateDocumentException)
+            {
+                // The request for all events already saved this one.
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Unable to save session start event: {Message}", ex.Message);
+
+                // Several failures mean that Elasticsearch is not working. Waiting for the rest could take longer than the queue holds this post for us.
+                if (++failures == MaxStartEventSaveFailures)
+                    break;
+
+                continue;
+            }
+
+            savedEventIds.Add(startEvent.Id);
+        }
+
+        return savedEventIds;
     }
 
     /// <summary>
@@ -344,7 +425,18 @@ public sealed class SessionPlugin : EventProcessorPluginBase
         if (activities.Count == 0)
             return sessionStartEventIds;
 
-        var updatedEventIds = await _eventRepository.UpdateSessionStartLastActivityAsync(activities);
+        IReadOnlySet<string> updatedEventIds;
+        try
+        {
+            updatedEventIds = await _eventRepository.UpdateSessionStartLastActivityAsync(activities);
+        }
+        catch (Exception ex)
+        {
+            // The start events still exist, so keep them for the next activity. Ended sessions are forgotten below as usual, because the next activity would undo an end that was saved.
+            _logger.LogError(ex, "Unable to update every session start event: {Message}", ex.Message);
+            updatedEventIds = activities.Select(a => a.EventId).ToHashSet(StringComparer.Ordinal);
+        }
+
         var keysToRemove = sessions
             .Where(s => sessionStartEventIds.TryGetValue((s.ProjectId, s.SessionId), out string? eventId) && (s.HasEnded || !updatedEventIds.Contains(eventId)))
             .Select(s => GetSessionStartEventIdCacheKey(s.ProjectId, s.SessionId))

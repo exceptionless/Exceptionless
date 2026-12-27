@@ -58,7 +58,15 @@ public class EventRepository : RepositoryOwnedByOrganizationAndProject<Persisten
     public async Task<IReadOnlySet<string>> UpdateSessionStartLastActivityAsync(IReadOnlyCollection<SessionStartActivity> activities, bool sendNotifications = true)
     {
         var activitiesById = activities.ToDictionary(a => a.EventId, StringComparer.Ordinal);
-        var events = await GetByIdsAsync(activitiesById.Keys.ToArray());
+        var events = (await GetByIdsAsync(activitiesById.Keys.ToArray())).ToList();
+
+        // Reading many events leaves out the ones that failed to load. Reading one throws, so an event counts as missing only when it really is.
+        foreach (string id in activitiesById.Keys.Except(events.Select(ev => ev.Id), StringComparer.Ordinal).ToList())
+        {
+            if (await GetByIdAsync(id) is { } ev)
+                events.Add(ev);
+        }
+
         var updatedEvents = events.Where(ev => ev.UpdateSessionStart(activitiesById[ev.Id].LastActivityUtc, activitiesById[ev.Id].IsSessionEnd)).ToList();
         if (updatedEvents.Count > 0)
             await SaveAsync(updatedEvents, o => o.Notifications(sendNotifications));
