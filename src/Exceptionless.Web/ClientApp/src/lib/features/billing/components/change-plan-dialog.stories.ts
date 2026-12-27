@@ -162,6 +162,7 @@ function makeOrg(overrides: Partial<ViewOrganization> = {}): ViewOrganization {
         billing_status: 0 as never,
         bonus_events_per_month: 0,
         bonus_expiration: null,
+        budget_alert_thresholds: [],
         card_last4: null,
         created_utc: '2024-01-15T00:00:00Z',
         data: null,

@@ -16,6 +16,7 @@ using Exceptionless.Web.Utility;
 using FluentRest;
 using Foundatio.Repositories;
 using Foundatio.Repositories.Utility;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Net.Http.Headers;
@@ -2840,6 +2841,56 @@ public sealed class OrganizationEndpointTests : IntegrationTestsBase
         Assert.NotNull(updated);
         Assert.Equal(originalOrganization.Name, updated.Name);
         Assert.Equal(originalOrganization.UpdatedUtc, updated.UpdatedUtc);
+    }
+
+    [Fact]
+    public async Task PatchAsync_BudgetAlertThresholds_ChangesThemOnlyWhenGivenAList()
+    {
+        // Arrange
+        var set = await PatchAsync("""{"budget_alert_thresholds":[80,50,80]}""");
+
+        // Act
+        var renamed = await PatchAsync("""{"name":"Renamed Organization"}""");
+        var setToNull = await PatchAsync("""{"budget_alert_thresholds":null}""");
+        var cleared = await PatchAsync("""{"budget_alert_thresholds":[]}""");
+
+        // Assert
+        Assert.Equal([50, 80], set?.BudgetAlertThresholds);
+        Assert.Equal([50, 80], renamed?.BudgetAlertThresholds);
+        Assert.Equal([50, 80], setToNull?.BudgetAlertThresholds);
+        Assert.Equal([], cleared?.BudgetAlertThresholds);
+        Assert.Equal("Renamed Organization", cleared?.Name);
+
+        Task<ViewOrganization?> PatchAsync(string json) => SendRequestAsAsync<ViewOrganization>(r => r
+            .Patch()
+            .AsTestOrganizationUser()
+            .AppendPaths("organizations", SampleDataService.TEST_ORG_ID)
+            .Content(json, "application/json")
+            .StatusCodeShouldBeOk());
+    }
+
+    [Theory]
+    [InlineData("0")]
+    [InlineData("100")]
+    [InlineData("10,20,30,40,50,60")]
+    public async Task PatchAsync_InvalidBudgetAlertThresholds_ReturnsValidationError(string thresholds)
+    {
+        // Arrange
+        string json = $$"""{"budget_alert_thresholds":[{{thresholds}}]}""";
+
+        // Act
+        var problem = await SendRequestAsAsync<HttpValidationProblemDetails>(r => r
+            .Patch()
+            .AsTestOrganizationUser()
+            .AppendPaths("organizations", SampleDataService.TEST_ORG_ID)
+            .Content(json, "application/json")
+            .StatusCodeShouldBeUnprocessableEntity()
+        );
+
+        // Assert
+        Assert.Equal("budget_alert_thresholds", Assert.Single(problem!.Errors).Key);
+        var organization = await _organizationRepository.GetByIdAsync(SampleDataService.TEST_ORG_ID);
+        Assert.Empty(organization!.BudgetAlertThresholds);
     }
 
     [Fact]

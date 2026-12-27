@@ -214,6 +214,12 @@ public class Organization : IData, IOwnedByOrganizationWithIdentity, IHaveDates,
     /// </summary>
     public DataDictionary? Data { get; set; }
 
+    /// <summary>
+    /// Up to five percentages (1-99) of the monthly event allowance, including bonus events, at which members are emailed.
+    /// Empty turns the alerts off.
+    /// </summary>
+    public SortedSet<int> BudgetAlertThresholds { get; set; } = [];
+
     public DateTime CreatedUtc { get; set; }
     public DateTime UpdatedUtc { get; set; }
     public bool IsDeleted { get; set; }
@@ -307,6 +313,12 @@ public class Organization : IData, IOwnedByOrganizationWithIdentity, IHaveDates,
                 yield return new ValidationResult("The suspended by user id cannot be set while an organization is not suspended.",
                     [nameof(SuspendedByUserId)]);
             }
+        }
+
+        if (BudgetAlertThresholds.Count > 5 || BudgetAlertThresholds.Any(t => t is < 1 or > 99))
+        {
+            yield return new ValidationResult("Set up to 5 budget alert thresholds, each between 1 and 99.",
+                [nameof(BudgetAlertThresholds)]);
         }
     }
 }
