@@ -1,9 +1,11 @@
-﻿using Exceptionless.Core.Extensions;
+﻿using System.Collections.Concurrent;
+using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Messaging.Models;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Plugins.EventProcessor;
 using Exceptionless.Core.Plugins.Formatting;
 using Exceptionless.Core.Repositories;
+using Exceptionless.Core.Validation;
 using Foundatio.Lock;
 using Foundatio.Messaging;
 using Foundatio.Repositories;
@@ -39,7 +41,8 @@ public class AssignToStackAction : EventPipelineActionBase
         var stacksById = new Dictionary<string, StackInfo>();
 
         await LoadStacksAsync(contexts);
-        await CreateMissingStacksAsync(contexts);
+        var creationErrors = new ConcurrentQueue<Exception>();
+        await CreateMissingStacksAsync(contexts, creationErrors);
 
         foreach (var ctx in contexts)
         {
@@ -48,7 +51,7 @@ public class AssignToStackAction : EventPipelineActionBase
                 if (stacksBySignatureHash.TryGetValue(ctx.SignatureHash!, out var value))
                     ctx.Stack = value.Stack;
                 else if (ctx is { Stack: null, HasError: false })
-                    await CreateStackAsync(ctx); // The first event with this signature could not create the stack, so try again.
+                    await CreateStackAsync(ctx, creationErrors); // The first event with this signature could not create the stack, so try again.
 
                 if (ctx.Stack is null)
                     continue;
@@ -120,6 +123,11 @@ public class AssignToStackAction : EventPipelineActionBase
             ctx.Event.StackId = ctx.Stack!.Id;
     }
 
+    public override Task ProcessAsync(EventContext ctx)
+    {
+        return Task.CompletedTask;
+    }
+
     /// <summary>
     /// Sets the signature and the existing stack of every event.
     /// </summary>
@@ -157,7 +165,7 @@ public class AssignToStackAction : EventPipelineActionBase
     /// Creates a stack for the first event of every signature that has none. Each stack has its own lock, so waiting for one does not hold up
     /// or fail the others.
     /// </summary>
-    private Task CreateMissingStacksAsync(ICollection<EventContext> contexts)
+    private Task CreateMissingStacksAsync(ICollection<EventContext> contexts, ConcurrentQueue<Exception> creationErrors)
     {
         var signatureHashes = new HashSet<string>(StringComparer.Ordinal);
         var contextsWithoutStack = new List<EventContext>();
@@ -175,10 +183,36 @@ public class AssignToStackAction : EventPipelineActionBase
             }
         }
 
-        return Parallel.ForEachAsync(contextsWithoutStack, new ParallelOptions { MaxDegreeOfParallelism = MaxConcurrentStackCreations }, async (ctx, _) => await CreateStackAsync(ctx));
+        return Parallel.ForEachAsync(contextsWithoutStack, new ParallelOptions { MaxDegreeOfParallelism = MaxConcurrentStackCreations }, async (ctx, _) => await CreateStackAsync(ctx, creationErrors));
     }
 
-    private async Task CreateStackAsync(EventContext ctx)
+    private async Task CreateStackAsync(EventContext ctx, ConcurrentQueue<Exception> creationErrors)
+    {
+        // Waiting for every stack while Elasticsearch is failing could take longer than the queue holds this post for us.
+        if (creationErrors.TryPeek(out var creationError))
+        {
+            ctx.SetError(creationError.Message, creationError);
+            return;
+        }
+
+        try
+        {
+            await FindOrCreateStackAsync(ctx);
+        }
+        catch (Exception ex)
+        {
+            // Only this event is retried. Failing the batch would process events again whose stacks were just created.
+            ctx.Stack = null;
+            ctx.IsNew = false;
+            ctx.SetError(ex.Message, ex);
+
+            // An invalid event says nothing about the other stacks.
+            if (ex is not MiniValidatorException)
+                creationErrors.Enqueue(ex);
+        }
+    }
+
+    private async Task FindOrCreateStackAsync(EventContext ctx)
     {
         string signatureHash = ctx.SignatureHash!;
 
@@ -223,11 +257,6 @@ public class AssignToStackAction : EventPipelineActionBase
 
         if (!success)
             ctx.SetError($"Unable to create new stack: project={ctx.Event.ProjectId} signature={signatureHash}");
-    }
-
-    public override Task ProcessAsync(EventContext ctx)
-    {
-        return Task.CompletedTask;
     }
 
     private sealed class StackInfo
