@@ -28,6 +28,7 @@ public class ConnectionStringTests(ITestOutputHelper output) : TestWithLoggingBa
         { "Cache", "provider=Redis", "Redis", Redis, "redis", Redis },
         { "Cache", "provider=redis;server=ignored:6380", "Redis", Redis, "redis", Redis },
         { "Cache", $"provider=redis;server=\"{Redis}\"", null, null, "redis", Redis },
+        { "Cache", "provider=redis;server=localhost:6379,password=a;b,ssl=true", null, null, "redis", "localhost:6379,password=a;b,ssl=true" },
         { "Cache", $"provider=redis;{Redis}", "Redis", "other:6379,password=b", "redis", Redis },
         { "Cache", "provider=redis;localhost:6379,password=a;server=b", null, null, "redis", "localhost:6379,password=a;server=b" },
         { "Cache", $"{Redis};provider=redis", null, null, "redis", Redis },

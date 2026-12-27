@@ -51,24 +51,24 @@ public static class ConfigurationExtensions
     /// </summary>
     public static string? GetNativeConnectionString(this IConfiguration config, string provider, Dictionary<string, string?> inline)
     {
-        var shared = config.GetConnectionString(provider).ParseConnectionString(defaultKey: "server");
-        return JoinNativeConnectionString(inline)
-            ?? JoinNativeConnectionString(shared)
-            ?? shared.GetValueOrDefault("server")
-            ?? inline.GetValueOrDefault("server");
+        string? native = JoinNativeConnectionString(inline, out bool isServer);
+        string? shared = JoinNativeConnectionString(config.GetConnectionString(provider).ParseConnectionString(defaultKey: "server"), out _);
+        return isServer ? shared ?? native : native ?? shared;
     }
 
     // The key=value parser splits a native value at its first single "=" and unescapes any "==" before it,
-    // or returns the value whole as "server" when it can't.
-    // A "server" after the native value has started belongs to it, such as in a password that contains ";server=".
-    private static string? JoinNativeConnectionString(Dictionary<string, string?> data)
+    // or returns the value whole as "server" when it can't. It also splits at every ";", such as one in a password,
+    // so whatever follows the first pair belongs to the same value.
+    private static string? JoinNativeConnectionString(Dictionary<string, string?> data, out bool isServer)
     {
-        var pairs = data
-            .Where(p => !String.Equals(p.Key, "provider", StringComparison.OrdinalIgnoreCase))
-            .SkipWhile(p => String.Equals(p.Key, "server", StringComparison.OrdinalIgnoreCase))
-            .Select(p => $"{p.Key.Replace("=", "==")}={p.Value}");
+        var pairs = data.Where(p => !String.Equals(p.Key, "provider", StringComparison.OrdinalIgnoreCase)).ToList();
+        isServer = pairs.Count > 0 && String.Equals(pairs[0].Key, "server", StringComparison.OrdinalIgnoreCase);
 
-        string native = String.Join(';', pairs);
+        var segments = pairs.Select(p => $"{p.Key.Replace("=", "==")}={p.Value}");
+        if (isServer)
+            segments = segments.Skip(1).Prepend(pairs[0].Value ?? String.Empty);
+
+        string native = String.Join(';', segments);
         return native.Length > 0 ? native : null;
     }
 
