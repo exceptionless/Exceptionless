@@ -15,6 +15,7 @@ using Exceptionless.Web.Api.Infrastructure;
 using Exceptionless.Web.Models;
 using Exceptionless.Web.Utility;
 using FluentRest;
+using Foundatio.Caching;
 using Foundatio.Repositories;
 using Foundatio.Repositories.Utility;
 using Microsoft.AspNetCore.WebUtilities;
@@ -696,6 +697,45 @@ public sealed class OrganizationEndpointTests : IntegrationTestsBase
             Assert.Equal((total, blocked), (hour.Total, hour.Blocked));
             Assert.Equal((isThrottled, isOverMonthlyLimit), (organization.IsThrottled, organization.IsOverMonthlyLimit));
         }
+    }
+
+    [Fact]
+    public async Task GetAllAsync_OneOrganizationOverRequestLimit_OnlyFlagsThatOrganization()
+    {
+        // Arrange
+        const int requestLimit = 100;
+        int originalRequestLimit = _options.ApiThrottleLimit;
+        var user = await _userRepository.GetByEmailAddressAsync(SampleDataService.TEST_USER_EMAIL);
+        Assert.NotNull(user);
+        user.OrganizationIds.Add(SampleDataService.FREE_ORG_ID);
+        await _userRepository.SaveAsync(user, o => o.ImmediateConsistency().Cache());
+
+        var cache = GetService<ICacheClient>();
+        long periodTicks = TimeProvider.GetUtcNow().UtcDateTime.Floor(TimeSpan.FromMinutes(15)).Ticks;
+        await cache.SetAsync($"api:{SampleDataService.TEST_ORG_ID}:{periodTicks}", requestLimit);
+        await cache.SetAsync($"api:{SampleDataService.FREE_ORG_ID}:{periodTicks}", requestLimit - 1);
+
+        // Act
+        List<ViewOrganization>? organizations;
+        _options.ApiThrottleLimit = requestLimit;
+        try
+        {
+            organizations = await SendRequestAsAsync<List<ViewOrganization>>(r => r
+                .AsGlobalAdminUser()
+                .AppendPath("organizations")
+                .StatusCodeShouldBeOk()
+            );
+        }
+        finally
+        {
+            _options.ApiThrottleLimit = originalRequestLimit;
+        }
+
+        // Assert
+        Assert.NotNull(organizations);
+        Assert.Contains(organizations, o => String.Equals(o.Id, SampleDataService.FREE_ORG_ID, StringComparison.Ordinal));
+        var limitedOrganization = Assert.Single(organizations, o => o.IsOverRequestLimit);
+        Assert.Equal(SampleDataService.TEST_ORG_ID, limitedOrganization.Id);
     }
 
     [Fact]
