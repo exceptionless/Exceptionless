@@ -13,7 +13,7 @@ vi.mock('@foundatiofx/fetchclient', async (importOriginal) => ({
     useFetchClient
 }));
 
-import { login, logout, signup } from './api.svelte';
+import { cancelResetPassword, login, logout, signup } from './api.svelte';
 
 function unauthorized(title: string) {
     return new Response(JSON.stringify({ status: 401, title }), { headers: { 'Content-Type': 'application/problem+json' }, status: 401 });
@@ -43,6 +43,21 @@ describe.each([
         // Assert
         expect(response.status).toBe(401);
         expect(response.problem.errors.general).toEqual([message]);
+    });
+});
+
+describe('cancelResetPassword', () => {
+    it('keeps special characters inside the token', async () => {
+        // Arrange
+        const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(new Response(null, { status: 200 }));
+        useFetchClient.mockReturnValue(new FetchClient({ baseUrl: 'http://localhost/api/v2/', fetch }));
+
+        // Act
+        await cancelResetPassword('a/b?c#d');
+
+        // Assert
+        const request = fetch.mock.calls[0]?.[0] as Request;
+        expect(request.url).toBe('http://localhost/api/v2/auth/cancel-reset-password/a%2Fb%3Fc%23d');
     });
 });
 

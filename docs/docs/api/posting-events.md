@@ -177,7 +177,7 @@ same `reference_id` in the same project within a day. See [Reference IDs](/docs/
 | `402`  | The monthly event limit or five-minute event throttle was reached, or a user token submitted to a suspended organization. See [Limits](/docs/concepts/limits/). |
 | `411`  | Send a body.                                                                                                                                                    |
 | `413`  | Send fewer events per request.                                                                                                                                  |
-| `415`  | Use `Content-Type: application/json` or `text/plain`.                                                                                                           |
+| `415`  | Use `Content-Type: application/json` or `text/plain`, and `Content-Encoding: gzip` or `deflate` if the body is compressed.                                      |
 | `429`  | Slow down until the next 15-minute window. See [Rate limits](/docs/api/#rate-limits).                                                                           |
 | `503`  | The server isn't accepting events right now. Try again in a few minutes.                                                                                        |
 

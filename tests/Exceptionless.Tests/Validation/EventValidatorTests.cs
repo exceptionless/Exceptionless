@@ -1,3 +1,4 @@
+using System.Text;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Plugins.EventParser;
 using Exceptionless.Core.Validation;
@@ -34,7 +35,7 @@ public sealed class EventValidatorTests : TestWithServices
         // Arrange
         string path = Path.Combine("..", "..", "..", "Search", "Data", "event1.json");
         var parserPluginManager = GetService<EventParserPluginManager>();
-        var events = parserPluginManager.ParseEvents(await File.ReadAllTextAsync(path, TestCancellationToken), 2, "exceptionless/2.0.0.0");
+        var events = parserPluginManager.ParseEvents(Encoding.UTF8.GetBytes(await File.ReadAllTextAsync(path, TestCancellationToken)), Encoding.UTF8, 2, "exceptionless/2.0.0.0");
 
         // Act
         var (isValid, _) = await _validator.ValidateAsync(events[0]);

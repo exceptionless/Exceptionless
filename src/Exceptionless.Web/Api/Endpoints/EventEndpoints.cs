@@ -732,6 +732,7 @@ public static class EventEndpoints
         .Produces(StatusCodes.Status202Accepted)
         .ProducesProblem(StatusCodes.Status400BadRequest)
         .ProducesProblem(StatusCodes.Status404NotFound)
+        .ProducesProblem(StatusCodes.Status415UnsupportedMediaType)
         .WithMetadata(new ObsoleteAttribute("Use POST /api/v2/events"))
         .WithMetadata(new RequestBodyContentAttribute("application/json", "text/plain"))
         .WithMetadata(new EndpointDocumentation {
@@ -740,6 +741,7 @@ public static class EventEndpoints
                 ["202"] = "Accepted",
                 ["400"] = "No project id specified and no default project was found.",
                 ["404"] = "No project was found.",
+                ["415"] = "The content type or content encoding is not supported.",
             }
         });
 
@@ -752,6 +754,7 @@ public static class EventEndpoints
         .Produces(StatusCodes.Status413RequestEntityTooLarge)
         .ProducesProblem(StatusCodes.Status400BadRequest)
         .ProducesProblem(StatusCodes.Status404NotFound)
+        .ProducesProblem(StatusCodes.Status415UnsupportedMediaType)
         .WithMetadata(new ObsoleteAttribute("Use POST /api/v2/events"))
         .WithMetadata(new RequestBodyContentAttribute("application/json", "text/plain"))
         .WithMetadata(new EndpointDocumentation {
@@ -760,6 +763,7 @@ public static class EventEndpoints
                 ["202"] = "Accepted",
                 ["400"] = "No project id specified and no default project was found.",
                 ["404"] = "No project was found.",
+                ["415"] = "The content type or content encoding is not supported.",
             }
         });
 
@@ -772,6 +776,7 @@ public static class EventEndpoints
         .Produces(StatusCodes.Status413RequestEntityTooLarge)
         .ProducesProblem(StatusCodes.Status400BadRequest)
         .ProducesProblem(StatusCodes.Status404NotFound)
+        .ProducesProblem(StatusCodes.Status415UnsupportedMediaType)
         .WithMetadata(new ObsoleteAttribute("Use POST /api/v2/events"))
         .WithMetadata(new RequestBodyContentAttribute("application/json", "text/plain"))
         .WithMetadata(new EndpointDocumentation {
@@ -780,6 +785,7 @@ public static class EventEndpoints
                 ["202"] = "Accepted",
                 ["400"] = "No project id specified and no default project was found.",
                 ["404"] = "No project was found.",
+                ["415"] = "The content type or content encoding is not supported.",
             }
         });
 
@@ -792,6 +798,7 @@ public static class EventEndpoints
         .Produces(StatusCodes.Status413RequestEntityTooLarge)
         .ProducesProblem(StatusCodes.Status400BadRequest)
         .ProducesProblem(StatusCodes.Status404NotFound)
+        .ProducesProblem(StatusCodes.Status415UnsupportedMediaType)
         .WithSummary("Submit event by POST")
         .WithDescription("""
             You can create an event by posting any uncompressed or compressed (gzip or deflate) string or json object. If we know how to handle it we will create a new event. If none of the JSON properties match the event object then we will create a new event and place your JSON object into the events data collection.
@@ -821,6 +828,7 @@ public static class EventEndpoints
                 ["202"] = "Accepted",
                 ["400"] = "No project id specified and no default project was found.",
                 ["404"] = "No project was found.",
+                ["415"] = "The content type or content encoding is not supported.",
             }
         });
 
@@ -832,6 +840,7 @@ public static class EventEndpoints
         .Produces(StatusCodes.Status413RequestEntityTooLarge)
         .ProducesProblem(StatusCodes.Status400BadRequest)
         .ProducesProblem(StatusCodes.Status404NotFound)
+        .ProducesProblem(StatusCodes.Status415UnsupportedMediaType)
         .WithSummary("Submit event by POST for a specific project")
         .WithDescription("""
             You can create an event by posting any uncompressed or compressed (gzip or deflate) string or json object. If we know how to handle it we will create a new event. If none of the JSON properties match the event object then we will create a new event and place your JSON object into the events data collection.
@@ -862,6 +871,7 @@ public static class EventEndpoints
                 ["202"] = "Accepted",
                 ["400"] = "No project id specified and no default project was found.",
                 ["404"] = "No project was found.",
+                ["415"] = "The content type or content encoding is not supported.",
             }
         });
 
@@ -897,6 +907,10 @@ public static class EventEndpoints
 
         if (httpContext.Request.ContentLength is <= 0)
             return Microsoft.AspNetCore.Http.Results.StatusCode(StatusCodes.Status202Accepted);
+
+        var contentEncodingResult = ApiValidation.ValidateContentEncoding(httpContext.Request);
+        if (contentEncodingResult is not null)
+            return contentEncodingResult;
 
         return (await mediator.InvokeAsync<Result>(new SubmitEventByPost(projectId, apiVersion, httpContext.Request.GetClientUserAgent(), httpContext))).ToHttpResult(resultMapper);
     }
