@@ -1,5 +1,14 @@
 import { ProblemDetails } from '@foundatiofx/fetchclient';
+import { isHttpError } from '@sveltejs/kit';
 import { toast } from 'svelte-sonner';
+
+import { isUpgradeRequired } from '#features/billing/upgrade-required.svelte.ts';
+
+/** True when only a refresh failed, so the loaded data can stay on screen. A 403, 404 or upgrade prompt still has to be handled. */
+export function canKeepLoadedData({ error, isRefetchError }: { error: unknown; isRefetchError: boolean }): boolean {
+    const isDenied = error instanceof ProblemDetails && error.status === 403;
+    return isRefetchError && !isDenied && !isHttpError(error, 404) && !isUpgradeRequired(error);
+}
 
 /** Tells the user why the API rejected a list query, such as an unsupported search filter. */
 export function showInvalidQueryProblem(error: unknown): boolean {
