@@ -357,6 +357,7 @@ public class UsageService : IAssistantUsageRecorder
                         GetBucketDeletedCacheKey(bucketUtc, project.OrganizationId, projectId)
                     });
 
+                    // The bucket can be the last one of the previous month, whose total must not count toward the new month.
                     await _cache.SetAsync(GetTotalCacheKey(bucketUtc, project.OrganizationId, projectId), usage.Total, TimeSpan.FromHours(8));
 
                     // Project configuration changes have their own save path and should remain the source of ProjectChanged messages.

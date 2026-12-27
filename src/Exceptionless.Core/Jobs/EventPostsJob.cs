@@ -205,7 +205,7 @@ public class EventPostsJob : QueueJobBase<EventPost>
                     _logger.LogDebug("Ran {@Value} events through the pipeline: id={QueueEntryId} success={SuccessCount} error={ErrorCount}", contexts.Count, entry.Id, contexts.Count(r => r.IsProcessed), contexts.Count(r => r.HasError));
             }
 
-            await RecordUsageAsync(organization, project, contexts, entry.Id, isInternalProject);
+            await TryRecordUsageAsync(organization, project, contexts, entry.Id, isInternalProject);
 
             foreach (var ctx in contexts)
             {
@@ -301,7 +301,7 @@ public class EventPostsJob : QueueJobBase<EventPost>
         }
     }
 
-    private async Task RecordUsageAsync(Organization organization, Project project, ICollection<EventContext> contexts, string queueEntryId, bool isInternalProject)
+    private async Task TryRecordUsageAsync(Organization organization, Project project, ICollection<EventContext> contexts, string queueEntryId, bool isInternalProject)
     {
         try
         {
