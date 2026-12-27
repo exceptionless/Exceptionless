@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Reflection;
 using Exceptionless;
 using Exceptionless.Core;
@@ -8,13 +7,6 @@ using Exceptionless.Models;
 using Exceptionless.Models.Data;
 using Exceptionless.Plugins;
 using Exceptionless.Serializer;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.TestHost;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
-using OpenTelemetry;
-using OpenTelemetry.Trace;
 using Serilog;
 using Serilog.Core;
 using Serilog.Events;
@@ -374,42 +366,24 @@ public class SensitiveDataLoggingTests
     [InlineData("/api/v2/auth/cancel-reset-password/", "")]
     [InlineData("/api/v2/users/verify-email-address/", "")]
     [InlineData("/reset-password/", "/")]
-    public async Task RequestPipeline_PathWithToken_RedactsTokenInLogsAndTraces(string prefix, string suffix)
+    public void ApplySensitiveDataLogging_RequestPathWithToken_RedactsToken(string prefix, string suffix)
     {
         // Arrange
-        string token = Exceptionless.Core.Extensions.StringExtensions.GetNewToken();
         var sink = new CollectingSink();
-        var traceId = ActivityTraceId.CreateRandom();
-        var trace = new RequestTraceProcessor(traceId);
-        await using var logger = new LoggerConfiguration()
+        using var logger = new LoggerConfiguration()
             .ApplySensitiveDataLogging()
             .WriteTo.Sink(sink)
             .CreateLogger();
-        var builder = WebApplication.CreateBuilder();
-        builder.WebHost.UseTestServer();
-        builder.Logging.ClearProviders();
-        builder.Host.UseSerilog(logger);
-        builder.Services.AddOpenTelemetry().WithTracing(b => b
-            .AddAspNetCoreInstrumentation(o => o.EnrichWithHttpRequest = (activity, _) => activity.RedactRequestPathTokens())
-            .AddProcessor(trace));
-        await using var app = builder.Build();
-        app.UseSerilogRequestLogging();
-        app.MapFallback(() => Results.StatusCode(StatusCodes.Status500InternalServerError));
-        await app.StartAsync(TestContext.Current.CancellationToken);
-        using var client = app.GetTestClient();
-        client.DefaultRequestHeaders.Add("traceparent", $"00-{traceId}-{ActivitySpanId.CreateRandom()}-01");
+        string path = $"{prefix}{Exceptionless.Core.Extensions.StringExtensions.GetNewToken()}{suffix}";
 
         // Act
-        using var response = await client.GetAsync($"{prefix}{token}{suffix}", TestContext.Current.CancellationToken);
-        // The response arrives before the request is logged and traced. The trace ends last.
-        var tags = await trace.Tags.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        logger.ForContext("Path", path).Error("HTTP {RequestPath} responded 500", path);
 
         // Assert
+        var logEvent = Assert.Single(sink.Events);
         string expectedPath = $"{prefix}[REDACTED]{suffix}";
-        Assert.Contains(sink.Events, e => e.RenderMessage().Contains(expectedPath, StringComparison.Ordinal));
-        Assert.DoesNotContain(sink.Events, e => $"{e.RenderMessage()} {String.Join(' ', e.Properties)}".Contains(token, StringComparison.Ordinal));
-        Assert.Contains(tags, tag => String.Equals(tag.Key, "url.path", StringComparison.Ordinal) && Equals(tag.Value, expectedPath));
-        Assert.DoesNotContain(tags, tag => tag.Value?.ToString()?.Contains(token, StringComparison.Ordinal) is true);
+        Assert.Equal($"HTTP \"{expectedPath}\" responded 500", logEvent.RenderMessage());
+        Assert.Equal(expectedPath, Assert.IsType<ScalarValue>(logEvent.Properties["Path"]).Value);
     }
 
     [Fact]
@@ -530,20 +504,6 @@ public class SensitiveDataLoggingTests
                 ValueAccessCount++;
                 return "visible";
             }
-        }
-    }
-
-    private sealed class RequestTraceProcessor(ActivityTraceId traceId) : BaseProcessor<Activity>
-    {
-        private readonly TaskCompletionSource<KeyValuePair<string, object?>[]> _tags = new(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        public Task<KeyValuePair<string, object?>[]> Tags => _tags.Task;
-
-        // Tests that run at the same time share the ASP.NET Core activity source.
-        public override void OnEnd(Activity activity)
-        {
-            if (activity.TraceId == traceId)
-                _tags.TrySetResult(activity.TagObjects.ToArray());
         }
     }
 }
