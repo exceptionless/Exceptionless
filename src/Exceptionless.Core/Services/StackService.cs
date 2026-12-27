@@ -12,6 +12,7 @@ public record StackUsageKey(string OrganizationId, string ProjectId, string Stac
 
 public class StackService
 {
+    private const int MaxConcurrentSaves = 10;
     private readonly ILogger<UsageService> _logger;
     private readonly IStackRepository _stackRepository;
     private readonly ICacheClient _cache;
@@ -44,21 +45,36 @@ public class StackService
 
     public async Task SaveStackUsagesAsync(bool sendNotifications = true, CancellationToken cancellationToken = default)
     {
-        string occurrenceSetCacheKey = GetStackOccurrenceSetCacheKey();
-        var stackUsageSet = await _cache.GetListAsync<StackUsageKey>(occurrenceSetCacheKey);
+        var stackUsageSet = await _cache.GetListAsync<StackUsageKey>(GetStackOccurrenceSetCacheKey());
         if (!stackUsageSet.HasValue)
             return;
 
-        foreach (var usage in stackUsageSet.Value)
+        foreach (var usages in stackUsageSet.Value.Chunk(MaxConcurrentSaves))
         {
             if (cancellationToken.IsCancellationRequested)
                 break;
 
-            string organizationId = usage.OrganizationId;
-            string projectId = usage.ProjectId;
-            string stackId = usage.StackId;
+            // Every stack is in this one list and the in-memory cache cannot change a list from several threads, so only the work on each stack's own keys runs concurrently.
+            await _cache.ListRemoveAsync(GetStackOccurrenceSetCacheKey(), usages);
+            var unsavedUsages = await Task.WhenAll(usages.Select(usage => SaveStackUsageAsync(usage, sendNotifications)));
 
-            var removeFromSetTask = _cache.ListRemoveAsync(occurrenceSetCacheKey, new StackUsageKey(organizationId, projectId, stackId));
+            foreach (var unsavedUsage in unsavedUsages.OfType<PendingStackUsage>())
+                await RestoreStackUsageAsync(unsavedUsage);
+        }
+    }
+
+    /// <summary>
+    /// Moves the pending occurrences of one stack to its document. Returns what must be put back when that fails, and never throws, so that no other stack of the group is affected.
+    /// </summary>
+    private async Task<PendingStackUsage?> SaveStackUsageAsync(StackUsageKey usage, bool sendNotifications)
+    {
+        (string organizationId, string projectId, string stackId) = usage;
+        var occurrenceMinDate = DateTime.MinValue;
+        var occurrenceMaxDate = DateTime.MinValue;
+        int takenCount = 0;
+
+        try
+        {
             string countCacheKey = GetStackOccurrenceCountCacheKey(stackId);
             var countTask = _cache.GetAsync<long>(countCacheKey, 0);
             string minDateCacheKey = GetStackOccurrenceMinDateCacheKey(stackId);
@@ -66,50 +82,53 @@ public class StackService
             string maxDateCacheKey = GetStackOccurrenceMaxDateCacheKey(stackId);
             var maxDateTask = _cache.GetUnixTimeMillisecondsAsync(maxDateCacheKey, _timeProvider.GetUtcNow().UtcDateTime);
 
-            await Task.WhenAll(
-                removeFromSetTask,
-                countTask,
-                minDateTask,
-                maxDateTask
-            );
+            await Task.WhenAll(countTask, minDateTask, maxDateTask);
+            occurrenceMinDate = minDateTask.Result;
+            occurrenceMaxDate = maxDateTask.Result;
 
             int occurrenceCount = (int)countTask.Result;
+            if (occurrenceCount > 0)
+            {
+                await _cache.DecrementAsync(countCacheKey, occurrenceCount, _expireTimeout);
+                takenCount = occurrenceCount;
+            }
+
+            await _cache.RemoveAllAsync([minDateCacheKey, maxDateCacheKey]);
             if (occurrenceCount <= 0)
-            {
-                await _cache.RemoveAllAsync([minDateCacheKey, maxDateCacheKey]);
-                continue;
-            }
+                return null;
 
-            await Task.WhenAll(
-                _cache.RemoveAllAsync([minDateCacheKey, maxDateCacheKey]),
-                _cache.DecrementAsync(countCacheKey, occurrenceCount, _expireTimeout)
-            );
+            if (!await _stackRepository.IncrementEventCounterAsync(organizationId, projectId, stackId, occurrenceMinDate, occurrenceMaxDate, occurrenceCount, sendNotifications))
+                return new PendingStackUsage(usage, occurrenceMinDate, occurrenceMaxDate, takenCount);
 
-            var occurrenceMinDate = minDateTask.Result;
-            var occurrenceMaxDate = maxDateTask.Result;
-            bool shouldRetry = false;
-            try
-            {
-                if (!await _stackRepository.IncrementEventCounterAsync(organizationId, projectId, stackId, occurrenceMinDate, occurrenceMaxDate, occurrenceCount, sendNotifications))
-                {
-                    shouldRetry = true;
-                    await IncrementStackUsageAsync(organizationId, projectId, stackId, occurrenceMinDate, occurrenceMaxDate, occurrenceCount);
-                }
-                else
-                {
-                    _logger.LogTrace("Increment event count {OccurrenceCount} for organization:{OrganizationId} project:{ProjectId} stack:{StackId} with Min Date:{OccurrenceMinDate} Max Date:{OccurrenceMaxDate}", occurrenceCount, organizationId, projectId, stackId, occurrenceMinDate, occurrenceMaxDate);
-                }
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Error incrementing event count for organization: {OrganizationId} project:{ProjectId} stack:{StackId}", organizationId, projectId, stackId);
-                if (!shouldRetry)
-                {
-                    await IncrementStackUsageAsync(organizationId, projectId, stackId, occurrenceMinDate, occurrenceMaxDate, occurrenceCount);
-                }
-            }
+            _logger.LogTrace("Increment event count {OccurrenceCount} for organization:{OrganizationId} project:{ProjectId} stack:{StackId} with Min Date:{OccurrenceMinDate} Max Date:{OccurrenceMaxDate}", occurrenceCount, organizationId, projectId, stackId, occurrenceMinDate, occurrenceMaxDate);
+            return null;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error incrementing event count for organization: {OrganizationId} project:{ProjectId} stack:{StackId}: {Message}", organizationId, projectId, stackId, ex.Message);
+            return new PendingStackUsage(usage, occurrenceMinDate, occurrenceMaxDate, takenCount);
         }
     }
+
+    private async Task RestoreStackUsageAsync(PendingStackUsage pendingUsage)
+    {
+        (var usage, var minOccurrenceDateUtc, var maxOccurrenceDateUtc, int count) = pendingUsage;
+
+        try
+        {
+            // Without a count the cache still holds the occurrences, and only the list entry is missing.
+            if (count > 0)
+                await IncrementStackUsageAsync(usage.OrganizationId, usage.ProjectId, usage.StackId, minOccurrenceDateUtc, maxOccurrenceDateUtc, count);
+            else
+                await _cache.ListAddAsync(GetStackOccurrenceSetCacheKey(), usage);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error restoring event count {OccurrenceCount} for organization: {OrganizationId} project:{ProjectId} stack:{StackId}: {Message}", count, usage.OrganizationId, usage.ProjectId, usage.StackId, ex.Message);
+        }
+    }
+
+    private sealed record PendingStackUsage(StackUsageKey Usage, DateTime MinOccurrenceDateUtc, DateTime MaxOccurrenceDateUtc, int Count);
 
     internal static string GetStackOccurrenceSetCacheKey()
     {
