@@ -188,8 +188,8 @@ public sealed class OpenApiSnapshotTests : IClassFixture<AppWebHostFactory>
         AssertArrayResponseSchema(paths, "/api/v2/projects/{projectId}/webhooks", "WebHook");
 
         AssertRequiredJsonRequestBody(paths, "/api/v1/error/{id}", "patch", "UpdateEvent");
-        AssertRequiredJsonRequestBody(paths, "/api/v2/organizations/{id}", "patch", "NewOrganization");
-        AssertRequiredJsonRequestBody(paths, "/api/v2/organizations/{id}", "put", "NewOrganization");
+        AssertRequiredJsonRequestBody(paths, "/api/v2/organizations/{id}", "patch", "UpdateOrganization");
+        AssertRequiredJsonRequestBody(paths, "/api/v2/organizations/{id}", "put", "UpdateOrganization");
         AssertRequiredJsonRequestBody(paths, "/api/v2/projects/{id}", "patch", "UpdateProject");
         AssertRequiredJsonRequestBody(paths, "/api/v2/projects/{id}", "put", "UpdateProject");
         AssertRequiredJsonRequestBody(paths, "/api/v2/tokens/{id}", "patch", "UpdateToken");

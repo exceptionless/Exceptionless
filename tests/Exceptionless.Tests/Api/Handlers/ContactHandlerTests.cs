@@ -117,6 +117,11 @@ public sealed class ContactHandlerTests : TestWithServices
             return Task.CompletedTask;
         }
 
+        public Task SendOrganizationBudgetAlertAsync(User user, Organization organization, OrganizationBudgetAlert alert)
+        {
+            return Task.CompletedTask;
+        }
+
         public Task SendOrganizationPaymentFailedAsync(User owner, Organization organization)
         {
             return Task.CompletedTask;

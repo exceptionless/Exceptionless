@@ -141,4 +141,18 @@ public class OrganizationSerializerTests : TestWithServices
         Assert.Equal("EX_SMALL", result.PlanId);
         Assert.Equal(10000, result.MaxEventsPerMonth);
     }
+
+    [Fact]
+    public void Deserialize_SavedBeforeBudgetAlerts_HasNoThresholds()
+    {
+        // Arrange
+        const string json = """{"id":"550000000000000000000005","name":"Legacy"}""";
+
+        // Act
+        var organization = _serializer.Deserialize<Organization>(json);
+
+        // Assert
+        Assert.NotNull(organization);
+        Assert.Empty(organization.BudgetAlertThresholds);
+    }
 }

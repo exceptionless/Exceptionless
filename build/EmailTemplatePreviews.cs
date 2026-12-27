@@ -201,6 +201,14 @@ static IReadOnlyCollection<EmailPreview> GetPreviews()
             "[Engineering] Payment failed! Update billing information to avoid service interruption!",
             "Engineering",
             $"{appUrl}/organization/organization-1/billing")),
+        new("organization-budget-alert", "Budget alert", new OrganizationBudgetAlertEmail(
+            "[Engineering] Budget Alert: 80% of monthly event allowance used",
+            "Engineering",
+            80,
+            12150,
+            15000,
+            $"{appUrl}/organization/organization-1/usage",
+            $"{appUrl}/account/notifications")),
         new("organization-trial-ending", "Trial ending", new OrganizationTrialEndingEmail(
             "[Engineering] Your free trial ends soon",
             "Engineering",
