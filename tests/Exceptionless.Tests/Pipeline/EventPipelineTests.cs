@@ -1080,6 +1080,25 @@ public sealed class EventPipelineTests : IntegrationTestsBase
     }
 
     [Fact]
+    public async Task RunAsync_UnknownStackIdInBatch_OnlyFailsThatEvent()
+    {
+        // Arrange
+        var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
+        var project = _projectData.GenerateSampleProject();
+        var utcNow = TimeProvider.GetUtcNow();
+        PersistentEvent CreateEvent(string? stackId = null) => _eventData.GenerateEvent(organizationId: organization.Id, projectId: project.Id, stackId: stackId, occurrenceDate: utcNow, generateTags: false, generateData: false, type: Event.KnownTypes.Log, source: "valid");
+
+        // Act
+        var contexts = await _pipeline.RunAsync([CreateEvent(), CreateEvent(TestConstants.StackId), CreateEvent()], organization, project);
+        await RefreshDataAsync();
+
+        // Assert
+        Assert.Equal([false, true, false], contexts.Select(c => c.HasError));
+        Assert.Equal("Invalid StackId.", contexts.ElementAt(1).ErrorMessage);
+        Assert.Equal(2, (await _eventRepository.CountAsync()).Total);
+    }
+
+    [Fact]
     public async Task EnsureSingleRegressionAsync()
     {
         var utcNow = DateTime.UtcNow;
