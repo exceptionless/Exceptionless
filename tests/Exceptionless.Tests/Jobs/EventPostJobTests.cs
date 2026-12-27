@@ -11,7 +11,10 @@ using Exceptionless.Core.Plugins.EventProcessor;
 using Exceptionless.Core.Queues.Models;
 using Exceptionless.Core.Repositories;
 using Exceptionless.Core.Services;
+using Exceptionless.DateTimeExtensions;
 using Exceptionless.Tests.Utility;
+using Foundatio.Caching;
+using Foundatio.Jobs;
 using Foundatio.Queues;
 using Foundatio.Repositories;
 using Foundatio.Serializer;
@@ -252,6 +255,27 @@ public class EventPostJobTests : IntegrationTestsBase
 
         // Assert
         Assert.Equal(["Café", "Zürich"], events.Select(ev => ev.Message).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task RunAsync_RecordingUsageFails_DoesNotSaveEventsTwice()
+    {
+        // Arrange
+        var utcNow = TimeProvider.GetUtcNow();
+        TimeProvider.SetUtcNow(utcNow);
+        int usageBucket = utcNow.UtcDateTime.Floor(TimeSpan.FromMinutes(5)).ToEpoch();
+        var cache = GetService<ICacheClient>();
+        // The usage service adds the organization to this list, which fails while the key holds text.
+        await cache.SetAsync($"usage:{usageBucket}:organizations", "not a list");
+        await EnqueueEventPostAsync([GenerateEvent(type: Event.KnownTypes.Log), GenerateEvent(type: Event.KnownTypes.Log)]);
+
+        // Act
+        await _job.RunUntilEmptyAsync(TestCancellationToken);
+        await RefreshDataAsync();
+
+        // Assert
+        Assert.Equal(2, await _eventRepository.CountAsync());
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _usageService.IncrementTotalAsync(TestConstants.OrganizationId, TestConstants.ProjectId));
     }
 
     private sealed class FailingPipeline(IServiceProvider services, AppOptions options, ILoggerFactory loggerFactory)
