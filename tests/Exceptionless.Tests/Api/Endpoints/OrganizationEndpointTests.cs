@@ -2870,12 +2870,13 @@ public sealed class OrganizationEndpointTests : IntegrationTestsBase
     }
 
     [Theory]
-    [InlineData(0)]
-    [InlineData(100)]
-    public async Task PatchAsync_InvalidBudgetAlertThreshold_ReturnsValidationError(int threshold)
+    [InlineData("0")]
+    [InlineData("100")]
+    [InlineData("10,20,30,40,50,60")]
+    public async Task PatchAsync_InvalidBudgetAlertThresholds_ReturnsValidationError(string thresholds)
     {
         // Arrange
-        string json = $$"""{"budget_alert_thresholds":[{{threshold}}]}""";
+        string json = $$"""{"budget_alert_thresholds":[{{thresholds}}]}""";
 
         // Act
         var problem = await SendRequestAsAsync<HttpValidationProblemDetails>(r => r

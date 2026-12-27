@@ -16,12 +16,13 @@ describe('ProjectEventLimitCard', () => {
     });
 
     it.each([
-        { current: undefined, entered: '2500', expected: 2500 },
-        { current: 2500, entered: '', expected: null }
-    ])('saves $expected when "$entered" is entered', async ({ current, entered, expected }) => {
+        { current: undefined, entered: '2500', expected: 2500, sampling: true },
+        { current: 2500, entered: '', expected: null, sampling: true },
+        { current: 2500, entered: '3000', expected: 3000, sampling: undefined }
+    ])('saves $expected when "$entered" is entered and sampling is $sampling', async ({ current, entered, expected, sampling }) => {
         // Arrange
         const user = userEvent.setup();
-        render(ProjectEventLimitCard, { project: { event_sampling_enabled: true, id: 'project-id', max_events_per_month: current } as ViewProject });
+        render(ProjectEventLimitCard, { project: { event_sampling_enabled: sampling, id: 'project-id', max_events_per_month: current } as ViewProject });
         const input = screen.getByLabelText('Maximum events per month');
 
         // Act

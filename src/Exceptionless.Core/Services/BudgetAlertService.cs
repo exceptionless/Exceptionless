@@ -16,8 +16,8 @@ namespace Exceptionless.Core.Services;
 /// An alert stays due until the worker has queued every email and marks it sent, so each usage save is another chance
 /// to recover a lost work item. A crash can repeat an email, but it cannot drop an alert for the rest of the month.
 /// An alert that was not sent before the month ended is dropped because the allowance has reset.
-/// The last alert is kept with its event count, so a raised allowance makes a threshold due again only if that count is
-/// below it now, and a lowered allowance still sends a higher threshold.
+/// The last alert is kept for the organization and for each member. A threshold that its event count already reached is
+/// not sent again, unless a changed allowance puts usage past a higher threshold than the one sent.
 /// </remarks>
 public class BudgetAlertService(IQueue<WorkItemData> workItemQueue, ICacheClient cacheClient, TimeProvider timeProvider, ILogger<BudgetAlertService> logger)
 {
@@ -51,15 +51,11 @@ public class BudgetAlertService(IQueue<WorkItemData> workItemQueue, ICacheClient
 
         var monthUtc = timeProvider.GetUtcNow().UtcDateTime.StartOfMonth();
         int currentEventCount = organization.GetUsage(monthUtc, timeProvider).Total;
-        int threshold = organization.BudgetAlertThresholds.LastOrDefault(t => IsReached(currentEventCount, t));
+        int threshold = organization.BudgetAlertThresholds.LastOrDefault(t => IsReached(currentEventCount, eventLimit, t));
         if (threshold == 0)
             return null;
 
-        var lastAlert = await cacheClient.GetAsync<OrganizationBudgetAlert?>(GetSentKey(organization.Id, monthUtc), null);
-        if (lastAlert is not null && threshold <= lastAlert.Threshold && IsReached(lastAlert.CurrentEventCount, threshold))
-            return null;
-
-        return new OrganizationBudgetAlert
+        var alert = new OrganizationBudgetAlert
         {
             MonthUtc = monthUtc,
             Threshold = threshold,
@@ -67,17 +63,17 @@ public class BudgetAlertService(IQueue<WorkItemData> workItemQueue, ICacheClient
             EventLimit = eventLimit
         };
 
-        bool IsReached(long eventCount, int percentage) => eventCount * 100 >= (long)eventLimit * percentage;
+        return await IsSentAsync(GetSentKey(organization.Id, monthUtc), alert) ? null : alert;
     }
 
     public Task<bool> IsSentToUserAsync(string organizationId, OrganizationBudgetAlert alert, string userId)
     {
-        return cacheClient.ExistsAsync(GetSentKey(organizationId, alert, userId));
+        return IsSentAsync(GetSentKey(organizationId, alert.MonthUtc, userId), alert);
     }
 
     public Task MarkSentToUserAsync(string organizationId, OrganizationBudgetAlert alert, string userId)
     {
-        return cacheClient.SetAsync(GetSentKey(organizationId, alert, userId), true, _sentMarkerLifetime);
+        return cacheClient.SetAsync(GetSentKey(organizationId, alert.MonthUtc, userId), alert, _sentMarkerLifetime);
     }
 
     public Task MarkSentAsync(string organizationId, OrganizationBudgetAlert alert)
@@ -85,13 +81,26 @@ public class BudgetAlertService(IQueue<WorkItemData> workItemQueue, ICacheClient
         return cacheClient.SetAsync(GetSentKey(organizationId, alert.MonthUtc), alert, _sentMarkerLifetime);
     }
 
+    private async Task<bool> IsSentAsync(string sentKey, OrganizationBudgetAlert alert)
+    {
+        var lastAlert = await cacheClient.GetAsync<OrganizationBudgetAlert?>(sentKey, null);
+        return lastAlert is not null
+            && IsReached(lastAlert.CurrentEventCount, alert.EventLimit, alert.Threshold)
+            && (alert.Threshold <= lastAlert.Threshold || alert.EventLimit == lastAlert.EventLimit);
+    }
+
+    private static bool IsReached(long eventCount, long eventLimit, int threshold)
+    {
+        return eventCount * 100 >= eventLimit * threshold;
+    }
+
     private static string GetSentKey(string organizationId, DateTime monthUtc)
     {
         return $"Organization:{organizationId}:budget-alert:{monthUtc:yyyyMM}:sent";
     }
 
-    private static string GetSentKey(string organizationId, OrganizationBudgetAlert alert, string userId)
+    private static string GetSentKey(string organizationId, DateTime monthUtc, string userId)
     {
-        return $"{GetSentKey(organizationId, alert.MonthUtc)}:{alert.EventLimit}:{alert.Threshold}:{userId}";
+        return $"{GetSentKey(organizationId, monthUtc)}:{userId}";
     }
 }

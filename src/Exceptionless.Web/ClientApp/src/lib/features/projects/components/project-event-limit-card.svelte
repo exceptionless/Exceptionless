@@ -32,7 +32,8 @@
 
     const form = createForm(() => ({
         defaultValues: {
-            event_sampling_enabled: project.event_sampling_enabled,
+            // An older API instance omits the field during a rolling deploy.
+            event_sampling_enabled: project.event_sampling_enabled ?? false,
             max_events_per_month: project.max_events_per_month ?? null
         } as ProjectEventLimitFormData,
         validators: {

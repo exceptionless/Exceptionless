@@ -31,7 +31,8 @@
 
     const form = createForm(() => ({
         defaultValues: {
-            thresholds: organization.budget_alert_thresholds.join(', ')
+            // An older API instance omits the field during a rolling deploy.
+            thresholds: organization.budget_alert_thresholds?.join(', ') ?? ''
         } as BudgetAlertFormData,
         validators: {
             onSubmit: BudgetAlertSchema,
@@ -94,7 +95,7 @@
                             aria-describedby="budget-alert-thresholds-help"
                         />
                         <Field.Description id="budget-alert-thresholds-help">
-                            Comma-separated whole numbers from 1 to 99. Leave empty to turn alerts off.
+                            Up to 5 comma-separated whole numbers from 1 to 99. Leave empty to turn alerts off.
                         </Field.Description>
                         <Field.Error errors={mapFieldErrors(field.state.meta.errors)} />
                     </Field.Field>

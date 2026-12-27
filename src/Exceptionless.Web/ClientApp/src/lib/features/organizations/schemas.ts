@@ -5,10 +5,10 @@ import { SuspensionCode } from './models';
 export { type NewOrganizationFormData, NewOrganizationSchema } from '#generated/schemas.ts';
 
 export const BudgetAlertSchema = object({
-    thresholds: string().refine(
-        (value) => parseBudgetAlertThresholds(value).every((threshold) => Number.isInteger(threshold) && threshold >= 1 && threshold <= 99),
-        'Use whole-number percentages from 1 to 99.'
-    )
+    thresholds: string().refine((value) => {
+        const thresholds = parseBudgetAlertThresholds(value);
+        return thresholds.length <= 5 && thresholds.every((threshold) => Number.isInteger(threshold) && threshold >= 1 && threshold <= 99);
+    }, 'Use up to 5 whole-number percentages from 1 to 99.')
 });
 export type BudgetAlertFormData = Infer<typeof BudgetAlertSchema>;
 

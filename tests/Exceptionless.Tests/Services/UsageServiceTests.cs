@@ -25,6 +25,7 @@ public sealed class UsageServiceTests : IntegrationTestsBase
     private readonly IOrganizationRepository _organizationRepository;
     private readonly IProjectRepository _projectRepository;
     private readonly UsageService _usageService;
+    private readonly BudgetAlertService _budgetAlertService;
     private readonly NotificationService _notificationService;
     private readonly BillingPlans _plans;
 
@@ -33,6 +34,7 @@ public sealed class UsageServiceTests : IntegrationTestsBase
         TimeProvider.SetUtcNow(new DateTime(2015, 2, 13, 0, 0, 0, DateTimeKind.Utc));
         Log.SetLogLevel<OrganizationRepository>(LogLevel.Information);
         _usageService = GetService<UsageService>();
+        _budgetAlertService = GetService<BudgetAlertService>();
         _notificationService = GetService<NotificationService>();
         _organizationRepository = GetService<IOrganizationRepository>();
         _projectRepository = GetService<IProjectRepository>();
@@ -414,7 +416,7 @@ public sealed class UsageServiceTests : IntegrationTestsBase
             GetService<ICacheClient>(),
             GetService<IMessagePublisher>(),
             _notificationService,
-            GetService<BudgetAlertService>(),
+            _budgetAlertService,
             TimeProvider,
             GetService<ILoggerFactory>());
         await usageService.RecordAssistantUsageAsync(organization.Id, new AssistantUsageIncrement
@@ -724,7 +726,7 @@ public sealed class UsageServiceTests : IntegrationTestsBase
             cache,
             publisher,
             _notificationService,
-            GetService<BudgetAlertService>(),
+            _budgetAlertService,
             TimeProvider,
             GetService<ILoggerFactory>());
         var published = new AsyncCountdownEvent(1);

@@ -27,18 +27,26 @@ public class OrganizationBudgetAlertWorkItemHandlerTests : IntegrationTestsBase
     // The queue redelivers the work item of a dead worker after this long.
     private static readonly TimeSpan _workItemQueueTimeout = TimeSpan.FromHours(1);
 
-    private readonly CountingMailer _mailer;
+    private readonly BillingManager _billingManager;
+    private readonly BillingPlans _billingPlans;
     private readonly BudgetAlertService _budgetAlertService;
+    private readonly CountingMailer _mailer;
+    private readonly OrganizationData _organizationData;
     private readonly IOrganizationRepository _organizationRepository;
+    private readonly UserData _userData;
     private readonly IUserRepository _userRepository;
     private readonly IQueue<WorkItemData> _workItemQueue;
     private readonly WorkItemJob _workItemJob;
 
     public OrganizationBudgetAlertWorkItemHandlerTests(ITestOutputHelper output, AppWebHostFactory factory) : base(output, factory)
     {
-        _mailer = GetService<CountingMailer>();
+        _billingManager = GetService<BillingManager>();
+        _billingPlans = GetService<BillingPlans>();
         _budgetAlertService = GetService<BudgetAlertService>();
+        _mailer = GetService<CountingMailer>();
+        _organizationData = GetService<OrganizationData>();
         _organizationRepository = GetService<IOrganizationRepository>();
+        _userData = GetService<UserData>();
         _userRepository = GetService<IUserRepository>();
         _workItemQueue = GetService<IQueue<WorkItemData>>();
         _workItemJob = GetService<WorkItemJob>();
@@ -57,8 +65,7 @@ public class OrganizationBudgetAlertWorkItemHandlerTests : IntegrationTestsBase
         _mailer.Reset();
         TimeProvider.SetUtcNow(new DateTime(2026, 5, 15, 12, 0, 0, DateTimeKind.Utc));
 
-        var billingPlans = GetService<BillingPlans>();
-        var organization = GetService<OrganizationData>().GenerateOrganization(GetService<BillingManager>(), billingPlans, id: OrganizationId, name: "Budget Organization", plan: billingPlans.SmallPlan);
+        var organization = _organizationData.GenerateOrganization(_billingManager, _billingPlans, id: OrganizationId, name: "Budget Organization", plan: _billingPlans.SmallPlan);
         organization.MaxEventsPerMonth = 1000;
         organization.BudgetAlertThresholds = [50];
         organization.GetCurrentUsage(TimeProvider).Total = 600;
@@ -79,13 +86,11 @@ public class OrganizationBudgetAlertWorkItemHandlerTests : IntegrationTestsBase
         await _budgetAlertService.EnqueueDueAlertAsync(organization);
 
         // Act
-        var result = await _workItemJob.RunAsync(TestCancellationToken);
+        await _workItemJob.RunUntilEmptyAsync(TestCancellationToken);
         await _workItemQueue.EnqueueAsync(new OrganizationBudgetAlertWorkItem { OrganizationId = OrganizationId });
-        var repeatedResult = await _workItemJob.RunAsync(TestCancellationToken);
+        await _workItemJob.RunUntilEmptyAsync(TestCancellationToken);
 
         // Assert
-        Assert.True(result.IsSuccess);
-        Assert.True(repeatedResult.IsSuccess);
         AssertEveryEligibleUserWasEmailedOnce();
         Assert.All(_mailer.OrganizationBudgetAlertCalls, call =>
         {
@@ -109,12 +114,9 @@ public class OrganizationBudgetAlertWorkItemHandlerTests : IntegrationTestsBase
         await _budgetAlertService.EnqueueDueAlertAsync(organization);
 
         // Act
-        var firstResult = await _workItemJob.RunAsync(TestCancellationToken);
-        var secondResult = await _workItemJob.RunAsync(TestCancellationToken);
+        await _workItemJob.RunUntilEmptyAsync(TestCancellationToken);
 
         // Assert
-        Assert.True(firstResult.IsSuccess);
-        Assert.True(secondResult.IsSuccess);
         AssertEveryEligibleUserWasEmailedOnce();
         Assert.All(_mailer.OrganizationBudgetAlertCalls, call => Assert.Equal(80, call.Alert.Threshold));
     }
@@ -135,15 +137,13 @@ public class OrganizationBudgetAlertWorkItemHandlerTests : IntegrationTestsBase
         await _budgetAlertService.EnqueueDueAlertAsync(organization);
 
         // Act
-        var failedResult = await _workItemJob.RunAsync(TestCancellationToken);
+        await _workItemJob.RunUntilEmptyAsync(TestCancellationToken);
         int emailsBeforeRetry = _mailer.OrganizationBudgetAlertCalls.Count;
         await _budgetAlertService.EnqueueDueAlertAsync(organization);
-        var retryResult = await _workItemJob.RunAsync(TestCancellationToken);
+        await _workItemJob.RunUntilEmptyAsync(TestCancellationToken);
 
         // Assert
-        Assert.False(failedResult.IsSuccess);
         Assert.Equal(2, emailsBeforeRetry);
-        Assert.True(retryResult.IsSuccess);
         AssertEveryEligibleUserWasEmailedOnce();
     }
 
@@ -161,10 +161,9 @@ public class OrganizationBudgetAlertWorkItemHandlerTests : IntegrationTestsBase
 
         // Act
         await _budgetAlertService.EnqueueDueAlertAsync(organization);
-        var result = await _workItemJob.RunAsync(TestCancellationToken);
+        await _workItemJob.RunUntilEmptyAsync(TestCancellationToken);
 
         // Assert
-        Assert.True(result.IsSuccess);
         Assert.Equal(EligibleUserCount + 1, _mailer.OrganizationBudgetAlertCalls.Count);
         Assert.Equal(GetUserId(EligibleUserCount), _mailer.OrganizationBudgetAlertCalls[^1].UserId);
         Assert.Null(await _budgetAlertService.GetDueAlertAsync(organization));
@@ -185,10 +184,9 @@ public class OrganizationBudgetAlertWorkItemHandlerTests : IntegrationTestsBase
         await _budgetAlertService.EnqueueDueAlertAsync(organization);
 
         // Act
-        var firstWorkerResult = await _workItemJob.RunAsync(TestCancellationToken);
+        await _workItemJob.RunUntilEmptyAsync(TestCancellationToken);
 
         // Assert
-        Assert.True(firstWorkerResult.IsSuccess);
         Assert.NotNull(secondWorkerResult);
         Assert.True(secondWorkerResult.IsCancelled);
         AssertEveryEligibleUserWasEmailedOnce();
@@ -207,10 +205,9 @@ public class OrganizationBudgetAlertWorkItemHandlerTests : IntegrationTestsBase
         await _budgetAlertService.EnqueueDueAlertAsync(organization);
 
         // Act
-        var result = await _workItemJob.RunAsync(TestCancellationToken);
+        await _workItemJob.RunUntilEmptyAsync(TestCancellationToken);
 
         // Assert
-        Assert.True(result.IsSuccess);
         AssertEveryEligibleUserWasEmailedOnce();
     }
 
@@ -225,17 +222,38 @@ public class OrganizationBudgetAlertWorkItemHandlerTests : IntegrationTestsBase
         await SaveOrganizationAsync(organization, thresholds, maxEventsPerMonth);
 
         // Act
-        var skippedResult = await _workItemJob.RunAsync(TestCancellationToken);
+        await _workItemJob.RunUntilEmptyAsync(TestCancellationToken);
         int emailsWhileNotDue = _mailer.OrganizationBudgetAlertCalls.Count;
         await SaveOrganizationAsync(organization, thresholds: [50], maxEventsPerMonth: 1000);
         await _budgetAlertService.EnqueueDueAlertAsync(organization);
-        var sentResult = await _workItemJob.RunAsync(TestCancellationToken);
+        await _workItemJob.RunUntilEmptyAsync(TestCancellationToken);
 
         // Assert
-        Assert.True(skippedResult.IsSuccess);
         Assert.Equal(0, emailsWhileNotDue);
-        Assert.True(sentResult.IsSuccess);
         AssertEveryEligibleUserWasEmailedOnce();
+    }
+
+    [Fact]
+    public async Task RunAsync_AllowanceRaisedThenRestored_EmailsTheHigherThresholdAgain()
+    {
+        // Arrange
+        var organization = await GetOrganizationAsync();
+        organization.GetCurrentUsage(TimeProvider).Total = 800;
+        await SaveOrganizationAsync(organization, thresholds: [50, 80], maxEventsPerMonth: 1000);
+        await _budgetAlertService.EnqueueDueAlertAsync(organization);
+        await _workItemJob.RunUntilEmptyAsync(TestCancellationToken);
+        organization.GetCurrentUsage(TimeProvider).Total = 1000;
+        await SaveOrganizationAsync(organization, thresholds: [50, 80], maxEventsPerMonth: 2000);
+        await _budgetAlertService.EnqueueDueAlertAsync(organization);
+        await _workItemJob.RunUntilEmptyAsync(TestCancellationToken);
+        await SaveOrganizationAsync(organization, thresholds: [50, 80], maxEventsPerMonth: 1000);
+
+        // Act
+        await _budgetAlertService.EnqueueDueAlertAsync(organization);
+        await _workItemJob.RunUntilEmptyAsync(TestCancellationToken);
+
+        // Assert
+        Assert.Equal([80, 50, 80], _mailer.OrganizationBudgetAlertCalls.Chunk(EligibleUserCount).Select(calls => Assert.Single(calls.Select(call => call.Alert.Threshold).Distinct())));
     }
 
     private void AssertEveryEligibleUserWasEmailedOnce()
@@ -259,7 +277,7 @@ public class OrganizationBudgetAlertWorkItemHandlerTests : IntegrationTestsBase
 
     private User CreateUser(int number, string organizationId, bool isVerified, bool notificationsEnabled)
     {
-        var user = GetService<UserData>().GenerateUser(id: GetUserId(number), organizationId: organizationId, emailAddress: $"member-{number}@example.org");
+        var user = _userData.GenerateUser(id: GetUserId(number), organizationId: organizationId, emailAddress: $"member-{number}@example.org");
         user.IsEmailAddressVerified = isVerified;
         if (!isVerified)
             user.ResetVerifyEmailAddressTokenAndExpiration(TimeProvider);

@@ -17,12 +17,13 @@ describe('parseBudgetAlertThresholds', () => {
 
 describe('BudgetAlertSchema', () => {
     it.each([
-        ['1, 99', true],
+        ['1, 25, 50, 75, 99', true],
         ['', true],
         ['0', false],
         ['100', false],
         ['50.5', false],
-        ['50%', false]
+        ['50%', false],
+        ['10, 20, 30, 40, 50, 60', false]
     ])('validates %j', (thresholds, expected) => {
         // Arrange
         const formData = { thresholds };

@@ -18,7 +18,7 @@ public sealed class BudgetAlertServiceTests : TestWithServices
     {
         TimeProvider.SetUtcNow(new DateTime(2026, 5, 15, 12, 2, 0, DateTimeKind.Utc));
         _budgetAlertService = GetService<BudgetAlertService>();
-        _cache = Assert.IsType<InMemoryCacheClient>(GetService<ICacheClient>());
+        _cache = (InMemoryCacheClient)GetService<ICacheClient>();
         _workItemQueue = GetService<IQueue<WorkItemData>>();
     }
 
@@ -160,7 +160,7 @@ public sealed class BudgetAlertServiceTests : TestWithServices
         await SendDueAlertAsync(organization);
 
         // Act
-        organization.BudgetAlertThresholds = [25, 50, 90];
+        organization.BudgetAlertThresholds = [25, 84, 90];
         var afterChange = await _budgetAlertService.GetDueAlertAsync(organization);
         organization.GetCurrentUsage(TimeProvider).Total = 900;
         var afterMoreUsage = await _budgetAlertService.GetDueAlertAsync(organization);
