@@ -46,6 +46,8 @@ public class UsageService : IAssistantUsageRecorder
         ];
     }
 
+    private const int PendingUsageKeysPerRead = 1000;
+
     private readonly IOrganizationRepository _organizationRepository;
     private readonly IProjectRepository _projectRepository;
     private readonly ICacheClient _cache;
@@ -452,13 +454,80 @@ public class UsageService : IAssistantUsageRecorder
 
     public async Task<UsageInfoResponse> GetUsageAsync(string organizationId, string? projectId = null)
     {
-        var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
+        if (projectId is null)
+        {
+            var organizationUsage = await GetOrganizationUsageAsync([organizationId]);
+            return organizationUsage.GetValueOrDefault(organizationId) ?? throw new UsageServiceException($"Organization '{organizationId}' not found.");
+        }
 
+        var projectUsage = await GetProjectUsageAsync([projectId]);
+        return projectUsage.GetValueOrDefault(projectId) ?? throw new UsageServiceException($"Project '{projectId}' not found.");
+    }
+
+    /// <summary>
+    /// Gets saved and pending usage by organization id. The number of cache calls does not depend on the number of organizations. Organizations that do not exist are left out.
+    /// </summary>
+    public async Task<IReadOnlyDictionary<string, UsageInfoResponse>> GetOrganizationUsageAsync(IReadOnlyCollection<string> organizationIds)
+    {
+        var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
+        var pendingBucketsUtc = await GetPendingBucketsAsync("usage:last-organization-save", utcNow);
+        var organizations = await _organizationRepository.GetByIdsAsync(organizationIds.ToArray(), o => o.Cache());
+        var throttled = await GetThrottledAsync(utcNow, organizations.Select(o => o.Id));
+
+        var usages = new List<PendingUsage>(organizations.Count);
+        foreach (var organization in organizations)
+        {
+            organization.TrimUsage(_timeProvider);
+            usages.Add(new PendingUsage(organization.Id, null, new UsageInfoResponse
+            {
+                IsThrottled = throttled.Contains(organization.Id),
+                CurrentUsage = organization.GetCurrentUsage(_timeProvider),
+                CurrentHourUsage = organization.GetCurrentHourlyUsage(_timeProvider)
+            }));
+        }
+
+        await AddPendingUsageAsync(usages, pendingBucketsUtc);
+        return usages.ToDictionary(u => u.OrganizationId, u => u.Usage, StringComparer.Ordinal);
+    }
+
+    /// <summary>
+    /// Gets saved and pending usage by project id. The number of cache calls does not depend on the number of projects. Projects that do not exist are left out.
+    /// </summary>
+    public async Task<IReadOnlyDictionary<string, UsageInfoResponse>> GetProjectUsageAsync(IReadOnlyCollection<string> projectIds)
+    {
+        var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
+        var pendingBucketsUtc = await GetPendingBucketsAsync("usage:last-project-save", utcNow);
+        var projects = await _projectRepository.GetByIdsAsync(projectIds.ToArray(), o => o.Cache());
+        var throttled = await GetThrottledAsync(utcNow, projects.Select(p => p.OrganizationId));
+
+        var usages = new List<PendingUsage>(projects.Count);
+        foreach (var project in projects)
+        {
+            project.TrimUsage(_timeProvider);
+            usages.Add(new PendingUsage(project.OrganizationId, project.Id, new UsageInfoResponse
+            {
+                IsThrottled = throttled.Contains(project.OrganizationId),
+                CurrentUsage = project.GetCurrentUsage(_timeProvider),
+                CurrentHourUsage = project.GetCurrentHourlyUsage(_timeProvider)
+            }));
+        }
+
+        await AddPendingUsageAsync(usages, pendingBucketsUtc);
+        return usages.ToDictionary(u => u.ProjectId!, u => u.Usage, StringComparer.Ordinal);
+    }
+
+    private sealed record PendingUsage(string OrganizationId, string? ProjectId, UsageInfoResponse Usage);
+
+    /// <summary>
+    /// Gets the buckets whose counters have not been saved yet, including the current one.
+    /// </summary>
+    private async Task<IReadOnlyCollection<DateTime>> GetPendingBucketsAsync(string lastUsageSaveCacheKey, DateTime utcNow)
+    {
         // default to checking just the previous bucket
         var lastUsageSave = utcNow.Subtract(_bucketSize).Floor(_bucketSize);
 
         // last usage save is the last time we processed usage
-        var lastUsageSaveCache = await _cache.GetAsync<DateTime>(projectId is null ? "usage:last-organization-save" : "usage:last-project-save");
+        var lastUsageSaveCache = await _cache.GetAsync<DateTime>(lastUsageSaveCacheKey);
         if (lastUsageSaveCache.HasValue)
             lastUsageSave = lastUsageSaveCache.Value.Add(_bucketSize);
 
@@ -466,67 +535,52 @@ public class UsageService : IAssistantUsageRecorder
         var startOfMonthUtc = utcNow.StartOfMonth();
         var bucketUtc = lastUsageSave.IsAfter(startOfMonthUtc) ? lastUsageSave : startOfMonthUtc;
         var currentBucketUtc = utcNow.Floor(_bucketSize);
-        var isThrottled = await _cache.GetAsync<bool>(GetThrottledKey(currentBucketUtc, organizationId));
 
-        UsageInfoResponse usage;
-        if (projectId is null)
-        {
-            var organization = await _organizationRepository.GetByIdAsync(organizationId, o => o.Cache());
-            if (organization is null)
-                throw new UsageServiceException($"Organization '{organizationId}' not found.");
-
-            organization.TrimUsage(_timeProvider);
-
-            usage = new UsageInfoResponse
-            {
-                IsThrottled = isThrottled?.Value ?? false,
-                CurrentUsage = organization.GetCurrentUsage(_timeProvider),
-                CurrentHourUsage = organization.GetCurrentHourlyUsage(_timeProvider)
-            };
-        }
-        else
-        {
-            var project = await _projectRepository.GetByIdAsync(projectId, o => o.Cache());
-            if (project is null)
-                throw new UsageServiceException($"Project '{projectId}' not found.");
-
-            project.TrimUsage(_timeProvider);
-
-            usage = new UsageInfoResponse
-            {
-                IsThrottled = isThrottled?.Value ?? false,
-                CurrentUsage = project.GetCurrentUsage(_timeProvider),
-                CurrentHourUsage = project.GetCurrentHourlyUsage(_timeProvider)
-            };
-        }
-
+        var bucketsUtc = new List<DateTime>();
         while (bucketUtc <= currentBucketUtc)
         {
-            // get current bucket counters
-            var bucketTotal = await _cache.GetAsync<int>(GetBucketTotalCacheKey(bucketUtc, organizationId, projectId));
-            usage.CurrentUsage.Total += bucketTotal?.Value ?? 0;
-            usage.CurrentHourUsage.Total += bucketTotal?.Value ?? 0;
-
-            var bucketBlocked = await _cache.GetAsync<int>(GetBucketBlockedCacheKey(bucketUtc, organizationId, projectId));
-            usage.CurrentUsage.Blocked += bucketBlocked?.Value ?? 0;
-            usage.CurrentHourUsage.Blocked += bucketBlocked?.Value ?? 0;
-
-            var bucketDiscarded = await _cache.GetAsync<int>(GetBucketDiscardedCacheKey(bucketUtc, organizationId, projectId));
-            usage.CurrentUsage.Discarded += bucketDiscarded?.Value ?? 0;
-            usage.CurrentHourUsage.Discarded += bucketDiscarded?.Value ?? 0;
-
-            var bucketTooBig = await _cache.GetAsync<int>(GetBucketTooBigCacheKey(bucketUtc, organizationId, projectId));
-            usage.CurrentUsage.TooBig += bucketTooBig?.Value ?? 0;
-            usage.CurrentHourUsage.TooBig += bucketTooBig?.Value ?? 0;
-
-            var bucketDeleted = await _cache.GetAsync<int>(GetBucketDeletedCacheKey(bucketUtc, organizationId, projectId));
-            usage.CurrentUsage.Deleted += bucketDeleted?.Value ?? 0;
-            usage.CurrentHourUsage.Deleted += bucketDeleted?.Value ?? 0;
-
+            bucketsUtc.Add(bucketUtc);
             bucketUtc = bucketUtc.Add(_bucketSize);
         }
 
-        return usage;
+        return bucketsUtc;
+    }
+
+    private async Task<IReadOnlySet<string>> GetThrottledAsync(DateTime utcNow, IEnumerable<string> organizationIds)
+    {
+        var organizationIdsByKey = organizationIds.Distinct(StringComparer.Ordinal).ToDictionary(id => GetThrottledKey(utcNow, id), StringComparer.Ordinal);
+        var throttled = await _cache.GetAllAsync<bool>(organizationIdsByKey.Keys);
+        return throttled
+            .Where(kvp => kvp.Value is { HasValue: true, Value: true })
+            .Select(kvp => organizationIdsByKey[kvp.Key])
+            .ToHashSet(StringComparer.Ordinal);
+    }
+
+    private async Task AddPendingUsageAsync(IReadOnlyCollection<PendingUsage> usages, IReadOnlyCollection<DateTime> bucketsUtc)
+    {
+        var counters = new List<(string Key, Action<int> Add)>(usages.Count * bucketsUtc.Count * 5);
+        foreach (var (organizationId, projectId, usage) in usages)
+        {
+            var month = usage.CurrentUsage;
+            var hour = usage.CurrentHourUsage;
+            foreach (var bucketUtc in bucketsUtc)
+            {
+                counters.Add((GetBucketTotalCacheKey(bucketUtc, organizationId, projectId), value => { month.Total += value; hour.Total += value; }));
+                counters.Add((GetBucketBlockedCacheKey(bucketUtc, organizationId, projectId), value => { month.Blocked += value; hour.Blocked += value; }));
+                counters.Add((GetBucketDiscardedCacheKey(bucketUtc, organizationId, projectId), value => { month.Discarded += value; hour.Discarded += value; }));
+                counters.Add((GetBucketTooBigCacheKey(bucketUtc, organizationId, projectId), value => { month.TooBig += value; hour.TooBig += value; }));
+                counters.Add((GetBucketDeletedCacheKey(bucketUtc, organizationId, projectId), value => { month.Deleted += value; hour.Deleted += value; }));
+            }
+        }
+
+        // Keep each command small so one large list does not hold up other cache clients.
+        var values = await Task.WhenAll(counters.Select(c => c.Key).Chunk(PendingUsageKeysPerRead).Select(keys => _cache.GetAllAsync<int>(keys)));
+        for (int index = 0; index < counters.Count; index++)
+        {
+            var (key, add) = counters[index];
+            if (values[index / PendingUsageKeysPerRead].TryGetValue(key, out var value) && value.HasValue)
+                add(value.Value);
+        }
     }
 
     public async Task<int> GetEventsLeftAsync(string organizationId)
