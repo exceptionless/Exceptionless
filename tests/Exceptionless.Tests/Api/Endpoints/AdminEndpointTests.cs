@@ -7,6 +7,7 @@ using Exceptionless.Core.Billing;
 using Exceptionless.Core.Migrations;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Repositories;
+using Exceptionless.Core.Services;
 using Exceptionless.Core.Utility;
 using Exceptionless.Tests.Extensions;
 using Exceptionless.Tests.Utility;
@@ -335,6 +336,70 @@ public class AdminEndpointTests : IntegrationTestsBase
         Assert.NotNull(cleared);
         Assert.Equal(initial.ConfiguredEnabled, cleared.Enabled);
         Assert.False(cleared.IsOverridden);
+    }
+
+    [Fact]
+    public async Task UpdateEventSubmissionSettingsAsync_FirstSavedSettings_StopsFollowingEventPosts()
+    {
+        // Arrange
+        Task PostEventAsync(HttpStatusCode expectedStatusCode) => SendRequestAsync(request => request
+            .Post()
+            .AsTestOrganizationClientUser()
+            .AppendPath("events")
+            .Content("simple string", "text/plain")
+            .ExpectedStatus(expectedStatusCode));
+        await PostEventAsync(HttpStatusCode.Accepted);
+
+        // Act
+        await SendRequestAsync(request => request
+            .Put()
+            .AsGlobalAdminUser()
+            .AppendPaths("admin", "event-submission-settings")
+            .Content(new UpdateEventSubmissionSettings { Enabled = false })
+            .StatusCodeShouldBeOk());
+
+        // Assert
+        await PostEventAsync(HttpStatusCode.ServiceUnavailable);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_OutdatedCachedSettings_KeepsSavedSettings()
+    {
+        // Arrange
+        var settingsService = GetService<SystemSettingsService>();
+        await settingsService.UpdateAsync(TestConstants.UserId, s => s.EventSubmissionEnabled = false);
+        var cache = Assert.IsType<InMemoryCacheClient>(_cache);
+        string cacheKeyPrefix = cache.Keys.Single(k => k.EndsWith($"SystemSettings:{SystemSettings.DefaultId}", StringComparison.Ordinal))[..^SystemSettings.DefaultId.Length];
+        await cache.SetAsync<SystemSettings?>($"{cacheKeyPrefix}Current", null);
+        await cache.SetAsync<ICollection<FindHit<SystemSettings>>>($"{cacheKeyPrefix}{SystemSettings.DefaultId}", [new FindHit<SystemSettings>(SystemSettings.DefaultId, new SystemSettings(), 0)]);
+
+        // Act
+        await settingsService.UpdateAsync(TestConstants.UserId, s => s.AssistantEnabled = true);
+
+        // Assert
+        var settings = await settingsService.GetAsync();
+        Assert.NotNull(settings);
+        Assert.False(settings.EventSubmissionEnabled);
+        Assert.True(settings.AssistantEnabled);
+    }
+
+    [Fact]
+    public async Task GetAsync_NoSavedSettings_LoadsOnce()
+    {
+        // Arrange
+        var settingsService = GetService<SystemSettingsService>();
+        var cache = Assert.IsType<InMemoryCacheClient>(_cache);
+
+        // Act
+        var settings = await settingsService.GetAsync();
+        long writes = cache.Writes;
+        var cachedSettings = await settingsService.GetAsync();
+        long writesWhenCached = cache.Writes - writes;
+
+        // Assert
+        Assert.Null(settings);
+        Assert.Null(cachedSettings);
+        Assert.Equal(0, writesWhenCached);
     }
 
     [Fact]

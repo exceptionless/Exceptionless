@@ -10,6 +10,7 @@ public sealed class SystemSettingsService
 {
     private readonly AppOptions _appOptions;
     private readonly Func<Task<SystemSettings?>> _getSettingsAsync;
+    private readonly Func<Task<SystemSettings?>> _getSettingsForUpdateAsync;
     private readonly ILockProvider? _lockProvider;
     private readonly Func<SystemSettings, Task> _saveSettingsAsync;
     private readonly TimeProvider _timeProvider;
@@ -20,7 +21,8 @@ public sealed class SystemSettingsService
         AppOptions appOptions,
         TimeProvider timeProvider)
         : this(
-            () => repository.GetByIdAsync(SystemSettings.DefaultId, options => options.Cache()),
+            repository.GetCurrentAsync,
+            () => repository.GetByIdAsync(SystemSettings.DefaultId, options => options.Cache(false)),
             async settings => await repository.SaveAsync(settings, options => options.Cache().ImmediateConsistency()),
             lockProvider,
             appOptions,
@@ -33,18 +35,20 @@ public sealed class SystemSettingsService
         Func<SystemSettings, Task> saveSettingsAsync,
         AppOptions appOptions,
         TimeProvider timeProvider)
-        : this(getSettingsAsync, saveSettingsAsync, null, appOptions, timeProvider)
+        : this(getSettingsAsync, getSettingsAsync, saveSettingsAsync, null, appOptions, timeProvider)
     {
     }
 
     private SystemSettingsService(
         Func<Task<SystemSettings?>> getSettingsAsync,
+        Func<Task<SystemSettings?>> getSettingsForUpdateAsync,
         Func<SystemSettings, Task> saveSettingsAsync,
         ILockProvider? lockProvider,
         AppOptions appOptions,
         TimeProvider timeProvider)
     {
         _getSettingsAsync = getSettingsAsync;
+        _getSettingsForUpdateAsync = getSettingsForUpdateAsync;
         _saveSettingsAsync = saveSettingsAsync;
         _lockProvider = lockProvider;
         _appOptions = appOptions;
@@ -68,7 +72,8 @@ public sealed class SystemSettingsService
     private async Task<SystemSettings> UpdateCoreAsync(string userId, Action<SystemSettings> update)
     {
         var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
-        var settings = await _getSettingsAsync() ?? new SystemSettings
+        // Do not trust the cache here: saving over an outdated copy would undo what another administrator just changed.
+        var settings = await _getSettingsForUpdateAsync() ?? new SystemSettings
         {
             CreatedByUserId = userId,
             CreatedUtc = utcNow
