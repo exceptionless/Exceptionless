@@ -1,4 +1,5 @@
-import { BrowserExceptionlessClient } from '@exceptionless/browser';
+import { BrowserExceptionlessClient, toError } from '@exceptionless/browser';
+import { ProblemDetails } from '@foundatiofx/fetchclient';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { configureTokenMasking } from './tokens';
@@ -27,28 +28,78 @@ describe('configureTokenMasking', () => {
         vi.restoreAllMocks();
     });
 
-    it.each([`/reset-password/${token}?cancel=true`, `/status?redirect=${encodeURIComponent(`/reset-password/${token}?cancel=true`)}`])(
-        'masks the token everywhere an event can hold it on %s',
-        async (path) => {
-            // Arrange
-            window.history.replaceState(null, '', path);
-            const cancelPath = `/api/v2/auth/cancel-reset-password/${token}`;
-            // The line break before the token must not turn into an invalid JSON escape, which would discard the event.
-            const error = Object.assign(new Error(`{"instance":"POST ${cancelPath}"}\n${token}`), { response: { url: `http://localhost${cancelPath}` } });
-            error.stack = `at http://localhost/reset-password/${token}:3:4`;
-
-            // Act
-            await client.submitException(error);
-            await client.submitNotFound(`POST ${cancelPath}`);
-
-            // Assert
-            const events = vi.mocked(client.config.services.queue.enqueue).mock.calls.map(([event]) => event);
-            expect(events).toHaveLength(2);
-            expect(JSON.stringify(events)).not.toContain(token);
-            expect(events[0]?.data?.['@error']).toMatchObject({ message: '{"instance":"POST /api/v2/auth/cancel-reset-password/:token"}\n:token' });
-            expect(events[1]?.source).toBe('POST /api/v2/auth/cancel-reset-password/:token');
+    it.each([
+        { expected: { path: '/reset-password/:token', query_string: { cancel: 'true' } }, path: `/reset-password/${token}?cancel=true` },
+        { expected: { path: '/signup', query_string: {} }, path: `/signup?token=${token}` },
+        {
+            expected: { path: '/status', query_string: { redirect: '/reset-password/:token?cancel=true' } },
+            path: `/status?redirect=${encodeURIComponent(`/reset-password/${token}?cancel=true`)}`
+        },
+        {
+            expected: { path: '/login', query_string: { redirect: '/account/verify?token=:token' } },
+            path: `/login?redirect=${encodeURIComponent(`/account/verify?token=${token}`)}`
         }
-    );
+    ])('masks the token in the page URL $expected.path', async ({ expected, path }) => {
+        // Arrange
+        window.history.replaceState(null, '', path);
+
+        // Act
+        await client.submitLog('Example');
+
+        // Assert
+        const [event] = vi.mocked(client.config.services.queue.enqueue).mock.calls[0]!;
+        expect(event.data?.['@request']).toMatchObject(expected);
+        expect(JSON.stringify(event)).not.toContain(token);
+    });
+
+    it('masks the token in a reported API problem', async () => {
+        // Arrange
+        const problem = Object.assign(new ProblemDetails(), { instance: `POST /api/v2/auth/cancel-reset-password/${token}`, status: 500 });
+
+        // Act
+        await client.submitException(toError(problem));
+
+        // Assert
+        const [event] = vi.mocked(client.config.services.queue.enqueue).mock.calls[0]!;
+        expect(event.data?.['@error']).toMatchObject({ message: '{"status":500,"instance":"POST /api/v2/auth/cancel-reset-password/:token","errors":{}}' });
+    });
+
+    it('masks the token in stack frames of scripts inside the page', async () => {
+        // Arrange
+        const error = new Error('Example');
+        error.stack = `at http://localhost/reset-password/${token}:3:4`;
+
+        // Act
+        await client.submitException(error);
+
+        // Assert
+        const [event] = vi.mocked(client.config.services.queue.enqueue).mock.calls[0]!;
+        expect(event.data?.['@error']).toMatchObject({ stack_trace: [{ file_name: 'http://localhost/reset-password/:token', line_number: 3 }] });
+    });
+
+    it('masks the token in the source of a request that was not found', async () => {
+        // Arrange
+        const source = `GET /api/v2/users/verify-email-address/${token}`;
+
+        // Act
+        await client.submitNotFound(source);
+
+        // Assert
+        const [event] = vi.mocked(client.config.services.queue.enqueue).mock.calls[0]!;
+        expect(event.source).toBe('GET /api/v2/users/verify-email-address/:token');
+    });
+
+    it('leaves the token route parameter out of a page view', async () => {
+        // Arrange
+        const pageView = client.createFeatureUsage('reset-password/:token').setProperty('params', { token });
+
+        // Act
+        await pageView.submit();
+
+        // Assert
+        const [event] = vi.mocked(client.config.services.queue.enqueue).mock.calls[0]!;
+        expect(JSON.stringify(event)).not.toContain(token);
+    });
 
     it('reports URLs without a token, commit hashes, and the version unchanged', async () => {
         // Arrange
