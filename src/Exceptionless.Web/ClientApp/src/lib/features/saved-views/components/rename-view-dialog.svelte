@@ -82,9 +82,10 @@
     const visibleSlugError = $derived(attemptedSubmit || renameName.length > 0 || renameSlug.length > 0 ? slugError : undefined);
     const canRename = $derived(!nameError && !slugError && !saving);
 
+    // The view can change elsewhere while the user is typing, so reset the fields only when the dialog opens or switches views.
+    const renamedViewId = $derived(open ? viewId : undefined);
     $effect(() => {
-        if (open) {
-            // The view can change elsewhere while the user is typing, so read it only when the dialog opens.
+        if (renamedViewId) {
             untrack(() => {
                 renameName = name;
                 renameSlug = savedViewSlug(slug || name);

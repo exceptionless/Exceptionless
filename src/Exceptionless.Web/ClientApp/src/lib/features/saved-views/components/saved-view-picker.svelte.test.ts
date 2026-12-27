@@ -116,6 +116,19 @@ describe('SavedViewPicker rename', () => {
         await vi.waitFor(() => expect(mocks.patchJSON).toHaveBeenCalledExactlyOnceWith('saved-views/view-1', { name: 'Failures', slug: 'failures' }));
     });
 
+    it('shows the other view when going Back to it while the dialog is open', async () => {
+        // Arrange
+        await enterName('Failures', 'failures');
+
+        // Act
+        shallowRouting.visit('/event/other');
+        await screen.findByText('Other errors ready');
+
+        // Assert
+        expect(screen.getByLabelText('Name')).toHaveValue('Other errors');
+        expect(screen.getByLabelText('URL name')).toHaveValue('other');
+    });
+
     it('keeps a custom URL name when only the name changes', async () => {
         // Arrange
         shallowRouting.visit('/event/other');
