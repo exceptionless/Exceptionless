@@ -262,6 +262,26 @@ public sealed class EnvironmentManagementPipelineTests : IntegrationTestsBase
         Assert.Equal(2, (await _webHookQueue.GetQueueStatsAsync()).Enqueued);
     }
 
+    [Theory]
+    [InlineData(WebHook.KnownEventTypes.NewEvent, 1, 1)]
+    [InlineData(WebHook.KnownEventTypes.CriticalEvent, 0, 1)]
+    public async Task RunAsync_WithLogEvents_QueuesWebHooksForNewAndCriticalEvents(string eventType, int expectedAfterNew, int expectedAfterCritical)
+    {
+        // Arrange
+        await AddWebHookAsync(eventType);
+        var project = await ConfigureProjectAsync(_ => { });
+
+        // Act
+        await RunAsync(project, "production", type: Event.KnownTypes.Log);
+        long afterNew = (await _webHookQueue.GetQueueStatsAsync()).Enqueued;
+        await RunAsync(project, "production", critical: true, type: Event.KnownTypes.Log);
+        long afterCritical = (await _webHookQueue.GetQueueStatsAsync()).Enqueued;
+
+        // Assert
+        Assert.Equal(expectedAfterNew, afterNew);
+        Assert.Equal(expectedAfterCritical, afterCritical);
+    }
+
     private class FailingEnqueueProxy : DispatchProxy
     {
         protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
@@ -764,9 +784,9 @@ public sealed class EnvironmentManagementPipelineTests : IntegrationTestsBase
         Assert.False(claimed);
     }
 
-    private async Task<EventContext> RunAsync(Project project, string? environment, string source = "test", bool critical = false, string? version = null)
+    private async Task<EventContext> RunAsync(Project project, string? environment, string source = "test", bool critical = false, string? version = null, string type = Event.KnownTypes.Error)
     {
-        var ev = NewEvent(environment, source);
+        var ev = NewEvent(environment, source, type);
         ev.SetVersion(version);
         if (critical)
             ev.Tags!.Add(Event.KnownTags.Critical);
@@ -794,7 +814,7 @@ public sealed class EnvironmentManagementPipelineTests : IntegrationTestsBase
         return await _projectRepository.SaveAsync(project, o => o.ImmediateConsistency().Cache());
     }
 
-    private Task AddWebHookAsync()
+    private Task AddWebHookAsync(params string[] eventTypes)
     {
         return _webHookRepository.AddAsync(new WebHook
         {
@@ -802,7 +822,7 @@ public sealed class EnvironmentManagementPipelineTests : IntegrationTestsBase
             ProjectId = SampleDataService.TEST_PROJECT_ID,
             Url = "https://example.com/hook",
             Version = WebHook.KnownVersions.Version2,
-            EventTypes = [WebHook.KnownEventTypes.NewError, WebHook.KnownEventTypes.CriticalError, WebHook.KnownEventTypes.StackRegression],
+            EventTypes = eventTypes.Length > 0 ? eventTypes : [WebHook.KnownEventTypes.NewError, WebHook.KnownEventTypes.CriticalError, WebHook.KnownEventTypes.StackRegression],
             IsEnabled = true
         }, o => o.ImmediateConsistency());
     }
