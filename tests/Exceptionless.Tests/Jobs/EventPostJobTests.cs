@@ -11,13 +11,13 @@ using Exceptionless.Core.Plugins.EventProcessor;
 using Exceptionless.Core.Queues.Models;
 using Exceptionless.Core.Repositories;
 using Exceptionless.Core.Services;
+using Exceptionless.DateTimeExtensions;
 using Exceptionless.Tests.Utility;
 using Foundatio.Caching;
 using Foundatio.Queues;
 using Foundatio.Repositories;
 using Foundatio.Serializer;
 using Foundatio.Storage;
-using Moq;
 using Xunit;
 using DataDictionary = Exceptionless.Core.Models.DataDictionary;
 
@@ -260,24 +260,24 @@ public class EventPostJobTests : IntegrationTestsBase
     public async Task RunAsync_RecordingUsageFails_DoesNotSaveEventsTwice()
     {
         // Arrange
-        var cache = new Mock<ICacheClient>();
-        cache.Setup(c => c.GetAsync<int>(It.IsAny<string>())).ReturnsAsync(CacheValue<int>.NoValue);
-        cache.Setup(c => c.GetAsync<bool>(It.IsAny<string>())).ReturnsAsync(CacheValue<bool>.NoValue);
-        cache.Setup(c => c.IncrementAsync(It.IsAny<string>(), It.IsAny<long>(), It.IsAny<TimeSpan?>())).ThrowsAsync(new InvalidOperationException("Simulated cache failure"));
-        var services = GetService<IServiceProvider>();
-        var usageService = ActivatorUtilities.CreateInstance<UsageService>(services, cache.Object);
-        var failingJob = ActivatorUtilities.CreateInstance<EventPostsJob>(services, usageService);
+        var utcNow = TimeProvider.GetUtcNow();
+        TimeProvider.SetUtcNow(utcNow);
+        int usageBucket = utcNow.UtcDateTime.Floor(TimeSpan.FromMinutes(5)).ToEpoch();
+        var cache = GetService<ICacheClient>();
+        // The usage service adds the organization to this list, which fails while the key holds text.
+        await cache.SetAsync($"usage:{usageBucket}:organizations", "not a list");
         await EnqueueEventPostAsync([GenerateEvent(type: Event.KnownTypes.Log), GenerateEvent(type: Event.KnownTypes.Log)]);
 
         // Act
-        await failingJob.RunAsync(TestCancellationToken);
-        while ((await _eventQueue.GetQueueStatsAsync()).Queued > 0)
+        do
+        {
             await _job.RunAsync(TestCancellationToken);
+        } while ((await _eventQueue.GetQueueStatsAsync()).Queued > 0);
         await RefreshDataAsync();
 
         // Assert
-        cache.Verify(c => c.IncrementAsync(It.IsAny<string>(), It.IsAny<long>(), It.IsAny<TimeSpan?>()), Times.Once);
         Assert.Equal(2, await _eventRepository.CountAsync());
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _usageService.IncrementTotalAsync(TestConstants.OrganizationId, TestConstants.ProjectId));
     }
 
     private sealed class FailingPipeline(IServiceProvider services, AppOptions options, ILoggerFactory loggerFactory)

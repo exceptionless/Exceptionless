@@ -205,7 +205,7 @@ public class EventPostsJob : QueueJobBase<EventPost>
                     _logger.LogDebug("Ran {@Value} events through the pipeline: id={QueueEntryId} success={SuccessCount} error={ErrorCount}", contexts.Count, entry.Id, contexts.Count(r => r.IsProcessed), contexts.Count(r => r.HasError));
             }
 
-            await RecordUsageAsync(entry, project, contexts, isInternalProject);
+            await RecordUsageAsync(organization, project, contexts, entry.Id, isInternalProject);
 
             foreach (var ctx in contexts)
             {
@@ -301,23 +301,23 @@ public class EventPostsJob : QueueJobBase<EventPost>
         }
     }
 
-    private async Task RecordUsageAsync(IQueueEntry<EventPost> entry, Project project, ICollection<EventContext> contexts, bool isInternalProject)
+    private async Task RecordUsageAsync(Organization organization, Project project, ICollection<EventContext> contexts, string queueEntryId, bool isInternalProject)
     {
         try
         {
             int processedEvents = contexts.Count(c => c.IsProcessed);
 
             // increment the plan usage counters (note: OverageHandler already incremented usage by 1)
-            await _usageService.IncrementTotalAsync(entry.Value.OrganizationId, project.Id, processedEvents);
+            await _usageService.IncrementTotalAsync(organization.Id, project.Id, processedEvents);
 
             int discardedEvents = contexts.Count(c => c.IsDiscarded);
-            await _usageService.IncrementDiscardedAsync(entry.Value.OrganizationId, project.Id, discardedEvents);
+            await _usageService.IncrementDiscardedAsync(organization.Id, project.Id, discardedEvents);
         }
         catch (Exception ex)
         {
             // The events are already saved, so retrying the post would save and count them twice.
             if (!isInternalProject)
-                _logger.LogError(ex, "Error recording usage for EventPost {QueueEntryId}: {Message}", entry.Id, ex.Message);
+                _logger.LogError(ex, "Error recording usage for EventPost {QueueEntryId}: {Message}", queueEntryId, ex.Message);
         }
     }
 
