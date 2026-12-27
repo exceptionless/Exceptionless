@@ -55,17 +55,15 @@ public class EventRepository : RepositoryOwnedByOrganizationAndProject<Persisten
     /// <summary>
     /// Updates the session start last activity time if the id is a valid session start event.
     /// </summary>
-    public async Task<bool> UpdateSessionStartLastActivityAsync(string id, DateTime lastActivityUtc, bool isSessionEnd = false, bool hasError = false, bool sendNotifications = true)
+    public async Task<IReadOnlySet<string>> UpdateSessionStartLastActivityAsync(IReadOnlyCollection<SessionStartActivity> activities, bool sendNotifications = true)
     {
-        var ev = await GetByIdAsync(id);
-        if (ev is null)
-            return false;
+        var activitiesById = activities.ToDictionary(a => a.EventId, StringComparer.Ordinal);
+        var events = await GetByIdsAsync(activitiesById.Keys.ToArray());
+        var updatedEvents = events.Where(ev => ev.UpdateSessionStart(activitiesById[ev.Id].LastActivityUtc, activitiesById[ev.Id].IsSessionEnd)).ToList();
+        if (updatedEvents.Count > 0)
+            await SaveAsync(updatedEvents, o => o.Notifications(sendNotifications));
 
-        if (!ev.UpdateSessionStart(lastActivityUtc, isSessionEnd))
-            return false;
-
-        await SaveAsync(ev, o => o.Notifications(sendNotifications));
-        return true;
+        return updatedEvents.Select(ev => ev.Id).ToHashSet(StringComparer.Ordinal);
     }
 
     public Task<long> RemoveAllByOrganizationAndClientIpAsync(string organizationId, string? clientIpAddress, DateTime? startUtc, DateTime? endUtc, CommandOptionsDescriptor<PersistentEvent>? options = null)
