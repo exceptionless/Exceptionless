@@ -22,10 +22,12 @@ using Foundatio.Lock;
 using Foundatio.Messaging;
 using Foundatio.Queues;
 using Foundatio.Repositories;
+using Foundatio.Repositories.Exceptions;
 using Foundatio.Repositories.Extensions;
 using Foundatio.Serializer;
 using Foundatio.Storage;
 using McSherry.SemanticVersioning;
+using Microsoft.Extensions.DependencyInjection;
 using Moq;
 using Xunit;
 using DataDictionary = Exceptionless.Core.Models.DataDictionary;
@@ -803,6 +805,82 @@ public sealed class EventPipelineTests : IntegrationTestsBase
         Assert.All(newStacks, g => Assert.Same(g.First().Stack, g.Last().Stack));
         Assert.All(newStacks, g => Assert.Equal([true, false], g.Select(c => c.IsNew)));
         Assert.Equal(36, (await _stackRepository.CountAsync()).Total);
+    }
+
+    [Fact]
+    public async Task RunAsync_UnreadableCachedStack_FindsStackInElasticsearch()
+    {
+        // Arrange
+        var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
+        var project = _projectData.GenerateSampleProject();
+        PersistentEvent CreateEvent(string source) => _eventData.GenerateEvent(organizationId: organization.Id, projectId: project.Id, occurrenceDate: TimeProvider.GetUtcNow(), generateTags: false, generateData: false, type: Event.KnownTypes.Log, source: source);
+        var knownContexts = await _pipeline.RunAsync([CreateEvent("unreadable"), CreateEvent("readable")], organization, project);
+        await RefreshDataAsync();
+
+        var cache = GetService<ICacheClient>();
+        string[] stackCacheKeys = ((InMemoryCacheClient)cache).Keys.Where(k => k.Contains(knownContexts.First().Stack!.SignatureHash, StringComparison.Ordinal)).ToArray();
+        foreach (string cacheKey in stackCacheKeys)
+            await cache.SetAsync(cacheKey, "not a stack");
+
+        // Act
+        var contexts = await _pipeline.RunAsync([CreateEvent("unreadable"), CreateEvent("readable")], organization, project);
+
+        // Assert
+        Assert.NotEmpty(stackCacheKeys);
+        Assert.All(contexts, c => Assert.False(c.HasError, c.ErrorMessage));
+        Assert.Equal(knownContexts.Select(c => c.Event.StackId), contexts.Select(c => c.Event.StackId));
+    }
+
+    [Fact]
+    public async Task RunAsync_OneStackCannotBeCreated_OnlyFailsThatEvent()
+    {
+        // Arrange
+        var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
+        var project = _projectData.GenerateSampleProject();
+        PersistentEvent CreateEvent(string type, string source) => _eventData.GenerateEvent(organizationId: organization.Id, projectId: project.Id, occurrenceDate: TimeProvider.GetUtcNow(), generateTags: false, generateData: false, type: type, source: source);
+
+        // Act
+        var contexts = await _pipeline.RunAsync([
+            CreateEvent(Event.KnownTypes.Log, "first"),
+            CreateEvent(new string('a', 101), "invalid"),
+            CreateEvent(Event.KnownTypes.Log, "last")
+        ], organization, project);
+        await RefreshDataAsync();
+
+        // Assert
+        Assert.Equal([false, true, false], contexts.Select(c => c.HasError));
+        Assert.Equal([true, false, true], contexts.Select(c => c.IsProcessed && c.IsNew));
+        Assert.Equal(2, (await _stackRepository.CountAsync()).Total);
+        Assert.Equal(2, (await _eventRepository.CountAsync()).Total);
+    }
+
+    [Fact]
+    public async Task ProcessBatchAsync_StacksCannotBeSaved_StopsCreatingStacks()
+    {
+        // Arrange
+        var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
+        var project = _projectData.GenerateSampleProject();
+        int attempts = 0;
+        var repository = new Mock<IStackRepository>();
+        repository.Setup(r => r.GetStacksBySignatureHashAsync(project.Id, It.IsAny<IReadOnlyCollection<string>>())).ReturnsAsync(new Dictionary<string, Stack>());
+        repository.Setup(r => r.AddAsync(It.IsAny<Stack>(), It.IsAny<CommandOptionsDescriptor<Stack>>())).Returns(async () =>
+        {
+            Interlocked.Increment(ref attempts);
+            await Task.Yield();
+            throw new DocumentException("Elasticsearch is not available");
+        });
+        var action = ActivatorUtilities.CreateInstance<AssignToStackAction>(GetService<IServiceProvider>(), repository.Object);
+        var contexts = Enumerable.Range(0, 40)
+            .Select(i => _eventData.GenerateEvent(organizationId: organization.Id, projectId: project.Id, occurrenceDate: TimeProvider.GetUtcNow(), generateTags: false, generateData: false, type: Event.KnownTypes.Log, source: $"source-{i}"))
+            .Select(ev => new EventContext(ev, organization, project))
+            .ToList();
+
+        // Act
+        await action.ProcessBatchAsync(contexts);
+
+        // Assert
+        Assert.All(contexts, c => Assert.IsType<DocumentException>(c.Exception));
+        Assert.InRange(attempts, 1, 20);
     }
 
     [Fact]
