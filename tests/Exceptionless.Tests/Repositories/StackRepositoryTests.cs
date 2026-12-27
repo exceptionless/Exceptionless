@@ -95,6 +95,44 @@ public sealed class StackRepositoryTests : IntegrationTestsBase
     }
 
     [Fact]
+    public async Task GetStacksBySignatureHashAsync_CachedUncachedAndMissingSignatures_ReturnsExistingStacks()
+    {
+        // Arrange
+        Stack GenerateStack(string signatureHash, string projectId = TestConstants.ProjectId) => _stackData.GenerateStack(generateId: true, projectId: projectId, organizationId: TestConstants.OrganizationId, signatureHash: signatureHash);
+        await _repository.AddAsync([GenerateStack("uncached"), GenerateStack("shared"), GenerateStack("shared"), GenerateStack("other-project", TestConstants.ProjectIdWithNoRoles)], o => o.ImmediateConsistency());
+        await _repository.AddAsync(GenerateStack("cached"), o => o.ImmediateConsistency().Cache());
+        string[] signatureHashes = ["cached", "uncached", "uncached", "shared", "missing", "other-project"];
+
+        // Act
+        var stacks = await _repository.GetStacksBySignatureHashAsync(TestConstants.ProjectId, signatureHashes);
+        long misses = _cache.Misses;
+        var cachedStacks = await _repository.GetStacksBySignatureHashAsync(TestConstants.ProjectId, signatureHashes);
+        long missesWhenCached = _cache.Misses - misses;
+
+        // Assert
+        Assert.Equal(["cached", "shared", "uncached"], stacks.Keys.Order(StringComparer.Ordinal));
+        Assert.All(stacks, s => Assert.Equal((s.Key, TestConstants.ProjectId), (s.Value.SignatureHash, s.Value.ProjectId)));
+        Assert.Equal(stacks.ToDictionary(s => s.Key, s => s.Value.Id), cachedStacks.ToDictionary(s => s.Key, s => s.Value.Id));
+        Assert.Equal(0, missesWhenCached);
+    }
+
+    [Fact]
+    public async Task GetStacksBySignatureHashAsync_StackAddedAfterItWasMissing_ReturnsNewStack()
+    {
+        // Arrange
+        var stack = _stackData.GenerateStack(generateId: true, projectId: TestConstants.ProjectId, organizationId: TestConstants.OrganizationId, signatureHash: "late");
+        var stacksBeforeAdd = await _repository.GetStacksBySignatureHashAsync(stack.ProjectId, [stack.SignatureHash]);
+        await _repository.AddAsync(stack, o => o.Cache());
+
+        // Act
+        var stacks = await _repository.GetStacksBySignatureHashAsync(stack.ProjectId, [stack.SignatureHash]);
+
+        // Assert
+        Assert.Empty(stacksBeforeAdd);
+        Assert.Equal(stack.Id, Assert.Single(stacks).Value.Id);
+    }
+
+    [Fact]
     public async Task CanGetByFixedAsync()
     {
         var stack = await _repository.AddAsync(_stackData.GenerateStack(projectId: TestConstants.ProjectId, organizationId: TestConstants.OrganizationId), o => o.ImmediateConsistency());

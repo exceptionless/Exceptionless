@@ -236,6 +236,46 @@ if (ctx._source.{field} == true) {{
         return hit?.Document;
     }
 
+    public async Task<IReadOnlyDictionary<string, Stack>> GetStacksBySignatureHashAsync(string projectId, IReadOnlyCollection<string> signatureHashes)
+    {
+        var stacks = new Dictionary<string, Stack>(StringComparer.Ordinal);
+        if (signatureHashes.Count == 0)
+            return stacks;
+
+        var cachedHits = await Cache.GetAllAsync<ICollection<FindHit<Stack>>>(signatureHashes.Select(hash => GetStackSignatureCacheKey(projectId, hash)).Distinct(StringComparer.Ordinal));
+        var uncachedHashes = new List<string>();
+        foreach (string signatureHash in signatureHashes.Distinct(StringComparer.Ordinal))
+        {
+            // An empty value means that a recent search did not find a stack.
+            if (!cachedHits.TryGetValue(GetStackSignatureCacheKey(projectId, signatureHash), out var cached) || !cached.HasValue || cached.IsNull)
+                uncachedHashes.Add(signatureHash);
+            else if (cached.Value.FirstOrDefault()?.Document is { } stack)
+                stacks.Add(signatureHash, stack);
+        }
+
+        if (uncachedHashes.Count == 0)
+            return stacks;
+
+        var results = await FindAsync(q => q.Project(projectId).FieldEquals(s => s.SignatureHash, uncachedHashes), o => o.PageLimit(uncachedHashes.Count));
+        var expiresIn = new CommandOptions<Stack>().GetExpiresIn();
+        var foundHits = results.Hits.Where(hit => hit.Document is not null).DistinctBy(hit => hit.Document!.SignatureHash, StringComparer.Ordinal).ToList();
+        foreach (var hit in foundHits)
+            stacks.Add(hit.Document!.SignatureHash, hit.Document);
+
+        if (foundHits.Count > 0)
+            await AddDocumentsToCacheWithKeyAsync(foundHits.ToDictionary(hit => GetStackSignatureCacheKey(hit.Document!), StringComparer.Ordinal), expiresIn);
+
+        // Stacks that share a signature can push another signature off the page, so nothing is known about the rest when there are more results.
+        // Another process can create and cache a stack after the search, so only remember that it is missing when nothing is cached.
+        if (!results.HasMore)
+        {
+            await Task.WhenAll(uncachedHashes.Where(hash => !stacks.ContainsKey(hash)).Select(hash =>
+                Cache.AddAsync<ICollection<FindHit<Stack>>>(GetStackSignatureCacheKey(projectId, hash), [], expiresIn)));
+        }
+
+        return stacks;
+    }
+
     public Task<FindResults<Stack>> GetIdsByQueryAsync(RepositoryQueryDescriptor<Stack> query, CommandOptionsDescriptor<Stack>? options = null)
     {
         return FindAsync(q => query.Configure().OnlyIds(), options);

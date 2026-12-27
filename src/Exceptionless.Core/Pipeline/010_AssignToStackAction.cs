@@ -16,6 +16,7 @@ namespace Exceptionless.Core.Pipeline;
 [Priority(10)]
 public class AssignToStackAction : EventPipelineActionBase
 {
+    private const int MaxConcurrentStackCreations = 10;
     private static readonly string StackTypeName = nameof(Stack);
     private readonly IStackRepository _stackRepository;
     private readonly FormattingPluginManager _formattingPluginManager;
@@ -37,83 +38,24 @@ public class AssignToStackAction : EventPipelineActionBase
         var stacksBySignatureHash = new Dictionary<string, StackInfo>();
         var stacksById = new Dictionary<string, StackInfo>();
 
+        await LoadStacksAsync(contexts);
+        await CreateMissingStacksAsync(contexts);
+
         foreach (var ctx in contexts)
         {
             if (String.IsNullOrEmpty(ctx.Event.StackId))
             {
-                // only add default signature info if no other signature info has been added
-                if (ctx.StackSignatureData.Count == 0)
-                {
-                    ctx.StackSignatureData.AddItemIfNotEmpty("Type", ctx.Event.Type);
-                    ctx.StackSignatureData.AddItemIfNotEmpty("Source", ctx.Event.Source);
-                }
-
-                string signatureHash = ctx.StackSignatureData.Values.ToSHA1();
-                ctx.SignatureHash = signatureHash;
-
-                if (stacksBySignatureHash.TryGetValue(signatureHash, out var value))
-                {
+                if (stacksBySignatureHash.TryGetValue(ctx.SignatureHash!, out var value))
                     ctx.Stack = value.Stack;
-                }
-                else
-                {
-                    ctx.Stack = await _stackRepository.GetStackBySignatureHashAsync(ctx.Event.ProjectId, signatureHash);
-                }
+                else if (ctx is { Stack: null, HasError: false })
+                    await CreateStackAsync(ctx); // The first event with this signature could not create the stack, so try again.
 
-                // create new stack in distributed lock
                 if (ctx.Stack is null)
-                {
-                    bool success = await _lockProvider.TryUsingAsync($"new-stack:{ctx.Event.ProjectId}:{signatureHash}", async () =>
-                    {
-                        // double check in case another process just created the stack
-                        var newStack = await _stackRepository.GetStackBySignatureHashAsync(ctx.Event.ProjectId, signatureHash);
-                        if (newStack is not null)
-                        {
-                            ctx.Stack = newStack;
-                            return;
-                        }
-
-                        _logger.LogTrace("Creating new event stack");
-                        ctx.IsNew = true;
-
-                        string title = _formattingPluginManager.GetStackTitle(ctx.Event);
-                        var stack = new Stack
-                        {
-                            OrganizationId = ctx.Event.OrganizationId,
-                            ProjectId = ctx.Event.ProjectId,
-                            SignatureInfo = new SettingsDictionary(ctx.StackSignatureData),
-                            SignatureHash = signatureHash,
-                            DuplicateSignature = ctx.Event.ProjectId + ":" + signatureHash,
-                            Title = title.Truncate(1000),
-                            Tags = ctx.Event.Tags ?? new TagSet(),
-                            Type = ctx.Event.Type ?? Event.KnownTypes.Log,
-                            TotalOccurrences = 1,
-                            FirstOccurrence = ctx.Event.Date.UtcDateTime,
-                            LastOccurrence = ctx.Event.Date.UtcDateTime,
-                            // A stack that starts in an environment that does not notify is reported as new when it first reaches one that does.
-                            IsNewNotificationPending = !ctx.Project.ShouldNotifyForEnvironment(ctx.Event.Environment)
-                        };
-
-                        if (ctx.Event.Type == Event.KnownTypes.Session)
-                            stack.Status = StackStatus.Ignored;
-
-                        ctx.Stack = stack;
-                        await _stackRepository.AddAsync(stack, o => o.Cache());
-                    }, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(10));
-
-                    if (!success)
-                    {
-                        ctx.SetError($"Unable to create new stack: project={ctx.Event.ProjectId} signature={signatureHash}");
-                        continue;
-                    }
-                }
+                    continue;
             }
             else
             {
-                ctx.Stack = stacksById.TryGetValue(ctx.Event.StackId, out var existing)
-                    ? existing.Stack
-                    : await _stackRepository.GetByIdAsync(ctx.Event.StackId, o => o.Cache());
-                if (ctx.Stack is null || ctx.Stack.ProjectId != ctx.Event.ProjectId)
+                if (ctx.Stack is null || !String.Equals(ctx.Stack.ProjectId, ctx.Event.ProjectId, StringComparison.Ordinal))
                 {
                     ctx.SetError("Invalid StackId.");
                     continue;
@@ -178,6 +120,111 @@ public class AssignToStackAction : EventPipelineActionBase
         {
             ctx.Event.StackId = ctx.Stack!.Id;
         });
+    }
+
+    /// <summary>
+    /// Sets the signature and the existing stack of every event.
+    /// </summary>
+    private async Task LoadStacksAsync(ICollection<EventContext> contexts)
+    {
+        foreach (var ctx in contexts.Where(c => String.IsNullOrEmpty(c.Event.StackId)))
+        {
+            // only add default signature info if no other signature info has been added
+            if (ctx.StackSignatureData.Count == 0)
+            {
+                ctx.StackSignatureData.AddItemIfNotEmpty("Type", ctx.Event.Type);
+                ctx.StackSignatureData.AddItemIfNotEmpty("Source", ctx.Event.Source);
+            }
+
+            ctx.SignatureHash = ctx.StackSignatureData.Values.ToSHA1();
+        }
+
+        foreach (var projectContexts in contexts.Where(c => String.IsNullOrEmpty(c.Event.StackId)).GroupBy(c => c.Event.ProjectId))
+        {
+            var stacks = await _stackRepository.GetStacksBySignatureHashAsync(projectContexts.Key, projectContexts.Select(c => c.SignatureHash!).ToHashSet(StringComparer.Ordinal));
+            foreach (var ctx in projectContexts)
+                ctx.Stack = stacks.GetValueOrDefault(ctx.SignatureHash!);
+        }
+
+        string[] stackIds = contexts.Where(c => !String.IsNullOrEmpty(c.Event.StackId)).Select(c => c.Event.StackId).Distinct(StringComparer.Ordinal).ToArray();
+        if (stackIds.Length == 0)
+            return;
+
+        var stacksById = (await _stackRepository.GetByIdsAsync(stackIds, o => o.Cache())).ToDictionary(s => s.Id, StringComparer.Ordinal);
+        foreach (var ctx in contexts.Where(c => !String.IsNullOrEmpty(c.Event.StackId)))
+            ctx.Stack = stacksById.GetValueOrDefault(ctx.Event.StackId);
+    }
+
+    /// <summary>
+    /// Creates a stack for the first event of every signature that has none. Each stack has its own lock, so waiting for one does not hold up
+    /// or fail the others.
+    /// </summary>
+    private Task CreateMissingStacksAsync(ICollection<EventContext> contexts)
+    {
+        var signatureHashes = new HashSet<string>(StringComparer.Ordinal);
+        var contextsWithoutStack = new List<EventContext>();
+        foreach (var ctx in contexts)
+        {
+            // An event that names its stack also provides the stack for later events with the same signature.
+            if (!String.IsNullOrEmpty(ctx.Event.StackId))
+            {
+                if (ctx.Stack is not null && String.Equals(ctx.Stack.ProjectId, ctx.Event.ProjectId, StringComparison.Ordinal))
+                    signatureHashes.Add(ctx.Stack.SignatureHash);
+            }
+            else if (signatureHashes.Add(ctx.SignatureHash!) && ctx.Stack is null)
+            {
+                contextsWithoutStack.Add(ctx);
+            }
+        }
+
+        return Parallel.ForEachAsync(contextsWithoutStack, new ParallelOptions { MaxDegreeOfParallelism = MaxConcurrentStackCreations }, async (ctx, _) => await CreateStackAsync(ctx));
+    }
+
+    private async Task CreateStackAsync(EventContext ctx)
+    {
+        string signatureHash = ctx.SignatureHash!;
+
+        // create new stack in distributed lock
+        bool success = await _lockProvider.TryUsingAsync($"new-stack:{ctx.Event.ProjectId}:{signatureHash}", async () =>
+        {
+            // double check in case another process just created the stack
+            var newStack = await _stackRepository.GetStackBySignatureHashAsync(ctx.Event.ProjectId, signatureHash);
+            if (newStack is not null)
+            {
+                ctx.Stack = newStack;
+                return;
+            }
+
+            _logger.LogTrace("Creating new event stack");
+            ctx.IsNew = true;
+
+            string title = _formattingPluginManager.GetStackTitle(ctx.Event);
+            var stack = new Stack
+            {
+                OrganizationId = ctx.Event.OrganizationId,
+                ProjectId = ctx.Event.ProjectId,
+                SignatureInfo = new SettingsDictionary(ctx.StackSignatureData),
+                SignatureHash = signatureHash,
+                DuplicateSignature = ctx.Event.ProjectId + ":" + signatureHash,
+                Title = title.Truncate(1000),
+                Tags = ctx.Event.Tags ?? new TagSet(),
+                Type = ctx.Event.Type ?? Event.KnownTypes.Log,
+                TotalOccurrences = 1,
+                FirstOccurrence = ctx.Event.Date.UtcDateTime,
+                LastOccurrence = ctx.Event.Date.UtcDateTime,
+                // A stack that starts in an environment that does not notify is reported as new when it first reaches one that does.
+                IsNewNotificationPending = !ctx.Project.ShouldNotifyForEnvironment(ctx.Event.Environment)
+            };
+
+            if (String.Equals(ctx.Event.Type, Event.KnownTypes.Session, StringComparison.Ordinal))
+                stack.Status = StackStatus.Ignored;
+
+            ctx.Stack = stack;
+            await _stackRepository.AddAsync(stack, o => o.Cache());
+        }, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(10));
+
+        if (!success)
+            ctx.SetError($"Unable to create new stack: project={ctx.Event.ProjectId} signature={signatureHash}");
     }
 
     public override Task ProcessAsync(EventContext ctx)
