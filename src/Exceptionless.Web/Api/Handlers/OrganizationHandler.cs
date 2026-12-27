@@ -1006,10 +1006,13 @@ public class OrganizationHandler(
         if (viewOrganizations.Count == 0)
             return;
 
-        var usageByOrganizationId = await usageService.GetOrganizationUsageAsync(viewOrganizations.Select(o => o.Id).ToArray());
+        string[] organizationIds = viewOrganizations.Select(o => o.Id).ToArray();
+        var usageByOrganizationId = await usageService.GetOrganizationUsageAsync(organizationIds);
+        var organizationIdsOverRequestLimit = await OrganizationExtensions.GetOrganizationIdsOverRequestLimitAsync(organizationIds, cacheClient, options.ApiThrottleLimit, timeProvider);
         foreach (var viewOrganization in viewOrganizations)
         {
             viewOrganization.IconUrl = GetOrganizationIconUrl(viewOrganization.Id, viewOrganization.IconUrl);
+            viewOrganization.IsOverRequestLimit = organizationIdsOverRequestLimit.Contains(viewOrganization.Id);
             viewOrganization.EnsureUsage(timeProvider);
             viewOrganization.TrimUsage(timeProvider);
 
@@ -1034,7 +1037,6 @@ public class OrganizationHandler(
             currentHourUsage.Deleted = realTimeUsage.CurrentHourUsage.Deleted;
 
             viewOrganization.IsThrottled = realTimeUsage.IsThrottled;
-            viewOrganization.IsOverRequestLimit = await OrganizationExtensions.IsOverRequestLimitAsync(viewOrganization.Id, cacheClient, options.ApiThrottleLimit, timeProvider);
         }
     }
 
