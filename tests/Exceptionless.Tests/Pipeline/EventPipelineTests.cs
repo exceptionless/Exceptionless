@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Reflection;
 using System.Text;
 using Exceptionless.Core;
 using Exceptionless.Core.Billing;
@@ -10,6 +11,7 @@ using Exceptionless.Core.Models.Data;
 using Exceptionless.Core.Pipeline;
 using Exceptionless.Core.Plugins.EventParser;
 using Exceptionless.Core.Plugins.EventProcessor;
+using Exceptionless.Core.Plugins.EventProcessor.Default;
 using Exceptionless.Core.Plugins.Formatting;
 using Exceptionless.Core.Queues.Models;
 using Exceptionless.Core.Repositories;
@@ -22,10 +24,12 @@ using Foundatio.Lock;
 using Foundatio.Messaging;
 using Foundatio.Queues;
 using Foundatio.Repositories;
+using Foundatio.Repositories.Exceptions;
 using Foundatio.Repositories.Extensions;
 using Foundatio.Serializer;
 using Foundatio.Storage;
 using McSherry.SemanticVersioning;
+using Microsoft.Extensions.DependencyInjection;
 using Moq;
 using Xunit;
 using DataDictionary = Exceptionless.Core.Models.DataDictionary;
@@ -350,6 +354,127 @@ public sealed class EventPipelineTests : IntegrationTestsBase
         var sessionStack = await _stackRepository.GetByIdAsync(Assert.Single(sessionStarts.Select(e => e.StackId).Distinct(StringComparer.Ordinal)));
         Assert.NotNull(sessionStack);
         Assert.Equal(7, sessionStack.TotalOccurrences);
+    }
+
+    [Fact]
+    public async Task RunAsync_InvalidSessionIdInBatch_StillStartsOtherSession()
+    {
+        // Arrange
+        var startDate = DateTimeOffset.Now.Subtract(TimeSpan.FromMinutes(5));
+        var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
+        var project = _projectData.GenerateSampleProject();
+        var invalidEvent = GenerateEvent(startDate);
+        invalidEvent.Data = new DataDictionary { { "@ref:session", "short" } };
+
+        // Act
+        var contexts = await _pipeline.RunAsync([GenerateEvent(startDate, sessionId: "valid-session"), invalidEvent], organization, project);
+        await RefreshDataAsync();
+
+        // Assert
+        Assert.All(contexts, c => Assert.True(c.IsProcessed, c.ErrorMessage));
+        var results = await _eventRepository.GetAllAsync(o => o.PageLimit(10));
+        Assert.Equal(3, results.Total);
+        Assert.Equal("valid-session", Assert.Single(results.Documents, e => e.IsSessionStart()).GetSessionId());
+    }
+
+    [Fact]
+    public async Task EventBatchProcessingAsync_OnlySomeStartEventsAreSavedTogether_CreatesOneStartEventPerSession()
+    {
+        // Arrange
+        var startDate = DateTimeOffset.Now.Subtract(TimeSpan.FromMinutes(5));
+        var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
+        var project = _projectData.GenerateSampleProject();
+        var repository = DispatchProxy.Create<IEventRepository, PartialAddProxy>();
+        ((PartialAddProxy)(object)repository).Inner = _eventRepository;
+        var plugin = ActivatorUtilities.CreateInstance<SessionPlugin>(GetService<IServiceProvider>(), repository);
+        List<EventContext> CreateContexts(DateTimeOffset date) =>
+        [
+            new(GenerateEvent(date, "first@exceptionless.io"), organization, project),
+            new(GenerateEvent(date, "second@exceptionless.io"), organization, project),
+            new(GenerateEvent(date, sessionId: "first-session"), organization, project),
+            new(GenerateEvent(date, sessionId: "second-session"), organization, project)
+        ];
+        var firstBatch = CreateContexts(startDate);
+        var secondBatch = CreateContexts(startDate.AddSeconds(10));
+
+        // Act
+        await plugin.EventBatchProcessingAsync(firstBatch);
+        await plugin.EventBatchProcessingAsync(secondBatch);
+        await RefreshDataAsync();
+
+        // Assert
+        Assert.Equal(firstBatch.Select(c => c.Event.GetSessionId()), secondBatch.Select(c => c.Event.GetSessionId()));
+        var results = await _eventRepository.GetAllAsync(o => o.PageLimit(10));
+        Assert.Equal(firstBatch.Select(c => c.Event.GetSessionId()).Order(StringComparer.Ordinal), results.Documents.Select(e => e.GetSessionId()).Order(StringComparer.Ordinal));
+        Assert.All(results.Documents, e => Assert.Equal((true, 10m), (e.IsSessionStart(), e.Value)));
+    }
+
+    [Fact]
+    public async Task EventBatchProcessingAsync_UpdateFailsAfterSavingSessionEnd_DoesNotReopenSession()
+    {
+        // Arrange
+        var startDate = DateTimeOffset.Now.Subtract(TimeSpan.FromMinutes(5));
+        var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
+        var project = _projectData.GenerateSampleProject();
+        await _pipeline.RunAsync(GenerateEvent(startDate, sessionId: "ended-session"), organization, project);
+        await RefreshDataAsync();
+
+        var repository = DispatchProxy.Create<IEventRepository, FailAfterUpdateProxy>();
+        ((FailAfterUpdateProxy)(object)repository).Inner = _eventRepository;
+        var failingPlugin = ActivatorUtilities.CreateInstance<SessionPlugin>(GetService<IServiceProvider>(), repository);
+
+        // Act
+        await failingPlugin.EventBatchProcessingAsync([new EventContext(GenerateEvent(startDate.AddSeconds(10), type: Event.KnownTypes.SessionEnd, sessionId: "ended-session"), organization, project)]);
+        await _pipeline.RunAsync(GenerateEvent(startDate.AddSeconds(20), sessionId: "ended-session"), organization, project);
+        await RefreshDataAsync();
+
+        // Assert
+        var results = await _eventRepository.GetAllAsync(o => o.PageLimit(10));
+        var firstSessionStart = results.Documents.Where(e => e.IsSessionStart()).OrderBy(e => e.Date).First();
+        Assert.True(firstSessionStart.HasSessionEndTime());
+        Assert.Equal(10m, firstSessionStart.Value);
+    }
+
+    /// <summary>
+    /// Saves session activity and then fails, like a bulk request that fails for another item.
+    /// </summary>
+    private class FailAfterUpdateProxy : DispatchProxy
+    {
+        public IEventRepository Inner { get; set; } = null!;
+
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
+        {
+            object? result = targetMethod!.Invoke(Inner, args);
+            return String.Equals(targetMethod.Name, nameof(IEventRepository.UpdateSessionStartLastActivityAsync), StringComparison.Ordinal) ? FailAfterAsync((Task<IReadOnlySet<string>>)result!) : result;
+        }
+
+        private static async Task<IReadOnlySet<string>> FailAfterAsync(Task<IReadOnlySet<string>> update)
+        {
+            await update;
+            throw new DocumentException("Some events could not be saved");
+        }
+    }
+
+    /// <summary>
+    /// Saves only the first of several events that are added together, like a bulk request that fails for some of its items.
+    /// </summary>
+    private class PartialAddProxy : DispatchProxy
+    {
+        public IEventRepository Inner { get; set; } = null!;
+
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
+        {
+            if (String.Equals(targetMethod!.Name, nameof(IEventRepository.AddAsync), StringComparison.Ordinal) && args![0] is IEnumerable<PersistentEvent> events)
+                return AddFirstAsync(events.First());
+
+            return targetMethod.Invoke(Inner, args);
+        }
+
+        private async Task AddFirstAsync(PersistentEvent ev)
+        {
+            await Inner.AddAsync(ev);
+            throw new DocumentException("Some events could not be saved");
+        }
     }
 
     [Fact]
