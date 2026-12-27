@@ -309,6 +309,41 @@ public sealed class SavedViewEndpointTests : IntegrationTestsBase
     }
 
     [Fact]
+    public async Task GetPredefinedAsync_ManyViewTypes_ReturnsSharedDefinitionsByViewTypeAndName()
+    {
+        // Arrange
+        PredefinedSavedViewDefinition CreateDefinition(string viewType, string name) => new() { Key = $"{viewType}:{name}", Name = name, Slug = name, ViewType = viewType };
+        await SendRequestAsync(r => r
+            .Put()
+            .AsGlobalAdminUser()
+            .AppendPaths("saved-views", "predefined")
+            .Content(new[] { CreateDefinition("stream", "alpha"), CreateDefinition("stacks", "beta"), CreateDefinition("events", "delta"), CreateDefinition("sessions", "gamma"), CreateDefinition("events", "charlie") })
+            .StatusCodeShouldBeOk()
+        );
+        await _savedViewRepository.AddAsync(new SavedView
+        {
+            OrganizationId = PredefinedSavedViewsDataSeed.SystemOrganizationId,
+            CreatedByUserId = PredefinedSavedViewsDataSeed.SystemUserId,
+            UserId = PredefinedSavedViewsDataSeed.SystemUserId,
+            Name = "private",
+            Slug = "private",
+            ViewType = "events",
+            Version = 1
+        }, o => o.ImmediateConsistency());
+
+        // Act
+        var definitions = await SendRequestAsAsync<List<PredefinedSavedViewDefinition>>(r => r
+            .AsGlobalAdminUser()
+            .AppendPaths("saved-views", "predefined")
+            .StatusCodeShouldBeOk()
+        );
+
+        // Assert
+        Assert.NotNull(definitions);
+        Assert.Equal(["events:charlie", "events:delta", "sessions:gamma", "stacks:beta", "stream:alpha"], definitions.Select(d => d.Key));
+    }
+
+    [Fact]
     public async Task PutPredefinedAsync_NullColumnSettings_PreservesExistingDefinitions()
     {
         // Arrange
