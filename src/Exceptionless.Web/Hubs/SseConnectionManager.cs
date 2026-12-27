@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using System.Threading.Channels;
 using Exceptionless.Core.Utility;
+using Exceptionless.DateTimeExtensions;
 using Foundatio.Serializer;
 
 namespace Exceptionless.Web.Hubs;
@@ -121,7 +122,7 @@ public sealed class SseConnectionManager : IDisposable
         var utcNow = _timeProvider.GetUtcNow();
         foreach (var (connectionId, connection) in _connections)
         {
-            if (connection.ExpiresUtc <= utcNow)
+            if (connection.ExpiresUtc.IsBeforeOrEqual(utcNow))
                 Close(connectionId);
             else
                 Send(connectionId, connection, KeepAliveMessage);
