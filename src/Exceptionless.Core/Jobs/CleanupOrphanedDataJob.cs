@@ -242,11 +242,11 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
         while (buckets.Count > 0)
         {
             _logger.LogInformation($"Found {buckets.Count} duplicate stacks in batch #{batch}.");
-            await RenewLockAsync(context);
             int processedBefore = processed;
 
             foreach (var duplicateSignature in buckets)
             {
+                await RenewLockAsync(context);
                 string? projectId = null;
                 string? signature = null;
                 try
@@ -278,8 +278,8 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
                     // The next run deletes every event of a deleted stack, so no duplicate is deleted before its events are moved.
                     await MoveEventsAsync(context, duplicateStackIds, targetStackId);
 
-                    // The move can take minutes, in which the stacks change. Saving a copy from before it would fail once the duplicates are deleted.
-                    var stacks = await _stackRepository.GetByIdsAsync(stackIds);
+                    // The move can take minutes, in which the stacks change or are deleted. Saving a copy from before it would undo those changes.
+                    var stacks = await _stackRepository.GetByIdsAsync(stackIds, o => o.IncludeSoftDeletes());
                     var targetStack = stacks.Single(s => String.Equals(s.Id, targetStackId, StringComparison.Ordinal));
                     var duplicateStacks = stacks.Where(s => duplicateStackIds.Contains(s.Id)).ToList();
 
@@ -293,10 +293,13 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
                     targetStack.References = stacks.SelectMany(d => d.References).Distinct().ToList();
                     targetStack.OccurrencesAreCritical = stacks.Any(d => d.OccurrencesAreCritical);
 
-                    // Clearing the stack cache below also clears the list that hides deleted stacks until the next refresh, so refresh now.
+                    // The target now has the events of every stack, so it stays unless all of them were deleted.
+                    targetStack.IsDeleted = stacks.All(s => s.IsDeleted);
                     duplicateStacks.ForEach(s => s.IsDeleted = true);
-                    await _stackRepository.SaveAsync(duplicateStacks, o => o.ImmediateConsistency());
-                    await _stackRepository.SaveAsync(targetStack);
+
+                    // Saved together, so that no duplicate is deleted when a stack is invalid. Refreshed, because clearing the stack cache
+                    // below also clears the list that hides deleted stacks until the next refresh.
+                    await _stackRepository.SaveAsync(stacks, o => o.ImmediateConsistency());
                     processed++;
 
                     // Events could still arrive on the duplicates until they were deleted.

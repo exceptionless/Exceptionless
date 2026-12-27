@@ -533,7 +533,7 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
     [Fact]
     public async Task FixDuplicateStacks_EventsKeepArriving_MovesThemAll()
     {
-        // Arrange - One event arrives while the others are moved, one just before the duplicate is deleted by the first save
+        // Arrange - One event arrives while the others are moved, one just before the duplicate is deleted
         var (target, duplicate) = await AddDuplicateStacksAsync(duplicateEvents: 2, targetEvents: 3);
         bool addedDuringMove = false;
         bool addedBeforeDelete = false;
@@ -564,6 +564,45 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
         Assert.True(addedDuringMove && addedBeforeDelete);
         Assert.Null(await _stackRepository.GetByIdAsync(duplicate.Id));
         Assert.Equal(7, await _eventRepository.CountAsync(q => q.Stack(target.Id), o => o.ImmediateConsistency()));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task FixDuplicateStacks_DeletedDuringMove_KeepsTheTargetUnlessAllWereDeleted(bool deleteAll)
+    {
+        // Arrange
+        var (target, duplicate) = await AddDuplicateStacksAsync();
+        var job = await CreateJobAsync(async path =>
+        {
+            if (path.StartsWith("/_tasks/", StringComparison.Ordinal))
+                await _stackRepository.SoftDeleteAsync(deleteAll ? [target, duplicate] : [target]);
+
+            return false;
+        });
+
+        // Act
+        await job.FixDuplicateStacks(new JobContext(TestCancellationToken));
+
+        // Assert
+        Assert.Equal(deleteAll, await _stackRepository.GetByIdAsync(target.Id) is null);
+        Assert.Null(await _stackRepository.GetByIdAsync(duplicate.Id));
+        Assert.Equal(3, await _eventRepository.CountAsync(q => q.Stack(target.Id), o => o.ImmediateConsistency()));
+    }
+
+    [Fact]
+    public async Task FixDuplicateStacks_TargetCannotBeSaved_KeepsTheDuplicate()
+    {
+        // Arrange
+        var (target, duplicate) = await AddDuplicateStacksAsync();
+        target.Tags.Add(new string('t', 256));
+        await _stackRepository.SaveAsync(target, o => o.ImmediateConsistency().SkipValidation());
+
+        // Act
+        await FixDuplicateStacksAsync();
+
+        // Assert
+        Assert.NotNull(await _stackRepository.GetByIdAsync(duplicate.Id));
     }
 
     [Fact]
@@ -998,12 +1037,13 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
         await proxy.StartAsync(TestCancellationToken);
 
         var services = GetService<IServiceProvider>();
-        var appOptions = AppOptions.ReadFromConfiguration(GetService<IConfiguration>());
+        var configuration = GetService<IConfiguration>();
+        var appOptions = AppOptions.ReadFromConfiguration(configuration);
         appOptions.ElasticsearchOptions.ServerUrl = proxy.Urls.Single();
-        var configuration = ActivatorUtilities.CreateInstance<ExceptionlessElasticConfiguration>(services, appOptions);
-        _disposables.Add(configuration);
+        var elasticConfiguration = ActivatorUtilities.CreateInstance<ExceptionlessElasticConfiguration>(services, appOptions);
+        _disposables.Add(elasticConfiguration);
 
-        return ActivatorUtilities.CreateInstance<CleanupOrphanedDataJob>(services, configuration);
+        return ActivatorUtilities.CreateInstance<CleanupOrphanedDataJob>(services, elasticConfiguration);
     }
 
     private Task RunJobAsync() => _job.RunAsync(TestCancellationToken);
