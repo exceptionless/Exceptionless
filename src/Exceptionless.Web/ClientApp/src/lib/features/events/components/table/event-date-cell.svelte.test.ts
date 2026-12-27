@@ -9,7 +9,7 @@ const MINUTE = 60 * 1000;
 
 function renderEvent(age: number) {
     const { container } = render(EventDateCell, { value: new Date(NOW.getTime() - age).toISOString() });
-    // Anchor assertions to the start of this text: a relative time also ends with the full date for screen readers.
+    // Anchor assertions to the start of this text: it also ends with the full date for screen readers.
     return () => container.querySelector('time')?.textContent?.trim();
 }
 
@@ -34,6 +34,19 @@ describe('EventDateCell', () => {
 
         // Assert
         expect(text()).toMatch(expected);
+    });
+
+    it('keeps the full timestamp in the title and screen reader text of an older event', () => {
+        // Arrange
+        const value = new Date(NOW.getTime() - 60 * MINUTE).toISOString();
+
+        // Act
+        const { container } = render(EventDateCell, { value });
+
+        // Assert
+        const time = container.querySelector('time');
+        expect(time?.title).toBe(new Date(value).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'long' }));
+        expect(time?.querySelector('.sr-only')?.textContent).toContain(time!.title);
     });
 
     it('switches to the date and time once the event leaves the window', () => {
