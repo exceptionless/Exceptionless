@@ -37,7 +37,7 @@ internal sealed class EventPostBatcher(Func<ICollection<EventContext>, Task> run
                 _projects.Add(projectId, project = new ProjectPosts());
 
             project.WaitingPosts.Enqueue(post);
-            if (project.RunCount == MaxRunsPerProject)
+            if (project.RunCount is MaxRunsPerProject)
                 return post.Completion.Task;
 
             project.RunCount++;
@@ -78,7 +78,7 @@ internal sealed class EventPostBatcher(Func<ICollection<EventContext>, Task> run
                 eventCount += post.Contexts.Count;
             }
 
-            if (posts.Count == 0 && --project.RunCount == 0)
+            if (posts.Count is 0 && --project.RunCount is 0)
                 _projects.Remove(projectId);
         }
 
