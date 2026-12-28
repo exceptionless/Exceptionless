@@ -106,10 +106,12 @@ public class MaxMindGeoIpService : IGeoIpService, IDisposable
                 return;
 
             var database = await LoadDatabaseAsync(cancellationToken);
-            var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
-            _nextDatabaseCheckUtc = database is null ? utcNow.AddSeconds(30) : utcNow.AddDays(1);
             if (database is not null)
                 ReplaceDatabase(database);
+
+            // Set this last. Lookups stop waiting for the first load when no check is due.
+            var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
+            _nextDatabaseCheckUtc = database is null ? utcNow.AddSeconds(30) : utcNow.AddDays(1);
         }
         finally
         {
