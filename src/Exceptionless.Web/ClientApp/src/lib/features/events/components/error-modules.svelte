@@ -13,11 +13,12 @@
 
     interface Props {
         modules: ModuleInfo[];
+        search?: string;
     }
 
     type SortColumn = 'name' | 'version';
 
-    let { modules }: Props = $props();
+    let { modules, search = $bindable('') }: Props = $props();
 
     const id = $props.id();
     // Versions are not always SemVer: .NET reports four parts and browsers report script hashes.
@@ -25,7 +26,6 @@
         numeric: true
     });
 
-    let search = $state('');
     let sortColumn = $state<SortColumn>('name');
     let sortDirection = $state<'ascending' | 'descending'>('ascending');
 

@@ -174,6 +174,8 @@
     let canScrollTabsLeft = $state(false);
     let canScrollTabsRight = $state(false);
     let draggedPromotedTab = $state<null | string>(null);
+    let moduleSearch = $state('');
+    let moduleSearchEventId: string | undefined;
     let notifiedEventId = $state('');
     let showJsonDialog = $state(false);
 
@@ -253,15 +255,21 @@
         return promotedTabs;
     }
 
+    // Following one module through a stack keeps the search. Opening an event any other way clears it.
+    function navigateTo(eventId: string): void {
+        moduleSearchEventId = eventId;
+        onNavigate?.(eventId);
+    }
+
     function navigateToNext(): void {
         if (currentNavigation?.nextId) {
-            onNavigate?.(currentNavigation.nextId);
+            navigateTo(currentNavigation.nextId);
         }
     }
 
     function navigateToPrevious(): void {
         if (currentNavigation?.previousId) {
-            onNavigate?.(currentNavigation.previousId);
+            navigateTo(currentNavigation.previousId);
         }
     }
 
@@ -309,6 +317,13 @@
 
         if (eventQuery.isError && !canKeepLoadedData(eventQuery)) {
             handleError(eventQuery.error);
+        }
+    });
+
+    $effect(() => {
+        if (id !== moduleSearchEventId) {
+            moduleSearchEventId = id;
+            moduleSearch = '';
         }
     });
 
@@ -471,7 +486,7 @@
                     {#if tab === 'Overview'}
                         <Overview {filterChanged} {event}></Overview>
                     {:else if tab === 'Exception'}
-                        <Error {filterChanged} {event}></Error>
+                        <Error {filterChanged} {event} bind:moduleSearch></Error>
                     {:else if tab === 'Environment'}
                         <Environment {filterChanged} {event}></Environment>
                     {:else if tab === 'Request'}

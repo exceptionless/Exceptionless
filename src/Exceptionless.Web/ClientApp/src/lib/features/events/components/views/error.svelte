@@ -18,9 +18,10 @@
     interface Props {
         event: PersistentEvent;
         filterChanged: (filter: IFilter) => void;
+        moduleSearch?: string;
     }
 
-    let { event, filterChanged }: Props = $props();
+    let { event, filterChanged, moduleSearch = $bindable('') }: Props = $props();
 
     let errorData = $derived(getErrorData(event));
     let errorType = $derived(getErrorType(event));
@@ -94,5 +95,5 @@
 {/if}
 
 {#if modules.length}
-    <ErrorModules {modules} />
+    <ErrorModules {modules} bind:search={moduleSearch} />
 {/if}

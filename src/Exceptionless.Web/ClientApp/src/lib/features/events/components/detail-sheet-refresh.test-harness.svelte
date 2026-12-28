@@ -8,17 +8,18 @@
 
     interface Props {
         client: QueryClient;
+        eventId?: string;
         onError: (problem: unknown) => void;
         sheet: 'event' | 'stack';
     }
 
-    let { client, onError, sheet }: Props = $props();
+    let { client, eventId = 'event-id', onError, sheet }: Props = $props();
 </script>
 
 <QueryClientProvider {client}>
     <Tooltip.Provider>
         {#if sheet === 'event'}
-            <EventDetailSheet eventId="event-id" filterChanged={() => {}} onClose={() => {}} {onError} />
+            <EventDetailSheet {eventId} filterChanged={() => {}} onClose={() => {}} {onError} />
         {:else}
             <StackDetailSheet filterChanged={() => {}} onClose={() => {}} {onError} stackId="stack-id" />
         {/if}

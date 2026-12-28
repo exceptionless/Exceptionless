@@ -1,6 +1,20 @@
-import { describe, expect, it } from 'vitest';
+import { QueryClient } from '@tanstack/svelte-query';
+import { fireEvent, render, screen } from '@testing-library/svelte';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { accessToken } from '#features/auth/index.svelte.ts';
+
+import DetailSheetHarness from './detail-sheet-refresh.test-harness.svelte';
 import { shouldResetActiveEventTab } from './events-overview-tab-state';
+
+const mocks = vi.hoisted(() => ({ getJSON: vi.fn() }));
+
+vi.mock('$app/navigation', () => ({ beforeNavigate: vi.fn(), goto: vi.fn() }));
+vi.mock('$app/state', () => ({ page: { state: {}, url: new URL('https://localhost/event') } }));
+vi.mock('@foundatiofx/fetchclient', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('@foundatiofx/fetchclient')>()),
+    useFetchClient: () => ({ getJSON: mocks.getJSON })
+}));
 
 describe('event overview tab state', () => {
     it('waits for project metadata before deciding whether a promoted tab is unavailable', () => {
@@ -9,5 +23,87 @@ describe('event overview tab state', () => {
         expect(shouldResetActiveEventTab(true, true, ['Overview', 'Exception'], activeTab)).toBe(false);
         expect(shouldResetActiveEventTab(true, false, ['Overview', 'Exception', activeTab], activeTab)).toBe(false);
         expect(shouldResetActiveEventTab(true, false, ['Overview', 'Exception'], activeTab)).toBe(true);
+    });
+});
+
+describe('event overview module search', () => {
+    const modules = [{ name: 'Example.App' }, { name: 'Example.Tools' }];
+    const stackEvents = [
+        { id: 'oldest', message: 'Oldest event', modules },
+        { id: 'middle', message: 'Middle event', modules: [] },
+        { id: 'newest', message: 'Newest event', modules }
+    ];
+
+    let client: QueryClient;
+
+    async function openOldestEventAndSearchModules() {
+        const view = render(DetailSheetHarness, { client, eventId: 'oldest', onError: vi.fn(), sheet: 'event' });
+        await fireEvent.click(await screen.findByRole('tab', { name: 'Exception' }));
+        await fireEvent.input(screen.getByRole('searchbox', { name: 'Search modules' }), { target: { value: 'tools' } });
+        return view;
+    }
+
+    beforeEach(() => {
+        accessToken.current = 'test-token';
+        client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+        mocks.getJSON.mockImplementation(async (path: string) => {
+            const index = stackEvents.findIndex(({ id }) => path === `events/${id}`);
+            const event = stackEvents[index];
+            if (!event) {
+                return { data: { id: path.split('/').pop() } };
+            }
+
+            return {
+                data: {
+                    data: { '@error': { modules: event.modules, type: 'ExampleException' } },
+                    date: '2026-01-01T00:00:00Z',
+                    id: event.id,
+                    message: event.message,
+                    organization_id: 'organization-id',
+                    project_id: 'project-id',
+                    stack_id: 'stack-id',
+                    type: 'error'
+                },
+                meta: {
+                    links: {
+                        next: stackEvents[index + 1] && { url: `https://localhost/events/${stackEvents[index + 1]!.id}` },
+                        previous: stackEvents[index - 1] && { url: `https://localhost/events/${stackEvents[index - 1]!.id}` }
+                    }
+                }
+            };
+        });
+    });
+
+    afterEach(() => {
+        client.clear();
+        accessToken.current = null;
+    });
+
+    it('stays while stepping through the stack, past an event without modules', async () => {
+        // Arrange
+        await openOldestEventAndSearchModules();
+
+        // Act
+        await fireEvent.click(screen.getByRole('button', { name: 'Newer event' }));
+        await screen.findByRole('cell', { name: 'Middle event' });
+        await fireEvent.click(screen.getByRole('button', { name: 'Newer event' }));
+        await screen.findByRole('cell', { name: 'Newest event' });
+
+        // Assert
+        expect(screen.getByRole('searchbox', { name: 'Search modules' })).toHaveValue('tools');
+        expect(screen.queryByRole('cell', { name: 'Example.App' })).not.toBeInTheDocument();
+    });
+
+    it('clears when another event opens any other way', async () => {
+        // Arrange
+        const { rerender } = await openOldestEventAndSearchModules();
+
+        // Act
+        await rerender({ eventId: 'newest' });
+        await screen.findByRole('cell', { name: 'Newest event' });
+
+        // Assert
+        expect(screen.getByRole('searchbox', { name: 'Search modules' })).toHaveValue('');
+        expect(screen.getByRole('cell', { name: 'Example.App' })).toBeVisible();
     });
 });
