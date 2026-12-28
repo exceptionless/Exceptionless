@@ -1790,4 +1790,84 @@ public sealed partial class ProjectEndpointTests : IntegrationTestsBase
         Assert.Equal(newStacks.Count, project.StackCount);
         Assert.Equal(newEvents.Count, project.EventCount);
     }
+
+    [Fact]
+    public async Task PatchAsync_IngestLimit_SetsAndClearsTheCapWithoutChangingOtherSettings()
+    {
+        // Arrange
+        await SetMaxEventsPerMonthAsync(1000);
+        var original = await _projectRepository.GetByIdAsync(SampleDataService.TEST_PROJECT_ID);
+        Assert.NotNull(original);
+
+        // Act
+        var percentage = await PatchIngestLimitAsync("""{"type":1,"percent_of_organization_limit":7.55}""");
+        var clamped = await PatchIngestLimitAsync("""{"type":0,"fixed_limit":5000}""");
+        var cleared = await PatchIngestLimitAsync("null");
+        var saved = await _projectRepository.GetByIdAsync(SampleDataService.TEST_PROJECT_ID);
+
+        // Assert
+        Assert.Equal(7.55m, percentage?.IngestLimit?.PercentOfOrganizationLimit);
+        Assert.Equal(76, percentage?.EffectiveIngestLimit);
+        Assert.Equal(original.Name, percentage?.Name);
+        Assert.Equal(5000, clamped?.IngestLimit?.FixedLimit);
+        Assert.Equal(1000, clamped?.EffectiveIngestLimit);
+        Assert.NotNull(cleared);
+        Assert.Null(cleared.IngestLimit);
+        Assert.Null(cleared.EffectiveIngestLimit);
+        Assert.Null(saved?.IngestLimit);
+    }
+
+    [Theory]
+    [InlineData("""{"type":0,"fixed_limit":0}""", 1000, HttpStatusCode.UnprocessableEntity)]
+    [InlineData("""{"type":0}""", 1000, HttpStatusCode.UnprocessableEntity)]
+    [InlineData("""{"type":1,"percent_of_organization_limit":100.1}""", 1000, HttpStatusCode.UnprocessableEntity)]
+    [InlineData("""{"type":2,"fixed_limit":5}""", 1000, HttpStatusCode.UnprocessableEntity)]
+    [InlineData("""{"type":0,"fixed_limit":1.5}""", 1000, HttpStatusCode.BadRequest)]
+    [InlineData("""{"type":1,"percent_of_organization_limit":50}""", -1, HttpStatusCode.BadRequest)]
+    public async Task SaveAsync_IngestLimitThatCannotApply_IsRejected(string ingestLimit, int maxEventsPerMonth, HttpStatusCode expected)
+    {
+        // Arrange
+        await SetMaxEventsPerMonthAsync(maxEventsPerMonth);
+
+        // Act
+        await SendRequestAsync(r => r
+            .Patch()
+            .AsTestOrganizationUser()
+            .AppendPaths("projects", SampleDataService.TEST_PROJECT_ID)
+            .Content($$"""{"ingest_limit":{{ingestLimit}}}""", "application/json")
+            .ExpectedStatus(expected)
+        );
+        await SendRequestAsync(r => r
+            .Post()
+            .AsTestOrganizationUser()
+            .AppendPath("projects")
+            .Content($$"""{"organization_id":"{{SampleDataService.TEST_ORG_ID}}","name":"Capped","delete_bot_data_enabled":true,"ingest_limit":{{ingestLimit}}}""", "application/json")
+            .ExpectedStatus(expected)
+        );
+        await RefreshDataAsync();
+
+        // Assert
+        var projects = await _projectRepository.GetByOrganizationIdAsync(SampleDataService.TEST_ORG_ID);
+        Assert.All(projects.Documents, project => Assert.Null(project.IngestLimit));
+        Assert.DoesNotContain(projects.Documents, project => project.Name == "Capped");
+    }
+
+    private Task<ViewProject?> PatchIngestLimitAsync(string ingestLimit)
+    {
+        return SendRequestAsAsync<ViewProject>(r => r
+            .Patch()
+            .AsTestOrganizationUser()
+            .AppendPaths("projects", SampleDataService.TEST_PROJECT_ID)
+            .Content($$"""{"ingest_limit":{{ingestLimit}}}""", "application/json")
+            .StatusCodeShouldBeOk()
+        );
+    }
+
+    private async Task SetMaxEventsPerMonthAsync(int maxEventsPerMonth)
+    {
+        var organization = await _organizationRepository.GetByIdAsync(SampleDataService.TEST_ORG_ID);
+        Assert.NotNull(organization);
+        organization.MaxEventsPerMonth = maxEventsPerMonth;
+        await _organizationRepository.SaveAsync(organization, o => o.ImmediateConsistency().Cache());
+    }
 }

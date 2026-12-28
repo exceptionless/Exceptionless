@@ -144,6 +144,10 @@ public class ProjectHandler(
             return error;
 
         message.Changes.Patch(original);
+        // Patch skips null values, but null is how a client removes the limit.
+        if (message.Changes.ContainsChangedProperty(p => p.IngestLimit!))
+            original.IngestLimit = message.Changes.GetEntity().IngestLimit;
+
         if (message.Changes.ContainsChangedProperty(p => p.PromotedTabs!))
             original.PromotedTabs = NormalizePromotedTabs(original.PromotedTabs);
 
@@ -640,6 +644,7 @@ public class ProjectHandler(
 
             viewProject.OrganizationName = organization.Name;
             viewProject.HasPremiumFeatures = organization.HasPremiumFeatures;
+            viewProject.EffectiveIngestLimit = viewProject.IngestLimit?.GetEventLimit(organization.GetMaxEventsPerMonthWithBonus(timeProvider));
 
             var realTimeUsage = await usageService.GetUsageAsync(organization.Id, viewProject.Id);
             viewProject.EnsureUsage(organization.GetMaxEventsPerMonthWithBonus(timeProvider), timeProvider);
@@ -673,6 +678,9 @@ public class ProjectHandler(
         if (!await IsProjectNameAvailableInternalAsync(value.OrganizationId, value.Name, null, httpContext))
             return Result.BadRequest("A project with this name already exists.");
 
+        if (!await CanApplyIngestLimitAsync(value.IngestLimit, value.OrganizationId))
+            return Result.BadRequest("A percentage limit needs an organization with a monthly event allowance.");
+
         bool canAddProject = await billingManager.CanAddProjectAsync(value);
         if (!canAddProject)
             return Result.Invalid(ValidationError.Create(ApiValidationErrorIdentifiers.PlanLimit, "Please upgrade your plan to add additional projects."));
@@ -702,10 +710,23 @@ public class ProjectHandler(
         if (changes.ContainsChangedProperty(p => p.Name) && !await IsProjectNameAvailableInternalAsync(original.OrganizationId, changed.Name, original.Id, httpContext))
             return Result.BadRequest("A project with this name already exists.");
 
+        if (!await CanApplyIngestLimitAsync(changed.IngestLimit, original.OrganizationId))
+            return Result.BadRequest("A percentage limit needs an organization with a monthly event allowance.");
+
         if (changes.GetChangedPropertyNames().Contains(nameof(Project.OrganizationId)))
             return Result.BadRequest("OrganizationId cannot be modified.");
 
         return null;
+    }
+
+    private async Task<bool> CanApplyIngestLimitAsync(ProjectIngestLimit? ingestLimit, string organizationId)
+    {
+        if (ingestLimit?.Type is not ProjectIngestLimitType.PercentOfOrganizationLimit)
+            return true;
+
+        // A percentage of an unlimited allowance would never block anything.
+        var organization = await organizationRepository.GetByIdAsync(organizationId, o => o.Cache());
+        return organization?.GetMaxEventsPerMonthWithBonus(timeProvider) >= 0;
     }
 
     private Task<PermissionResult> CanDeleteAsync(Project value, HttpContext httpContext)

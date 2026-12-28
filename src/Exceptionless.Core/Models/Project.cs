@@ -85,6 +85,11 @@ public class Project : IOwnedByOrganizationWithIdentity, IData, IHaveDates, ISup
     public bool NotifyOtherEnvironments { get; set; } = true;
 
     /// <summary>
+    /// The project's own monthly event cap. Null means only the organization's allowance applies.
+    /// </summary>
+    public ProjectIngestLimit? IngestLimit { get; set; }
+
+    /// <summary>
     /// The tick count that represents the next time the daily summary job should run. This time is set to midnight of the
     /// projects local time.
     /// </summary>
@@ -114,6 +119,19 @@ public class Project : IOwnedByOrganizationWithIdentity, IData, IHaveDates, ISup
 
         foreach (var result in ValidateEnvironments(Environments))
             yield return result;
+
+        switch (IngestLimit)
+        {
+            case { Type: ProjectIngestLimitType.Fixed, FixedLimit: not > 0 }:
+                yield return new ValidationResult("The fixed event limit must be greater than 0.", [nameof(IngestLimit)]);
+                break;
+            case { Type: ProjectIngestLimitType.PercentOfOrganizationLimit, PercentOfOrganizationLimit: not (> 0 and <= 100) }:
+                yield return new ValidationResult("The event limit percentage must be greater than 0 and no more than 100.", [nameof(IngestLimit)]);
+                break;
+            case { Type: not (ProjectIngestLimitType.Fixed or ProjectIngestLimitType.PercentOfOrganizationLimit) }:
+                yield return new ValidationResult("Please specify a valid event limit type.", [nameof(IngestLimit)]);
+                break;
+        }
     }
 
     public static IEnumerable<ValidationResult> ValidateEnvironments(IReadOnlyCollection<ProjectEnvironment>? environments)

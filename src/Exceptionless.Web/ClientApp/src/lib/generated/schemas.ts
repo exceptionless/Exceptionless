@@ -27,6 +27,7 @@ export const StackStatusSchema = zodEnum([
   "ignored",
   "discarded",
 ]);
+export const ProjectIngestLimitTypeSchema = union([literal(0), literal(1)]);
 export const BulkOperationSelectionKindSchema = zodEnum(["Ids", "Filter"]);
 export const BillingStatusSchema = union([
   literal(0),
@@ -366,6 +367,7 @@ export const NewProjectSchema = object({
   name: string().min(1, "Name is required"),
   delete_bot_data_enabled: boolean(),
   promoted_tabs: array(string()).nullable().optional(),
+  ingest_limit: lazy(() => ProjectIngestLimitSchema).optional(),
 });
 export type NewProjectFormData = Infer<typeof NewProjectSchema>;
 
@@ -752,6 +754,13 @@ export type ProjectEnvironmentSettingsFormData = Infer<
   typeof ProjectEnvironmentSettingsSchema
 >;
 
+export const ProjectIngestLimitSchema = object({
+  type: ProjectIngestLimitTypeSchema,
+  fixed_limit: int32().nullable().optional(),
+  percent_of_organization_limit: number().nullable().optional(),
+});
+export type ProjectIngestLimitFormData = Infer<typeof ProjectIngestLimitSchema>;
+
 export const RecordProductTourResultSchema = object({
   recorded_utc: iso.datetime(),
 });
@@ -936,6 +945,7 @@ export const UpdateProjectSchema = object({
   name: string().min(1, "Name is required").optional(),
   delete_bot_data_enabled: boolean().optional(),
   promoted_tabs: array(string()).nullable().optional(),
+  ingest_limit: lazy(() => ProjectIngestLimitSchema).optional(),
 });
 export type UpdateProjectFormData = Infer<typeof UpdateProjectSchema>;
 
@@ -1285,6 +1295,8 @@ export const ViewProjectSchema = object({
   event_count: int(),
   has_premium_features: boolean(),
   has_slack_integration: boolean(),
+  ingest_limit: lazy(() => ProjectIngestLimitSchema).optional(),
+  effective_ingest_limit: int32().nullable().optional(),
   usage_hours: array(lazy(() => UsageHourInfoSchema)),
   usage: array(lazy(() => UsageInfoSchema)),
 });

@@ -13346,6 +13346,16 @@
             "items": {
               "type": "string"
             }
+          },
+          "ingest_limit": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ProjectIngestLimit"
+              }
+            ]
           }
         }
       },
@@ -14401,6 +14411,45 @@
           }
         }
       },
+      "ProjectIngestLimit": {
+        "required": [
+          "type"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "$ref": "#/components/schemas/ProjectIngestLimitType"
+          },
+          "fixed_limit": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "The number of events the project can accept each month when the type is fixed.",
+            "format": "int32"
+          },
+          "percent_of_organization_limit": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "description": "The share (0-100) of the organization\u0027s monthly event allowance, including bonus events, when the type is a percentage.",
+            "format": "double"
+          }
+        },
+        "description": "An optional monthly event cap for one project."
+      },
+      "ProjectIngestLimitType": {
+        "enum": [
+          0,
+          1
+        ],
+        "type": "integer",
+        "x-enumNames": [
+          "Fixed",
+          "PercentOfOrganizationLimit"
+        ]
+      },
       "RecordProductTourResult": {
         "required": [
           "recorded_utc"
@@ -14917,6 +14966,16 @@
             "items": {
               "type": "string"
             }
+          },
+          "ingest_limit": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ProjectIngestLimit"
+              }
+            ]
           }
         },
         "description": "A class the tracks changes (i.e. the Delta) for a particular TEntityType."
@@ -16100,6 +16159,24 @@
           },
           "has_slack_integration": {
             "type": "boolean"
+          },
+          "ingest_limit": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ProjectIngestLimit"
+              }
+            ]
+          },
+          "effective_ingest_limit": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "The number of events the project can accept each month. Null when only the organization\u0027s allowance applies.",
+            "format": "int32"
           },
           "usage_hours": {
             "type": "array",

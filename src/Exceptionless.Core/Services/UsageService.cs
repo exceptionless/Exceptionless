@@ -56,6 +56,13 @@ public class UsageService : IAssistantUsageRecorder
     private readonly ILogger _logger;
     private readonly TimeSpan _bucketSize = TimeSpan.FromMinutes(5);
 
+    // Longer than any month, so a project's count always outlives the month in its key.
+    private static readonly TimeSpan _projectCountLifetime = TimeSpan.FromDays(32);
+
+    // Only a post whose worker died needs its reservation again, when the queue redelivers it: five minutes later, plus
+    // any backlog. If it expires first, the slots stay held until the month ends, so the cap is never exceeded.
+    private static readonly TimeSpan _postReservationLifetime = TimeSpan.FromDays(1);
+
     public UsageService(IOrganizationRepository organizationRepository, IProjectRepository projectRepository, ICacheClient cache, IMessagePublisher messagePublisher,
         NotificationService notificationService,
         BudgetAlertService budgetAlertService,
@@ -583,6 +590,98 @@ public class UsageService : IAssistantUsageRecorder
         return Math.Max(eventsLeftInBucket, 0);
     }
 
+    /// <summary>
+    /// Reserves room for a post under its project's monthly cap. Projects without a cap return at once and never touch the cache.
+    /// </summary>
+    /// <remarks>
+    /// Workers share one count per project and month that holds accepted and in-flight events. Increments are atomic, so
+    /// the workers that cross the cap split exactly the slots that are left. Every reservation must be passed to
+    /// <see cref="ReleaseProjectEventsAsync"/>.
+    /// </remarks>
+    /// <param name="organization">The organization whose allowance a percentage cap is based on.</param>
+    /// <param name="project">The project that owns the cap.</param>
+    /// <param name="postId">Identifies the post across queue deliveries.</param>
+    /// <param name="eventCount">The number of events the organization still has room for in this post.</param>
+    /// <param name="isRedelivery">Whether an earlier delivery may have left a reservation behind.</param>
+    public async Task<ProjectEventReservation> ReserveProjectEventsAsync(Organization organization, Project project, string postId, int eventCount, bool isRedelivery = false)
+    {
+        if (project.IngestLimit?.GetEventLimit(organization.GetMaxEventsPerMonthWithBonus(_timeProvider)) is not { } eventLimit)
+            return new ProjectEventReservation(eventCount);
+
+        var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
+        string countKey = GetProjectReservedCacheKey(utcNow, organization.Id, project.Id);
+        string postKey = $"{countKey}:{postId}";
+        if (isRedelivery)
+        {
+            var reserved = await _cache.GetAsync<int>(postKey);
+            if (reserved.HasValue)
+                return new ProjectEventReservation(Math.Min(eventCount, reserved.Value)) { ReservedCount = reserved.Value, CountKey = countKey, PostKey = postKey };
+        }
+
+        if (eventCount <= 0)
+            return new ProjectEventReservation(0);
+
+        int acceptedCount = await GetProjectTotalAsync(utcNow, project);
+        if (acceptedCount >= eventLimit)
+            return new ProjectEventReservation(0);
+
+        // Catch up with events accepted while the project had no cap or by a worker that does not reserve.
+        await _cache.SetIfHigherAsync(countKey, acceptedCount, _projectCountLifetime);
+        long countBefore = await _cache.IncrementAsync(countKey, eventCount, _projectCountLifetime) - eventCount;
+        int reservedCount = (int)Math.Clamp(eventLimit - countBefore, 0, eventCount);
+        if (reservedCount < eventCount)
+            await _cache.IncrementAsync(countKey, reservedCount - eventCount, _projectCountLifetime);
+
+        if (reservedCount > 0)
+            await _cache.SetAsync(postKey, reservedCount, _postReservationLifetime);
+
+        return new ProjectEventReservation(reservedCount) { ReservedCount = reservedCount, CountKey = countKey, PostKey = postKey };
+    }
+
+    /// <summary>
+    /// Ends a reservation and gives back the slots of events that were not accepted.
+    /// </summary>
+    /// <remarks>
+    /// Failures are logged instead of thrown because the events are already saved, and a redelivery would save them again.
+    /// </remarks>
+    public async Task ReleaseProjectEventsAsync(ProjectEventReservation reservation, int acceptedCount)
+    {
+        if (reservation.ReservedCount == 0)
+            return;
+
+        try
+        {
+            // Two deliveries of one post share a reservation, so only the first to finish may give slots back.
+            if (!await _cache.RemoveAsync(reservation.PostKey))
+                return;
+
+            int unusedCount = reservation.ReservedCount - acceptedCount;
+            if (unusedCount > 0)
+                await _cache.IncrementAsync(reservation.CountKey, -unusedCount, _projectCountLifetime);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to release project event reservation {ReservationKey}: {Message}", reservation.PostKey, ex.Message);
+        }
+    }
+
+    private async Task<int> GetProjectTotalAsync(DateTime utcNow, Project project)
+    {
+        string bucketKey = GetBucketTotalCacheKey(utcNow, project.OrganizationId, project.Id);
+        string previousBucketKey = GetBucketTotalCacheKey(utcNow.Subtract(_bucketSize), project.OrganizationId, project.Id);
+        var totals = await _cache.GetAllAsync<int>([bucketKey, previousBucketKey]);
+
+        int total = project.GetCurrentUsage(_timeProvider).Total;
+        if (totals[bucketKey] is { HasValue: true } bucketTotal)
+            total += bucketTotal.Value;
+
+        // The previous bucket might not be saved yet. At the start of a month it belongs to the month before.
+        if (totals[previousBucketKey] is { HasValue: true } previousBucketTotal && GetTotalBucket(utcNow.Subtract(_bucketSize)) == GetTotalBucket(utcNow))
+            total += previousBucketTotal.Value;
+
+        return total;
+    }
+
     public async Task IncrementTotalAsync(string organizationId, string projectId, int eventCount = 1)
     {
         if (eventCount <= 0)
@@ -791,6 +890,11 @@ public class UsageService : IAssistantUsageRecorder
             return $"usage:total:{bucket}:{organizationId}:total";
 
         return $"usage:total:{bucket}:{organizationId}:{projectId}:total";
+    }
+
+    private string GetProjectReservedCacheKey(DateTime utcTime, string organizationId, string projectId)
+    {
+        return $"usage:{GetTotalBucket(utcTime)}:{organizationId}:{projectId}:reserved";
     }
 
     private string GetBucketTotalCacheKey(DateTime utcTime, string organizationId, string? projectId = null)

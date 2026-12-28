@@ -164,14 +164,17 @@ public class EventPostsJob : QueueJobBase<EventPost>
             return JobResult.Success;
         }
 
-        // Don't process all the events if it will put the account over its limits.
-        int eventsToProcess = await _usageService.GetEventsLeftAsync(organization.Id);
+        // Don't process all the events if it will put the account or the project over its limits.
+        int eventsLeft = await _usageService.GetEventsLeftAsync(organization.Id);
+        var reservation = await _usageService.ReserveProjectEventsAsync(organization, project, entry.Id, Math.Min(events.Count, eventsLeft), entry.Attempts > 1);
+        int eventsToProcess = reservation.EventCount;
         if (eventsToProcess < 1)
         {
             if (!isInternalProject)
-                _logger.LogDebug("Unable to process EventPost {FilePath}: Over plan limits", payloadPath);
+                _logger.LogDebug("Unable to process EventPost {FilePath}: Over plan or project limits", payloadPath);
 
             await _usageService.IncrementBlockedAsync(organization.Id, project.Id, events.Count);
+            await _usageService.ReleaseProjectEventsAsync(reservation, 0);
 
             await CompleteEntryAsync(entry, ep, _timeProvider.GetUtcNow().UtcDateTime);
             return JobResult.Success;
@@ -192,6 +195,7 @@ public class EventPostsJob : QueueJobBase<EventPost>
         }
 
         int errorCount = 0;
+        int processedEvents = 0;
         var eventsToRetry = new List<PersistentEvent>();
         try
         {
@@ -203,7 +207,7 @@ public class EventPostsJob : QueueJobBase<EventPost>
             }
 
             // increment the plan usage counters (note: OverageHandler already incremented usage by 1)
-            int processedEvents = contexts.Count(c => c.IsProcessed);
+            processedEvents = contexts.Count(c => c.IsProcessed);
             await _usageService.IncrementTotalAsync(organization.Id, project.Id, processedEvents);
 
             int discardedEvents = contexts.Count(c => c.IsDiscarded);
@@ -245,6 +249,11 @@ public class EventPostsJob : QueueJobBase<EventPost>
             errorCount++;
             if (!isSingleEvent)
                 eventsToRetry.AddRange(events);
+        }
+        finally
+        {
+            // Failed events reserve again when they are retried, so give their slots back first.
+            await _usageService.ReleaseProjectEventsAsync(reservation, processedEvents);
         }
 
         if (eventsToRetry.Count > 0)

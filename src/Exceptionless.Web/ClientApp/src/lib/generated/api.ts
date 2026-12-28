@@ -7,6 +7,11 @@ export enum StackStatus {
   Discarded = "discarded",
 }
 
+export enum ProjectIngestLimitType {
+  Fixed = 0,
+  PercentOfOrganizationLimit = 1,
+}
+
 export enum BulkOperationSelectionKind {
   Ids = "Ids",
   Filter = "Filter",
@@ -312,6 +317,7 @@ export interface NewProject {
   name: string;
   delete_bot_data_enabled: boolean;
   promoted_tabs?: string[] | null;
+  ingest_limit?: null | ProjectIngestLimit;
 }
 
 export interface NewProjectEnvironment {
@@ -620,6 +626,21 @@ export interface ProjectEnvironmentSettings {
   notify_other_environments: boolean;
 }
 
+/** An optional monthly event cap for one project. */
+export interface ProjectIngestLimit {
+  type: ProjectIngestLimitType;
+  /**
+   * The number of events the project can accept each month when the type is fixed.
+   * @format int32
+   */
+  fixed_limit?: null | number;
+  /**
+   * The share (0-100) of the organization's monthly event allowance, including bonus events, when the type is a percentage.
+   * @format double
+   */
+  percent_of_organization_limit?: null | number;
+}
+
 export interface RecordProductTourResult {
   /** @format date-time */
   recorded_utc: string;
@@ -816,6 +837,7 @@ export interface UpdateProject {
   name: string;
   delete_bot_data_enabled: boolean;
   promoted_tabs?: string[] | null;
+  ingest_limit?: null | ProjectIngestLimit;
 }
 
 export interface UpdateProjectEnvironment {
@@ -1174,6 +1196,12 @@ export interface ViewProject {
   event_count: number;
   has_premium_features: boolean;
   has_slack_integration: boolean;
+  ingest_limit?: null | ProjectIngestLimit;
+  /**
+   * The number of events the project can accept each month. Null when only the organization's allowance applies.
+   * @format int32
+   */
+  effective_ingest_limit?: null | number;
   usage_hours: UsageHourInfo[];
   usage: UsageInfo[];
 }

@@ -217,6 +217,70 @@ public class EventPostJobTests : IntegrationTestsBase
         Assert.All(events, ev => Assert.False(ev.Data?.ContainsKey("environment") ?? false));
     }
 
+    [Fact]
+    public async Task RunAsync_WhenProjectReachesItsCap_KeepsTheFirstEventsAndResumesWhenTheCapIsRaised()
+    {
+        // Arrange
+        await SetProjectCapAsync(3);
+        await EnqueueEventPostAsync(Enumerable.Range(1, 5).Select(GenerateNumberedEvent).ToList());
+        await EnqueueEventPostAsync(GenerateNumberedEvent(6));
+
+        // Act
+        await _job.RunAsync(TestCancellationToken);
+        await _job.RunAsync(TestCancellationToken);
+        var cappedUsage = (await _usageService.GetUsageAsync(TestConstants.OrganizationId, TestConstants.ProjectId)).CurrentUsage;
+
+        await SetProjectCapAsync(4);
+        await EnqueueEventPostAsync([GenerateNumberedEvent(7), GenerateNumberedEvent(8)]);
+        await _job.RunAsync(TestCancellationToken);
+        await RefreshDataAsync();
+
+        // Assert
+        Assert.Equal(3, cappedUsage.Total);
+        Assert.Equal(3, cappedUsage.Blocked);
+        var usage = (await _usageService.GetUsageAsync(TestConstants.OrganizationId, TestConstants.ProjectId)).CurrentUsage;
+        Assert.Equal(4, usage.Total);
+        Assert.Equal(4, usage.Blocked);
+        var events = (await _eventRepository.GetAllAsync()).Documents;
+        Assert.Equal(["numbered-event-1", "numbered-event-2", "numbered-event-3", "numbered-event-7"], events.Select(ev => ev.ReferenceId).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task RunAsync_WhenACappedBatchFails_GivesItsSlotsToTheRetries()
+    {
+        // Arrange
+        await SetProjectCapAsync(2);
+        await EnqueueEventPostAsync([GenerateNumberedEvent(1), GenerateNumberedEvent(2)]);
+
+        var services = GetService<IServiceProvider>();
+        var failingJob = ActivatorUtilities.CreateInstance<EventPostsJob>(services, new FailingPipeline(services, _options, Log));
+
+        // Act
+        await failingJob.RunAsync(TestCancellationToken);
+        await _job.RunAsync(TestCancellationToken);
+        await _job.RunAsync(TestCancellationToken);
+
+        // Assert
+        var usage = (await _usageService.GetUsageAsync(TestConstants.OrganizationId, TestConstants.ProjectId)).CurrentUsage;
+        Assert.Equal(2, usage.Total);
+        Assert.Equal(0, usage.Blocked);
+    }
+
+    private async Task SetProjectCapAsync(int eventLimit)
+    {
+        var project = await _projectRepository.GetByIdAsync(TestConstants.ProjectId);
+        Assert.NotNull(project);
+        project.IngestLimit = new ProjectIngestLimit { Type = ProjectIngestLimitType.Fixed, FixedLimit = eventLimit };
+        await _projectRepository.SaveAsync(project, o => o.Cache().ImmediateConsistency());
+    }
+
+    private PersistentEvent GenerateNumberedEvent(int number)
+    {
+        var ev = GenerateEvent(type: Event.KnownTypes.Log, source: "test");
+        ev.ReferenceId = $"numbered-event-{number}";
+        return ev;
+    }
+
     private sealed class FailingPipeline(IServiceProvider services, AppOptions options, ILoggerFactory loggerFactory)
         : EventPipeline(services, options, loggerFactory)
     {
