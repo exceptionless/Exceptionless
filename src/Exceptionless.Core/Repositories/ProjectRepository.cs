@@ -57,8 +57,9 @@ public class ProjectRepository : RepositoryOwnedByOrganization<Project>, IProjec
         if (organizationIds.Count is 0)
             return ReadOnlyDictionary<string, long>.Empty;
 
-        var result = await CountAsync(q => q.Organization(organizationIds).AggregationsExpression($"terms:(organization_id~{organizationIds.Count})"));
-        var buckets = result.Aggregations.Terms<string>("terms_organization_id")?.Buckets ?? [];
+        string organizationIdField = InferField(p => p.OrganizationId);
+        var result = await CountAsync(q => q.Organization(organizationIds).AggregationsExpression($"terms:({organizationIdField}~{organizationIds.Count})"));
+        var buckets = result.Aggregations.Terms<string>($"terms_{organizationIdField}")?.Buckets ?? [];
         return buckets.ToDictionary(b => b.Key, b => b.Total.GetValueOrDefault(), StringComparer.Ordinal);
     }
 
