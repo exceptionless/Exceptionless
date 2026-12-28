@@ -37,6 +37,9 @@ public class ProjectEventLimitService(UsageService usageService, ICacheClient ca
         int reserved = 0;
         await UpdateStateAsync(project, postId, state =>
         {
+            // Posts that started before the limit was added are only in the saved usage.
+            state.Accepted = Math.Max(state.Accepted, project.GetCurrentUsage(timeProvider).Total);
+
             int eventsLeft = limit - state.Accepted - state.Reservations.Sum(r => r.EventCount);
             reserved = Math.Clamp(eventsLeft, 0, eventCount);
             if (reserved > 0)

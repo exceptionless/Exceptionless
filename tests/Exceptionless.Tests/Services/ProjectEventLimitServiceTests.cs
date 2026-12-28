@@ -14,7 +14,7 @@ public sealed class ProjectEventLimitServiceTests : IntegrationTestsBase
     private readonly UsageService _usageService;
     private readonly IOrganizationRepository _organizationRepository;
     private readonly IProjectRepository _projectRepository;
-    private readonly ICacheClient _cache;
+    private readonly InMemoryCacheClient _cache;
     private readonly BillingPlans _plans;
 
     public ProjectEventLimitServiceTests(ITestOutputHelper output, AppWebHostFactory factory) : base(output, factory)
@@ -24,7 +24,7 @@ public sealed class ProjectEventLimitServiceTests : IntegrationTestsBase
         _usageService = GetService<UsageService>();
         _organizationRepository = GetService<IOrganizationRepository>();
         _projectRepository = GetService<IProjectRepository>();
-        _cache = GetService<ICacheClient>();
+        _cache = (InMemoryCacheClient)GetService<ICacheClient>();
         _plans = GetService<BillingPlans>();
     }
 
@@ -33,10 +33,11 @@ public sealed class ProjectEventLimitServiceTests : IntegrationTestsBase
     {
         // Arrange
         var project = await CreateProjectAsync(maxEventsPerMonth: 100);
+        var copies = await Task.WhenAll(Enumerable.Range(0, 50).Select(async _ => (await _projectRepository.GetByIdAsync(project.Id))!));
 
         // Act
-        int[] reserved = await Task.WhenAll(Enumerable.Range(0, 50)
-            .Select(i => Task.Run(() => _projectEventLimitService.ReserveAsync(project, $"post-{i}", 3), TestCancellationToken)));
+        int[] reserved = await Task.WhenAll(copies
+            .Select((copy, i) => Task.Run(() => _projectEventLimitService.ReserveAsync(copy, $"post-{i}", 3), TestCancellationToken)));
 
         // Assert
         Assert.Equal(100, reserved.Sum());
@@ -97,6 +98,62 @@ public sealed class ProjectEventLimitServiceTests : IntegrationTestsBase
     }
 
     [Fact]
+    public async Task ReserveAsync_LimitAddedWhilePostIsProcessed_CountsThePostOnceUsageIsSaved()
+    {
+        // Arrange
+        var project = await CreateProjectAsync(maxEventsPerMonth: null);
+        await _projectEventLimitService.ReserveAsync(project, "in progress", 8);
+        var limitedProject = await SetLimitAsync(project.Id, 10);
+        await _projectEventLimitService.ReserveAsync(limitedProject, "after the change", 1);
+        await _projectEventLimitService.CompleteAsync(limitedProject, "after the change", 0);
+        await _projectEventLimitService.CompleteAsync(project, "in progress", 8);
+        await _usageService.IncrementTotalAsync(project.OrganizationId, project.Id, 8);
+
+        // Act
+        TimeProvider.Advance(TimeSpan.FromMinutes(5));
+        await _usageService.SavePendingUsageAsync();
+        limitedProject = (await _projectRepository.GetByIdAsync(project.Id))!;
+        int reserved = await _projectEventLimitService.ReserveAsync(limitedProject, "next", 10);
+
+        // Assert
+        Assert.Equal(2, reserved);
+    }
+
+    [Theory]
+    [InlineData(20, 14)]
+    [InlineData(8, 2)]
+    [InlineData(5, 0)]
+    public async Task ReserveAsync_LimitChangedMidMonth_KeepsCountingAcceptedEvents(int newLimit, int expected)
+    {
+        // Arrange
+        var project = await CreateProjectAsync(maxEventsPerMonth: 10);
+        await SaveEventsAsync(project, "saved", 6);
+        project = await SetLimitAsync(project.Id, newLimit);
+
+        // Act
+        int reserved = await _projectEventLimitService.ReserveAsync(project, "next", 100);
+
+        // Assert
+        Assert.Equal(expected, reserved);
+    }
+
+    [Fact]
+    public async Task ReserveAsync_NoLimit_DoesNotUseCache()
+    {
+        // Arrange
+        var project = await CreateProjectAsync(maxEventsPerMonth: null);
+        long cacheCalls = _cache.Calls;
+
+        // Act
+        int reserved = await _projectEventLimitService.ReserveAsync(project, "post", 100);
+        await _projectEventLimitService.CompleteAsync(project, "post", 100);
+
+        // Assert
+        Assert.Equal(100, reserved);
+        Assert.Equal(cacheCalls, _cache.Calls);
+    }
+
+    [Fact]
     public async Task ReserveAsync_MonthRollsOver_StartsAtZeroAndCountsPostsCompletedAfterMidnight()
     {
         // Arrange
@@ -142,7 +199,14 @@ public sealed class ProjectEventLimitServiceTests : IntegrationTestsBase
         await _usageService.IncrementTotalAsync(project.OrganizationId, project.Id, eventCount);
     }
 
-    private async Task<Project> CreateProjectAsync(int maxEventsPerMonth)
+    private async Task<Project> SetLimitAsync(string projectId, int maxEventsPerMonth)
+    {
+        var project = (await _projectRepository.GetByIdAsync(projectId))!;
+        project.MaxEventsPerMonth = maxEventsPerMonth;
+        return await _projectRepository.SaveAsync(project, o => o.ImmediateConsistency().Cache());
+    }
+
+    private async Task<Project> CreateProjectAsync(int? maxEventsPerMonth)
     {
         var organization = await _organizationRepository.AddAsync(new Organization { Name = "Test", MaxEventsPerMonth = 750, PlanId = _plans.SmallPlan.Id }, o => o.ImmediateConsistency().Cache());
         return await _projectRepository.AddAsync(new Project
