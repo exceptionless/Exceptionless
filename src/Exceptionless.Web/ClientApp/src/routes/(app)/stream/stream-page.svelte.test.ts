@@ -155,6 +155,18 @@ describe('Stream page', () => {
         expect(rows()).toEqual(['event-2']);
     });
 
+    it('forgets a deleted event once the API has had time to drop it', async () => {
+        // Arrange
+        await notify(ChangeType.Removed, 1);
+        await settle(NOTIFICATION_DELAY * 2);
+
+        // Act
+        await reconnect();
+
+        // Assert
+        expect(rows()).toEqual(['event-1', 'event-2']);
+    });
+
     it('shows a new event that the API returns only after the Stream resumes', async () => {
         // Arrange
         await clickToggle('Pause');
