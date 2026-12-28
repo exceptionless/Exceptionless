@@ -605,6 +605,8 @@ public class UsageService : IAssistantUsageRecorder
     /// </summary>
     public (int Bucket, int EventLimit)? GetThrottledBucket(Organization organization)
     {
+        ArgumentNullException.ThrowIfNull(organization);
+
         var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
         int maxEventsPerMonth = organization.GetMaxEventsPerMonthWithBonus(_timeProvider);
         int bucketLimit = GetBucketEventLimit(maxEventsPerMonth, utcNow);

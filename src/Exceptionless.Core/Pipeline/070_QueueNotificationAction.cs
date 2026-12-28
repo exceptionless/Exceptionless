@@ -160,6 +160,9 @@ public class QueueNotificationAction : EventPipelineActionBase
     /// </summary>
     public static bool IsAfterFix(EventContext ctx, SemanticVersionParser semanticVersionParser)
     {
+        ArgumentNullException.ThrowIfNull(ctx);
+        ArgumentNullException.ThrowIfNull(semanticVersionParser);
+
         var stack = ctx.Stack!;
         if (!String.IsNullOrEmpty(stack.FixedInVersion))
         {
