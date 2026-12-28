@@ -78,7 +78,7 @@ public static class BuiltInStackingRules
                 continue;
             }
 
-            if (!direct.TryAdd(parts[0], parts[1] == Removed ? null : parts[1]))
+            if (!direct.TryAdd(parts[0], String.Equals(parts[1], Removed, StringComparison.Ordinal) ? null : parts[1]))
                 errors.Add($"Line {lineNumber}: {parts[0]} is already renamed.");
         }
 
@@ -165,7 +165,7 @@ public static class BuiltInStackingRules
 
         return sets
             .OrderBy(s => s.Platform, StringComparer.Ordinal)
-            .ThenBy(s => s.Name == StackingRuleSet.BaseName ? 1 : 0)
+            .ThenBy(s => String.Equals(s.Name, StackingRuleSet.BaseName, StringComparison.Ordinal) ? 1 : 0)
             .ThenBy(s => s.Name, StringComparer.Ordinal)
             .ToList();
     }

@@ -1,7 +1,6 @@
 using System.Buffers;
 using System.Text;
 using Exceptionless.Core.Models.Data;
-using Exceptionless.Core.Stacking.Rules;
 
 namespace Exceptionless.Core.Stacking.Platforms.Java;
 
@@ -132,7 +131,7 @@ public sealed class JavaPlatform : StackingPlatform
             return null;
 
         // Android's record of where a foreground service was started isn't an error; the error that wraps it is.
-        if (type.Trim() == "android.app.StackTrace")
+        if (String.Equals(type.Trim(), "android.app.StackTrace", StringComparison.Ordinal))
             return null;
 
         // Nested classes print with '$' (HttpClientErrorException$NotFound); Scala objects end with it.

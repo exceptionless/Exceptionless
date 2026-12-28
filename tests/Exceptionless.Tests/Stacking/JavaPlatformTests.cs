@@ -122,7 +122,7 @@ public sealed class JavaPlatformTests : TestWithLoggingBase
         var key = _platform.GetKey(frame, description, Version);
 
         // Assert
-        Assert.Equal(expected, key.Key == "<obfuscated>");
+        Assert.Equal(expected, String.Equals(key.Key, "<obfuscated>", StringComparison.Ordinal));
         Assert.Equal(!expected, key.IsReliable);
     }
 

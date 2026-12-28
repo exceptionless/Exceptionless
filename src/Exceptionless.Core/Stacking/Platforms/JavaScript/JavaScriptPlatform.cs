@@ -3,7 +3,6 @@ using System.Collections.Frozen;
 using System.Text;
 using System.Text.RegularExpressions;
 using Exceptionless.Core.Models.Data;
-using Exceptionless.Core.Stacking.Rules;
 
 namespace Exceptionless.Core.Stacking.Platforms.JavaScript;
 

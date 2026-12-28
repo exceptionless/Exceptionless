@@ -1,6 +1,5 @@
 using System.Text;
 using System.Text.Json;
-using Exceptionless.Core.Models;
 using Exceptionless.Core.Models.Data;
 using Exceptionless.Core.Serialization;
 using Exceptionless.Core.Stacking;
@@ -118,7 +117,7 @@ public sealed class StackingProbeTests : TestWithLoggingBase
                 {
                     var actual = result.SignatureData.ToDictionary();
                     var expected = fixture.Expected.Signature;
-                    bool same = expected.Count == actual.Count && expected.All(e => actual.TryGetValue(e.Key, out string? v) && v == e.Value);
+                    bool same = expected.Count == actual.Count && expected.All(e => actual.TryGetValue(e.Key, out string? v) && String.Equals(v, e.Value, StringComparison.Ordinal));
                     if (!same)
                     {
                         mismatches++;

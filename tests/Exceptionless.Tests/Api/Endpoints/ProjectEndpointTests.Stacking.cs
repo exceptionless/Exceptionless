@@ -1,11 +1,9 @@
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Models.Data;
-using Exceptionless.Core.Pipeline;
 using Exceptionless.Core.Stacking;
 using Exceptionless.Core.Stacking.Rules;
 using Exceptionless.Core.Utility;
 using Exceptionless.Tests.Extensions;
-using Exceptionless.Tests.Utility;
 using Exceptionless.Web.Models;
 using Foundatio.Repositories;
 using Microsoft.AspNetCore.Mvc;
@@ -55,13 +53,13 @@ public sealed partial class ProjectEndpointTests
         // Assert
         Assert.NotNull(settings);
         Assert.Equal(StackingVersions.Latest, settings.Version);
-        var now = TimeProvider.GetUtcNow().UtcDateTime;
-        Assert.Equal(now, settings.VersionChangedUtc!.Value, TimeSpan.FromMinutes(1));
-        Assert.Equal(now + StackingVersions.NotificationHoldPeriod, settings.NotificationsHeldUntilUtc!.Value, TimeSpan.FromMinutes(1));
+        var utcNow = TimeProvider.GetUtcNow().UtcDateTime;
+        Assert.Equal(utcNow, settings.VersionChangedUtc!.Value, TimeSpan.FromMinutes(1));
+        Assert.Equal(utcNow + StackingVersions.NotificationHoldPeriod, settings.NotificationsHeldUntilUtc!.Value, TimeSpan.FromMinutes(1));
 
         var project = await _projectRepository.GetByIdAsync(SampleDataService.TEST_PROJECT_ID);
         Assert.Equal(StackingVersions.Latest, project!.StackingVersion);
-        Assert.Equal(now, project.StackingVersionChangedUtc!.Value, TimeSpan.FromMinutes(1));
+        Assert.Equal(utcNow, project.StackingVersionChangedUtc!.Value, TimeSpan.FromMinutes(1));
     }
 
     [Fact]
@@ -78,7 +76,7 @@ public sealed partial class ProjectEndpointTests
 
         // Assert
         Assert.NotNull(problem);
-        Assert.Contains(problem.Errors, e => e.Key == "version");
+        Assert.Contains(problem.Errors, e => String.Equals(e.Key, "version", StringComparison.Ordinal));
         var project = await _projectRepository.GetByIdAsync(SampleDataService.TEST_PROJECT_ID);
         Assert.Equal(StackingVersions.Latest, project!.StackingVersion);
         Assert.Null(project.StackingVersionChangedUtc);
@@ -98,7 +96,7 @@ public sealed partial class ProjectEndpointTests
 
         // Assert
         Assert.NotNull(problem);
-        Assert.Contains(problem.Errors, e => e.Key == "version");
+        Assert.Contains(problem.Errors, e => String.Equals(e.Key, "version", StringComparison.Ordinal));
     }
 
     private async Task SetStackingVersionAsync(int version)
@@ -154,7 +152,7 @@ public sealed partial class ProjectEndpointTests
         Assert.Equal(rules, saved?.Rules);
         Assert.Equal(StackingVersions.Latest, saved?.Version);
         Assert.NotNull(problem);
-        Assert.Contains(problem.Errors, e => e.Key == "rules" && e.Value.Any(m => m.StartsWith("Line 1:")));
+        Assert.Contains(problem.Errors, e => String.Equals(e.Key, "rules", StringComparison.Ordinal) && e.Value.Any(m => m.StartsWith("Line 1:")));
         var project = await _projectRepository.GetByIdAsync(SampleDataService.TEST_PROJECT_ID);
         Assert.Equal(rules, project!.StackingRules);
     }
@@ -195,7 +193,7 @@ public sealed partial class ProjectEndpointTests
 
         // Assert
         Assert.NotNull(problem);
-        Assert.Contains(problem.Errors, e => e.Key == "version");
+        Assert.Contains(problem.Errors, e => String.Equals(e.Key, "version", StringComparison.Ordinal));
         var project = await _projectRepository.GetByIdAsync(SampleDataService.TEST_PROJECT_ID);
         Assert.Null(project!.StackingVersionChangedUtc);
     }
@@ -293,10 +291,10 @@ public sealed partial class ProjectEndpointTests
         Assert.NotNull(settings);
         Assert.Empty(settings.DisabledRules);
         Assert.Null(settings.UpgradeRules);
-        var efCore = Assert.Single(settings.RuleSets, s => s.Id == "dotnet/efcore");
+        var efCore = Assert.Single(settings.RuleSets, s => String.Equals(s.Id, "dotnet/efcore", StringComparison.Ordinal));
         Assert.Equal("dotnet", efCore.Platform);
         Assert.Equal("Entity Framework Core", efCore.Title);
-        Assert.Contains(efCore.Rules, rule => rule.Text == "type:Microsoft.EntityFrameworkCore.DbUpdateException -> unwrap" && rule.Id.StartsWith("dotnet/efcore:"));
+        Assert.Contains(efCore.Rules, rule => String.Equals(rule.Text, "type:Microsoft.EntityFrameworkCore.DbUpdateException -> unwrap", StringComparison.Ordinal) && rule.Id.StartsWith("dotnet/efcore:"));
     }
 
     [Fact]
@@ -304,7 +302,7 @@ public sealed partial class ProjectEndpointTests
     {
         // Arrange
         var settings = await SendRequestAsAsync<ProjectStackingSettings>(r => r.AsTestOrganizationUser().AppendPaths("projects", SampleDataService.TEST_PROJECT_ID, StackingPath).StatusCodeShouldBeOk());
-        string ruleId = settings!.RuleSets.Single(s => s.Id == "dotnet/efcore").Rules[0].Id;
+        string ruleId = settings!.RuleSets.Single(s => String.Equals(s.Id, "dotnet/efcore", StringComparison.Ordinal)).Rules[0].Id;
 
         // Act
         var saved = await SendRequestAsAsync<ProjectStackingSettings>(r => r
@@ -325,7 +323,7 @@ public sealed partial class ProjectEndpointTests
         // Assert
         Assert.Equal([ruleId, "javascript/jquery"], saved?.DisabledRules);
         Assert.NotNull(problem);
-        Assert.Contains(problem.Errors, e => e.Key == "disabled_rules");
+        Assert.Contains(problem.Errors, e => String.Equals(e.Key, "disabled_rules", StringComparison.Ordinal));
         var project = await _projectRepository.GetByIdAsync(SampleDataService.TEST_PROJECT_ID);
         Assert.Equal([ruleId, "javascript/jquery"], project!.DisabledStackingRules);
     }
@@ -412,9 +410,9 @@ public sealed partial class ProjectEndpointTests
         Assert.Equal(1, preview.StacksAfter);
         Assert.Equal(2, preview.MergedStacks);
         Assert.Contains(preview.RuleHits, hit => hit is { Id: "custom:1", Events: 2 });
-        Assert.DoesNotContain(preview.RuleHits, hit => hit.Id == "custom:2");
+        Assert.DoesNotContain(preview.RuleHits, hit => String.Equals(hit.Id, "custom:2", StringComparison.Ordinal));
         Assert.NotNull(problem);
-        Assert.Contains(problem.Errors, e => e.Key == "rules");
+        Assert.Contains(problem.Errors, e => String.Equals(e.Key, "rules", StringComparison.Ordinal));
         project = await _projectRepository.GetByIdAsync(SampleDataService.TEST_PROJECT_ID);
         Assert.Null(project!.StackingRules);
         Assert.Null(project.DisabledStackingRules);
@@ -424,7 +422,7 @@ public sealed partial class ProjectEndpointTests
     public async Task ChangeStackingSettingsAsync_WithOverridesDirective_SavesKnownBuiltInIdsAndRejectsUnknownOnes()
     {
         // Arrange
-        string ruleId = _stackingEngine.RuleSets.Single(s => s.Id == "dotnet/efcore").Rules[0].Id;
+        string ruleId = _stackingEngine.RuleSets.Single(s => String.Equals(s.Id, "dotnet/efcore", StringComparison.Ordinal)).Rules[0].Id;
         string rules = $"# overrides {ruleId}\nnamespace:Microsoft.EntityFrameworkCore -> library";
 
         // Act

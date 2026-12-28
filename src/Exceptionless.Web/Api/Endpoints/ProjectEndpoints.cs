@@ -644,11 +644,14 @@ public static class ProjectEndpoints
         .ProducesProblem(StatusCodes.Status404NotFound)
         .WithSummary("Get stacking settings")
         .WithDescription("Gets the stacking version the project groups events into stacks with, the versions it can use, the project's stacking rules, and the built-in rules it can turn off.")
-        .WithMetadata(new EndpointDocumentation {
-            ParameterDescriptions = new() {
+        .WithMetadata(new EndpointDocumentation
+        {
+            ParameterDescriptions = new()
+            {
                 ["id"] = "The identifier of the project.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["404"] = "The project could not be found.",
             }
         });
@@ -662,13 +665,16 @@ public static class ProjectEndpoints
         .ProducesValidationProblem(StatusCodes.Status422UnprocessableEntity)
         .WithSummary("Change stacking settings")
         .WithDescription("Upgrades the stacking version, changes the project's stacking rules, turns built-in rules off or on, or a combination. The version can't be downgraded. An upgrade to platform-aware stacking adds a rule converted from the Common Methods setting; the User Namespaces setting keeps applying. After an upgrade, new errors go into new stacks that keep the previous stack's status, critical flag and references, and new stacks don't send new error notifications for a day. Rules apply to new events.")
-        .WithMetadata(new EndpointDocumentation {
+        .WithMetadata(new EndpointDocumentation
+        {
             RequestBodyRequired = true,
             RequestBodyDescription = "The stacking version, rules and disabled built-in rules to use. Omitted settings are unchanged.",
-            ParameterDescriptions = new() {
+            ParameterDescriptions = new()
+            {
                 ["id"] = "The identifier of the project.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["404"] = "The project could not be found.",
                 ["422"] = "The stacking version is not valid or is older than the project's version, or a stacking rule or disabled rule id is not valid.",
             }
@@ -682,12 +688,15 @@ public static class ProjectEndpoints
         .ProducesValidationProblem(StatusCodes.Status422UnprocessableEntity)
         .WithSummary("Preview a stacking version")
         .WithDescription("Restacks the project's most recent errors with a stacking version and reports how many stacks would be combined or divided, without changing anything.")
-        .WithMetadata(new EndpointDocumentation {
-            ParameterDescriptions = new() {
+        .WithMetadata(new EndpointDocumentation
+        {
+            ParameterDescriptions = new()
+            {
                 ["id"] = "The identifier of the project.",
                 ["version"] = "The stacking version to preview. Defaults to the newest version.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["404"] = "The project could not be found.",
                 ["422"] = "The stacking version is not valid or is older than the project's version.",
             }
@@ -702,13 +711,16 @@ public static class ProjectEndpoints
         .ProducesValidationProblem(StatusCodes.Status422UnprocessableEntity)
         .WithSummary("Test stacking rules")
         .WithDescription("Restacks the project's most recent errors with draft stacking rules and reports how many stacks would be combined or divided and how many errors each rule matched, without changing anything. A project on legacy stacking is tested with platform-aware stacking, which rules apply to.")
-        .WithMetadata(new EndpointDocumentation {
+        .WithMetadata(new EndpointDocumentation
+        {
             RequestBodyRequired = true,
             RequestBodyDescription = "The draft rules and the built-in rules to turn off.",
-            ParameterDescriptions = new() {
+            ParameterDescriptions = new()
+            {
                 ["id"] = "The identifier of the project.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["404"] = "The project could not be found.",
                 ["422"] = "A stacking rule or a disabled rule id is not valid.",
             }

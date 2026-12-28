@@ -1,7 +1,6 @@
 using System.Collections.Frozen;
 using System.Text.RegularExpressions;
 using Exceptionless.Core.Models.Data;
-using Exceptionless.Core.Stacking.Rules;
 
 namespace Exceptionless.Core.Stacking.Platforms.Php;
 
@@ -273,7 +272,7 @@ public sealed partial class PhpPlatform : StackingPlatform
         public void AddHeaderLine(string line)
         {
             // Lines after the trace, such as "  thrown in /app/File.php on line 12", say nothing new.
-            if (!HasTrace && line != "Stack trace:")
+            if (!HasTrace && !String.Equals(line, "Stack trace:", StringComparison.Ordinal))
                 _header.Add(line);
         }
 

@@ -7,7 +7,6 @@ using Exceptionless.Core.Plugins.EventProcessor.Default;
 using Exceptionless.Core.Stacking;
 using Exceptionless.Core.Stacking.Platforms.Generic;
 using Foundatio.Serializer;
-using Microsoft.Extensions.Logging;
 using Xunit;
 
 namespace Exceptionless.Tests.Plugins;

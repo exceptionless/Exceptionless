@@ -40,7 +40,7 @@ public sealed class ClientFormatParityTests : TestWithLoggingBase
     {
         // Arrange
         using var document = JsonDocument.Parse(File.ReadAllText(GetDataPath()));
-        var item = document.RootElement.EnumerateArray().Single(i => i.GetProperty("name").GetString() == name);
+        var item = document.RootElement.EnumerateArray().Single(i => String.Equals(i.GetProperty("name").GetString(), name, StringComparison.Ordinal));
         var structured = Serializer.Deserialize<Error>(item.GetProperty("structured").GetRawText())!;
         var raw = new Error
         {

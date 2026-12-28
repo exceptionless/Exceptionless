@@ -1,8 +1,6 @@
-using System.Collections.Frozen;
 using System.Text.RegularExpressions;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Models.Data;
-using Exceptionless.Core.Stacking.Rules;
 
 namespace Exceptionless.Core.Stacking.Platforms.Go;
 
@@ -123,7 +121,7 @@ public sealed partial class GoPlatform : StackingPlatform
     /// above them says more when the app has none.
     /// </summary>
     public override bool IsRuntimeFrame(Method frame, in FrameDescription description, int version)
-        => GetNamespace(frame) is { } package && (package == "runtime" || package.StartsWith("runtime/", StringComparison.Ordinal));
+        => GetNamespace(frame) is { } package && (String.Equals(package, "runtime", StringComparison.Ordinal) || package.StartsWith("runtime/", StringComparison.Ordinal));
 
     public override FrameKey GetKey(Method method, in FrameDescription description, int version)
         => description.QualifiedName is null
@@ -193,7 +191,7 @@ public sealed partial class GoPlatform : StackingPlatform
         if (dot <= 0)
         {
             // The builtin panic is printed without its package.
-            frame.DeclaringNamespace = function == "panic" ? "runtime" : null;
+            frame.DeclaringNamespace = String.Equals(function, "panic", StringComparison.Ordinal) ? "runtime" : null;
             frame.Name = function;
             return;
         }

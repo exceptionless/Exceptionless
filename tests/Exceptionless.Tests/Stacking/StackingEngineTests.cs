@@ -235,8 +235,8 @@ public sealed class StackingEngineTests : TestWithLoggingBase
         var ruleSets = BuiltInStackingRules.All;
 
         // Assert
-        Assert.Contains(ruleSets, r => r.Id == "dotnet/base");
-        Assert.Contains(ruleSets, r => r.Id == "javascript/react");
+        Assert.Contains(ruleSets, r => String.Equals(r.Id, "dotnet/base", StringComparison.Ordinal));
+        Assert.Contains(ruleSets, r => String.Equals(r.Id, "javascript/react", StringComparison.Ordinal));
         Assert.Equal(ruleSets.Count, ruleSets.Select(r => r.Id).Distinct().Count());
         Assert.Equal(ruleSets.Sum(r => r.Rules.Count), ruleSets.SelectMany(r => r.Rules).Select(r => r.Id).Distinct().Count());
         foreach (var ruleSet in ruleSets)
@@ -245,7 +245,7 @@ public sealed class StackingEngineTests : TestWithLoggingBase
             Assert.NotEmpty(ruleSet.Rules);
             Assert.False(String.Equals(ruleSet.Title, ruleSet.Name, StringComparison.Ordinal), $"Rule set {ruleSet.Id} has no title comment.");
             Assert.False(String.IsNullOrWhiteSpace(ruleSet.Description), $"Rule set {ruleSet.Id} has no description comment.");
-            if (ruleSet.Name == StackingRuleSet.BaseName)
+            if (String.Equals(ruleSet.Name, StackingRuleSet.BaseName, StringComparison.Ordinal))
                 continue;
 
             foreach (var rule in ruleSet.Rules)
@@ -326,8 +326,8 @@ public sealed class StackingEngineTests : TestWithLoggingBase
         var withSetting = _engine.GetSignature(error, new StackingOptions { Platform = DotNetPlatform.PlatformName, NamespaceRules = LegacyStackingSettings.GetNamespaceRules("Acme.Orders") });
 
         // Assert
-        Assert.Equal("Acme.Shared.Guard.NotNull", withoutSetting?.SignatureData.Single(d => d.Key == "Method").Value);
-        Assert.Equal("Acme.Orders.OrderService.Save", withSetting?.SignatureData.Single(d => d.Key == "Method").Value);
+        Assert.Equal("Acme.Shared.Guard.NotNull", withoutSetting?.SignatureData.Single(d => String.Equals(d.Key, "Method", StringComparison.Ordinal)).Value);
+        Assert.Equal("Acme.Orders.OrderService.Save", withSetting?.SignatureData.Single(d => String.Equals(d.Key, "Method", StringComparison.Ordinal)).Value);
         Assert.True(error.StackTrace![1].IsSignatureTarget);
         Assert.Null(error.StackTrace[0].IsSignatureTarget);
     }
@@ -336,7 +336,7 @@ public sealed class StackingEngineTests : TestWithLoggingBase
     public void GetSignature_DisabledBuiltInRules_NoLongerApply()
     {
         // Arrange
-        var efCore = BuiltInStackingRules.All.Single(r => r.Id == "dotnet/efcore");
+        var efCore = BuiltInStackingRules.All.Single(r => String.Equals(r.Id, "dotnet/efcore", StringComparison.Ordinal));
         string unwrapRule = efCore.Rules.Single(r => r.Action == StackingRuleAction.Unwrap && r.Text.Contains("DbUpdateException", StringComparison.Ordinal)).Id;
         Error CreateError() => new()
         {
@@ -357,10 +357,10 @@ public sealed class StackingEngineTests : TestWithLoggingBase
         var ruleDisabled = _engine.GetSignature(errors[2], new StackingOptions { Platform = DotNetPlatform.PlatformName, DisabledRules = [unwrapRule] });
 
         // Assert
-        Assert.Equal("Microsoft.Data.SqlClient.SqlException", enabled!.SignatureData.Single(d => d.Key == "ExceptionType").Value);
+        Assert.Equal("Microsoft.Data.SqlClient.SqlException", enabled!.SignatureData.Single(d => String.Equals(d.Key, "ExceptionType", StringComparison.Ordinal)).Value);
         Assert.Contains(unwrapRule, matched);
-        Assert.Equal("Microsoft.EntityFrameworkCore.DbUpdateException", setDisabled!.SignatureData.Single(d => d.Key == "ExceptionType").Value);
-        Assert.Equal("Microsoft.EntityFrameworkCore.DbUpdateException", ruleDisabled!.SignatureData.Single(d => d.Key == "ExceptionType").Value);
+        Assert.Equal("Microsoft.EntityFrameworkCore.DbUpdateException", setDisabled!.SignatureData.Single(d => String.Equals(d.Key, "ExceptionType", StringComparison.Ordinal)).Value);
+        Assert.Equal("Microsoft.EntityFrameworkCore.DbUpdateException", ruleDisabled!.SignatureData.Single(d => String.Equals(d.Key, "ExceptionType", StringComparison.Ordinal)).Value);
         Assert.Equal(efCore.Id, _engine.ResolveBuiltInRuleId(efCore.Id));
         Assert.Equal(unwrapRule, _engine.ResolveBuiltInRuleId(unwrapRule));
         Assert.False(_engine.IsKnownBuiltInRuleId("dotnet/efcore:00000000"));
@@ -395,11 +395,11 @@ public sealed class StackingEngineTests : TestWithLoggingBase
         var after = _engine.GetSignature(withRule, new StackingOptions { Platform = DotNetPlatform.PlatformName, ProjectRules = rules, MatchedRules = matched });
 
         // Assert
-        Assert.Equal("System.Net.Sockets.SocketException", before!.SignatureData.Single(d => d.Key == "ExceptionType").Value);
-        Assert.Equal("System.Net.Sockets.Socket.Connect", before.SignatureData.Single(d => d.Key == "Method").Value);
-        Assert.Equal("Acme.Inventory.InventoryUnavailableException", after!.SignatureData.Single(d => d.Key == "ExceptionType").Value);
-        Assert.Equal("System.Net.Http.HttpClient.SendAsync", after.SignatureData.Single(d => d.Key == "Method").Value);
-        Assert.Equal("Inventory service refused the connection", after.SignatureData.Single(d => d.Key == "Message").Value);
+        Assert.Equal("System.Net.Sockets.SocketException", before!.SignatureData.Single(d => String.Equals(d.Key, "ExceptionType", StringComparison.Ordinal)).Value);
+        Assert.Equal("System.Net.Sockets.Socket.Connect", before.SignatureData.Single(d => String.Equals(d.Key, "Method", StringComparison.Ordinal)).Value);
+        Assert.Equal("Acme.Inventory.InventoryUnavailableException", after!.SignatureData.Single(d => String.Equals(d.Key, "ExceptionType", StringComparison.Ordinal)).Value);
+        Assert.Equal("System.Net.Http.HttpClient.SendAsync", after.SignatureData.Single(d => String.Equals(d.Key, "Method", StringComparison.Ordinal)).Value);
+        Assert.Equal("Inventory service refused the connection", after.SignatureData.Single(d => String.Equals(d.Key, "Message", StringComparison.Ordinal)).Value);
         Assert.Contains("custom:1", matched);
     }
 
@@ -425,8 +425,8 @@ public sealed class StackingEngineTests : TestWithLoggingBase
         var result = _engine.GetSignature(error, new StackingOptions { Platform = DotNetPlatform.PlatformName, ProjectRules = rules });
 
         // Assert
-        Assert.Equal("Acme.Inventory.InventoryUnavailableException", result!.SignatureData.Single(d => d.Key == "ExceptionType").Value);
-        Assert.Equal("Acme.Inventory.StockClient.Reserve", result.SignatureData.Single(d => d.Key == "Method").Value);
+        Assert.Equal("Acme.Inventory.InventoryUnavailableException", result!.SignatureData.Single(d => String.Equals(d.Key, "ExceptionType", StringComparison.Ordinal)).Value);
+        Assert.Equal("Acme.Inventory.StockClient.Reserve", result.SignatureData.Single(d => String.Equals(d.Key, "Method", StringComparison.Ordinal)).Value);
     }
 
     [Fact]
@@ -445,7 +445,7 @@ public sealed class StackingEngineTests : TestWithLoggingBase
         var result = _engine.GetSignature(error, new StackingOptions { Platform = DotNetPlatform.PlatformName, ProjectRules = ProjectStackingRules.Parse("# ours\nnamespace:Newtonsoft.Json -> app", out _), MatchedRules = matched });
 
         // Assert
-        Assert.Equal("Newtonsoft.Json.JsonConvert.DeserializeObject", result!.SignatureData.Single(d => d.Key == "Method").Value);
+        Assert.Equal("Newtonsoft.Json.JsonConvert.DeserializeObject", result!.SignatureData.Single(d => String.Equals(d.Key, "Method", StringComparison.Ordinal)).Value);
         Assert.Equal(["custom:2"], matched);
     }
 
@@ -940,9 +940,9 @@ public sealed class StackingEngineTests : TestWithLoggingBase
 
         // Assert
         Assert.Equal(0, skippedWithin);
-        Assert.Equal("Acme.Orders.OrderService.Save", within!.SignatureData.Single(d => d.Key == "Method").Value);
+        Assert.Equal("Acme.Orders.OrderService.Save", within!.SignatureData.Single(d => String.Equals(d.Key, "Method", StringComparison.Ordinal)).Value);
         Assert.Equal(1, skipped);
-        Assert.Equal("Acme.Shared.Guard.NotNull", over!.SignatureData.Single(d => d.Key == "Method").Value);
+        Assert.Equal("Acme.Shared.Guard.NotNull", over!.SignatureData.Single(d => String.Equals(d.Key, "Method", StringComparison.Ordinal)).Value);
         Assert.DoesNotContain(matched, id => id.StartsWith(ProjectStackingRules.IdPrefix, StringComparison.Ordinal));
     }
 
@@ -984,7 +984,7 @@ public sealed class StackingEngineTests : TestWithLoggingBase
         var result = _engine.GetSignature(error, new StackingOptions { Platform = DotNetPlatform.PlatformName, NamespaceRules = LegacyStackingSettings.GetNamespaceRules("Acme"), MatchedRules = matched });
 
         // Assert
-        Assert.Equal("Acme.Orders.OrderService.Save", result!.SignatureData.Single(d => d.Key == "Method").Value);
+        Assert.Equal("Acme.Orders.OrderService.Save", result!.SignatureData.Single(d => String.Equals(d.Key, "Method", StringComparison.Ordinal)).Value);
         Assert.Contains("dotnet/efcore:library-save-changes", matched);
         Assert.Contains(LegacyStackingSettings.AppNamespacesRuleId, matched);
     }
@@ -1053,7 +1053,7 @@ public sealed class StackingEngineTests : TestWithLoggingBase
 
         // Assert
         Assert.Empty(errors);
-        Assert.True(result!.SignatureData.Single(d => d.Key == "Message").Value.Length <= MessageParameterizer.MaximumLength);
+        Assert.True(result!.SignatureData.Single(d => String.Equals(d.Key, "Message", StringComparison.Ordinal)).Value.Length <= MessageParameterizer.MaximumLength);
         Assert.True(GC.GetAllocatedBytesForCurrentThread() - before < 20 * 1024 * 1024);
     }
 
@@ -1081,7 +1081,7 @@ public sealed class StackingEngineTests : TestWithLoggingBase
 
         // Assert
         Assert.Equal([new KeyValuePair<string, string>("Rule", "no-message")], without!.SignatureData);
-        Assert.DoesNotContain(with!.SignatureData, d => d.Key == "Rule");
+        Assert.DoesNotContain(with!.SignatureData, d => String.Equals(d.Key, "Rule", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -1098,7 +1098,7 @@ public sealed class StackingEngineTests : TestWithLoggingBase
         string json = Serializer.SerializeToString(new { data = new Dictionary<string, object> { ["@error"] = error } });
 
         // Assert
-        Assert.Equal("com.acme.orders.Level80.run", result!.SignatureData.Single(d => d.Key == "Method").Value);
+        Assert.Equal("com.acme.orders.Level80.run", result!.SignatureData.Single(d => String.Equals(d.Key, "Method", StringComparison.Ordinal)).Value);
         Assert.Contains("com.acme.Cause80", json);
     }
 
@@ -1193,7 +1193,7 @@ public sealed class StackingEngineTests : TestWithLoggingBase
         var result = _engine.GetSignature(error, new StackingOptions { Platform = DotNetPlatform.PlatformName, NamespaceRules = LegacyStackingSettings.GetNamespaceRules("Acme") });
 
         // Assert
-        Assert.Equal("Acme.Orders.OrderService.Save", result!.SignatureData.Single(d => d.Key == "Method").Value);
+        Assert.Equal("Acme.Orders.OrderService.Save", result!.SignatureData.Single(d => String.Equals(d.Key, "Method", StringComparison.Ordinal)).Value);
     }
 
     [Fact]
@@ -1215,7 +1215,7 @@ public sealed class StackingEngineTests : TestWithLoggingBase
         var result = _engine.GetSignature(error, new StackingOptions { Platform = DotNetPlatform.PlatformName });
 
         // Assert
-        Assert.Equal("Acme.Orders.OrderService.Save", result!.SignatureData.Single(d => d.Key == "Method").Value);
+        Assert.Equal("Acme.Orders.OrderService.Save", result!.SignatureData.Single(d => String.Equals(d.Key, "Method", StringComparison.Ordinal)).Value);
     }
 
     [Fact]
@@ -1246,11 +1246,11 @@ public sealed class StackingEngineTests : TestWithLoggingBase
         var secondResult = _engine.GetSignature(second, Options("type:Acme.* -> parameterize \"tenant *\""));
 
         // Assert
-        Assert.Equal("Acme.Orders.OrderService.Save", frameResult!.SignatureData.Single(d => d.Key == "Method").Value);
+        Assert.Equal("Acme.Orders.OrderService.Save", frameResult!.SignatureData.Single(d => String.Equals(d.Key, "Method", StringComparison.Ordinal)).Value);
         Assert.Equal([new KeyValuePair<string, string>("Rule", "upstream-timeout")], groupedResult!.SignatureData);
-        Assert.Equal("timeouts", extendedResult!.SignatureData.Single(d => d.Key == "Rule").Value);
-        Assert.Equal("Acme.Shared.Retry.Execute", extendedResult.SignatureData.Single(d => d.Key == "Method").Value);
+        Assert.Equal("timeouts", extendedResult!.SignatureData.Single(d => String.Equals(d.Key, "Rule", StringComparison.Ordinal)).Value);
+        Assert.Equal("Acme.Shared.Retry.Execute", extendedResult.SignatureData.Single(d => String.Equals(d.Key, "Method", StringComparison.Ordinal)).Value);
         Assert.Equal(firstResult!.Hash, secondResult!.Hash);
-        Assert.Equal("Quota exceeded for tenant <param>", firstResult.SignatureData.Single(d => d.Key == "Message").Value);
+        Assert.Equal("Quota exceeded for tenant <param>", firstResult.SignatureData.Single(d => String.Equals(d.Key, "Message", StringComparison.Ordinal)).Value);
     }
 }

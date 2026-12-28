@@ -1,11 +1,9 @@
 using System.Text.Json;
-using Exceptionless.Core.Models;
 using Exceptionless.Core.Models.Data;
 using Exceptionless.Core.Serialization;
 using Exceptionless.Core.Stacking;
 using Foundatio.Serializer;
 using Foundatio.Xunit;
-using Microsoft.Extensions.Logging;
 using Xunit;
 
 namespace Exceptionless.Tests.Stacking;
@@ -125,7 +123,7 @@ public sealed class StackingFixtureTests : TestWithLoggingBase
         var expected = File.ReadAllLines(snapshotPath).Where(line => line.Length > 0).Select(line => line.Split(' ')).ToDictionary(parts => parts[0], parts => parts[1]);
         var current = actual.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(line => line.Split(' ')).ToDictionary(parts => parts[0], parts => parts[1]);
         var added = current.Keys.Where(name => !expected.ContainsKey(name)).ToList();
-        var changed = current.Where(c => expected.TryGetValue(c.Key, out string? hash) && hash != c.Value).Select(c => c.Key).ToList();
+        var changed = current.Where(c => expected.TryGetValue(c.Key, out string? hash) && !String.Equals(hash, c.Value, StringComparison.Ordinal)).Select(c => c.Key).ToList();
         if (added.Count == 0 && changed.Count == 0)
             return;
 
@@ -229,13 +227,13 @@ public sealed class StackingFixtureTests : TestWithLoggingBase
     {
         string label = $"frame {index}";
         if (expected.DeclaringNamespace is not null)
-            Assert.True(expected.DeclaringNamespace == actual.DeclaringNamespace, $"{label} namespace: expected {expected.DeclaringNamespace}, got {actual.DeclaringNamespace}");
+            Assert.True(String.Equals(expected.DeclaringNamespace, actual.DeclaringNamespace, StringComparison.Ordinal), $"{label} namespace: expected {expected.DeclaringNamespace}, got {actual.DeclaringNamespace}");
         if (expected.DeclaringType is not null)
-            Assert.True(expected.DeclaringType == actual.DeclaringType, $"{label} type: expected {expected.DeclaringType}, got {actual.DeclaringType}");
+            Assert.True(String.Equals(expected.DeclaringType, actual.DeclaringType, StringComparison.Ordinal), $"{label} type: expected {expected.DeclaringType}, got {actual.DeclaringType}");
         if (expected.Name is not null)
-            Assert.True(expected.Name == actual.Name, $"{label} name: expected {expected.Name}, got {actual.Name}");
+            Assert.True(String.Equals(expected.Name, actual.Name, StringComparison.Ordinal), $"{label} name: expected {expected.Name}, got {actual.Name}");
         if (expected.FileName is not null)
-            Assert.True(expected.FileName == actual.FileName, $"{label} file: expected {expected.FileName}, got {actual.FileName}");
+            Assert.True(String.Equals(expected.FileName, actual.FileName, StringComparison.Ordinal), $"{label} file: expected {expected.FileName}, got {actual.FileName}");
         if (expected.LineNumber is not null)
             Assert.True(expected.LineNumber == actual.LineNumber, $"{label} line: expected {expected.LineNumber}, got {actual.LineNumber}");
         if (expected.Column is not null)

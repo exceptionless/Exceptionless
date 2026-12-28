@@ -239,8 +239,8 @@ public sealed class BuiltInStackingRuleIdTests : TestWithLoggingBase
         var overridden = _engine.GetSignature(CreateEfCoreError(), new StackingOptions { Platform = DotNetPlatform.PlatformName, ProjectRules = overrides });
 
         // Assert
-        Assert.Equal("Microsoft.EntityFrameworkCore.DbUpdateException", turnedOff!.SignatureData.Single(d => d.Key == "ExceptionType").Value);
-        Assert.Equal("Microsoft.EntityFrameworkCore.DbUpdateException", overridden!.SignatureData.Single(d => d.Key == "ExceptionType").Value);
+        Assert.Equal("Microsoft.EntityFrameworkCore.DbUpdateException", turnedOff!.SignatureData.Single(d => String.Equals(d.Key, "ExceptionType", StringComparison.Ordinal)).Value);
+        Assert.Equal("Microsoft.EntityFrameworkCore.DbUpdateException", overridden!.SignatureData.Single(d => String.Equals(d.Key, "ExceptionType", StringComparison.Ordinal)).Value);
         Assert.True(_engine.IsKnownBuiltInRuleId(reference));
         Assert.Equal(GetEfCoreUnwrapRule().Id, _engine.ResolveBuiltInRuleId(reference));
     }
@@ -257,7 +257,7 @@ public sealed class BuiltInStackingRuleIdTests : TestWithLoggingBase
         var result = _engine.GetSignature(error, new StackingOptions { Platform = DotNetPlatform.PlatformName, ProjectRules = rules });
 
         // Assert
-        Assert.Equal("Microsoft.EntityFrameworkCore.DbUpdateException", result!.SignatureData.Single(d => d.Key == "ExceptionType").Value);
+        Assert.Equal("Microsoft.EntityFrameworkCore.DbUpdateException", result!.SignatureData.Single(d => String.Equals(d.Key, "ExceptionType", StringComparison.Ordinal)).Value);
     }
 
     [Fact]
@@ -275,9 +275,9 @@ public sealed class BuiltInStackingRuleIdTests : TestWithLoggingBase
         var overridden = engine.GetSignature(CreateEfCoreError(engine), new StackingOptions { Platform = DotNetPlatform.PlatformName, ProjectRules = overrides });
 
         // Assert
-        Assert.Equal("Microsoft.Data.SqlClient.SqlException", enabled!.SignatureData.Single(d => d.Key == "ExceptionType").Value);
-        Assert.Equal("Microsoft.EntityFrameworkCore.DbUpdateException", turnedOff!.SignatureData.Single(d => d.Key == "ExceptionType").Value);
-        Assert.Equal("Microsoft.EntityFrameworkCore.DbUpdateException", overridden!.SignatureData.Single(d => d.Key == "ExceptionType").Value);
+        Assert.Equal("Microsoft.Data.SqlClient.SqlException", enabled!.SignatureData.Single(d => String.Equals(d.Key, "ExceptionType", StringComparison.Ordinal)).Value);
+        Assert.Equal("Microsoft.EntityFrameworkCore.DbUpdateException", turnedOff!.SignatureData.Single(d => String.Equals(d.Key, "ExceptionType", StringComparison.Ordinal)).Value);
+        Assert.Equal("Microsoft.EntityFrameworkCore.DbUpdateException", overridden!.SignatureData.Single(d => String.Equals(d.Key, "ExceptionType", StringComparison.Ordinal)).Value);
         Assert.True(engine.IsKnownBuiltInRuleId(OldId));
         Assert.NotEqual(OldId, engine.ResolveBuiltInRuleId(OldId));
         Assert.Equal(unwrapRule, engine.ResolveBuiltInRuleId(OldId));
@@ -294,13 +294,13 @@ public sealed class BuiltInStackingRuleIdTests : TestWithLoggingBase
         var result = engine.GetSignature(CreateEfCoreError(engine), new StackingOptions { Platform = DotNetPlatform.PlatformName, DisabledRules = [RemovedId] });
 
         // Assert
-        Assert.Equal("Microsoft.Data.SqlClient.SqlException", result!.SignatureData.Single(d => d.Key == "ExceptionType").Value);
+        Assert.Equal("Microsoft.Data.SqlClient.SqlException", result!.SignatureData.Single(d => String.Equals(d.Key, "ExceptionType", StringComparison.Ordinal)).Value);
         Assert.True(engine.IsKnownBuiltInRuleId(RemovedId));
         Assert.Null(engine.ResolveBuiltInRuleId(RemovedId));
     }
 
     private static StackingRule GetEfCoreUnwrapRule()
-        => BuiltInStackingRules.All.Single(r => r.Id == "dotnet/efcore").Rules.Single(r => r.Action == StackingRuleAction.Unwrap && r.Text.Contains("DbUpdateException", StringComparison.Ordinal));
+        => BuiltInStackingRules.All.Single(r => String.Equals(r.Id, "dotnet/efcore", StringComparison.Ordinal)).Rules.Single(r => r.Action == StackingRuleAction.Unwrap && r.Text.Contains("DbUpdateException", StringComparison.Ordinal));
 
     private Error CreateEfCoreError(StackingEngine? engine = null)
     {

@@ -1,6 +1,5 @@
 using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Models;
-using Exceptionless.Core.Models.Data;
 using Exceptionless.Core.Pipeline;
 using Exceptionless.Core.Stacking;
 using Foundatio.Serializer;
@@ -73,7 +72,8 @@ public sealed class StackingPlugin : EventProcessorPluginBase
             return;
 
         var options = settings.ToOptions(context.Project.GetStackingVersion(), GetStringProperty(context, ErrorParsingPlugin.PlatformPropertyName),
-            context.Event.GetSubmissionMethod(), context.Event.Message, flagSignatureTarget: true) with { ProjectRulesSkipped = () => LogRulesSkipped(context) };
+            context.Event.GetSubmissionMethod(), context.Event.Message, flagSignatureTarget: true) with
+        { ProjectRulesSkipped = () => LogRulesSkipped(context) };
         var result = _engine.GetSignature(error, options);
         if (result is null)
             return;
@@ -105,12 +105,13 @@ public sealed class StackingPlugin : EventProcessorPluginBase
         if (ev.IsLog())
         {
             var options = new StackingSettings(null, null, context.Project.StackingRules, context.Project.DisabledStackingRules)
-                .ToOptions(context.Project.GetStackingVersion(), null, ev.GetSubmissionMethod(), ev.Message, flagSignatureTarget: false) with { ProjectRulesSkipped = () => LogRulesSkipped(context) };
+                .ToOptions(context.Project.GetStackingVersion(), null, ev.GetSubmissionMethod(), ev.Message, flagSignatureTarget: false) with
+            { ProjectRulesSkipped = () => LogRulesSkipped(context) };
 
             data = _engine.GetLogSignature(ev.Source, ev.GetLevel(), ev.Message, options);
 
             // The stack is one kind of message, so it's titled with the message rather than the source.
-            if (data.Any(d => d.Key == "Message") && !String.IsNullOrWhiteSpace(ev.Message))
+            if (data.Any(d => String.Equals(d.Key, "Message", StringComparison.Ordinal)) && !String.IsNullOrWhiteSpace(ev.Message))
             {
                 context.StackTitle = MessageParameterizer.FirstLine(ev.Message);
                 context.IsLogMessageSignature = true;
@@ -119,7 +120,7 @@ public sealed class StackingPlugin : EventProcessorPluginBase
         else if (ev.IsNotFound())
         {
             data = StackingEngine.GetNotFoundSignature(ev.Source);
-            string? path = data.FirstOrDefault(d => d.Key == "Source").Value;
+            string? path = data.FirstOrDefault(d => String.Equals(d.Key, "Source", StringComparison.Ordinal)).Value;
             if (path is not null && !String.Equals(path, ev.Source?.Trim(), StringComparison.Ordinal))
                 context.StackTitle = path;
         }

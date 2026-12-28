@@ -3,7 +3,6 @@ using System.Text;
 using System.Text.RegularExpressions;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Models.Data;
-using Exceptionless.Core.Stacking.Rules;
 
 namespace Exceptionless.Core.Stacking.Platforms.DotNet;
 
@@ -305,7 +304,7 @@ public sealed partial class DotNetPlatform : StackingPlatform
     }
 
     private static readonly FrozenSet<string> _systemExceptionNames = typeof(Exception).Assembly.GetExportedTypes()
-        .Where(t => t.Namespace == "System" && typeof(Exception).IsAssignableFrom(t))
+        .Where(t => String.Equals(t.Namespace, "System", StringComparison.Ordinal) && typeof(Exception).IsAssignableFrom(t))
         .Select(t => t.Name)
         .ToFrozenSet(StringComparer.Ordinal);
 
