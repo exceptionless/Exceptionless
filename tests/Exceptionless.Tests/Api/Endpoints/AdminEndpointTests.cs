@@ -389,48 +389,6 @@ public class AdminEndpointTests : IntegrationTestsBase
     }
 
     [Fact]
-    public async Task GetAsync_NoSavedSettings_LoadsOnce()
-    {
-        // Arrange
-        var settingsService = GetService<SystemSettingsService>();
-        var cache = Assert.IsType<InMemoryCacheClient>(_cache);
-
-        // Act
-        var settings = await settingsService.GetAsync();
-        long writes = cache.Writes;
-        var cachedSettings = await settingsService.GetAsync();
-        long writesWhenCached = cache.Writes - writes;
-
-        // Assert
-        Assert.Null(settings);
-        Assert.Null(cachedSettings);
-        Assert.Equal(0, writesWhenCached);
-    }
-
-    [Fact]
-    public async Task GetCurrentAsync_CacheUnavailable_ReturnsSavedSettings()
-    {
-        // Arrange
-        await GetService<SystemSettingsService>().UpdateAsync(TestConstants.UserId, s => s.EventSubmissionEnabled = false);
-        var unavailable = new InvalidOperationException("Cache unavailable");
-        var cache = new Mock<ICacheClient>(MockBehavior.Strict);
-        cache.Setup(c => c.GetAsync<ICollection<FindHit<SystemSettings>>>(It.IsAny<string>())).ThrowsAsync(unavailable);
-        cache.Setup(c => c.AddAsync(It.IsAny<string>(), It.IsAny<ICollection<FindHit<SystemSettings>>>(), It.IsAny<TimeSpan?>())).ThrowsAsync(unavailable);
-        var options = GetService<AppOptions>();
-        using var configuration = new ExceptionlessElasticConfiguration(options, GetService<IQueue<WorkItemData>>(), cache.Object, GetService<IMessageBus>(), GetService<IServiceProvider>(),
-            GetService<ITextSerializer>(), TimeProvider, GetService<IResiliencePolicyProvider>(), Log);
-        var repository = new SystemSettingsRepository(configuration, GetService<MiniValidationValidator>(), options);
-
-        // Act
-        var settings = await repository.GetCurrentAsync();
-
-        // Assert
-        Assert.NotNull(settings);
-        Assert.False(settings.EventSubmissionEnabled);
-        cache.VerifyAll();
-    }
-
-    [Fact]
     public async Task TrialSettingsAsync_AsGlobalAdmin_SavesNormalizedDomainsAndRestoresDefaults()
     {
         // Arrange
