@@ -13,7 +13,7 @@ using LogLevel = Microsoft.Extensions.Logging.LogLevel;
 
 namespace Exceptionless.Tests.Jobs;
 
-// These tests need event indexes that nothing refreshes. Every other integration test refreshes all indexes of the shared
+// These tests need indexes that nothing refreshes. Every other integration test refreshes all indexes of the shared
 // Elasticsearch server when it starts, so none may run at the same time.
 [CollectionDefinition(nameof(CleanupOrphanedDataConflictTests), DisableParallelization = true)]
 [Collection(nameof(CleanupOrphanedDataConflictTests))]
@@ -55,6 +55,47 @@ public sealed class CleanupOrphanedDataConflictTests(ITestOutputHelper output, A
         Assert.DoesNotContain(Log.LogEntries, e => e.Message.Contains("version conflicts"));
     }
 
+    [Fact]
+    public async Task FixDuplicateStacks_ChangesNotRefreshed_KeepsEveryEventAndMergesTheStacks()
+    {
+        // Arrange - A lookup that finds both stacks returns the one with the lowest ID, which is the duplicate
+        var stackData = GetService<StackData>();
+        var eventData = GetService<EventData>();
+        var stackRepository = GetService<IStackRepository>();
+        var eventRepository = GetService<IEventRepository>();
+        var duplicate = stackData.GenerateStack(generateId: true, projectId: TestConstants.ProjectId, totalOccurrences: 1, signatureHash: "duplicate");
+        var target = stackData.GenerateStack(generateId: true, projectId: TestConstants.ProjectId, totalOccurrences: 2, signatureHash: "duplicate");
+        await stackRepository.AddAsync([duplicate, target], o => o.ImmediateConsistency());
+        await eventRepository.AddAsync(eventData.GenerateEvents(2, target.OrganizationId, target.ProjectId, target.Id), o => o.ImmediateConsistency());
+        var job = CreateLoggedJob();
+
+        // The target is saved after the duplicate is deleted. From then on, new events must find the target, even when the job clears the stack cache.
+        string? foundStackId = null;
+        using var _ = stackRepository.DocumentsSaving.AddHandler(async (_, args) =>
+        {
+            if (!String.Equals(args.Documents.Single().Value.Id, target.Id, StringComparison.Ordinal))
+                return;
+
+            await GetService<ICacheClient>().RemoveByPrefixAsync(nameof(Stack));
+            foundStackId = (await stackRepository.GetStackBySignatureHashAsync(target.ProjectId, target.SignatureHash))?.Id;
+        });
+
+        // Act
+        await RunWithoutRefreshAsync(async () =>
+        {
+            var utcNow = DateTime.UtcNow;
+            await eventRepository.AddAsync(eventData.GenerateEvent(duplicate.OrganizationId, duplicate.ProjectId, duplicate.Id));
+            await stackRepository.IncrementEventCounterAsync(target.OrganizationId, target.ProjectId, target.Id, utcNow, utcNow, 1);
+            await job.FixDuplicateStacks(new JobContext(TestCancellationToken));
+        });
+
+        // Assert
+        Assert.Equal(target.Id, foundStackId);
+        Assert.Equal(3, await eventRepository.CountAsync(q => q.Stack(target.Id), o => o.ImmediateConsistency()));
+        Assert.Equal(4, (await stackRepository.GetByIdAsync(target.Id))?.TotalOccurrences);
+        Assert.Null(await stackRepository.GetByIdAsync(duplicate.Id));
+    }
+
     private CleanupOrphanedDataJob CreateLoggedJob() => ActivatorUtilities.CreateInstance<CleanupOrphanedDataJob>(GetService<IServiceProvider>(), Log);
 
     private async Task<PersistentEvent[]> AddOrphanedEventsAsync(int count)
@@ -68,7 +109,7 @@ public sealed class CleanupOrphanedDataConflictTests(ITestOutputHelper output, A
     private async Task RunWithoutRefreshAsync(Func<Task> action)
     {
         var configuration = GetService<ExceptionlessElasticConfiguration>();
-        string indexes = $"{configuration.Events.VersionedName}-*";
+        string indexes = $"{configuration.Events.VersionedName}-*,{configuration.Stacks.VersionedName}";
         await configuration.Client.Indices.PutSettingsAsync<PersistentEvent>(indexes, s => s.Settings(i => i.RefreshInterval(-1)), TestCancellationToken);
 
         try

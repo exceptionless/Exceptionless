@@ -484,6 +484,103 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
     }
 
     [Fact]
+    public async Task FixDuplicateStacks_EventsCannotBeMoved_KeepsTheDuplicateAndStops()
+    {
+        // Arrange
+        var (_, duplicate) = await AddDuplicateStacksAsync();
+        string indexes = $"{_elasticConfiguration.Events.VersionedName}-*";
+        await _elasticConfiguration.Client.Indices.PutSettingsAsync<PersistentEvent>(indexes, s => s.Settings(i => i.Blocks(b => b.Write(true))), TestCancellationToken);
+
+        // Act
+        try
+        {
+            await FixDuplicateStacksAsync();
+        }
+        finally
+        {
+            await _elasticConfiguration.Client.Indices.PutSettingsAsync<PersistentEvent>(indexes, s => s.Settings(i => i.Blocks(b => b.Write(false))), TestCancellationToken);
+        }
+
+        // Assert
+        Assert.NotNull(await _stackRepository.GetByIdAsync(duplicate.Id));
+        Assert.Equal(1, await _eventRepository.CountAsync(q => q.Stack(duplicate.Id), o => o.ImmediateConsistency()));
+    }
+
+    [Fact]
+    public async Task FixDuplicateStacks_EventCountIncomplete_KeepsTheDuplicate()
+    {
+        // Arrange - An index that cannot be searched by stack fails its shard while the others find no event on the duplicate
+        var (_, duplicate) = await AddDuplicateStacksAsync(duplicateEvents: 0);
+        string brokenIndex = $"{_elasticConfiguration.Events.VersionedName}-broken";
+        var client = _elasticConfiguration.Client;
+        await client.Indices.CreateAsync(brokenIndex, c => c.Mappings(m => m.Properties<PersistentEvent>(p => p.Date(e => e.StackId))), TestCancellationToken);
+
+        // Act
+        try
+        {
+            await FixDuplicateStacksAsync();
+        }
+        finally
+        {
+            await client.Indices.DeleteAsync(brokenIndex, TestCancellationToken);
+        }
+
+        // Assert
+        Assert.NotNull(await _stackRepository.GetByIdAsync(duplicate.Id));
+    }
+
+    [Fact]
+    public async Task FixDuplicateStacks_EventsKeepArriving_MovesThemAll()
+    {
+        // Arrange - One event arrives while the others are moved, one just before the duplicate is deleted by the first save
+        var (target, duplicate) = await AddDuplicateStacksAsync(duplicateEvents: 2, targetEvents: 3);
+        bool addedDuringMove = false;
+        bool addedBeforeDelete = false;
+        Task AddEventAsync() => _eventRepository.AddAsync(_eventData.GenerateEvent(duplicate.OrganizationId, duplicate.ProjectId, duplicate.Id));
+        var job = await CreateJobAsync(async path =>
+        {
+            if (!addedDuringMove && path.StartsWith("/_tasks/", StringComparison.Ordinal))
+            {
+                addedDuringMove = true;
+                await AddEventAsync();
+            }
+
+            return false;
+        });
+        using var _ = _stackRepository.DocumentsSaving.AddHandler(async (_, _) =>
+        {
+            if (!addedBeforeDelete)
+            {
+                addedBeforeDelete = true;
+                await AddEventAsync();
+            }
+        });
+
+        // Act
+        await job.FixDuplicateStacks(new JobContext(TestCancellationToken));
+
+        // Assert
+        Assert.True(addedDuringMove && addedBeforeDelete);
+        Assert.Null(await _stackRepository.GetByIdAsync(duplicate.Id));
+        Assert.Equal(7, await _eventRepository.CountAsync(q => q.Stack(target.Id), o => o.ImmediateConsistency()));
+    }
+
+    [Fact]
+    public async Task FixDuplicateStacks_SearchRejected_FailsTheJob()
+    {
+        // Arrange
+        await AddDuplicateStacksAsync();
+        var job = await CreateJobAsync(path => Task.FromResult(String.Equals(path, $"/{_elasticConfiguration.Stacks.VersionedName}/_search", StringComparison.Ordinal)));
+
+        // Act
+        var exception = await Record.ExceptionAsync(async () => await job.RunAsync(TestCancellationToken));
+
+        // Assert
+        Assert.IsType<DocumentException>(exception);
+        Assert.Contains("duplicate stacks", exception.Message);
+    }
+
+    [Fact]
     public async Task RunAsync_AllOrphanTypes_CleansUpCorrectly()
     {
         // Arrange - Complex scenario: valid data, orphaned by stack, orphaned by project, orphaned by organization
@@ -840,6 +937,9 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
 
     private Task RunJobAsync() => _job.RunAsync(TestCancellationToken);
 
+    // The time limit turns an endless retry of the same duplicate into a failure.
+    private Task FixDuplicateStacksAsync() => _job.FixDuplicateStacks(new JobContext(TestCancellationToken)).WaitAsync(TimeSpan.FromSeconds(30), TestCancellationToken);
+
     private async Task<Stack> AddValidEventsAsync(int count)
     {
         var organization = await _organizationRepository.AddAsync(_organizationData.GenerateOrganization(_billingManager, _plans, id: TestConstants.OrganizationId), o => o.ImmediateConsistency());
@@ -848,6 +948,16 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
         await _eventRepository.AddAsync(_eventData.GenerateEvents(count, organization.Id, project.Id, stack.Id), o => o.ImmediateConsistency());
 
         return stack;
+    }
+
+    /// <summary>Adds two stacks with the same signature. The one with the most events is the one that is kept.</summary>
+    private async Task<(Stack Target, Stack Duplicate)> AddDuplicateStacksAsync(int duplicateEvents = 1, int targetEvents = 2)
+    {
+        var duplicate = await AddValidEventsAsync(duplicateEvents);
+        var target = await _stackRepository.AddAsync(_stackData.GenerateStack(generateId: true, organizationId: duplicate.OrganizationId, projectId: duplicate.ProjectId, signatureHash: duplicate.SignatureHash), o => o.ImmediateConsistency());
+        await _eventRepository.AddAsync(_eventData.GenerateEvents(targetEvents, target.OrganizationId, target.ProjectId, target.Id), o => o.ImmediateConsistency());
+
+        return (target, duplicate);
     }
 
     private async Task<PersistentEvent[]> AddOrphanedEventsAsync(int count)

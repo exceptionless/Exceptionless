@@ -2,7 +2,6 @@
 using Elastic.Clients.Elasticsearch;
 using Elastic.Clients.Elasticsearch.Aggregations;
 using Elastic.Clients.Elasticsearch.Core.Get;
-using Elastic.Clients.Elasticsearch.Core.ReindexRethrottle;
 using Elastic.Clients.Elasticsearch.QueryDsl;
 using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Models;
@@ -213,18 +212,10 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
     {
         _logger.LogInformation("Getting duplicate stacks");
 
-        var duplicateStackAgg = await _elasticClient.SearchAsync<Stack>(q => q
-            .Indices(_config.Stacks.VersionedName)
-            .Query(q => q.QueryString(qs => qs.Query("is_deleted:false")))
-            .Size(0)
-            .AddAggregation("stacks", a => a.Terms(t => t.Field(f => f.DuplicateSignature).MinDocCount(2).Size(10000))));
-        _logger.LogRequest(duplicateStackAgg, LogLevel.Trace);
-
-        var buckets = duplicateStackAgg.Aggregations?.GetStringTerms("stacks")?.Buckets.ToList() ?? [];
+        var buckets = await GetDuplicateSignaturesAsync();
         int total = buckets.Count;
         int processed = 0;
         int error = 0;
-        long totalUpdatedEventCount = 0;
         var lastStatus = _timeProvider.GetUtcNow().UtcDateTime;
         int batch = 1;
 
@@ -232,6 +223,7 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
         {
             _logger.LogInformation($"Found {buckets.Count} duplicate stacks in batch #{batch}.");
             await RenewLockAsync(context);
+            int processedBefore = processed;
 
             foreach (var duplicateSignature in buckets)
             {
@@ -249,101 +241,47 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
                     projectId = parts[0];
                     signature = parts[1];
 
-                    var stacks = await _stackRepository.FindAsync(q => q.Project(projectId).FieldEquals(s => s.SignatureHash, signature));
-                    if (stacks.Documents.Count < 2)
+                    var foundStacks = await _stackRepository.FindAsync(q => q.Project(projectId).FieldEquals(s => s.SignatureHash, signature));
+                    if (foundStacks.Documents.Count < 2)
                     {
                         _logger.LogError("Did not find multiple stacks with signature {SignatureHash} and project {ProjectId}", signature, projectId);
                         continue;
                     }
 
-                    var eventCounts = await _eventRepository.CountAsync(q => q.Stack(stacks.Documents.Select(s => s.Id)).AggregationsExpression("terms:stack_id"));
-                    var eventCountBuckets = eventCounts.Aggregations.Terms("terms_stack_id")?.Buckets ?? new List<Foundatio.Repositories.Models.KeyedBucket<string>>();
+                    // use the stack that has the most events on it so we can reduce the number of updates, or else the oldest stack
+                    string[] stackIds = foundStacks.Documents.Select(s => s.Id).ToArray();
+                    var eventCounts = await _eventRepository.CountAsync(q => q.Stack(stackIds).AggregationsExpression("terms:stack_id"));
+                    string targetStackId = eventCounts.Aggregations.Terms("terms_stack_id")?.Buckets.MaxBy(b => b.Total)?.Key
+                        ?? foundStacks.Documents.MinBy(s => s.CreatedUtc)!.Id;
+                    string[] duplicateStackIds = stackIds.Where(id => !String.Equals(id, targetStackId, StringComparison.Ordinal)).ToArray();
 
-                    // we only need to update events if more than one stack has events associated to it
-                    bool shouldUpdateEvents = eventCountBuckets.Count > 1;
+                    // The next run deletes every event of a deleted stack, so no duplicate is deleted before its events are moved.
+                    await MoveEventsAsync(context, duplicateStackIds, targetStackId);
 
-                    // default to using the oldest stack
-                    var targetStack = stacks.Documents.OrderBy(s => s.CreatedUtc).First();
-                    var duplicateStacks = stacks.Documents.OrderBy(s => s.CreatedUtc).Skip(1).ToList();
+                    // The move can take minutes, in which the stacks change. Saving a copy from before it would fail once the duplicates are deleted.
+                    var stacks = await _stackRepository.GetByIdsAsync(stackIds);
+                    var targetStack = stacks.Single(s => String.Equals(s.Id, targetStackId, StringComparison.Ordinal));
+                    var duplicateStacks = stacks.Where(s => duplicateStackIds.Contains(s.Id)).ToList();
 
-                    // use the stack that has the most events on it so we can reduce the number of updates
-                    if (eventCountBuckets.Count > 0)
-                    {
-                        string targetStackId = eventCountBuckets.OrderByDescending(b => b.Total).First().Key;
-                        targetStack = stacks.Documents.Single(d => d.Id == targetStackId);
-                        duplicateStacks = stacks.Documents.Where(d => d.Id != targetStackId).ToList();
-                    }
-
-                    targetStack.CreatedUtc = stacks.Documents.Min(d => d.CreatedUtc);
-                    targetStack.SetStatus(stacks.Documents.FirstOrDefault(d => d.Status is not StackStatus.Open)?.Status ?? StackStatus.Open);
-                    targetStack.LastOccurrence = stacks.Documents.Max(d => d.LastOccurrence);
-                    targetStack.SnoozeUntilUtc = stacks.Documents.Max(d => d.SnoozeUntilUtc);
-                    targetStack.DateFixed = stacks.Documents.Max(d => d.DateFixed);
+                    targetStack.CreatedUtc = stacks.Min(d => d.CreatedUtc);
+                    targetStack.SetStatus(stacks.FirstOrDefault(d => d.Status is not StackStatus.Open)?.Status ?? StackStatus.Open);
+                    targetStack.LastOccurrence = stacks.Max(d => d.LastOccurrence);
+                    targetStack.SnoozeUntilUtc = stacks.Max(d => d.SnoozeUntilUtc);
+                    targetStack.DateFixed = stacks.Max(d => d.DateFixed);
                     targetStack.TotalOccurrences += duplicateStacks.Sum(d => d.TotalOccurrences);
                     targetStack.Tags.AddRange(duplicateStacks.SelectMany(d => d.Tags));
-                    targetStack.References = stacks.Documents.SelectMany(d => d.References).Distinct().ToList();
-                    targetStack.OccurrencesAreCritical = stacks.Documents.Any(d => d.OccurrencesAreCritical);
+                    targetStack.References = stacks.SelectMany(d => d.References).Distinct().ToList();
+                    targetStack.OccurrencesAreCritical = stacks.Any(d => d.OccurrencesAreCritical);
 
+                    // Clearing the stack cache below also clears the list that hides deleted stacks until the next refresh, so refresh now.
                     duplicateStacks.ForEach(s => s.IsDeleted = true);
-                    await _stackRepository.SaveAsync(duplicateStacks);
+                    await _stackRepository.SaveAsync(duplicateStacks, o => o.ImmediateConsistency());
                     await _stackRepository.SaveAsync(targetStack);
                     processed++;
 
-                    long eventsToMove = eventCountBuckets.Where(b => b.Key != targetStack.Id).Sum(b => b.Total) ?? 0;
-                    _logger.LogInformation("De-duped stack: Target={TargetId} Events={EventCount} Dupes={DuplicateIds} HasEvents={HasEvents}", targetStack.Id, eventsToMove, duplicateStacks.Select(s => s.Id), shouldUpdateEvents);
-
-                    if (shouldUpdateEvents)
-                    {
-                        var response = await _elasticClient.UpdateByQueryAsync<PersistentEvent>(u => u
-                            .Indices(GetEventIndexPattern())
-                            .Query(q => q.Bool(b => b.Must(m => m
-                                .Terms(t => t.Field(f => f.StackId).Terms(new TermsQueryField(duplicateStacks.Select(s => FieldValueHelper.ToFieldValue(s.Id)).ToList())))
-                            )))
-                            .Script(s => s.Source($"ctx._source.stack_id = '{targetStack.Id}'").Lang(ScriptLanguage.Painless))
-                            .Conflicts(Conflicts.Proceed)
-                            .WaitForCompletion(false));
-                        _logger.LogRequest(response, LogLevel.Trace);
-
-                        var taskStartedTime = _timeProvider.GetUtcNow().UtcDateTime;
-                        var taskId = response.Task;
-                        int attempts = 0;
-                        long affectedRecords = 0;
-                        do
-                        {
-                            attempts++;
-                            var taskStatus = await _elasticClient.Tasks.GetAsync(taskId!.FullyQualifiedId);
-                            var status = taskStatus.Task.Status as ReindexStatus;
-                            if (taskStatus.Completed)
-                            {
-                                // TODO: need to check to see if the task failed or completed successfully. Throw if it failed.
-                                if (_timeProvider.GetUtcNow().UtcDateTime.Subtract(taskStartedTime) > TimeSpan.FromSeconds(30))
-                                    _logger.LogInformation("Script operation task ({TaskId}) completed: Created: {Created} Updated: {Updated} Deleted: {Deleted} Conflicts: {Conflicts} Total: {Total}", taskId, status?.Created, status?.Updated, status?.Deleted, status?.VersionConflicts, status?.Total);
-
-                                affectedRecords += (status?.Created ?? 0) + (status?.Updated ?? 0) + (status?.Deleted ?? 0);
-                                break;
-                            }
-
-                            if (_timeProvider.GetUtcNow().UtcDateTime.Subtract(taskStartedTime) > TimeSpan.FromSeconds(30))
-                            {
-                                await RenewLockAsync(context);
-                                _logger.LogInformation("Checking script operation task ({TaskId}) status: Created: {Created} Updated: {Updated} Deleted: {Deleted} Conflicts: {Conflicts} Total: {Total}", taskId, status?.Created, status?.Updated, status?.Deleted, status?.VersionConflicts, status?.Total);
-                            }
-
-                            var delay = TimeSpan.FromMilliseconds(50);
-                            if (attempts > 20)
-                                delay = TimeSpan.FromSeconds(5);
-                            else if (attempts > 10)
-                                delay = TimeSpan.FromSeconds(1);
-                            else if (attempts > 5)
-                                delay = TimeSpan.FromMilliseconds(250);
-
-                            await Task.Delay(delay, _timeProvider, context.CancellationToken);
-                        } while (true);
-
-                        _logger.LogInformation("Migrated stack events: Target={TargetId} Events={UpdatedEvents} Dupes={DuplicateIds}", targetStack.Id, affectedRecords, duplicateStacks.Select(s => s.Id));
-
-                        totalUpdatedEventCount += affectedRecords;
-                    }
+                    // Events could still arrive on the duplicates until they were deleted.
+                    await MoveEventsAsync(context, duplicateStackIds, targetStackId);
+                    _logger.LogInformation("De-duped stack: Target={TargetId} Dupes={DuplicateIds}", targetStackId, duplicateStackIds);
 
                     if (_timeProvider.GetUtcNow().UtcDateTime.Subtract(lastStatus) > TimeSpan.FromSeconds(5))
                     {
@@ -355,25 +293,110 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
                 catch (Exception ex)
                 {
                     error++;
-                    _logger.LogError(ex, "Error fixing duplicate stack {ProjectId} {SignatureHash}", projectId, signature);
+                    _logger.LogError(ex, "Error fixing duplicate stack {ProjectId} {SignatureHash}: {Message}", projectId, signature, ex.Message);
                 }
             }
 
-            await _elasticClient.Indices.RefreshAsync(_config.Stacks.VersionedName);
-            duplicateStackAgg = await _elasticClient.SearchAsync<Stack>(q => q
-                .Indices(_config.Stacks.VersionedName)
-                .Query(q => q.QueryString(qs => qs.Query("is_deleted:false")))
-                .Size(0)
-                .AddAggregation("stacks", a => a.Terms(t => t.Field(f => f.DuplicateSignature).MinDocCount(2).Size(10000))));
-            _logger.LogRequest(duplicateStackAgg, LogLevel.Trace);
+            _logger.LogInformation("Done de-duping stacks: Total={Processed}/{Total} Errors={ErrorCount}", processed, total, error);
+            var refresh = await _elasticClient.Indices.RefreshAsync(_config.Stacks.VersionedName);
+            _logger.LogRequest(refresh);
+            await _cacheClient.RemoveByPrefixAsync(nameof(Stack));
 
-            buckets = duplicateStackAgg.Aggregations?.GetStringTerms("stacks")?.Buckets.ToList() ?? [];
+            // The remaining duplicates would be found again and fail again. The next run retries them.
+            if (processed == processedBefore)
+                break;
+
+            buckets = await GetDuplicateSignaturesAsync();
             total += buckets.Count;
             batch++;
-
-            _logger.LogInformation("Done de-duping stacks: Total={Processed}/{Total} Errors={ErrorCount}", processed, total, error);
-            await _cacheClient.RemoveByPrefixAsync(nameof(Stack));
         }
+    }
+
+    private async Task<IReadOnlyCollection<StringTermsBucket>> GetDuplicateSignaturesAsync()
+    {
+        var response = await SearchAsync<Stack>(q => q
+            .Indices(_config.Stacks.VersionedName)
+            .Query(q => q.QueryString(qs => qs.Query("is_deleted:false")))
+            .Size(0)
+            .AddAggregation("stacks", a => a.Terms(t => t.Field(f => f.DuplicateSignature).MinDocCount(2).Size(10000))), "listing duplicate stacks");
+
+        return response.Aggregations?.GetStringTerms("stacks")?.Buckets ?? [];
+    }
+
+    // Returns once a complete count finds no event on the duplicate stacks. New events can arrive during a move, so it is repeated while fewer are left each time.
+    private async Task MoveEventsAsync(JobContext context, string[] duplicateStackIds, string targetStackId)
+    {
+        long remaining = await CountEventsAsync(duplicateStackIds);
+        while (remaining > 0)
+        {
+            var response = await _elasticClient.UpdateByQueryAsync<PersistentEvent>(u => u
+                .Indices(GetEventIndexPattern())
+                .Query(q => q.Terms(t => t.Field(f => f.StackId).Terms(ToTerms(duplicateStackIds))))
+                // Elasticsearch limits how often it compiles new scripts, so the ID must not be part of the source.
+                .Script(s => s.Source("ctx._source.stack_id = params.stackId").Lang(ScriptLanguage.Painless).Params(p => p.Add("stackId", targetStackId)))
+                .Conflicts(Conflicts.Proceed)
+                .WaitForCompletion(false));
+            _logger.LogRequest(response, LogLevel.Trace);
+            if (response.Task is null)
+                throw new DocumentException($"Elasticsearch could not start moving events to stack {targetStackId}.", response.ApiCallDetails?.OriginalException);
+
+            await WaitForTaskAsync(context, response.Task.FullyQualifiedId);
+
+            long left = await CountEventsAsync(duplicateStackIds);
+            _logger.LogInformation("Moved stack events: Target={TargetId} Before={EventCount} After={RemainingEventCount} Dupes={DuplicateIds}", targetStackId, remaining, left, duplicateStackIds);
+            if (left >= remaining)
+                throw new DocumentException($"{left} events are still on duplicates of stack {targetStackId}.");
+
+            remaining = left;
+        }
+    }
+
+    private async Task WaitForTaskAsync(JobContext context, string taskId)
+    {
+        var startedUtc = _timeProvider.GetUtcNow().UtcDateTime;
+        for (int attempt = 1; ; attempt++)
+        {
+            var response = await _elasticClient.Tasks.GetAsync(taskId);
+            _logger.LogRequest(response);
+            if (!response.IsValidResponse)
+                throw new DocumentException($"Elasticsearch could not read task {taskId}.", response.ApiCallDetails?.OriginalException);
+
+            if (response.Completed)
+                return;
+
+            if (_timeProvider.GetUtcNow().UtcDateTime.Subtract(startedUtc) > TimeSpan.FromSeconds(30))
+            {
+                await RenewLockAsync(context);
+                _logger.LogInformation("Waiting for task {TaskId} since {StartedUtc}", taskId, startedUtc);
+            }
+
+            var delay = attempt switch
+            {
+                > 20 => TimeSpan.FromSeconds(5),
+                > 10 => TimeSpan.FromSeconds(1),
+                > 5 => TimeSpan.FromMilliseconds(250),
+                _ => TimeSpan.FromMilliseconds(50)
+            };
+            await Task.Delay(delay, _timeProvider, context.CancellationToken);
+        }
+    }
+
+    private async Task<long> CountEventsAsync(string[] stackIds)
+    {
+        // A search does not see the events that were added since the last refresh.
+        var refresh = await _elasticClient.Indices.RefreshAsync(GetEventIndexPattern());
+        _logger.LogRequest(refresh);
+        EventRepository.EnsureComplete(refresh.Shards, timedOut: false, "refreshing events");
+        if (!refresh.IsValidResponse)
+            throw new DocumentException("Elasticsearch could not refresh the events.", refresh.ApiCallDetails?.OriginalException);
+
+        var response = await SearchAsync<PersistentEvent>(s => s
+            .Indices(GetEventIndexPattern())
+            .Size(0)
+            .TrackTotalHits(true)
+            .Query(q => q.Terms(t => t.Field(f => f.StackId).Terms(ToTerms(stackIds)))), "counting the events of duplicate stacks");
+
+        return response.Total;
     }
 
     private static TermsQueryField ToTerms(string[] ids) => new(ids.Select(FieldValueHelper.ToFieldValue).ToList());
