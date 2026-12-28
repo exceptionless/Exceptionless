@@ -177,7 +177,7 @@ describe('project read lifecycle', () => {
 
         // Act
         const saves = [true, false].map((report_new_errors) => mutation.mutate({ projectId: 'project-id', settings: { report_new_errors } } as never));
-        await vi.waitFor(() => expect(mocks.post).toHaveBeenCalled());
+        await vi.waitUntil(() => mocks.post.mock.calls.length > 0);
         const whileSaving = { other: otherPending.current, pending: pending.current, posts: mocks.post.mock.calls.length };
         first.resolve({ ok: true });
         await Promise.all(saves);
