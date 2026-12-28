@@ -7,6 +7,7 @@ namespace Exceptionless.Core.Plugins.EventProcessor;
 [Priority(5)]
 public sealed class CheckForDuplicateReferenceIdPlugin : EventProcessorPluginBase
 {
+    private const string AddedReferenceIdKey = "AddedReferenceId";
     private readonly ICacheClient _cacheClient;
 
     public CheckForDuplicateReferenceIdPlugin(ICacheClient cacheClient, AppOptions options, ILoggerFactory loggerFactory) : base(options, loggerFactory)
@@ -19,9 +20,9 @@ public sealed class CheckForDuplicateReferenceIdPlugin : EventProcessorPluginBas
         if (String.IsNullOrEmpty(context.Event.ReferenceId))
             return;
 
-        if (await _cacheClient.AddAsync(GetCacheKey(context), true, TimeSpan.FromDays(1)))
+        if (await _cacheClient.AddAsync(GetCacheKey(context.Project.Id, context.Event.ReferenceId), true, TimeSpan.FromDays(1)))
         {
-            context.SetProperty("AddedReferenceId", true);
+            context.SetProperty(AddedReferenceIdKey, context.Event.ReferenceId);
             return;
         }
 
@@ -31,15 +32,45 @@ public sealed class CheckForDuplicateReferenceIdPlugin : EventProcessorPluginBas
 
     public override Task EventBatchProcessedAsync(ICollection<EventContext> contexts)
     {
-        var values = contexts.Where(c => !String.IsNullOrEmpty(c.Event.ReferenceId) && c.GetProperty("AddedReferenceId") is null).ToDictionary(GetCacheKey, v => true);
+        var values = contexts.Where(c => !String.IsNullOrEmpty(c.Event.ReferenceId) && c.GetProperty(AddedReferenceIdKey) is null).ToDictionary(c => GetCacheKey(c.Project.Id, c.Event.ReferenceId!), v => true);
         if (values.Count == 0)
             return Task.CompletedTask;
 
         return _cacheClient.SetAllAsync(values, TimeSpan.FromDays(1));
     }
 
-    private static string GetCacheKey(EventContext context)
+    /// <summary>
+    /// Releases the reference ids of failed events that were not saved, so a retry is not discarded as a duplicate.
+    /// </summary>
+    public async Task ReleaseReferenceIdsAsync(IEnumerable<EventContext> failedContexts)
     {
-        return String.Concat("Project:", context.Project.Id, ":", context.Event.ReferenceId);
+        var cacheKeys = new List<string>();
+        foreach (var context in failedContexts.Where(c => !c.IsSaved))
+        {
+            // Without this property the event is a duplicate, and its reference id belongs to another event.
+            if (context.GetProperty(AddedReferenceIdKey) is not string referenceId)
+                continue;
+
+            // The pipeline replaces invalid reference ids with a shared value, so retries would be duplicates of each other.
+            context.Event.ReferenceId = referenceId;
+            cacheKeys.Add(GetCacheKey(context.Project.Id, referenceId));
+        }
+
+        if (cacheKeys.Count == 0)
+            return;
+
+        try
+        {
+            await _cacheClient.RemoveAllAsync(cacheKeys);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Unable to release reference ids, so retries will be discarded as duplicates: {CacheKeys}: {Message}", cacheKeys, ex.Message);
+        }
+    }
+
+    private static string GetCacheKey(string projectId, string referenceId)
+    {
+        return String.Concat("Project:", projectId, ":", referenceId);
     }
 }
