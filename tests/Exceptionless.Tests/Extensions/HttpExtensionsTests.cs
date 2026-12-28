@@ -1,7 +1,6 @@
 using System.Text;
 using Exceptionless.Web.Extensions;
 using Foundatio.Xunit;
-using Microsoft.AspNetCore.Http;
 using Xunit;
 
 namespace Exceptionless.Tests.Extensions;

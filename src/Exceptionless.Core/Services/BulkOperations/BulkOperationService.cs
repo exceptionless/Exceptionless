@@ -5,7 +5,6 @@ using Exceptionless.Core.Models.WorkItems;
 using Exceptionless.Core.Services.BackgroundTasks;
 using Foundatio.Caching;
 using Foundatio.Lock;
-using Microsoft.Extensions.Logging;
 
 namespace Exceptionless.Core.Services.BulkOperations;
 

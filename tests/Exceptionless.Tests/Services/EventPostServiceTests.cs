@@ -5,7 +5,6 @@ using Exceptionless.Tests.Utility;
 using Exceptionless.Web.Utility;
 using Foundatio.Queues;
 using Foundatio.Storage;
-using Microsoft.AspNetCore.Http;
 using Xunit;
 
 namespace Exceptionless.Tests.Services;

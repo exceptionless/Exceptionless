@@ -17,13 +17,13 @@ using Exceptionless.Web.Api.Results;
 using Exceptionless.Web.Extensions;
 using Exceptionless.Web.Models.Admin;
 using Foundatio.Jobs;
+using Foundatio.Mediator;
 using Foundatio.Messaging;
 using Foundatio.Queues;
 using Foundatio.Repositories;
 using Foundatio.Repositories.Elasticsearch.Extensions;
 using Foundatio.Repositories.Migrations;
 using Foundatio.Storage;
-using Foundatio.Mediator;
 
 namespace Exceptionless.Web.Api.Handlers;
 
