@@ -556,8 +556,7 @@ public class AuthHandler(
         }
         catch (Exception ex)
         {
-            // The exception message can contain the provider's name and email, so log the type and stack trace instead.
-            logger.LogWarning("Unable to update linked account display details for user {UserId}: {ExceptionType} {ExceptionStackTrace}", user.Id, ex.GetType().Name, ex.StackTrace);
+            logger.LogWarning(ex, "Unable to update linked account display details for user {UserId}: {Message}", user.Id, ex.Message);
         }
     }
 

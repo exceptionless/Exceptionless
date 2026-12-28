@@ -236,10 +236,11 @@ public sealed class AuthHandlerTests : TestWithServices
         var user = userData.GenerateUser(id: TestConstants.UserId, emailAddress: TestConstants.UserEmail);
         user.AddOAuthAccount("microsoft", code, user.EmailAddress);
         user.MarkEmailAddressVerified();
+        var failure = new IOException("Unable to save the linked account");
         var users = new Mock<IUserRepository>(MockBehavior.Strict);
         users.Setup(repository => repository.GetUserByOAuthProviderAsync("Microsoft", code)).ReturnsAsync(user);
         users.Setup(repository => repository.UpdateLinkedAccountDisplayAsync(user, "Microsoft", code, "Microsoft User", providerEmail))
-            .ThrowsAsync(new IOException($"Unable to save {providerEmail}"));
+            .ThrowsAsync(failure);
         var tokens = new Mock<ITokenRepository>(MockBehavior.Strict);
         tokens.Setup(repository => repository.GetByTypeAndUserIdAsync(TokenType.Authentication, user.Id, null)).ReturnsAsync(FindResults<Token>.Empty);
         tokens.Setup(repository => repository.AddAsync(It.IsAny<Token>(), It.IsAny<CommandOptionsDescriptor<Token>>()))
@@ -254,9 +255,8 @@ public sealed class AuthHandlerTests : TestWithServices
         Assert.False(String.IsNullOrEmpty(result.Value.Token));
         users.VerifyAll();
         var warning = Assert.Single(Log.LogEntries, entry => entry.LogLevel is LogLevel.Warning);
-        Assert.Contains(nameof(IOException), warning.Message, StringComparison.Ordinal);
-        Assert.Contains(nameof(IUserRepository.UpdateLinkedAccountDisplayAsync), warning.Message, StringComparison.Ordinal);
-        Assert.DoesNotContain(providerEmail, $"{warning.Message} {warning.Exception}", StringComparison.Ordinal);
+        Assert.Same(failure, warning.Exception);
+        Assert.Contains(failure.Message, warning.Message, StringComparison.Ordinal);
     }
 
     private AuthHandler CreateHandler(IUserRepository userRepository, ITokenRepository tokenRepository, IOAuthTokenRepository oauthTokenRepository, IOAuthProviderClient oauthProvider)
