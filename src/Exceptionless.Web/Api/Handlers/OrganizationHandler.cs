@@ -821,6 +821,8 @@ public class OrganizationHandler(
         if (organization is null)
             return Result.NotFound("Organization not found.");
 
+        // Overlapping writes could otherwise leave an older version in the cache.
+        await using var organizationLock = await billingManager.AcquireOrganizationLockAsync(organization.Id);
         await repository.SetDataAsync(organization, message.Key.Trim(), message.Value.Value.Trim());
         return Result.Success();
     }
@@ -831,6 +833,7 @@ public class OrganizationHandler(
         if (organization is null)
             return Result.NotFound("Organization not found.");
 
+        await using var organizationLock = await billingManager.AcquireOrganizationLockAsync(organization.Id);
         await repository.SetDataAsync(organization, message.Key, null);
         return Result.Success();
     }

@@ -294,7 +294,15 @@ public sealed class OrganizationEndpointTests : IntegrationTestsBase
         string[] keys = ["billing_address", "billing_name", "billing_vat_id", "billing_vat_number"];
         var messages = new ConcurrentQueue<EntityChanged>();
         var repository = Assert.IsAssignableFrom<ElasticRepositoryBase<Organization>>(_organizationRepository);
-        using var handler = repository.BeforePublishEntityChanged.AddSyncHandler((_, args) => messages.Enqueue(args.Message));
+        var billingManager = GetService<BillingManager>();
+        bool isLocked = true;
+        using var handler = repository.BeforePublishEntityChanged.AddHandler(async (_, args) =>
+        {
+            messages.Enqueue(args.Message);
+            await using var organizationLock = await billingManager.TryAcquireOrganizationLockAsync(SampleDataService.TEST_ORG_ID);
+            if (organizationLock is not null)
+                isLocked = false;
+        });
 
         // Act
         await Task.WhenAll(keys.Select(key => SendRequestAsync(r => r
@@ -309,6 +317,12 @@ public sealed class OrganizationEndpointTests : IntegrationTestsBase
         var organization = await _organizationRepository.GetByIdAsync(SampleDataService.TEST_ORG_ID, o => o.Cache(false));
         Assert.NotNull(organization?.Data);
         Assert.All(keys, key => Assert.Equal($"{key} value", organization.Data.GetValueOrDefault(key)));
+
+        // Overlapping writes can leave an older version in the cache, so each one must hold the lock.
+        Assert.True(isLocked);
+        var cachedOrganization = await _organizationRepository.GetByIdAsync(SampleDataService.TEST_ORG_ID, o => o.Cache());
+        Assert.NotNull(cachedOrganization?.Data);
+        Assert.All(keys, key => Assert.Equal($"{key} value", cachedOrganization.Data.GetValueOrDefault(key)));
 
         // The web socket broker drops entity changes without an organization id.
         Assert.Equal(keys.Length, messages.Count(m => String.Equals(ExtendedEntityChanged.Create(m, false).OrganizationId, organization.Id, StringComparison.Ordinal)));
