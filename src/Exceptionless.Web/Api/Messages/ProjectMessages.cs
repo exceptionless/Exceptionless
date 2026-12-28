@@ -1,7 +1,6 @@
 using Exceptionless.Core.Models;
 using Exceptionless.Web.Models;
 using Exceptionless.Web.Utility;
-using Microsoft.AspNetCore.Http;
 
 namespace Exceptionless.Web.Api.Messages;
 

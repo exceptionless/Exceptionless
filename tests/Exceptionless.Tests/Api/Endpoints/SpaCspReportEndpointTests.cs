@@ -1,9 +1,7 @@
 using Exceptionless.Tests.Extensions;
 using Exceptionless.Web.Security;
-using FluentRest;
 using Foundatio.Serializer;
 using Foundatio.Xunit;
-using Microsoft.AspNetCore.Http;
 using Xunit;
 
 namespace Exceptionless.Tests.Api.Endpoints;

@@ -6,10 +6,8 @@ using Exceptionless.Core.Repositories;
 using Exceptionless.Core.Services;
 using Exceptionless.Core.Utility;
 using Exceptionless.Tests.Extensions;
-using Exceptionless.Tests.Utility;
-using Exceptionless.Web.Utility;
 using Exceptionless.Web.Models.Admin;
-using FluentRest;
+using Exceptionless.Web.Utility;
 using Xunit;
 
 namespace Exceptionless.Tests.Utility.Handlers;
