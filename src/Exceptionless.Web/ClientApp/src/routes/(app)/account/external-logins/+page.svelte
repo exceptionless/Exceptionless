@@ -98,6 +98,7 @@
                         </Table.Row>
                     </Table.Header>
                     <Table.Body>
+                        <!-- Older accounts can have the same link stored twice, so the provider user ID is not a unique key. -->
                         {#each oauthAccounts as account, index (index)}
                             {@const displayDetails = [account.extra_data?.display_name, account.extra_data?.display_email].filter(Boolean).join(' · ')}
                             {@const canUnlinkAccount = hasLocalAccount || activeOAuthAccounts.length > 1 || !activeOAuthAccounts.includes(account)}

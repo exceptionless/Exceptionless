@@ -78,6 +78,12 @@ public class UserRepository : RepositoryBase<User>, IUserRepository
 
     public async Task UpdateLinkedAccountDisplayAsync(User user, string provider, string providerUserId, string displayName, string displayEmail)
     {
+        ArgumentNullException.ThrowIfNull(user);
+        ArgumentException.ThrowIfNullOrEmpty(provider);
+        ArgumentException.ThrowIfNullOrEmpty(providerUserId);
+        ArgumentNullException.ThrowIfNull(displayName);
+        ArgumentException.ThrowIfNullOrEmpty(displayEmail);
+
         const string script = """
             ctx.op = 'none';
             if (ctx._source.o_auth_accounts == null) {
@@ -98,6 +104,7 @@ public class UserRepository : RepositoryBase<User>, IUserRepository
             }
             """;
 
+        // The result is not needed: false only means the details were already current or the link was removed.
         await PatchAsync(user.Id, new ScriptPatch(script)
         {
             Params = new Dictionary<string, object>
