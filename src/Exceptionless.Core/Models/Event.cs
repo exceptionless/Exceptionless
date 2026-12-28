@@ -153,24 +153,12 @@ public partial class Event : IData, IJsonOnDeserialized
         return Equals((Event)obj);
     }
 
-    private static readonly List<string> _exclusions = [KnownDataKeys.TraceLog];
+    /// <summary>
+    /// Leaves out the content of <see cref="Tags" /> and <see cref="Data" />. Validation needs the hash code of every event several times, and hashing all data is slow.
+    /// </summary>
     public override int GetHashCode()
     {
-        unchecked
-        {
-            int hashCode = Type?.GetHashCode() ?? 0;
-            hashCode = (hashCode * 397) ^ (Source?.GetHashCode() ?? 0);
-            hashCode = (hashCode * 397) ^ (Tags?.GetCollectionHashCode() ?? 0);
-            hashCode = (hashCode * 397) ^ (Message?.GetHashCode() ?? 0);
-            hashCode = (hashCode * 397) ^ (Geo?.GetHashCode() ?? 0);
-            hashCode = (hashCode * 397) ^ Value.GetHashCode();
-            hashCode = (hashCode * 397) ^ (Data?.GetCollectionHashCode(_exclusions) ?? 0);
-            if (Environment is not null)
-            {
-                hashCode = (hashCode * 397) ^ Environment.GetHashCode();
-            }
-            return hashCode;
-        }
+        return HashCode.Combine(Type, Source, Message, Geo, Value, Environment, Tags?.Count, Data?.Count);
     }
 
     public static class KnownTypes
