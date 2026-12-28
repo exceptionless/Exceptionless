@@ -23,11 +23,15 @@ public class EventPostService
 
     public async Task<string?> EnqueueAsync(EventPost data, Stream stream, CancellationToken cancellationToken = default)
     {
-        var result = await SaveAndEnqueueAsync(data, stream, cancellationToken);
+        var result = await SaveAndEnqueueAsync(data, stream, cancellationToken: cancellationToken);
         return result.QueueEntryId;
     }
 
-    public async Task<EventPostEnqueueResult> SaveAndEnqueueAsync(EventPost data, Stream stream, CancellationToken cancellationToken = default)
+    /// <param name="data">The event post to queue.</param>
+    /// <param name="stream">The payload to save.</param>
+    /// <param name="keepFilesWhenNotQueued">Keeps the saved files when the queue entry could not be created. Use this when no client can resend the events.</param>
+    /// <param name="cancellationToken">Cancels saving the files.</param>
+    public async Task<EventPostEnqueueResult> SaveAndEnqueueAsync(EventPost data, Stream stream, bool keepFilesWhenNotQueued = false, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(stream);
 
@@ -96,7 +100,9 @@ public class EventPostService
         {
             // Without a queue entry nothing will process the saved files, so remove them and
             // report the failure instead of acknowledging events that will never be processed.
-            await DeleteSavedEventPostFilesAsync(data);
+            if (!keepFilesWhenNotQueued)
+                await DeleteSavedEventPostFilesAsync(data);
+
             return EventPostEnqueueResult.Failed;
         }
 

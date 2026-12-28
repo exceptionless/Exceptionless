@@ -12,6 +12,7 @@ using Exceptionless.Core.Queues.Models;
 using Exceptionless.Core.Repositories;
 using Exceptionless.Core.Services;
 using Exceptionless.DateTimeExtensions;
+using Exceptionless.Tests.Services;
 using Exceptionless.Tests.Utility;
 using Foundatio.Caching;
 using Foundatio.Jobs;
@@ -255,6 +256,38 @@ public class EventPostJobTests : IntegrationTestsBase
 
         // Assert
         Assert.Equal(["Café", "Zürich"], events.Select(ev => ev.Message).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task RunAsync_RequeuingFailedBatchFails_KeepsPayloadsAndRecordsErrors()
+    {
+        // Arrange
+        await EnqueueEventPostAsync([GenerateEvent(type: Event.KnownTypes.Log), GenerateEvent(type: Event.KnownTypes.Log)]);
+
+        var services = GetService<IServiceProvider>();
+        var failingPipeline = new FailingPipeline(services, _options, Log);
+        var failingQueue = EventPostServiceTests.FailingEnqueueQueue.Create(_eventQueue, new InvalidOperationException("Queue unavailable"));
+        var failingService = new EventPostService(failingQueue, _storage, TimeProvider, Log);
+        var failingJob = ActivatorUtilities.CreateInstance<EventPostsJob>(services, failingPipeline, failingService);
+
+        // The instrument is shared, so ignore posts that other test classes process at the same time.
+        var isThisTest = new AsyncLocal<bool> { Value = true };
+        long retryErrors = 0;
+        using var listener = new MeterListener();
+        listener.SetMeasurementEventCallback<int>((_, count, _, _) =>
+        {
+            if (isThisTest.Value)
+                retryErrors += count;
+        });
+        listener.EnableMeasurementEvents(AppDiagnostics.EventsRetryErrors);
+
+        // Act
+        await failingJob.RunAsync(TestCancellationToken);
+
+        // Assert
+        Assert.Equal(2, retryErrors);
+        Assert.Equal(1, (await _eventQueue.GetQueueStatsAsync()).Completed);
+        Assert.Equal(2, (await _storage.GetFileListAsync(cancellationToken: TestCancellationToken)).Count);
     }
 
     [Fact]

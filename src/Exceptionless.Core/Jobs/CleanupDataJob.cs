@@ -27,8 +27,7 @@ public class CleanupDataJob : JobWithLockBase, IHealthCheck
     private static readonly TimeSpan OAuthApplicationCleanupSafetyWindow = TimeSpan.FromDays(1);
     private static readonly TimeSpan SyntheticOrganizationCleanupSafetyWindow = TimeSpan.FromDays(1);
     private static readonly TimeSpan SyntheticUserCleanupSafetyWindow = TimeSpan.FromDays(1);
-    // Event post files are kept this long after their queue entry stops processing them, so an
-    // administrator can still requeue them after an outage.
+    // Older files are not worth processing because the pipeline discards most events after three days.
     private static readonly TimeSpan StaleEventPostAge = TimeSpan.FromDays(7);
     private const int MaximumStaleEventPostDeletesPerRun = 10000;
     private const string SyntheticOrganizationNamePrefix = "E2E Playwright Org";
@@ -423,25 +422,24 @@ public class CleanupDataJob : JobWithLockBase, IHealthCheck
         // Queued event post files are deleted when their queue entry completes. Files from entries
         // that were dead-lettered or lost would otherwise remain in storage forever.
         var cutoffUtc = _timeProvider.GetUtcNow().UtcDateTime.Subtract(StaleEventPostAge);
-        var stalePaths = new List<string>();
-        var files = await _fileStorage.GetPagedFileListAsync(500, "q/*", context.CancellationToken);
-        do
-        {
-            stalePaths.AddRange(files.Files.Where(file => file.Modified < cutoffUtc).Select(file => file.Path));
-            if (stalePaths.Count >= MaximumStaleEventPostDeletesPerRun || context.CancellationToken.IsCancellationRequested)
-                break;
-        } while (await files.NextPageAsync());
 
-        foreach (string path in stalePaths.Take(MaximumStaleEventPostDeletesPerRun))
+        // Azure lists again from the start for every page, so list the files once instead of paging.
+        var files = await _fileStorage.GetFileListAsync("q/*", cancellationToken: context.CancellationToken);
+        await RenewLockAsync(context);
+
+        int deletedCount = 0;
+        foreach (var file in files.Where(file => file.Modified < cutoffUtc).Take(MaximumStaleEventPostDeletesPerRun))
         {
             if (context.CancellationToken.IsCancellationRequested)
                 break;
 
-            await _fileStorage.DeleteFileAsync(path, context.CancellationToken);
+            await _fileStorage.DeleteFileAsync(file.Path, context.CancellationToken);
+            if (++deletedCount % 500 == 0)
+                await RenewLockAsync(context);
         }
 
-        if (stalePaths.Count > 0)
-            _logger.LogInformation("Deleted {Count} stale event post files older than {CutoffUtc}", Math.Min(stalePaths.Count, MaximumStaleEventPostDeletesPerRun), cutoffUtc);
+        if (deletedCount > 0)
+            _logger.LogInformation("Deleted {Count} stale event post files older than {CutoffUtc}", deletedCount, cutoffUtc);
 
         await RenewLockAsync(context);
     }

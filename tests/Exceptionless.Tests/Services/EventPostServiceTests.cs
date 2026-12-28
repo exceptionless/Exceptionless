@@ -42,7 +42,7 @@ public sealed class EventPostServiceTests : IntegrationTestsBase
             OrganizationId = TestConstants.OrganizationId,
             ProjectId = TestConstants.ProjectId,
             UserAgent = "exceptionless-test"
-        }, stream, TestCancellationToken);
+        }, stream, cancellationToken: TestCancellationToken);
 
         Assert.True(result.IsRejected);
         Assert.Equal(StatusCodes.Status413RequestEntityTooLarge, result.RejectedStatusCode);
@@ -58,7 +58,7 @@ public sealed class EventPostServiceTests : IntegrationTestsBase
         var service = new EventPostService(FailingEnqueueQueue.Create(_eventQueue, exception: null), _storage, TimeProvider, Log);
 
         // Act
-        var result = await service.SaveAndEnqueueAsync(CreateEventPost(), new MemoryStream("{}"u8.ToArray()), TestCancellationToken);
+        var result = await service.SaveAndEnqueueAsync(CreateEventPost(), new MemoryStream("{}"u8.ToArray()), cancellationToken: TestCancellationToken);
 
         // Assert
         Assert.False(result.IsQueued);
@@ -73,7 +73,7 @@ public sealed class EventPostServiceTests : IntegrationTestsBase
         var service = new EventPostService(FailingEnqueueQueue.Create(_eventQueue, new InvalidOperationException("Queue unavailable")), _storage, TimeProvider, Log);
 
         // Act
-        var result = await service.SaveAndEnqueueAsync(CreateEventPost(), new MemoryStream("{}"u8.ToArray()), TestCancellationToken);
+        var result = await service.SaveAndEnqueueAsync(CreateEventPost(), new MemoryStream("{}"u8.ToArray()), cancellationToken: TestCancellationToken);
 
         // Assert
         Assert.False(result.IsQueued);

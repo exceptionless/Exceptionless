@@ -129,7 +129,7 @@ public partial class Program
                 .SetIsOriginAllowed(isOriginAllowed: _ => true)
                 .AllowCredentials()
                 .SetPreflightMaxAge(TimeSpan.FromMinutes(5))
-                .WithExposedHeaders("ETag", Headers.LegacyConfigurationVersion, Headers.ConfigurationVersion, HeaderNames.Link, Headers.RateLimit, Headers.RateLimitRemaining, Headers.ResultCount)));
+                .WithExposedHeaders("ETag", Headers.LegacyConfigurationVersion, Headers.ConfigurationVersion, HeaderNames.Link, HeaderNames.RetryAfter, Headers.RateLimit, Headers.RateLimitRemaining, Headers.ResultCount)));
 
             builder.Services.AddOptions<ForwardedHeadersOptions>()
                 .Configure<TrustedForwardedHeadersOptions>(ForwardedHeadersConfiguration.Configure);

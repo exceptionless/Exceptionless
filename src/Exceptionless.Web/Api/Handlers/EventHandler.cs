@@ -609,7 +609,7 @@ public class EventHandler(
                 ProjectId = project.Id,
                 ClientKeyHash = httpContext.Request.GetClientKeyHash(),
                 UserAgent = message.UserAgent,
-            }, requestBody, httpContext.RequestAborted);
+            }, requestBody, cancellationToken: httpContext.RequestAborted);
 
             if (result.IsRejected)
             {
