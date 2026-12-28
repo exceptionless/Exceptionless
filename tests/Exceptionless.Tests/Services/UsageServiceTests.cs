@@ -6,6 +6,7 @@ using Exceptionless.Core.Repositories;
 using Exceptionless.Core.Services;
 using Exceptionless.DateTimeExtensions;
 using Exceptionless.Tests.Extensions;
+using Exceptionless.Tests.Utility;
 using Foundatio.AsyncEx;
 using Foundatio.Caching;
 using Foundatio.Messaging;
@@ -1055,51 +1056,303 @@ public sealed class UsageServiceTests : IntegrationTestsBase
         Assert.Equal(5, projectUsageResponse.CurrentHourUsage.Deleted);
     }
 
-    [Theory]
-    [InlineData(null)]
-    [InlineData("000000000000000000000002")]
-    public async Task GetUsageAsync_UnknownOrganizationOrProject_ThrowsUsageServiceException(string? projectId)
-    {
-        // Arrange
-        const string organizationId = "000000000000000000000001";
-
-        // Act
-        var exception = await Record.ExceptionAsync(async () => await _usageService.GetUsageAsync(organizationId, projectId));
-
-        // Assert
-        var usageException = Assert.IsType<UsageServiceException>(exception);
-        Assert.Contains(projectId ?? organizationId, usageException.Message, StringComparison.Ordinal);
-    }
-
     [Fact]
-    public async Task GetUsageAsync_OneOrSeveralItems_ReturnsSameUsageInOrder()
+    public async Task GetUsageAsync_SavedAndPendingUsage_AddsEveryCounter()
     {
         // Arrange
-        const string deletedId = "000000000000000000000001";
-        var organization = await _organizationRepository.AddAsync(new Organization { Name = "Test", MaxEventsPerMonth = 750, PlanId = _plans.SmallPlan.Id }, o => o.ImmediateConsistency());
-        var busyProject = await _projectRepository.AddAsync(new Project { Name = "Busy", OrganizationId = organization.Id, NextSummaryEndOfDayTicks = TimeProvider.GetUtcNow().UtcDateTime.Ticks }, o => o.ImmediateConsistency());
-        var idleProject = await _projectRepository.AddAsync(new Project { Name = "Idle", OrganizationId = organization.Id, NextSummaryEndOfDayTicks = TimeProvider.GetUtcNow().UtcDateTime.Ticks }, o => o.ImmediateConsistency());
-        await _usageService.IncrementTotalAsync(organization.Id, busyProject.Id, 10);
-        await _usageService.IncrementBlockedAsync(organization.Id, busyProject.Id, 2);
+        var (organization, project) = await AddOrganizationAndProjectAsync();
+        await IncrementAllAsync(organization.Id, project.Id, 1);
         TimeProvider.Advance(TimeSpan.FromMinutes(5));
-        await _usageService.IncrementTotalAsync(organization.Id, busyProject.Id, 5);
-        await _usageService.IncrementDiscardedAsync(organization.Id, busyProject.Id, 3);
-        await _usageService.IncrementTooBigAsync(organization.Id, busyProject.Id);
-        await _usageService.IncrementDeletedAsync(organization.Id, busyProject.Id, 4);
+        await _usageService.SavePendingUsageAsync();
+
+        // The usage of these four buckets is not saved yet.
+        for (int bucket = 0; bucket < 4; bucket++)
+        {
+            await IncrementAllAsync(organization.Id, project.Id, 10);
+            if (bucket < 3)
+                TimeProvider.Advance(TimeSpan.FromMinutes(5));
+        }
 
         // Act
         var organizationUsage = await _usageService.GetUsageAsync(organization.Id);
-        var projectUsage = await _usageService.GetUsageAsync(organization.Id, busyProject.Id);
-        var usages = await _usageService.GetUsageAsync([(organization.Id, idleProject.Id), (organization.Id, deletedId), (deletedId, null), (organization.Id, busyProject.Id), (organization.Id, null)]);
+        var projectUsage = await _usageService.GetUsageAsync(organization.Id, project.Id);
 
         // Assert
-        var expected = (15, 2, 3, 1, 4);
-        Assert.Equal(expected, GetCounters(organizationUsage));
-        Assert.Equal(expected, GetCounters(projectUsage));
-        Assert.Equal([(0, 0, 0, 0, 0), null, null, expected, expected], usages.Select(GetCounters));
+        foreach (var usage in new[] { organizationUsage, projectUsage })
+        {
+            Assert.False(usage.IsThrottled);
+            Assert.Equal((41, 82, 123, 5, 164), (usage.CurrentUsage.Total, usage.CurrentUsage.Blocked, usage.CurrentUsage.Discarded, usage.CurrentUsage.TooBig, usage.CurrentUsage.Deleted));
+            Assert.Equal((41, 82, 123, 5, 164), (usage.CurrentHourUsage.Total, usage.CurrentHourUsage.Blocked, usage.CurrentHourUsage.Discarded, usage.CurrentHourUsage.TooBig, usage.CurrentHourUsage.Deleted));
+        }
+    }
 
-        static (int Total, int Blocked, int Discarded, int TooBig, int Deleted)? GetCounters(UsageInfoResponse? usage) =>
-            usage is null ? null : (usage.CurrentUsage.Total, usage.CurrentUsage.Blocked, usage.CurrentUsage.Discarded, usage.CurrentUsage.TooBig, usage.CurrentUsage.Deleted);
+    [Fact]
+    public async Task GetUsageAsync_NothingSavedYet_AddsCurrentAndPreviousBucket()
+    {
+        // Arrange
+        var (organization, project) = await AddOrganizationAndProjectAsync();
+        await _usageService.IncrementTotalAsync(organization.Id, project.Id, 1);
+        TimeProvider.Advance(TimeSpan.FromMinutes(5));
+        await _usageService.IncrementTotalAsync(organization.Id, project.Id, 10);
+        TimeProvider.Advance(TimeSpan.FromMinutes(5));
+        await _usageService.IncrementTotalAsync(organization.Id, project.Id, 100);
+
+        // Act
+        var organizationUsage = await _usageService.GetUsageAsync(organization.Id);
+        var projectUsage = await _usageService.GetUsageAsync(organization.Id, project.Id);
+
+        // Assert
+        Assert.Equal(110, organizationUsage.CurrentUsage.Total);
+        Assert.Equal(110, projectUsage.CurrentUsage.Total);
+    }
+
+    [Fact]
+    public async Task GetUsageAsync_WhenMonthRollsOver_IgnoresBucketsOfPreviousMonth()
+    {
+        // Arrange
+        TimeProvider.SetUtcNow(new DateTime(2015, 2, 28, 23, 55, 0, DateTimeKind.Utc));
+        var (organization, project) = await AddOrganizationAndProjectAsync();
+        await _usageService.IncrementTotalAsync(organization.Id, project.Id, 10);
+        TimeProvider.Advance(TimeSpan.FromMinutes(5));
+        await _usageService.IncrementTotalAsync(organization.Id, project.Id, 1);
+
+        // Act
+        var organizationUsage = await _usageService.GetUsageAsync(organization.Id);
+        var projectUsage = await _usageService.GetUsageAsync(organization.Id, project.Id);
+
+        // Assert
+        Assert.Equal(1, organizationUsage.CurrentUsage.Total);
+        Assert.Equal(1, projectUsage.CurrentUsage.Total);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(TestConstants.ProjectId)]
+    public async Task GetUsageAsync_MissingOrganizationOrProject_Throws(string? projectId)
+    {
+        // Arrange
+        string missingId = projectId ?? TestConstants.OrganizationId;
+
+        // Act
+        var exception = await Assert.ThrowsAsync<UsageServiceException>(() => _usageService.GetUsageAsync(TestConstants.OrganizationId, projectId));
+
+        // Assert
+        Assert.Contains(missingId, exception.Message);
+    }
+
+    [Fact]
+    public async Task SavePendingUsageAsync_AlreadySavedInThisBucket_KeepsCurrentBucketPending()
+    {
+        // Arrange
+        var (organization, project) = await AddOrganizationAndProjectAsync();
+        await _usageService.SavePendingUsageAsync();
+        await _usageService.IncrementTotalAsync(organization.Id, project.Id, 10);
+
+        // Act
+        await _usageService.SavePendingUsageAsync();
+
+        // Assert
+        var savedOrganization = await _organizationRepository.GetByIdAsync(organization.Id);
+        var savedProject = await _projectRepository.GetByIdAsync(project.Id);
+        Assert.Empty(savedOrganization!.Usage);
+        Assert.Empty(savedProject!.Usage);
+        Assert.Equal(10, (await _usageService.GetUsageAsync(organization.Id)).CurrentUsage.Total);
+    }
+
+    [Fact]
+    public async Task HandleOrganizationChangeAsync_SameLimit_KeepsOverageNotificationSentMarker()
+    {
+        // Arrange
+        var (organization, _) = await AddOrganizationAndProjectAsync();
+        await SetMonthlySentMarkerAsync(organization.Id);
+
+        // Act
+        await _usageService.HandleOrganizationChangeAsync(organization, organization);
+
+        // Assert
+        Assert.True(await MonthlySentMarkerExistsAsync(organization.Id));
+    }
+
+    [Theory]
+    [InlineData(750, 600, true)]
+    [InlineData(-1, 600, true)]
+    [InlineData(750, 499, false)]
+    public async Task HandleOrganizationChangeAsync_LimitDecreases_ThrottlesWhenBucketIsOverNewLimit(int originalLimit, int eventCount, bool isThrottled)
+    {
+        // Arrange
+        var (organization, project) = await AddOrganizationAndProjectAsync(originalLimit);
+        await _usageService.IncrementTotalAsync(organization.Id, project.Id, eventCount);
+        var usageBeforeChange = await _usageService.GetUsageAsync(organization.Id);
+        var modified = new Organization { Id = organization.Id, Name = organization.Name, PlanId = organization.PlanId, MaxEventsPerMonth = 500 };
+
+        // Act
+        await _usageService.HandleOrganizationChangeAsync(modified, organization);
+
+        // Assert
+        Assert.False(usageBeforeChange.IsThrottled);
+        var usage = await _usageService.GetUsageAsync(organization.Id);
+        Assert.Equal(isThrottled, usage.IsThrottled);
+    }
+
+    [Theory]
+    [InlineData(-1, 0, 13, Int32.MaxValue)]
+    [InlineData(750, 750, 13, 0)]
+    [InlineData(10_000, 0, 13, 22)]
+    [InlineData(10_000, 0, 28, 10_000)]
+    public async Task GetEventsLeftAsync_LimitAndSavedUsage_ReturnsEventsLeftInBucket(int limit, int savedTotal, int day, int expectedEventsLeft)
+    {
+        // Arrange
+        TimeProvider.SetUtcNow(new DateTime(2015, 2, day, 0, 5, 0, DateTimeKind.Utc));
+        var (organization, _) = await AddOrganizationAndProjectAsync(limit, savedTotal);
+
+        // Act
+        int eventsLeft = await _usageService.GetEventsLeftAsync(organization.Id);
+
+        // Assert
+        Assert.Equal(expectedEventsLeft, eventsLeft);
+    }
+
+    [Fact]
+    public async Task GetEventsLeftAsync_MissingOrganization_Throws()
+    {
+        // Arrange
+        const string missingId = TestConstants.OrganizationId;
+
+        // Act
+        var exception = await Assert.ThrowsAsync<UsageServiceException>(() => _usageService.GetEventsLeftAsync(missingId));
+
+        // Assert
+        Assert.Contains(missingId, exception.Message);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-5)]
+    public async Task IncrementAsync_NoEvents_ChangesNothing(int eventCount)
+    {
+        // Arrange
+        var (organization, project) = await AddOrganizationAndProjectAsync();
+
+        // Act
+        await _usageService.IncrementTotalAsync(organization.Id, project.Id, eventCount);
+        await _usageService.IncrementBlockedAsync(organization.Id, project.Id, eventCount);
+        await _usageService.IncrementDiscardedAsync(organization.Id, project.Id, eventCount);
+        await _usageService.IncrementDeletedAsync(organization.Id, project.Id, eventCount);
+        await _usageService.RecordAssistantUsageAsync(organization.Id, new AssistantUsageIncrement());
+
+        // Assert
+        var usage = await _usageService.GetUsageAsync(organization.Id);
+        Assert.Equal((0, 0, 0, 0), (usage.CurrentUsage.Total, usage.CurrentUsage.Blocked, usage.CurrentUsage.Discarded, usage.CurrentUsage.Deleted));
+        TimeProvider.Advance(TimeSpan.FromMinutes(5));
+        await _usageService.SavePendingUsageAsync();
+        var savedOrganization = await _organizationRepository.GetByIdAsync(organization.Id);
+        Assert.Empty(savedOrganization!.Usage);
+        Assert.Empty(savedOrganization.AssistantUsage);
+    }
+
+    [Fact]
+    public async Task SavePendingUsageAsync_AlreadySavedUsage_AddsToCurrentMonthOnly()
+    {
+        // Arrange
+        var organization = new Organization { Name = "Test", MaxEventsPerMonth = 750, PlanId = _plans.SmallPlan.Id };
+        organization.Usage.Add(new UsageInfo { Date = new DateTime(2014, 3, 1, 0, 0, 0, DateTimeKind.Utc), Total = 700 });
+        organization = await _organizationRepository.AddAsync(organization, o => o.ImmediateConsistency().Cache());
+        await _usageService.IncrementTotalAsync(organization.Id, TestConstants.ProjectId, 10);
+        TimeProvider.Advance(TimeSpan.FromMinutes(5));
+        await _usageService.SavePendingUsageAsync();
+        await _usageService.IncrementTotalAsync(organization.Id, TestConstants.ProjectId, 5);
+        TimeProvider.Advance(TimeSpan.FromMinutes(5));
+
+        // Act
+        await _usageService.SavePendingUsageAsync();
+
+        // Assert
+        organization = await _organizationRepository.GetByIdAsync(organization.Id);
+        Assert.Equal(15, organization!.GetCurrentUsage(TimeProvider).Total);
+    }
+
+    [Fact]
+    public async Task AssistantUsage_NoTokensForPreviousMonth_OnlyAddsCurrentMonth()
+    {
+        // Arrange
+        TimeProvider.SetUtcNow(new DateTime(2015, 3, 1, 0, 1, 0, DateTimeKind.Utc));
+        var (organization, _) = await AddOrganizationAndProjectAsync();
+        await _usageService.RecordAssistantUsageAsync(organization.Id, new AssistantUsageIncrement
+        {
+            ProviderUsageDateUtc = new DateTime(2015, 2, 28, 23, 59, 0, DateTimeKind.Utc),
+            Turns = 1
+        });
+        TimeProvider.Advance(TimeSpan.FromMinutes(5));
+
+        // Act
+        await _usageService.SavePendingUsageAsync();
+
+        // Assert
+        organization = (await _organizationRepository.GetByIdAsync(organization.Id))!;
+        var usage = Assert.Single(organization.AssistantUsage);
+        Assert.Equal(new DateTime(2015, 3, 1, 0, 0, 0, DateTimeKind.Utc), usage.Date);
+        Assert.Equal(1, usage.Turns);
+    }
+
+    [Fact]
+    public async Task GetOrganizationUsageAsync_SeveralOrganizations_ReturnsUsageOfExistingOnes()
+    {
+        // Arrange
+        var (busyOrganization, busyProject) = await AddOrganizationAndProjectAsync();
+        var (idleOrganization, _) = await AddOrganizationAndProjectAsync();
+        await IncrementAllAsync(busyOrganization.Id, busyProject.Id, 10);
+
+        // Act
+        var usages = await _usageService.GetOrganizationUsageAsync([idleOrganization.Id, TestConstants.InvalidOrganizationId, busyOrganization.Id]);
+
+        // Assert
+        Assert.Equal(2, usages.Count);
+        Assert.Equal((0, 0, 0, 0, 0), GetCounters(usages[idleOrganization.Id]));
+        Assert.Equal((10, 20, 30, 1, 40), GetCounters(usages[busyOrganization.Id]));
+        Assert.Equivalent(await _usageService.GetUsageAsync(busyOrganization.Id), usages[busyOrganization.Id]);
+    }
+
+    [Fact]
+    public async Task GetProjectUsageAsync_SeveralProjects_ReturnsUsageOfExistingOnes()
+    {
+        // Arrange
+        var (organization, busyProject) = await AddOrganizationAndProjectAsync();
+        var (_, idleProject) = await AddOrganizationAndProjectAsync();
+        await IncrementAllAsync(organization.Id, busyProject.Id, 10);
+
+        // Act
+        var usages = await _usageService.GetProjectUsageAsync([idleProject.Id, TestConstants.InvalidProjectId, busyProject.Id]);
+
+        // Assert
+        Assert.Equal(2, usages.Count);
+        Assert.Equal((0, 0, 0, 0, 0), GetCounters(usages[idleProject.Id]));
+        Assert.Equal((10, 20, 30, 1, 40), GetCounters(usages[busyProject.Id]));
+        Assert.Equivalent(await _usageService.GetUsageAsync(organization.Id, busyProject.Id), usages[busyProject.Id]);
+    }
+
+    private static (int Total, int Blocked, int Discarded, int TooBig, int Deleted) GetCounters(UsageInfoResponse usage)
+    {
+        return (usage.CurrentUsage.Total, usage.CurrentUsage.Blocked, usage.CurrentUsage.Discarded, usage.CurrentUsage.TooBig, usage.CurrentUsage.Deleted);
+    }
+
+    private async Task<(Organization Organization, Project Project)> AddOrganizationAndProjectAsync(int maxEventsPerMonth = 750, int savedTotal = 0)
+    {
+        var organization = new Organization { Name = "Test", MaxEventsPerMonth = maxEventsPerMonth, PlanId = _plans.SmallPlan.Id };
+        if (savedTotal > 0)
+            organization.GetCurrentUsage(TimeProvider).Total = savedTotal;
+
+        organization = await _organizationRepository.AddAsync(organization, o => o.ImmediateConsistency().Cache());
+        var project = await _projectRepository.AddAsync(new Project { Name = "Test", OrganizationId = organization.Id, NextSummaryEndOfDayTicks = TimeProvider.GetUtcNow().UtcDateTime.Ticks }, o => o.ImmediateConsistency().Cache());
+        return (organization, project);
+    }
+
+    private async Task IncrementAllAsync(string organizationId, string projectId, int eventCount)
+    {
+        await _usageService.IncrementTotalAsync(organizationId, projectId, eventCount);
+        await _usageService.IncrementBlockedAsync(organizationId, projectId, eventCount * 2);
+        await _usageService.IncrementDiscardedAsync(organizationId, projectId, eventCount * 3);
+        await _usageService.IncrementTooBigAsync(organizationId, projectId);
+        await _usageService.IncrementDeletedAsync(organizationId, projectId, eventCount * 4);
     }
 
     private sealed class FailOnceHourlyPlanOveragePublisher(IMessagePublisher inner) : IMessagePublisher
