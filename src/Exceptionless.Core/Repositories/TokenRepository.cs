@@ -5,6 +5,7 @@ using Exceptionless.Core.Repositories.Configuration;
 using Exceptionless.Core.Validation;
 using Foundatio.Repositories;
 using Foundatio.Repositories.Models;
+using Microsoft.Extensions.Logging;
 using Token = Exceptionless.Core.Models.Token;
 
 namespace Exceptionless.Core.Repositories;
@@ -15,6 +16,23 @@ public class TokenRepository : RepositoryOwnedByOrganizationAndProject<Token>, I
         : base(configuration.Tokens, validator, options)
     {
         DefaultConsistency = Consistency.Immediate;
+    }
+
+    public async Task<Token?> GetCachedAsync(string id)
+    {
+        // GetByIdAsync caches that a token does not exist but ignores that entry, so it would ask Elasticsearch every time.
+        try
+        {
+            var cachedHits = await Cache.GetAsync<ICollection<FindHit<Token>>>(id);
+            if (cachedHits is { HasValue: true, IsNull: false })
+                return cachedHits.Value.FirstOrDefault()?.Document;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error getting cached token: {Message}", ex.Message);
+        }
+
+        return await GetByIdAsync(id, o => o.Cache());
     }
 
     public Task<FindResults<Token>> GetByTypeAndUserIdAsync(TokenType type, string userId, CommandOptionsDescriptor<Token>? options = null)
@@ -70,6 +88,15 @@ public class TokenRepository : RepositoryOwnedByOrganizationAndProject<Token>, I
     public Task<long> RemoveAllByUserIdAsync(string userId, CommandOptionsDescriptor<Token>? options = null)
     {
         return RemoveAllAsync(q => q.FieldEquals(t => t.UserId, userId), options);
+    }
+
+    protected override async Task InvalidateCacheAsync(IReadOnlyCollection<ModifiedDocument<Token>> documents, ChangeType? changeType = null)
+    {
+        // The base class keeps the entries of added documents, but GetCachedAsync may have cached that a token does not exist.
+        if (changeType is ChangeType.Added)
+            await InvalidateCacheAsync(documents.Select(d => d.Value.Id));
+
+        await base.InvalidateCacheAsync(documents, changeType);
     }
 
     protected override Task PublishChangeTypeMessageAsync(ChangeType changeType, Token? document, IDictionary<string, object?>? data = null, TimeSpan? delay = null)

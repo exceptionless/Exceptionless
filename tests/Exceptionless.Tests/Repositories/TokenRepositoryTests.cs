@@ -3,6 +3,7 @@ using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Repositories;
 using Exceptionless.Tests.Utility;
+using Foundatio.Caching;
 using Foundatio.Repositories;
 using Xunit;
 using Token = Exceptionless.Core.Models.Token;
@@ -16,6 +17,25 @@ public sealed class TokenRepositoryTests : IntegrationTestsBase
     public TokenRepositoryTests(ITestOutputHelper output, AppWebHostFactory factory) : base(output, factory)
     {
         _repository = GetService<ITokenRepository>();
+    }
+
+    [Fact]
+    public async Task GetCachedAsync_UnknownToken_LoadsOnce()
+    {
+        // Arrange
+        string id = StringExtensions.GetNewToken();
+        var cache = Assert.IsType<InMemoryCacheClient>(GetService<ICacheClient>());
+
+        // Act
+        var token = await _repository.GetCachedAsync(id);
+        long writes = cache.Writes;
+        var cachedToken = await _repository.GetCachedAsync(id);
+        long writesWhenCached = cache.Writes - writes;
+
+        // Assert
+        Assert.Null(token);
+        Assert.Null(cachedToken);
+        Assert.Equal(0, writesWhenCached);
     }
 
     [Fact]

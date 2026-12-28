@@ -134,7 +134,7 @@ public sealed class ApiKeyAuthenticationHandlerTests(ITestOutputHelper output) :
             })
             .ReturnsAsync(user);
         var tokens = new Mock<ITokenRepository>(MockBehavior.Strict);
-        tokens.Setup(repository => repository.GetByIdAsync(tokenId, It.IsAny<CommandOptionsDescriptor<Token>>())).ReturnsAsync(token);
+        tokens.Setup(repository => repository.GetCachedAsync(tokenId)).ReturnsAsync(token);
         var oauthTokens = new Mock<IOAuthTokenRepository>(MockBehavior.Strict);
         var options = new Mock<IOptionsMonitor<ApiKeyAuthenticationOptions>>(MockBehavior.Strict);
         options.Setup(monitor => monitor.Get(It.IsAny<string>())).Returns(new ApiKeyAuthenticationOptions());
@@ -153,7 +153,7 @@ public sealed class ApiKeyAuthenticationHandlerTests(ITestOutputHelper output) :
         // Assert
         Assert.Equal(expectedSuccess, result.Succeeded);
         users.Verify(repository => repository.GetByIdAsync(user.Id, It.IsAny<CommandOptionsDescriptor<User>>()), Times.Once);
-        tokens.Verify(repository => repository.GetByIdAsync(tokenId, It.IsAny<CommandOptionsDescriptor<Token>>()), Times.Once);
+        tokens.Verify(repository => repository.GetCachedAsync(tokenId), Times.Once);
         users.VerifyNoOtherCalls();
         tokens.VerifyNoOtherCalls();
         oauthTokens.VerifyNoOtherCalls();

@@ -6,6 +6,11 @@ namespace Exceptionless.Core.Repositories;
 
 public interface ITokenRepository : IRepositoryOwnedByOrganizationAndProject<Token>
 {
+    /// <summary>
+    /// Gets a token from the cache, or null when it does not exist. Both answers are cached until the token changes.
+    /// </summary>
+    Task<Token?> GetCachedAsync(string id);
+
     Task<FindResults<Token>> GetByTypeAndUserIdAsync(TokenType type, string userId, CommandOptionsDescriptor<Token>? options = null);
     Task<FindResults<Token>> GetByTypeAndOrganizationIdAsync(TokenType type, string organizationId, CommandOptionsDescriptor<Token>? options = null);
     Task<FindResults<Token>> GetByTypeAndProjectIdAsync(TokenType type, string projectId, CommandOptionsDescriptor<Token>? options = null);
