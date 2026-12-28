@@ -24,9 +24,15 @@ updates:
     serilog:
       patterns:
         - "Serilog*"
-    xunit:
+    testing:
       patterns:
         - "xunit*"
+        - "Microsoft.NET.Test.Sdk"
+        - "GitHubActionsTestLogger"
+    build-tools:
+      patterns:
+        - "AsyncFixer"
+        - "MinVer"
 
 - package-ecosystem: "npm"
   directory: "/src/Exceptionless.Web/ClientApp"
@@ -35,31 +41,45 @@ updates:
   cooldown:
     default-days: 7
   groups:
-    eslint:
-      patterns:
-        - "eslint"
-        - "@eslint/*"
-    shiki:
-      patterns:
-        - "shiki"
-        - "@shikijs/*"
     storybook:
       patterns:
         - "storybook"
         - "@storybook/*"
+        - "@chromatic-com/storybook"
         - "eslint-plugin-storybook"
-    svelte:
+    tanstack:
       patterns:
-        - "svelte"
-        - "svelte-check"
-        - "@sveltejs/*"
+        - "@tanstack/*"
     tailwind:
       patterns:
         - "tailwindcss"
         - "@tailwindcss/*"
-    tanstack:
+    shiki:
       patterns:
-        - "@tanstack/*"
+        - "shiki"
+        - "@shikijs/*"
+    linting:
+      patterns:
+        - "eslint*"
+        - "@eslint/*"
+        - "@stylistic/*"
+        - "typescript-eslint"
+        - "globals"
+        - "prettier*"
+    testing:
+      patterns:
+        - "vitest*"
+        - "jsdom"
+        - "@playwright/*"
+        - "@testing-library/*"
+    svelte:
+      patterns:
+        - "svelte*"
+        - "@sveltejs/*"
+        - "@lucide/svelte"
+        - "bits-ui"
+        - "layerchart"
+        - "runed"
     npm-security:
       applies-to: security-updates
       patterns:
