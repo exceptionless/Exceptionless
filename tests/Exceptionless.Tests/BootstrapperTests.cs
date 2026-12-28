@@ -108,6 +108,7 @@ public class BootstrapperTests
     [InlineData("redis", "0", 1)]
     [InlineData("redis", "16", 16)]
     [InlineData("", "16", 1)]
+    [InlineData("Redis", "16", 1)] // The provider name is case-sensitive, so this uses the in-memory cache.
     public void ReadFromConfiguration_EventPostConcurrency_NeedsRedis(string cacheProvider, string? value, int expected)
     {
         // Arrange

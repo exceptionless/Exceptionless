@@ -142,7 +142,7 @@ public class AppOptions
         options.CacheOptions = CacheOptions.ReadFromConfiguration(config, options);
 
         // The in-memory cache loses counts that change on several threads at the same time.
-        bool usesRedis = String.Equals(options.CacheOptions.Provider, "redis", StringComparison.OrdinalIgnoreCase);
+        bool usesRedis = String.Equals(options.CacheOptions.Provider, "redis", StringComparison.Ordinal);
         options.EventPostConcurrency = usesRedis ? Math.Max(1, config.GetValue(nameof(options.EventPostConcurrency), 1)) : 1;
 
         options.ElasticsearchOptions = ElasticsearchOptions.ReadFromConfiguration(config, options);
