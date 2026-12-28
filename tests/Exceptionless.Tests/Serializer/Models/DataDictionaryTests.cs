@@ -952,11 +952,12 @@ public class DataDictionaryTests : TestWithServices
     [Theory]
     [InlineData("client_ip_address", "ClientIpAddress")]
     [InlineData("ClientIpAddress", "client_ip_address")]
+    [InlineData("CLIENT_IP_ADDRESS", "ClientIpAddress")]
     public void GetValue_DictionaryWithLegacyAndCurrentNames_PrefersCurrentNameAndKeepsSource(string firstName, string secondName)
     {
         // Arrange
-        var frame = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase) { ["name"] = "DoWork", ["LineNumber"] = 42 };
-        var request = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase)
+        var frame = new Dictionary<string, object?> { ["name"] = "DoWork", ["LineNumber"] = 42 };
+        var request = new Dictionary<string, object?>
         {
             ["http_method"] = "POST",
             [firstName] = firstName,
@@ -971,7 +972,7 @@ public class DataDictionaryTests : TestWithServices
         var frames = data.GetValue<List<StackFrame>>("frames", _serializer);
 
         // Assert
-        Assert.Equal("client_ip_address", result?.ClientIpAddress);
+        Assert.Equal("client_ip_address", result?.ClientIpAddress, ignoreCase: true);
         Assert.Equal("POST", result?.HttpMethod);
         Assert.Equal("Mixed/1.0", result?.UserAgent);
         Assert.Equal(42, Assert.Single(frames ?? []).LineNumber);

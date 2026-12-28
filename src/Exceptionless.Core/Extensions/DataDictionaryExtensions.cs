@@ -218,7 +218,7 @@ public static class DataDictionaryExtensions
 
             // The current name wins when the data has both.
             bool isLegacyName = !String.Equals(key, name, StringComparison.OrdinalIgnoreCase);
-            if (isLegacyName && dictionary.ContainsKey(name))
+            if (isLegacyName && dictionary.Keys.Contains(name, StringComparer.OrdinalIgnoreCase))
                 continue;
 
             normalized[name] = normalizedValue;
