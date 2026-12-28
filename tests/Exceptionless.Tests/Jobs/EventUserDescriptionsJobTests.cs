@@ -69,4 +69,37 @@ public sealed class EventUserDescriptionsJobTests : IntegrationTestsBase
         Assert.Equal("It broke", ev.GetUserDescription(_serializer, _logger)?.Description);
         Assert.Equal("T-100", ev.Data?["ticket"]?.ToString());
     }
+
+    [Fact]
+    public async Task RunAsync_WithExistingDataKey_KeepsEventValueAndReplacesDescription()
+    {
+        // Arrange
+        const string referenceId = "described-event";
+        var (_, createdEvents) = await CreateDataAsync(d => d.Event().TestProject().ReferenceId(referenceId)
+            .UserDescription("first@localhost.com", "First description")
+            .Mutate(e => e.Data!["plan"] = "enterprise"));
+        await _queue.EnqueueAsync(new EventUserDescription
+        {
+            Data = new DataDictionary { ["Plan"] = "free", ["ticket"] = "T-100" },
+            Description = "Second description",
+            EmailAddress = "second@localhost.com",
+            ProjectId = SampleDataService.TEST_PROJECT_ID,
+            ReferenceId = referenceId
+        });
+
+        // Act
+        var result = await _job.RunAsync(TestCancellationToken);
+
+        // Assert
+        Assert.True(result.IsSuccess, result.Message);
+        var ev = await _eventRepository.GetByIdAsync(createdEvents.Single().Id);
+        Assert.NotNull(ev?.Data);
+        Assert.Equal("enterprise", ev.Data["plan"]?.ToString());
+        Assert.Contains("plan", ev.Data.Keys, StringComparer.Ordinal);
+        Assert.DoesNotContain("Plan", ev.Data.Keys, StringComparer.Ordinal);
+        Assert.Equal("T-100", ev.Data["ticket"]?.ToString());
+        var userDescription = ev.GetUserDescription(_serializer, _logger);
+        Assert.Equal("Second description", userDescription?.Description);
+        Assert.Equal("second@localhost.com", userDescription?.EmailAddress);
+    }
 }
