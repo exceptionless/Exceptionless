@@ -21,6 +21,8 @@ namespace Exceptionless.Core.Jobs;
 [Job(Description = "Processes queued events.", InitialDelay = "2s")]
 public class EventPostsJob : QueueJobBase<EventPost>
 {
+    private static readonly TimeSpan _lockRenewalInterval = TimeSpan.FromMinutes(1);
+
     private readonly long _maximumEventPostFileSize;
     private readonly long _maximumUncompressedEventPostSize;
 
@@ -57,7 +59,7 @@ public class EventPostsJob : QueueJobBase<EventPost>
     {
         var entry = context.QueueEntry;
         var ep = entry.Value;
-        ep.IsRetry = entry.Attempts > 1;
+        ep.IsRetry |= entry.Attempts > 1;
 
         using var _ = _logger.BeginScope(new ExceptionlessState().Organization(ep.OrganizationId).Project(ep.ProjectId));
 
@@ -182,6 +184,9 @@ public class EventPostsJob : QueueJobBase<EventPost>
             await CompleteEntryAsync(entry, ep, _timeProvider.GetUtcNow().UtcDateTime);
             return JobResult.Success;
         }
+
+        // A post can wait for other runs before its own starts. Renew the lock meanwhile, so the queue does not deliver the post again.
+        await using var renewalTimer = StartRenewingLock(entry, isInternalProject);
 
         // Keep track of the original event payload size, we can save some processing for retries in the case it was a massive batch.
         bool isSingleEvent = events.Count is 1;
@@ -342,6 +347,7 @@ public class EventPostsJob : QueueJobBase<EventPost>
                     ClientKeyHash = ep.ClientKeyHash,
                     ContentEncoding = null,
                     IpAddress = ep.IpAddress,
+                    IsRetry = true,
                     MediaType = ep.MediaType,
                     OrganizationId = ep.OrganizationId ?? project.OrganizationId,
                     ProjectId = ep.ProjectId ?? project.Id,
@@ -358,6 +364,24 @@ public class EventPostsJob : QueueJobBase<EventPost>
 
                 AppDiagnostics.EventsRetryErrors.Add(1);
             }
+        }
+    }
+
+    private ITimer StartRenewingLock(IQueueEntry<EventPost> queueEntry, bool isInternalProject)
+    {
+        return _timeProvider.CreateTimer(state => _ = RenewLockAsync(queueEntry, isInternalProject), null, _lockRenewalInterval, _lockRenewalInterval);
+    }
+
+    private async Task RenewLockAsync(IQueueEntry<EventPost> queueEntry, bool isInternalProject)
+    {
+        try
+        {
+            await queueEntry.RenewLockAsync();
+        }
+        catch (Exception ex)
+        {
+            if (!isInternalProject)
+                _logger.LogError(ex, "Error renewing lock of EventPost {QueueEntryId}: {Message}", queueEntry.Id, ex.Message);
         }
     }
 
