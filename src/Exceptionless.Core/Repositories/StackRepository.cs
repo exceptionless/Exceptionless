@@ -2,6 +2,7 @@ using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Repositories.Configuration;
 using Exceptionless.Core.Validation;
+using Foundatio.Caching;
 using Foundatio.Repositories;
 using Foundatio.Repositories.Exceptions;
 using Foundatio.Repositories.Models;
@@ -15,12 +16,14 @@ public class StackRepository : RepositoryOwnedByOrganizationAndProject<Stack>, I
     private readonly TimeProvider _timeProvider;
     private const string STACKING_VERSION = "v2";
     private static readonly TimeSpan _claimGuardExpiration = TimeSpan.FromDays(7);
+    private static readonly TimeSpan _newStackIdExpiration = TimeSpan.FromMinutes(5);
 
     public StackRepository(ExceptionlessElasticConfiguration configuration, MiniValidationValidator validator, AppOptions options)
         : base(configuration.Stacks, validator, options)
     {
         _timeProvider = configuration.TimeProvider;
         AddRequiredField(s => s.SignatureHash);
+        DocumentsAdded.AddHandler(RememberNewStackIdsAsync);
     }
 
     public Task<FindResults<Stack>> GetExpiredSnoozedStatuses(DateTime utcNow, CommandOptionsDescriptor<Stack>? options = null)
@@ -233,7 +236,23 @@ if (ctx._source.{field} == true) {{
     {
         string key = GetStackSignatureCacheKey(projectId, signatureHash);
         var hit = await FindOneAsync(q => q.Project(projectId).FieldEquals(s => s.SignatureHash, signatureHash), o => o.Cache(key));
-        return hit?.Document;
+        if (hit?.Document is not null)
+            return hit.Document;
+
+        // Elasticsearch finds a new stack only after a short delay. Until then it can be read by its id.
+        string? newStackId = await Cache.GetAsync<string?>(GetNewStackIdCacheKey(projectId, signatureHash), null);
+        if (String.IsNullOrEmpty(newStackId))
+            return null;
+
+        // The search result above is cached and says that there is no stack.
+        await Cache.RemoveAsync(key);
+        return await GetByIdAsync(newStackId, o => o.Cache());
+    }
+
+    private Task RememberNewStackIdsAsync(object sender, DocumentsEventArgs<Stack> args)
+    {
+        var stackIds = args.Documents.DistinctBy(s => (s.ProjectId, s.SignatureHash)).ToDictionary(s => GetNewStackIdCacheKey(s.ProjectId, s.SignatureHash), s => s.Id);
+        return Cache.SetAllAsync(stackIds, _newStackIdExpiration);
     }
 
     public Task<FindResults<Stack>> GetIdsByQueryAsync(RepositoryQueryDescriptor<Stack> query, CommandOptionsDescriptor<Stack>? options = null)
@@ -418,6 +437,7 @@ ctx._source.is_regression_notification_pending = params.isRegressionNotification
         ? String.Concat("notification-claim:", stack.Id, ":", GetPendingField(kind), ":", stack.DateFixed?.Ticks ?? 0)
         : String.Concat("notification-claim:", stack.Id, ":", GetPendingField(kind));
 
+    private static string GetNewStackIdCacheKey(string projectId, string signatureHash) => String.Concat("new-stack-id:", projectId, ":", signatureHash);
     private static string GetStackSignatureCacheKey(Stack stack) => GetStackSignatureCacheKey(stack.ProjectId, stack.SignatureHash);
     private static string GetStackSignatureCacheKey(string projectId, string signatureHash) => String.Concat(projectId, ":", signatureHash, ":", STACKING_VERSION);
 }
