@@ -1003,21 +1003,17 @@ public class OrganizationHandler(
             model.Data?.RemoveSensitiveData();
 
         var viewOrganizations = models.OfType<ViewOrganization>().ToList();
-        if (viewOrganizations.Count == 0)
-            return;
-
-        string[] organizationIds = viewOrganizations.Select(o => o.Id).ToArray();
-        var usageByOrganizationId = await usageService.GetOrganizationUsageAsync(organizationIds);
-        var organizationIdsOverRequestLimit = await OrganizationExtensions.GetOrganizationIdsOverRequestLimitAsync(organizationIds, cacheClient, options.ApiThrottleLimit, timeProvider);
-        foreach (var viewOrganization in viewOrganizations)
+        var usages = await usageService.GetUsageAsync(viewOrganizations.Select(o => (o.Id, (string?)null)).ToArray());
+        await Task.WhenAll(viewOrganizations.Select(async o => o.IsOverRequestLimit = await OrganizationExtensions.IsOverRequestLimitAsync(o.Id, cacheClient, options.ApiThrottleLimit, timeProvider)));
+        foreach (var (viewOrganization, realTimeUsage) in viewOrganizations.Zip(usages))
         {
             viewOrganization.IconUrl = GetOrganizationIconUrl(viewOrganization.Id, viewOrganization.IconUrl);
-            viewOrganization.IsOverRequestLimit = organizationIdsOverRequestLimit.Contains(viewOrganization.Id);
+
             viewOrganization.EnsureUsage(timeProvider);
             viewOrganization.TrimUsage(timeProvider);
 
-            // An organization can be deleted after the list query ran.
-            if (!usageByOrganizationId.TryGetValue(viewOrganization.Id, out var realTimeUsage))
+            // The organization can be deleted after the list query ran.
+            if (realTimeUsage is null)
                 continue;
 
             var currentUsage = viewOrganization.GetCurrentUsage(timeProvider);

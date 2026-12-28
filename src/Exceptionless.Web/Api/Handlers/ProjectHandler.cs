@@ -626,8 +626,8 @@ public class ProjectHandler(
             return;
 
         var organizations = await organizationRepository.GetByIdsAsync(viewProjects.Select(p => p.OrganizationId).Distinct().ToArray(), o => o.Cache());
-        var usageByProjectId = await usageService.GetProjectUsageAsync(viewProjects.Select(p => p.Id).ToArray());
-        foreach (var viewProject in viewProjects)
+        var usages = await usageService.GetUsageAsync(viewProjects.Select(p => (p.OrganizationId, (string?)p.Id)).ToArray());
+        foreach (var (viewProject, realTimeUsage) in viewProjects.Zip(usages))
         {
             if (!viewProject.IsConfigured.HasValue)
             {
@@ -645,8 +645,8 @@ public class ProjectHandler(
             viewProject.EnsureUsage(organization.GetMaxEventsPerMonthWithBonus(timeProvider), timeProvider);
             viewProject.TrimUsage(timeProvider);
 
-            // A project can be deleted after the list query ran.
-            if (!usageByProjectId.TryGetValue(viewProject.Id, out var realTimeUsage))
+            // The project can be deleted after the list query ran.
+            if (realTimeUsage is null)
                 continue;
 
             var currentUsage = viewProject.GetCurrentUsage(organization.GetMaxEventsPerMonthWithBonus(timeProvider), timeProvider);
