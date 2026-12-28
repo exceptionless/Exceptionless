@@ -829,6 +829,7 @@ export const StackSchema = object({
     .min(1, "Title is required")
     .max(1000, "Title must be at most 1000 characters"),
   total_occurrences: int32(),
+  merged_occurrences: record(string(), number()).nullable().optional(),
   first_occurrence: iso.datetime(),
   last_occurrence: iso.datetime(),
   description: string().min(1, "Description is required").nullable().optional(),

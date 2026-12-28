@@ -571,8 +571,11 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
     {
         // Arrange - An event arrives just before the duplicate is deleted, and the save then fails as it would without a cache
         var (target, duplicate) = await AddDuplicateStacksAsync(duplicateEvents: 2, targetEvents: 3);
-        using var _ = _stackRepository.DocumentsSaved.AddHandler(async (_, _) =>
+        using var _ = _stackRepository.DocumentsSaved.AddHandler(async (_, args) =>
         {
+            if (!args.Documents.Any(d => String.Equals(d.Value.Id, duplicate.Id, StringComparison.Ordinal)))
+                return;
+
             await _eventRepository.AddAsync(_eventData.GenerateEvent(duplicate.OrganizationId, duplicate.ProjectId, duplicate.Id));
             throw new InvalidOperationException("The cache is unavailable");
         });
@@ -583,6 +586,61 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
         // Assert
         Assert.Null(await _stackRepository.GetByIdAsync(duplicate.Id));
         Assert.Equal(6, await _eventRepository.CountAsync(q => q.Stack(target.Id), o => o.ImmediateConsistency()));
+    }
+
+    [Theory]
+    [InlineData(false, 0, 13)]
+    [InlineData(false, 2, 15)]
+    [InlineData(true, 0, 13)]
+    public async Task FixDuplicateStacks_RetryAfterPartialSave_CountsEachOccurrenceOnce(bool rejectTarget, int occurrencesBeforeRetry, int expectedOccurrences)
+    {
+        // Arrange - Elasticsearch accepts one stack and rejects the other, because its signature is too long for a keyword
+        var (target, duplicate) = await AddDuplicateStacksAsync();
+        await SetOccurrencesAsync(target, 10);
+        await SetOccurrencesAsync(duplicate, 3);
+        string rejectedId = rejectTarget ? target.Id : duplicate.Id;
+        using (_stackRepository.DocumentsSaving.AddHandler((_, args) =>
+        {
+            foreach (var document in args.Documents.Where(d => String.Equals(d.Value.Id, rejectedId, StringComparison.Ordinal)))
+                document.Value.DuplicateSignature = new string('x', 40000);
+
+            return Task.CompletedTask;
+        }))
+        {
+            await FixDuplicateStacksAsync();
+        }
+
+        int occurrencesAfterPartialSave = (await _stackRepository.GetByIdAsync(target.Id))!.TotalOccurrences;
+        bool duplicateKept = await _stackRepository.GetByIdAsync(duplicate.Id) is not null;
+        if (occurrencesBeforeRetry > 0)
+            await _stackRepository.IncrementEventCounterAsync(duplicate.OrganizationId, duplicate.ProjectId, duplicate.Id, DateTime.UtcNow, DateTime.UtcNow, occurrencesBeforeRetry);
+
+        // Act
+        await FixDuplicateStacksAsync();
+
+        // Assert
+        Assert.Equal(rejectTarget ? 10 : 13, occurrencesAfterPartialSave);
+        Assert.True(duplicateKept);
+        Assert.Equal(expectedOccurrences, (await _stackRepository.GetByIdAsync(target.Id))!.TotalOccurrences);
+        Assert.Null(await _stackRepository.GetByIdAsync(duplicate.Id));
+        Assert.Equal(3, await _eventRepository.CountAsync(q => q.Stack(target.Id), o => o.ImmediateConsistency()));
+    }
+
+    [Fact]
+    public async Task FixDuplicateStacks_EarlierTargetBecomesTheDuplicate_CountsEachOccurrenceOnce()
+    {
+        // Arrange - The duplicate already got 3 occurrences of the target, but the target now has more events
+        var (target, duplicate) = await AddDuplicateStacksAsync();
+        await SetOccurrencesAsync(target, 3);
+        duplicate.MergedOccurrences = new Dictionary<string, int> { [target.Id] = 3 };
+        await SetOccurrencesAsync(duplicate, 13);
+
+        // Act
+        await FixDuplicateStacksAsync();
+
+        // Assert
+        Assert.Equal(13, (await _stackRepository.GetByIdAsync(target.Id))!.TotalOccurrences);
+        Assert.Null(await _stackRepository.GetByIdAsync(duplicate.Id));
     }
 
     [Theory]
@@ -1134,6 +1192,12 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
         await _eventRepository.AddAsync(_eventData.GenerateEvents(targetEvents, target.OrganizationId, target.ProjectId, target.Id), o => o.ImmediateConsistency());
 
         return (target, duplicate);
+    }
+
+    private Task SetOccurrencesAsync(Stack stack, int count)
+    {
+        stack.TotalOccurrences = count;
+        return _stackRepository.SaveAsync(stack, o => o.ImmediateConsistency());
     }
 
     private async Task<PersistentEvent[]> AddOrphanedEventsAsync(int count)

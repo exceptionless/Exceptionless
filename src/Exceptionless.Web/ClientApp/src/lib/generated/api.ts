@@ -714,6 +714,8 @@ export interface Stack {
    * @format int32
    */
   total_occurrences: number;
+  /** How many of the total occurrences came from each duplicate stack that was merged into this one, by stack id. */
+  merged_occurrences?: null | Record<string, number>;
   /**
    * The date of the 1st occurrence of this stack in UTC time.
    * @format date-time
