@@ -72,6 +72,10 @@ public static class ViewProjectExtensions
     /// </summary>
     public static void EnsureUsage(this ViewProject project, ViewOrganization organization, TimeProvider timeProvider)
     {
+        ArgumentNullException.ThrowIfNull(project);
+        ArgumentNullException.ThrowIfNull(organization);
+        ArgumentNullException.ThrowIfNull(timeProvider);
+
         var startDate = timeProvider.GetUtcNow().UtcDateTime.SubtractYears(1).StartOfMonth();
 
         while (startDate < timeProvider.GetUtcNow().UtcDateTime.StartOfMonth())
