@@ -68,6 +68,9 @@ public sealed class EventUserDescriptionsJobTests : IntegrationTestsBase
         var ev = Assert.Single(events.Documents);
         Assert.Equal("It broke", ev.GetUserDescription(_serializer, _logger)?.Description);
         Assert.Equal("T-100", ev.Data?["ticket"]?.ToString());
+
+        // The ingest pipeline derives a root level error field that must not end up in the custom data.
+        Assert.False(ev.Data!.ContainsKey("error"));
     }
 
     [Fact]
