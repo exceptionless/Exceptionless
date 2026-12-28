@@ -173,7 +173,7 @@ public class StackServiceTests : IntegrationTestsBase
             savedStacks.OrderBy(s => stacks.FindIndex(stack => String.Equals(stack.Id, s.Id, StringComparison.Ordinal))).Select(s => (s.Id, s.TotalOccurrences, s.FirstOccurrence, s.LastOccurrence)));
 
         var pendingStacks = await _cache.GetListAsync<StackUsageKey>(StackService.GetStackOccurrenceSetCacheKey());
-        Assert.True(!pendingStacks.HasValue || pendingStacks.Value.Count == 0);
+        Assert.True(!pendingStacks.HasValue || pendingStacks.Value.Count is 0);
         foreach (string stackId in stacks.Select(s => s.Id).Append(deletedStackId))
             Assert.Equal(0, await _cache.GetAsync<long>(StackService.GetStackOccurrenceCountCacheKey(stackId), 0));
     }
@@ -200,7 +200,7 @@ public class StackServiceTests : IntegrationTestsBase
         await _stackService.SaveStackUsagesAsync(false, TestCancellationToken);
 
         // Assert
-        Assert.Equal(new[] { stacks[2].Id, stacks[5].Id }.Order(StringComparer.Ordinal), stacksAfterFailure.Where(s => s.TotalOccurrences == 0).Select(s => s.Id).Order(StringComparer.Ordinal));
+        Assert.Equal(new[] { stacks[2].Id, stacks[5].Id }.Order(StringComparer.Ordinal), stacksAfterFailure.Where(s => s.TotalOccurrences is 0).Select(s => s.Id).Order(StringComparer.Ordinal));
         var savedStacks = await _stackRepository.GetByIdsAsync(stacks.Select(s => s.Id).ToArray());
         Assert.Equal(8, savedStacks.Count);
         Assert.All(savedStacks, s => Assert.Equal(3, s.TotalOccurrences));
