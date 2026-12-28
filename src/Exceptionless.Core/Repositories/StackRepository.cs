@@ -217,6 +217,8 @@ if (ctx._source.{field} == true) {{
 
     public async Task ReleaseFirstOccurrenceAsync(IEnumerable<Stack> stacks)
     {
+        ArgumentNullException.ThrowIfNull(stacks);
+
         // This is kept in the cache because saving an event usually fails when Elasticsearch is unavailable.
         var cacheEntries = stacks.Select(GetFirstOccurrenceCacheKey).Distinct(StringComparer.Ordinal).ToDictionary(key => key, _ => true, StringComparer.Ordinal);
         if (cacheEntries.Count is 0)
@@ -234,6 +236,8 @@ if (ctx._source.{field} == true) {{
 
     public async Task<bool> TryClaimFirstOccurrenceAsync(Stack stack)
     {
+        ArgumentNullException.ThrowIfNull(stack);
+
         // Only new stacks can be released, so skip the cache call for all others.
         if (_timeProvider.GetUtcNow().UtcDateTime - stack.CreatedUtc >= _firstOccurrenceExpiration)
             return false;

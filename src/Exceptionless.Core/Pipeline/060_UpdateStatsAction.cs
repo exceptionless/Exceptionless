@@ -48,7 +48,7 @@ public class UpdateStatsAction : EventPipelineActionBase
             var maxDate = stackContexts.Max(s => s.Event.Date.UtcDateTime);
             if (count > 0)
                 await _stackService.IncrementStackUsageAsync(stackContexts[0].Event.OrganizationId, stackContexts[0].Event.ProjectId, stackGroup.Key, minDate, maxDate, count);
-            else
+            else // Only the dates change. The result is not needed, because false means that the stack already has them.
                 await _stackRepository.IncrementEventCounterAsync(stackContexts[0].Event.OrganizationId, stackContexts[0].Event.ProjectId, stackGroup.Key, minDate, maxDate, 0);
 
             // Contexts with the same stack ID share an instance; update it once for notifications.

@@ -492,6 +492,63 @@ public sealed class StackRepositoryTests : IntegrationTestsBase
     }
 
     [Fact]
+    public async Task TryClaimFirstOccurrenceAsync_ReleasedStacksWithConcurrentCallers_ReturnsTrueOncePerStack()
+    {
+        // Arrange
+        var first = await AddNewStackAsync();
+        var second = await AddNewStackAsync();
+        var notReleased = await AddNewStackAsync();
+        await _repository.ReleaseFirstOccurrenceAsync([first, first, second]);
+
+        // Act
+        bool[] firstClaims = await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => _repository.TryClaimFirstOccurrenceAsync(first)));
+        bool secondClaim = await _repository.TryClaimFirstOccurrenceAsync(second);
+        bool notReleasedClaim = await _repository.TryClaimFirstOccurrenceAsync(notReleased);
+
+        // Assert
+        Assert.Single(firstClaims, claimed => claimed);
+        Assert.True(secondClaim);
+        Assert.False(notReleasedClaim);
+    }
+
+    [Fact]
+    public async Task ReleaseFirstOccurrenceAsync_ClaimedStackIsReleasedAgain_CanBeClaimedAgain()
+    {
+        // Arrange
+        var stack = await AddNewStackAsync();
+        await _repository.ReleaseFirstOccurrenceAsync([stack]);
+        bool firstClaim = await _repository.TryClaimFirstOccurrenceAsync(stack);
+
+        // Act
+        await _repository.ReleaseFirstOccurrenceAsync([stack]);
+        bool secondClaim = await _repository.TryClaimFirstOccurrenceAsync(stack);
+
+        // Assert
+        Assert.True(firstClaim);
+        Assert.True(secondClaim);
+    }
+
+    [Fact]
+    public async Task TryClaimFirstOccurrenceAsync_StackIsOlderThanOneDay_ReturnsFalse()
+    {
+        // Arrange
+        var stack = await AddNewStackAsync();
+        TimeProvider.Advance(TimeSpan.FromDays(1));
+        await _repository.ReleaseFirstOccurrenceAsync([stack]);
+
+        // Act
+        bool claimed = await _repository.TryClaimFirstOccurrenceAsync(stack);
+
+        // Assert
+        Assert.False(claimed);
+    }
+
+    private Task<Stack> AddNewStackAsync()
+    {
+        return _repository.AddAsync(_stackData.GenerateStack(projectId: TestConstants.ProjectId, organizationId: TestConstants.OrganizationId));
+    }
+
+    [Fact]
     public async Task GetStacksForCleanupAsync()
     {
         var utcNow = DateTime.UtcNow;
