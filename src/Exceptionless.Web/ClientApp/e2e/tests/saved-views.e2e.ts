@@ -425,6 +425,28 @@ test('an open saved view deleted elsewhere returns to the page instead of showin
     await expect(page.getByText('This view was deleted.')).toBeVisible();
 });
 
+test('deleting an open saved view with unsaved filters returns to the page instead of showing not found', async ({ e2eScenario, page, request }) => {
+    // Arrange
+    const viewName = `E2E Deleted View ${e2eScenario.run.slice(-28)}`;
+    const created = await request.post(`/api/v2/organizations/${e2eScenario.organizationId}/saved-views`, {
+        data: { filter_definitions: '[]', name: viewName, organization_id: e2eScenario.organizationId, view_type: 'events' },
+        headers: { Authorization: `Bearer ${e2eScenario.userToken}` }
+    });
+    expect(created.ok()).toBe(true);
+    await page.goto(`/event/${savedViewSlug(viewName)}?time=30d`);
+    await expect(page.getByLabel('Unsaved view changes')).toBeVisible({ timeout: 30_000 });
+
+    // Act
+    await openViewMenu(page);
+    await page.getByRole('menuitem', { name: `Delete "${viewName}"` }).click();
+    await page.getByRole('alertdialog', { name: 'Delete Saved View' }).getByRole('button', { name: 'Delete' }).click();
+
+    // Assert
+    await expect(page.getByText(`View "${viewName}" deleted.`)).toBeVisible();
+    await expect(page).toHaveURL(/\/event$/);
+    await expect(page.getByRole('heading', { exact: true, name: 'Events' })).toBeVisible();
+});
+
 test('switching saved views preserves each view temporary filter overrides across page reloads', async ({ e2eApi, e2eScenario, page, request }) => {
     // Column headers only render once the organization has events; until then the list shows Exie's empty state.
     await seedRepresentativeEvent(e2eApi, e2eScenario.userToken, e2eScenario);
