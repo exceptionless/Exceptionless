@@ -146,6 +146,8 @@ public sealed class ExceptionlessElasticConfiguration : ElasticConfiguration, IS
 
         settings.ServerCertificateValidationCallback((_, _, _, _) => true);
         settings.DisableDirectStreaming();
+        // Every request and response body is buffered, so reuse the buffers. Allocating them causes most full garbage collections while saving events.
+        settings.MemoryStreamFactory(RecyclableMemoryStreamFactory.Default);
         settings.EnableTcpKeepAlive(TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(2));
         settings.DefaultFieldNameInferrer(p => p.ToLowerUnderscoredWords());
         settings.MaximumRetries(5);

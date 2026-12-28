@@ -78,18 +78,22 @@ public class EventPostService
         if (String.IsNullOrEmpty(path))
             return null;
 
-        byte[]? data;
         try
         {
-            data = await _storage.GetFileContentsRawAsync(path);
+            await using var stream = await _storage.GetFileStreamAsync(path, StreamMode.Read);
+            if (stream is null)
+                return null;
+
+            // Payloads can be large, so allocate the final size once when the storage knows it.
+            using var buffer = new MemoryStream(stream.CanSeek ? (int)stream.Length : 0);
+            await stream.CopyToAsync(buffer);
+            return buffer.Length == buffer.Capacity ? buffer.GetBuffer() : buffer.ToArray();
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error retrieving event post payload: {Path}", path);
             return null;
         }
-
-        return data;
     }
 
     public async Task<bool> CompleteEventPostAsync(string path, string projectId, DateTime created, bool shouldArchive = true)
