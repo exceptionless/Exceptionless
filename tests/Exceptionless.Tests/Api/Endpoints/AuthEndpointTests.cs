@@ -1380,6 +1380,7 @@ public class AuthEndpointTests : IntegrationTestsBase
                 TestCancellationToken);
             Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
         }
+
         var credentials = new Login { Email = SampleDataService.TEST_USER_EMAIL, Password = SampleDataService.TEST_USER_PASSWORD };
 
         // Act
@@ -1728,6 +1729,7 @@ public class AuthEndpointTests : IntegrationTestsBase
             Assert.NotNull(loginAttempt);
             await authService.RecordLoginFailureAsync(loginAttempt);
         }
+
         using var client = _server.CreateClient();
 
         // Act

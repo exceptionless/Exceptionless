@@ -1800,6 +1800,7 @@ public sealed class AssistantServiceTests
             Assert.Equal("Exie took too long to complete this response. Try narrowing the question.", Assert.Single(events, item => item.Type == "error").Message);
             Assert.Equal("error", events[^1].Type);
         }
+
         Assert.Equal(0, diagnostics.ToolCalls);
         var turn = Assert.Single(logger.Entries, entry => entry.Properties.ContainsKey("Outcome"));
         Assert.Equal(outcome, turn.Properties["Outcome"]);
@@ -1885,6 +1886,7 @@ public sealed class AssistantServiceTests
         {
             Assert.IsType<InvalidOperationException>(exception);
         }
+
         Assert.Equal(1, diagnostics.ToolCalls);
         Assert.Equal(failure == "client" ? 0 : 1, diagnostics.ToolFailures);
         Assert.Equal(reason, diagnostics.LastToolError);

@@ -157,6 +157,7 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
             stacks.Add(_stackData.GenerateStack(generateId: true, organizationId: organization1.Id, projectId: project1.Id));
             stacks.Add(_stackData.GenerateStack(generateId: true, organizationId: organization2.Id, projectId: project2.Id));
         }
+
         await _stackRepository.AddAsync(stacks, o => o.ImmediateConsistency());
 
         // Events across all stacks
