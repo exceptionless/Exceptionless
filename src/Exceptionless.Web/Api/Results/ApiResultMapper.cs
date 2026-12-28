@@ -1,6 +1,5 @@
 using Exceptionless.Core.Extensions;
 using Foundatio.Mediator;
-using Microsoft.AspNetCore.Http;
 using HttpResults = Microsoft.AspNetCore.Http.Results;
 using IResult = Microsoft.AspNetCore.Http.IResult;
 

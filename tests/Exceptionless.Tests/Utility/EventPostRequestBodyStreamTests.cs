@@ -1,6 +1,5 @@
 using System.Text;
 using Exceptionless.Web.Utility;
-using Microsoft.AspNetCore.Http;
 using Xunit;
 
 namespace Exceptionless.Tests.Utility;

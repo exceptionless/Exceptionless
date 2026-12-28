@@ -1,11 +1,10 @@
 using Exceptionless.Core.Migrations;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Repositories;
-using Foundatio.Lock;
+using Exceptionless.Tests.Utility;
 using Foundatio.Repositories;
 using Foundatio.Repositories.Migrations;
 using Foundatio.Utility;
-using Exceptionless.Tests.Utility;
 using Xunit;
 
 namespace Exceptionless.Tests.Migrations;

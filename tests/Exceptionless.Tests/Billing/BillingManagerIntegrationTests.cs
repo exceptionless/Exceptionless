@@ -4,9 +4,9 @@ using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Repositories;
 using Exceptionless.Tests.Utility;
-using Foundatio.Repositories.Models;
 using Foundatio.Repositories;
 using Foundatio.Repositories.Exceptions;
+using Foundatio.Repositories.Models;
 using Foundatio.Repositories.Utility;
 using Xunit;
 

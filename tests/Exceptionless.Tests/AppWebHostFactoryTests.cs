@@ -1,6 +1,5 @@
 using System.Text;
 using Foundatio.Storage;
-using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace Exceptionless.Tests;
