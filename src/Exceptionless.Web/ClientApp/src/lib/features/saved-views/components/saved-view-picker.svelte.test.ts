@@ -141,6 +141,19 @@ describe('SavedViewPicker rename', () => {
         await vi.waitFor(() => expect(mocks.patchJSON).toHaveBeenCalledExactlyOnceWith('saved-views/view-2', { name: 'Failures', slug: 'other' }));
     });
 
+    it('reports the rename as saved when opening the new URL fails', async () => {
+        // Arrange
+        shallowRouting.goto.mockRejectedValueOnce(new Error('navigation failed'));
+
+        // Act
+        await rename('Failures', 'failures');
+
+        // Assert
+        await vi.waitFor(() => expect(mocks.toast.error).toHaveBeenCalledExactlyOnceWith('The view was renamed, but its new URL could not be opened.'));
+        expect(mocks.toast.success).toHaveBeenCalledExactlyOnceWith('View renamed to "Failures".');
+        expect(screen.getByText('Failures ready')).toBeInTheDocument();
+    });
+
     it.each([
         { reason: 'only the name changed', slug: 'errors', whileSaving: () => undefined },
         { reason: 'the user opened another view while saving', slug: 'failures', whileSaving: () => shallowRouting.visit('/event/other') },

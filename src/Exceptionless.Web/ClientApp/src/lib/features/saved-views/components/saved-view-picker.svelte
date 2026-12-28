@@ -286,24 +286,33 @@
 
         const previousHref = savedViewHref(activeView);
         const { pathname } = getVisibleUrl();
+        let result: SavedView;
         try {
-            const result = await updateMutation.mutateAsync({
+            result = await updateMutation.mutateAsync({
                 name,
                 slug
             });
-            isRenameDialogOpen = false;
-            toast.success(`View renamed to "${result.name}".`);
-
-            // Follow the new URL only if the user has not left the view, or started to, while it was saving.
-            const href = savedViewHref(result);
-            const url = navigating.to?.url ?? getVisibleUrl();
-            if (href !== previousHref && url.pathname === pathname) {
-                await goto(`${href}${url.search}${url.hash}`, {
-                    replace: true
-                });
-            }
         } catch (error) {
             toast.error(getErrorMessage(error, 'Failed to rename view. Please try again.'));
+            return;
+        }
+
+        isRenameDialogOpen = false;
+        toast.success(`View renamed to "${result.name}".`);
+
+        // Follow the new URL only if the user has not left the view, or started to, while it was saving.
+        const href = savedViewHref(result);
+        const url = navigating.to?.url ?? getVisibleUrl();
+        if (href === previousHref || url.pathname !== pathname) {
+            return;
+        }
+
+        try {
+            await goto(`${href}${url.search}${url.hash}`, {
+                replace: true
+            });
+        } catch {
+            toast.error('The view was renamed, but its new URL could not be opened.');
         }
     }
 
