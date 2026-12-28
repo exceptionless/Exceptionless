@@ -22,6 +22,7 @@ using Foundatio.Repositories;
 using Foundatio.Repositories.Elasticsearch;
 using Foundatio.Repositories.Models;
 using Foundatio.Repositories.Utility;
+using Foundatio.Utility;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Net.Http.Headers;
 using Stripe;
@@ -297,6 +298,9 @@ public sealed class OrganizationEndpointTests : IntegrationTestsBase
         Assert.NotNull(organizationLock);
         var lockProvider = Assert.IsType<ImmediateDeadlineLockProvider>(GetService<ILockProvider>());
         lockProvider.IsEnabled = true;
+
+        // Tests in this class share the host, so the next test would keep the immediate deadline.
+        _disposables.Add(new DisposableAction(() => lockProvider.IsEnabled = false));
 
         // Act
         var responses = await Task.WhenAll(
