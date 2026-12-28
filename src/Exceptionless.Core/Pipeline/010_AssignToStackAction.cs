@@ -162,7 +162,7 @@ public class AssignToStackAction : EventPipelineActionBase
         }
 
         string[] stackIds = contexts.Where(c => !String.IsNullOrEmpty(c.Event.StackId)).Select(c => c.Event.StackId).Distinct(StringComparer.Ordinal).ToArray();
-        if (stackIds.Length == 0)
+        if (stackIds.Length is 0)
             return;
 
         var stacksById = (await _stackRepository.GetByIdsAsync(stackIds, o => o.Cache())).ToDictionary(s => s.Id, StringComparer.Ordinal);

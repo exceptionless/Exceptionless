@@ -240,7 +240,7 @@ if (ctx._source.{field} == true) {{
     public async Task<IReadOnlyDictionary<string, Stack>> GetStacksBySignatureHashAsync(string projectId, IReadOnlyCollection<string> signatureHashes)
     {
         var stacks = new Dictionary<string, Stack>(StringComparer.Ordinal);
-        if (signatureHashes.Count == 0)
+        if (signatureHashes.Count is 0)
             return stacks;
 
         IDictionary<string, CacheValue<ICollection<FindHit<Stack>>>> cachedHits;
@@ -264,7 +264,7 @@ if (ctx._source.{field} == true) {{
                 stacks.Add(signatureHash, stack);
         }
 
-        if (uncachedHashes.Count == 0)
+        if (uncachedHashes.Count is 0)
             return stacks;
 
         var results = await FindAsync(q => q.Project(projectId).FieldEquals(s => s.SignatureHash, uncachedHashes), o => o.PageLimit(uncachedHashes.Count));
