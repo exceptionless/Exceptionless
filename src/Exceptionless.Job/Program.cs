@@ -145,7 +145,7 @@ public class Program
             services.AddJob<CleanupDataJob>();
 
         if (options is { CleanupOrphanedData: true, AllJobs: true })
-            services.AddCronJob<CleanupOrphanedDataJob>("45 */8 * * *");
+            services.AddCronJob<CleanupOrphanedDataJob>("45 8 * * *");
         if (options is { CleanupOrphanedData: true, AllJobs: false })
             services.AddJob<CleanupOrphanedDataJob>();
 
