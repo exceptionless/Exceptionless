@@ -30,6 +30,37 @@ public sealed class TokenEndpointTests : IntegrationTestsBase
     }
 
     [Fact]
+    public async Task GetProjectConfigAsync_TokenAddedAfterRejection_AcceptsToken()
+    {
+        // Arrange
+        string id = StringExtensions.GetNewToken();
+        await SendRequestAsync(r => r
+            .BearerToken(id)
+            .AppendPaths("projects", "config")
+            .StatusCodeShouldBeUnauthorized());
+        var utcNow = TimeProvider.GetUtcNow().UtcDateTime;
+        await _tokenRepository.AddAsync(new Token
+        {
+            Id = id,
+            OrganizationId = SampleDataService.TEST_ORG_ID,
+            ProjectId = SampleDataService.TEST_PROJECT_ID,
+            Type = TokenType.Access,
+            Scopes = [AuthorizationRoles.Client],
+            CreatedUtc = utcNow,
+            UpdatedUtc = utcNow
+        });
+
+        // Act
+        var configuration = await SendRequestAsAsync<ClientConfiguration>(r => r
+            .BearerToken(id)
+            .AppendPaths("projects", "config")
+            .StatusCodeShouldBeOk());
+
+        // Assert
+        Assert.NotNull(configuration);
+    }
+
+    [Fact]
     public async Task PostAsync_NewToken_MapsAllPropertiesToToken()
     {
         // Arrange
