@@ -24,7 +24,9 @@ public class SaveEventAction : EventPipelineActionBase
         }
         catch (Exception ex)
         {
-            foreach (var context in contexts)
+            // Elasticsearch can save some of the events and reject others. Failing a saved event would store it again when it is retried.
+            var savedEventIds = await GetSavedEventIdsAsync(contexts);
+            foreach (var context in contexts.Where(c => !savedEventIds.Contains(c.Event.Id)))
             {
                 bool cont = false;
                 try
@@ -36,6 +38,21 @@ public class SaveEventAction : EventPipelineActionBase
                 if (!cont)
                     context.SetError(ex.Message, ex);
             }
+        }
+    }
+
+    private async Task<HashSet<string>> GetSavedEventIdsAsync(ICollection<EventContext> contexts)
+    {
+        try
+        {
+            string[] eventIds = [.. contexts.Select(c => c.Event.Id).Where(id => !String.IsNullOrEmpty(id))];
+            var savedEvents = await _eventRepository.GetByIdsAsync(eventIds);
+            return savedEvents.Select(e => e.Id).ToHashSet(StringComparer.Ordinal);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error checking which events were saved: {Message}", ex.Message);
+            return [];
         }
     }
 

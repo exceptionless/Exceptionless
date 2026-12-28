@@ -223,6 +223,25 @@ public class EventPostJobTests : IntegrationTestsBase
     }
 
     [Fact]
+    public async Task RunAsync_OneEventIsRejected_SavesOtherEventsOnce()
+    {
+        // Arrange
+        var rejected = GenerateEvent(type: Event.KnownTypes.Log, source: "rejected");
+        rejected.Data = new DataDictionary { [Event.KnownDataKeys.Version] = new Dictionary<string, object?> { ["major"] = 1 } };
+        await EnqueueEventPostAsync([GenerateEvent(type: Event.KnownTypes.Log, source: "first"), rejected, GenerateEvent(type: Event.KnownTypes.Log, source: "last")]);
+
+        // Act
+        await _job.RunUntilEmptyAsync(TestCancellationToken);
+        await RefreshDataAsync();
+
+        // Assert
+        var events = (await _eventRepository.GetAllAsync()).Documents;
+        Assert.Equal(["first", "last"], events.Select(ev => ev.Source).Order(StringComparer.Ordinal));
+        var usage = await _usageService.GetUsageAsync(TestConstants.OrganizationId, TestConstants.ProjectId);
+        Assert.Equal(2, usage.CurrentUsage.Total);
+    }
+
+    [Fact]
     public async Task RunAsync_RetryingUtf16Batch_PreservesMessages()
     {
         // Arrange
