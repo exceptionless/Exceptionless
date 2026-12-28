@@ -32,6 +32,16 @@ public interface IStackRepository : IRepositoryOwnedByOrganizationAndProject<Sta
     Task ReleaseNotificationAsync(Stack stack, PendingStackNotification kind);
 
     /// <summary>
+    /// Lets the next event of each stack take over as its first occurrence, because the event that created the stack was not saved.
+    /// </summary>
+    Task ReleaseFirstOccurrenceAsync(IEnumerable<Stack> stacks);
+
+    /// <summary>
+    /// Takes over as the first occurrence of a stack that was released. Returns true for only one caller.
+    /// </summary>
+    Task<bool> TryClaimFirstOccurrenceAsync(Stack stack);
+
+    /// <summary>
     /// Updates only the tags of the stack.
     /// </summary>
     Task UpdateTagsAsync(Stack stack);

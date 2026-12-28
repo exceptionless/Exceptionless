@@ -41,6 +41,8 @@ public class EventPostJobTests : IntegrationTestsBase
     private readonly UsageService _usageService;
     private readonly ITextSerializer _serializer;
     private readonly EventPostService _eventPostService;
+    private readonly IQueue<EventNotification> _notificationQueue;
+    private readonly StackService _stackService;
     private readonly BillingManager _billingManager;
     private readonly BillingPlans _plans;
     private readonly AppOptions _options;
@@ -51,6 +53,8 @@ public class EventPostJobTests : IntegrationTestsBase
         _eventQueue = GetService<IQueue<EventPost>>();
         _storage = GetService<IFileStorage>();
         _eventPostService = new EventPostService(_eventQueue, _storage, TimeProvider, Log);
+        _notificationQueue = GetService<IQueue<EventNotification>>();
+        _stackService = GetService<StackService>();
         _organizationData = GetService<OrganizationData>();
         _organizationRepository = GetService<IOrganizationRepository>();
         _projectData = GetService<ProjectData>();
@@ -475,6 +479,110 @@ public class EventPostJobTests : IntegrationTestsBase
         Assert.Equal(1, await _eventRepository.CountAsync());
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task RunAsync_SavingFirstEventsOfStackFailsOnce_ReportsStackAsNewOnRetry(int eventCount)
+    {
+        // Arrange
+        TimeProvider.SetUtcNow(TimeProvider.GetUtcNow());
+        await ReportNewEventsAsync();
+        using var handler = FailFirstSave();
+        await EnqueueEventPostAsync(Enumerable.Range(1, eventCount).Select(number => GenerateLogEvent($"reference-{number}")).ToList());
+
+        // Act
+        await _job.RunAsync(TestCancellationToken);
+        await AdvanceUntilPostIsRequeuedAsync();
+        await _job.RunUntilEmptyAsync(TestCancellationToken);
+        await _stackService.SaveStackUsagesAsync(cancellationToken: TestCancellationToken);
+        await RefreshDataAsync();
+        var savedEvents = (await _eventRepository.GetAllAsync()).Documents;
+        var stacks = (await _stackRepository.GetAllAsync()).Documents;
+        var newNotifications = (await DequeueNotificationsAsync()).Where(n => n.IsNew).ToList();
+
+        // Assert
+        Assert.Equal(eventCount, savedEvents.Count);
+        Assert.Equal(eventCount, Assert.Single(stacks).TotalOccurrences);
+        var firstOccurrence = Assert.Single(savedEvents, ev => ev.IsFirstOccurrence);
+        Assert.Equal(firstOccurrence.Id, Assert.Single(newNotifications).EventId);
+    }
+
+    [Theory]
+    [InlineData("Production", "Production", "second")]
+    [InlineData("Production", "dev", "first")]
+    [InlineData("dev", "Production", "second")]
+    [InlineData("dev", "dev", "third")]
+    public async Task RunAsync_OtherEventsArriveBeforeRetryOfFirstEvent_ReportsStackAsNewOnce(string firstEnvironment, string secondEnvironment, string expectedNewMessage)
+    {
+        // Arrange
+        TimeProvider.SetUtcNow(TimeProvider.GetUtcNow());
+        await ReportNewEventsAsync(new ProjectEnvironment { Name = "dev", Notify = false });
+        using var handler = FailFirstSave();
+        var utcNow = TimeProvider.GetUtcNow();
+        var first = GenerateLogEvent(null, "first", utcNow.AddMinutes(-3));
+        first.Environment = firstEnvironment;
+        var second = GenerateLogEvent(null, "second", utcNow.AddMinutes(-1));
+        second.Environment = secondEnvironment;
+        var third = GenerateLogEvent(null, "third", utcNow.AddMinutes(-2));
+        third.Environment = "Production";
+
+        // Act
+        await EnqueueEventPostAsync(first);
+        await _job.RunAsync(TestCancellationToken);
+        await EnqueueEventPostAsync(second);
+        await _job.RunAsync(TestCancellationToken);
+        // The retry runs much later, so it finds the stack.
+        await RefreshDataAsync();
+        await AdvanceUntilPostIsRequeuedAsync();
+        await _job.RunAsync(TestCancellationToken);
+        await EnqueueEventPostAsync(third);
+        await _job.RunAsync(TestCancellationToken);
+        await _stackService.SaveStackUsagesAsync(cancellationToken: TestCancellationToken);
+        await RefreshDataAsync();
+        var savedEvents = (await _eventRepository.GetAllAsync()).Documents;
+        var stacks = (await _stackRepository.GetAllAsync()).Documents;
+        var newNotifications = (await DequeueNotificationsAsync()).Where(n => n.IsNew).ToList();
+
+        // Assert
+        Assert.Equal(3, savedEvents.Count);
+        Assert.Single(savedEvents, ev => ev.IsFirstOccurrence);
+        var stack = Assert.Single(stacks);
+        Assert.Equal(3, stack.TotalOccurrences);
+        Assert.Equal(first.Date.UtcDateTime, stack.FirstOccurrence, TimeSpan.FromMilliseconds(1));
+        Assert.Equal(second.Date.UtcDateTime, stack.LastOccurrence, TimeSpan.FromMilliseconds(1));
+        string newEventId = Assert.Single(newNotifications).EventId;
+        Assert.Equal(expectedNewMessage, Assert.Single(savedEvents, ev => String.Equals(ev.Id, newEventId, StringComparison.Ordinal)).Message);
+    }
+
+    [Fact]
+    public async Task RunAsync_FirstEventOfNewStackIsInvalid_ReportsStackAsNewWithNextEvent()
+    {
+        // Arrange
+        await ReportNewEventsAsync();
+        // Make the event invalid after its stack was created.
+        using var handler = _eventRepository.DocumentsAdding.AddSyncHandler((_, args) =>
+        {
+            foreach (var ev in args.Documents.Where(ev => String.Equals(ev.Message, "invalid", StringComparison.Ordinal)))
+                ev.Type = new string('a', 101);
+        });
+        await EnqueueEventPostAsync([GenerateLogEvent(null, "invalid"), GenerateLogEvent(null, "second"), GenerateLogEvent(null, "third")]);
+
+        // Act
+        await _job.RunUntilEmptyAsync(TestCancellationToken);
+        await _stackService.SaveStackUsagesAsync(cancellationToken: TestCancellationToken);
+        await RefreshDataAsync();
+        var savedEvents = (await _eventRepository.GetAllAsync()).Documents;
+        var stacks = (await _stackRepository.GetAllAsync()).Documents;
+        var newNotifications = (await DequeueNotificationsAsync()).Where(n => n.IsNew).ToList();
+
+        // Assert
+        Assert.Equal(2, savedEvents.Count);
+        Assert.Equal(2, Assert.Single(stacks).TotalOccurrences);
+        var firstOccurrence = Assert.Single(savedEvents, ev => ev.IsFirstOccurrence);
+        Assert.Equal("second", firstOccurrence.Message);
+        Assert.Equal(firstOccurrence.Id, Assert.Single(newNotifications).EventId);
+    }
+
     private sealed class FailingPipeline(IServiceProvider services, AppOptions options, ILoggerFactory loggerFactory)
         : EventPipeline(services, options, loggerFactory)
     {
@@ -684,9 +792,29 @@ public class EventPostJobTests : IntegrationTestsBase
         }
     }
 
-    private PersistentEvent GenerateLogEvent(string? referenceId, string? message = null)
+    private async Task ReportNewEventsAsync(params ProjectEnvironment[] environments)
     {
-        var ev = GenerateEvent(type: Event.KnownTypes.Log, source: "test");
+        var project = await _projectRepository.GetByIdAsync(TestConstants.ProjectId);
+        project!.Environments = [.. environments];
+        project.NotificationSettings[TestConstants.UserId] = new NotificationSettings { ReportNewEvents = true };
+        await _projectRepository.SaveAsync(project, o => o.Cache().ImmediateConsistency());
+    }
+
+    private async Task<List<EventNotification>> DequeueNotificationsAsync()
+    {
+        var notifications = new List<EventNotification>();
+        while (await _notificationQueue.DequeueAsync(TimeSpan.Zero) is { } entry)
+        {
+            notifications.Add(entry.Value);
+            await entry.CompleteAsync();
+        }
+
+        return notifications;
+    }
+
+    private PersistentEvent GenerateLogEvent(string? referenceId, string? message = null, DateTimeOffset? occurrenceDate = null)
+    {
+        var ev = GenerateEvent(occurrenceDate, type: Event.KnownTypes.Log, source: "test");
         ev.ReferenceId = referenceId;
         ev.Message = message ?? referenceId;
         return ev;

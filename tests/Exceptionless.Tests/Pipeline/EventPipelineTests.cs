@@ -855,6 +855,7 @@ public sealed class EventPipelineTests : IntegrationTestsBase
         repository.Setup(r => r.GetStackBySignatureHashAsync(project.Id, signatureHash)).Returns(() =>
             ++signatureReads == 1 ? Task.FromResult<Stack?>(null) : _stackRepository.GetByIdAsync(stack.Id, o => o.Cache()));
         repository.Setup(r => r.UpdateTagsAsync(It.IsAny<Stack>())).Returns((Stack updated) => _stackRepository.UpdateTagsAsync(updated));
+        repository.Setup(r => r.TryClaimFirstOccurrenceAsync(It.IsAny<Stack>())).ReturnsAsync(false);
 
         var formatting = GetService<FormattingPluginManager>();
         var publisher = GetService<IMessagePublisher>();

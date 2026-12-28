@@ -1,4 +1,5 @@
 ﻿using Exceptionless.Core.Plugins.EventProcessor;
+using Exceptionless.Core.Repositories;
 using Exceptionless.Core.Services;
 using Microsoft.Extensions.Logging;
 
@@ -8,10 +9,12 @@ namespace Exceptionless.Core.Pipeline;
 public class UpdateStatsAction : EventPipelineActionBase
 {
     private readonly StackService _stackService;
+    private readonly IStackRepository _stackRepository;
 
-    public UpdateStatsAction(StackService stackService, AppOptions options, ILoggerFactory loggerFactory) : base(options, loggerFactory)
+    public UpdateStatsAction(StackService stackService, IStackRepository stackRepository, AppOptions options, ILoggerFactory loggerFactory) : base(options, loggerFactory)
     {
         _stackService = stackService;
+        _stackRepository = stackRepository;
     }
 
     protected override bool IsCritical => true;
@@ -23,9 +26,15 @@ public class UpdateStatsAction : EventPipelineActionBase
 
     public override async Task ProcessBatchAsync(ICollection<EventContext> contexts)
     {
-        var stacks = contexts.Where(c => !c.IsNew).GroupBy(c => c.Event.StackId);
+        // A new stack already counts its first occurrence. Its dates are wrong when that is not the event that created the stack.
+        var stacks = contexts.Where(c => !c.IsNew || IsOutsideStackDates(c)).GroupBy(c => c.Event.StackId);
         foreach (var stackGroup in stacks)
             await IncrementEventCountersAsync(stackGroup);
+    }
+
+    private static bool IsOutsideStackDates(EventContext ctx)
+    {
+        return ctx.Stack is not null && (ctx.Event.Date.UtcDateTime < ctx.Stack.FirstOccurrence || ctx.Event.Date.UtcDateTime > ctx.Stack.LastOccurrence);
     }
 
     private async Task IncrementEventCountersAsync(IGrouping<string, EventContext> stackGroup)
@@ -34,10 +43,13 @@ public class UpdateStatsAction : EventPipelineActionBase
 
         try
         {
-            int count = stackContexts.Count;
+            int count = stackContexts.Count(c => !c.IsNew);
             var minDate = stackContexts.Min(s => s.Event.Date.UtcDateTime);
             var maxDate = stackContexts.Max(s => s.Event.Date.UtcDateTime);
-            await _stackService.IncrementStackUsageAsync(stackContexts[0].Event.OrganizationId, stackContexts[0].Event.ProjectId, stackGroup.Key, minDate, maxDate, count);
+            if (count > 0)
+                await _stackService.IncrementStackUsageAsync(stackContexts[0].Event.OrganizationId, stackContexts[0].Event.ProjectId, stackGroup.Key, minDate, maxDate, count);
+            else
+                await _stackRepository.IncrementEventCounterAsync(stackContexts[0].Event.OrganizationId, stackContexts[0].Event.ProjectId, stackGroup.Key, minDate, maxDate, 0);
 
             // Contexts with the same stack ID share an instance; update it once for notifications.
             var stack = stackContexts[0].Stack;

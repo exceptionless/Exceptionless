@@ -14,6 +14,7 @@ public class StackRepository : RepositoryOwnedByOrganizationAndProject<Stack>, I
 {
     private readonly TimeProvider _timeProvider;
     private const string STACKING_VERSION = "v2";
+    private static readonly TimeSpan _firstOccurrenceExpiration = TimeSpan.FromDays(1);
     private static readonly TimeSpan _claimGuardExpiration = TimeSpan.FromDays(7);
 
     public StackRepository(ExceptionlessElasticConfiguration configuration, MiniValidationValidator validator, AppOptions options)
@@ -214,6 +215,40 @@ if (ctx._source.{field} == true) {{
         }
     }
 
+    public async Task ReleaseFirstOccurrenceAsync(IEnumerable<Stack> stacks)
+    {
+        // This is kept in the cache because saving an event usually fails when Elasticsearch is unavailable.
+        var cacheEntries = stacks.Select(GetFirstOccurrenceCacheKey).Distinct(StringComparer.Ordinal).ToDictionary(key => key, _ => true, StringComparer.Ordinal);
+        if (cacheEntries.Count is 0)
+            return;
+
+        try
+        {
+            await Cache.SetAllAsync(cacheEntries, _firstOccurrenceExpiration);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Unable to release the first occurrence of new stacks, so they will not be reported as new: {CacheKeys}: {Message}", cacheEntries.Keys, ex.Message);
+        }
+    }
+
+    public async Task<bool> TryClaimFirstOccurrenceAsync(Stack stack)
+    {
+        // Only new stacks can be released, so skip the cache call for all others.
+        if (_timeProvider.GetUtcNow().UtcDateTime - stack.CreatedUtc >= _firstOccurrenceExpiration)
+            return false;
+
+        try
+        {
+            return await Cache.RemoveAsync(GetFirstOccurrenceCacheKey(stack));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Unable to claim the first occurrence of stack {StackId}: {Message}", stack.Id, ex.Message);
+            return false;
+        }
+    }
+
     public async Task UpdateTagsAsync(Stack stack)
     {
         // Only the tags change, so patch them instead of saving the whole document. A stale copy must not overwrite fields that other
@@ -411,6 +446,8 @@ ctx._source.is_regression_notification_pending = params.isRegressionNotification
         PendingStackNotification.Regression => "is_regression_notification_pending",
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null)
     };
+
+    private static string GetFirstOccurrenceCacheKey(Stack stack) => String.Concat("first-occurrence-pending:", stack.Id);
 
     // A new notification is pending once per stack. A regression is pending once per fix (a stack regresses again only after it was fixed
     // again), so the fix date identifies the cycle and each cycle gets its own key.

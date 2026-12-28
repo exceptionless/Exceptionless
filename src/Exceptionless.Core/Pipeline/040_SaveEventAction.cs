@@ -18,7 +18,12 @@ public class SaveEventAction : EventPipelineActionBase
 
     protected override bool IsCritical => true;
 
-    public override async Task ProcessBatchAsync(ICollection<EventContext> contexts)
+    public override Task ProcessBatchAsync(ICollection<EventContext> contexts)
+    {
+        return SaveAsync(contexts, contexts);
+    }
+
+    private async Task SaveAsync(ICollection<EventContext> contexts, ICollection<EventContext> batch)
     {
         try
         {
@@ -30,7 +35,7 @@ public class SaveEventAction : EventPipelineActionBase
         {
             // One invalid event stops the whole batch from being saved. Save each half separately until only invalid events are left.
             foreach (var half in contexts.Chunk((contexts.Count + 1) / 2))
-                await ProcessBatchAsync(half);
+                await SaveAsync(half, batch);
         }
         catch (Exception ex)
         {
@@ -57,7 +62,23 @@ public class SaveEventAction : EventPipelineActionBase
                 if (!cont)
                     context.SetError(ex.Message, ex);
             }
+
+            foreach (var context in contexts.Where(c => c is { IsNew: true, HasError: true }))
+                HandOverFirstOccurrence(context, batch);
         }
+    }
+
+    /// <summary>
+    /// The event that created the stack may never be saved, so report the stack as new with another event of the batch.
+    /// </summary>
+    private static void HandOverFirstOccurrence(EventContext failedContext, ICollection<EventContext> batch)
+    {
+        var next = batch.FirstOrDefault(c => c.CanBecomeFirstOccurrence && String.Equals(c.Stack!.Id, failedContext.Stack?.Id, StringComparison.Ordinal));
+        if (next is null)
+            return;
+
+        failedContext.IsNew = false;
+        next.IsNew = next.Event.IsFirstOccurrence = true;
     }
 
     private async Task<HashSet<string>> GetSavedEventIdsAsync(ICollection<EventContext> contexts)

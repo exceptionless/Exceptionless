@@ -31,10 +31,11 @@ public class EventPostsJob : QueueJobBase<EventPost>
     private readonly UsageService _usageService;
     private readonly IOrganizationRepository _organizationRepository;
     private readonly IProjectRepository _projectRepository;
+    private readonly IStackRepository _stackRepository;
     private readonly ITextSerializer _serializer;
     private readonly AppOptions _appOptions;
 
-    public EventPostsJob(IQueue<EventPost> queue, EventPostService eventPostService, EventParserPluginManager eventParserPluginManager, EventPipeline eventPipeline, CheckForDuplicateReferenceIdPlugin duplicateReferenceIdPlugin, UsageService usageService, IOrganizationRepository organizationRepository, IProjectRepository projectRepository, ITextSerializer serializer, AppOptions appOptions, TimeProvider timeProvider,
+    public EventPostsJob(IQueue<EventPost> queue, EventPostService eventPostService, EventParserPluginManager eventParserPluginManager, EventPipeline eventPipeline, CheckForDuplicateReferenceIdPlugin duplicateReferenceIdPlugin, UsageService usageService, IOrganizationRepository organizationRepository, IProjectRepository projectRepository, IStackRepository stackRepository, ITextSerializer serializer, AppOptions appOptions, TimeProvider timeProvider,
         IResiliencePolicyProvider resiliencePolicyProvider, ILoggerFactory loggerFactory) : base(queue, timeProvider, resiliencePolicyProvider, loggerFactory)
     {
         _eventPostService = eventPostService;
@@ -44,6 +45,7 @@ public class EventPostsJob : QueueJobBase<EventPost>
         _usageService = usageService;
         _organizationRepository = organizationRepository;
         _projectRepository = projectRepository;
+        _stackRepository = stackRepository;
         _serializer = serializer;
 
         _appOptions = appOptions;
@@ -209,6 +211,7 @@ public class EventPostsJob : QueueJobBase<EventPost>
 
             await TryRecordUsageAsync(organization, project, contexts, entry.Id, isInternalProject);
             await _duplicateReferenceIdPlugin.ReleaseReferenceIdsAsync(contexts.Where(c => c.HasError));
+            await ReleaseFirstOccurrencesAsync(contexts);
 
             foreach (var ctx in contexts)
             {
@@ -235,6 +238,7 @@ public class EventPostsJob : QueueJobBase<EventPost>
                 _logger.LogError(ex, "Error processing EventPost {QueueEntryId} {FilePath}: {Message}", entry.Id, payloadPath, ex.Message);
 
             await _duplicateReferenceIdPlugin.ReleaseReferenceIdsAsync(contexts);
+            await ReleaseFirstOccurrencesAsync(contexts);
 
             if (ex is ArgumentException || ex is DocumentNotFoundException)
             {
@@ -321,6 +325,14 @@ public class EventPostsJob : QueueJobBase<EventPost>
             if (!isInternalProject)
                 _logger.LogError(ex, "Error recording usage for EventPost {QueueEntryId}: {Message}", queueEntryId, ex.Message);
         }
+    }
+
+    /// <summary>
+    /// The stacks of these events exist, but the events that should be their first occurrence were not saved.
+    /// </summary>
+    private Task ReleaseFirstOccurrencesAsync(ICollection<EventContext> contexts)
+    {
+        return _stackRepository.ReleaseFirstOccurrenceAsync(contexts.Where(c => c is { IsNew: true, IsSaved: false } && !String.IsNullOrEmpty(c.Stack?.Id)).Select(c => c.Stack!));
     }
 
     private async Task RetryEventsAsync(List<PersistentEvent> eventsToRetry, EventPostInfo ep, IQueueEntry<EventPost> queueEntry, Project project, bool isInternalProject)

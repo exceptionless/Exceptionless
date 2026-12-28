@@ -108,7 +108,9 @@ public class QueueNotificationAction : EventPipelineActionBase
     /// </summary>
     private async Task<bool> IsNewForNotificationAsync(EventContext ctx)
     {
-        if (ctx.IsNew)
+        // An event that took over as the first occurrence can belong to a stack that waits for a notifying environment. Claim that, or the
+        // next event reports the stack as new again.
+        if (ctx is { IsNew: true, Stack.IsNewNotificationPending: false })
             return true;
 
         return await ClaimPendingAsync(ctx, PendingStackNotification.New);

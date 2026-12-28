@@ -170,6 +170,14 @@ public class AssignToStackAction : EventPipelineActionBase
             });
         }
 
+        // The event that created a stack may not have been saved. One event takes over as its first occurrence.
+        var firstContexts = contexts.Where(c => c.CanBecomeFirstOccurrence && !stacksById[c.Stack!.Id].IsNew).DistinctBy(c => c.Stack!.Id, StringComparer.Ordinal);
+        await Task.WhenAll(firstContexts.Select(async ctx =>
+        {
+            if (await _stackRepository.TryClaimFirstOccurrenceAsync(ctx.Stack!))
+                ctx.IsNew = ctx.Event.IsFirstOccurrence = true;
+        }));
+
         // Only the tags changed, so update just those. Saving the whole stack could overwrite a notification another batch just claimed.
         await Task.WhenAll(stacksById.Values.Where(s => s.ShouldSave).Select(s => _stackRepository.UpdateTagsAsync(s.Stack)));
 
