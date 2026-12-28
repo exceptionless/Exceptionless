@@ -5,7 +5,6 @@ using Exceptionless.Core.Repositories.Configuration;
 using Exceptionless.Core.Validation;
 using Foundatio.Repositories;
 using Foundatio.Repositories.Models;
-using Microsoft.Extensions.Logging;
 using Token = Exceptionless.Core.Models.Token;
 
 namespace Exceptionless.Core.Repositories;
@@ -20,17 +19,12 @@ public class TokenRepository : RepositoryOwnedByOrganizationAndProject<Token>, I
 
     public async Task<Token?> GetCachedAsync(string id)
     {
+        ArgumentException.ThrowIfNullOrEmpty(id);
+
         // GetByIdAsync caches that a token does not exist but ignores that entry, so it would ask Elasticsearch every time.
-        try
-        {
-            var cachedHits = await Cache.GetAsync<ICollection<FindHit<Token>>>(id);
-            if (cachedHits is { HasValue: true, IsNull: false })
-                return cachedHits.Value.FirstOrDefault()?.Document;
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Error getting cached token: {Message}", ex.Message);
-        }
+        var cachedHits = await GetCachedFindHit(new CommandOptions().CacheKey(id));
+        if (cachedHits is not null)
+            return cachedHits.FirstOrDefault()?.Document;
 
         return await GetByIdAsync(id, o => o.Cache());
     }
