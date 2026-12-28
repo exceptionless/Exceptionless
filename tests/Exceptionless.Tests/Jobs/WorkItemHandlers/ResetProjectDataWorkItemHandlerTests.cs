@@ -1,8 +1,10 @@
 using Exceptionless.Core.Billing;
 using Exceptionless.Core.Models.WorkItems;
+using Exceptionless.Core.Pipeline;
 using Exceptionless.Core.Repositories;
 using Exceptionless.Core.Services;
 using Exceptionless.Tests.Utility;
+using Foundatio.Caching;
 using Foundatio.Jobs;
 using Foundatio.Queues;
 using Foundatio.Repositories;
@@ -53,6 +55,9 @@ public class ResetProjectDataWorkItemHandlerTests : IntegrationTestsBase
 
         var events = _eventData.GenerateEvents(5, organization.Id, project.Id, stack.Id).ToList();
         await _eventRepository.AddAsync(events, o => o.ImmediateConsistency());
+        var cache = GetService<ICacheClient>();
+        string logMessageStacksKey = AssignToStackAction.GetLogMessageStacksKey(project, "Acme.Search");
+        await cache.SetAsync(logMessageStacksKey, (long)AssignToStackAction.MaximumLogMessageStacks);
 
         // Act
         await _workItemQueue.EnqueueAsync(new ResetProjectDataWorkItem { OrganizationId = organization.Id, ProjectId = project.Id });
@@ -60,6 +65,7 @@ public class ResetProjectDataWorkItemHandlerTests : IntegrationTestsBase
         await RefreshDataAsync();
 
         // Assert
+        Assert.False(await cache.ExistsAsync(logMessageStacksKey));
         var remaining = await _eventRepository.GetAllAsync();
         Assert.DoesNotContain(remaining.Documents, e => String.Equals(e.ProjectId, project.Id, StringComparison.Ordinal));
         Assert.Null(await _stackRepository.GetByIdAsync(stack.Id, o => o.IncludeSoftDeletes()));

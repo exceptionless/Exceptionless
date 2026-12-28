@@ -300,6 +300,41 @@ public sealed partial class EventPipelineTests
     }
 
     [Fact]
+    public async Task RunAsync_CombinedStackReopenedByAnotherWorker_KeepsTheOpenOnesErrors()
+    {
+        // Arrange
+        var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
+        var project = CreateProject(stackingVersion: null);
+        var discarded = CreateRawError("System.NullReferenceException", "Object reference not set to an instance of an object.", PlaceOrderBuild1);
+        var open = CreateRawError("System.NullReferenceException", "Object reference not set to an instance of an object.", PlaceOrderBuild2);
+        await _pipeline.RunAsync([discarded, open], organization, project);
+        await RefreshDataAsync();
+        var legacyStack = await _stackRepository.GetByIdAsync(discarded.StackId);
+        Assert.NotNull(legacyStack);
+        legacyStack.SetStatus(StackStatus.Discarded);
+        await _stackRepository.SaveAsync(legacyStack, o => o.ImmediateConsistency());
+        project.StackingVersion = StackingVersions.Platform;
+        project.StackingVersionChangedUtc = TimeProvider.GetUtcNow().UtcDateTime;
+        var first = await _pipeline.RunAsync(CreateRawError("System.NullReferenceException", "Object reference not set to an instance of an object.", PlaceOrderBuild1), organization, project);
+        await RefreshDataAsync();
+
+        // Another worker reopens the stack, but this one's search still returns the discarded copy.
+        var stale = await _stackRepository.GetStackBySignatureHashAsync(project.Id, first.SignatureHash!);
+        Assert.Equal(StackStatus.Discarded, stale?.Status);
+        Assert.True(await _stackRepository.ReopenAsync(stale!));
+        var cached = await _stackRepository.GetStackBySignatureHashAsync(project.Id, first.SignatureHash!);
+        Assert.Equal(StackStatus.Discarded, cached?.Status);
+
+        // Act
+        var second = await _pipeline.RunAsync(CreateRawError("System.NullReferenceException", "Object reference not set to an instance of an object.", PlaceOrderBuild2), organization, project);
+
+        // Assert
+        Assert.Equal(first.Stack?.Id, second.Stack?.Id);
+        Assert.False(second.IsDiscarded);
+        Assert.Equal(StackStatus.Open, second.Stack?.Status);
+    }
+
+    [Fact]
     public async Task RunAsync_CombinedStackDiscardedAfterTheVersionChange_StaysDiscarded()
     {
         // Arrange
@@ -338,8 +373,7 @@ public sealed partial class EventPipelineTests
         var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
         var project = CreateProject(StackingVersions.Platform);
         var last = CreateLog("Acme.Search", "Info", "Search for apples");
-        last.ProjectId = project.Id;
-        await GetService<ICacheClient>().SetAsync(AssignToStackAction.GetLogMessageStacksKey(last), AssignToStackAction.MaximumLogMessageStacks - 1L);
+        await GetService<ICacheClient>().SetAsync(AssignToStackAction.GetLogMessageStacksKey(project, last.Source), AssignToStackAction.MaximumLogMessageStacks - 1L);
         var events = new List<PersistentEvent>
         {
             last,
@@ -361,6 +395,29 @@ public sealed partial class EventPipelineTests
         var sourceStack = await _stackRepository.GetByIdAsync(events[1].StackId);
         Assert.Equal("Acme.Search", sourceStack?.Title);
         Assert.Equal(["Type", "Source"], sourceStack?.SignatureInfo.Keys);
+    }
+
+    [Fact]
+    public async Task RunAsync_RuleAddedForALogSourceWithTooManyMessageStacks_StacksByMessageAgain()
+    {
+        // Arrange
+        var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
+        var project = CreateProject(StackingVersions.Platform);
+        await GetService<ICacheClient>().SetAsync(AssignToStackAction.GetLogMessageStacksKey(project, "Acme.Search"), (long)AssignToStackAction.MaximumLogMessageStacks);
+        var before = CreateLog("Acme.Search", "Info", "Search for apples");
+        await _pipeline.RunAsync(before, organization, project);
+        project.StackingRules = "-> parameterize \"Search for *\"";
+        var apples = CreateLog("Acme.Search", "Info", "Search for apples");
+        var pears = CreateLog("Acme.Search", "Info", "Search for pears");
+
+        // Act
+        var contexts = await _pipeline.RunAsync([apples, pears], organization, project);
+
+        // Assert
+        Assert.All(contexts, c => Assert.False(c.HasError, c.ErrorMessage));
+        Assert.NotEqual(before.StackId, apples.StackId);
+        Assert.Equal(apples.StackId, pears.StackId);
+        Assert.Contains("Message", contexts.First().Stack!.SignatureInfo.Keys);
     }
 
     [Theory]

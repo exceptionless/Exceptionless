@@ -418,22 +418,32 @@ public sealed class MessageGlob
         _before!.MatchPrefixes(value, before);
         _after!.MatchSuffixes(value, after);
 
+        int wordEnd = 0;
         for (int start = 0; start < length; start++)
         {
             if (!before[start] || _needsBoundary && start > 0 && IsCodeChar(value[start - 1]) || !IsCodeChar(value[start]) || IsStop(value[start]))
                 continue;
 
-            int end = start;
-            while (end < length && IsCodeChar(value[end]) && !IsStop(value[end]))
-                end++;
+            // Every start in the same word ends at the same place, so a long word is only read once.
+            if (wordEnd <= start)
+            {
+                wordEnd = start;
+                while (wordEnd < length && IsCodeChar(value[wordEnd]) && !IsStop(value[wordEnd]))
+                    wordEnd++;
+
+                StackingRuleWork.Add(wordEnd - start);
+            }
 
             // A code doesn't end with punctuation: "503." at the end of a sentence is 503.
+            int end = wordEnd;
             while (end - start > 1 && value[end - 1] is '.' or ':' or '-' && after[end - 1])
                 end--;
 
+            StackingRuleWork.Add(wordEnd - end + 1);
             if (!after[end])
                 continue;
 
+            StackingRuleWork.Add(end - start);
             string code = value[start..end].ToString();
             if (codeFilter is null || codeFilter.IsMatch(code))
                 return code;

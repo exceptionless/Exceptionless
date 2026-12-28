@@ -760,6 +760,23 @@ public sealed class StackingEngineTests : TestWithLoggingBase
         Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(1), $"Matching took {stopwatch.Elapsed}.");
     }
 
+    [Fact]
+    public void MessageGlob_LongWordThatCanStartAnywhere_StaysFast()
+    {
+        // Arrange
+        var globs = Enumerable.Range(0, 200).Select(_ => new MessageGlob("*a{code}%")).ToList();
+        string message = new('a', Glob.MaximumValueLength);
+        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+
+        // Act
+        bool matched = globs.Any(g => g.Match(message, null) is not null);
+        stopwatch.Stop();
+
+        // Assert
+        Assert.False(matched);
+        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(1), $"Matching took {stopwatch.Elapsed}.");
+    }
+
     [Theory]
     [InlineData("Acme.Orders.*", false, "Acme.Orders.OrderService.Save", true)]
     [InlineData("Acme.Orders.*", false, "Acme.Billing.Invoice", false)]
@@ -927,6 +944,28 @@ public sealed class StackingEngineTests : TestWithLoggingBase
         Assert.Equal(1, skipped);
         Assert.Equal("Acme.Shared.Guard.NotNull", over!.SignatureData.Single(d => d.Key == "Method").Value);
         Assert.DoesNotContain(matched, id => id.StartsWith(ProjectStackingRules.IdPrefix, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void GetSignature_ProjectRulesThatCaptureManyLongCodes_ReachTheWorkLimit()
+    {
+        // Arrange
+        string message = new('a', Glob.MaximumValueLength);
+        var error = new Error { Type = "System.InvalidOperationException", Message = message };
+        int skipped = 0;
+        var options = new StackingOptions
+        {
+            Platform = DotNetPlatform.PlatformName,
+            ProjectRules = ProjectStackingRules.Get("message:" + String.Join(',', Enumerable.Repeat("*a{code}", 100)) + " value:none -> code Acme"),
+            ProjectRulesSkipped = () => skipped++
+        };
+
+        // Act
+        var result = _engine.GetSignature(error, options);
+
+        // Assert
+        Assert.NotNull(result);
+        Assert.Equal(1, skipped);
     }
 
     [Fact]

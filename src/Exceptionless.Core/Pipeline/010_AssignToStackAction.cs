@@ -72,7 +72,7 @@ public class AssignToStackAction : EventPipelineActionBase
 
                 ctx.Stack = await GetStackAsync(signatureHash);
 
-                if (ctx is { Stack: null, IsLogMessageSignature: true } && await _cache.GetAsync(GetLogMessageStacksKey(ctx.Event), 0L) >= MaximumLogMessageStacks)
+                if (ctx is { Stack: null, IsLogMessageSignature: true } && await _cache.GetAsync(GetLogMessageStacksKey(ctx.Project, ctx.Event.Source), 0L) >= MaximumLogMessageStacks)
                 {
                     ctx.IsLogMessageSignature = false;
                     ctx.StackTitle = null;
@@ -131,7 +131,7 @@ public class AssignToStackAction : EventPipelineActionBase
                         await _stackRepository.AddAsync(stack, o => o.Cache());
 
                         if (ctx.IsLogMessageSignature)
-                            await _cache.IncrementAsync(GetLogMessageStacksKey(ctx.Event), 1L, _logMessageStacksExpiration);
+                            await _cache.IncrementAsync(GetLogMessageStacksKey(ctx.Project, ctx.Event.Source), 1L, _logMessageStacksExpiration);
                     }, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(10));
 
                     if (!success)
@@ -261,10 +261,28 @@ public class AssignToStackAction : EventPipelineActionBase
         }
 
         if (!await _stackRepository.ReopenAsync(stack))
+        {
+            // Another worker reopened it, or someone changed its status, since this copy was read. The rest of the batch
+            // shares this instance, so update it instead of replacing it.
+            if (await _stackRepository.GetByIdAsync(stack.Id, o => o.Cache(false)) is { } current)
+                CopyStatus(current, stack);
+
             return;
+        }
 
         _logger.LogInformation("Reopened stack {StackId}: it combines stacks {PreviousStackId} and {OtherStackId}, which had different statuses", stack.Id, stack.PreviousStackId, previous.Id);
         stack.MarkOpen();
+    }
+
+    private static void CopyStatus(Stack source, Stack target)
+    {
+        target.Status = source.Status;
+        target.SnoozeUntilUtc = source.SnoozeUntilUtc;
+        target.FixedInVersion = source.FixedInVersion;
+        target.DateFixed = source.DateFixed;
+        target.IsNewNotificationPending = source.IsNewNotificationPending;
+        target.IsRegressionNotificationPending = source.IsRegressionNotificationPending;
+        target.PreviousStackId = source.PreviousStackId;
     }
 
     private static bool IsActive(StackStatus status) => status is StackStatus.Open or StackStatus.Regressed;
@@ -275,8 +293,20 @@ public class AssignToStackAction : EventPipelineActionBase
         ctx.StackSignatureData.AddItemIfNotEmpty("Source", ctx.Event.Source);
     }
 
-    internal static string GetLogMessageStacksKey(PersistentEvent ev)
-        => String.Concat("log-message-stacks:", ev.ProjectId, ":", String.IsNullOrWhiteSpace(ev.Source) ? String.Empty : ev.Source.Trim().ToSHA1());
+    /// <summary>
+    /// Counts the stacks by message a log source started. Changing the project's rules starts a new count, so a rule added
+    /// for a source that reached the limit works right away.
+    /// </summary>
+    internal static string GetLogMessageStacksKey(Project project, string? source)
+    {
+        string rules = String.IsNullOrWhiteSpace(project.StackingRules) && project.DisabledStackingRules is not { Count: > 0 }
+            ? String.Empty
+            : String.Concat(project.StackingRules, "\n\n", String.Join('\n', project.DisabledStackingRules ?? [])).ToSHA1();
+
+        return String.Concat(GetLogMessageStacksKeyPrefix(project.Id), String.IsNullOrWhiteSpace(source) ? String.Empty : source.Trim().ToSHA1(), ":", rules);
+    }
+
+    internal static string GetLogMessageStacksKeyPrefix(string projectId) => String.Concat("log-message-stacks:", projectId, ":");
 
     /// <summary>
     /// A stack that continues one from an earlier stacking version keeps what people decided about that one: its status,

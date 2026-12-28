@@ -1,4 +1,5 @@
 using Exceptionless.Core.Models.WorkItems;
+using Exceptionless.Core.Pipeline;
 using Exceptionless.Core.Repositories;
 using Exceptionless.Core.Repositories.Queries;
 using Exceptionless.Core.Services;
@@ -49,6 +50,7 @@ public class ResetProjectDataWorkItemHandler : WorkItemHandlerBase
 
             long removedStacks = await _stackRepository.RemoveAllByProjectIdAsync(workItem.OrganizationId, workItem.ProjectId);
             await _cacheClient.RemoveByPrefixAsync(EventStackFilterQueryBuilder.GetScopedCachePrefix(workItem.OrganizationId, workItem.ProjectId));
+            await _cacheClient.RemoveByPrefixAsync(AssignToStackAction.GetLogMessageStacksKeyPrefix(workItem.ProjectId));
 
             await context.ReportProgressAsync(100, $"Events removed: {removedEvents}, stacks removed: {removedStacks}");
             Log.LogInformation("Reset project data for project {ProjectId}. Events removed: {RemovedEvents}, stacks removed: {RemovedStacks}", workItem.ProjectId, removedEvents, removedStacks);

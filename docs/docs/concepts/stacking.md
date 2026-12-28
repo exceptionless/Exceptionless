@@ -89,7 +89,7 @@ source.
 
 One source can start up to 100 of these stacks. After that, new kinds of message share one stack for the source, until
 the source has gone 30 days without starting another. If a source reaches the limit, add a `parameterize` rule for the
-words that vary.
+words that vary. The count starts over when you change the project's stacking rules or reset its data.
 
 Your project's [stacking rules](#stacking-rules) apply to log messages too: `parameterize` removes more variable words,
 and `group` or `split` rules with a `message:` matcher combine or divide log stacks.
