@@ -122,33 +122,33 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
     public async Task DeleteOrphanedEventsByStack_AcrossPartitions_PreservesAllValidEvents()
     {
         // More than 1,000 unique stack IDs forces two 500-ID partitions in the job.
-        // Retain a few valid events while verifying that every orphan is removed.
+        // Half of the stacks are missing, which is the largest share that does not stop the job.
         var organization = _organizationData.GenerateOrganization(_billingManager, _plans, id: TestConstants.OrganizationId);
         await _organizationRepository.AddAsync(organization, o => o.ImmediateConsistency());
 
         var project = _projectData.GenerateProject(id: TestConstants.ProjectId, organizationId: organization.Id);
         await _projectRepository.AddAsync(project, o => o.ImmediateConsistency());
 
-        var stack = _stackData.GenerateStack(id: TestConstants.StackId, organizationId: organization.Id, projectId: project.Id);
-        await _stackRepository.AddAsync(stack, o => o.ImmediateConsistency());
+        var stacks = Enumerable.Range(0, 501).Select(_ => _stackData.GenerateStack(generateId: true, organizationId: organization.Id, projectId: project.Id)).ToList();
+        await _stackRepository.AddAsync(stacks, o => o.ImmediateConsistency());
 
-        // Valid events for an existing stack.
-        await _eventRepository.AddAsync(_eventData.GenerateEvents(3, organization.Id, project.Id, stack.Id), o => o.ImmediateConsistency());
+        // One valid event for each existing stack.
+        await _eventRepository.AddAsync(stacks.Select(s => _eventData.GenerateEvent(organization.Id, project.Id, s.Id)), o => o.ImmediateConsistency());
 
         // Each orphan has a distinct missing stack ID.
-        var orphanedEvents = _eventData.GenerateEvents(1001, organization.Id, project.Id).ToList();
+        var orphanedEvents = _eventData.GenerateEvents(501, organization.Id, project.Id).ToList();
         orphanedEvents.ForEach(e => e.StackId = ObjectId.GenerateNewId().ToString());
         await _eventRepository.AddAsync(orphanedEvents, o => o.ImmediateConsistency());
 
         var totalBefore = await _eventRepository.CountAsync(o => o.IncludeSoftDeletes().ImmediateConsistency());
-        Assert.Equal(1004, totalBefore);
+        Assert.Equal(1002, totalBefore);
 
         // Act
         await _job.RunAsync(TestCancellationToken);
 
         // Assert - Only the valid events remain after all partitions.
         var totalAfter = await _eventRepository.CountAsync(o => o.IncludeSoftDeletes().ImmediateConsistency());
-        Assert.Equal(3, totalAfter);
+        Assert.Equal(501, totalAfter);
     }
 
     [Fact]
@@ -203,8 +203,8 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
         await _stackRepository.AddAsync(validStack, o => o.ImmediateConsistency());
 
         // Tenant 1 events are all orphaned (fake stack IDs)
-        var orphanedEvents = _eventData.GenerateEvents(100, organization1.Id, project1.Id).ToList();
-        orphanedEvents.ForEach(e => e.StackId = ObjectId.GenerateNewId().ToString());
+        var orphanedEvents = Enumerable.Range(0, 10)
+            .SelectMany(_ => _eventData.GenerateEvents(10, organization1.Id, project1.Id, ObjectId.GenerateNewId().ToString())).ToList();
 
         // Tenant 2 events are all valid
         var validEvents = _eventData.GenerateEvents(100, organization2.Id, project2.Id, validStack.Id).ToList();
@@ -723,6 +723,86 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
         Assert.Equal(0, totalAfter);
     }
 
+    [Theory]
+    [InlineData(nameof(Stack))]
+    [InlineData(nameof(Project))]
+    [InlineData(nameof(Organization))]
+    public async Task RunAsync_ParentIndexRecreatedEmpty_KeepsEveryEvent(string parentType)
+    {
+        // Arrange - The orphan of a missing stack must be kept too, because a stopped run deletes nothing
+        await AddValidEventsAsync(5);
+        await AddOrphanedEventsAsync(1);
+        await RemoveAllParentsAsync(parentType);
+
+        // Act
+        var exception = await Record.ExceptionAsync(RunJobAsync);
+
+        // Assert
+        Assert.Equal(6, await _eventRepository.CountAsync(o => o.IncludeSoftDeletes().ImmediateConsistency()));
+        Assert.IsType<DocumentException>(exception);
+        Assert.Contains($"{parentType} index holds no documents", exception.Message);
+    }
+
+    [Theory]
+    [InlineData(10, 1)]
+    [InlineData(11, 12)]
+    public async Task RunAsync_MostStacksMissing_StopsOnlyAboveTheLimit(int missingStacks, int expectedEvents)
+    {
+        // Arrange - New events create new stacks, so a stack index that was recreated empty soon holds documents again
+        await AddValidEventsAsync(1);
+        for (int i = 0; i < missingStacks; i++)
+            await AddOrphanedEventsAsync(1);
+
+        // Act
+        var result = await _job.TryRunAsync(TestCancellationToken);
+
+        // Assert
+        Assert.Equal(expectedEvents, await _eventRepository.CountAsync(o => o.IncludeSoftDeletes().ImmediateConsistency()));
+        bool stopped = expectedEvents > 1;
+        Assert.Equal(!stopped, result.IsSuccess);
+        Assert.Equal(stopped, result.Message?.Contains("11 of the 12 Stack documents") ?? false);
+    }
+
+    [Fact]
+    public async Task RunAsync_LargerOrganizationRemoved_DeletesOnlyItsEvents()
+    {
+        // Arrange - The removed organization had most of the stacks and projects of this small install
+        await AddValidEventsAsync(5);
+        string removedOrganizationId = ObjectId.GenerateNewId().ToString();
+        var orphanedEvents = _eventData.GenerateEvents(20, removedOrganizationId).ToList();
+        orphanedEvents.ForEach(e =>
+        {
+            e.ProjectId = ObjectId.GenerateNewId().ToString();
+            e.StackId = ObjectId.GenerateNewId().ToString();
+        });
+        await _eventRepository.AddAsync(orphanedEvents, o => o.ImmediateConsistency());
+
+        // Act
+        await RunJobAsync();
+
+        // Assert
+        var remaining = await _eventRepository.GetAllAsync(o => o.IncludeSoftDeletes().ImmediateConsistency().PageLimit(100));
+        Assert.Equal(5, remaining.Total);
+        Assert.All(remaining.Documents, e => Assert.Equal(TestConstants.OrganizationId, e.OrganizationId));
+    }
+
+    [Fact]
+    public async Task RunAsync_MostStacksSoftDeleted_DeletesTheirEvents()
+    {
+        // Arrange - A user can delete most stacks at once, and the documents that say so are still in the index
+        var stack = await AddValidEventsAsync(1);
+        var deletedStacks = Enumerable.Range(0, 11).Select(_ => _stackData.GenerateStack(generateId: true, organizationId: stack.OrganizationId, projectId: stack.ProjectId)).ToList();
+        deletedStacks.ForEach(s => s.IsDeleted = true);
+        await _stackRepository.AddAsync(deletedStacks, o => o.ImmediateConsistency());
+        await _eventRepository.AddAsync(deletedStacks.Select(s => _eventData.GenerateEvent(s.OrganizationId, s.ProjectId, s.Id)), o => o.ImmediateConsistency());
+
+        // Act
+        await RunJobAsync();
+
+        // Assert
+        Assert.Equal(1, await _eventRepository.CountAsync(o => o.IncludeSoftDeletes().ImmediateConsistency()));
+    }
+
     [Fact]
     public async Task RunAsync_UnreadableParent_KeepsEvents()
     {
@@ -779,6 +859,7 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
     public async Task DeleteOrphanedEventsByOrganization_OnlyInReindexErrorIndex_DeletesItsEvents()
     {
         // Arrange - A reindex stores a record of each document it could not copy, under the ID of that document
+        await AddValidEventsAsync(0);
         await _eventRepository.AddAsync(_eventData.GenerateEvents(3, TestConstants.OrganizationId2, TestConstants.ProjectId, TestConstants.StackId), o => o.ImmediateConsistency());
         var client = _elasticConfiguration.Client;
         string errorIndex = $"{_elasticConfiguration.Organizations.VersionedName}-error";
@@ -787,7 +868,7 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
         // Act
         try
         {
-            await _job.DeleteOrphanedEventsByOrganizationAsync(new JobContext(TestCancellationToken));
+            await _job.DeleteOrphanedEventsAsync(new JobContext(TestCancellationToken));
         }
         finally
         {
@@ -829,7 +910,7 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
             }
             else if (progress is 92 && remainingDuringReindex is 0)
             {
-                await _job.DeleteOrphanedEventsByOrganizationAsync(new JobContext(TestCancellationToken));
+                await _job.DeleteOrphanedEventsAsync(new JobContext(TestCancellationToken));
                 remainingDuringReindex = await _eventRepository.CountAsync(o => o.IncludeSoftDeletes().ImmediateConsistency());
                 if (catchUpFails)
                     await client.Indices.PutSettingsAsync(index.VersionedName, s => s.Settings(i => i.Blocks(b => b.Write(true))), TestCancellationToken);
@@ -842,7 +923,7 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
         {
             await index.ReindexAsync(RunDuringReindexAsync);
             outdatedIndexRemains = (await client.Indices.ExistsAsync(outdatedIndex, TestCancellationToken)).Exists;
-            await _job.DeleteOrphanedEventsByOrganizationAsync(new JobContext(TestCancellationToken));
+            await _job.DeleteOrphanedEventsAsync(new JobContext(TestCancellationToken));
         }
         finally
         {
@@ -890,6 +971,7 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
     public async Task RunAsync_RequestRejected_FailsTheJob(string rejectedPath)
     {
         // Arrange
+        await AddValidEventsAsync(0);
         await AddOrphanedEventsAsync(3);
         var job = await CreateJobAsync(path => Task.FromResult(path.Contains(rejectedPath)));
 
@@ -905,6 +987,7 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
     public async Task DeleteOrphanedEventsByStack_DeleteRejected_FailsTheJob()
     {
         // Arrange
+        await AddValidEventsAsync(0);
         await AddOrphanedEventsAsync(3);
         string indexes = $"{_elasticConfiguration.Events.VersionedName}-*";
         await _elasticConfiguration.Client.Indices.PutSettingsAsync<PersistentEvent>(indexes, s => s.Settings(i => i.Blocks(b => b.Write(true))), TestCancellationToken);
@@ -913,7 +996,7 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
         Exception? exception;
         try
         {
-            exception = await Record.ExceptionAsync(() => _job.DeleteOrphanedEventsByStackAsync(new JobContext(TestCancellationToken)));
+            exception = await Record.ExceptionAsync(() => _job.DeleteOrphanedEventsAsync(new JobContext(TestCancellationToken)));
         }
         finally
         {
@@ -950,7 +1033,7 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
         await _stackRepository.SaveAsync(stack, o => o.ImmediateConsistency());
 
         // Act
-        await _job.DeleteOrphanedEventsByStackAsync(new JobContext(TestCancellationToken));
+        await _job.DeleteOrphanedEventsAsync(new JobContext(TestCancellationToken));
 
         // Assert
         Assert.Equal(0, await _eventRepository.CountAsync(o => o.IncludeSoftDeletes().ImmediateConsistency()));
@@ -1008,6 +1091,22 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
             TimeProvider,
             GetService<IResiliencePolicyProvider>(),
             Log);
+    }
+
+    private async Task RemoveAllParentsAsync(string parentType)
+    {
+        switch (parentType)
+        {
+            case nameof(Stack):
+                await _stackRepository.RemoveAllAsync(o => o.ImmediateConsistency());
+                break;
+            case nameof(Project):
+                await _projectRepository.RemoveAllAsync(o => o.ImmediateConsistency());
+                break;
+            default:
+                await _organizationRepository.RemoveAllAsync(o => o.ImmediateConsistency());
+                break;
+        }
     }
 
     private Task RunJobAsync() => _job.RunAsync(TestCancellationToken);

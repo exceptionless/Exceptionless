@@ -1,3 +1,4 @@
+using Exceptionless.Core.Billing;
 using Exceptionless.Core.Jobs;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Repositories;
@@ -32,7 +33,7 @@ public sealed class CleanupOrphanedDataConflictTests(ITestOutputHelper output, A
         await RunWithoutRefreshAsync(async () =>
         {
             await eventRepository.SaveAsync(events[0]);
-            await job.DeleteOrphanedEventsByStackAsync(new JobContext(TestCancellationToken));
+            await job.DeleteOrphanedEventsAsync(new JobContext(TestCancellationToken));
         });
 
         // Assert
@@ -108,8 +109,22 @@ public sealed class CleanupOrphanedDataConflictTests(ITestOutputHelper output, A
             Log);
     }
 
+    /// <summary>Adds events without a stack. Another organization, project and stack exist, because the job stops when an index is empty.</summary>
     private async Task<PersistentEvent[]> AddOrphanedEventsAsync(int count)
     {
+        var organizationRepository = GetService<IOrganizationRepository>();
+        var projectRepository = GetService<IProjectRepository>();
+        var stackRepository = GetService<IStackRepository>();
+        var organizationData = GetService<OrganizationData>();
+        var projectData = GetService<ProjectData>();
+        var stackData = GetService<StackData>();
+        var billingManager = GetService<BillingManager>();
+        var plans = GetService<BillingPlans>();
+        var organization = organizationData.GenerateOrganization(billingManager, plans, generateId: true);
+        await organizationRepository.AddAsync(organization, o => o.ImmediateConsistency());
+        var project = await projectRepository.AddAsync(projectData.GenerateProject(generateId: true, organizationId: organization.Id), o => o.ImmediateConsistency());
+        await stackRepository.AddAsync(stackData.GenerateStack(generateId: true, organizationId: organization.Id, projectId: project.Id), o => o.ImmediateConsistency());
+
         var eventData = GetService<EventData>();
         var eventRepository = GetService<IEventRepository>();
         var events = eventData.GenerateEvents(count, TestConstants.OrganizationId, TestConstants.ProjectId, ObjectId.GenerateNewId().ToString()).ToArray();
