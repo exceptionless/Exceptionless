@@ -1,3 +1,4 @@
+using System.Net;
 using Exceptionless.Core.Authorization;
 using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Models;
@@ -1071,5 +1072,68 @@ public sealed class TokenEndpointTests : IntegrationTestsBase
         var token = await _tokenRepository.GetByIdAsync(createdToken.Id);
         Assert.NotNull(token);
         Assert.Equal("Should not change", token.Notes);
+    }
+
+    [Fact]
+    public async Task GetProjectConfigAsync_TokenAddedAfterRejection_AcceptsToken()
+    {
+        // Arrange
+        string id = StringExtensions.GetNewToken();
+        await SendRequestAsync(r => r
+            .BearerToken(id)
+            .AppendPaths("projects", "config")
+            .StatusCodeShouldBeUnauthorized());
+        var utcNow = TimeProvider.GetUtcNow().UtcDateTime;
+        await _tokenRepository.AddAsync(new Token
+        {
+            Id = id,
+            OrganizationId = SampleDataService.TEST_ORG_ID,
+            ProjectId = SampleDataService.TEST_PROJECT_ID,
+            Type = TokenType.Access,
+            Scopes = [AuthorizationRoles.Client],
+            CreatedUtc = utcNow,
+            UpdatedUtc = utcNow
+        });
+
+        // Act
+        var configuration = await SendRequestAsAsync<ClientConfiguration>(r => r
+            .BearerToken(id)
+            .AppendPaths("projects", "config")
+            .StatusCodeShouldBeOk());
+
+        // Assert
+        Assert.NotNull(configuration);
+    }
+
+    [Theory]
+    [InlineData(1, true, HttpStatusCode.OK)]
+    [InlineData(-1, true, HttpStatusCode.Unauthorized)] // Expired
+    [InlineData(1, false, HttpStatusCode.Unauthorized)] // The user was deleted
+    public async Task GetCurrentUserAsync_UserToken_NeedsValidDateAndUser(int expiresInMinutes, bool userExists, HttpStatusCode expectedStatus)
+    {
+        // Arrange
+        var user = await GetService<IUserRepository>().GetByEmailAddressAsync(SampleDataService.TEST_USER_EMAIL);
+        Assert.NotNull(user);
+        var utcNow = TimeProvider.GetUtcNow().UtcDateTime;
+        var token = await _tokenRepository.AddAsync(new Token
+        {
+            Id = StringExtensions.GetNewToken(),
+            UserId = userExists ? user.Id : "000000000000000000000000",
+            AuthenticationVersion = user.AuthenticationVersion,
+            Type = TokenType.Authentication,
+            Scopes = [AuthorizationRoles.User],
+            ExpiresUtc = utcNow.AddMinutes(expiresInMinutes),
+            CreatedUtc = utcNow,
+            UpdatedUtc = utcNow
+        });
+
+        // Act
+        using var response = await SendRequestAsync(r => r
+            .BearerToken(token.Id)
+            .AppendPaths("users", "me")
+            .ExpectedStatus(expectedStatus));
+
+        // Assert
+        Assert.Equal(expectedStatus, response.StatusCode);
     }
 }
