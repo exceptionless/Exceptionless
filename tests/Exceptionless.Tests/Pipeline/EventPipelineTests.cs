@@ -1329,6 +1329,24 @@ public sealed class EventPipelineTests : IntegrationTestsBase
     }
 
     [Fact]
+    public async Task RunAsync_NewStackGetsTagBeforeItIsSearchable_KeepsOneStack()
+    {
+        // Arrange
+        var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
+        var project = _projectData.GenerateSampleProject();
+        PersistentEvent CreateEvent(string tag) => new() { Type = Event.KnownTypes.Log, Source = "shared", Date = TimeProvider.GetUtcNow(), Tags = [tag] };
+
+        // Act
+        var created = await _pipeline.RunAsync(CreateEvent("first"), organization, project);
+        var tagged = await _pipeline.RunAsync(CreateEvent("second"), organization, project);
+        var last = await _pipeline.RunAsync(CreateEvent("second"), organization, project);
+
+        // Assert
+        Assert.Equal([created.Event.StackId, created.Event.StackId], [tagged.Event.StackId, last.Event.StackId]);
+        Assert.False(last.IsNew);
+    }
+
+    [Fact]
     public async Task RunAsync_DifferentStackIdsWithSameSignature_PreservesBothStacks()
     {
         // Arrange
