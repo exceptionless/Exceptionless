@@ -7,6 +7,7 @@ namespace Exceptionless.Core.Pipeline;
 [Priority(60)]
 public class UpdateStatsAction : EventPipelineActionBase
 {
+    private const int MaxConcurrentStacks = 10;
     private readonly StackService _stackService;
 
     public UpdateStatsAction(StackService stackService, AppOptions options, ILoggerFactory loggerFactory) : base(options, loggerFactory)
@@ -23,9 +24,12 @@ public class UpdateStatsAction : EventPipelineActionBase
 
     public override async Task ProcessBatchAsync(ICollection<EventContext> contexts)
     {
+        // Each stack has its own counters and handles its own errors, so there is no need to wait for one before starting the next.
         var stacks = contexts.Where(c => !c.IsNew).GroupBy(c => c.Event.StackId);
-        foreach (var stackGroup in stacks)
-            await IncrementEventCountersAsync(stackGroup);
+
+        // This does not use several threads, because the in-memory cache loses changes to a list that way.
+        foreach (var stackGroups in stacks.Chunk(MaxConcurrentStacks))
+            await Task.WhenAll(stackGroups.Select(IncrementEventCountersAsync));
     }
 
     private async Task IncrementEventCountersAsync(IGrouping<string, EventContext> stackGroup)
