@@ -50,4 +50,20 @@ public sealed class EventPostServiceTests : IntegrationTestsBase
         Assert.Equal(0, (await _eventQueue.GetQueueStatsAsync()).Enqueued);
         Assert.Empty(await _storage.GetFileListAsync(cancellationToken: TestCancellationToken));
     }
+
+    [Fact]
+    public async Task GetEventPostPayloadAsync_PayloadLargerThanCopyBuffer_ReturnsSavedBytes()
+    {
+        // Arrange
+        byte[] payload = new byte[300_001];
+        new Random(1).NextBytes(payload);
+        using var stream = new MemoryStream(payload);
+        await _storage.SaveFileAsync("large.payload", stream, TestCancellationToken);
+
+        // Act
+        byte[]? result = await _eventPostService.GetEventPostPayloadAsync("large.payload");
+
+        // Assert
+        Assert.Equal(payload, result);
+    }
 }
