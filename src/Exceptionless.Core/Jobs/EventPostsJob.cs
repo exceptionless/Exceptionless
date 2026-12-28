@@ -73,7 +73,7 @@ public class EventPostsJob : QueueJobBase<EventPost>
         AppDiagnostics.PostsMessageSize.Record(payload.LongLength);
         if (payload.LongLength > _maximumEventPostFileSize)
         {
-            await Task.WhenAll(AppDiagnostics.PostsCompleteTime.TimeAsync(() => entry.CompleteAsync()), projectTask, organizationTask);
+            await Task.WhenAll(CompleteEntryAsync(entry, ep, _timeProvider.GetUtcNow().UtcDateTime), projectTask, organizationTask);
             return JobResult.FailedWithMessage($"Unable to process payload '{payloadPath}' ({payload.LongLength} bytes): Maximum event post size limit ({_appOptions.MaximumEventPostSize} bytes) reached.");
         }
 
@@ -332,7 +332,8 @@ public class EventPostsJob : QueueJobBase<EventPost>
                 using var stream = new MemoryStream(ev.GetBytes(_serializer));
 
                 // Put this single event back into the queue so we can retry it separately.
-                await _eventPostService.EnqueueAsync(new EventPost(false)
+                // The original payload is deleted afterwards, so keep the new one if it could not be queued.
+                var result = await _eventPostService.SaveAndEnqueueAsync(new EventPost(false)
                 {
                     ApiVersion = ep.ApiVersion,
                     CharSet = Encoding.UTF8.WebName,
@@ -343,7 +344,10 @@ public class EventPostsJob : QueueJobBase<EventPost>
                     OrganizationId = ep.OrganizationId ?? project.OrganizationId,
                     ProjectId = ep.ProjectId ?? project.Id,
                     UserAgent = ep.UserAgent
-                }, stream);
+                }, stream, keepFilesWhenNotQueued: true);
+
+                if (!result.IsQueued)
+                    throw new InvalidOperationException("Unable to queue the event for a retry.");
             }
             catch (Exception ex)
             {
