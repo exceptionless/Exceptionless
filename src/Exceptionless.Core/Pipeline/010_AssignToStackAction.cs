@@ -145,7 +145,7 @@ public class AssignToStackAction : EventPipelineActionBase
         foreach (var ctx in contexts.Where(c => String.IsNullOrEmpty(c.Event.StackId)))
         {
             // only add default signature info if no other signature info has been added
-            if (ctx.StackSignatureData.Count == 0)
+            if (ctx.StackSignatureData.Count is 0)
             {
                 ctx.StackSignatureData.AddItemIfNotEmpty("Type", ctx.Event.Type);
                 ctx.StackSignatureData.AddItemIfNotEmpty("Source", ctx.Event.Source);
