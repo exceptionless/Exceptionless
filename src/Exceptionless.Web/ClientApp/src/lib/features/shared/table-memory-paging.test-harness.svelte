@@ -4,7 +4,7 @@
 
     import DataTablePager from '#comp/data-table/data-table-pager.svelte';
 
-    import { getSharedTableOptions, type TableMemoryPagingParameters } from './table.svelte';
+    import { getSharedTableOptions, type TableMemoryPagingParameters, withClientSortedRowModel } from './table.svelte';
 
     interface Props {
         page?: number;
@@ -23,10 +23,14 @@
             columnPersistenceKey: 'table-memory-paging-test',
             columns: [
                 {
-                    accessorKey: 'id',
+                    accessorFn: (row) => Number(row.id),
                     id: 'id'
                 }
             ],
+            configureOptions: (options) => ({
+                ...withClientSortedRowModel(options),
+                manualSorting: false
+            }),
             paginationStrategy: 'memory',
             get queryData() {
                 return rows;
@@ -36,6 +40,7 @@
     );
 </script>
 
+<button onclick={() => table.getColumn('id')?.toggleSorting(true)}>Sort descending</button>
 <DataTablePager bind:value={queryParameters.limit!} {table} />
 <output aria-label="Visible rows">
     {table
