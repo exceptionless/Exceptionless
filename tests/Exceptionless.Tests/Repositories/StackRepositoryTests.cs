@@ -98,7 +98,9 @@ public sealed class StackRepositoryTests : IntegrationTestsBase
     {
         // Arrange
         Stack GenerateStack(string signatureHash, string projectId = TestConstants.ProjectId) => _stackData.GenerateStack(generateId: true, projectId: projectId, organizationId: TestConstants.OrganizationId, signatureHash: signatureHash);
-        await _repository.AddAsync([GenerateStack("uncached"), GenerateStack("shared"), GenerateStack("shared"), GenerateStack("other-project", TestConstants.ProjectIdWithNoRoles)], o => o.ImmediateConsistency());
+        // More stacks share a signature than there are signatures to look up, so the search returns more than one page.
+        var sharedStacks = Enumerable.Range(0, 5).Select(_ => GenerateStack("shared"));
+        await _repository.AddAsync([.. sharedStacks, GenerateStack("uncached"), GenerateStack("other-project", TestConstants.ProjectIdWithNoRoles)], o => o.ImmediateConsistency());
         await _repository.AddAsync(GenerateStack("cached"), o => o.ImmediateConsistency().Cache());
         string[] signatureHashes = ["cached", "uncached", "uncached", "shared", "missing", "other-project"];
 

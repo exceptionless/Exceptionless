@@ -784,7 +784,8 @@ public sealed class EventPipelineTests : IntegrationTestsBase
         var known = await _pipeline.RunAsync(Enumerable.Range(0, 12).Select(i => CreateEvent($"known-{i}")).ToList(), organization, project);
         var knownStackIds = known.ToDictionary(c => c.Event.Source!, c => c.Event.StackId);
         await RefreshDataAsync();
-        await GetService<ICacheClient>().RemoveAllAsync();
+        var cache = GetService<ICacheClient>();
+        await cache.RemoveAllAsync();
         await _pipeline.RunAsync([CreateEvent("known-0"), CreateEvent("known-1")], organization, project);
 
         var events = new List<PersistentEvent> { CreateEvent("unrelated", knownStackIds["known-2"]) };
@@ -860,7 +861,10 @@ public sealed class EventPipelineTests : IntegrationTestsBase
         var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
         var project = _projectData.GenerateSampleProject();
         var lockProvider = new Mock<ILockProvider>();
-        var action = new AssignToStackAction(_stackRepository, GetService<FormattingPluginManager>(), GetService<IMessagePublisher>(), GetService<AppOptions>(), lockProvider.Object, Log);
+        var formatting = GetService<FormattingPluginManager>();
+        var publisher = GetService<IMessagePublisher>();
+        var options = GetService<AppOptions>();
+        var action = new AssignToStackAction(_stackRepository, formatting, publisher, options, lockProvider.Object, Log);
         var contexts = Enumerable.Range(0, 3)
             .Select(_ => _eventData.GenerateEvent(organizationId: organization.Id, projectId: project.Id, occurrenceDate: TimeProvider.GetUtcNow(), generateTags: false, generateData: false, type: Event.KnownTypes.Log, source: "locked"))
             .Select(ev => new EventContext(ev, organization, project))
@@ -889,7 +893,11 @@ public sealed class EventPipelineTests : IntegrationTestsBase
             await Task.Yield();
             throw new DocumentException("Elasticsearch is not available");
         });
-        var action = new AssignToStackAction(repository.Object, GetService<FormattingPluginManager>(), GetService<IMessagePublisher>(), GetService<AppOptions>(), GetService<ILockProvider>(), Log);
+        var formatting = GetService<FormattingPluginManager>();
+        var publisher = GetService<IMessagePublisher>();
+        var options = GetService<AppOptions>();
+        var lockProvider = GetService<ILockProvider>();
+        var action = new AssignToStackAction(repository.Object, formatting, publisher, options, lockProvider, Log);
         var contexts = Enumerable.Range(0, 40)
             .Select(i => _eventData.GenerateEvent(organizationId: organization.Id, projectId: project.Id, occurrenceDate: TimeProvider.GetUtcNow(), generateTags: false, generateData: false, type: Event.KnownTypes.Log, source: $"source-{i}"))
             .Select(ev => new EventContext(ev, organization, project))
