@@ -920,6 +920,33 @@ public sealed class EventPipelineTests : IntegrationTestsBase
     }
 
     [Fact]
+    public async Task ProcessBatchAsync_StackIsLocked_OnlyFailsThatEvent()
+    {
+        // Arrange
+        var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
+        var project = _projectData.GenerateSampleProject();
+        var innerLockProvider = GetService<ILockProvider>();
+        int attempts = 0;
+        var lockProvider = new Mock<ILockProvider>();
+        lockProvider.Setup(p => p.TryAcquireAsync(It.IsAny<string>(), It.IsAny<TimeSpan?>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
+            .Returns<string, TimeSpan?, bool, CancellationToken>((resource, expires, releaseOnDispose, cancellationToken) => Interlocked.Increment(ref attempts) == 1
+                ? Task.FromResult<ILock?>(null)
+                : innerLockProvider.TryAcquireAsync(resource, expires, releaseOnDispose, cancellationToken));
+        var action = ActivatorUtilities.CreateInstance<AssignToStackAction>(GetService<IServiceProvider>(), lockProvider.Object);
+        var contexts = new[] { "locked", "valid" }
+            .Select(source => _eventData.GenerateEvent(organizationId: organization.Id, projectId: project.Id, occurrenceDate: TimeProvider.GetUtcNow(), generateTags: false, generateData: false, type: Event.KnownTypes.Log, source: source))
+            .Select(ev => new EventContext(ev, organization, project))
+            .ToList();
+
+        // Act
+        await action.ProcessBatchAsync(contexts);
+
+        // Assert
+        Assert.Equal([true, false], contexts.Select(c => c.HasError));
+        Assert.Equal([false, true], contexts.Select(c => !String.IsNullOrEmpty(c.Event.StackId)));
+    }
+
+    [Fact]
     public async Task RunAsync_UnknownStackIdInBatch_OnlyFailsThatEvent()
     {
         // Arrange
