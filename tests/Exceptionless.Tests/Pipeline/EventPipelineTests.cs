@@ -441,6 +441,35 @@ public sealed class EventPipelineTests : IntegrationTestsBase
     }
 
     [Fact]
+    public async Task EventBatchProcessingAsync_StackOfNewSessionCannotBeLoaded_UpdatesExistingSession()
+    {
+        // Arrange
+        var startDate = DateTimeOffset.Now.Subtract(TimeSpan.FromMinutes(5));
+        var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
+        var project = _projectData.GenerateSampleProject();
+        await _pipeline.RunAsync(GenerateEvent(startDate, sessionId: "existing-session"), organization, project);
+        await RefreshDataAsync();
+
+        var stackRepository = new Mock<IStackRepository>();
+        stackRepository.Setup(r => r.GetStackBySignatureHashAsync(project.Id, It.IsAny<string>())).ThrowsAsync(new DocumentException("Elasticsearch is not available"));
+        var services = GetService<IServiceProvider>();
+        var assignToStack = ActivatorUtilities.CreateInstance<AssignToStackAction>(services, stackRepository.Object);
+        var plugin = ActivatorUtilities.CreateInstance<SessionPlugin>(services, assignToStack);
+
+        // Act
+        await plugin.EventBatchProcessingAsync([
+            new EventContext(GenerateEvent(startDate.AddSeconds(10), sessionId: "new-session"), organization, project),
+            new EventContext(GenerateEvent(startDate.AddSeconds(10), sessionId: "existing-session"), organization, project)
+        ]);
+        await RefreshDataAsync();
+
+        // Assert
+        var results = await _eventRepository.GetAllAsync(o => o.PageLimit(10));
+        var sessionStart = Assert.Single(results.Documents, e => e.IsSessionStart());
+        Assert.Equal(("existing-session", 10m), (sessionStart.GetSessionId(), sessionStart.Value));
+    }
+
+    [Fact]
     public async Task EventBatchProcessingAsync_UpdateFailsAfterSavingSessionEnd_DoesNotReopenSession()
     {
         // Arrange

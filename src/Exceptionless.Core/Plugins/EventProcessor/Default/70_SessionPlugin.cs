@@ -326,7 +326,18 @@ public sealed class SessionPlugin : EventProcessorPluginBase
         }
 
         if (_assignToStack.Enabled && startEventContexts.Count > 0)
-            await _assignToStack.ProcessBatchAsync(startEventContexts);
+        {
+            try
+            {
+                await _assignToStack.ProcessBatchAsync(startEventContexts);
+            }
+            catch (Exception ex)
+            {
+                // The sessions that already exist still have to be updated.
+                _logger.LogError(ex, "Unable to assign session start events to stacks: {Message}", ex.Message);
+                return failedSessionIds;
+            }
+        }
 
         foreach (var context in startEventContexts.Where(c => c.HasError))
             _logger.LogError(context.Exception, "Unable to assign session start event to a stack: {Message}", context.ErrorMessage);
