@@ -27,7 +27,6 @@ using Foundatio.Repositories.Extensions;
 using Foundatio.Serializer;
 using Foundatio.Storage;
 using McSherry.SemanticVersioning;
-using Microsoft.Extensions.DependencyInjection;
 using Moq;
 using Xunit;
 using DataDictionary = Exceptionless.Core.Models.DataDictionary;
