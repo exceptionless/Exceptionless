@@ -53,7 +53,7 @@ public class ProjectRepository : RepositoryOwnedByOrganization<Project>, IProjec
 
     public async Task<IReadOnlyDictionary<string, long>> GetCountsByOrganizationIdsAsync(IReadOnlyCollection<string> organizationIds)
     {
-        if (organizationIds.Count == 0)
+        if (organizationIds.Count is 0)
             return new Dictionary<string, long>();
 
         var result = await CountAsync(q => q.Organization(organizationIds).AggregationsExpression($"terms:(organization_id~{organizationIds.Count})"));
