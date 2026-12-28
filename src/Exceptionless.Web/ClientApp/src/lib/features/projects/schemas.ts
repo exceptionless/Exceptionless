@@ -1,4 +1,4 @@
-import { custom, type infer as Infer, object, string } from 'zod';
+import { custom, type infer as Infer, object, string, enum as zodEnum } from 'zod';
 
 import {
     UpdateProjectSchema as GeneratedUpdateProjectSchema,
@@ -32,6 +32,19 @@ export const AddProjectSchema = NewProjectSchema.extend({
 
 export const UpdateProjectSchema = GeneratedUpdateProjectSchema.partial();
 export type UpdateProjectFormData = Infer<typeof UpdateProjectSchema>;
+
+export const ProjectEventLimitSchema = object({
+    type: zodEnum(['none', 'fixed', 'percent']),
+    value: string()
+}).superRefine(({ type, value }, context) => {
+    const limit = value.trim() ? Number(value) : NaN;
+    if (type === 'fixed' && !(Number.isInteger(limit) && limit >= 1 && limit <= 2_147_483_647)) {
+        context.addIssue({ code: 'custom', message: 'Enter a whole number of at least 1.', path: ['value'] });
+    } else if (type === 'percent' && !(limit > 0 && limit <= 100)) {
+        context.addIssue({ code: 'custom', message: 'Enter a percentage above 0 and up to 100.', path: ['value'] });
+    }
+});
+export type ProjectEventLimitFormData = Infer<typeof ProjectEventLimitSchema>;
 
 export const SourceMapUploadSchema = object({
     file: custom<File | null>((value) => typeof File !== 'undefined' && value instanceof File, 'Source map file is required'),
