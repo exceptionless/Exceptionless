@@ -11,6 +11,7 @@ using Exceptionless.Web.Api.Results;
 using Exceptionless.Web.Models;
 using Foundatio.Jobs;
 using Foundatio.Repositories;
+using Foundatio.Repositories.Elasticsearch;
 using Foundatio.Repositories.Models;
 using Xunit;
 
@@ -1661,6 +1662,34 @@ public sealed class SavedViewEndpointTests : IntegrationTestsBase
 
         Assert.Contains(organizationPreferences, preference => preference.OrganizationId == SampleDataService.TEST_ORG_ID && preference.DefaultSavedViewId == privateView.Id);
         Assert.NotNull(organization);
+        Assert.Equal(sharedView.Id, organization.DefaultSavedViewId);
+    }
+
+    [Fact]
+    public async Task PutSavedViewDefaults_ConcurrentOrganizationRename_PreservesTheRename()
+    {
+        // Arrange
+        var sharedView = await CreateSavedViewAsync("Concurrent Home", "status:open", "events");
+        Assert.NotNull(sharedView);
+
+        // The saved view is read after the organization is loaded, so this renames the organization in the middle of the request.
+        var savedViewRepository = Assert.IsAssignableFrom<ElasticRepositoryBase<SavedView>>(_savedViewRepository);
+        using var handler = savedViewRepository.BeforeGet.AddHandler(async (_, _) =>
+            await _organizationRepository.PatchAsync(SampleDataService.TEST_ORG_ID, new PartialPatch(new { name = "Renamed" }), o => o.ImmediateConsistency()));
+
+        // Act
+        await SendRequestAsync(r => r
+            .Put()
+            .AsGlobalAdminUser()
+            .AppendPaths("organizations", SampleDataService.TEST_ORG_ID, "saved-view-defaults", "organization")
+            .Content(new UpdateSavedViewDefault { SavedViewId = sharedView.Id })
+            .StatusCodeShouldBeOk()
+        );
+
+        // Assert
+        var organization = await _organizationRepository.GetByIdAsync(SampleDataService.TEST_ORG_ID, o => o.Cache());
+        Assert.NotNull(organization);
+        Assert.Equal("Renamed", organization.Name);
         Assert.Equal(sharedView.Id, organization.DefaultSavedViewId);
     }
 

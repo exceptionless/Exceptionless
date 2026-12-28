@@ -1,10 +1,13 @@
 using Exceptionless.Core.Billing;
+using Exceptionless.Core.Messaging.Models;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Repositories;
 using Exceptionless.Core.Repositories.Queries;
 using Exceptionless.Tests.Utility;
 using Foundatio.Caching;
 using Foundatio.Repositories;
+using Foundatio.Repositories.Elasticsearch;
+using Foundatio.Repositories.Models;
 using Xunit;
 using LogLevel = Microsoft.Extensions.Logging.LogLevel;
 
@@ -241,6 +244,49 @@ public sealed class OrganizationRepositoryTests : IntegrationTestsBase
         // Assert
         var names = results.Documents.Select(d => d.Name).ToList();
         Assert.Equal(names.OrderBy(n => n), names);
+    }
+
+    [Theory]
+    [InlineData("000000000000000000000001", null, true)]
+    [InlineData("000000000000000000000002", "000000000000000000000002", false)]
+    public async Task ClearDefaultSavedViewAsync_OrganizationChangedAfterLoad_ClearsOnlyTheGivenView(string storedDefaultId, string? expectedDefaultId, bool isCleared)
+    {
+        // Arrange
+        const string deletedViewId = "000000000000000000000001";
+        var loaded = await _repository.AddAsync(new Organization { Name = "Test Organization", PlanId = _plans.FreePlan.Id, DefaultSavedViewId = deletedViewId }, o => o.ImmediateConsistency().Cache());
+        await _repository.PatchAsync(loaded.Id, new PartialPatch(new { name = "Renamed", default_saved_view_id = storedDefaultId }), o => o.ImmediateConsistency());
+
+        var messages = new List<ExtendedEntityChanged>();
+        var repository = Assert.IsAssignableFrom<ElasticRepositoryBase<Organization>>(_repository);
+        using var handler = repository.BeforePublishEntityChanged.AddSyncHandler((_, args) => messages.Add(ExtendedEntityChanged.Create(args.Message, false)));
+
+        // Act
+        bool result = await _repository.ClearDefaultSavedViewAsync(loaded, [deletedViewId]);
+
+        // Assert
+        Assert.Equal(isCleared, result);
+        var stored = await _repository.GetByIdAsync(loaded.Id, o => o.Cache());
+        Assert.NotNull(stored);
+        Assert.Equal("Renamed", stored.Name);
+        Assert.Equal(expectedDefaultId, stored.DefaultSavedViewId);
+
+        // The web socket broker drops entity changes without an organization id.
+        Assert.Equal(isCleared ? [loaded.Id] : [], messages.Select(message => message.OrganizationId));
+    }
+
+    [Fact]
+    public async Task SetDefaultSavedViewAsync_WithoutSavedView_RemovesTheDefault()
+    {
+        // Arrange
+        var organization = await _repository.AddAsync(new Organization { Name = "Test Organization", PlanId = _plans.FreePlan.Id, DefaultSavedViewId = "000000000000000000000001" }, o => o.ImmediateConsistency().Cache());
+
+        // Act
+        await _repository.SetDefaultSavedViewAsync(organization, null);
+
+        // Assert
+        var stored = await _repository.GetByIdAsync(organization.Id, o => o.Cache());
+        Assert.NotNull(stored);
+        Assert.Null(stored.DefaultSavedViewId);
     }
 
     [Fact]

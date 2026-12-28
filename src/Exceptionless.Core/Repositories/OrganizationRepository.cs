@@ -114,6 +114,45 @@ public class OrganizationRepository : RepositoryBase<Organization>, IOrganizatio
         return FindAsync(q => query, options);
     }
 
+    public Task<bool> SetDefaultSavedViewAsync(Organization organization, string? savedViewId)
+    {
+        ArgumentNullException.ThrowIfNull(organization);
+
+        return PatchDefaultSavedViewAsync(organization, new PartialPatch(new Dictionary<string, object?> { [InferField(o => o.DefaultSavedViewId)] = savedViewId }));
+    }
+
+    /// <summary>Clears the default saved view if it is one of the given saved views.</summary>
+    public Task<bool> ClearDefaultSavedViewAsync(Organization organization, IReadOnlyCollection<string> savedViewIds)
+    {
+        ArgumentNullException.ThrowIfNull(organization);
+        ArgumentNullException.ThrowIfNull(savedViewIds);
+
+        // Compare with the stored value, so a default that was chosen after the organization was loaded is kept.
+        const string script = @"
+if (params.savedViewIds.contains(ctx._source.default_saved_view_id)) {
+  ctx._source.remove('default_saved_view_id');
+} else {
+  ctx.op = 'noop';
+}";
+
+        return PatchDefaultSavedViewAsync(organization, new ScriptPatch(script.TrimScript())
+        {
+            Params = new Dictionary<string, object>(1) { { "savedViewIds", savedViewIds } }
+        });
+    }
+
+    private async Task<bool> PatchDefaultSavedViewAsync(Organization organization, IPatchOperation operation)
+    {
+        // Patch only this field, because saving a stale copy of the organization would undo a concurrent change to it.
+        // An id-only patch notification has no organization id, so web socket clients never receive it; publish the
+        // change with the organization instead. Clients refetch when notified, so it must be searchable first.
+        bool modified = await PatchAsync(organization.Id, operation, o => o.ImmediateConsistency().Notifications(false));
+        if (modified)
+            await PublishChangeTypeMessageAsync(ChangeType.Saved, organization);
+
+        return modified;
+    }
+
     internal const int BillingPlanStatsPageLimit = 250;
 
     public async Task<BillingPlanStats> GetBillingPlanStatsAsync()
