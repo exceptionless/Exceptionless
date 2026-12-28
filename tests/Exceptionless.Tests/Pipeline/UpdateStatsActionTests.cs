@@ -107,6 +107,24 @@ public sealed class UpdateStatsActionTests : TestWithServices
         Assert.Equal(5, stack.TotalOccurrences);
     }
 
+    [Fact]
+    public async Task ProcessBatchAsync_StacksCannotBeListedForSave_FailsTheirEvents()
+    {
+        // Arrange
+        var startUtc = new DateTimeOffset(2026, 1, 15, 12, 0, 0, TimeSpan.Zero);
+        var stack = new Stack { Id = ObjectId.GenerateNewId().ToString(), TotalOccurrences = 5 };
+        var newStack = new Stack { Id = ObjectId.GenerateNewId().ToString(), TotalOccurrences = 1 };
+        var contexts = new List<EventContext> { CreateContext(stack, startUtc), CreateContext(newStack, startUtc, isNew: true) };
+        await _cache.SetAsync(StackService.GetStackOccurrenceSetCacheKey(), "not a list");
+
+        // Act
+        await _action.ProcessBatchAsync(contexts);
+
+        // Assert
+        Assert.Equal([true, false], contexts.Select(c => c.HasError));
+        Assert.Equal(5, stack.TotalOccurrences);
+    }
+
     private EventContext CreateContext(Stack stack, DateTimeOffset date, bool isNew = false)
     {
         return new EventContext(new PersistentEvent { StackId = stack.Id, Date = date }, _organization, _project) { Stack = stack, IsNew = isNew };
