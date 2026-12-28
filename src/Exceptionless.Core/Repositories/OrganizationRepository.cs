@@ -129,15 +129,19 @@ public class OrganizationRepository : RepositoryBase<Organization>, IOrganizatio
 
         // Compare with the stored value, so a default that was chosen after the organization was loaded is kept.
         const string script = @"
-if (params.savedViewIds.contains(ctx._source.default_saved_view_id)) {
-  ctx._source.remove('default_saved_view_id');
+if (params.savedViewIds.contains(ctx._source[params.field])) {
+  ctx._source.remove(params.field);
 } else {
   ctx.op = 'noop';
 }";
 
         return PatchDefaultSavedViewAsync(organization, new ScriptPatch(script.TrimScript())
         {
-            Params = new Dictionary<string, object>(1) { { "savedViewIds", savedViewIds } }
+            Params = new Dictionary<string, object>(2)
+            {
+                { "field", InferField(o => o.DefaultSavedViewId) },
+                { "savedViewIds", savedViewIds }
+            }
         });
     }
 

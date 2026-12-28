@@ -606,6 +606,7 @@ public partial class SavedViewHandler(
             if (organization?.DefaultSavedViewId is null || !deletedIds.Contains(organization.DefaultSavedViewId))
                 continue;
 
+            // The result is not needed: false means another default was chosen in the meantime, so there is nothing to clear.
             await organizationRepository.ClearDefaultSavedViewAsync(organization, deletedIds);
         }
     }

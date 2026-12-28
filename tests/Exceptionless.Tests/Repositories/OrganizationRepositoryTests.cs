@@ -274,19 +274,24 @@ public sealed class OrganizationRepositoryTests : IntegrationTestsBase
         Assert.Equal(isCleared ? [loaded.Id] : [], messages.Select(message => message.OrganizationId));
     }
 
-    [Fact]
-    public async Task SetDefaultSavedViewAsync_WithoutSavedView_RemovesTheDefault()
+    [Theory]
+    [InlineData("000000000000000000000002")]
+    [InlineData(null)]
+    public async Task SetDefaultSavedViewAsync_OrganizationChangedAfterLoad_ChangesOnlyTheDefault(string? savedViewId)
     {
         // Arrange
         var organization = await _repository.AddAsync(new Organization { Name = "Test Organization", PlanId = _plans.FreePlan.Id, DefaultSavedViewId = "000000000000000000000001" }, o => o.ImmediateConsistency().Cache());
+        await _repository.PatchAsync(organization.Id, new PartialPatch(new { name = "Renamed" }), o => o.ImmediateConsistency());
 
         // Act
-        await _repository.SetDefaultSavedViewAsync(organization, null);
+        bool result = await _repository.SetDefaultSavedViewAsync(organization, savedViewId);
 
         // Assert
+        Assert.True(result);
         var stored = await _repository.GetByIdAsync(organization.Id, o => o.Cache());
         Assert.NotNull(stored);
-        Assert.Null(stored.DefaultSavedViewId);
+        Assert.Equal("Renamed", stored.Name);
+        Assert.Equal(savedViewId, stored.DefaultSavedViewId);
     }
 
     [Fact]
