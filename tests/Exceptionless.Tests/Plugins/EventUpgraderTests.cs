@@ -1,5 +1,5 @@
+using System.Text;
 using System.Text.Json;
-using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Plugins.EventParser;
 using Exceptionless.Core.Plugins.EventUpgrader;
 using Exceptionless.Tests.Utility;
@@ -31,7 +31,7 @@ public sealed class EventUpgraderTests : TestWithServices
         string expectedContent = File.ReadAllText(Path.ChangeExtension(errorFilePath, ".expected.json"));
         JsonAssert.AssertJsonEquivalent(expectedContent, ctx.Documents.First().ToFormattedString(_jsonOptions));
 
-        var events = _parser.ParseEvents(ctx.Documents.ToFormattedString(_jsonOptions), 2, "exceptionless/2.0.0.0");
+        var events = _parser.ParseEvents(Encoding.UTF8.GetBytes(ctx.Documents.ToFormattedString(_jsonOptions)), Encoding.UTF8, 2, "exceptionless/2.0.0.0");
         Assert.Single(events);
     }
 

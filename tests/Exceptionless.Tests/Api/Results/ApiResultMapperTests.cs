@@ -1,6 +1,5 @@
 using Exceptionless.Web.Api.Results;
 using Foundatio.Mediator;
-using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Xunit;
 

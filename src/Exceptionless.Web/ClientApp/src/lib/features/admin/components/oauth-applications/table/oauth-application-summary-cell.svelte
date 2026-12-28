@@ -1,10 +1,11 @@
 <script lang="ts">
-    import type { OAuthApplication } from '$features/admin/models';
-
     import { resolve } from '$app/paths';
-    import TimeAgo from '$comp/formatters/time-ago.svelte';
-    import { A } from '$comp/typography';
-    import { Badge } from '$comp/ui/badge';
+
+    import type { OAuthApplication } from '#features/admin/models.ts';
+
+    import TimeAgo from '#comp/formatters/time-ago.svelte';
+    import { A } from '#comp/typography/index.ts';
+    import { Badge } from '#comp/ui/badge/index.ts';
 
     interface Props {
         application: OAuthApplication;
@@ -19,8 +20,10 @@
             id: application.id
         })}
         class="font-medium"
-        title={application.name}>{application.name}</A
+        title={application.name}
     >
+        {application.name}
+    </A>
     <div class="text-muted-foreground text-xs">Updated <TimeAgo value={application.updated_utc} /></div>
     {#if application.is_disabled}
         <Badge variant="outline">Disabled</Badge>

@@ -1,7 +1,7 @@
-import type { EventSummaryModel } from '$features/events/components/summary';
-
 import { render, screen } from '@testing-library/svelte';
 import { describe, expect, it } from 'vitest';
+
+import type { EventSummaryModel } from '#features/events/components/summary/index.ts';
 
 import SessionDurationCell from './session-duration-cell.svelte';
 
@@ -15,6 +15,7 @@ describe('SessionDurationCell', () => {
             date: '2026-08-17T00:00:00Z',
             id: 'event-id',
             project_id: 'project-id',
+            stack_id: 'stack-id',
             tags: [],
             template_key: 'event-session-summary'
         };

@@ -1,11 +1,16 @@
 import type { Locator, Page, Request } from '@playwright/test';
 
 import { expect, test } from '../fixtures/e2e-test';
+import { isApplicationApiRequest, trackPendingApiRequests } from '../support/api-request-monitor';
+import { seedRepresentativeEvent } from '../support/event-data';
 import { ExceptionlessE2EJourney } from '../support/exceptionless-journey';
-import { getVisibleText } from '../support/page-helpers';
+import { getHistoryPageState, getVisibleText } from '../support/page-helpers';
+import { installWebSocketTestHarness, waitForWebSocketConnection } from '../support/web-socket';
 
 test('home navigation honors personal and organization saved views and survives deletion', async ({ e2eApi, e2eScenario, page, request }) => {
     // Arrange
+    await installWebSocketTestHarness(page);
+    const pendingApiRequests = trackPendingApiRequests(page);
     const failedApiRequests = captureFailedApiRequests(page);
     const savedViewListLimits: string[] = [];
     page.on('request', (request) => {
@@ -16,11 +21,14 @@ test('home navigation honors personal and organization saved views and survives 
     });
     const journey = ExceptionlessE2EJourney.fromScenario(page, e2eApi, e2eScenario);
     const viewName = `E2E Home ${journey.run.slice(-36)}`;
+    // New organizations without events land on client setup; give this one an event so it lands on Stacks.
+    await seedRepresentativeEvent(e2eApi, e2eScenario.userToken, e2eScenario);
     const viewSlug = savedViewSlug(viewName);
 
     // Act & Assert: each step exercises and verifies a home-view transition.
     await test.step('fall back to the first Stacks saved view when no default is configured', async () => {
         // Act
+        await pendingApiRequests.waitForPendingRequests();
         await page.goto('/');
         // Assert
         await expect(page).toHaveURL(/\/stack\/all(?:[?#]|$)/);
@@ -31,6 +39,7 @@ test('home navigation honors personal and organization saved views and survives 
     await test.step('prefer the personal saved view', async () => {
         // Arrange
         await journey.submitRepresentativeEvent();
+        await pendingApiRequests.waitForPendingRequests();
         await page.goto(`/event?reference=${encodeURIComponent(journey.referenceId)}&time=all`);
         await expect(getVisibleText(page, journey.message)).toBeVisible({ timeout: 30_000 });
 
@@ -54,10 +63,14 @@ test('home navigation honors personal and organization saved views and survives 
         await expect(page.getByRole('heading', { name: viewName })).toBeVisible({ timeout: 30_000 });
 
         // Act
+        await waitForWebSocketConnection(page);
+        await pendingApiRequests.waitForPendingRequests();
+        const homeViewRefresh = waitForCurrentUserRefresh(page);
         await openViewMenu(page);
         await page.getByRole('menuitem', { name: 'Set as my home view' }).click();
         // Assert
         await expect(page.getByText(`"${viewName}" is now your home view.`)).toBeVisible();
+        await homeViewRefresh;
 
         await expect
             .poll(
@@ -73,6 +86,7 @@ test('home navigation honors personal and organization saved views and survives 
             .toBe(true);
 
         // Act
+        await pendingApiRequests.waitForPendingRequests();
         await page.goto('/');
         // Assert
         await expect(page).toHaveURL(new RegExp(`/event/${escapeRegExp(viewSlug)}(?:[?#]|$)`));
@@ -86,16 +100,24 @@ test('home navigation honors personal and organization saved views and survives 
         await expect(page.getByText(`"${viewName}" is now the organization home view.`)).toBeVisible();
 
         // Act
+        await waitForWebSocketConnection(page);
+        await pendingApiRequests.waitForPendingRequests();
+        const homeViewRefresh = waitForCurrentUserRefresh(page);
         await openViewMenu(page);
         await page.getByRole('menuitem', { name: 'Clear my home view' }).click();
         // Assert
         await expect(page.getByText('Personal home view cleared.')).toBeVisible();
+        await homeViewRefresh;
 
         // Act
+        await pendingApiRequests.waitForPendingRequests();
         await page.goto('/');
         // Assert
         await expect(page).toHaveURL(new RegExp(`/event/${escapeRegExp(viewSlug)}(?:[?#]|$)`));
     });
+
+    // Assert: switching home views reuses in-flight requests instead of cancelling them.
+    expect(failedApiRequests).toEqual([]);
 
     await test.step('clear deleted defaults and return to the first Stacks saved view', async () => {
         // Act
@@ -113,20 +135,21 @@ test('home navigation honors personal and organization saved views and survives 
             },
             { organizationId: e2eScenario.organizationId, token: e2eScenario.userToken, viewName }
         );
-        // Assert
+        // Assert: the open view no longer exists, so its page returns to the unfiltered list.
         expect(deletion).toBe(202);
+        await expect(page).toHaveURL(/\/event(?:[?#]|$)/, { timeout: 30_000 });
+        await expect(page.getByText('This view was deleted.')).toBeVisible();
 
         // Act
+        await pendingApiRequests.waitForPendingRequests();
         await page.goto('/');
         // Assert
         await expect(page).toHaveURL(/\/stack\/all(?:[?#]|$)/);
     });
-
-    // Assert
-    expect(failedApiRequests).toEqual([]);
 });
 
 test('saved view navigation order is personal, persistent, and resettable', async ({ e2eScenario, page, request }) => {
+    const pendingApiRequests = trackPendingApiRequests(page);
     const failedApiRequests = captureFailedApiRequests(page);
     const suffix = e2eScenario.run.slice(-24);
     const sharedViewName = `AAA Shared ${suffix}`;
@@ -163,6 +186,8 @@ test('saved view navigation order is personal, persistent, and resettable', asyn
         )
         .toBe(true);
 
+    await pendingApiRequests.waitForPendingRequests();
+
     await page.goto('/event');
     const sidebar = page.locator('[data-sidebar="sidebar"]');
     const sharedViewLink = sidebar.getByRole('link', { exact: true, name: sharedViewName });
@@ -173,6 +198,7 @@ test('saved view navigation order is personal, persistent, and resettable', asyn
 
     await sharedViewLink.click();
     await expect(page).toHaveURL(new RegExp(`/event/${escapeRegExp(savedViewSlug(sharedViewName))}(?:[?#]|$)`));
+    await pendingApiRequests.waitForPendingRequests();
     await page.goto('/event');
     await expect(privateViewLink).toBeVisible({ timeout: 30_000 });
 
@@ -191,6 +217,8 @@ test('saved view navigation order is personal, persistent, and resettable', asyn
     await page.mouse.up();
     await expect(page.getByText('Events view order saved.')).toBeVisible();
     await expectSavedViewBefore(privateViewLink, sharedViewLink);
+
+    await pendingApiRequests.waitForPendingRequests();
 
     await page.reload();
     await expect(privateViewLink).toBeVisible({ timeout: 30_000 });
@@ -214,6 +242,7 @@ test('saved view navigation order is personal, persistent, and resettable', asyn
     await dialog.getByRole('button', { name: 'Reset to alphabetical' }).click();
     await expect(dialog).toBeHidden();
     await expectSavedViewBefore(sharedViewLink, privateViewLink);
+    await pendingApiRequests.waitForPendingRequests();
     await page.reload();
     await expect(sharedViewLink).toBeVisible({ timeout: 30_000 });
     await expectSavedViewBefore(sharedViewLink, privateViewLink);
@@ -230,6 +259,7 @@ test('saved view navigation order is personal, persistent, and resettable', asyn
 });
 
 test('events saved view can be saved, renamed, loaded, and deleted', async ({ e2eApi, e2eScenario, page, request }) => {
+    const pendingApiRequests = trackPendingApiRequests(page);
     const failedApiRequests = captureFailedApiRequests(page);
     const journey = ExceptionlessE2EJourney.fromScenario(page, e2eApi, e2eScenario);
     const suffix = journey.run.slice(-36);
@@ -242,6 +272,7 @@ test('events saved view can be saved, renamed, loaded, and deleted', async ({ e2
     });
 
     await test.step('save the filtered Events page as a view', async () => {
+        await pendingApiRequests.waitForPendingRequests();
         await page.goto(`/event?reference=${encodeURIComponent(journey.referenceId)}&time=all`);
         await expect(getVisibleText(page, journey.message)).toBeVisible({ timeout: 30_000 });
 
@@ -277,12 +308,15 @@ test('events saved view can be saved, renamed, loaded, and deleted', async ({ e2
     });
 
     await test.step('updating a URL override clears the hidden session-local draft', async () => {
+        await pendingApiRequests.waitForPendingRequests();
         await page.goto(`/event/${viewSlug}?time=90d`);
         const dateFilter = page.getByRole('button', { name: /^Date/ }).filter({ visible: true }).first();
         await dateFilter.click();
         await page.getByRole('button', { name: 'Last 30 days' }).click();
         await expect(page).toHaveURL(/[?&]time=30d(?:&|$)/);
         await expect(page.getByLabel('Unsaved view changes')).toBeVisible();
+
+        await pendingApiRequests.waitForPendingRequests();
 
         await page.goto(`/event/${viewSlug}?time=1d`);
         await expect(
@@ -305,6 +339,8 @@ test('events saved view can be saved, renamed, loaded, and deleted', async ({ e2
             })
             .toContain('now-1d');
 
+        await pendingApiRequests.waitForPendingRequests();
+
         await page.goto(`/event/${viewSlug}`);
         await expect(
             page
@@ -321,9 +357,12 @@ test('events saved view can be saved, renamed, loaded, and deleted', async ({ e2
             .filter({ visible: true })
             .first();
 
+        await pendingApiRequests.waitForPendingRequests();
+
         await page.goto(`/event/${viewSlug}?reference=`);
         await expect(page).toHaveURL(/[?&]reference=(?:&|$)/);
         await expect(referenceFilter).toHaveCount(0);
+        await pendingApiRequests.waitForPendingRequests();
         await page.reload();
         await expect(page).toHaveURL(/[?&]reference=(?:&|$)/);
         await expect(referenceFilter).toHaveCount(0);
@@ -335,6 +374,7 @@ test('events saved view can be saved, renamed, loaded, and deleted', async ({ e2
     });
 
     await test.step('reset route-specific filter overrides to the saved view', async () => {
+        await pendingApiRequests.waitForPendingRequests();
         await page.goto(`/event/${viewSlug}?project=${e2eScenario.projectId}`);
         await openViewMenu(page);
         await page.getByRole('menuitem', { name: 'Reset to Saved' }).click();
@@ -361,7 +401,34 @@ test('events saved view can be saved, renamed, loaded, and deleted', async ({ e2
     expect(failedApiRequests).toEqual([]);
 });
 
-test('switching saved views preserves each view temporary filter overrides across page reloads', async ({ e2eScenario, page, request }) => {
+test('an open saved view deleted elsewhere returns to the page instead of showing not found', async ({ e2eScenario, page, request }) => {
+    // Arrange
+    const viewName = `E2E Removed View ${e2eScenario.run.slice(-28)}`;
+    const authorizationHeaders = { Authorization: `Bearer ${e2eScenario.userToken}` };
+    const created = await request.post(`/api/v2/organizations/${e2eScenario.organizationId}/saved-views`, {
+        data: { filter_definitions: '[]', name: viewName, organization_id: e2eScenario.organizationId, view_type: 'events' },
+        headers: authorizationHeaders
+    });
+    expect(created.ok()).toBe(true);
+    const savedView = (await created.json()) as { id: string; slug: string };
+
+    await page.goto(`/event/${savedView.slug}`);
+    await expect(page.getByRole('heading', { name: viewName })).toBeVisible({ timeout: 30_000 });
+
+    // Act
+    const deleted = await request.delete(`/api/v2/saved-views/${savedView.id}`, { headers: authorizationHeaders });
+
+    // Assert
+    expect(deleted.ok()).toBe(true);
+    await expect(page).toHaveURL(/\/event(?:[?#]|$)/, { timeout: 30_000 });
+    await expect(page.getByRole('heading', { name: 'Events' })).toBeVisible();
+    await expect(page.getByText('This view was deleted.')).toBeVisible();
+});
+
+test('switching saved views preserves each view temporary filter overrides across page reloads', async ({ e2eApi, e2eScenario, page, request }) => {
+    // Column headers only render once the organization has events; until then the list shows Exie's empty state.
+    await seedRepresentativeEvent(e2eApi, e2eScenario.userToken, e2eScenario);
+    const pendingApiRequests = trackPendingApiRequests(page);
     const failedApiRequests = captureFailedApiRequests(page);
     const suffix = e2eScenario.run.slice(-28);
     const firstViewName = `E2E First View ${suffix}`;
@@ -428,6 +495,8 @@ test('switching saved views preserves each view temporary filter overrides acros
             { timeout: 30_000 }
         )
         .toBe(true);
+
+    await pendingApiRequests.waitForPendingRequests();
 
     await page.goto(`/event/${firstViewSlug}`);
     await expect(page.getByRole('heading', { name: firstViewName })).toBeVisible();
@@ -504,6 +573,7 @@ test('switching saved views preserves each view temporary filter overrides acros
         }
     };
     page.on('request', captureColdLoadEventTime);
+    await pendingApiRequests.waitForPendingRequests();
     await page.goto(`/event/${firstViewSlug}?project=${e2eScenario.projectId}&sort=type&status=open`);
     await expect(page.getByRole('heading', { name: firstViewName })).toBeVisible();
     await expect(page).toHaveURL(new RegExp(`[?&]project=${escapeRegExp(e2eScenario.projectId)}(?:&|$)`));
@@ -517,6 +587,7 @@ test('switching saved views preserves each view temporary filter overrides acros
     await expect.poll(() => coldLoadEventTimes.length).toBeGreaterThan(0);
     page.off('request', captureColdLoadEventTime);
     expect(coldLoadEventTimes.every((time) => time.includes('now-90d'))).toBe(true);
+    await pendingApiRequests.waitForPendingRequests();
     await page.reload();
     await expect(
         page
@@ -543,6 +614,8 @@ test('switching saved views preserves each view temporary filter overrides acros
     ).toBeVisible();
     await expect(page.getByLabel('Unsaved view changes')).toBeVisible();
     await expectColumnBefore(page, 'User', 'Summary');
+
+    await pendingApiRequests.waitForPendingRequests();
 
     await page.goto(`/event/${firstViewSlug}?time=15m`);
     await expect(
@@ -591,6 +664,8 @@ test('switching saved views preserves each view temporary filter overrides acros
     await page.getByRole('menuitem', { name: 'Manage Columns...' }).click();
     await expect(summaryWrap).not.toBeChecked();
     await columnDialog.getByRole('button', { name: 'Done' }).click();
+
+    await pendingApiRequests.waitForPendingRequests();
 
     await page.reload();
     await expect(page.getByRole('heading', { name: secondViewName })).toBeVisible();
@@ -754,6 +829,7 @@ test('save completion does not overwrite a newly active saved view', async ({ e2
 });
 
 test('stream switches to a session-local saved view draft without mixing in-flight results', async ({ e2eApi, e2eScenario, page, request }) => {
+    const pendingApiRequests = trackPendingApiRequests(page);
     const failedApiRequests = captureFailedApiRequests(page);
     const suffix = e2eScenario.run.slice(-28);
     const viewName = `E2E Stream View ${suffix}`;
@@ -844,6 +920,8 @@ test('stream switches to a session-local saved view draft without mixing in-flig
         sourceRequestCompleted = true;
     });
 
+    await pendingApiRequests.waitForPendingRequests();
+
     await page.goto('/stream');
     await expect.poll(() => sourceRequestStarted).toBe(true);
     await page.getByRole('button', { name: 'Pause streaming updates' }).click();
@@ -857,12 +935,7 @@ test('stream switches to a session-local saved view draft without mixing in-flig
     await expect(getVisibleText(page, sourceMessage)).toBeHidden();
     await expect(page.getByLabel('Unsaved view changes')).toBeVisible();
     await expect
-        .poll(() =>
-            page.evaluate(() => {
-                const state = window.history.state as { 'sveltekit:states'?: { __exceptionlessSavedViewDraftFilter?: unknown } };
-                return state['sveltekit:states']?.__exceptionlessSavedViewDraftFilter;
-            })
-        )
+        .poll(async () => (await getHistoryPageState(page))?.__exceptionlessSavedViewDraftFilter)
         .toEqual({ filter: new URL(page.url()).searchParams.get('filter'), viewId: savedView.id });
 
     const updatedFilterDefinitions = JSON.stringify([
@@ -890,14 +963,10 @@ test('stream switches to a session-local saved view draft without mixing in-flig
         .toBe(updatedFilterDefinitions);
 
     streamRequestFilters.length = 0;
+    await pendingApiRequests.waitForPendingRequests();
     await page.reload();
     await expect
-        .poll(() =>
-            page.evaluate(() => {
-                const state = window.history.state as { 'sveltekit:states'?: { __exceptionlessSavedViewDraftFilter?: unknown } };
-                return state['sveltekit:states']?.__exceptionlessSavedViewDraftFilter;
-            })
-        )
+        .poll(async () => (await getHistoryPageState(page))?.__exceptionlessSavedViewDraftFilter)
         .toEqual({ filter: new URL(page.url()).searchParams.get('filter'), viewId: savedView.id });
     await expect(page.getByRole('heading', { name: viewName })).toBeVisible();
     await expect.poll(() => streamRequestFilters.join('\n')).toContain(remoteExpression);
@@ -910,6 +979,7 @@ test('stream switches to a session-local saved view draft without mixing in-flig
     await expect(page.getByLabel('Unsaved view changes')).toBeVisible();
 
     streamRequestFilters.length = 0;
+    await pendingApiRequests.waitForPendingRequests();
     await page.goto(`/stream?saved=${savedView.id}&filter=${encodeURIComponent(draftExpression)}`);
     await expect(page.getByRole('heading', { name: viewName })).toBeVisible();
     await expect(page.getByLabel('Unsaved view changes')).toBeVisible();
@@ -920,6 +990,7 @@ test('stream switches to a session-local saved view draft without mixing in-flig
     expect(explicitFilter).not.toContain(remoteExpression);
 
     streamRequestFilters.length = 0;
+    await pendingApiRequests.waitForPendingRequests();
     await page.goto(`/stream?saved=${savedView.id}&filter=`);
     await expect(page.getByRole('heading', { name: viewName })).toBeVisible();
     await expect(page.getByLabel('Unsaved view changes')).toBeVisible();
@@ -1204,7 +1275,7 @@ test('saved view loads server state and protects drafts when the current-user lo
 function captureFailedApiRequests(page: Page): { error: null | string; method: string; url: string }[] {
     const failures: { error: null | string; method: string; url: string }[] = [];
     page.on('requestfailed', (request: Request) => {
-        if (new URL(request.url()).pathname.startsWith('/api/v2/')) {
+        if (isApplicationApiRequest(request)) {
             failures.push({
                 error: request.failure()?.errorText ?? null,
                 method: request.method(),
@@ -1261,4 +1332,11 @@ function savedViewSlug(value: string): string {
         .replace(/[^a-z0-9]+/g, '-')
         .replace(/^-+|-+$/g, '')
         .replace(/-+/g, '-');
+}
+
+// Changing the personal home view sends a UserChanged message. The app then reloads the current user and, only after that
+// finishes, assistant access. Between the two no request is pending, so waiting for pending requests alone is not enough.
+async function waitForCurrentUserRefresh(page: Page): Promise<void> {
+    const response = await page.waitForResponse((response) => new URL(response.url()).pathname === '/api/v2/assistant/access');
+    expect(await response.finished()).toBeNull();
 }

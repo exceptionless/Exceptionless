@@ -5,24 +5,26 @@
 <script generics="TData extends RowData" lang="ts">
     import type { RowData, StockFeatures, Table } from '@tanstack/svelte-table';
 
-    import Number from '$comp/formatters/number.svelte';
-    import { Button } from '$comp/ui/button';
-    import * as ButtonGroup from '$comp/ui/button-group';
-    import { cn } from '$lib/utils';
     import ChevronLeftIcon from '@lucide/svelte/icons/chevron-left';
     import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
     import ChevronsLeftIcon from '@lucide/svelte/icons/chevrons-left';
+
+    import Number from '#comp/formatters/number.svelte';
+    import * as ButtonGroup from '#comp/ui/button-group/index.ts';
+    import { Button } from '#comp/ui/button/index.ts';
+    import { cn } from '#lib/utils.ts';
 
     import DataTablePageSize from './data-table-page-size.svelte';
     import { scrollTableToFirstRow } from './data-table-scroll';
 
     interface Props {
+        class?: string;
         table: Table<StockFeatures, TData>;
         value: number;
         variant?: 'floating' | 'simple';
     }
 
-    let { table, value = $bindable(), variant = 'simple' }: Props = $props();
+    let { class: className, table, value = $bindable(), variant = 'simple' }: Props = $props();
     let pagerElement = $state<HTMLElement>();
 
     const currentPage = $derived((table.options.state?.pagination?.pageIndex ?? table.store.state.pagination.pageIndex) + 1);
@@ -68,7 +70,7 @@
     }
 </script>
 
-<nav aria-label="Table pagination" bind:this={pagerElement} class="ml-auto shrink-0" data-variant={variant}>
+<nav aria-label="Table pagination" bind:this={pagerElement} class={cn('ml-auto shrink-0', className)} data-variant={variant}>
     <ButtonGroup.Root aria-label="Pagination controls">
         <DataTablePageSize bind:value joined={variant === 'floating'} {onBeforePageSizeChange} size="default" {table} />
         <ButtonGroup.Text

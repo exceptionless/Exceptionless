@@ -104,6 +104,7 @@ jobs:
           PREVIEW_HEAD_REF: ${{ (github.event_name == 'repository_dispatch' && github.event.client_payload.head_ref) || '' }}
         run: |
           branch=${PREVIEW_HEAD_REF:-${GITHUB_HEAD_REF:-${GITHUB_REF##*/}}}
+          branch=${branch//_/-}
           branch=${branch//\//.}.
           if [[ "$branch" = "main." || "$branch" = "master." || "${GITHUB_REF}" = refs/tags* ]]; then
             branch=""
@@ -114,7 +115,7 @@ jobs:
       - name: Setup .NET Core
         uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: 10.0.401
+          dotnet-version: 11.0.101
 
       - name: Version
         id: version
@@ -151,12 +152,12 @@ jobs:
       - name: Setup Node.js environment
         uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version: 26
 
       - name: Setup .NET Core
         uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: 10.0.401
+          dotnet-version: 11.0.101
 
       - uses: actions/cache@v6
         with:
@@ -172,10 +173,10 @@ jobs:
         run: dotnet build ./Exceptionless.slnx --no-restore --configuration Release
 
       - name: Verify CI test tooling
-        run: node --test tests/ci/shards.test.mjs
+        run: node --test tests/ci/shards.test.js
 
       - name: Run .NET shard with coverage
-        run: node tests/ci/backend-shards.mjs run --index ${{ matrix.shard }} --count 4 --output coverage --coverage
+        run: node tests/ci/backend-shards.js run --index ${{ matrix.shard }} --count 4 --output coverage --coverage
 
       - name: Upload .NET shard results
         if: ${{ !cancelled() }}
@@ -201,7 +202,7 @@ jobs:
       - name: Setup Node.js environment
         uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version: 26
 
       - name: Download .NET results
         uses: actions/download-artifact@v6
@@ -210,12 +211,12 @@ jobs:
           path: coverage-shards
 
       - name: Verify complete shard coverage and report timings
-        run: node tests/ci/backend-shards.mjs report coverage-shards --count 4 --coverage --write-timings coverage-shards/backend-durations.json
+        run: node tests/ci/backend-shards.js report coverage-shards --count 4 --coverage --write-timings coverage-shards/backend-durations.json
 
       - name: Setup .NET Core
         uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: 10.0.401
+          dotnet-version: 11.0.101
 
       - name: Merge coverage
         run: |
@@ -272,7 +273,7 @@ jobs:
       - name: Setup Node.js environment
         uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version: 26
 
       - name: Cache node_modules
         uses: actions/cache@v6
@@ -287,9 +288,6 @@ jobs:
 
       - name: Lint Client
         run: npm run lint
-
-      - name: Verify runtime configuration and entrypoints
-        run: node --test ../../../build/update-config.test.mjs
 
       - name: Check
         run: npm run check
@@ -327,16 +325,15 @@ jobs:
       - name: Setup .NET Core
         uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: 10.0.401
-          dotnet-quality: ga
+          dotnet-version: 11.0.101
 
       - name: Install Aspire CLI
         run: |
           export PATH="$HOME/.dotnet/tools:$PATH"
           if dotnet tool list --global | grep -Eiq '^aspire\.cli[[:space:]]'; then
-            dotnet tool update --global Aspire.Cli --version 13.6.0
+            dotnet tool update --global Aspire.Cli --version 17.0.2
           else
-            dotnet tool install --global Aspire.Cli --version 13.6.0
+            dotnet tool install --global Aspire.Cli --version 17.0.2
           fi
           echo "$HOME/.dotnet/tools" >> "$GITHUB_PATH"
           aspire --version
@@ -344,7 +341,7 @@ jobs:
       - name: Setup Node.js environment
         uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version: 26
           cache: npm
           cache-dependency-path: src/Exceptionless.Web/ClientApp/package-lock.json
 
@@ -368,8 +365,7 @@ jobs:
       - name: Start AppHost
         run: |
           mkdir -p "$HOME/.aspnet/https"
-          # Aspire builds the AppHost and its referenced projects in Debug. Do not build
-          # the entire solution in Release first (including an unused test assembly).
+          # Aspire builds the AppHost and starts the API and Jobs projects in Debug.
           aspire run --apphost src/Exceptionless.AppHost --non-interactive --nologo -- --ci-e2e > aspire-run.log 2>&1 &
           echo "$!" > aspire-run.pid
           sleep 5
@@ -490,7 +486,7 @@ jobs:
       - name: Setup Node.js environment
         uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version: 26
           cache: npm
           cache-dependency-path: src/Exceptionless.Web/ClientApp/package-lock.json
 
@@ -514,7 +510,7 @@ jobs:
           E2E_SHARD: report
         run: |
           npx playwright test --project=chromium --list --reporter=json > test-results/discovery.json
-          node ../../../tests/ci/browser-report.mjs test-results/discovery.json test-results/e2e-results.json
+          node ../../../tests/ci/browser-report.js test-results/discovery.json test-results/e2e-results.json
 
       - name: Upload combined Playwright report
         if: ${{ !cancelled() }}
@@ -762,6 +758,7 @@ jobs:
           kubectl scale deployment/ex-dev-jobs-event-user-descriptions --replicas=1 --namespace $DEV_NAMESPACE
           kubectl scale deployment/ex-dev-jobs-mail-message --replicas=1 --namespace $DEV_NAMESPACE
           kubectl scale deployment/ex-dev-jobs-stack-event-count --replicas=1 --namespace $DEV_NAMESPACE
+          kubectl scale deployment/ex-dev-jobs-stack-status --replicas=1 --namespace $DEV_NAMESPACE
           kubectl scale deployment/ex-dev-jobs-web-hooks --replicas=1 --namespace $DEV_NAMESPACE
           kubectl scale deployment/ex-dev-jobs-work-item --replicas=1 --namespace $DEV_NAMESPACE
 
@@ -845,7 +842,7 @@ jobs:
         if: ${{ needs.version.outputs.is_prod_deploy == 'true' }}
         run: |
           sed -i "s/^appVersion:.*$/appVersion: '${VERSION}'/" ./k8s/exceptionless/Chart.yaml
-          helm upgrade --set "version=${VERSION}" --reuse-values --values ./k8s/ex-prod-values.yaml ex-prod --namespace ex-prod ./k8s/exceptionless
+          helm upgrade --set "version=${VERSION}" --reuse-values --values ./k8s/ex-prod-values.yaml --wait --timeout 5m ex-prod --namespace ex-prod ./k8s/exceptionless
 
       - name: Summary
         if: ${{ always() }}

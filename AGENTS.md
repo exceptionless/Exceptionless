@@ -1,6 +1,6 @@
 # Exceptionless
 
-Real-time error monitoring platform on .NET 10, Aspire, and Svelte 5. Keep changes readable, narrow, and backwards compatible.
+Real-time error monitoring platform on .NET 11, Aspire, and Svelte 5. Keep changes readable, narrow, and backwards compatible.
 
 This file is root-scope agent guidance. When working in a subtree, read any nested `AGENTS.md` there too. Prefer nearby repo skills for detailed backend, frontend, testing, repository, and dogfood workflows.
 
@@ -11,6 +11,7 @@ This file is root-scope agent guidance. When working in a subtree, read any nest
 - For Aspire resource state, logs, traces, dashboard, or browser telemetry investigations, use the `aspire-diagnostics` skill.
 - Check `git status --porcelain` before edits. Do not stash, switch branches, reset, or revert user work unless explicitly asked.
 - On PowerShell, quote paths with special characters and prefer `-LiteralPath`.
+- Leave a blank line before region directives and between Arrange, Act, and Assert sections.
 
 ## Common Commands
 
@@ -25,7 +26,7 @@ This file is root-scope agent guidance. When working in a subtree, read any nest
 | Svelte unit tests | `cd src/Exceptionless.Web/ClientApp; npm run test:unit` |
 | Svelte E2E tests | `cd src/Exceptionless.Web/ClientApp; npm run test:e2e` |
 
-Use focused verification while iterating. Do not run broad Svelte validation after every small edit. Run `npm run validate` only for pre-push/pre-PR verification when there are pending unpushed frontend changes, or when the user explicitly asks for it. This command formats files, so check `git status` afterward and include any formatting changes in the same commit.
+For frontend verification and formatting, follow [`ClientApp/AGENTS.md`](src/Exceptionless.Web/ClientApp/AGENTS.md#tooling).
 
 ## Project Map
 
@@ -48,6 +49,8 @@ tests/                         # C# tests and HTTP samples
 
 ## Testing and Safety
 
+- **Test structure (all languages):** Use explicit `// Arrange`, `// Act`, and `// Assert` sections in tests, including JavaScript, TypeScript, and Storybook play functions. Separate the sections with blank lines and keep assertions out of the action. Each test has exactly one of each section. Split a multi-step journey into separate tests.
+- **C# test conventions:** Inherit the appropriate existing test base (`TestWithLoggingBase` for isolated tests, `TestWithServices` for DI, or `IntegrationTestsBase` with `AppWebHostFactory` for application integration). Use the inherited `TestCancellationToken` and idiomatic `using var` declarations. Reuse repository fixtures and HTTP helpers rather than duplicating application startup or service registration. Read `.agents/skills/backend-testing/SKILL.md` before adding or changing backend tests.
 - **Test value and runtime:** Before adding a test, identify the distinct failure it catches and check existing coverage. Extend an existing test or use parameterized cases when the setup and behavior are the same. Combine related assertions in one scenario when they share expensive setup; keep independent behaviors separately diagnosable. Do not add tests for trivial accessors, framework behavior, implementation details, or duplicate coverage merely to increase test counts.
 - Use the cheapest reliable layer: pure logic in unit tests, service/API contracts in integration tests, and browser tests for user journeys or behavior that requires a real browser. Keep a representative browser integration case when moving a data matrix to unit/component tests.
 - Keep fixtures and generated data minimal, but cross the actual pagination/batch boundary when that is the behavior under test. Use controlled time and observable conditions instead of fixed sleeps. Keep benchmarks with no correctness assertions out of the normal test suite.
@@ -61,6 +64,7 @@ tests/                         # C# tests and HTTP samples
   - API health fallback for command-line tools with local TLS issues: `http://api-ex.dev.localhost:7110/api/v2/about`
 - Aspire may assign dynamic local ports; when it does, use the endpoints emitted by the AppHost rather than assuming the fixed URLs above.
 - With the AppHost running, discover current endpoints with `aspire describe --apphost src/Exceptionless.AppHost --format Json --non-interactive`; use the reported resource endpoint instead of guessing a port.
+- After backend code changes, run `aspire resource Api rebuild` (or `Jobs`). Start and Restart reuse the last build.
 - Dogfood, browser automation, E2E, and API smoke tests must target localhost only unless the user explicitly provides an external URL and asks to use it. Never use production URLs in scripts or tests.
 - If infrastructure is required, start or verify Aspire once. If it still blocks verification, report the exact blocker and command output instead of looping.
 - For bug reports, work on reproducing the reported behavior locally before attempting a fix. If reproduction is blocked, document the exact blocker and get confirmation before moving from diagnosis to implementation.
@@ -69,9 +73,15 @@ tests/                         # C# tests and HTTP samples
 - NuGet feeds are in `NuGet.Config` — don't add sources
 - Prefer additive documentation updates — don't replace strategic docs wholesale, extend them
 - **Backwards compatibility:** Never break existing public APIs, WebSocket message formats, config keys, or exported library interfaces without explicit user approval. Call out any breaking change as a BLOCKER in reviews.
+- **Internal helpers:** Internal application helpers do not become supported external APIs solely because they are declared `public` for assembly access. Remove obsolete helpers and migrate repository callers; do not preserve legacy forwarding wrappers for these internal contracts. The backwards-compatibility rule still applies to supported HTTP APIs, WebSocket messages, configuration keys, and exported library interfaces.
+- **Exception logging:** Pass the exception object and include `: {Message}` with `exception.Message`. Do not end log templates with punctuation. In tests, reuse the inherited `_logger` rather than creating another logger.
 - **API contracts:** When an endpoint's route, response, or authorization changes, update `tests/Exceptionless.Tests/Api/Data/openapi.json`, then run the focused endpoint tests and `OpenApiSnapshotTests`.
 - **HTTP examples:** `.http` files are curated requests for trying things manually or showing users how to use the API. Add or change an example only when it serves one of those purposes. API changes do not require `.http` updates. Keep these files concise; automated tests own regression coverage, assertions, and edge cases.
+- **Elasticsearch requests:** Call `_logger.LogRequest(response)` after every direct Elasticsearch client request.
+- **UTC names:** End the names of UTC dates with `Utc`, such as `CreatedUtc`, `snoozeUntilUtc`, or `oldestUtc`, including in tests. The current time is the exception: name it `utcNow`. Do not rename existing names that start with `Utc`, such as `UtcStart` and `UtcEnd`.
 - **Abbreviations:** Never abbreviate `Organization` as `org` in code (variable names, parameters, method names, or comments). Always spell out `organization`.
+- **String comparisons:** In C#, never compare strings with `==` or `!=`, including in tests and LINQ lambdas. Use `String.Equals(a, b, StringComparison.Ordinal)`, or `OrdinalIgnoreCase` when case should not matter, and negate it for inequality. Use `is null`, `String.IsNullOrEmpty`, or a constant pattern where they fit. Check the lines you added before committing, and treat a new `==` string comparison as a BLOCKER in reviews.
+- **No ignore comments:** Never add a comment that silences a compiler, type checker, linter, or analyzer, such as `svelte-ignore`, `@ts-ignore`, `@ts-expect-error`, `eslint-disable`, or `#pragma warning disable`. This includes tests. Fix the code the warning points to. Treat a new one as a BLOCKER in reviews.
 - **Fix what you cause or block:** Fix regressions caused by the change and failures that block its verification. Report unrelated pre-existing issues with evidence; do not expand scope without approval.
 
 ## Persisted Data Synchronization
@@ -81,7 +91,9 @@ tests/                         # C# tests and HTTP samples
 
 ## Pull Requests
 
-- Fill out the existing PR template when creating a PR.
+- Fill out `.github/pull_request_template.md` when creating a PR.
+- Write descriptions for a human skimming them. Aim for 150–400 words. Open with one sentence on what the PR does. Use tables for settings or options, a mermaid diagram for flows or decision logic, short bullets instead of paragraphs, and a code sample when the PR adds API surface.
+- Leave out file lists, implementation narration, test inventories, and per-review-round history. After review rounds, rewrite the description to match the current state instead of appending to it.
 - Use `feature/` for feature branch names and `issue/` for bug fix or issue branch names; keep PR titles neutral and project-facing, and do not add tool or automation branding unless the user explicitly asks for it.
 - Before creating a PR branch, fetch the default branch and branch from `origin/main` (or the repository default), never from a detached or unknown worktree `HEAD`. Before pushing a long-running change, fetch again and rebase if the base branch moved.
 - Keep descriptions concise: what changed, why, affected APIs/behaviors, verification, and breaking changes.

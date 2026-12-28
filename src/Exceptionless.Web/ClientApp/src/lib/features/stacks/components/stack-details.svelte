@@ -1,13 +1,15 @@
 <script lang="ts">
-    import type { IFilter } from '$comp/faceted-filter';
-    import type { AssistantFixResource } from '$features/assistant/controls.svelte';
-    import type { PersistentEvent } from '$features/events/models';
-    import type { Stack } from '$features/stacks/models';
     import type { ProblemDetails } from '@foundatiofx/fetchclient';
 
-    import { Muted } from '$comp/typography';
-    import { getStackEventsQuery } from '$features/events/api.svelte';
-    import EventsOverview from '$features/events/components/events-overview.svelte';
+    import type { IFilter } from '#comp/faceted-filter/index.ts';
+    import type { AssistantFixResource } from '#features/assistant/controls.svelte.ts';
+    import type { PersistentEvent } from '#features/events/models/index.ts';
+    import type { Stack } from '#features/stacks/models.ts';
+
+    import { Muted } from '#comp/typography/index.ts';
+    import { getStackEventsQuery } from '#features/events/api.svelte.ts';
+    import EventsOverview from '#features/events/components/events-overview.svelte';
+    import { canKeepLoadedData } from '#features/shared/query-problems.ts';
 
     import StackCard from './stack-card.svelte';
 
@@ -77,7 +79,7 @@
     });
 
     $effect(() => {
-        if (!selectedEventId && stackEventsQuery.isError && handledEventsErrorForStackId !== stackId) {
+        if (!selectedEventId && stackEventsQuery.isError && !canKeepLoadedData(stackEventsQuery) && handledEventsErrorForStackId !== stackId) {
             handledEventsErrorForStackId = stackId;
             handleError(stackEventsQuery.error);
         }
@@ -103,7 +105,7 @@
         onNavigate={handleNavigate}
         prepareStackAssistantContext={prepareAssistantContext}
     />
-{:else if stackEventsQuery.isSuccess && !latestEvent?.id}
+{:else if stackEventsQuery.data && !latestEvent?.id}
     <section>
         <h4 class="text-muted-foreground mb-3 text-sm font-semibold tracking-wide uppercase">Stack</h4>
         <StackCard

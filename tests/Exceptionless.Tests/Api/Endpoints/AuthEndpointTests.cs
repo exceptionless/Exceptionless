@@ -1,8 +1,12 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Net;
+using System.Net.Http.Headers;
+using System.Text;
+using System.Text.Json;
 using Exceptionless.Core.Authorization;
 using Exceptionless.Core.Configuration;
 using Exceptionless.Core.Extensions;
+using Exceptionless.Core.Mail;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Queues.Models;
 using Exceptionless.Core.Repositories;
@@ -11,12 +15,15 @@ using Exceptionless.Core.Utility;
 using Exceptionless.DateTimeExtensions;
 using Exceptionless.Tests.Authentication;
 using Exceptionless.Tests.Extensions;
+using Exceptionless.Tests.Mail;
 using Exceptionless.Tests.Utility;
 using Exceptionless.Web.Models;
+using Exceptionless.Web.Security;
 using FluentRest;
 using Foundatio.Queues;
 using Foundatio.Repositories;
 using Foundatio.Repositories.Utility;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Mvc;
 using Xunit;
 using User = Exceptionless.Core.Models.User;
@@ -45,9 +52,17 @@ public class AuthEndpointTests : IntegrationTestsBase
         _oauthTokenRepository = GetService<IOAuthTokenRepository>();
     }
 
+    protected override void RegisterServices(IServiceCollection services)
+    {
+        base.RegisterServices(services);
+        services.AddSingleton<CountingMailer>();
+        services.ReplaceSingleton<IMailer>(sp => sp.GetRequiredService<CountingMailer>());
+    }
+
     protected override async Task ResetDataAsync()
     {
         await base.ResetDataAsync();
+        GetService<CountingMailer>().Reset();
         ConfigureAuthOptions();
         var service = GetService<SampleDataService>();
         await service.CreateDataAsync();
@@ -63,8 +78,6 @@ public class AuthEndpointTests : IntegrationTestsBase
     {
         _authOptions.EnableAccountCreation = true;
         _authOptions.EnableActiveDirectoryAuth = false;
-        _authOptions.FacebookId = "facebook-client-id";
-        _authOptions.FacebookSecret = "facebook-client-secret";
         _authOptions.GitHubId = "github-client-id";
         _authOptions.GitHubSecret = "github-client-secret";
         _authOptions.GoogleId = "google-client-id";
@@ -205,6 +218,58 @@ public class AuthEndpointTests : IntegrationTestsBase
         Assert.True(user.IsEmailAddressVerified);
         Assert.Null(user.VerifyEmailAddressToken);
         Assert.Equal(DateTime.MinValue, user.VerifyEmailAddressTokenExpiration);
+    }
+
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public async Task Signup_UnverifiedAddress_SendsWelcomeOnlyWithoutAnInvite(bool withInviteForAnotherAddress, bool expectedIsNewAccount)
+    {
+        // Arrange
+        _authOptions.EnableAccountCreation = true;
+        _authOptions.EnableActiveDirectoryAuth = false;
+        const string email = "welcome-check@exceptionless.io";
+
+        var organizations = await _organizationRepository.GetAllAsync();
+        var organization = organizations.Documents.First();
+        string? inviteToken = null;
+        if (withInviteForAnotherAddress)
+        {
+            var invite = new Invite
+            {
+                Token = StringExtensions.GetNewToken(),
+                EmailAddress = "invited-original@exceptionless.io",
+                DateAdded = DateTime.UtcNow
+            };
+            organization.Invites.Add(invite);
+            await _organizationRepository.SaveAsync(organization, o => o.ImmediateConsistency());
+            inviteToken = invite.Token;
+        }
+
+        // Act
+        await SendRequestAsync(r => r
+           .Post()
+           .AppendPath("auth/signup")
+           .Content(new Signup
+           {
+               Name = "Welcome Check",
+               Email = email,
+               Password = "Password1$",
+               InviteToken = inviteToken
+           })
+           .StatusCodeShouldBeOk()
+        );
+
+        // Assert
+        var user = await _userRepository.GetByEmailAddressAsync(email);
+        Assert.NotNull(user);
+        Assert.False(user.IsEmailAddressVerified);
+        Assert.Equal(withInviteForAnotherAddress, user.OrganizationIds.Contains(organization.Id));
+
+        // Invited users join an organization that already has apps, so their email skips the "connect your app" welcome.
+        var call = Assert.Single(GetService<CountingMailer>().UserEmailVerifyCalls);
+        Assert.Equal(email, call.EmailAddress);
+        Assert.Equal(expectedIsNewAccount, call.IsNewAccount);
     }
 
     [Fact]
@@ -495,7 +560,8 @@ public class AuthEndpointTests : IntegrationTestsBase
         Assert.Single(problemDetails.Errors);
         Assert.Contains(problemDetails.Errors, error => String.Equals(error.Key, "password"));
 
-        await SendRequestAsync(r => r
+        // The Svelte signup form uses this title to explain that the account already exists.
+        var existingAccountProblem = await SendRequestAsAsync<Microsoft.AspNetCore.Mvc.ProblemDetails>(r => r
             .Post()
             .AppendPath("auth/signup")
             .Content(new Signup
@@ -506,19 +572,25 @@ public class AuthEndpointTests : IntegrationTestsBase
             })
             .StatusCodeShouldBeUnauthorized()
         );
+
+        Assert.NotNull(existingAccountProblem);
+        Assert.Equal("Login failed.", existingAccountProblem.Title);
     }
 
     [Fact]
-    public async Task FacebookAsync_WithConfiguredProvider_ReturnsToken()
+    public async Task FacebookAsync_RemovedProvider_ReturnsNotFound()
     {
-        // Arrange
-        const string code = "facebook-user";
+        // Arrange is handled by the configured authentication fixture.
 
         // Act
-        var result = await SendExternalLoginAsync("facebook", code);
+        var response = await SendRequestAsync(request => request
+            .Post()
+            .AppendPaths("auth", "facebook")
+            .Content(new ExternalAuthInfo { ClientId = "facebook-client-id", Code = "facebook-user", RedirectUri = "http://localhost" })
+            .StatusCodeShouldBeNotFound());
 
         // Assert
-        await AssertExternalLoginAsync(result, "facebook", code);
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
     [Fact]
@@ -548,16 +620,20 @@ public class AuthEndpointTests : IntegrationTestsBase
     }
 
     [Fact]
-    public async Task LiveAsync_WithConfiguredProvider_ReturnsToken()
+    public async Task MicrosoftAsync_WithLinkedIdentity_ReturnsToken()
     {
         // Arrange
-        const string code = "live-user";
+        const string code = "microsoft-user";
+        var user = new User { EmailAddress = TestOAuthProviderClient.GetEmailAddress(code), FullName = "Microsoft User" };
+        user.MarkEmailAddressVerified();
+        user.AddOAuthAccount("Microsoft", code, user.EmailAddress);
+        await _userRepository.AddAsync(user, o => o.ImmediateConsistency());
 
         // Act
-        var result = await SendExternalLoginAsync("live", code);
+        var result = await SendExternalLoginAsync("microsoft", code);
 
         // Assert
-        await AssertExternalLoginAsync(result, "windowslive", code);
+        await AssertExternalLoginAsync(result, "microsoft", code);
     }
 
     [Fact]
@@ -984,6 +1060,374 @@ public class AuthEndpointTests : IntegrationTestsBase
         );
     }
 
+    [Theory]
+    [InlineData("Basic", "client:{token}")]
+    [InlineData("Basic", "{token}:")]
+    [InlineData("bAsIc", "{token}:x-oauth-basic")]
+    [InlineData("Basic   ", "client:{token}")]
+    public async Task BasicAuthentication_AuthenticationToken_ReturnsCurrentUser(string scheme, string credentialsTemplate)
+    {
+        // Arrange
+        var login = await SendRequestAsAsync<TokenResult>(request => request
+            .Post()
+            .AppendPath("auth/login")
+            .Content(new Login { Email = SampleDataService.TEST_USER_EMAIL, Password = SampleDataService.TEST_USER_PASSWORD })
+            .StatusCodeShouldBeOk());
+        Assert.NotNull(login);
+        string credentials = credentialsTemplate.Replace("{token}", login.Token, StringComparison.Ordinal);
+        using var client = CreateHttpClient();
+        using var request = new HttpRequestMessage(HttpMethod.Get, "users/me");
+        request.Headers.TryAddWithoutValidation("Authorization", $"{scheme} {Convert.ToBase64String(Encoding.UTF8.GetBytes(credentials))}");
+
+        // Act
+        using var response = await client.SendAsync(request, TestCancellationToken);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("Basic !!!not-base64!!!")]
+    [InlineData("Basic")]
+    [InlineData("Basic ")]
+    [InlineData("Basic Og==")]
+    [InlineData("Basic ICA6cGFzc3dvcmQ=")]
+    public async Task BasicAuthentication_MalformedHeader_ReturnsUnauthorized(string authorization)
+    {
+        // Arrange
+        using var client = CreateHttpClient();
+        using var request = new HttpRequestMessage(HttpMethod.Get, "users/me");
+        request.Headers.TryAddWithoutValidation("Authorization", authorization);
+
+        // Act
+        using var response = await client.SendAsync(request, TestCancellationToken);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task AuthenticateAsync_InactiveUserToken_ReturnsUnauthorized()
+    {
+        // Arrange
+        const string email = "inactive-token-user@exceptionless.test";
+        const string salt = "1234567890123456";
+
+        var user = new User
+        {
+            EmailAddress = email,
+            Password = TestConstants.UserPassword.ToSaltedHash(salt),
+            Salt = salt,
+            FullName = "Inactive Token User",
+            Roles = AuthorizationRoles.AllScopes
+        };
+        user.MarkEmailAddressVerified();
+        await _userRepository.AddAsync(user);
+
+        var login = await SendRequestAsAsync<TokenResult>(r => r
+            .Post()
+            .AppendPath("auth/login")
+            .Content(new Login { Email = email, Password = TestConstants.UserPassword })
+            .StatusCodeShouldBeOk());
+        Assert.NotNull(login);
+        Assert.False(String.IsNullOrEmpty(login.Token));
+
+        var storedUser = await _userRepository.GetByEmailAddressAsync(email);
+        Assert.NotNull(storedUser);
+        await _userRepository.SaveAsync(storedUser with { IsActive = false }, o => o.ImmediateConsistency());
+
+        // Act
+        var response = await SendRequestAsync(r => r
+            .BearerToken(login.Token)
+            .AppendPath("users/me")
+            .StatusCodeShouldBeUnauthorized());
+
+        // Assert
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task BasicAuthentication_PasswordContainingColons_ReturnsCurrentUser()
+    {
+        // Arrange
+        const string password = "Pass:word:1$";
+        var user = await _userRepository.GetByEmailAddressAsync(SampleDataService.TEST_USER_EMAIL);
+        Assert.NotNull(user);
+        Assert.NotNull(user.Salt);
+        user.Password = password.ToSaltedHash(user.Salt);
+        await _userRepository.SaveAsync(user, options => options.ImmediateConsistency());
+
+        // Act
+        var response = await SendRequestAsync(request => request
+            .BasicAuthorization(user.EmailAddress, password).AppendPath("users/me").StatusCodeShouldBeOk());
+
+        // Assert
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("Basic")]
+    [InlineData("Basic !!!not-base64!!!")]
+    [InlineData("Basic Og==")]
+    public async Task BasicAuthentication_UnparseableCredentials_ReturnsNoResult(string authorization)
+    {
+        // Arrange
+        using var scope = _server.Services.CreateScope();
+        var context = new DefaultHttpContext { RequestServices = scope.ServiceProvider };
+        context.Request.Headers.Authorization = authorization;
+        context.Request.QueryString = new QueryString("?api_key=" + SampleDataService.TEST_API_KEY);
+
+        // Act
+        var result = await context.AuthenticateAsync(ApiKeyAuthenticationOptions.ApiKeySchema);
+
+        // Assert
+        Assert.True(result.None);
+        Assert.Null(result.Failure);
+        Assert.Null(result.Principal);
+    }
+
+    [Fact]
+    public async Task BasicPasswordLogin_AfterRepeatedFailures_IsThrottled()
+    {
+        // Arrange
+        const string email = "basic-throttle-user@exceptionless.test";
+        const string password = "Password1$";
+        const string salt = "1234567890123456";
+
+        var user = new User
+        {
+            EmailAddress = email,
+            Password = password.ToSaltedHash(salt),
+            Salt = salt,
+            FullName = "Basic Throttle User",
+            Roles = AuthorizationRoles.AllScopes
+        };
+        user.MarkEmailAddressVerified();
+        await _userRepository.AddAsync(user);
+
+        for (int attempt = 0; attempt < 5; attempt++)
+        {
+            await SendRequestAsync(r => r
+                .BasicAuthorization(email, "wrong-password")
+                .AppendPath("users/me")
+                .StatusCodeShouldBeUnauthorized());
+        }
+
+        // Act
+        var response = await SendRequestAsync(r => r
+            .BasicAuthorization(email, password)
+            .AppendPath("users/me")
+            .StatusCodeShouldBeUnauthorized());
+
+        // Assert
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task BasicPasswordLogin_ConcurrentValidRequests_AllowSubsequentLogin()
+    {
+        // Arrange
+        using var client = _server.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Basic",
+            Convert.ToBase64String(Encoding.UTF8.GetBytes($"{SampleDataService.TEST_USER_EMAIL}:{SampleDataService.TEST_USER_PASSWORD}")));
+        var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var requests = Enumerable.Range(0, 30).Select(async request =>
+        {
+            await start.Task;
+            using var response = await client.GetAsync("api/v2/users/me", TestCancellationToken);
+            return response.StatusCode;
+        }).ToArray();
+
+        // Act
+        start.SetResult();
+        var results = await Task.WhenAll(requests);
+        using var next = await client.GetAsync("api/v2/users/me", TestCancellationToken);
+
+        // Assert
+        // HTTP bursts can exhaust the bounded admission wait; a later valid login must still work.
+        Assert.Contains(HttpStatusCode.OK, results);
+        Assert.All(results, statusCode => Assert.True(statusCode is HttpStatusCode.OK or HttpStatusCode.Unauthorized));
+        Assert.Equal(HttpStatusCode.OK, next.StatusCode);
+    }
+
+    [Fact]
+    public async Task BasicPasswordLogin_FailuresThroughLogin_AreThrottled()
+    {
+        // Arrange
+        for (int attempt = 0; attempt < 5; attempt++)
+        {
+            await SendRequestAsync(request => request
+                .Post()
+                .AppendPath("auth/login")
+                .Content(new Login { Email = SampleDataService.TEST_USER_EMAIL, Password = "wrong-password" })
+                .StatusCodeShouldBeUnauthorized());
+        }
+
+        // Act
+        var response = await SendRequestAsync(request => request
+            .BasicAuthorization(SampleDataService.TEST_USER_EMAIL, SampleDataService.TEST_USER_PASSWORD)
+            .AppendPath("users/me")
+            .StatusCodeShouldBeUnauthorized());
+
+        // Assert
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task BasicPasswordLogin_MissingRemoteIpAddress_ReturnsCurrentUser()
+    {
+        // Arrange
+        using var client = _server.CreateClient();
+        using var request = new HttpRequestMessage(HttpMethod.Get, "api/v2/users/me");
+        string credentials = $"{SampleDataService.TEST_USER_EMAIL}:{SampleDataService.TEST_USER_PASSWORD}";
+        request.Headers.Authorization = new AuthenticationHeaderValue("Basic",
+            Convert.ToBase64String(Encoding.UTF8.GetBytes(credentials)));
+
+        // Act
+        using var response = await client.SendAsync(request, TestCancellationToken);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Theory]
+    [InlineData(null, "hash")]
+    [InlineData("", "hash")]
+    [InlineData("salt", null)]
+    [InlineData("salt", "")]
+    public async Task BasicPasswordLogin_MissingStoredCredentials_ReturnsUnauthorized(string? salt, string? passwordHash)
+    {
+        // Arrange
+        var user = new User
+        {
+            EmailAddress = "missing-credentials@exceptionless.test",
+            FullName = "Missing Credentials",
+            Salt = salt,
+            Password = passwordHash,
+            Roles = new HashSet<string>([AuthorizationRoles.Client, AuthorizationRoles.User])
+        };
+        user.MarkEmailAddressVerified();
+        await _userRepository.AddAsync(user, options => options.ImmediateConsistency());
+
+        // Act
+        var response = await SendRequestAsync(request => request
+            .BasicAuthorization(user.EmailAddress, "Password1$")
+            .AppendPath("users/me")
+            .StatusCodeShouldBeUnauthorized());
+
+        // Assert
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task PasswordLogin_FailuresThroughBasic_AreThrottled()
+    {
+        // Arrange
+        for (int attempt = 0; attempt < 5; attempt++)
+        {
+            await SendRequestAsync(request => request
+                .BasicAuthorization(SampleDataService.TEST_USER_EMAIL, "wrong-password")
+                .AppendPath("users/me")
+                .StatusCodeShouldBeUnauthorized());
+        }
+
+        // Act
+        var problem = await SendRequestAsAsync<Microsoft.AspNetCore.Mvc.ProblemDetails>(request => request
+            .Post()
+            .AppendPath("auth/login")
+            .Content(new Login { Email = SampleDataService.TEST_USER_EMAIL, Password = SampleDataService.TEST_USER_PASSWORD })
+            .StatusCodeShouldBeUnauthorized());
+
+        // Assert: the Svelte login form uses this title to show a rate limit message.
+        Assert.NotNull(problem);
+        Assert.Equal("Login denied.", problem.Title);
+    }
+
+    [Fact]
+    public async Task PasswordLogin_MissingRemoteIpAddress_StillEnforcesUserLimit()
+    {
+        // Arrange
+        using var client = _server.CreateClient();
+        long originalTokenCount = (await _tokenRepository.CountAsync()).Total;
+        for (int attempt = 0; attempt < 5; attempt++)
+        {
+            using var failedResponse = await client.PostAsJsonAsync("api/v2/auth/login",
+                new Login { Email = SampleDataService.TEST_USER_EMAIL, Password = "wrong-password" },
+                TestCancellationToken);
+            Assert.Equal(HttpStatusCode.Unauthorized, failedResponse.StatusCode);
+        }
+
+        // Act
+        using var response = await client.PostAsJsonAsync("api/v2/auth/login",
+            new Login { Email = SampleDataService.TEST_USER_EMAIL, Password = SampleDataService.TEST_USER_PASSWORD },
+            TestCancellationToken);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Equal(originalTokenCount, (await _tokenRepository.CountAsync()).Total);
+    }
+
+    [Fact]
+    public async Task PasswordLogin_ThrottlingExpires_LogsInWithoutPasswordResetOrReactivation()
+    {
+        // Arrange
+        TimeProvider.SetUtcNow(new DateTimeOffset(2026, 1, 1, 12, 14, 0, TimeSpan.Zero));
+        using var client = _server.CreateClient();
+        for (int failure = 0; failure < 5; failure++)
+        {
+            using var response = await client.PostAsJsonAsync("api/v2/auth/login",
+                new Login { Email = SampleDataService.TEST_USER_EMAIL, Password = "wrong-password" },
+                TestCancellationToken);
+            Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        }
+        var credentials = new Login { Email = SampleDataService.TEST_USER_EMAIL, Password = SampleDataService.TEST_USER_PASSWORD };
+
+        // Act
+        using var blocked = await client.PostAsJsonAsync("api/v2/auth/login", credentials, TestCancellationToken);
+        var throttledUser = await _userRepository.GetByEmailAddressAsync(credentials.Email);
+        TimeProvider.Advance(TimeSpan.FromMinutes(1));
+        using var allowed = await client.PostAsJsonAsync("api/v2/auth/login", credentials, TestCancellationToken);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.Unauthorized, blocked.StatusCode);
+        Assert.NotNull(throttledUser);
+        Assert.True(throttledUser.IsActive);
+        Assert.Equal(HttpStatusCode.OK, allowed.StatusCode);
+    }
+
+    [Fact]
+    public async Task ChangePassword_StoredOldTokenSurvivesCleanup_CannotAuthenticate()
+    {
+        // Arrange
+        const string newPassword = "ChangedPassword2$";
+        var login = await SendRequestAsAsync<TokenResult>(r => r.Post().AppendPath("auth/login")
+            .Content(new Login { Email = SampleDataService.TEST_USER_EMAIL, Password = SampleDataService.TEST_USER_PASSWORD })
+            .StatusCodeShouldBeOk());
+        Assert.NotNull(login);
+        var oldToken = await _tokenRepository.GetByIdAsync(login.Token, o => o.Cache(false));
+        Assert.NotNull(oldToken);
+        await SendRequestAsync(r => r.BearerToken(login.Token).AppendPath("users/me").StatusCodeShouldBeOk());
+
+        // Act
+        var changed = await SendRequestAsAsync<TokenResult>(r => r.Post().AppendPath("auth/change-password")
+            .BearerToken(login.Token)
+            .Content(new ChangePasswordModel { CurrentPassword = SampleDataService.TEST_USER_PASSWORD, Password = newPassword })
+            .StatusCodeShouldBeOk());
+        // Retain a record as a failed cleanup would, after warming the authentication cache.
+        await _tokenRepository.AddAsync(oldToken, o => o.ImmediateConsistency());
+
+        // Assert
+        Assert.NotNull(changed);
+        Assert.NotEqual(login.Token, changed.Token);
+        await SendRequestAsync(r => r.BearerToken(login.Token).AppendPath("users/me").StatusCodeShouldBeUnauthorized());
+        await SendRequestAsync(r => r.BearerToken(changed.Token).AppendPath("users/me").StatusCodeShouldBeOk());
+        await SendRequestAsync(r => r.BasicAuthorization("client", login.Token).AppendPath("users/me").StatusCodeShouldBeUnauthorized());
+        var user = await _userRepository.GetByEmailAddressAsync(SampleDataService.TEST_USER_EMAIL);
+        Assert.NotNull(user);
+        Assert.False(String.IsNullOrEmpty(user.AuthenticationVersion));
+        Assert.Equal(user.AuthenticationVersion, (await _tokenRepository.GetByIdAsync(changed.Token))!.AuthenticationVersion);
+    }
+
     [Fact]
     public async Task CanChangePasswordAsync()
     {
@@ -1269,6 +1713,72 @@ public class AuthEndpointTests : IntegrationTestsBase
     }
 
     [Fact]
+    public async Task ResetPassword_MissingRemoteIpAddress_ClearsUserLoginAttempts()
+    {
+        // Arrange
+        var user = await _userRepository.GetByEmailAddressAsync(SampleDataService.TEST_USER_EMAIL);
+        Assert.NotNull(user);
+        user.CreatePasswordResetToken(TimeProvider);
+        Assert.NotNull(user.PasswordResetToken);
+        await _userRepository.SaveAsync(user, options => options.ImmediateConsistency());
+        var authService = GetService<AuthService>();
+        for (int failure = 0; failure < 5; failure++)
+        {
+            await using var loginAttempt = await authService.TryBeginLoginAsync(user.EmailAddress, "192.0.2.1", TestCancellationToken);
+            Assert.NotNull(loginAttempt);
+            await authService.RecordLoginFailureAsync(loginAttempt);
+        }
+        using var client = _server.CreateClient();
+
+        // Act
+        using var response = await client.PostAsJsonAsync("api/v2/auth/reset-password",
+            new ResetPasswordModel { PasswordResetToken = user.PasswordResetToken, Password = "Password2$" },
+            GetService<JsonSerializerOptions>(),
+            TestCancellationToken);
+        await using var loginAttemptAfterReset = await authService.TryBeginLoginAsync(user.EmailAddress, "192.0.2.1", TestCancellationToken);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.NotNull(loginAttemptAfterReset);
+    }
+
+    [Theory]
+    [InlineData(false, HttpStatusCode.Unauthorized)]
+    [InlineData(true, HttpStatusCode.OK)]
+    public async Task ResetPassword_PreservesActiveState_OnlyActiveUsersCanLogIn(bool isActive, HttpStatusCode expectedStatus)
+    {
+        // Arrange
+        var user = await _userRepository.GetByEmailAddressAsync(SampleDataService.TEST_USER_EMAIL);
+        Assert.NotNull(user);
+        user = user with { IsActive = isActive };
+        user.CreatePasswordResetToken(TimeProvider);
+        Assert.NotNull(user.PasswordResetToken);
+        await _userRepository.SaveAsync(user, options => options.ImmediateConsistency());
+        using var client = _server.CreateClient();
+        const string newPassword = "Password2$";
+
+        // Act
+        using var reset = await client.PostAsJsonAsync("api/v2/auth/reset-password",
+            new ResetPasswordModel { PasswordResetToken = user.PasswordResetToken, Password = newPassword },
+            GetService<JsonSerializerOptions>(), TestCancellationToken);
+        var storedUser = await _userRepository.GetByIdAsync(user.Id, options => options.ImmediateConsistency());
+        using var login = await client.PostAsJsonAsync("api/v2/auth/login",
+            new Login { Email = user.EmailAddress, Password = newPassword }, TestCancellationToken);
+        using var basicRequest = new HttpRequestMessage(HttpMethod.Get, "api/v2/users/me");
+        basicRequest.Headers.Authorization = new AuthenticationHeaderValue("Basic",
+            Convert.ToBase64String(Encoding.UTF8.GetBytes($"{user.EmailAddress}:{newPassword}")));
+        using var basicLogin = await client.SendAsync(basicRequest, TestCancellationToken);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.OK, reset.StatusCode);
+        Assert.NotNull(storedUser);
+        Assert.Equal(isActive, storedUser.IsActive);
+        Assert.True(storedUser.IsCorrectPassword(newPassword));
+        Assert.Equal(expectedStatus, login.StatusCode);
+        Assert.Equal(expectedStatus, basicLogin.StatusCode);
+    }
+
+    [Fact]
     public async Task ForgotPasswordCreatesResetTokenAsync()
     {
         const string email = "forgot-password@exceptionless.io";
@@ -1317,6 +1827,23 @@ public class AuthEndpointTests : IntegrationTestsBase
 
         // Assert
         Assert.Equal(HttpStatusCode.UnsupportedMediaType, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task CancelResetPasswordAsync_WithUnknownToken_ReturnsOk()
+    {
+        // Arrange
+        // A retry can send a token that the first request already cleared.
+        const string token = "unknown-token";
+
+        // Act
+        using var response = await SendRequestAsync(r => r
+            .Post()
+            .AppendPath($"auth/cancel-reset-password/{token}")
+            .StatusCodeShouldBeOk());
+
+        // Assert
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
     [Fact]
@@ -1554,14 +2081,14 @@ public class AuthEndpointTests : IntegrationTestsBase
         Assert.False(token.IsSuspended);
     }
 
-    private async Task AssertExternalLoginAsync(TokenResult? result, string providerName, string providerUserId)
+    private async Task AssertExternalLoginAsync(TokenResult? result, string providerName, string providerUserId, bool isEmailVerified = true)
     {
         Assert.NotNull(result);
         Assert.False(String.IsNullOrEmpty(result.Token));
 
         var user = await _userRepository.GetByEmailAddressAsync(TestOAuthProviderClient.GetEmailAddress(providerUserId));
         Assert.NotNull(user);
-        Assert.True(user.IsEmailAddressVerified);
+        Assert.Equal(isEmailVerified, user.IsEmailAddressVerified);
         var account = Assert.Single(user.OAuthAccounts);
         Assert.Equal(providerName, account.Provider);
         Assert.Equal(providerUserId, account.ProviderUserId);
@@ -1587,8 +2114,6 @@ public class AuthEndpointTests : IntegrationTestsBase
     private sealed record AuthOptionsState(
         bool EnableAccountCreation,
         bool EnableActiveDirectoryAuth,
-        string? FacebookId,
-        string? FacebookSecret,
         string? GitHubId,
         string? GitHubSecret,
         string? GoogleId,
@@ -1602,8 +2127,6 @@ public class AuthEndpointTests : IntegrationTestsBase
             return new AuthOptionsState(
                 options.EnableAccountCreation,
                 options.EnableActiveDirectoryAuth,
-                options.FacebookId,
-                options.FacebookSecret,
                 options.GitHubId,
                 options.GitHubSecret,
                 options.GoogleId,
@@ -1616,8 +2139,6 @@ public class AuthEndpointTests : IntegrationTestsBase
         {
             options.EnableAccountCreation = EnableAccountCreation;
             options.EnableActiveDirectoryAuth = EnableActiveDirectoryAuth;
-            options.FacebookId = FacebookId;
-            options.FacebookSecret = FacebookSecret;
             options.GitHubId = GitHubId;
             options.GitHubSecret = GitHubSecret;
             options.GoogleId = GoogleId;

@@ -1,24 +1,4 @@
 <script lang="ts">
-    import type { ViewOrganization } from '$features/organizations/models';
-
-    import PageNumber from '$comp/page-number.svelte';
-    import { Muted, P } from '$comp/typography';
-    import * as Avatar from '$comp/ui/avatar';
-    import { Badge } from '$comp/ui/badge';
-    import { Button } from '$comp/ui/button';
-    import * as Dialog from '$comp/ui/dialog';
-    import { Pagination, PaginationContent, PaginationFirstButton, PaginationItem, PaginationNext, PaginationPrevious } from '$comp/ui/pagination';
-    import * as Select from '$comp/ui/select';
-    import { Skeleton } from '$comp/ui/skeleton';
-    import { getAdminOrganizationsQuery } from '$features/organizations/api.svelte';
-    import SuspensionIndicator from '$features/organizations/components/suspension-indicator.svelte';
-    import { getSuspensionLabel } from '$features/organizations/suspension-utils';
-    import Number from '$features/shared/components/formatters/number.svelte';
-    import TimeAgo from '$features/shared/components/formatters/time-ago.svelte';
-    import Notification from '$features/shared/components/notification/notification.svelte';
-    import SearchInput from '$features/shared/components/search-input.svelte';
-    import { BillingStatus } from '$generated/api';
-    import { getInitials } from '$shared/strings';
     import Activity from '@lucide/svelte/icons/activity';
     import AlertTriangle from '@lucide/svelte/icons/alert-triangle';
     import Ban from '@lucide/svelte/icons/ban';
@@ -33,6 +13,27 @@
     import Gift from '@lucide/svelte/icons/gift';
     import RefreshCw from '@lucide/svelte/icons/refresh-cw';
     import UserRoundSearch from '@lucide/svelte/icons/user-round-search';
+
+    import type { ViewOrganization } from '#features/organizations/models.ts';
+
+    import PageNumber from '#comp/page-number.svelte';
+    import { Muted, P } from '#comp/typography/index.ts';
+    import * as Avatar from '#comp/ui/avatar/index.ts';
+    import { Badge } from '#comp/ui/badge/index.ts';
+    import { Button } from '#comp/ui/button/index.ts';
+    import * as Dialog from '#comp/ui/dialog/index.ts';
+    import { Pagination, PaginationContent, PaginationFirstButton, PaginationItem, PaginationNext, PaginationPrevious } from '#comp/ui/pagination/index.ts';
+    import * as Select from '#comp/ui/select/index.ts';
+    import { Skeleton } from '#comp/ui/skeleton/index.ts';
+    import { getAdminOrganizationsQuery } from '#features/organizations/api.svelte.ts';
+    import SuspensionIndicator from '#features/organizations/components/suspension-indicator.svelte';
+    import { getSuspensionLabel } from '#features/organizations/suspension-utils.ts';
+    import Number from '#features/shared/components/formatters/number.svelte';
+    import TimeAgo from '#features/shared/components/formatters/time-ago.svelte';
+    import Notification from '#features/shared/components/notification/notification.svelte';
+    import SearchInput from '#features/shared/components/search-input.svelte';
+    import { BillingStatus } from '#generated/api.ts';
+    import { getInitials } from '#shared/strings.ts';
 
     interface Props {
         impersonateOrganization: (organization: ViewOrganization) => Promise<void>;
@@ -207,7 +208,7 @@
                         }
                     }}
                 >
-                    <Select.Trigger class="h-8 w-30">
+                    <Select.Trigger aria-label="Filter by plan" class="h-8 w-30">
                         {#if paidFilter === undefined}
                             All Plans
                         {:else if paidFilter}
@@ -234,7 +235,7 @@
                         }
                     }}
                 >
-                    <Select.Trigger class="h-8 w-30">
+                    <Select.Trigger aria-label="Filter by suspension status" class="h-8 w-30">
                         {#if suspendedFilter === undefined}
                             All Status
                         {:else if suspendedFilter}
@@ -291,14 +292,14 @@
                                                 {#if organization.is_suspended}
                                                     <SuspensionIndicator code={organization.suspension_code} notes={organization.suspension_notes} />
                                                 {:else}
-                                                    <Badge class="shrink-0 bg-green-100 text-[10px] text-green-700 dark:bg-green-900/30 dark:text-green-300"
-                                                        >Active</Badge
-                                                    >
+                                                    <Badge class="shrink-0 bg-green-100 text-[10px] text-green-700 dark:bg-green-900/30 dark:text-green-300">
+                                                        Active
+                                                    </Badge>
                                                 {/if}
                                                 {#if isMember}
-                                                    <Badge class="shrink-0 bg-blue-100 text-[10px] text-blue-700 dark:bg-blue-900/30 dark:text-blue-300"
-                                                        >Member</Badge
-                                                    >
+                                                    <Badge class="shrink-0 bg-blue-100 text-[10px] text-blue-700 dark:bg-blue-900/30 dark:text-blue-300">
+                                                        Member
+                                                    </Badge>
                                                 {/if}
                                             </div>
                                             <Muted class="flex items-center gap-1 font-mono text-[11px]">
@@ -318,8 +319,9 @@
                                                         <span class="font-medium">Suspended</span>
                                                         {#if organization.suspension_date}<TimeAgo value={organization.suspension_date} />{/if}
                                                         for
-                                                        <span class="font-medium">{getSuspensionLabel(organization.suspension_code)}</span
-                                                        >{#if organization.suspension_notes}: {organization.suspension_notes}{/if}
+                                                        <span class="font-medium">
+                                                            {getSuspensionLabel(organization.suspension_code)}
+                                                        </span>{#if organization.suspension_notes}: {organization.suspension_notes}{/if}
                                                     </span>
                                                 </Notification>
                                             {/if}
@@ -432,9 +434,9 @@
                             <P class="text-muted-foreground text-sm font-medium">No organizations found</P>
                             <Muted class="text-xs">
                                 {#if hasFilters}
-                                    Try adjusting your search or <button type="button" class="text-primary hover:underline" onclick={resetFilters}
-                                        >reset filters</button
-                                    >
+                                    Try adjusting your search or <button type="button" class="text-primary hover:underline" onclick={resetFilters}>
+                                        reset filters
+                                    </button>
                                 {:else}
                                     Try a different search query
                                 {/if}
@@ -465,22 +467,10 @@
                                 <PaginationFirstButton {currentPage} />
                             </PaginationItem>
                             <PaginationItem>
-                                <PaginationPrevious
-                                    page={{
-                                        type: 'page',
-                                        value: Math.max(1, currentPage - 1)
-                                    }}
-                                    isActive={false}
-                                />
+                                <PaginationPrevious />
                             </PaginationItem>
                             <PaginationItem>
-                                <PaginationNext
-                                    page={{
-                                        type: 'page',
-                                        value: Math.min(totalPages, currentPage + 1)
-                                    }}
-                                    isActive={false}
-                                />
+                                <PaginationNext />
                             </PaginationItem>
                         </PaginationContent>
                     </Pagination>

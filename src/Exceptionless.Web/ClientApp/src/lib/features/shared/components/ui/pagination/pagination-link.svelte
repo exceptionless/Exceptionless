@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { Pagination as PaginationPrimitive } from "bits-ui";
-	import { cn } from "$lib/utils.js";
-	import { buttonVariants, type ButtonSize } from "$comp/ui/button/index.js";
+	import { cn } from "#lib/utils.ts";
+	import { buttonVariants, type ButtonSize } from "#comp/ui/button/index.ts";
 	let {
 		ref = $bindable(null),
 		class: className,
@@ -29,7 +29,6 @@
 	data-size={size}
 	class={cn(
 		buttonVariants({ size, variant: isActive ? "outline" : "ghost" }),
-		"cn-pagination-link",
 		className
 	)}
 	{...restProps}

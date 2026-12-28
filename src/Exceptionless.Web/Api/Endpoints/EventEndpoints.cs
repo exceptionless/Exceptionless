@@ -8,12 +8,12 @@ using Exceptionless.Web.Api.Results;
 using Exceptionless.Web.Extensions;
 using Exceptionless.Web.Models;
 using Exceptionless.Web.Utility;
-using Foundatio.Repositories.Models;
+using Exceptionless.Web.Utility.OpenApi;
 using Foundatio.Mediator;
+using Foundatio.Repositories.Models;
+using Microsoft.AspNetCore.Mvc;
 using HttpIResult = Microsoft.AspNetCore.Http.IResult;
 using HttpResults = Microsoft.AspNetCore.Http.Results;
-using Microsoft.AspNetCore.Mvc;
-using Exceptionless.Web.Utility.OpenApi;
 
 namespace Exceptionless.Web.Api.Endpoints;
 
@@ -33,15 +33,18 @@ public static class EventEndpoints
         .ProducesProblem(StatusCodes.Status400BadRequest)
         .ProducesProblem(StatusCodes.Status426UpgradeRequired)
         .WithSummary("Count")
-        .WithMetadata(new EndpointDocumentation {
-            ParameterDescriptions = new() {
+        .WithMetadata(new EndpointDocumentation
+        {
+            ParameterDescriptions = new()
+            {
                 ["filter"] = "A filter that controls what data is returned from the server.",
                 ["aggregations"] = "A list of values you want returned. Example: avg:value cardinality:value sum:users max:value min:value",
                 ["time"] = "The time filter that limits the data being returned to a specific date range.",
                 ["offset"] = "The time offset in minutes that controls what data is returned based on the time filter. This is used for time zone support.",
                 ["mode"] = "If no mode is set then the whole event object will be returned. If the mode is set to summary than a lightweight object will be returned.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["400"] = "Invalid filter.",
                 ["426"] = ApiFilterPolicy.PremiumSearchUpgradeMessage,
             }
@@ -54,8 +57,10 @@ public static class EventEndpoints
         .ProducesProblem(StatusCodes.Status400BadRequest)
         .ProducesProblem(StatusCodes.Status426UpgradeRequired)
         .WithSummary("Count by organization")
-        .WithMetadata(new EndpointDocumentation {
-            ParameterDescriptions = new() {
+        .WithMetadata(new EndpointDocumentation
+        {
+            ParameterDescriptions = new()
+            {
                 ["organizationId"] = "The identifier of the organization.",
                 ["filter"] = "A filter that controls what data is returned from the server.",
                 ["aggregations"] = "A list of values you want returned. Example: avg:value cardinality:value sum:users max:value min:value",
@@ -63,7 +68,8 @@ public static class EventEndpoints
                 ["offset"] = "The time offset in minutes that controls what data is returned based on the time filter. This is used for time zone support.",
                 ["mode"] = "If no mode is set then the whole event object will be returned. If the mode is set to summary than a lightweight object will be returned.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["400"] = "Invalid filter.",
                 ["426"] = ApiFilterPolicy.SuspendedOrPremiumSearchUpgradeDescription,
             }
@@ -76,8 +82,10 @@ public static class EventEndpoints
         .ProducesProblem(StatusCodes.Status400BadRequest)
         .ProducesProblem(StatusCodes.Status426UpgradeRequired)
         .WithSummary("Count by project")
-        .WithMetadata(new EndpointDocumentation {
-            ParameterDescriptions = new() {
+        .WithMetadata(new EndpointDocumentation
+        {
+            ParameterDescriptions = new()
+            {
                 ["projectId"] = "The identifier of the project.",
                 ["filter"] = "A filter that controls what data is returned from the server.",
                 ["aggregations"] = "A list of values you want returned. Example: avg:value cardinality:value sum:users max:value min:value",
@@ -85,7 +93,8 @@ public static class EventEndpoints
                 ["offset"] = "The time offset in minutes that controls what data is returned based on the time filter. This is used for time zone support.",
                 ["mode"] = "If mode is set to stack_new, then additional filters will be added.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["400"] = "Invalid filter.",
                 ["426"] = ApiFilterPolicy.SuspendedOrPremiumSearchUpgradeDescription,
             }
@@ -101,14 +110,17 @@ public static class EventEndpoints
         .ProducesProblem(StatusCodes.Status404NotFound)
         .ProducesProblem(StatusCodes.Status426UpgradeRequired)
         .WithSummary("Get by id")
-        .WithMetadata(new EndpointDocumentation {
-            ParameterDescriptions = new() {
+        .WithMetadata(new EndpointDocumentation
+        {
+            ParameterDescriptions = new()
+            {
                 ["id"] = "The identifier of the event.",
                 ["expected_stack_id"] = "Optional stack identifier that the event must belong to.",
                 ["time"] = "The time filter that limits the data being returned to a specific date range.",
                 ["offset"] = "The time offset in minutes that controls what data is returned based on the time filter. This is used for time zone support.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["400"] = "The event does not belong to the expected stack.",
                 ["404"] = "The event occurrence could not be found.",
                 ["426"] = "Unable to view event occurrence due to plan limits.",
@@ -123,8 +135,10 @@ public static class EventEndpoints
         .ProducesProblem(StatusCodes.Status400BadRequest)
         .ProducesProblem(StatusCodes.Status426UpgradeRequired)
         .WithSummary("Get all")
-        .WithMetadata(new EndpointDocumentation {
-            ParameterDescriptions = new() {
+        .WithMetadata(new EndpointDocumentation
+        {
+            ParameterDescriptions = new()
+            {
                 ["filter"] = "A filter that controls what data is returned from the server.",
                 ["sort"] = "Controls the sort order that the data is returned in. In this example -date returns the results descending by date.",
                 ["time"] = "The time filter that limits the data being returned to a specific date range.",
@@ -136,7 +150,8 @@ public static class EventEndpoints
                 ["after"] = "The after parameter is a cursor used for pagination and defines your place in the list of results.",
                 ["include"] = "Optional response metadata to include. Specify total to include the total result count in response headers.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["400"] = "Invalid filter.",
                 ["426"] = ApiFilterPolicy.PremiumSearchUpgradeMessage,
             }
@@ -151,8 +166,10 @@ public static class EventEndpoints
         .ProducesProblem(StatusCodes.Status404NotFound)
         .ProducesProblem(StatusCodes.Status426UpgradeRequired)
         .WithSummary("Get by organization")
-        .WithMetadata(new EndpointDocumentation {
-            ParameterDescriptions = new() {
+        .WithMetadata(new EndpointDocumentation
+        {
+            ParameterDescriptions = new()
+            {
                 ["organizationId"] = "The identifier of the organization.",
                 ["filter"] = "A filter that controls what data is returned from the server.",
                 ["sort"] = "Controls the sort order that the data is returned in. In this example -date returns the results descending by date.",
@@ -165,7 +182,8 @@ public static class EventEndpoints
                 ["after"] = "The after parameter is a cursor used for pagination and defines your place in the list of results.",
                 ["include"] = "Optional response metadata to include. Specify total to include the total result count in response headers.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["400"] = "Invalid filter.",
                 ["404"] = "The organization could not be found.",
                 ["426"] = ApiFilterPolicy.SuspendedOrPremiumSearchUpgradeDescription,
@@ -181,8 +199,10 @@ public static class EventEndpoints
         .ProducesProblem(StatusCodes.Status404NotFound)
         .ProducesProblem(StatusCodes.Status426UpgradeRequired)
         .WithSummary("Get by project")
-        .WithMetadata(new EndpointDocumentation {
-            ParameterDescriptions = new() {
+        .WithMetadata(new EndpointDocumentation
+        {
+            ParameterDescriptions = new()
+            {
                 ["projectId"] = "The identifier of the project.",
                 ["filter"] = "A filter that controls what data is returned from the server.",
                 ["sort"] = "Controls the sort order that the data is returned in. In this example -date returns the results descending by date.",
@@ -195,7 +215,8 @@ public static class EventEndpoints
                 ["after"] = "The after parameter is a cursor used for pagination and defines your place in the list of results.",
                 ["include"] = "Optional response metadata to include. Specify total to include the total result count in response headers.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["400"] = "Invalid filter.",
                 ["404"] = "The project could not be found.",
                 ["426"] = ApiFilterPolicy.SuspendedOrPremiumSearchUpgradeDescription,
@@ -211,8 +232,10 @@ public static class EventEndpoints
         .ProducesProblem(StatusCodes.Status404NotFound)
         .ProducesProblem(StatusCodes.Status426UpgradeRequired)
         .WithSummary("Get by stack")
-        .WithMetadata(new EndpointDocumentation {
-            ParameterDescriptions = new() {
+        .WithMetadata(new EndpointDocumentation
+        {
+            ParameterDescriptions = new()
+            {
                 ["stackId"] = "The identifier of the stack.",
                 ["filter"] = "A filter that controls what data is returned from the server.",
                 ["sort"] = "Controls the sort order that the data is returned in. In this example -date returns the results descending by date.",
@@ -225,7 +248,8 @@ public static class EventEndpoints
                 ["after"] = "The after parameter is a cursor used for pagination and defines your place in the list of results.",
                 ["include"] = "Optional response metadata to include. Specify total to include the total result count in response headers.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["400"] = "Invalid filter.",
                 ["404"] = "The stack could not be found.",
                 ["426"] = ApiFilterPolicy.SuspendedOrPremiumSearchUpgradeDescription,
@@ -240,8 +264,10 @@ public static class EventEndpoints
         .ProducesProblem(StatusCodes.Status400BadRequest)
         .ProducesProblem(StatusCodes.Status426UpgradeRequired)
         .WithSummary("Get by reference id")
-        .WithMetadata(new EndpointDocumentation {
-            ParameterDescriptions = new() {
+        .WithMetadata(new EndpointDocumentation
+        {
+            ParameterDescriptions = new()
+            {
                 ["referenceId"] = "An identifier used that references an event instance.",
                 ["offset"] = "The time offset in minutes that controls what data is returned based on the time filter. This is used for time zone support.",
                 ["mode"] = "If no mode is set then the whole event object will be returned. If the mode is set to summary than a lightweight object will be returned.",
@@ -251,7 +277,8 @@ public static class EventEndpoints
                 ["after"] = "The after parameter is a cursor used for pagination and defines your place in the list of results.",
                 ["include"] = "Optional response metadata to include. Specify total to include the total result count in response headers.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["400"] = "Invalid filter.",
                 ["426"] = "Unable to view event occurrences for the suspended organization.",
             }
@@ -266,8 +293,10 @@ public static class EventEndpoints
         .ProducesProblem(StatusCodes.Status404NotFound)
         .ProducesProblem(StatusCodes.Status426UpgradeRequired)
         .WithSummary("Get by reference id")
-        .WithMetadata(new EndpointDocumentation {
-            ParameterDescriptions = new() {
+        .WithMetadata(new EndpointDocumentation
+        {
+            ParameterDescriptions = new()
+            {
                 ["referenceId"] = "An identifier used that references an event instance.",
                 ["projectId"] = "The identifier of the project.",
                 ["offset"] = "The time offset in minutes that controls what data is returned based on the time filter. This is used for time zone support.",
@@ -278,7 +307,8 @@ public static class EventEndpoints
                 ["after"] = "The after parameter is a cursor used for pagination and defines your place in the list of results.",
                 ["include"] = "Optional response metadata to include. Specify total to include the total result count in response headers.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["400"] = "Invalid filter.",
                 ["404"] = "The project could not be found.",
                 ["426"] = "Unable to view event occurrences for the suspended organization.",
@@ -293,8 +323,10 @@ public static class EventEndpoints
         .ProducesProblem(StatusCodes.Status400BadRequest)
         .ProducesProblem(StatusCodes.Status426UpgradeRequired)
         .WithSummary("Get a list of all sessions or events by a session id")
-        .WithMetadata(new EndpointDocumentation {
-            ParameterDescriptions = new() {
+        .WithMetadata(new EndpointDocumentation
+        {
+            ParameterDescriptions = new()
+            {
                 ["sessionId"] = "An identifier that represents a session of events.",
                 ["filter"] = "A filter that controls what data is returned from the server.",
                 ["sort"] = "Controls the sort order that the data is returned in. In this example -date returns the results descending by date.",
@@ -307,7 +339,8 @@ public static class EventEndpoints
                 ["after"] = "The after parameter is a cursor used for pagination and defines your place in the list of results.",
                 ["include"] = "Optional response metadata to include. Specify total to include the total result count in response headers.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["400"] = "Invalid filter.",
                 ["426"] = ApiFilterPolicy.PremiumSessionUpgradeMessage,
             }
@@ -322,8 +355,10 @@ public static class EventEndpoints
         .ProducesProblem(StatusCodes.Status404NotFound)
         .ProducesProblem(StatusCodes.Status426UpgradeRequired)
         .WithSummary("Get a list of by a session id")
-        .WithMetadata(new EndpointDocumentation {
-            ParameterDescriptions = new() {
+        .WithMetadata(new EndpointDocumentation
+        {
+            ParameterDescriptions = new()
+            {
                 ["sessionId"] = "An identifier that represents a session of events.",
                 ["projectId"] = "The identifier of the project.",
                 ["filter"] = "A filter that controls what data is returned from the server.",
@@ -337,7 +372,8 @@ public static class EventEndpoints
                 ["after"] = "The after parameter is a cursor used for pagination and defines your place in the list of results.",
                 ["include"] = "Optional response metadata to include. Specify total to include the total result count in response headers.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["400"] = "Invalid filter.",
                 ["404"] = "The project could not be found.",
                 ["426"] = ApiFilterPolicy.SuspendedOrPremiumSessionUpgradeDescription,
@@ -352,8 +388,10 @@ public static class EventEndpoints
         .ProducesProblem(StatusCodes.Status400BadRequest)
         .ProducesProblem(StatusCodes.Status426UpgradeRequired)
         .WithSummary("Get a list of all sessions")
-        .WithMetadata(new EndpointDocumentation {
-            ParameterDescriptions = new() {
+        .WithMetadata(new EndpointDocumentation
+        {
+            ParameterDescriptions = new()
+            {
                 ["filter"] = "A filter that controls what data is returned from the server.",
                 ["sort"] = "Controls the sort order that the data is returned in. In this example -date returns the results descending by date.",
                 ["time"] = "The time filter that limits the data being returned to a specific date range.",
@@ -365,7 +403,8 @@ public static class EventEndpoints
                 ["after"] = "The after parameter is a cursor used for pagination and defines your place in the list of results.",
                 ["include"] = "Optional response metadata to include. Specify total to include the total result count in response headers.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["400"] = "Invalid filter.",
                 ["426"] = ApiFilterPolicy.PremiumSessionUpgradeMessage,
             }
@@ -380,8 +419,10 @@ public static class EventEndpoints
         .ProducesProblem(StatusCodes.Status404NotFound)
         .ProducesProblem(StatusCodes.Status426UpgradeRequired)
         .WithSummary("Get a list of all sessions")
-        .WithMetadata(new EndpointDocumentation {
-            ParameterDescriptions = new() {
+        .WithMetadata(new EndpointDocumentation
+        {
+            ParameterDescriptions = new()
+            {
                 ["organizationId"] = "The identifier of the organization.",
                 ["filter"] = "A filter that controls what data is returned from the server.",
                 ["sort"] = "Controls the sort order that the data is returned in. In this example -date returns the results descending by date.",
@@ -394,7 +435,8 @@ public static class EventEndpoints
                 ["after"] = "The after parameter is a cursor used for pagination and defines your place in the list of results.",
                 ["include"] = "Optional response metadata to include. Specify total to include the total result count in response headers.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["400"] = "Invalid filter.",
                 ["404"] = "The organization could not be found.",
                 ["426"] = ApiFilterPolicy.SuspendedOrPremiumSessionUpgradeDescription,
@@ -410,8 +452,10 @@ public static class EventEndpoints
         .ProducesProblem(StatusCodes.Status404NotFound)
         .ProducesProblem(StatusCodes.Status426UpgradeRequired)
         .WithSummary("Get a list of all sessions")
-        .WithMetadata(new EndpointDocumentation {
-            ParameterDescriptions = new() {
+        .WithMetadata(new EndpointDocumentation
+        {
+            ParameterDescriptions = new()
+            {
                 ["projectId"] = "The identifier of the project.",
                 ["filter"] = "A filter that controls what data is returned from the server.",
                 ["sort"] = "Controls the sort order that the data is returned in. In this example -date returns the results descending by date.",
@@ -424,7 +468,8 @@ public static class EventEndpoints
                 ["after"] = "The after parameter is a cursor used for pagination and defines your place in the list of results.",
                 ["include"] = "Optional response metadata to include. Specify total to include the total result count in response headers.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["400"] = "Invalid filter.",
                 ["404"] = "The project could not be found.",
                 ["426"] = ApiFilterPolicy.SuspendedOrPremiumSessionUpgradeDescription,
@@ -442,12 +487,15 @@ public static class EventEndpoints
         .ProducesProblem(StatusCodes.Status404NotFound)
         .WithSummary("Set user description")
         .WithDescription("You can also save an end users contact information and a description of the event. This is really useful for error events as a user can specify reproduction steps in the description.")
-        .WithMetadata(new EndpointDocumentation {
+        .WithMetadata(new EndpointDocumentation
+        {
             RequestBodyDescription = "The user description.",
-            ParameterDescriptions = new() {
+            ParameterDescriptions = new()
+            {
                 ["referenceId"] = "An identifier used that references an event instance.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["202"] = "Accepted",
                 ["400"] = "Description must be specified.",
                 ["404"] = "The event occurrence with the specified reference id could not be found.",
@@ -464,13 +512,16 @@ public static class EventEndpoints
         .ProducesProblem(StatusCodes.Status404NotFound)
         .WithSummary("Set user description")
         .WithDescription("You can also save an end users contact information and a description of the event. This is really useful for error events as a user can specify reproduction steps in the description.")
-        .WithMetadata(new EndpointDocumentation {
+        .WithMetadata(new EndpointDocumentation
+        {
             RequestBodyDescription = "The user description.",
-            ParameterDescriptions = new() {
+            ParameterDescriptions = new()
+            {
                 ["referenceId"] = "An identifier used that references an event instance.",
                 ["projectId"] = "The identifier of the project.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["202"] = "Accepted",
                 ["400"] = "Description must be specified.",
                 ["404"] = "The event occurrence with the specified reference id could not be found.",
@@ -496,12 +547,15 @@ public static class EventEndpoints
         .ProducesProblem(StatusCodes.Status400BadRequest)
         .ProducesProblem(StatusCodes.Status404NotFound)
         .WithSummary("Submit heartbeat")
-        .WithMetadata(new EndpointDocumentation {
-            ParameterDescriptions = new() {
+        .WithMetadata(new EndpointDocumentation
+        {
+            ParameterDescriptions = new()
+            {
                 ["id"] = "The session id or user id.",
                 ["close"] = "If true, the session will be closed.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["400"] = "No project id specified and no default project was found.",
                 ["404"] = "No project was found.",
             }
@@ -518,9 +572,11 @@ public static class EventEndpoints
         .ProducesProblem(StatusCodes.Status404NotFound)
         .ProducesProblem(StatusCodes.Status503ServiceUnavailable)
         .WithMetadata(new ObsoleteAttribute("Use GET /api/v2/events/submit"))
-        .WithMetadata(new EndpointDocumentation {
+        .WithMetadata(new EndpointDocumentation
+        {
             AdditionalParameters = EventEndpointHelpers.SubmitGetAdditionalParameters,
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["400"] = "No project id specified and no default project was found.",
                 ["404"] = "No project was found.",
                 ["503"] = "The events could not be queued. Resend them after the Retry-After delay.",
@@ -537,9 +593,11 @@ public static class EventEndpoints
         .ProducesProblem(StatusCodes.Status404NotFound)
         .ProducesProblem(StatusCodes.Status503ServiceUnavailable)
         .WithMetadata(new ObsoleteAttribute("Use GET /api/v2/events/submit"))
-        .WithMetadata(new EndpointDocumentation {
+        .WithMetadata(new EndpointDocumentation
+        {
             AdditionalParameters = EventEndpointHelpers.SubmitGetAdditionalParameters,
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["400"] = "No project id specified and no default project was found.",
                 ["404"] = "No project was found.",
                 ["503"] = "The events could not be queued. Resend them after the Retry-After delay.",
@@ -556,9 +614,11 @@ public static class EventEndpoints
         .ProducesProblem(StatusCodes.Status404NotFound)
         .ProducesProblem(StatusCodes.Status503ServiceUnavailable)
         .WithMetadata(new ObsoleteAttribute("Use GET /api/v2/events/submit"))
-        .WithMetadata(new EndpointDocumentation {
+        .WithMetadata(new EndpointDocumentation
+        {
             AdditionalParameters = EventEndpointHelpers.SubmitGetAdditionalParameters,
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["400"] = "No project id specified and no default project was found.",
                 ["404"] = "No project was found.",
                 ["503"] = "The events could not be queued. Resend them after the Retry-After delay.",
@@ -575,9 +635,11 @@ public static class EventEndpoints
         .ProducesProblem(StatusCodes.Status404NotFound)
         .ProducesProblem(StatusCodes.Status503ServiceUnavailable)
         .WithMetadata(new ObsoleteAttribute("Use GET /api/v2/events/submit"))
-        .WithMetadata(new EndpointDocumentation {
+        .WithMetadata(new EndpointDocumentation
+        {
             AdditionalParameters = EventEndpointHelpers.SubmitGetAdditionalParameters,
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["400"] = "No project id specified and no default project was found.",
                 ["404"] = "No project was found.",
                 ["503"] = "The events could not be queued. Resend them after the Retry-After delay.",
@@ -603,9 +665,11 @@ public static class EventEndpoints
             Log with message, geo and extended data
             ```/events/submit?access_token=YOUR_API_KEY&type=log&message=Hello World&source=server01&geo=32.85,-96.9613&randomproperty=true```
             """)
-        .WithMetadata(new EndpointDocumentation {
+        .WithMetadata(new EndpointDocumentation
+        {
             AdditionalParameters = EventEndpointHelpers.SubmitGetAdditionalParameters,
-            ParameterDescriptions = new() {
+            ParameterDescriptions = new()
+            {
                 ["type"] = "The event type (ie. error, log message, feature usage).",
                 ["source"] = "The event source (ie. machine name, log name, feature name).",
                 ["message"] = "The event message.",
@@ -616,11 +680,12 @@ public static class EventEndpoints
                 ["geo"] = "The geo coordinates where the event happened.",
                 ["tags"] = "A list of tags used to categorize this event (comma separated).",
                 ["identity"] = "The user's identity that the event happened to.",
-                ["identityname"] = "The user's friendly name that the event happened to.",
+                ["identity.name"] = "The user's friendly name that the event happened to.",
                 ["userAgent"] = "The user agent that submitted the event.",
                 ["parameters"] = "Query string parameters that control what properties are set on the event",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["400"] = "No project id specified and no default project was found.",
                 ["404"] = "No project was found.",
                 ["503"] = "The events could not be queued. Resend them after the Retry-After delay.",
@@ -645,9 +710,11 @@ public static class EventEndpoints
             Log event with message, geo and extended data
             ```/events/submit/log?access_token=YOUR_API_KEY&message=Hello World&source=server01&geo=32.85,-96.9613&randomproperty=true```
             """)
-        .WithMetadata(new EndpointDocumentation {
+        .WithMetadata(new EndpointDocumentation
+        {
             AdditionalParameters = EventEndpointHelpers.SubmitGetAdditionalParameters,
-            ParameterDescriptions = new() {
+            ParameterDescriptions = new()
+            {
                 ["type"] = "The event type (ie. error, log message, feature usage).",
                 ["source"] = "The event source (ie. machine name, log name, feature name).",
                 ["message"] = "The event message.",
@@ -658,11 +725,12 @@ public static class EventEndpoints
                 ["geo"] = "The geo coordinates where the event happened.",
                 ["tags"] = "A list of tags used to categorize this event (comma separated).",
                 ["identity"] = "The user's identity that the event happened to.",
-                ["identityname"] = "The user's friendly name that the event happened to.",
+                ["identity.name"] = "The user's friendly name that the event happened to.",
                 ["userAgent"] = "The user agent that submitted the event.",
                 ["parameters"] = "Query string parameters that control what properties are set on the event",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["400"] = "No project id specified and no default project was found.",
                 ["404"] = "No project was found.",
                 ["503"] = "The events could not be queued. Resend them after the Retry-After delay.",
@@ -679,9 +747,11 @@ public static class EventEndpoints
         .ProducesProblem(StatusCodes.Status503ServiceUnavailable)
         .WithSummary("Submit event type by GET for a specific project")
         .WithDescription("You can submit an event using an HTTP GET and query string parameters.\n\nFeature usage named build with a duration of 10:\n```/projects/{projectId}/events/submit?access_token=YOUR_API_KEY&type=usage&source=build&value=10```\n\nLog with message, geo and extended data\n```/projects/{projectId}/events/submit?access_token=YOUR_API_KEY&type=log&message=Hello World&source=server01&geo=32.85,-96.9613&randomproperty=true```")
-        .WithMetadata(new EndpointDocumentation {
+        .WithMetadata(new EndpointDocumentation
+        {
             AdditionalParameters = EventEndpointHelpers.SubmitGetAdditionalParameters,
-            ParameterDescriptions = new() {
+            ParameterDescriptions = new()
+            {
                 ["projectId"] = "The identifier of the project.",
                 ["source"] = "The event source (ie. machine name, log name, feature name).",
                 ["message"] = "The event message.",
@@ -692,11 +762,12 @@ public static class EventEndpoints
                 ["geo"] = "The geo coordinates where the event happened.",
                 ["tags"] = "A list of tags used to categorize this event (comma separated).",
                 ["identity"] = "The user's identity that the event happened to.",
-                ["identityname"] = "The user's friendly name that the event happened to.",
+                ["identity.name"] = "The user's friendly name that the event happened to.",
                 ["userAgent"] = "The user agent that submitted the event.",
                 ["parameters"] = "Query String parameters that control what properties are set on the event",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["400"] = "No project id specified and no default project was found.",
                 ["404"] = "No project was found.",
                 ["503"] = "The events could not be queued. Resend them after the Retry-After delay.",
@@ -713,9 +784,11 @@ public static class EventEndpoints
         .ProducesProblem(StatusCodes.Status503ServiceUnavailable)
         .WithSummary("Submit event type by GET for a specific project")
         .WithDescription("You can submit an event using an HTTP GET and query string parameters.\n\nFeature usage named build with a duration of 10:\n```/projects/{projectId}/events/submit?access_token=YOUR_API_KEY&type=usage&source=build&value=10```\n\nLog with message, geo and extended data\n```/projects/{projectId}/events/submit?access_token=YOUR_API_KEY&type=log&message=Hello World&source=server01&geo=32.85,-96.9613&randomproperty=true```")
-        .WithMetadata(new EndpointDocumentation {
+        .WithMetadata(new EndpointDocumentation
+        {
             AdditionalParameters = EventEndpointHelpers.SubmitGetAdditionalParameters,
-            ParameterDescriptions = new() {
+            ParameterDescriptions = new()
+            {
                 ["projectId"] = "The identifier of the project.",
                 ["type"] = "The event type (ie. error, log message, feature usage).",
                 ["source"] = "The event source (ie. machine name, log name, feature name).",
@@ -727,11 +800,12 @@ public static class EventEndpoints
                 ["geo"] = "The geo coordinates where the event happened.",
                 ["tags"] = "A list of tags used to categorize this event (comma separated).",
                 ["identity"] = "The user's identity that the event happened to.",
-                ["identityname"] = "The user's friendly name that the event happened to.",
+                ["identity.name"] = "The user's friendly name that the event happened to.",
                 ["userAgent"] = "The user agent that submitted the event.",
                 ["parameters"] = "Query String parameters that control what properties are set on the event",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["400"] = "No project id specified and no default project was found.",
                 ["404"] = "No project was found.",
                 ["503"] = "The events could not be queued. Resend them after the Retry-After delay.",
@@ -748,15 +822,19 @@ public static class EventEndpoints
         .Produces(StatusCodes.Status202Accepted)
         .ProducesProblem(StatusCodes.Status400BadRequest)
         .ProducesProblem(StatusCodes.Status404NotFound)
+        .ProducesProblem(StatusCodes.Status415UnsupportedMediaType)
         .ProducesProblem(StatusCodes.Status503ServiceUnavailable)
         .WithMetadata(new ObsoleteAttribute("Use POST /api/v2/events"))
         .WithMetadata(new RequestBodyContentAttribute("application/json", "text/plain"))
-        .WithMetadata(new EndpointDocumentation {
+        .WithMetadata(new EndpointDocumentation
+        {
             AdditionalParameters = EventEndpointHelpers.PostUserAgentParameter,
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["202"] = "Accepted",
                 ["400"] = "No project id specified and no default project was found.",
                 ["404"] = "No project was found.",
+                ["415"] = "The content type or content encoding is not supported.",
                 ["503"] = "The events could not be queued. Resend them after the Retry-After delay.",
             }
         });
@@ -770,15 +848,19 @@ public static class EventEndpoints
         .Produces(StatusCodes.Status413RequestEntityTooLarge)
         .ProducesProblem(StatusCodes.Status400BadRequest)
         .ProducesProblem(StatusCodes.Status404NotFound)
+        .ProducesProblem(StatusCodes.Status415UnsupportedMediaType)
         .ProducesProblem(StatusCodes.Status503ServiceUnavailable)
         .WithMetadata(new ObsoleteAttribute("Use POST /api/v2/events"))
         .WithMetadata(new RequestBodyContentAttribute("application/json", "text/plain"))
-        .WithMetadata(new EndpointDocumentation {
+        .WithMetadata(new EndpointDocumentation
+        {
             AdditionalParameters = EventEndpointHelpers.PostUserAgentParameter,
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["202"] = "Accepted",
                 ["400"] = "No project id specified and no default project was found.",
                 ["404"] = "No project was found.",
+                ["415"] = "The content type or content encoding is not supported.",
                 ["503"] = "The events could not be queued. Resend them after the Retry-After delay.",
             }
         });
@@ -792,15 +874,19 @@ public static class EventEndpoints
         .Produces(StatusCodes.Status413RequestEntityTooLarge)
         .ProducesProblem(StatusCodes.Status400BadRequest)
         .ProducesProblem(StatusCodes.Status404NotFound)
+        .ProducesProblem(StatusCodes.Status415UnsupportedMediaType)
         .ProducesProblem(StatusCodes.Status503ServiceUnavailable)
         .WithMetadata(new ObsoleteAttribute("Use POST /api/v2/events"))
         .WithMetadata(new RequestBodyContentAttribute("application/json", "text/plain"))
-        .WithMetadata(new EndpointDocumentation {
+        .WithMetadata(new EndpointDocumentation
+        {
             AdditionalParameters = EventEndpointHelpers.PostUserAgentParameter,
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["202"] = "Accepted",
                 ["400"] = "No project id specified and no default project was found.",
                 ["404"] = "No project was found.",
+                ["415"] = "The content type or content encoding is not supported.",
                 ["503"] = "The events could not be queued. Resend them after the Retry-After delay.",
             }
         });
@@ -814,6 +900,7 @@ public static class EventEndpoints
         .Produces(StatusCodes.Status413RequestEntityTooLarge)
         .ProducesProblem(StatusCodes.Status400BadRequest)
         .ProducesProblem(StatusCodes.Status404NotFound)
+        .ProducesProblem(StatusCodes.Status415UnsupportedMediaType)
         .ProducesProblem(StatusCodes.Status503ServiceUnavailable)
         .WithSummary("Submit event by POST")
         .WithDescription("""
@@ -835,15 +922,19 @@ public static class EventEndpoints
             ```{ "type": "error", "date":"2030-01-01T12:00:00.0000000-05:00", "@simple_error": { "message": "Simple Exception", "type": "System.Exception", "stack_trace": "   at Client.Tests.ExceptionlessClientTests.CanSubmitSimpleException() in ExceptionlessClientTests.cs:line 77" } }```
             """)
         .WithMetadata(new RequestBodyContentAttribute("application/json", "text/plain"))
-        .WithMetadata(new EndpointDocumentation {
+        .WithMetadata(new EndpointDocumentation
+        {
             AdditionalParameters = EventEndpointHelpers.PostUserAgentParameter,
-            ParameterDescriptions = new() {
+            ParameterDescriptions = new()
+            {
                 ["userAgent"] = "The user agent that submitted the event.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["202"] = "Accepted",
                 ["400"] = "No project id specified and no default project was found.",
                 ["404"] = "No project was found.",
+                ["415"] = "The content type or content encoding is not supported.",
                 ["503"] = "The events could not be queued. Resend them after the Retry-After delay.",
             }
         });
@@ -856,6 +947,7 @@ public static class EventEndpoints
         .Produces(StatusCodes.Status413RequestEntityTooLarge)
         .ProducesProblem(StatusCodes.Status400BadRequest)
         .ProducesProblem(StatusCodes.Status404NotFound)
+        .ProducesProblem(StatusCodes.Status415UnsupportedMediaType)
         .ProducesProblem(StatusCodes.Status503ServiceUnavailable)
         .WithSummary("Submit event by POST for a specific project")
         .WithDescription("""
@@ -877,16 +969,20 @@ public static class EventEndpoints
             ```{ "type": "error", "date":"2030-01-01T12:00:00.0000000-05:00", "@simple_error": { "message": "Simple Exception", "type": "System.Exception", "stack_trace": "   at Client.Tests.ExceptionlessClientTests.CanSubmitSimpleException() in ExceptionlessClientTests.cs:line 77" } }```
             """)
         .WithMetadata(new RequestBodyContentAttribute("application/json", "text/plain"))
-        .WithMetadata(new EndpointDocumentation {
+        .WithMetadata(new EndpointDocumentation
+        {
             AdditionalParameters = EventEndpointHelpers.PostUserAgentParameter,
-            ParameterDescriptions = new() {
+            ParameterDescriptions = new()
+            {
                 ["projectId"] = "The identifier of the project.",
                 ["userAgent"] = "The user agent that submitted the event.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["202"] = "Accepted",
                 ["400"] = "No project id specified and no default project was found.",
                 ["404"] = "No project was found.",
+                ["415"] = "The content type or content encoding is not supported.",
                 ["503"] = "The events could not be queued. Resend them after the Retry-After delay.",
             }
         });
@@ -898,14 +994,16 @@ public static class EventEndpoints
         .Produces<WorkInProgressResult>(StatusCodes.Status202Accepted)
         .ProducesProblem(StatusCodes.Status400BadRequest)
         .ProducesProblem(StatusCodes.Status404NotFound)
-        .ProducesProblem(StatusCodes.Status503ServiceUnavailable)
         .ProducesProblem(StatusCodes.Status500InternalServerError)
         .WithSummary("Remove")
-        .WithMetadata(new EndpointDocumentation {
-            ParameterDescriptions = new() {
+        .WithMetadata(new EndpointDocumentation
+        {
+            ParameterDescriptions = new()
+            {
                 ["ids"] = "A comma-delimited list of event identifiers.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["202"] = "Accepted",
                 ["400"] = "One or more validation errors occurred.",
                 ["404"] = "One or more event occurrences were not found.",
@@ -925,6 +1023,10 @@ public static class EventEndpoints
         if (httpContext.Request.ContentLength is <= 0)
             return Microsoft.AspNetCore.Http.Results.StatusCode(StatusCodes.Status202Accepted);
 
+        var contentEncodingResult = ApiValidation.ValidateContentEncoding(httpContext.Request);
+        if (contentEncodingResult is not null)
+            return contentEncodingResult;
+
         return (await mediator.InvokeAsync<Result>(new SubmitEventByPost(projectId, apiVersion, httpContext.Request.GetClientUserAgent(), httpContext))).ToHttpResult(resultMapper);
     }
 }
@@ -937,6 +1039,7 @@ internal static class EventEndpointHelpers
     /// </summary>
     public static readonly List<AdditionalParameterDefinition> SubmitGetAdditionalParameters =
     [
+        new("environment", "query", Description: "The deployment environment (for example, production or staging). Names are identifiers of 1 to 64 letters, digits, periods, underscores, or hyphens that start with a letter or digit; casing is preserved and missing or invalid names remain unspecified."),
         new("source", "query", Description: "The event source (ie. machine name, log name, feature name)."),
         new("message", "query", Description: "The event message."),
         new("reference", "query", Description: "An optional identifier to be used for referencing this event instance at a later time."),
@@ -946,7 +1049,7 @@ internal static class EventEndpointHelpers
         new("geo", "query", Description: "The geo coordinates where the event happened."),
         new("tags", "query", Description: "A list of tags used to categorize this event (comma separated)."),
         new("identity", "query", Description: "The user's identity that the event happened to."),
-        new("identityname", "query", Description: "The user's friendly name that the event happened to."),
+        new("identity.name", "query", Description: "The user's friendly name that the event happened to."),
         new("userAgent", "header", Description: "The user agent that submitted the event."),
         new("parameters", "query", Description: "Query string parameters that control what properties are set on the event", Type: "array"),
     ];

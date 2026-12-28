@@ -1,18 +1,20 @@
 <script lang="ts">
-    import type { AssistantAccess } from '$features/assistant/models';
-    import type { ViewCurrentUser } from '$features/users/models';
-
     import { goto } from '$app/navigation';
     import { resolve } from '$app/paths';
     import { page } from '$app/state';
-    import { invalidateAssistantAccessQueries } from '$features/assistant/api.svelte';
-    import { showChangePlanDialog } from '$features/billing/change-plan.svelte';
-    import { isStripeEnabled } from '$features/billing/stripe.svelte';
-    import { getOrganizationEventsQuery } from '$features/events/api.svelte';
-    import { getOrganizationProjectsQuery } from '$features/projects/api.svelte';
-    import { putCurrentUserProductTour } from '$features/users/api.svelte';
     import { useQueryClient } from '@tanstack/svelte-query';
     import { toast } from 'svelte-sonner';
+
+    import type { AssistantAccess } from '#features/assistant/models.ts';
+    import type { ViewCurrentUser } from '#features/users/models.ts';
+
+    import { invalidateAssistantAccessQueries } from '#features/assistant/api.svelte.ts';
+    import { showChangePlanDialog } from '#features/billing/change-plan.svelte.ts';
+    import { isStripeEnabled } from '#features/billing/stripe.svelte.ts';
+    import { getOrganizationEventsQuery } from '#features/events/api.svelte.ts';
+    import { shouldShowChecklist } from '#features/onboarding/checklist.ts';
+    import { getOrganizationProjectsQuery } from '#features/projects/api.svelte.ts';
+    import { putCurrentUserProductTour } from '#features/users/api.svelte.ts';
 
     import type { ProductTourContext, ProductTourListItem, ProductTourName } from '../models';
 
@@ -35,6 +37,8 @@
         isNavigationOverlayOpen: boolean;
         isSetupPage: boolean;
         openAssistant: () => Promise<void>;
+        /** Used to recognize a new organization, which Exie's onboarding guides instead of the welcome card. */
+        organizationCreatedUtc?: string;
         organizationId?: string;
         pathname: string;
         setMobileNavigationOpen: (open: boolean) => void;
@@ -55,6 +59,7 @@
         isNavigationOverlayOpen,
         isSetupPage,
         openAssistant,
+        organizationCreatedUtc,
         organizationId,
         pathname,
         setMobileNavigationOpen,
@@ -127,7 +132,16 @@
     );
     const canUpgrade = $derived(!!organizationId && !!assistantAccess?.upgrade_required && isStripeEnabled());
     const welcomeEligible = $derived(shouldOfferProductTourInvitation(getProductTourRecordedAt(currentUser?.product_tours, 'app_welcome', 'invitation')));
-    const welcomeOpen = $derived(canShowInvitation && automaticSurface === 'welcome' && !pathname.startsWith(SYSTEM_PATH) && welcomeEligible);
+    // Exie's getting-started checklist already leads new organizations; avoid a second welcome.
+    const isOnboardingActive = $derived(
+        shouldShowChecklist({
+            organizationCreatedUtc,
+            productTours: currentUser?.product_tours
+        })
+    );
+    const welcomeOpen = $derived(
+        canShowInvitation && automaticSurface === 'welcome' && !pathname.startsWith(SYSTEM_PATH) && welcomeEligible && !isOnboardingActive
+    );
     const exieAnnouncementOpen = $derived(
         !!(
             canShowInvitation &&
@@ -156,7 +170,10 @@
         }
 
         if (welcomeEligible && !pathname.startsWith(SYSTEM_PATH)) {
-            automaticSurface = 'welcome';
+            if (!isOnboardingActive) {
+                automaticSurface = 'welcome';
+            }
+
             return;
         }
 

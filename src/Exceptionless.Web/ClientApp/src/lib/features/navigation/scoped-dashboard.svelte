@@ -2,10 +2,11 @@
     import { goto } from '$app/navigation';
     import { resolve } from '$app/paths';
     import { page } from '$app/state';
-    import { getOrganizationQuery } from '$features/organizations/api.svelte';
-    import { organization } from '$features/organizations/context.svelte';
-    import { getProjectQuery } from '$features/projects/api.svelte';
     import { SvelteURLSearchParams } from 'svelte/reactivity';
+
+    import { getOrganizationQuery } from '#features/organizations/api.svelte.ts';
+    import { organization } from '#features/organizations/context.svelte.ts';
+    import { getProjectQuery } from '#features/projects/api.svelte.ts';
 
     let { organizationId, projectId }: { organizationId?: string; projectId?: string } = $props();
     const projectQuery = getProjectQuery({
@@ -35,9 +36,9 @@
         if (projectId) {
             query.set('project', projectId);
         }
-        const destination = view === 'stacks' ? resolve('/(app)/stack') : resolve('/(app)/event');
+        const destination = view === 'stacks' ? resolve('/(app)/stack') : view === 'sessions' ? resolve('/(app)/sessions') : resolve('/(app)/event');
         void goto(`${destination}?${query}${page.url.hash}`, {
-            replaceState: true
+            replace: true
         });
     });
 </script>

@@ -1,27 +1,35 @@
 <script lang="ts">
-    import ErrorMessage from '$comp/error-message.svelte';
-    import Number from '$comp/formatters/number.svelte';
-    import { A, P } from '$comp/typography';
-    import * as AlertDialog from '$comp/ui/alert-dialog';
-    import { Button } from '$comp/ui/button';
-    import * as Field from '$comp/ui/field';
-    import { Input } from '$comp/ui/input';
-    import { getFormErrorMessages, mapFieldErrors, problemDetailsToFormErrors } from '$shared/validation';
     import { ProblemDetails } from '@foundatiofx/fetchclient';
     import Documentation from '@lucide/svelte/icons/help-circle';
     import { createForm } from '@tanstack/svelte-form';
     import { debounce } from 'throttle-debounce';
 
+    import ErrorMessage from '#comp/error-message.svelte';
+    import Number from '#comp/formatters/number.svelte';
+    import { A, P } from '#comp/typography/index.ts';
+    import * as AlertDialog from '#comp/ui/alert-dialog/index.ts';
+    import { Button } from '#comp/ui/button/index.ts';
+    import * as Field from '#comp/ui/field/index.ts';
+    import { Input } from '#comp/ui/input/index.ts';
+    import { getFormErrorMessages, mapFieldErrors, problemDetailsToFormErrors } from '#shared/validation.ts';
+
     import { type FixedInVersionFormData, FixedInVersionSchema } from '../../schemas';
+    import StackEventScopeNote from './stack-event-scope-note.svelte';
 
     interface Props {
         count?: number;
+        /** The action was started from the events list, so it reaches events beyond the selection. */
+        fromEvents?: boolean;
+        /** The action runs against everything matching the current filter; the count is an estimate. */
+        matchingFilter?: boolean;
         open: boolean;
         save: (version?: string) => Promise<void>;
+        /** How many events are selected, when the action runs on the stacks of selected events. */
+        selectedEventCount?: number;
         stackTitle?: string;
     }
 
-    let { count = 1, open = $bindable(), save, stackTitle }: Props = $props();
+    let { count = 1, fromEvents = false, matchingFilter = false, open = $bindable(), save, selectedEventCount, stackTitle }: Props = $props();
 
     const form = createForm(() => ({
         defaultValues: {
@@ -88,7 +96,9 @@
         >
             <AlertDialog.Header>
                 <AlertDialog.Title>
-                    {#if count === 1}
+                    {#if matchingFilter}
+                        Mark Matching Stacks As Fixed
+                    {:else if count === 1}
                         Mark Stack As Fixed
                     {:else}
                         Mark <Number value={count} /> Stacks As Fixed
@@ -96,8 +106,14 @@
                 </AlertDialog.Title>
                 <AlertDialog.Description>
                     {#if stackTitle}<strong>{stackTitle}</strong><br />{/if}
+                    {#if matchingFilter && count > 0}
+                        ~<Number value={count} />
+                        {count === 1 ? 'stack matches' : 'stacks match'} this filter. The final count may differ.
+                    {/if}
                     Marks
-                    {#if count === 1}
+                    {#if matchingFilter && count === 0}
+                        the matching stacks
+                    {:else if count === 1}
                         the stack
                     {:else}
                         <Number value={count} /> stacks
@@ -105,6 +121,10 @@
                     as fixed. This will also prevent error occurrences from being displayed in the dashboard.
                 </AlertDialog.Description>
             </AlertDialog.Header>
+
+            {#if fromEvents}
+                <StackEventScopeNote {matchingFilter} {selectedEventCount} stackCount={count} />
+            {/if}
 
             <form.Subscribe selector={(state) => state.errors}>
                 {#snippet children(errors)}
@@ -150,13 +170,17 @@
                     <AlertDialog.Footer>
                         <AlertDialog.Cancel type="button" disabled={submitting}>Cancel</AlertDialog.Cancel>
                         <Button type="submit" disabled={submitting}>
-                            Mark
-                            {#if count === 1}
-                                Stack
+                            {#if matchingFilter}
+                                Mark Matching Stacks Fixed
                             {:else}
-                                <Number value={count} /> Stacks
+                                Mark
+                                {#if count === 1}
+                                    Stack
+                                {:else}
+                                    <Number value={count} /> Stacks
+                                {/if}
+                                Fixed
                             {/if}
-                            Fixed
                         </Button>
                     </AlertDialog.Footer>
                 {/snippet}

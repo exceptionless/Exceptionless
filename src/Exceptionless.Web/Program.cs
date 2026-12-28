@@ -9,8 +9,8 @@ using Exceptionless.Core.Validation;
 using Exceptionless.Insulation.Configuration;
 using Exceptionless.Insulation.Security;
 using Exceptionless.Web.Api;
-using Exceptionless.Web.Assistant;
 using Exceptionless.Web.Api.Results;
+using Exceptionless.Web.Assistant;
 using Exceptionless.Web.Extensions;
 using Exceptionless.Web.Hubs;
 using Exceptionless.Web.Mcp;
@@ -26,13 +26,10 @@ using Joonasw.AspNetCore.SecurityHeaders.Csp;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
-using Microsoft.AspNetCore.Hosting.Server;
-using Microsoft.AspNetCore.Hosting.Server.Features;
-using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Routing;
+using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.Net.Http.Headers;
-using ModelContextProtocol.AspNetCore;
+using ModelContextProtocol.Server;
 using OpenTelemetry;
 using Scalar.AspNetCore;
 using Serilog;
@@ -122,7 +119,9 @@ public partial class Program
             builder.Services.AddSingleton(configuration);
             builder.Services.AddSingleton(apmConfig);
             builder.Services.AddAppOptions(options);
+            builder.Services.AddSingleton(TrustedForwardedHeadersOptions.ReadFromConfiguration(configuration));
             builder.Services.AddHttpContextAccessor();
+            builder.Services.AddCsp(nonceByteAmount: 32);
 
             builder.Services.AddCors(b => b.AddPolicy("AllowAny", p => p
                 .AllowAnyHeader()
@@ -132,13 +131,8 @@ public partial class Program
                 .SetPreflightMaxAge(TimeSpan.FromMinutes(5))
                 .WithExposedHeaders("ETag", Headers.LegacyConfigurationVersion, Headers.ConfigurationVersion, HeaderNames.Link, Headers.RateLimit, Headers.RateLimitRemaining, Headers.ResultCount)));
 
-            builder.Services.Configure<ForwardedHeadersOptions>(o =>
-            {
-                o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
-                o.RequireHeaderSymmetry = false;
-                o.KnownIPNetworks.Clear();
-                o.KnownProxies.Clear();
-            });
+            builder.Services.AddOptions<ForwardedHeadersOptions>()
+                .Configure<TrustedForwardedHeadersOptions>(ForwardedHeadersConfiguration.Configure);
 
             builder.Services.ConfigureHttpJsonOptions(o =>
             {
@@ -202,11 +196,23 @@ public partial class Program
             builder.Services.AddScoped<McpContextService>();
             // Leave the protocol version unset so native v2 and down-level MCP clients can negotiate a supported version.
             builder.Services.AddMcpServer(options =>
-                options.ServerInstructions = "Exceptionless MCP tools are stateless. Direct get and stack-update tools accept a globally unique eventId or stackId without projectId; an explicitly supplied projectId is validated against that resource. Search and other scoped tools may omit scope only when the current OAuth grant exposes exactly one matching organization or project; otherwise use list_organizations, list_projects, or resolve_project and pass the required id explicitly. Previous tool calls never change the scope of later calls.")
+            {
+                options.ServerInstructions = "Exceptionless MCP tools are stateless. Direct get and stack-update tools accept a globally unique eventId or stackId without projectId; an explicitly supplied projectId is validated against that resource. Search and other scoped tools may omit scope only when the current OAuth grant exposes exactly one matching organization or project; otherwise use list_organizations, list_projects, or resolve_project and pass the required id explicitly. Previous tool calls never change the scope of later calls.";
+                // The SDK answers both discovery methods with empty lists when no resources are registered.
+                options.Capabilities = new() { Resources = new() };
+            })
                 .WithHttpTransport()
-                .WithTools<ExceptionlessMcpTools>()
+                .WithTools<ExceptionlessMcpTools>(McpJsonSerializerOptions.Default)
                 .WithRequestFilters(filters => filters.AddCallToolFilter(next => async (context, cancellationToken) =>
-                    McpToolResultFilter.MarkStructuredErrors(await next(context, cancellationToken))));
+                {
+                    if (context.MatchedPrimitive is McpServerTool tool
+                        && McpToolResultFilter.RejectUnknownArguments(tool.ProtocolTool.Name, tool.ProtocolTool.InputSchema, context.Params?.Arguments?.Keys) is { } rejected)
+                    {
+                        return rejected;
+                    }
+
+                    return McpToolResultFilter.MarkStructuredErrors(await next(context, cancellationToken));
+                }));
             builder.Services.AddSingleton(_ => new ThrottlingOptions
             {
                 MaxRequestsForUserIdentifierFunc = _ => options.ApiThrottleLimit,
@@ -231,6 +237,7 @@ public partial class Program
                 }
             });
             app.UseStatusCodePages(WriteProblemDetailsStatusCodeResponseAsync);
+            app.UseForwardedHeaders();
 
             app.UseHealthChecks("/health", new HealthCheckOptions
             {
@@ -244,7 +251,10 @@ public partial class Program
             app.UseWaitForStartupActionsBeforeServingRequests();
 
             if (!String.IsNullOrEmpty(options.ExceptionlessApiKey) && !String.IsNullOrEmpty(options.ExceptionlessServerUrl))
+            {
                 app.UseExceptionless(ExceptionlessClient.Default);
+                ExceptionlessClient.Default.Configuration.RedactRequestPathTokens();
+            }
 
             app.Use(async (context, next) =>
             {
@@ -260,65 +270,13 @@ public partial class Program
                 await next();
             });
 
-            var serverAddressesFeature = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>();
-            bool ssl = options.AppMode != AppMode.Development && serverAddressesFeature is not null && serverAddressesFeature.Addresses.Any(a => a.StartsWith("https://"));
-
-            if (ssl)
+            // Resolves the HTTPS port lazily on the first request (HTTPS_PORT or the bound https addresses)
+            // and does nothing when there is no HTTPS endpoint. Server addresses are not known until startup.
+            if (options.AppMode != AppMode.Development)
                 app.UseHttpsRedirection();
 
-            app.UseCsp(csp =>
-            {
-                csp.AllowFonts.FromSelf()
-                    .From("https://fonts.gstatic.com")
-                    .From("https://www.gravatar.com")
-                    .From("https://fonts.intercomcdn.com")
-                    .From("https://cdn.jsdelivr.net");
-                csp.AllowImages.FromSelf()
-                    .From("data:")
-                    .From("https://q.stripe.com")
-                    .From("https://js.intercomcdn.com")
-                    .From("https://downloads.intercomcdn.com")
-                    .From("https://uploads.intercomcdn.com")
-                    .From("https://static.intercomassets.com")
-                    .From("https://user-images.githubusercontent.com")
-                    .From("https://www.gravatar.com")
-                    .From("http://www.gravatar.com");
-                csp.AllowScripts.FromSelf()
-                    .AllowUnsafeInline()
-                    .AllowUnsafeEval()
-                    .From("https://js.stripe.com")
-                    .From("https://widget.intercom.io")
-                    .From("https://js.intercomcdn.com")
-                    .From("https://cdn.jsdelivr.net");
-                csp.AllowStyles.FromSelf()
-                    .AllowUnsafeInline()
-                    .From("https://fonts.googleapis.com")
-                    .From("https://cdn.jsdelivr.net");
-                csp.AllowConnections.ToSelf()
-                    .To("https://collector.exceptionless.io")
-                    .To("https://config.exceptionless.io")
-                    .To("https://heartbeat.exceptionless.io")
-                    .To("https://via.intercom.io")
-                    .To("https://api.intercom.io")
-                    .To("https://api-iam.intercom.io/")
-                    .To("https://api-ping.intercom.io")
-                    .To("https://*.intercom-messenger.com")
-                    .To("wss://*.intercom-messenger.com")
-                    .To("https://nexus-websocket-a.intercom.io")
-                    .To("wss://nexus-websocket-a.intercom.io")
-                    .To("https://nexus-websocket-b.intercom.io")
-                    .To("wss://nexus-websocket-b.intercom.io")
-                    .To("https://uploads.intercomcdn.com")
-                    .To("https://uploads.intercomusercontent.com");
-
-                ApiContentSecurityPolicy.AllowConfiguredOrigins(csp, configuration.GetValue<string>("ApiUrl"));
-
-                csp.OnSendingHeader = new Func<CspSendingHeaderContext, Task>(context =>
-                {
-                    context.ShouldNotSend = context.HttpContext.Request.Path.StartsWithSegments("/api");
-                    return Task.CompletedTask;
-                });
-            });
+            var frontendOptions = app.Services.GetRequiredService<AppOptions>();
+            app.UseCsp(csp => FrontendContentSecurityPolicy.Configure(csp, app.Environment.WebRootFileProvider, frontendOptions));
 
             app.UseSerilogRequestLogging(o =>
             {
@@ -343,14 +301,15 @@ public partial class Program
                 };
             });
 
-            app.UseStaticFiles();
+            var fileServerOptions = new FileServerOptions();
+            fileServerOptions.StaticFileOptions.OnPrepareResponse = ConfigureStaticFileResponse;
+            app.UseStaticFiles(fileServerOptions.StaticFileOptions);
             app.UseDefaultFiles();
-            app.UseFileServer();
+            app.UseFileServer(fileServerOptions);
             app.UseRouting();
             app.UseMiddleware<McpOriginValidationMiddleware>();
             app.UseCors("AllowAny");
             app.UseHttpMethodOverride();
-            app.UseForwardedHeaders();
 
             app.UseAuthentication();
             app.UseAuthorization();
@@ -370,13 +329,9 @@ public partial class Program
             }
 
             app.MapOpenApi("/docs/v2/openapi.json");
-            app.MapScalarApiReference("/docs", o =>
-            {
-                o.WithOpenApiRoutePattern("/docs/{documentName}/openapi.json")
-                    .AddDocument("v2", "Exceptionless API", "/docs/{documentName}/openapi.json", true)
-                    .AddPreferredSecuritySchemes("Bearer");
-            });
+            app.MapScalarApiReference("/docs", ConfigureScalar);
             app.MapApiEndpoints();
+            SpaCspReportEndpoint.Map(app);
             app.MapGet("/mcp", () => Results.StatusCode(StatusCodes.Status405MethodNotAllowed))
                 .RequireAuthorization(AuthorizationRoles.McpPolicy)
                 .ExcludeFromDescription();
@@ -429,10 +384,32 @@ public partial class Program
             .ExecuteAsync(statusCodeContext.HttpContext);
     }
 
+    internal static void ConfigureStaticFileResponse(StaticFileResponseContext context)
+    {
+        // Revalidate the shell so a changed runtime-config version reaches the browser.
+        // env.js and compiled assets retain their cache-busting URLs and normal caching.
+        if (String.Equals(context.File.Name, "index.html", StringComparison.OrdinalIgnoreCase))
+            context.Context.Response.Headers.CacheControl = "no-cache";
+    }
+
+    internal static void ConfigureScalar(ScalarOptions options, HttpContext context)
+    {
+        // Resolve per request so the document and CSP header share a fresh nonce.
+        var nonceService = context.RequestServices.GetRequiredService<ICspNonceService>();
+        string nonce = nonceService.GetNonce();
+        options.WithNonce(nonce)
+            .DisableDefaultFonts()
+            // The optional AI agent queries Scalar services even without a key on localhost.
+            .DisableAgent()
+            .WithOpenApiRoutePattern("/docs/{documentName}/openapi.json")
+            .AddDocument("v2", "Exceptionless API", "/docs/{documentName}/openapi.json", true)
+            .AddPreferredSecuritySchemes("Bearer");
+    }
+
     private static RequestDelegate CreateRequestDelegate(IEndpointRouteBuilder endpoints, string filePath)
     {
         var app = endpoints.CreateApplicationBuilder();
-        string[] reservedPrefixes = ["/api", "/docs", "/health", "/ready", "/mcp", "/.well-known", "/_app"];
+        string[] reservedPrefixes = ["/api", "/docs", "/health", "/ready", "/mcp", "/.well-known", "/_app", SpaCspReportEndpoint.Path];
         app.Use(next => context =>
         {
             if ((!HttpMethods.IsGet(context.Request.Method) && !HttpMethods.IsHead(context.Request.Method)) ||
@@ -447,7 +424,7 @@ public partial class Program
             return next(context);
         });
 
-        app.UseStaticFiles();
+        app.UseStaticFiles(new StaticFileOptions { OnPrepareResponse = ConfigureStaticFileResponse });
         return app.Build();
     }
 
@@ -467,7 +444,6 @@ public partial class Program
             Environment.SetEnvironmentVariable("PUBLIC_EXCEPTIONLESS_SERVER_URL", options.ExceptionlessServerUrl);
             Environment.SetEnvironmentVariable("PUBLIC_STRIPE_PUBLISHABLE_KEY",
                 options.StripeOptions.StripePublishableApiKey);
-            Environment.SetEnvironmentVariable("PUBLIC_FACEBOOK_APPID", options.AuthOptions.FacebookId);
             Environment.SetEnvironmentVariable("PUBLIC_GITHUB_APPID", options.AuthOptions.GitHubId);
             Environment.SetEnvironmentVariable("PUBLIC_GOOGLE_APPID", options.AuthOptions.GoogleId);
             Environment.SetEnvironmentVariable("PUBLIC_MICROSOFT_APPID", options.AuthOptions.MicrosoftId);

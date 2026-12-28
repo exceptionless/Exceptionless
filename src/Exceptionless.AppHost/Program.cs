@@ -1,8 +1,3 @@
-using System.Reflection;
-using Aspire.Hosting.ApplicationModel;
-using Aspire.Hosting.JavaScript;
-using Microsoft.Extensions.Hosting;
-
 string? scope = WorktreeScope.Resolve();
 bool isScoped = !String.IsNullOrWhiteSpace(scope);
 var worktreePorts = isScoped ? WorktreeScope.AssignFreePorts() : null;
@@ -120,7 +115,7 @@ mail = mail
 
 if (!servicesOnly)
 {
-    var api = builder.AddProject<Projects.Exceptionless_Web>("Api")
+    var api = builder.AddDotnetProject("Api", "../Exceptionless.Web/Exceptionless.Web.csproj")
         .WithReference(cache)
         .WithReference(elastic)
         .WithReference(storageBlobs, "AzureStorage")
@@ -153,7 +148,7 @@ if (!servicesOnly)
             .WithEndpoint("https", e => e.Port = worktreePorts.ApiHttps);
     }
 
-    var jobs = builder.AddProject<Projects.Exceptionless_Job>("Jobs", "AllJobs")
+    var jobs = builder.AddDotnetProject("Jobs", "../Exceptionless.Job/Exceptionless.Job.csproj", options => options.LaunchProfileName = "AllJobs")
         .WithReference(cache)
         .WithReference(elastic)
         .WithReference(storageBlobs, "AzureStorage")
@@ -216,9 +211,12 @@ if (!servicesOnly)
             .WithEnvironment("API_HTTPS", worktreePorts.ApiHttpsUrl);
     }
 
+    // The e2e workflow runs npm ci before starting the AppHost, so it skips Aspire's second install.
+    if (ciE2E)
+        app.WithNpm(install: false);
+
     if (includeDevTools)
     {
-#pragma warning disable ASPIREDENO001
         builder.AddJavaScriptApp("Docs", "../../docs", "serve")
             .WithDeno()
             .WithBrowserLogs()
@@ -233,7 +231,6 @@ if (!servicesOnly)
                 u.DisplayText = "Open Docs";
             })
             .WithParentRelationship(api);
-#pragma warning restore ASPIREDENO001
     }
 #pragma warning restore ASPIREBROWSERLOGS001
 }

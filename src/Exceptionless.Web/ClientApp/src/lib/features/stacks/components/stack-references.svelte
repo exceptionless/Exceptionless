@@ -1,9 +1,10 @@
 <script lang="ts">
-    import { A, Small } from '$comp/typography';
-    import Button from '$comp/ui/button/button.svelte';
-    import * as Table from '$comp/ui/table';
     import ExternalLink from '@lucide/svelte/icons/external-link';
     import Delete from '@lucide/svelte/icons/trash';
+
+    import { A, Small } from '#comp/typography/index.ts';
+    import Button from '#comp/ui/button/button.svelte';
+    import * as Table from '#comp/ui/table/index.ts';
 
     import type { Stack } from '../models';
 
@@ -38,9 +39,9 @@
 
 {#if stack.references?.length > 0}
     <Table.Row>
-        <Table.Head class="w-20 max-w-20 min-w-20 pt-2 align-top font-semibold whitespace-normal sm:w-36 sm:max-w-36 sm:min-w-36 sm:whitespace-nowrap"
-            >Reference</Table.Head
-        >
+        <Table.Head class="w-20 max-w-20 min-w-20 pt-2 align-top font-semibold whitespace-normal sm:w-36 sm:max-w-36 sm:min-w-36 sm:whitespace-nowrap">
+            Reference
+        </Table.Head>
         <Table.Cell class="w-4 pr-0"></Table.Cell>
         <Table.Cell>
             <ul class="space-y-1.5">

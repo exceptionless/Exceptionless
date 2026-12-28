@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Elastic.Clients.Elasticsearch.SnapshotLifecycleManagement;
 using Exceptionless.Core;
 using Exceptionless.Core.Billing;
 using Exceptionless.Core.Migrations;
@@ -16,8 +17,8 @@ using Foundatio.Caching;
 using Foundatio.Jobs;
 using Foundatio.Queues;
 using Foundatio.Repositories;
-using Foundatio.Repositories.Models;
 using Foundatio.Repositories.Migrations;
+using Foundatio.Repositories.Models;
 using Foundatio.Repositories.Utility;
 using Foundatio.Storage;
 using Xunit;
@@ -32,6 +33,8 @@ public class AdminEndpointTests : IntegrationTestsBase
     private readonly IEventRepository _eventRepository;
     private readonly IProjectRepository _projectRepository;
     private readonly IOrganizationRepository _organizationRepository;
+    private readonly BillingPlans _billingPlans;
+    private readonly ICacheClient _cache;
     private readonly IUserRepository _userRepository;
     private readonly IFileStorage _fileStorage;
     private readonly StackData _stackData;
@@ -45,6 +48,8 @@ public class AdminEndpointTests : IntegrationTestsBase
         _eventRepository = GetService<IEventRepository>();
         _projectRepository = GetService<IProjectRepository>();
         _organizationRepository = GetService<IOrganizationRepository>();
+        _billingPlans = GetService<BillingPlans>();
+        _cache = GetService<ICacheClient>();
         _userRepository = GetService<IUserRepository>();
         _fileStorage = GetService<IFileStorage>();
         _stackData = GetService<StackData>();
@@ -127,7 +132,7 @@ public class AdminEndpointTests : IntegrationTestsBase
         Assert.False(String.IsNullOrWhiteSpace(persistedSettings.CreatedByUserId));
         Assert.False(String.IsNullOrWhiteSpace(persistedSettings.UpdatedByUserId));
 
-        await GetService<ICacheClient>().RemoveAllAsync();
+        await _cache.RemoveAllAsync();
         var afterCacheClear = await SendRequestAsAsync<AssistantModelSettingsResponse>(request => request
             .AsGlobalAdminUser()
             .AppendPaths("admin", "assistant-settings")
@@ -188,7 +193,7 @@ public class AdminEndpointTests : IntegrationTestsBase
         Assert.Equal(!initial.ConfiguredEnabled, updated.Enabled);
         Assert.True(updated.IsEnabledOverridden);
 
-        await GetService<ICacheClient>().RemoveAllAsync();
+        await _cache.RemoveAllAsync();
         var afterCacheClear = await SendRequestAsAsync<AssistantModelSettingsResponse>(request => request
             .AsGlobalAdminUser()
             .AppendPaths("admin", "assistant-settings")
@@ -244,7 +249,7 @@ public class AdminEndpointTests : IntegrationTestsBase
             Assert.NotNull(updated);
             Assert.Equal(enabled, updated.ConversationSharingDefaultEnabled);
 
-            await GetService<ICacheClient>().RemoveAllAsync();
+            await _cache.RemoveAllAsync();
             var persisted = await SendRequestAsAsync<AssistantModelSettingsResponse>(request => request
                 .AsGlobalAdminUser().AppendPaths("admin", "assistant-settings").StatusCodeShouldBeOk());
             Assert.NotNull(persisted);
@@ -292,7 +297,7 @@ public class AdminEndpointTests : IntegrationTestsBase
         Assert.Equal(!initial.ConfiguredEnabled, updated.Enabled);
         Assert.True(updated.IsOverridden);
 
-        await GetService<ICacheClient>().RemoveAllAsync();
+        await _cache.RemoveAllAsync();
         var afterCacheClear = await SendRequestAsAsync<EventSubmissionSettings>(request => request
             .AsGlobalAdminUser()
             .AppendPaths("admin", "event-submission-settings")
@@ -330,6 +335,82 @@ public class AdminEndpointTests : IntegrationTestsBase
         Assert.NotNull(cleared);
         Assert.Equal(initial.ConfiguredEnabled, cleared.Enabled);
         Assert.False(cleared.IsOverridden);
+    }
+
+    [Fact]
+    public async Task TrialSettingsAsync_AsGlobalAdmin_SavesNormalizedDomainsAndRestoresDefaults()
+    {
+        // Arrange
+        var update = new UpdateTrialSettings { BlockedEmailDomains = [" Spam.Test ", "@spam.test", "other.test"] };
+
+        // Act
+        var initial = await SendRequestAsAsync<TrialSettings>(request => request
+            .AsGlobalAdminUser()
+            .AppendPaths("admin", "trial-settings")
+            .StatusCodeShouldBeOk());
+
+        var updated = await SendRequestAsAsync<TrialSettings>(request => request
+            .Put()
+            .AsGlobalAdminUser()
+            .AppendPaths("admin", "trial-settings")
+            .Content(update)
+            .StatusCodeShouldBeOk());
+
+        await _cache.RemoveAllAsync();
+        var afterCacheClear = await SendRequestAsAsync<TrialSettings>(request => request
+            .AsGlobalAdminUser()
+            .AppendPaths("admin", "trial-settings")
+            .StatusCodeShouldBeOk());
+
+        var restored = await SendRequestAsAsync<TrialSettings>(request => request
+            .Put()
+            .AsGlobalAdminUser()
+            .AppendPaths("admin", "trial-settings")
+            .Content(new UpdateTrialSettings { BlockedEmailDomains = null })
+            .StatusCodeShouldBeOk());
+
+        // Assert
+        Assert.NotNull(initial);
+        Assert.True(initial.IsDefault);
+        Assert.Contains("mailinator.com", initial.BlockedEmailDomains);
+        Assert.Equal(initial.DefaultBlockedEmailDomains, initial.BlockedEmailDomains);
+        Assert.NotNull(updated);
+        Assert.False(updated.IsDefault);
+        Assert.Equal(["other.test", "spam.test"], updated.BlockedEmailDomains);
+        Assert.Equal(updated.BlockedEmailDomains, afterCacheClear?.BlockedEmailDomains);
+        Assert.NotNull(restored);
+        Assert.True(restored.IsDefault);
+        Assert.Equal(initial.BlockedEmailDomains, restored.BlockedEmailDomains);
+    }
+
+    [Fact]
+    public async Task TrialSettingsAsync_InvalidDomain_ReturnsUnprocessableEntity()
+    {
+        // Arrange
+        var update = new UpdateTrialSettings { BlockedEmailDomains = ["not a domain"] };
+
+        // Act
+        var problem = await SendRequestAsAsync<Microsoft.AspNetCore.Mvc.ProblemDetails>(request => request
+            .Put().AsGlobalAdminUser().AppendPaths("admin", "trial-settings").Content(update)
+            .StatusCodeShouldBeUnprocessableEntity());
+
+        // Assert
+        Assert.Equal(422, problem?.Status);
+    }
+
+    [Fact]
+    public async Task TrialSettingsAsync_AsUser_ReturnsForbidden()
+    {
+        // Arrange
+        var update = new UpdateTrialSettings { BlockedEmailDomains = ["spam.test"] };
+
+        // Act
+        var problem = await SendRequestAsAsync<Microsoft.AspNetCore.Mvc.ProblemDetails>(request => request
+            .Put().AsTestOrganizationUser().AppendPaths("admin", "trial-settings").Content(update)
+            .StatusCodeShouldBeForbidden());
+
+        // Assert
+        Assert.Equal(403, problem?.Status);
     }
 
     [Fact]
@@ -915,6 +996,52 @@ public class AdminEndpointTests : IntegrationTestsBase
         Assert.NotNull(snapshots);
         Assert.NotNull(snapshots.Repositories);
         Assert.NotNull(snapshots.Snapshots);
+        Assert.NotNull(snapshots.Retention);
+    }
+
+    [Fact]
+    public void GetSnapshotRetention_WithManagedAndUnmanagedSnapshots_SummarizesEachPolicy()
+    {
+        // Arrange
+        var oldestUtc = new DateTime(2026, 6, 1, 0, 0, 0, DateTimeKind.Utc);
+        var policies = new Dictionary<string, SlmPolicy>
+        {
+            ["hourly"] = CreatePolicy("backups", new Retention { ExpireAfter = "24h", MinCount = 5, MaxCount = 50 }),
+            ["daily"] = CreatePolicy("backups", new Retention { ExpireAfter = "30d", MinCount = 0, MaxCount = 0 }),
+            ["weekly"] = CreatePolicy("archive", null),
+            ["yearly"] = CreatePolicy("archive", new Retention { ExpireAfter = "-1", MinCount = 0, MaxCount = 0 }),
+            ["other"] = CreatePolicy("unavailable", new Retention { ExpireAfter = "7d", MinCount = 0, MaxCount = 0 })
+        };
+        AdminHandler.PolicySnapshot[] snapshots =
+        [
+            new("backups", "daily", oldestUtc.AddDays(2)),
+            new("backups", "daily", oldestUtc.AddDays(1)),
+            new("backups", "hourly", null),
+            new("backups", "hourly", oldestUtc.AddDays(3)),
+            new("backups", "deleted-policy", oldestUtc),
+            new("backups", null, oldestUtc.AddDays(4))
+        ];
+
+        // Act
+        var retention = AdminHandler.GetSnapshotRetention(["backups", "archive"], policies, snapshots);
+
+        // Assert
+        Assert.Equal(
+        [
+            new ElasticsearchSnapshotRetentionResponse("archive", "weekly", null, null, null, 0, null),
+            new ElasticsearchSnapshotRetentionResponse("archive", "yearly", null, null, null, 0, null),
+            new ElasticsearchSnapshotRetentionResponse("backups", "daily", (long)TimeSpan.FromDays(30).TotalMilliseconds, null, null, 2, oldestUtc.AddDays(1)),
+            new ElasticsearchSnapshotRetentionResponse("backups", "hourly", (long)TimeSpan.FromHours(24).TotalMilliseconds, 5, 50, 2, oldestUtc.AddDays(3)),
+            new ElasticsearchSnapshotRetentionResponse("backups", null, null, null, null, 2, oldestUtc)
+        ], retention);
+
+        static SlmPolicy CreatePolicy(string repository, Retention? policyRetention) => new()
+        {
+            Name = "<snapshot-{now/d}>",
+            Repository = repository,
+            Retention = policyRetention,
+            Schedule = "0 30 1 * * ?"
+        };
     }
 
     [Fact]
@@ -1124,12 +1251,24 @@ public class AdminEndpointTests : IntegrationTestsBase
     }
 
     [Fact]
-    public Task EchoRequest_AsGlobalAdmin_ReturnsIpAddress()
+    public async Task EchoRequest_AsGlobalAdmin_ReturnsForwardedIpAddressAndScheme()
     {
-        return SendRequestAsync(r => r
+        // Arrange
+        const string clientIpAddress = "203.0.113.42";
+        const string scheme = "https";
+
+        // Act
+        var response = await SendRequestAsAsync<JsonElement>(r => r
             .AsGlobalAdminUser()
             .AppendPaths("admin", "echo")
+            .Header("X-Forwarded-For", clientIpAddress)
+            .Header("X-Forwarded-Proto", scheme)
             .StatusCodeShouldBeOk());
+
+        // Assert
+        Assert.Equal(clientIpAddress, response.GetProperty("ip_address").GetString());
+        Assert.Equal(scheme, response.GetProperty("scheme").GetString());
+        Assert.Equal(JsonValueKind.Object, response.GetProperty("headers").ValueKind);
     }
 
     [Fact]
@@ -1251,9 +1390,7 @@ public class AdminEndpointTests : IntegrationTestsBase
     public async Task ChangePlanAsync_ValidOrganizationAndPlan_ChangesOrganizationPlan()
     {
         // Arrange
-        var plans = GetService<BillingPlans>();
-        var organizationRepository = GetService<IOrganizationRepository>();
-        var organizationBefore = await organizationRepository.GetByIdAsync(SampleDataService.TEST_ORG_ID);
+        var organizationBefore = await _organizationRepository.GetByIdAsync(SampleDataService.TEST_ORG_ID);
         Assert.NotNull(organizationBefore);
 
         // Act
@@ -1262,24 +1399,94 @@ public class AdminEndpointTests : IntegrationTestsBase
             .Post()
             .AppendPaths("admin", "change-plan")
             .QueryString("organizationId", SampleDataService.TEST_ORG_ID)
-            .QueryString("planId", plans.SmallPlan.Id)
+            .QueryString("planId", _billingPlans.SmallPlan.Id)
             .StatusCodeShouldBeOk());
 
         // Assert
         Assert.NotNull(result);
         Assert.True(result.Success);
 
-        var organizationAfter = await organizationRepository.GetByIdAsync(SampleDataService.TEST_ORG_ID);
+        var organizationAfter = await _organizationRepository.GetByIdAsync(SampleDataService.TEST_ORG_ID);
         Assert.NotNull(organizationAfter);
-        Assert.Equal(plans.SmallPlan.Id, organizationAfter.PlanId);
+        Assert.Equal(_billingPlans.SmallPlan.Id, organizationAfter.PlanId);
+    }
+
+    [Fact]
+    public async Task ChangePlanAsync_TrialPlanOnFreeOrganization_StartsTrial()
+    {
+        // Arrange
+        string trialPlanId = _billingPlans.TrialPlan.Id;
+
+        // Act
+        var result = await SendRequestAsAsync<ChangePlanResponse>(r => r
+            .AsGlobalAdminUser()
+            .Post()
+            .AppendPaths("admin", "change-plan")
+            .QueryString("organizationId", SampleDataService.FREE_ORG_ID)
+            .QueryString("planId", trialPlanId)
+            .StatusCodeShouldBeOk());
+
+        // Assert
+        Assert.NotNull(result);
+        Assert.True(result.Success, result.Message);
+
+        var organization = await _organizationRepository.GetByIdAsync(SampleDataService.FREE_ORG_ID);
+        Assert.NotNull(organization);
+        Assert.Equal(trialPlanId, organization.PlanId);
+        Assert.NotNull(organization.TrialEndsUtc);
+        Assert.True(organization.TrialEndsUtc > TimeProvider.GetUtcNow().UtcDateTime.AddDays(6));
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(30)]
+    public async Task ChangePlanAsync_CustomTrialEnd_SavesExactUtcDate(int daysFromNow)
+    {
+        // Arrange
+        var expectedEnd = TimeProvider.GetUtcNow().AddDays(daysFromNow);
+
+        // Act
+        var result = await SendRequestAsAsync<ChangePlanResponse>(request => request.AsGlobalAdminUser().Post()
+            .AppendPaths("admin", "change-plan").QueryString("organizationId", SampleDataService.FREE_ORG_ID)
+            .QueryString("planId", "EX_TRIAL").QueryString("trialEndsUtc", expectedEnd.ToString("O")).StatusCodeShouldBeOk());
+        var organization = await _organizationRepository.GetByIdAsync(SampleDataService.FREE_ORG_ID);
+
+        // Assert
+        Assert.True(result?.Success, result?.Message);
+        Assert.Equal(expectedEnd.UtcDateTime, organization?.TrialEndsUtc);
+    }
+
+    [Fact]
+    public async Task ChangePlanAsync_TrialPlanOnPaidOrganization_ReturnsFailure()
+    {
+        // Arrange
+        var organization = await _organizationRepository.GetByIdAsync(SampleDataService.TEST_ORG_ID);
+        Assert.NotNull(organization);
+        string originalPlanId = organization.PlanId;
+
+        // Act
+        var result = await SendRequestAsAsync<ChangePlanResponse>(r => r
+            .AsGlobalAdminUser()
+            .Post()
+            .AppendPaths("admin", "change-plan")
+            .QueryString("organizationId", SampleDataService.TEST_ORG_ID)
+            .QueryString("planId", _billingPlans.TrialPlan.Id)
+            .StatusCodeShouldBeOk());
+
+        // Assert
+        Assert.NotNull(result);
+        Assert.False(result.Success);
+
+        var organizationAfter = await _organizationRepository.GetByIdAsync(SampleDataService.TEST_ORG_ID);
+        Assert.NotNull(organizationAfter);
+        Assert.Equal(originalPlanId, organizationAfter.PlanId);
     }
 
     [Fact]
     public async Task ChangePlanAsync_InvalidPlanId_ReturnsFailure()
     {
         // Arrange
-        var organizationRepository = GetService<IOrganizationRepository>();
-        var organizationBefore = await organizationRepository.GetByIdAsync(SampleDataService.TEST_ORG_ID);
+        var organizationBefore = await _organizationRepository.GetByIdAsync(SampleDataService.TEST_ORG_ID);
         Assert.NotNull(organizationBefore);
         string originalPlan = organizationBefore.PlanId;
 
@@ -1298,7 +1505,7 @@ public class AdminEndpointTests : IntegrationTestsBase
         Assert.Equal("Invalid PlanId.", result.Message);
 
         // Verify plan was not changed
-        var organizationAfter = await organizationRepository.GetByIdAsync(SampleDataService.TEST_ORG_ID);
+        var organizationAfter = await _organizationRepository.GetByIdAsync(SampleDataService.TEST_ORG_ID);
         Assert.NotNull(organizationAfter);
         Assert.Equal(originalPlan, organizationAfter.PlanId);
     }
@@ -1306,14 +1513,12 @@ public class AdminEndpointTests : IntegrationTestsBase
     [Fact]
     public Task ChangePlanAsync_AsNonAdmin_ReturnsForbidden()
     {
-        var plans = GetService<BillingPlans>();
-
         return SendRequestAsync(r => r
             .AsTestOrganizationUser()
             .Post()
             .AppendPaths("admin", "change-plan")
             .QueryString("organizationId", SampleDataService.TEST_ORG_ID)
-            .QueryString("planId", plans.SmallPlan.Id)
+            .QueryString("planId", _billingPlans.SmallPlan.Id)
             .StatusCodeShouldBeForbidden());
     }
 
@@ -1321,8 +1526,7 @@ public class AdminEndpointTests : IntegrationTestsBase
     public async Task SetBonusAsync_ValidOrganization_AppliesBonus()
     {
         // Arrange
-        var organizationRepository = GetService<IOrganizationRepository>();
-        var organizationBefore = await organizationRepository.GetByIdAsync(SampleDataService.TEST_ORG_ID);
+        var organizationBefore = await _organizationRepository.GetByIdAsync(SampleDataService.TEST_ORG_ID);
         Assert.NotNull(organizationBefore);
 
         // Act
@@ -1335,7 +1539,7 @@ public class AdminEndpointTests : IntegrationTestsBase
             .StatusCodeShouldBeOk());
 
         // Assert
-        var organizationAfter = await organizationRepository.GetByIdAsync(SampleDataService.TEST_ORG_ID);
+        var organizationAfter = await _organizationRepository.GetByIdAsync(SampleDataService.TEST_ORG_ID);
         Assert.NotNull(organizationAfter);
         Assert.Equal(5000, organizationAfter.BonusEventsPerMonth);
     }
@@ -1344,7 +1548,6 @@ public class AdminEndpointTests : IntegrationTestsBase
     public async Task SetBonusAsync_WithExpiration_AppliesBonusWithExpiry()
     {
         // Arrange
-        var organizationRepository = GetService<IOrganizationRepository>();
         string expiresUtc = TimeProvider.GetUtcNow().AddDays(30).ToString("o");
 
         // Act
@@ -1358,7 +1561,7 @@ public class AdminEndpointTests : IntegrationTestsBase
             .StatusCodeShouldBeOk());
 
         // Assert
-        var organization = await organizationRepository.GetByIdAsync(SampleDataService.TEST_ORG_ID);
+        var organization = await _organizationRepository.GetByIdAsync(SampleDataService.TEST_ORG_ID);
         Assert.NotNull(organization);
         Assert.Equal(10000, organization.BonusEventsPerMonth);
         Assert.NotNull(organization.BonusExpiration);

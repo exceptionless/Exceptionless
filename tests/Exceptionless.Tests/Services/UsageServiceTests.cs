@@ -1,12 +1,9 @@
-using Exceptionless.Core;
 using Exceptionless.Core.Billing;
 using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Messaging.Models;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Repositories;
-using Exceptionless.Core.Repositories.Configuration;
 using Exceptionless.Core.Services;
-using Exceptionless.Core.Validation;
 using Exceptionless.DateTimeExtensions;
 using Exceptionless.Tests.Extensions;
 using Foundatio.AsyncEx;
@@ -15,6 +12,7 @@ using Foundatio.Messaging;
 using Foundatio.Repositories;
 using Foundatio.Repositories.Elasticsearch;
 using Foundatio.Repositories.Models;
+using Moq;
 using Xunit;
 using LogLevel = Microsoft.Extensions.Logging.LogLevel;
 
@@ -364,10 +362,17 @@ public sealed class UsageServiceTests : IntegrationTestsBase
             MaxEventsPerMonth = 75_000,
             PlanId = _plans.MediumPlan.Id
         }, options => options.ImmediateConsistency().Cache());
-        using var repository = new FailOnceOrganizationSaveRepository(
-            GetService<ExceptionlessElasticConfiguration>(), GetService<MiniValidationValidator>(), _plans, GetService<AppOptions>());
+        var repository = new Mock<IOrganizationRepository>();
+        repository.Setup(repository => repository.GetByIdAsync(organization.Id, (ICommandOptions?)null))
+            .Returns((Id id, ICommandOptions? options) => _organizationRepository.GetByIdAsync(id, options));
+        int saveAttempts = 0;
+        repository.Setup(repository => repository.SaveAsync(It.Is<Organization>(document => document.Id == organization.Id), It.IsAny<CommandOptionsDescriptor<Organization>>()))
+            .Returns((Organization document, CommandOptionsDescriptor<Organization>? options) =>
+                Interlocked.Increment(ref saveAttempts) == 1
+                    ? Task.FromException<Organization>(new InvalidOperationException("Simulated organization usage save failure."))
+                    : _organizationRepository.SaveAsync(document, options));
         var usageService = new UsageService(
-            repository,
+            repository.Object,
             _projectRepository,
             GetService<ICacheClient>(),
             GetService<IMessagePublisher>(),
@@ -391,7 +396,7 @@ public sealed class UsageServiceTests : IntegrationTestsBase
         Assert.Equal(2, usage.Turns);
         Assert.Equal(1_000, usage.PromptTokens);
         Assert.Equal(2_500, usage.CostInMicrodollars);
-        Assert.Equal(2, repository.SaveAttempts);
+        repository.Verify(repository => repository.SaveAsync(It.Is<Organization>(document => document.Id == organization.Id), It.IsAny<CommandOptionsDescriptor<Organization>>()), Times.Exactly(2));
     }
 
     [Fact]
@@ -518,6 +523,102 @@ public sealed class UsageServiceTests : IntegrationTestsBase
         {
             organizationRepository.BeforePublishEntityChanged.RemoveHandler(organizationHandler);
         }
+    }
+
+    [Fact]
+    public async Task GetEventsLeftAsync_WhenMonthRollsOver_IgnoresLastBucketOfPreviousMonth()
+    {
+        // Arrange
+        TimeProvider.SetUtcNow(new DateTime(2015, 2, 28, 23, 57, 0, DateTimeKind.Utc));
+        var organization = await _organizationRepository.AddAsync(new Organization { Name = "Test", MaxEventsPerMonth = 750, PlanId = _plans.SmallPlan.Id }, o => o.ImmediateConsistency().Cache());
+        var project = await _projectRepository.AddAsync(new Project { Name = "Test", OrganizationId = organization.Id, NextSummaryEndOfDayTicks = TimeProvider.GetUtcNow().UtcDateTime.Ticks }, o => o.ImmediateConsistency().Cache());
+        await _usageService.IncrementTotalAsync(organization.Id, project.Id, 750);
+        int eventsLeftInFebruary = await _usageService.GetEventsLeftAsync(organization.Id);
+
+        // Act
+        TimeProvider.Advance(TimeSpan.FromMinutes(4));
+        int eventsLeftBeforeSave = await _usageService.GetEventsLeftAsync(organization.Id);
+        var usageBeforeSave = await _usageService.GetUsageAsync(organization.Id);
+        await _usageService.SavePendingUsageAsync();
+        int eventsLeftAfterSave = await _usageService.GetEventsLeftAsync(organization.Id);
+
+        // Assert
+        Assert.Equal(0, eventsLeftInFebruary);
+        Assert.Equal(750, eventsLeftBeforeSave);
+        Assert.Equal(0, usageBeforeSave.CurrentUsage.Total);
+        Assert.Equal(750, eventsLeftAfterSave);
+        organization = await _organizationRepository.GetByIdAsync(organization.Id);
+        Assert.Equal(750, Assert.Single(organization!.Usage).Total);
+    }
+
+    [Fact]
+    public async Task SavePendingUsageAsync_WhenMonthRollsOver_SavesEachMonthSeparately()
+    {
+        // Arrange
+        var februaryUtc = new DateTime(2015, 2, 1, 0, 0, 0, DateTimeKind.Utc);
+        var marchUtc = new DateTime(2015, 3, 1, 0, 0, 0, DateTimeKind.Utc);
+        TimeProvider.SetUtcNow(marchUtc.SubtractMinutes(3));
+        var organization = await _organizationRepository.AddAsync(new Organization { Name = "Test", MaxEventsPerMonth = 750, PlanId = _plans.SmallPlan.Id }, o => o.ImmediateConsistency().Cache());
+        var project = await _projectRepository.AddAsync(new Project { Name = "Test", OrganizationId = organization.Id, NextSummaryEndOfDayTicks = TimeProvider.GetUtcNow().UtcDateTime.Ticks }, o => o.ImmediateConsistency().Cache());
+        await _usageService.IncrementTotalAsync(organization.Id, project.Id, 750);
+        TimeProvider.SetUtcNow(marchUtc.AddMinutes(1));
+        await _usageService.IncrementTotalAsync(organization.Id, project.Id, 10);
+
+        // Act
+        var organizationUsageBeforeSave = await _usageService.GetUsageAsync(organization.Id);
+        var projectUsageBeforeSave = await _usageService.GetUsageAsync(organization.Id, project.Id);
+        await _usageService.SavePendingUsageAsync();
+        int eventsLeftAfterFebruarySave = await _usageService.GetEventsLeftAsync(organization.Id);
+        TimeProvider.SetUtcNow(marchUtc.AddMinutes(6));
+        await _usageService.SavePendingUsageAsync();
+        organization = await _organizationRepository.GetByIdAsync(organization.Id);
+        project = await _projectRepository.GetByIdAsync(project.Id);
+
+        // Assert
+        Assert.Equal(10, organizationUsageBeforeSave.CurrentUsage.Total);
+        Assert.Equal(10, projectUsageBeforeSave.CurrentUsage.Total);
+        Assert.Equal(740, eventsLeftAfterFebruarySave);
+        Assert.NotNull(organization);
+        Assert.NotNull(project);
+        Assert.Equal([(februaryUtc, 750), (marchUtc, 10)], organization.Usage.OrderBy(u => u.Date).Select(u => (u.Date, u.Total)));
+        Assert.Equal([(februaryUtc, 750), (marchUtc, 10)], project.Usage.OrderBy(u => u.Date).Select(u => (u.Date, u.Total)));
+    }
+
+    [Fact]
+    public async Task SavePendingUsageAsync_WhenSaveIsHoursLateAfterMonthRollsOver_SavesEachMonthSeparately()
+    {
+        // Arrange
+        var februaryUtc = new DateTime(2015, 2, 1, 0, 0, 0, DateTimeKind.Utc);
+        var marchUtc = new DateTime(2015, 3, 1, 0, 0, 0, DateTimeKind.Utc);
+        TimeProvider.SetUtcNow(marchUtc.SubtractHours(2));
+        var organization = await _organizationRepository.AddAsync(new Organization { Name = "Test", MaxEventsPerMonth = 750, PlanId = _plans.SmallPlan.Id }, o => o.ImmediateConsistency().Cache());
+        var project = await _projectRepository.AddAsync(new Project { Name = "Test", OrganizationId = organization.Id, NextSummaryEndOfDayTicks = TimeProvider.GetUtcNow().UtcDateTime.Ticks }, o => o.ImmediateConsistency().Cache());
+        await _usageService.SavePendingUsageAsync();
+        foreach (var (minutesFromMonthStart, eventCount) in new[] { (-90, 100), (-3, 20), (1, 3), (90, 7) })
+        {
+            TimeProvider.SetUtcNow(marchUtc.AddMinutes(minutesFromMonthStart));
+            await _usageService.IncrementTotalAsync(organization.Id, project.Id, eventCount);
+        }
+
+        // Act
+        TimeProvider.SetUtcNow(marchUtc.AddHours(2));
+        var organizationUsageBeforeSave = await _usageService.GetUsageAsync(organization.Id);
+        var projectUsageBeforeSave = await _usageService.GetUsageAsync(organization.Id, project.Id);
+        await _usageService.SavePendingUsageAsync();
+        var organizationUsageAfterSave = await _usageService.GetUsageAsync(organization.Id);
+        var projectUsageAfterSave = await _usageService.GetUsageAsync(organization.Id, project.Id);
+        organization = await _organizationRepository.GetByIdAsync(organization.Id);
+        project = await _projectRepository.GetByIdAsync(project.Id);
+
+        // Assert
+        Assert.Equal(10, organizationUsageBeforeSave.CurrentUsage.Total);
+        Assert.Equal(10, projectUsageBeforeSave.CurrentUsage.Total);
+        Assert.Equal(10, organizationUsageAfterSave.CurrentUsage.Total);
+        Assert.Equal(10, projectUsageAfterSave.CurrentUsage.Total);
+        Assert.NotNull(organization);
+        Assert.NotNull(project);
+        Assert.Equal([(februaryUtc, 120), (marchUtc, 10)], organization.Usage.OrderBy(u => u.Date).Select(u => (u.Date, u.Total)));
+        Assert.Equal([(februaryUtc, 120), (marchUtc, 10)], project.Usage.OrderBy(u => u.Date).Select(u => (u.Date, u.Total)));
     }
 
     [Fact]
@@ -966,23 +1067,6 @@ public sealed class UsageServiceTests : IntegrationTestsBase
                 return Task.FromException(new InvalidOperationException("Simulated hourly overage publication failure."));
 
             return inner.PublishAsync(messageType, message, options, cancellationToken);
-        }
-    }
-
-    private sealed class FailOnceOrganizationSaveRepository(
-        ExceptionlessElasticConfiguration configuration, MiniValidationValidator validator, BillingPlans plans, AppOptions options)
-        : OrganizationRepository(configuration, validator, plans, options), IOrganizationRepository
-    {
-        private int _saveAttempts;
-
-        public int SaveAttempts => _saveAttempts;
-
-        Task<Organization> IRepository<Organization>.SaveAsync(Organization document, CommandOptionsDescriptor<Organization>? options)
-        {
-            if (Interlocked.Increment(ref _saveAttempts) == 1)
-                return Task.FromException<Organization>(new InvalidOperationException("Simulated organization usage save failure."));
-
-            return base.SaveAsync(document, options);
         }
     }
 }

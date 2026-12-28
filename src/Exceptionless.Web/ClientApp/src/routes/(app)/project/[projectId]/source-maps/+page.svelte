@@ -1,28 +1,29 @@
 <script lang="ts">
-    import type { SourceMapArtifact } from '$features/projects/models';
-
     import { resolve } from '$app/paths';
     import { page } from '$app/state';
-    import ErrorMessage from '$comp/error-message.svelte';
-    import Bytes from '$comp/formatters/bytes.svelte';
-    import DateTime from '$comp/formatters/date-time.svelte';
-    import { A, H4, Muted } from '$comp/typography';
-    import * as AlertDialog from '$comp/ui/alert-dialog';
-    import { Badge } from '$comp/ui/badge';
-    import { Button, buttonVariants } from '$comp/ui/button';
-    import * as Field from '$comp/ui/field';
-    import { Input } from '$comp/ui/input';
-    import { Spinner } from '$comp/ui/spinner';
-    import * as Table from '$comp/ui/table';
-    import { deleteSourceMapMutation, getSourceMapsQuery, postSourceMapMutation } from '$features/projects/api.svelte';
-    import { type SourceMapUploadFormData, SourceMapUploadSchema } from '$features/projects/schemas';
-    import { ariaInvalid, getFormErrorMessages, mapFieldErrors, problemDetailsToFormErrors } from '$features/shared/validation';
     import { ProblemDetails } from '@foundatiofx/fetchclient';
     import ArrowLeft from '@lucide/svelte/icons/arrow-left';
     import Trash from '@lucide/svelte/icons/trash-2';
     import Upload from '@lucide/svelte/icons/upload';
     import { createForm } from '@tanstack/svelte-form';
     import { toast } from 'svelte-sonner';
+
+    import type { SourceMapArtifact } from '#features/projects/models.ts';
+
+    import ErrorMessage from '#comp/error-message.svelte';
+    import Bytes from '#comp/formatters/bytes.svelte';
+    import DateTime from '#comp/formatters/date-time.svelte';
+    import { A, H4, Muted } from '#comp/typography/index.ts';
+    import * as AlertDialog from '#comp/ui/alert-dialog/index.ts';
+    import { Badge } from '#comp/ui/badge/index.ts';
+    import { Button, buttonVariants } from '#comp/ui/button/index.ts';
+    import * as Field from '#comp/ui/field/index.ts';
+    import { Input } from '#comp/ui/input/index.ts';
+    import { Spinner } from '#comp/ui/spinner/index.ts';
+    import * as Table from '#comp/ui/table/index.ts';
+    import { deleteSourceMapMutation, getSourceMapsQuery, postSourceMapMutation } from '#features/projects/api.svelte.ts';
+    import { type SourceMapUploadFormData, SourceMapUploadSchema } from '#features/projects/schemas.ts';
+    import { ariaInvalid, getFormErrorMessages, mapFieldErrors, problemDetailsToFormErrors } from '#features/shared/validation.ts';
 
     const projectId = $derived(page.params.projectId || '');
     const request = {
@@ -116,8 +117,10 @@
             <A
                 href={resolve('/(app)/project/[projectId]/api-keys', {
                     projectId
-                })}>source map upload token</A
-            > and use it with the source map API.
+                })}
+            >
+                source map upload token
+            </A> and use it with the source map API.
         </Muted>
         <form
             class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(16rem,0.5fr)_auto] lg:items-end"
@@ -201,15 +204,15 @@
                     {#if sourceMapsQuery.isLoading}
                         <Table.Row><Table.Cell colspan={6} class="h-24 text-center"><Spinner /></Table.Cell></Table.Row>
                     {:else if sourceMapsQuery.isError}
-                        <Table.Row
-                            ><Table.Cell colspan={6} class="h-24 text-center"><ErrorMessage message="Unable to load source maps." /></Table.Cell></Table.Row
-                        >
+                        <Table.Row>
+                            <Table.Cell colspan={6} class="h-24 text-center"><ErrorMessage message="Unable to load source maps." /></Table.Cell>
+                        </Table.Row>
                     {:else if !sourceMapsQuery.data?.length}
-                        <Table.Row
-                            ><Table.Cell colspan={6} class="text-muted-foreground h-24 text-center"
-                                >No source maps have been discovered or uploaded yet.</Table.Cell
-                            ></Table.Row
-                        >
+                        <Table.Row>
+                            <Table.Cell colspan={6} class="text-muted-foreground h-24 text-center">
+                                No source maps have been discovered or uploaded yet.
+                            </Table.Cell>
+                        </Table.Row>
                     {:else}
                         {#each sourceMapsQuery.data as sourceMap (sourceMap.id)}
                             <Table.Row>
@@ -275,8 +278,10 @@
                 class={buttonVariants({
                     variant: 'destructive'
                 })}
-                onclick={removeSourceMap}>Delete Source Map</AlertDialog.Action
+                onclick={removeSourceMap}
             >
+                Delete Source Map
+            </AlertDialog.Action>
         </AlertDialog.Footer>
     </AlertDialog.Content>
 </AlertDialog.Root>

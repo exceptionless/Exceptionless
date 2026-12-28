@@ -1,11 +1,11 @@
 <script lang="ts">
-    import type { IFilter } from '$comp/faceted-filter';
+    import type { IFilter } from '#comp/faceted-filter/index.ts';
 
-    import CopyToClipboardButton from '$comp/copy-to-clipboard-button.svelte';
-    import { H3 } from '$comp/typography';
-    import * as Table from '$comp/ui/table';
-    import * as EventsFacetedFilter from '$features/events/components/filters';
-    import { getErrorData, getErrorType, getMessage, getStackTrace } from '$features/events/persistent-event';
+    import CopyToClipboardButton from '#comp/copy-to-clipboard-button.svelte';
+    import { H3 } from '#comp/typography/index.ts';
+    import * as Table from '#comp/ui/table/index.ts';
+    import * as EventsFacetedFilter from '#features/events/components/filters/index.ts';
+    import { getErrorData, getErrorType, getMessage, getStackTrace } from '#features/events/persistent-event.ts';
 
     import type { PersistentEvent } from '../../models/index';
 
@@ -58,8 +58,8 @@
                 <Table.Cell class="w-4 pr-0"></Table.Cell>
                 <Table.Cell>{submissionMethod}</Table.Cell>
             </Table.Row>
-        {/if}</Table.Body
-    >
+        {/if}
+    </Table.Body>
 </Table.Root>
 
 <div class="mt-4 mb-2 flex justify-between">
@@ -100,12 +100,13 @@
             </Table.Row>
         </Table.Header>
         <Table.Body>
-            {#each modules as module (module.module_id)}
+            <!-- Module IDs are optional and can repeat in submitted events. -->
+            {#each modules as module, index (index)}
                 <Table.Row>
                     <Table.Cell class="whitespace-nowrap">{module.name}</Table.Cell>
                     <Table.Cell>{module.version}</Table.Cell>
                 </Table.Row>
-            {/each}</Table.Body
-        >
+            {/each}
+        </Table.Body>
     </Table.Root>
 {/if}

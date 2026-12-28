@@ -55,10 +55,24 @@ public class AppQueryValidator : IAppQueryValidator
         return await ValidateQueryAsync(parsedResult);
     }
 
+    public const string LeadingWildcardMessage = "Leading wildcards such as *timeout* are not supported. Search for a whole word or a word prefix instead, such as timeout or time*.";
+
     public async Task<QueryProcessResult> ValidateQueryAsync(IQueryNode query)
     {
+        // Elasticsearch rejects leading wildcards, which would otherwise fail the whole search.
+        if (HasLeadingWildcard(query))
+            return new QueryProcessResult { Message = LeadingWildcardMessage };
+
         var info = await ValidationVisitor.RunAsync(query);
         return ApplyQueryRules(info);
+    }
+
+    private static bool HasLeadingWildcard(IQueryNode node)
+    {
+        if (node is TermNode { IsQuotedTerm: false, IsRegexTerm: false, Term: { Length: > 1 } term } && (term[0] == '*' || term[0] == '?'))
+            return true;
+
+        return node.Children?.Any(HasLeadingWildcard) ?? false;
     }
 
     protected virtual QueryProcessResult ApplyQueryRules(QueryValidationResult result)

@@ -1,6 +1,7 @@
-import { StackStatus } from '$features/stacks/models';
 import { render, screen } from '@testing-library/svelte';
 import { describe, expect, it } from 'vitest';
+
+import { StackStatus } from '#features/stacks/models.ts';
 
 import type { EventSummaryModel, StackSummaryModel } from './index';
 
@@ -13,6 +14,7 @@ describe('Summary', () => {
             date: '2026-09-09T00:00:00Z',
             id: 'anonymous-session-event',
             project_id: 'project-id',
+            stack_id: 'stack-id',
             tags: [],
             template_key: 'event-session-summary'
         };
@@ -32,6 +34,7 @@ describe('Summary', () => {
             date: '2026-07-28T00:00:00Z',
             id: 'event-id',
             project_id: 'project-id',
+            stack_id: 'stack-id',
             tags: [],
             template_key: 'event-error-summary'
         };
@@ -51,6 +54,7 @@ describe('Summary', () => {
             date: '2026-07-28T00:00:00Z',
             id: 'event-id',
             project_id: 'project-id',
+            stack_id: 'stack-id',
             tags: [],
             template_key: 'event-error-summary'
         };

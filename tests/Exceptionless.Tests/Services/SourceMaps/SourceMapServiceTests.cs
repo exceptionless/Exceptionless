@@ -13,8 +13,6 @@ using Foundatio.Caching;
 using Foundatio.Lock;
 using Foundatio.Serializer;
 using Foundatio.Storage;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.Logging;
 using Xunit;
 
 namespace Exceptionless.Tests.Services.SourceMaps;
@@ -498,7 +496,7 @@ public sealed class SourceMapServiceTests : TestWithServices
         Assert.Equal(2, requestCount);
         var entry = Assert.Single(logger.Entries);
         Assert.Equal(LogLevel.Debug, entry.Level);
-        Assert.Null(entry.Exception);
+        Assert.IsAssignableFrom<JsonException>(entry.Exception);
         Assert.Contains("Unable to download a source map", entry.Message);
     }
 

@@ -3,6 +3,7 @@ using Exceptionless.Core.Models;
 using Exceptionless.Core.Repositories.Configuration;
 using Exceptionless.Core.Validation;
 using Foundatio.Repositories;
+using Foundatio.Repositories.Exceptions;
 using Foundatio.Repositories.Models;
 
 namespace Exceptionless.Core.Repositories;
@@ -43,6 +44,39 @@ public class OAuthApplicationRepository : RepositoryBase<OAuthApplication>, IOAu
         };
 
         return PatchAllAsync(query => query.FieldEquals(application => application.ClientId, clientId.Trim()), patch, options);
+    }
+
+    public async Task<bool> UpdateObservedMetadataAsync(string id, string name, IReadOnlyCollection<string> redirectUris, IReadOnlyCollection<string> scopes)
+    {
+        // Skip the write when an administrator saved or disabled the application after it was read.
+        const string script = """
+            if (ctx._source.updated_by_user_id != params.systemUserId || ctx._source.is_disabled == true) {
+              ctx.op = 'noop';
+              return;
+            }
+            ctx._source.name = params.name;
+            ctx._source.redirect_uris = params.redirectUris;
+            ctx._source.scopes = params.scopes;
+            """;
+        var patch = new ScriptPatch(script.TrimScript())
+        {
+            Params = new Dictionary<string, object>
+            {
+                ["systemUserId"] = OAuthApplication.SystemUserId,
+                ["name"] = name,
+                ["redirectUris"] = redirectUris.ToArray(),
+                ["scopes"] = scopes.ToArray()
+            }
+        };
+
+        try
+        {
+            return await PatchAsync(id, patch);
+        }
+        catch (DocumentNotFoundException)
+        {
+            return false;
+        }
     }
 
     public async Task<OAuthApplication?> GetByClientIdAsync(string clientId, CommandOptionsDescriptor<OAuthApplication>? options = null)

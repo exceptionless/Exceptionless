@@ -1,8 +1,8 @@
 <script lang="ts">
-    import type { OAuthApplication } from '$features/admin/models';
+    import type { OAuthApplication } from '#features/admin/models.ts';
 
-    import { Badge } from '$comp/ui/badge';
-    import * as Tooltip from '$comp/ui/tooltip';
+    import { Badge } from '#comp/ui/badge/index.ts';
+    import * as Tooltip from '#comp/ui/tooltip/index.ts';
 
     interface Props {
         application: OAuthApplication;
@@ -26,7 +26,7 @@
     <Tooltip.Content class="max-w-xs">
         <div class="flex flex-wrap gap-1">
             {#each application.scopes as scope (scope)}
-                <Badge variant={scope === 'stacks:write' ? 'amber' : 'secondary'}>{scope}</Badge>
+                <Badge variant={scope.endsWith(':write') ? 'amber' : 'secondary'}>{scope}</Badge>
             {/each}
         </div>
     </Tooltip.Content>

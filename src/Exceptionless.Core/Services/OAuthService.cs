@@ -29,6 +29,8 @@ public class OAuthService(OAuthServerOptions options, ICacheClient cacheClient, 
         AuthorizationRoles.StacksRead,
         AuthorizationRoles.StacksWrite,
         AuthorizationRoles.EventsRead,
+        AuthorizationRoles.SavedViewsRead,
+        AuthorizationRoles.SavedViewsWrite,
         AuthorizationRoles.OfflineAccess
     ],
     [
@@ -56,6 +58,8 @@ public class OAuthService(OAuthServerOptions options, ICacheClient cacheClient, 
         AuthorizationRoles.StacksRead,
         AuthorizationRoles.StacksWrite,
         AuthorizationRoles.EventsRead,
+        AuthorizationRoles.SavedViewsRead,
+        AuthorizationRoles.SavedViewsWrite,
         AuthorizationRoles.OfflineAccess
     ];
 
@@ -64,7 +68,10 @@ public class OAuthService(OAuthServerOptions options, ICacheClient cacheClient, 
         AuthorizationRoles.McpRead,
         AuthorizationRoles.ProjectsRead,
         AuthorizationRoles.StacksRead,
+        AuthorizationRoles.StacksWrite,
         AuthorizationRoles.EventsRead,
+        AuthorizationRoles.SavedViewsRead,
+        AuthorizationRoles.SavedViewsWrite,
         AuthorizationRoles.OfflineAccess
     ];
 
@@ -206,7 +213,8 @@ public class OAuthService(OAuthServerOptions options, ICacheClient cacheClient, 
 
     private async Task<OAuthApplication> RefreshObservedApplicationAsync(OAuthApplication application)
     {
-        if (!String.Equals(application.CreatedByUserId, OAuthApplication.SystemUserId, StringComparison.Ordinal)
+        // Once an administrator saves an application, a metadata change must not replace their settings or reclassify it.
+        if (!IsSelfRegistered(application)
             || !String.Equals(application.Notes, ClientMetadataNotes, StringComparison.Ordinal)
             || !options.EnableClientIdMetadataDocuments
             || !OAuthClientMetadataService.TryCreateClientMetadataDocumentUri(application.ClientId, out _))
@@ -223,13 +231,13 @@ public class OAuthService(OAuthServerOptions options, ICacheClient cacheClient, 
         if (!changed)
             return application;
 
+        if (!await oauthApplicationRepository.UpdateObservedMetadataAsync(application.Id, observedApplication.Name, observedApplication.RedirectUris, observedApplication.Scopes))
+            return application;
+
         application.Name = observedApplication.Name;
         application.RedirectUris = observedApplication.RedirectUris;
         application.Scopes = observedApplication.Scopes;
-        application.UpdatedByUserId = OAuthApplication.SystemUserId;
-        application.UpdatedUtc = timeProvider.GetUtcNow().UtcDateTime;
 
-        await oauthApplicationRepository.SaveAsync(application, o => o.ImmediateConsistency());
         await ClearAccessTokenClientValidityCacheAsync(application.ClientId);
         return application;
     }
@@ -250,7 +258,7 @@ public class OAuthService(OAuthServerOptions options, ICacheClient cacheClient, 
         if (metadata.ResponseTypes is { Length: > 0 } && !metadata.ResponseTypes.Contains("code", StringComparer.Ordinal))
             return false;
 
-        if (!String.IsNullOrWhiteSpace(metadata.TokenEndpointAuthMethod) && !String.Equals(metadata.TokenEndpointAuthMethod, "none", StringComparison.Ordinal))
+        if (!SupportsPublicClientAuthentication(metadata))
             return false;
 
         if (metadata.RedirectUris is not { Length: > 0 and <= 20 }
@@ -285,6 +293,15 @@ public class OAuthService(OAuthServerOptions options, ICacheClient cacheClient, 
         return true;
     }
 
+    private static bool SupportsPublicClientAuthentication(OAuthClientMetadataDocument metadata)
+    {
+        // Clients such as ChatGPT prefer private_key_jwt but also list "none" in token_endpoint_auth_methods_supported.
+        if (metadata.TokenEndpointAuthMethodsSupported is { } supportedMethods)
+            return supportedMethods.Contains("none", StringComparer.Ordinal);
+
+        return String.IsNullOrWhiteSpace(metadata.TokenEndpointAuthMethod) || String.Equals(metadata.TokenEndpointAuthMethod, "none", StringComparison.Ordinal);
+    }
+
     private static OAuthClientOptions MapClient(OAuthApplication application)
     {
         return new OAuthClientOptions
@@ -292,9 +309,17 @@ public class OAuthService(OAuthServerOptions options, ICacheClient cacheClient, 
             ClientId = application.ClientId,
             Name = application.Name,
             RedirectUris = application.RedirectUris,
-            Scopes = application.Scopes,
+            // A self-registered client chose its own scopes, and could register again with all of them, so that list
+            // restricts nothing. The signed-in user's consent limits its grant. Scopes an administrator saved stay enforced.
+            Scopes = IsSelfRegistered(application) ? SupportedScopes : application.Scopes,
             IsDisabled = application.IsDisabled
         }.Normalize();
+    }
+
+    private static bool IsSelfRegistered(OAuthApplication application)
+    {
+        return String.Equals(application.CreatedByUserId, OAuthApplication.SystemUserId, StringComparison.Ordinal)
+            && String.Equals(application.UpdatedByUserId, OAuthApplication.SystemUserId, StringComparison.Ordinal);
     }
 
     private static string NormalizeClientName(string? clientName, string clientId)
@@ -334,7 +359,10 @@ public class OAuthService(OAuthServerOptions options, ICacheClient cacheClient, 
             .ToArray();
     }
 
-    public async Task<OAuthValidationResult> ValidateAuthorizationRequestAsync(OAuthAuthorizeRequest request, string expectedResource, OAuthResourceDefinition resourceDefinition)
+    // narrowToClientScopes drops optional supported scopes an administrator has not allowed for this client, for building
+    // the consent page, because clients commonly request everything discovery advertises. Leave it false when issuing a
+    // code, which stores the scopes from the request as submitted.
+    public async Task<OAuthValidationResult> ValidateAuthorizationRequestAsync(OAuthAuthorizeRequest request, string expectedResource, OAuthResourceDefinition resourceDefinition, bool narrowToClientScopes = false)
     {
         if (String.IsNullOrWhiteSpace(request.ClientId))
             return OAuthValidationResult.Invalid("invalid_request", "Missing client_id.");
@@ -360,6 +388,15 @@ public class OAuthService(OAuthServerOptions options, ICacheClient cacheClient, 
             return OAuthValidationResult.Invalid("invalid_scope", "At least one scope is required.");
 
         var allowedScopes = GetAllowedScopes(client);
+        if (narrowToClientScopes)
+        {
+            requestedScopes = requestedScopes
+                .Where(s => allowedScopes.Contains(s, StringComparer.Ordinal)
+                    || !SupportedScopes.Contains(s, StringComparer.Ordinal)
+                    || resourceDefinition.RequiredScopes.Contains(s, StringComparer.Ordinal))
+                .ToArray();
+        }
+
         if (requestedScopes.Any(s => !allowedScopes.Contains(s, StringComparer.Ordinal)))
         {
             // Only name server-supported scopes; do not reflect arbitrary request values.
@@ -383,8 +420,13 @@ public class OAuthService(OAuthServerOptions options, ICacheClient cacheClient, 
         return OAuthValidationResult.Valid(client, requestedScopes);
     }
 
-    public async Task<string> CreateAuthorizationCodeAsync(OAuthAuthorizeRequest request, string userId, IReadOnlyCollection<string> organizationIds)
+    public async Task<string> CreateAuthorizationCodeAsync(OAuthAuthorizeRequest request, User user, IReadOnlyCollection<string> organizationIds)
     {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(user);
+        ArgumentNullException.ThrowIfNull(organizationIds);
+        ArgumentException.ThrowIfNullOrWhiteSpace(user.Id);
+
         await oauthApplicationRepository.AddOrganizationIdsAsync(request.ClientId, organizationIds, o => o.ImmediateConsistency().Notifications(false));
 
         string code = StringExtensions.GetNewToken();
@@ -392,7 +434,8 @@ public class OAuthService(OAuthServerOptions options, ICacheClient cacheClient, 
         {
             ClientId = request.ClientId,
             RedirectUri = request.RedirectUri,
-            UserId = userId,
+            UserId = user.Id,
+            AuthenticationVersion = user.AuthenticationVersion,
             CodeChallenge = request.CodeChallenge,
             Resource = request.Resource ?? throw new InvalidOperationException("OAuth resource must be validated before creating an authorization code."),
             Scopes = NormalizeScopes(request.Scope),
@@ -422,7 +465,9 @@ public class OAuthService(OAuthServerOptions options, ICacheClient cacheClient, 
         if (!codeResult.HasValue)
             return OAuthTokenIssueResult.Invalid("invalid_grant", "Authorization code is invalid or expired.");
 
-        await cacheClient.RemoveAsync(cacheKey);
+        if (!await cacheClient.RemoveAsync(cacheKey))
+            return OAuthTokenIssueResult.Invalid("invalid_grant", "Authorization code is invalid or expired.");
+
         var code = codeResult.Value;
         if (!String.Equals(code.ClientId, request.ClientId, StringComparison.Ordinal) || !String.Equals(code.RedirectUri, request.RedirectUri, StringComparison.Ordinal) || !String.Equals(code.Resource, request.Resource, StringComparison.Ordinal))
             return OAuthTokenIssueResult.Invalid("invalid_grant", "Authorization code does not match the token request.");
@@ -430,7 +475,11 @@ public class OAuthService(OAuthServerOptions options, ICacheClient cacheClient, 
         if (!ValidateCodeVerifier(code.CodeChallenge, request.CodeVerifier))
             return OAuthTokenIssueResult.Invalid("invalid_grant", "Invalid PKCE verifier.");
 
-        return OAuthTokenIssueResult.Success(await CreateTokenAsync(code.UserId, code.ClientId, code.Resource, code.Scopes, code.OrganizationIds));
+        var user = await userRepository.GetByIdAsync(code.UserId);
+        if (!user.HasValidAuthenticationVersion(code.AuthenticationVersion))
+            return OAuthTokenIssueResult.Invalid("invalid_grant", "Authorization code is invalid or expired.");
+
+        return OAuthTokenIssueResult.Success(await CreateTokenAsync(code.UserId, code.ClientId, code.Resource, code.Scopes, code.OrganizationIds, authenticationVersion: code.AuthenticationVersion));
     }
 
     public async Task<OAuthTokenIssueResult> RefreshAsync(OAuthTokenRequest request)
@@ -471,8 +520,8 @@ public class OAuthService(OAuthServerOptions options, ICacheClient cacheClient, 
             return OAuthTokenIssueResult.Invalid("invalid_grant", "Refresh token is invalid.");
         }
 
-        var user = await userRepository.GetByIdAsync(token.UserId, o => o.ImmediateConsistency());
-        if (user is null || !user.IsActive)
+        var user = await userRepository.GetByIdAsync(token.UserId);
+        if (!user.HasValidAuthenticationVersion(token.AuthenticationVersion))
         {
             await RevokeOAuthGrantFamilyAsync(token);
             return OAuthTokenIssueResult.Invalid("invalid_grant", "Refresh token is invalid.");
@@ -488,7 +537,7 @@ public class OAuthService(OAuthServerOptions options, ICacheClient cacheClient, 
         if (!token.IsDisabled)
             await SpendRefreshTokenAsync(token, utcNow);
 
-        return OAuthTokenIssueResult.Success(await CreateTokenAsync(token.UserId, token.ClientId, token.Resource, scopeValidation.Scopes, activeOrganizationIds, token.GrantId));
+        return OAuthTokenIssueResult.Success(await CreateTokenAsync(token.UserId, token.ClientId, token.Resource, scopeValidation.Scopes, activeOrganizationIds, token.GrantId, token.AuthenticationVersion));
     }
 
     public async Task<bool> RevokeAsync(string? tokenValue, string? clientId)
@@ -588,7 +637,7 @@ public class OAuthService(OAuthServerOptions options, ICacheClient cacheClient, 
         return oauthTokenRepository.SaveAsync(token, o => o.ImmediateConsistency());
     }
 
-    private async Task<OAuthTokenResponse> CreateTokenAsync(string userId, string clientId, string resource, IReadOnlyCollection<string> scopes, IReadOnlyCollection<string> organizationIds, string? grantId = null)
+    private async Task<OAuthTokenResponse> CreateTokenAsync(string userId, string clientId, string resource, IReadOnlyCollection<string> scopes, IReadOnlyCollection<string> organizationIds, string? grantId = null, string? authenticationVersion = null)
     {
         var utcNow = timeProvider.GetUtcNow().UtcDateTime;
         var accessToken = CreateOAuthToken();
@@ -597,6 +646,7 @@ public class OAuthService(OAuthServerOptions options, ICacheClient cacheClient, 
         {
             Id = ObjectId.GenerateNewId().ToString(),
             UserId = userId,
+            AuthenticationVersion = authenticationVersion,
             ClientId = clientId,
             GrantId = String.IsNullOrWhiteSpace(grantId) ? StringExtensions.GetNewToken() : grantId,
             Resource = resource,
@@ -866,6 +916,7 @@ public record OAuthAuthorizationCode
     public required string UserId { get; init; }
     public required string CodeChallenge { get; init; }
     public required string Resource { get; init; }
+    public string? AuthenticationVersion { get; init; }
     public IReadOnlyCollection<string> Scopes { get; set; } = [];
     public DateTime CreatedUtc { get; init; }
     public IReadOnlyCollection<string> OrganizationIds { get; init; } = [];

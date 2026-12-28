@@ -3,10 +3,8 @@ using Exceptionless.Core.Migrations;
 using Exceptionless.Core.Models.WorkItems;
 using Foundatio.Caching;
 using Foundatio.Jobs;
-using Foundatio.Lock;
 using Foundatio.Repositories.Migrations;
 using Foundatio.Utility;
-using Microsoft.Extensions.Logging;
 using Xunit;
 
 namespace Exceptionless.Tests.Migrations;

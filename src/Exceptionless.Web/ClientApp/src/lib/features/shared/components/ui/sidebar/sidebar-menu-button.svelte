@@ -20,19 +20,17 @@
 		},
 	});
 
-	export type SidebarMenuButtonVariant = VariantProps<
-		typeof sidebarMenuButtonVariants
-	>["variant"];
+	export type SidebarMenuButtonVariant = VariantProps<typeof sidebarMenuButtonVariants>["variant"];
 	export type SidebarMenuButtonSize = VariantProps<typeof sidebarMenuButtonVariants>["size"];
 </script>
 
 <script lang="ts">
-	import * as Tooltip from "$comp/ui/tooltip/index.js";
-	import { cn, type WithElementRef, type WithoutChildrenOrChild } from "$lib/utils.js";
 	import { mergeProps } from "bits-ui";
+	import * as Tooltip from "#comp/ui/tooltip/index.ts";
+	import { cn, type WithElementRef, type WithoutChildrenOrChild } from "#lib/utils.ts";
+	import { useSidebar } from "./context.svelte.ts";
 	import type { ComponentProps, Snippet } from "svelte";
 	import type { HTMLAttributes } from "svelte/elements";
-	import { useSidebar } from "./context.svelte.js";
 
 	let {
 		ref = $bindable(null),

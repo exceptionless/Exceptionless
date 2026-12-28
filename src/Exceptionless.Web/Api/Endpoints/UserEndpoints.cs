@@ -6,14 +6,14 @@ using Exceptionless.Web.Api.Results;
 using Exceptionless.Web.Models;
 using Exceptionless.Web.Models.OAuth;
 using Exceptionless.Web.Utility;
-using Foundatio.Storage;
+using Exceptionless.Web.Utility.OpenApi;
 using Foundatio.Mediator;
+using Foundatio.Storage;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
-using UserMessages = Exceptionless.Web.Api.Messages;
-using Exceptionless.Web.Utility.OpenApi;
 using HttpIResult = Microsoft.AspNetCore.Http.IResult;
 using HttpResults = Microsoft.AspNetCore.Http.Results;
+using UserMessages = Exceptionless.Web.Api.Messages;
 
 namespace Exceptionless.Web.Api.Endpoints;
 
@@ -31,8 +31,10 @@ public static class UserEndpoints
         .Produces<ViewCurrentUser>()
         .ProducesProblem(StatusCodes.Status404NotFound)
         .WithSummary("Get current user")
-        .WithMetadata(new EndpointDocumentation {
-            ResponseDescriptions = new() {
+        .WithMetadata(new EndpointDocumentation
+        {
+            ResponseDescriptions = new()
+            {
                 ["404"] = "The current user could not be found.",
             }
         });
@@ -43,11 +45,14 @@ public static class UserEndpoints
         .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
         .ProducesProblem(StatusCodes.Status404NotFound)
         .WithSummary("Record current user product tour")
-        .WithMetadata(new EndpointDocumentation {
-            ParameterDescriptions = new() {
+        .WithMetadata(new EndpointDocumentation
+        {
+            ParameterDescriptions = new()
+            {
                 ["tourName"] = "A UI-defined product tour identifier using lowercase letters, digits, and hyphens (up to 64 characters).",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["200"] = "The tour was recorded. New completions replace the oldest entries at the 100-entry limit; values without a valid timestamp are removed first.",
                 ["422"] = "The product tour name is invalid.",
                 ["404"] = "The current user could not be found.",
@@ -64,11 +69,14 @@ public static class UserEndpoints
         .Produces(StatusCodes.Status204NoContent)
         .ProducesProblem(StatusCodes.Status404NotFound)
         .WithSummary("Revoke current user OAuth grant")
-        .WithMetadata(new EndpointDocumentation {
-            ParameterDescriptions = new() {
+        .WithMetadata(new EndpointDocumentation
+        {
+            ParameterDescriptions = new()
+            {
                 ["id"] = "The OAuth grant identifier.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["404"] = "The OAuth grant could not be found.",
             }
         });
@@ -79,11 +87,14 @@ public static class UserEndpoints
         .Produces<ViewUser>()
         .ProducesProblem(StatusCodes.Status404NotFound)
         .WithSummary("Get by id")
-        .WithMetadata(new EndpointDocumentation {
-            ParameterDescriptions = new() {
+        .WithMetadata(new EndpointDocumentation
+        {
+            ParameterDescriptions = new()
+            {
                 ["id"] = "The identifier of the user.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["404"] = "The user could not be found.",
             }
         });
@@ -93,13 +104,16 @@ public static class UserEndpoints
         .Produces<IReadOnlyCollection<ViewUser>>()
         .ProducesProblem(StatusCodes.Status404NotFound)
         .WithSummary("Get by organization")
-        .WithMetadata(new EndpointDocumentation {
-            ParameterDescriptions = new() {
+        .WithMetadata(new EndpointDocumentation
+        {
+            ParameterDescriptions = new()
+            {
                 ["organizationId"] = "The identifier of the organization.",
                 ["page"] = "The page parameter is used for pagination. This value must be greater than 0.",
                 ["limit"] = "A limit on the number of objects to be returned. Limit can range between 1 and 100 items.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["404"] = "The organization could not be found.",
             }
         });
@@ -111,13 +125,16 @@ public static class UserEndpoints
         .ProducesProblem(StatusCodes.Status400BadRequest)
         .ProducesProblem(StatusCodes.Status404NotFound)
         .WithSummary("Update")
-        .WithMetadata(new EndpointDocumentation {
+        .WithMetadata(new EndpointDocumentation
+        {
             RequestBodyDescription = "The changes",
             RequestBodyRequired = true,
-            ParameterDescriptions = new() {
+            ParameterDescriptions = new()
+            {
                 ["id"] = "The identifier of the user.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["400"] = "An error occurred while updating the user.",
                 ["404"] = "The user could not be found.",
             }
@@ -130,13 +147,16 @@ public static class UserEndpoints
         .ProducesProblem(StatusCodes.Status400BadRequest)
         .ProducesProblem(StatusCodes.Status404NotFound)
         .WithSummary("Update")
-        .WithMetadata(new EndpointDocumentation {
+        .WithMetadata(new EndpointDocumentation
+        {
             RequestBodyDescription = "The changes",
             RequestBodyRequired = true,
-            ParameterDescriptions = new() {
+            ParameterDescriptions = new()
+            {
                 ["id"] = "The identifier of the user.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["400"] = "An error occurred while updating the user.",
                 ["404"] = "The user could not be found.",
             }
@@ -152,11 +172,14 @@ public static class UserEndpoints
             new RequestSizeLimitAttribute(ProfileImageStorage.MaxRequestBodySize),
             new RequestFormLimitsAttribute { MultipartBodyLengthLimit = ProfileImageStorage.MaxRequestBodySize })
         .WithSummary("Upload avatar")
-        .WithMetadata(new EndpointDocumentation {
-            ParameterDescriptions = new() {
+        .WithMetadata(new EndpointDocumentation
+        {
+            ParameterDescriptions = new()
+            {
                 ["id"] = "The identifier of the user.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["404"] = "The user could not be found.",
                 ["422"] = "The image file is invalid.",
             }
@@ -167,11 +190,14 @@ public static class UserEndpoints
         .Produces<ViewUser>()
         .ProducesProblem(StatusCodes.Status404NotFound)
         .WithSummary("Remove avatar")
-        .WithMetadata(new EndpointDocumentation {
-            ParameterDescriptions = new() {
+        .WithMetadata(new EndpointDocumentation
+        {
+            ParameterDescriptions = new()
+            {
                 ["id"] = "The identifier of the user.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["404"] = "The user could not be found.",
             }
         });
@@ -182,12 +208,15 @@ public static class UserEndpoints
         .Produces(StatusCodes.Status200OK)
         .ProducesProblem(StatusCodes.Status404NotFound)
         .WithSummary("Get avatar")
-        .WithMetadata(new EndpointDocumentation {
-            ParameterDescriptions = new() {
+        .WithMetadata(new EndpointDocumentation
+        {
+            ParameterDescriptions = new()
+            {
                 ["id"] = "The identifier of the user.",
                 ["fileName"] = "The avatar file name.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["404"] = "The avatar could not be found.",
             }
         });
@@ -197,8 +226,10 @@ public static class UserEndpoints
         .Produces<WorkInProgressResult>(StatusCodes.Status202Accepted)
         .ProducesProblem(StatusCodes.Status404NotFound)
         .WithSummary("Delete current user")
-        .WithMetadata(new EndpointDocumentation {
-            ResponseDescriptions = new() {
+        .WithMetadata(new EndpointDocumentation
+        {
+            ResponseDescriptions = new()
+            {
                 ["202"] = "Accepted",
                 ["404"] = "The current user could not be found.",
             }
@@ -212,11 +243,14 @@ public static class UserEndpoints
         .ProducesProblem(StatusCodes.Status404NotFound)
         .ProducesProblem(StatusCodes.Status500InternalServerError)
         .WithSummary("Remove")
-        .WithMetadata(new EndpointDocumentation {
-            ParameterDescriptions = new() {
+        .WithMetadata(new EndpointDocumentation
+        {
+            ParameterDescriptions = new()
+            {
                 ["ids"] = "A comma-delimited list of user identifiers.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["202"] = "Accepted",
                 ["400"] = "One or more validation errors occurred.",
                 ["404"] = "One or more users were not found.",
@@ -232,29 +266,38 @@ public static class UserEndpoints
         .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
         .ProducesProblem(StatusCodes.Status429TooManyRequests)
         .WithSummary("Update email address")
-        .WithMetadata(new EndpointDocumentation {
-            ParameterDescriptions = new() {
+        .WithMetadata(new EndpointDocumentation
+        {
+            ParameterDescriptions = new()
+            {
                 ["id"] = "The identifier of the user.",
                 ["email"] = "The new email address.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["400"] = "An error occurred while updating the users email address.",
                 ["422"] = "Validation error",
                 ["429"] = "Update email address rate limit reached.",
             }
         });
 
-        group.MapGet("users/verify-email-address/{token:token}", async (string token, IMediator mediator, IMediatorResultMapper<HttpIResult> resultMapper)
-            => (await mediator.InvokeAsync<Result>(new UserMessages.VerifyEmailAddress(token))).ToHttpResult(resultMapper))
-        .Produces(StatusCodes.Status200OK)
+        group.MapGet("users/verify-email-address/{token:token}", async (string token, IMediator mediator, IMediatorResultMapper<HttpIResult> resultMapper) =>
+        {
+            var result = await mediator.InvokeAsync<Result<VerifyEmailAddressResult>>(new UserMessages.VerifyEmailAddress(token));
+            return result.ToHttpResult(resultMapper);
+        })
+        .Produces<VerifyEmailAddressResult>()
         .ProducesProblem(StatusCodes.Status404NotFound)
         .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
         .WithSummary("Verify email address")
-        .WithMetadata(new EndpointDocumentation {
-            ParameterDescriptions = new() {
+        .WithMetadata(new EndpointDocumentation
+        {
+            ParameterDescriptions = new()
+            {
                 ["token"] = "The token identifier.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["404"] = "The user could not be found.",
                 ["422"] = "Verify Email Address Token has expired.",
             }
@@ -265,11 +308,14 @@ public static class UserEndpoints
         .Produces(StatusCodes.Status200OK)
         .ProducesProblem(StatusCodes.Status404NotFound)
         .WithSummary("Resend verification email")
-        .WithMetadata(new EndpointDocumentation {
-            ParameterDescriptions = new() {
+        .WithMetadata(new EndpointDocumentation
+        {
+            ParameterDescriptions = new()
+            {
                 ["id"] = "The identifier of the user.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["200"] = "The user verification email has been sent.",
                 ["404"] = "The user could not be found.",
             }

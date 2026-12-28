@@ -8,6 +8,7 @@ using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Mail;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Repositories;
+using Exceptionless.Core.Services;
 using Exceptionless.DateTimeExtensions;
 using Exceptionless.Web.Api.Messages;
 using Exceptionless.Web.Extensions;
@@ -30,6 +31,7 @@ public class AuthHandler(
     IOAuthTokenRepository oauthTokenRepository,
     IOAuthProviderClient oauthProviderClient,
     ICacheClient cacheClient,
+    AuthService authService,
     IMailer mailer,
     IDomainLoginProvider domainLoginProvider,
     TimeProvider timeProvider,
@@ -46,21 +48,11 @@ public class AuthHandler(
         string email = model.Email.Trim().ToLowerInvariant();
         using var _ = logger.BeginScope(new ExceptionlessState().Tag("Login").Identity(email).SetHttpContext(httpContext));
 
-        string userLoginAttemptsCacheKey = $"user:{email}:attempts";
-        long userLoginAttempts = await _cache.IncrementAsync(userLoginAttemptsCacheKey, 1, timeProvider.GetUtcNow().UtcDateTime.Ceiling(TimeSpan.FromMinutes(15)));
-
-        string ipLoginAttemptsCacheKey = $"ip:{httpContext.Request.GetClientIpAddress()}:attempts";
-        long ipLoginAttempts = await _cache.IncrementAsync(ipLoginAttemptsCacheKey, 1, timeProvider.GetUtcNow().UtcDateTime.Ceiling(TimeSpan.FromMinutes(15)));
-
-        if (userLoginAttempts > 5)
+        string? ipAddress = httpContext.Request.GetClientIpAddress();
+        await using var loginAttempt = await authService.TryBeginLoginAsync(email, ipAddress, httpContext.RequestAborted);
+        if (loginAttempt is null)
         {
-            logger.LogError("Login denied for {EmailAddress} for the {UserLoginAttempts} time", email, userLoginAttempts);
-            return Result.Unauthorized("Login denied.");
-        }
-
-        if (ipLoginAttempts > 15)
-        {
-            logger.LogError("Login denied for {EmailAddress} for the {IPLoginAttempts} time", httpContext.Request.GetClientIpAddress(), ipLoginAttempts);
+            logger.LogError("Login denied for {EmailAddress}", email);
             return Result.Unauthorized("Login denied.");
         }
 
@@ -77,12 +69,14 @@ public class AuthHandler(
 
         if (user is null)
         {
+            await authService.RecordLoginFailureAsync(loginAttempt);
             logger.LogError("Login failed for {EmailAddress}: User not found", email);
             return Result.Unauthorized("Login failed.");
         }
 
         if (!user.IsActive)
         {
+            await authService.RecordLoginFailureAsync(loginAttempt);
             logger.LogError("Login failed for {EmailAddress}: The user is inactive", user.EmailAddress);
             return Result.Unauthorized("Login failed.");
         }
@@ -91,18 +85,21 @@ public class AuthHandler(
         {
             if (String.IsNullOrEmpty(user.Salt))
             {
+                await authService.RecordLoginFailureAsync(loginAttempt);
                 logger.LogError("Login failed for {EmailAddress}: The user has no salt defined", user.EmailAddress);
                 return Result.Unauthorized("Login failed.");
             }
 
             if (!user.IsCorrectPassword(model.Password))
             {
+                await authService.RecordLoginFailureAsync(loginAttempt);
                 logger.LogError("Login failed for {EmailAddress}: Invalid Password", user.EmailAddress);
                 return Result.Unauthorized("Login failed.");
             }
         }
         else if (!IsValidActiveDirectoryLogin(email, model.Password))
         {
+            await authService.RecordLoginFailureAsync(loginAttempt);
             logger.LogError("Domain login failed for {EmailAddress}: Invalid Password or Account", user.EmailAddress);
             return Result.Unauthorized("Login failed.");
         }
@@ -110,8 +107,7 @@ public class AuthHandler(
         if (!String.IsNullOrEmpty(model.InviteToken))
             await AddInvitedUserToOrganizationAsync(model.InviteToken, user, httpContext);
 
-        await _cache.RemoveAsync(userLoginAttemptsCacheKey);
-        await _cache.DecrementAsync(ipLoginAttemptsCacheKey, 1, timeProvider.GetUtcNow().UtcDateTime.Ceiling(TimeSpan.FromMinutes(15)));
+        await authService.RecordLoginSuccessAsync(loginAttempt);
 
         logger.UserLoggedIn(user.EmailAddress);
         return new TokenResult { Token = await GetOrCreateAuthenticationTokenAsync(user) };
@@ -251,8 +247,9 @@ public class AuthHandler(
         if (hasValidInviteToken)
             await AddInvitedUserToOrganizationAsync(model.InviteToken, user, httpContext);
 
+        // Invited users join an organization that already has apps connected, so skip the "connect your app" welcome.
         if (!user.IsEmailAddressVerified)
-            await mailer.SendUserEmailVerifyAsync(user);
+            await mailer.SendUserEmailVerifyAsync(user, isNewAccount: !hasValidInviteToken);
 
         logger.UserSignedUp(user.EmailAddress);
         return new TokenResult { Token = await GetOrCreateAuthenticationTokenAsync(user) };
@@ -276,16 +273,7 @@ public class AuthHandler(
         );
     }
 
-    public Task<Result<TokenResult>> Handle(FacebookLogin message)
-    {
-        return ExternalLoginAsync(message.AuthInfo, message.Context,
-            authOptions.FacebookId,
-            authOptions.FacebookSecret,
-            oauthProviderClient.GetFacebookUserInfoAsync
-        );
-    }
-
-    public Task<Result<TokenResult>> Handle(LiveLogin message)
+    public Task<Result<TokenResult>> Handle(MicrosoftLogin message)
     {
         return ExternalLoginAsync(message.AuthInfo, message.Context,
             authOptions.MicrosoftId,
@@ -306,16 +294,16 @@ public class AuthHandler(
             return Result.BadRequest("Invalid Provider Name or Provider User Id.");
         }
 
-        if (user.OAuthAccounts.Count <= 1 && String.IsNullOrEmpty(user.Password))
-        {
-            logger.LogError("Remove external login failed for {EmailAddress}: You must set a local password before removing your external login", user.EmailAddress);
-            return Result.BadRequest("You must set a local password before removing your external login.");
-        }
-
         try
         {
-            if (user.RemoveOAuthAccount(message.ProviderName, message.ProviderUserId.Value))
-                await userRepository.SaveAsync(user, o => o.Cache());
+            if (!user.RemoveOAuthAccount(message.ProviderName, message.ProviderUserId.Value))
+            {
+                logger.LogError("Remove external login failed for {EmailAddress}: You must set a local password before removing your external login", user.EmailAddress);
+                return Result.BadRequest("You must set a local password before removing your external login.");
+            }
+
+            user.AuthenticationVersion = Core.Extensions.StringExtensions.GetNewToken();
+            await userRepository.SaveAsync(user, o => o.Cache());
         }
         catch (Exception ex)
         {
@@ -362,13 +350,7 @@ public class AuthHandler(
         await ChangePasswordAsync(user, model.Password!, nameof(ChangePasswordAsync), httpContext);
         await ResetUserTokensAsync(user, nameof(ChangePasswordAsync), httpContext);
 
-        string userLoginAttemptsCacheKey = $"user:{user.EmailAddress}:attempts";
-        await _cache.RemoveAsync(userLoginAttemptsCacheKey);
-
-        string ipLoginAttemptsCacheKey = $"ip:{httpContext.Request.GetClientIpAddress()}:attempts";
-        long attempts = await _cache.DecrementAsync(ipLoginAttemptsCacheKey, 1, timeProvider.GetUtcNow().UtcDateTime.Ceiling(TimeSpan.FromMinutes(15)));
-        if (attempts <= 0)
-            await _cache.RemoveAsync(ipLoginAttemptsCacheKey);
+        await authService.ClearUserLoginAttemptsAsync(user.EmailAddress);
 
         logger.UserChangedPassword(user.EmailAddress);
         return new TokenResult { Token = await GetOrCreateAuthenticationTokenAsync(user) };
@@ -460,17 +442,12 @@ public class AuthHandler(
             }
         }
 
+        RemoveUnverifiedMicrosoftOAuthAccounts(user);
         user.MarkEmailAddressVerified();
         await ChangePasswordAsync(user, model.Password!, "ResetPasswordAsync", httpContext);
         await ResetUserTokensAsync(user, "ResetPasswordAsync", httpContext);
 
-        string userLoginAttemptsCacheKey = $"user:{user.EmailAddress}:attempts";
-        await _cache.RemoveAsync(userLoginAttemptsCacheKey);
-
-        string ipLoginAttemptsCacheKey = $"ip:{httpContext.Request.GetClientIpAddress()}:attempts";
-        long attempts = await _cache.DecrementAsync(ipLoginAttemptsCacheKey, 1, timeProvider.GetUtcNow().UtcDateTime.Ceiling(TimeSpan.FromMinutes(15)));
-        if (attempts <= 0)
-            await _cache.RemoveAsync(ipLoginAttemptsCacheKey);
+        await authService.ClearUserLoginAttemptsAsync(user.EmailAddress);
 
         logger.UserResetPassword(user.EmailAddress);
         return Result.Success();
@@ -517,6 +494,7 @@ public class AuthHandler(
     private async Task<Result<TokenResult>> ExternalLoginAsync(ExternalAuthInfo authInfo, HttpContext httpContext, string? appId, string? appSecret, Func<ExternalAuthInfo, string, string, Task<UserInfo>> getUserInfoAsync)
     {
         using var _ = logger.BeginScope(new ExceptionlessState().Tag("External Login").SetHttpContext(httpContext));
+
         if (String.IsNullOrEmpty(appId) || String.IsNullOrEmpty(appSecret))
             throw new ConfigurationErrorsException("Missing Configuration for OAuth provider");
 
@@ -531,10 +509,10 @@ public class AuthHandler(
             throw;
         }
 
-        User? user;
+        Result<User> result;
         try
         {
-            user = await FromExternalLoginAsync(userInfo, authInfo.InviteToken, httpContext);
+            result = await FromExternalLoginAsync(userInfo, authInfo.InviteToken, httpContext);
         }
         catch (ApplicationException ex)
         {
@@ -547,18 +525,30 @@ public class AuthHandler(
             throw;
         }
 
-        if (!String.IsNullOrWhiteSpace(authInfo.InviteToken))
+        if (!result.IsSuccess)
+            return Result<TokenResult>.FromResult(result);
+
+        var user = result.Value;
+        bool hasInviteToken = !String.IsNullOrWhiteSpace(authInfo.InviteToken);
+        if (hasInviteToken)
             await AddInvitedUserToOrganizationAsync(authInfo.InviteToken, user, httpContext);
+
+        // A matching invitation verifies the address; otherwise new users from untrusted providers confirm it by email.
+        if (result.Status is ResultStatus.Created && !user.IsEmailAddressVerified)
+            await mailer.SendUserEmailVerifyAsync(user, isNewAccount: !hasInviteToken);
 
         logger.UserLoggedIn(user.EmailAddress);
         return new TokenResult { Token = await GetOrCreateAuthenticationTokenAsync(user) };
     }
 
-    private async Task<User> FromExternalLoginAsync(UserInfo userInfo, string? inviteToken, HttpContext httpContext)
+    private async Task<Result<User>> FromExternalLoginAsync(UserInfo userInfo, string? inviteToken, HttpContext httpContext)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(userInfo.Id);
         ArgumentException.ThrowIfNullOrWhiteSpace(userInfo.ProviderName);
         ArgumentException.ThrowIfNullOrWhiteSpace(userInfo.Email);
+
+        // Microsoft Graph profile email is set by the tenant and does not prove mailbox ownership.
+        bool isEmailTrusted = !IsMicrosoftProvider(userInfo.ProviderName);
 
         var existingUser = await userRepository.GetUserByOAuthProviderAsync(userInfo.ProviderName, userInfo.Id);
         using var _ = logger.BeginScope(new ExceptionlessState().Tag("External Login").Tag(userInfo.ProviderName).Identity(userInfo.Email).SetHttpContext(httpContext));
@@ -568,35 +558,66 @@ public class AuthHandler(
             var currentUser = httpContext.Request.GetUser();
             if (existingUser is not null)
             {
-                if (existingUser.Id != currentUser.Id)
+                if (!String.Equals(existingUser.Id, currentUser.Id, StringComparison.Ordinal))
                 {
+                    // Moving the only sign-in method would lock the other account out.
                     if (!existingUser.RemoveOAuthAccount(userInfo.ProviderName, userInfo.Id))
-                        throw new Exception($"Unable to remove existing oauth account for existing user: {existingUser.EmailAddress}");
+                    {
+                        logger.LogWarning("Unable to link {Provider} account because it is the only sign-in method for another user", userInfo.ProviderName);
+                        string providerName = GetProviderDisplayName(userInfo.ProviderName);
+                        return Result.Conflict($"This {providerName} account is the only way to sign in to another Exceptionless account. Sign in with {providerName}, add a password or another sign-in method to that account, then link it here.");
+                    }
 
+                    existingUser.AuthenticationVersion = Core.Extensions.StringExtensions.GetNewToken();
                     await userRepository.SaveAsync(existingUser, o => o.Cache());
+                    await ResetUserTokensAsync(existingUser, "Link external account to another user", httpContext);
                 }
                 else
                 {
+                    if (RemoveLegacyMicrosoftOAuthAccounts(currentUser, userInfo.ProviderName))
+                        return await userRepository.SaveAsync(currentUser, o => o.Cache());
+
                     return currentUser;
                 }
             }
 
             currentUser.AddOAuthAccount(userInfo.ProviderName, userInfo.Id, userInfo.Email);
+            RemoveLegacyMicrosoftOAuthAccounts(currentUser, userInfo.ProviderName);
             return await userRepository.SaveAsync(currentUser, o => o.Cache());
         }
 
         if (existingUser is not null)
         {
-            if (!existingUser.IsEmailAddressVerified)
+            bool hasChanges = RemoveLegacyMicrosoftOAuthAccounts(existingUser, userInfo.ProviderName);
+            bool removedLinkedUnverifiedLogins = false;
+            // A linked provider proves only its own address, which can differ from the account's.
+            bool provesAccountEmail = isEmailTrusted && String.Equals(existingUser.EmailAddress, userInfo.Email.Trim(), StringComparison.OrdinalIgnoreCase);
+            if (provesAccountEmail && !existingUser.IsEmailAddressVerified)
             {
+                removedLinkedUnverifiedLogins = RemoveUnverifiedMicrosoftOAuthAccounts(existingUser);
+                if (removedLinkedUnverifiedLogins)
+                    existingUser.AuthenticationVersion = Core.Extensions.StringExtensions.GetNewToken();
+
                 existingUser.MarkEmailAddressVerified();
-                await userRepository.SaveAsync(existingUser, o => o.Cache());
+                hasChanges = true;
             }
+
+            if (hasChanges)
+                existingUser = await userRepository.SaveAsync(existingUser, o => o.Cache());
+
+            if (removedLinkedUnverifiedLogins)
+                await ResetUserTokensAsync(existingUser, "Verified email removed unverified Microsoft logins", httpContext);
 
             return existingUser;
         }
 
         var user = !String.IsNullOrEmpty(userInfo.Email) ? await userRepository.GetByEmailAddressAsync(userInfo.Email) : null;
+        if (user is not null && !isEmailTrusted)
+        {
+            logger.LogWarning("External login for {EmailAddress} matched an existing account with an unverified {Provider} email", userInfo.Email, userInfo.ProviderName);
+            return Result.Forbidden("Sign in to your existing account first, then link Microsoft from your account settings.");
+        }
+
         if (user is null)
         {
             if (!await IsAccountCreationEnabledAsync(inviteToken))
@@ -608,15 +629,83 @@ public class AuthHandler(
             await AddGlobalAdminRoleIfFirstUserAsync(user);
         }
 
-        user.MarkEmailAddressVerified();
+        bool removedUnverifiedLogins = false;
+        if (isEmailTrusted)
+        {
+            removedUnverifiedLogins = !String.IsNullOrEmpty(user.Id) && RemoveUnverifiedMicrosoftOAuthAccounts(user);
+            if (removedUnverifiedLogins)
+                user.AuthenticationVersion = Core.Extensions.StringExtensions.GetNewToken();
+
+            user.MarkEmailAddressVerified();
+        }
+        else
+        {
+            user.ResetVerifyEmailAddressTokenAndExpiration(timeProvider);
+        }
+
         user.AddOAuthAccount(userInfo.ProviderName, userInfo.Id, userInfo.Email);
 
-        if (String.IsNullOrEmpty(user.Id))
-            await userRepository.AddAsync(user, o => o.Cache());
-        else
-            await userRepository.SaveAsync(user, o => o.Cache());
+        if (!String.IsNullOrEmpty(user.Id))
+        {
+            user = await userRepository.SaveAsync(user, o => o.Cache());
+            if (removedUnverifiedLogins)
+                await ResetUserTokensAsync(user, "Verified email removed unverified Microsoft logins", httpContext);
 
-        return user;
+            return user;
+        }
+
+        return Result<User>.Created(await userRepository.AddAsync(user, o => o.Cache()));
+    }
+
+    /// <summary>
+    /// Anyone can create an unverified account with a Microsoft profile email they don't own. When the mailbox owner
+    /// proves ownership, remove the Microsoft logins that claim this address so whoever created them loses access.
+    /// Microsoft logins linked under a different address, such as before an email change, stay linked.
+    /// </summary>
+    private bool RemoveUnverifiedMicrosoftOAuthAccounts(User user)
+    {
+        if (user.IsEmailAddressVerified)
+            return false;
+
+        var accounts = user.OAuthAccounts.Where(account => IsMicrosoftProvider(account.Provider)
+            && String.Equals(account.EmailAddress(), user.EmailAddress, StringComparison.OrdinalIgnoreCase)).ToArray();
+        foreach (var account in accounts)
+            user.OAuthAccounts.Remove(account);
+
+        if (accounts.Length > 0)
+            logger.LogWarning("Removed {Count} unverified Microsoft logins from {EmailAddress} after the email address was verified", accounts.Length, user.EmailAddress);
+
+        return accounts.Length > 0;
+    }
+
+    private static string GetProviderDisplayName(string providerName)
+    {
+        return providerName.ToLowerInvariant() switch
+        {
+            OAuthAccount.KnownProviders.GitHub => "GitHub",
+            OAuthAccount.KnownProviders.Google => "Google",
+            OAuthAccount.KnownProviders.Microsoft => "Microsoft",
+            _ => providerName
+        };
+    }
+
+    private static bool IsMicrosoftProvider(string providerName)
+    {
+        return String.Equals(providerName, OAuthAccount.KnownProviders.Microsoft, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool RemoveLegacyMicrosoftOAuthAccounts(User user, string providerName)
+    {
+        if (!String.Equals(providerName, OAuthAccount.KnownProviders.Microsoft, StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        var legacyAccounts = user.OAuthAccounts
+            .Where(account => String.Equals(account.Provider, OAuthAccount.KnownProviders.WindowsLive, StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+        foreach (var account in legacyAccounts)
+            user.OAuthAccounts.Remove(account);
+
+        return legacyAccounts.Length > 0;
     }
 
     private async Task<bool> IsAccountCreationEnabledAsync(string? token)
@@ -637,6 +726,7 @@ public class AuthHandler(
             return;
 
         using var _ = logger.BeginScope(new ExceptionlessState().Tag("Invite").Identity(user.EmailAddress).SetHttpContext(httpContext));
+
         var organization = await organizationRepository.GetByInviteTokenAsync(token);
         var invite = organization?.GetInvite(token);
         if (organization is null || invite is null)
@@ -666,10 +756,12 @@ public class AuthHandler(
     private async Task ChangePasswordAsync(User user, string password, string tag, HttpContext httpContext)
     {
         using var _ = logger.BeginScope(new ExceptionlessState().Tag(tag).Identity(user.EmailAddress).SetHttpContext(httpContext));
+
         if (String.IsNullOrEmpty(user.Salt))
             user.Salt = Core.Extensions.StringExtensions.GetNewToken();
 
         user.Password = password.ToSaltedHash(user.Salt);
+        user.AuthenticationVersion = Core.Extensions.StringExtensions.GetNewToken();
         user.ResetPasswordResetToken();
 
         try
@@ -687,16 +779,27 @@ public class AuthHandler(
     private async Task ResetUserTokensAsync(User user, string tag, HttpContext httpContext)
     {
         using var _ = logger.BeginScope(new ExceptionlessState().Tag(tag).Identity(user.EmailAddress).SetHttpContext(httpContext));
+
+        long total = 0;
         try
         {
-            long total = await tokenRepository.RemoveAllByUserIdAsync(user.Id);
-            total += await oauthTokenRepository.RemoveAllByUserIdAsync(user.Id);
-            logger.RemovedUserTokens(total, user.EmailAddress);
+            total += await tokenRepository.RemoveAllByUserIdAsync(user.Id);
         }
         catch (Exception ex)
         {
-            logger.LogCritical(ex, "Error removing user tokens for {EmailAddress}: {Message}", user.EmailAddress, ex.Message);
+            logger.LogCritical(ex, "Error removing user tokens for {EmailAddress} ({UserId}): {Message}", user.EmailAddress, user.Id, ex.Message);
         }
+
+        try
+        {
+            total += await oauthTokenRepository.RemoveAllByUserIdAsync(user.Id);
+        }
+        catch (Exception ex)
+        {
+            logger.LogCritical(ex, "Error removing OAuth tokens for {EmailAddress} ({UserId}): {Message}", user.EmailAddress, user.Id, ex.Message);
+        }
+
+        logger.RemovedUserTokens(total, user.EmailAddress);
     }
 
     private async Task<string> GetOrCreateAuthenticationTokenAsync(User user)
@@ -704,7 +807,9 @@ public class AuthHandler(
         var userTokens = await tokenRepository.GetByTypeAndUserIdAsync(TokenType.Authentication, user.Id);
 
         var utcNow = timeProvider.GetUtcNow().UtcDateTime;
-        var validAccessToken = userTokens.Documents.FirstOrDefault(token => !token.ExpiresUtc.HasValue || token.ExpiresUtc > utcNow);
+        var validAccessToken = userTokens.Documents.FirstOrDefault(token => !token.IsDisabled && !token.IsSuspended
+            && user.HasValidAuthenticationVersion(token.AuthenticationVersion)
+            && (!token.ExpiresUtc.HasValue || token.ExpiresUtc > utcNow));
         if (validAccessToken is not null)
             return validAccessToken.Id;
 
@@ -712,6 +817,7 @@ public class AuthHandler(
         {
             Id = Core.Extensions.StringExtensions.GetNewToken(),
             UserId = user.Id,
+            AuthenticationVersion = user.AuthenticationVersion,
             CreatedUtc = utcNow,
             UpdatedUtc = utcNow,
             ExpiresUtc = utcNow.AddMonths(3),

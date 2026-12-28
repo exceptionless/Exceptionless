@@ -59,6 +59,8 @@ public class AppOptions
 
     public bool EnableWebSockets { get; internal set; }
 
+    public bool EnableSsl { get; internal set; }
+
     public string? Version { get; internal set; }
 
     public string? InformationalVersion { get; internal set; }
@@ -71,19 +73,20 @@ public class AppOptions
 
     public int BulkBatchSize { get; internal set; }
 
-    public CacheOptions CacheOptions { get; internal set; } = null!;
-    public MessageBusOptions MessageBusOptions { get; internal set; } = null!;
-    public QueueOptions QueueOptions { get; internal set; } = null!;
-    public StorageOptions StorageOptions { get; internal set; } = null!;
-    public EmailOptions EmailOptions { get; internal set; } = null!;
-    public ElasticsearchOptions ElasticsearchOptions { get; internal set; } = null!;
-    public IntercomOptions IntercomOptions { get; internal set; } = null!;
-    public SlackOptions SlackOptions { get; internal set; } = null!;
-    public StripeOptions StripeOptions { get; internal set; } = null!;
-    public AuthOptions AuthOptions { get; internal set; } = null!;
-    public OAuthServerOptions OAuthServerOptions { get; internal set; } = null!;
-    public SourceMapOptions SourceMapOptions { get; internal set; } = null!;
     public AssistantOptions AssistantOptions { get; internal set; } = null!;
+    public AuthOptions AuthOptions { get; internal set; } = null!;
+    public BillingOptions BillingOptions { get; internal set; } = null!;
+    public CacheOptions CacheOptions { get; internal set; } = null!;
+    public ElasticsearchOptions ElasticsearchOptions { get; internal set; } = null!;
+    public EmailOptions EmailOptions { get; internal set; } = null!;
+    public IntercomOptions IntercomOptions { get; internal set; } = null!;
+    public MessageBusOptions MessageBusOptions { get; internal set; } = null!;
+    public OAuthServerOptions OAuthServerOptions { get; internal set; } = null!;
+    public QueueOptions QueueOptions { get; internal set; } = null!;
+    public SlackOptions SlackOptions { get; internal set; } = null!;
+    public SourceMapOptions SourceMapOptions { get; internal set; } = null!;
+    public StorageOptions StorageOptions { get; internal set; } = null!;
+    public StripeOptions StripeOptions { get; internal set; } = null!;
 
     public static AppOptions ReadFromConfiguration(IConfiguration config)
     {
@@ -118,6 +121,7 @@ public class AppOptions
 
         options.EnableRepositoryNotifications = config.GetValue(nameof(options.EnableRepositoryNotifications), true);
         options.EnableWebSockets = config.GetValue(nameof(options.EnableWebSockets), true);
+        options.EnableSsl = config.GetValue(nameof(options.EnableSsl), false);
 
         try
         {
@@ -127,19 +131,20 @@ public class AppOptions
         }
         catch { }
 
-        options.CacheOptions = CacheOptions.ReadFromConfiguration(config, options);
-        options.MessageBusOptions = MessageBusOptions.ReadFromConfiguration(config, options);
-        options.QueueOptions = QueueOptions.ReadFromConfiguration(config, options);
-        options.StorageOptions = StorageOptions.ReadFromConfiguration(config, options);
-        options.EmailOptions = EmailOptions.ReadFromConfiguration(config, options);
-        options.ElasticsearchOptions = ElasticsearchOptions.ReadFromConfiguration(config, options);
-        options.IntercomOptions = IntercomOptions.ReadFromConfiguration(config);
-        options.SlackOptions = SlackOptions.ReadFromConfiguration(config);
-        options.StripeOptions = StripeOptions.ReadFromConfiguration(config);
-        options.AuthOptions = AuthOptions.ReadFromConfiguration(config);
-        options.OAuthServerOptions = OAuthServerOptions.ReadFromConfiguration(config);
-        options.SourceMapOptions = SourceMapOptions.ReadFromConfiguration(config);
         options.AssistantOptions = AssistantOptions.ReadFromConfiguration(config);
+        options.AuthOptions = AuthOptions.ReadFromConfiguration(config);
+        options.BillingOptions = BillingOptions.ReadFromConfiguration(config);
+        options.CacheOptions = CacheOptions.ReadFromConfiguration(config, options);
+        options.ElasticsearchOptions = ElasticsearchOptions.ReadFromConfiguration(config, options);
+        options.EmailOptions = EmailOptions.ReadFromConfiguration(config, options);
+        options.IntercomOptions = IntercomOptions.ReadFromConfiguration(config);
+        options.MessageBusOptions = MessageBusOptions.ReadFromConfiguration(config, options);
+        options.OAuthServerOptions = OAuthServerOptions.ReadFromConfiguration(config);
+        options.QueueOptions = QueueOptions.ReadFromConfiguration(config, options);
+        options.SlackOptions = SlackOptions.ReadFromConfiguration(config);
+        options.SourceMapOptions = SourceMapOptions.ReadFromConfiguration(config);
+        options.StorageOptions = StorageOptions.ReadFromConfiguration(config, options);
+        options.StripeOptions = StripeOptions.ReadFromConfiguration(config);
 
         return options;
     }

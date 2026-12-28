@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { ContextMenu as ContextMenuPrimitive } from "bits-ui";
-	import { cn, type WithoutChild } from "$lib/utils.js";
+	import { cn, type WithoutChild } from "#lib/utils.ts";
 	import CheckIcon from '@lucide/svelte/icons/check';
 
 	let {
@@ -8,6 +8,7 @@
 		class: className,
 		inset,
 		children: childrenProp,
+		closeOnSelect = false,
 		...restProps
 	}: WithoutChild<ContextMenuPrimitive.RadioItemProps> & {
 		inset?: boolean;
@@ -16,6 +17,7 @@
 
 <ContextMenuPrimitive.RadioItem
 	bind:ref
+	{closeOnSelect}
 	data-slot="context-menu-radio-item"
 	data-inset={inset}
 	class={cn(

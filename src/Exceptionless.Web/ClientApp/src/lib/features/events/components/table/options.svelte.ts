@@ -1,22 +1,26 @@
-import type { StackStatus } from '$features/stacks/models';
-
-import NumberFormatter from '$comp/formatters/number.svelte';
-import TimeAgo from '$comp/formatters/time-ago.svelte';
-import { Checkbox } from '$comp/ui/checkbox';
-import { nameof } from '$lib/utils';
 import { type ColumnDef, type ColumnVisibilityState, renderComponent, type StockFeatures } from '@tanstack/svelte-table';
+
+import type { StackStatus } from '#features/stacks/models.ts';
+
+import NumberFormatter from '#comp/formatters/number.svelte';
+import TimeAgo from '#comp/formatters/time-ago.svelte';
+import { Checkbox } from '#comp/ui/checkbox/index.ts';
+import { nameof } from '#lib/utils.ts';
 
 import type { GetEventsMode } from '../../api.svelte';
 import type { EventSummaryModel, StackSummaryModel, SummaryModel, SummaryTemplateKeys } from '../summary/index';
 
 import LogLevel from '../log-level.svelte';
 import Summary from '../summary/summary.svelte';
+import EventEnvironmentCell from './event-environment-cell.svelte';
 import EventTagsSummaryCell from './event-tags-summary-cell.svelte';
 import EventsUserIdentitySummaryCell from './events-user-identity-summary-cell.svelte';
+import StackSortHeader from './stack-sort-header.svelte';
 import StackStatusCell from './stack-status-cell.svelte';
 import StackUsersSummaryCell from './stack-users-summary-cell.svelte';
 
 export const defaultEventColumnVisibility: ColumnVisibilityState = {
+    environment: false,
     exception_type: false,
     level: false,
     message: false,
@@ -33,9 +37,16 @@ export const defaultStackColumnVisibility: ColumnVisibilityState = {
     tags: false
 };
 
+export type StackSortMode = Extract<GetEventsMode, 'stack_frequent' | 'stack_recent'>;
+
 export function getColumns<TSummaryModel extends SummaryModel<SummaryTemplateKeys>>(
     mode: GetEventsMode = 'summary',
-    options?: { onTagClick?: (tag: string) => Promise<void> | void; showType?: boolean }
+    options?: {
+        onEnvironmentClick?: (environment: string) => Promise<void> | void;
+        onStackSort?: (mode: StackSortMode) => void;
+        onTagClick?: (tag: string) => Promise<void> | void;
+        showType?: boolean;
+    }
 ): ColumnDef<StockFeatures, TSummaryModel, unknown>[] {
     const showType = options?.showType ?? true;
     const columns: ColumnDef<StockFeatures, TSummaryModel, unknown>[] = [
@@ -59,6 +70,7 @@ export function getColumns<TSummaryModel extends SummaryModel<SummaryTemplateKey
             enableSorting: false,
             header: ({ table }) =>
                 renderComponent(Checkbox, {
+                    'aria-label': 'Select all rows',
                     checked: table.getIsAllRowsSelected(),
                     indeterminate: table.getIsSomeRowsSelected() && !table.getIsAllRowsSelected(),
                     onCheckedChange: (checked: 'indeterminate' | boolean) =>
@@ -181,6 +193,20 @@ export function getColumns<TSummaryModel extends SummaryModel<SummaryTemplateKey
                 },
                 minSize: 80,
                 size: 112
+            },
+            {
+                accessorKey: nameof<EventSummaryModel<SummaryTemplateKeys>>('environment'),
+                cell: (prop) =>
+                    renderComponent(EventEnvironmentCell, {
+                        changed: options?.onEnvironmentClick,
+                        environment: prop.getValue<string | undefined>(),
+                        projectId: getProjectId(prop.row.original)
+                    }),
+                header: 'Environment',
+                id: 'environment',
+                maxSize: 640,
+                minSize: 96,
+                size: 144
             },
             {
                 accessorKey: nameof<EventSummaryModel<SummaryTemplateKeys>>('version'),
@@ -306,7 +332,12 @@ export function getColumns<TSummaryModel extends SummaryModel<SummaryTemplateKey
                         value: prop.getValue<number>()
                     }),
                 enableSorting: false,
-                header: 'Events',
+                header: () =>
+                    renderComponent(StackSortHeader, {
+                        active: mode === 'stack_frequent',
+                        label: 'Events',
+                        onclick: () => options?.onStackSort?.('stack_frequent')
+                    }),
                 id: 'events',
                 maxSize: 320,
                 meta: {
@@ -338,7 +369,12 @@ export function getColumns<TSummaryModel extends SummaryModel<SummaryTemplateKey
                         value: prop.getValue<string>()
                     }),
                 enableSorting: false,
-                header: 'Last',
+                header: () =>
+                    renderComponent(StackSortHeader, {
+                        active: mode === 'stack_recent',
+                        label: 'Last',
+                        onclick: () => options?.onStackSort?.('stack_recent')
+                    }),
                 id: 'last',
                 maxSize: 480,
                 meta: {
@@ -353,6 +389,18 @@ export function getColumns<TSummaryModel extends SummaryModel<SummaryTemplateKey
     return columns;
 }
 
+export function getStackSortMode(value: null | string | undefined): StackSortMode | undefined {
+    if (value === 'stack_frequent' || value === '-events') {
+        return 'stack_frequent';
+    }
+
+    if (value === 'stack_recent' || value === '-last') {
+        return 'stack_recent';
+    }
+
+    return undefined;
+}
+
 function formatTextColumn(value: unknown): string {
     return typeof value === 'string' && value.length > 0 ? value : '—';
 }
@@ -360,6 +408,10 @@ function formatTextColumn(value: unknown): string {
 function getProject<TSummaryModel extends SummaryModel<SummaryTemplateKeys>>(summary: TSummaryModel): string | undefined {
     const eventSummary = summary as Partial<Pick<EventSummaryModel<SummaryTemplateKeys>, 'project_id' | 'project_name'>> & TSummaryModel;
     return eventSummary.project_name ?? eventSummary.project_id;
+}
+
+function getProjectId<TSummaryModel extends SummaryModel<SummaryTemplateKeys>>(summary: TSummaryModel): string | undefined {
+    return (summary as Partial<Pick<EventSummaryModel<SummaryTemplateKeys>, 'project_id'>> & TSummaryModel).project_id;
 }
 
 function getSource<TSummaryModel extends SummaryModel<SummaryTemplateKeys>>(summary: TSummaryModel): string | undefined {

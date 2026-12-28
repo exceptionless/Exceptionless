@@ -22,6 +22,11 @@ jobs:
 config: {}
 #  key: value
 
+# Verified, dedicated ingress subnets; configure them in environment values.
+# A replacement list prevents stale subnet entries surviving --reuse-values.
+forwardedHeaders:
+  knownNetworks: []
+
 ingress:
   enabled: false
   clusterIssuer: cert-manager-webhook-dnsimple-production
@@ -48,6 +53,14 @@ redis:
 
 storage:
   connectionString:
+  # Used for the folder storage claim when no connectionString is set. Leave
+  # storageClassName empty to use the cluster default. Pods on more than one node
+  # need a ReadWriteMany capable class (NFS, Azure Files, EFS) or an object
+  # storage connectionString.
+  storageClassName:
+  accessModes:
+    - ReadWriteMany
+  size: 5Gi
 
 cache:
   connectionString:

@@ -4,14 +4,12 @@ using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Models.Billing;
 using Exceptionless.Core.Repositories;
-using Exceptionless.Core.Repositories.Configuration;
 using Exceptionless.Core.Services;
-using Exceptionless.Core.Validation;
 using Exceptionless.Tests.Utility;
 using Exceptionless.Web.Assistant;
+using Exceptionless.Web.Extensions;
 using Foundatio.Repositories;
-using Microsoft.AspNetCore.Http;
-using Microsoft.Extensions.Configuration;
+using Moq;
 using Xunit;
 
 namespace Exceptionless.Tests.Assistant;
@@ -84,16 +82,16 @@ public sealed class AssistantAccessServiceTests(ITestOutputHelper output) : Test
     public async Task GetAccessAsync_RuntimeOverrideDisabled_HidesAssistant()
     {
         var options = CreateOptions(new Dictionary<string, string?> { ["Assistant:ApiKey"] = "test-key" });
-        using var repository = CreateRepository();
+        var repository = new Mock<IOrganizationRepository>();
         var settings = new SystemSettings { AssistantEnabled = false };
-        var service = new AssistantAccessService(options, new BillingPlans(options), repository, CreateSystemSettingsService(options, settings));
+        var service = new AssistantAccessService(options, new BillingPlans(options), repository.Object, CreateSystemSettingsService(options, settings), TimeProvider);
 
         var access = await service.GetAccessAsync(CreateRequest(TestConstants.OrganizationId), TestConstants.OrganizationId);
 
         Assert.False(access.Enabled);
         Assert.False(access.HasAccess);
         Assert.Equal(AssistantAccessReason.Disabled, access.Reason);
-        Assert.Equal(0, repository.GetByIdCallCount);
+        repository.VerifyNoOtherCalls();
     }
 
     [Fact]
@@ -134,6 +132,7 @@ public sealed class AssistantAccessServiceTests(ITestOutputHelper output) : Test
 
     [Theory]
     [InlineData("EX_FREE", false)]
+    [InlineData("EX_TRIAL", true)]
     [InlineData("EX_SMALL", false)]
     [InlineData("EX_SMALL_YEARLY", false)]
     [InlineData("EX_MEDIUM", true)]
@@ -160,6 +159,9 @@ public sealed class AssistantAccessServiceTests(ITestOutputHelper output) : Test
     {
         var billingPlans = new BillingPlans(CreateOptions());
 
+        AssertPlan(billingPlans.TrialPlan.Assistant, 1, 5, 5_000_000, 1m);
+        Assert.Equal("trial", billingPlans.TrialPlan.Assistant!.SharedDailyCostLimitKey);
+        Assert.Equal(25m, billingPlans.TrialPlan.Assistant.MaximumSharedDailyCostUsd);
         AssertPlan(billingPlans.MediumPlan.Assistant, 2, 10, 25_000_000, 5m);
         Assert.Same(billingPlans.MediumPlan.Assistant, billingPlans.MediumYearlyPlan.Assistant);
         AssertPlan(billingPlans.LargePlan.Assistant, 3, 15, 50_000_000, 10m);
@@ -179,15 +181,15 @@ public sealed class AssistantAccessServiceTests(ITestOutputHelper output) : Test
             ["AppMode"] = AppMode.Development.ToString(),
             ["Assistant:ApiKey"] = "test-key"
         });
-        using var repository = CreateRepository();
-        var service = new AssistantAccessService(options, new BillingPlans(options), repository, CreateSystemSettingsService(options));
+        var repository = new Mock<IOrganizationRepository>();
+        var service = new AssistantAccessService(options, new BillingPlans(options), repository.Object, CreateSystemSettingsService(options), TimeProvider);
         var request = CreateRequest(TestConstants.OrganizationId2);
 
         var access = await service.GetAccessAsync(request, TestConstants.OrganizationId);
 
         Assert.False(access.HasAccess);
         Assert.Equal(AssistantAccessReason.OrganizationNotAccessible, access.Reason);
-        Assert.Equal(0, repository.GetByIdCallCount);
+        repository.VerifyNoOtherCalls();
     }
 
     [Fact]
@@ -199,15 +201,18 @@ public sealed class AssistantAccessServiceTests(ITestOutputHelper output) : Test
             ["Assistant:ApiKey"] = "test-key"
         });
         var organization = new Organization { Id = TestConstants.OrganizationId, Name = "Test", PlanId = "EX_FREE", IsSuspended = true };
-        using var repository = CreateRepository(organization);
-        var service = new AssistantAccessService(options, new BillingPlans(options), repository, CreateSystemSettingsService(options));
+        var repository = new Mock<IOrganizationRepository>();
+        repository.Setup(repository => repository.GetByIdAsync(organization.Id, It.IsAny<CommandOptionsDescriptor<Organization>>()))
+            .ReturnsAsync(organization);
+        var service = new AssistantAccessService(options, new BillingPlans(options), repository.Object, CreateSystemSettingsService(options), TimeProvider);
         var request = CreateRequest(organization.Id);
 
         var access = await service.GetAccessAsync(request, organization.Id);
 
         Assert.False(access.HasAccess);
         Assert.Equal(AssistantAccessReason.OrganizationNotAccessible, access.Reason);
-        Assert.Equal(1, repository.GetByIdCallCount);
+        repository.Verify(repository => repository.GetByIdAsync(organization.Id, It.IsAny<CommandOptionsDescriptor<Organization>>()), Times.Once);
+        repository.VerifyNoOtherCalls();
     }
 
     [Fact]
@@ -219,16 +224,53 @@ public sealed class AssistantAccessServiceTests(ITestOutputHelper output) : Test
             ["Assistant:ApiKey"] = "test-key"
         });
         var organization = new Organization { Id = TestConstants.OrganizationId, Name = "Test", PlanId = "EX_FREE" };
-        using var repository = CreateRepository(organization);
+        var repository = new Mock<IOrganizationRepository>();
+        repository.Setup(repository => repository.GetByIdAsync(organization.Id, It.IsAny<CommandOptionsDescriptor<Organization>>()))
+            .ReturnsAsync(organization);
         var billingPlans = new BillingPlans(options);
-        var service = new AssistantAccessService(options, billingPlans, repository, CreateSystemSettingsService(options));
+        var service = new AssistantAccessService(options, billingPlans, repository.Object, CreateSystemSettingsService(options), TimeProvider);
         var request = CreateRequest(organization.Id);
 
         var access = await service.GetAccessAsync(request, organization.Id);
 
         Assert.True(access.HasAccess);
         Assert.Same(billingPlans.UnlimitedPlan.Assistant, access.PlanOptions);
-        Assert.Equal(1, repository.GetByIdCallCount);
+        repository.Verify(repository => repository.GetByIdAsync(organization.Id, It.IsAny<CommandOptionsDescriptor<Organization>>()), Times.Once);
+        repository.VerifyNoOtherCalls();
+    }
+
+    [Theory]
+    [InlineData(false, 3, false, AssistantAccessReason.EmailVerificationRequired)]
+    [InlineData(true, 3, true, AssistantAccessReason.Available)]
+    [InlineData(true, -1, false, AssistantAccessReason.UpgradeRequired)]
+    [InlineData(true, null, false, AssistantAccessReason.UpgradeRequired)]
+    public async Task GetAccessAsync_TrialPlan_RequiresVerifiedEmailAndActiveTrial(bool isEmailAddressVerified, int? trialDaysLeft, bool expectedAccess, AssistantAccessReason expectedReason)
+    {
+        // Arrange
+        var options = CreateOptions(new Dictionary<string, string?> { ["Assistant:ApiKey"] = "test-key" });
+        var billingPlans = new BillingPlans(options);
+        var organization = new Organization
+        {
+            Id = TestConstants.OrganizationId,
+            Name = "Trial",
+            PlanId = billingPlans.TrialPlan.Id,
+            TrialEndsUtc = trialDaysLeft is null ? null : TimeProvider.GetUtcNow().UtcDateTime.AddDays(trialDaysLeft.Value)
+        };
+        var repository = new Mock<IOrganizationRepository>();
+        repository.Setup(repository => repository.GetByIdAsync(organization.Id, It.IsAny<CommandOptionsDescriptor<Organization>>()))
+            .ReturnsAsync(organization);
+        var service = new AssistantAccessService(options, billingPlans, repository.Object, CreateSystemSettingsService(options), TimeProvider);
+        var request = CreateRequest(organization.Id);
+        request.GetUser().IsEmailAddressVerified = isEmailAddressVerified;
+
+        // Act
+        var access = await service.GetAccessAsync(request, organization.Id);
+
+        // Assert
+        Assert.Equal(expectedAccess, access.HasAccess);
+        Assert.Equal(expectedReason, access.Reason);
+        Assert.Equal(expectedReason is AssistantAccessReason.UpgradeRequired, access.UpgradeRequired);
+        Assert.Equal(expectedReason is AssistantAccessReason.EmailVerificationRequired, access.ToResponse().EmailVerificationRequired);
     }
 
     private static void AssertPlan(AssistantPlanOptions? options, int concurrentTurns, int turnsPerMinute, long monthlyTokens, decimal monthlyCost)
@@ -240,13 +282,13 @@ public sealed class AssistantAccessServiceTests(ITestOutputHelper output) : Test
         Assert.Equal(monthlyCost, options.MaximumMonthlyCostUsd);
     }
 
-    private static SystemSettingsService CreateSystemSettingsService(AppOptions appOptions, SystemSettings? settings = null)
+    private SystemSettingsService CreateSystemSettingsService(AppOptions appOptions, SystemSettings? settings = null)
     {
         return new SystemSettingsService(
             () => Task.FromResult(settings),
             _ => Task.CompletedTask,
             appOptions,
-            System.TimeProvider.System);
+            TimeProvider);
     }
 
     private static AppOptions CreateOptions(Dictionary<string, string?>? values = null)
@@ -283,22 +325,7 @@ public sealed class AssistantAccessServiceTests(ITestOutputHelper output) : Test
         {
             User = new System.Security.Claims.ClaimsPrincipal(user.ToIdentity())
         };
+        context.Request.SetUser(user);
         return context.Request;
-    }
-
-    private TestOrganizationRepository CreateRepository(Organization? organization = null) => new(
-        GetService<ExceptionlessElasticConfiguration>(), GetService<MiniValidationValidator>(), GetService<BillingPlans>(), GetService<AppOptions>(), organization);
-
-    private sealed class TestOrganizationRepository(
-        ExceptionlessElasticConfiguration configuration, MiniValidationValidator validator, BillingPlans plans, AppOptions options, Organization? organization)
-        : OrganizationRepository(configuration, validator, plans, options)
-    {
-        public int GetByIdCallCount { get; private set; }
-
-        public override Task<Organization?> GetByIdAsync(Id id, ICommandOptions? options = null)
-        {
-            GetByIdCallCount++;
-            return Task.FromResult(organization?.Id == id.ToString() ? organization : null);
-        }
     }
 }

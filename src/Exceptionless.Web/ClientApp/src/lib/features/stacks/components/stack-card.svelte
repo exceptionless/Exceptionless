@@ -1,38 +1,41 @@
 <script lang="ts">
-    import type { AssistantFixResource } from '$features/assistant/controls.svelte';
-    import type { Stack } from '$features/stacks/models';
     import type { ProblemDetails } from '@foundatiofx/fetchclient';
 
-    import { type IFilter } from '$comp/faceted-filter';
-    import DateTime from '$comp/formatters/date-time.svelte';
-    import Number from '$comp/formatters/number.svelte';
-    import Percentage from '$comp/formatters/percentage.svelte';
-    import TimeAgo from '$comp/formatters/time-ago.svelte';
-    import Muted from '$comp/typography/muted.svelte';
-    import { Button } from '$comp/ui/button';
-    import * as ButtonGroup from '$comp/ui/button-group';
-    import * as Card from '$comp/ui/card';
-    import { Skeleton } from '$comp/ui/skeleton';
-    import * as Table from '$comp/ui/table';
-    import * as Tooltip from '$comp/ui/tooltip';
-    import AssistantFixButton from '$features/assistant/components/assistant-fix-button.svelte';
-    import { assistantPageContext } from '$features/assistant/page-context.svelte';
-    import { getProjectCountQuery, getStackCountQuery } from '$features/events/api.svelte';
-    import EventsStackChart, { type EventsStackChartPoint } from '$features/events/components/events-stack-chart.svelte';
-    import * as EventsFacetedFilter from '$features/events/components/filters';
-    import { StringFilter } from '$features/events/components/filters';
-    import { getProjectQuery } from '$features/projects/api.svelte';
-    import * as agg from '$features/shared/api/aggregations';
-    import TagList from '$features/shared/components/tag-list.svelte';
-    import { fillDateSeries } from '$features/shared/utils/charts';
-    import { getStackQuery } from '$features/stacks/api.svelte';
-    import { DEFAULT_OFFSET } from '$shared/api/api.svelte';
     import FirstOccurrence from '@lucide/svelte/icons/arrow-left-circle';
     import LastOccurrence from '@lucide/svelte/icons/arrow-right-circle';
     import Calendar from '@lucide/svelte/icons/calendar';
     import EventsIcon from '@lucide/svelte/icons/calendar-days';
     import Info from '@lucide/svelte/icons/info';
     import Users from '@lucide/svelte/icons/users';
+
+    import type { AssistantFixResource } from '#features/assistant/controls.svelte.ts';
+    import type { Stack } from '#features/stacks/models.ts';
+
+    import { type IFilter } from '#comp/faceted-filter/index.ts';
+    import DateTime from '#comp/formatters/date-time.svelte';
+    import Number from '#comp/formatters/number.svelte';
+    import Percentage from '#comp/formatters/percentage.svelte';
+    import TimeAgo from '#comp/formatters/time-ago.svelte';
+    import Muted from '#comp/typography/muted.svelte';
+    import * as ButtonGroup from '#comp/ui/button-group/index.ts';
+    import { Button } from '#comp/ui/button/index.ts';
+    import * as Card from '#comp/ui/card/index.ts';
+    import { Skeleton } from '#comp/ui/skeleton/index.ts';
+    import * as Table from '#comp/ui/table/index.ts';
+    import * as Tooltip from '#comp/ui/tooltip/index.ts';
+    import AssistantFixButton from '#features/assistant/components/assistant-fix-button.svelte';
+    import { assistantPageContext } from '#features/assistant/page-context.svelte.ts';
+    import { getProjectCountQuery, getStackCountQuery } from '#features/events/api.svelte.ts';
+    import EventsStackChart, { type EventsStackChartPoint } from '#features/events/components/events-stack-chart.svelte';
+    import * as EventsFacetedFilter from '#features/events/components/filters/index.ts';
+    import { StringFilter } from '#features/events/components/filters/index.ts';
+    import { getProjectQuery } from '#features/projects/api.svelte.ts';
+    import * as agg from '#features/shared/api/aggregations.ts';
+    import TagList from '#features/shared/components/tag-list.svelte';
+    import { canKeepLoadedData } from '#features/shared/query-problems.ts';
+    import { fillDateSeries } from '#features/shared/utils/charts.ts';
+    import { getStackQuery } from '#features/stacks/api.svelte.ts';
+    import { getDateHistogramTerm } from '#shared/api/api.svelte.ts';
 
     import StackLogLevel from './stack-log-level.svelte';
     import StackOptionsDropdownMenu from './stack-options-dropdown-menu.svelte';
@@ -89,7 +92,7 @@
     // TODO: Add stack charts for Occurrences, Average Value, Value Sum
     const stackCountQuery = getStackCountQuery({
         params: {
-            aggregations: `date:(date${DEFAULT_OFFSET ? '^' + DEFAULT_OFFSET : ''} cardinality:user sum:count~1) min:date max:date cardinality:user sum:count~1`,
+            aggregations: `date:(${getDateHistogramTerm()} cardinality:user sum:count~1) min:date max:date cardinality:user sum:count~1`,
             time: METRICS_TIME_RANGE
         },
         route: {
@@ -153,7 +156,7 @@
     });
 
     $effect(() => {
-        if (!stackQuery.isError || handledErrorForStackId === id) {
+        if (!stackQuery.isError || canKeepLoadedData(stackQuery) || handledErrorForStackId === id) {
             return;
         }
 
@@ -246,12 +249,21 @@
                             >
                                 <Info aria-hidden="true" class="size-3.5" />
                             </Tooltip.Trigger>
-                            <Tooltip.Content sideOffset={6}><Number value={userCount} /> of <Number value={totalUserCount} /> Users Affected</Tooltip.Content>
+                            <Tooltip.Content sideOffset={6}>
+                                {#if totalUserCount > 0}
+                                    <Number value={userCount} /> of <Number value={totalUserCount} /> users (<Percentage
+                                        percent={(userCount / totalUserCount) * 100.0}
+                                    />)
+                                {:else}
+                                    No users were identified on these events.
+                                {/if}
+                            </Tooltip.Content>
                         </Tooltip.Root>
                     </Card.Header>
                     <Card.Content class="px-3">
                         <div class={metricValueClass}>
-                            <Percentage percent={(userCount / totalUserCount) * 100.0} />
+                            <!-- A count reads well for any project size; a share of a large user base rounds to 0%. The tooltip keeps the share. -->
+                            <Number value={userCount} />
                         </div>
                     </Card.Content>
                 </Card.Root>
@@ -314,17 +326,17 @@
                     {#if projectQuery.isSuccess || stack.project_id}
                         <Table.Row class="group">
                             {#if projectQuery.isSuccess}
-                                <Table.Head class="w-20 max-w-20 min-w-20 font-semibold whitespace-normal sm:w-40 sm:max-w-40 sm:min-w-40 sm:whitespace-nowrap"
-                                    >Project</Table.Head
-                                >
+                                <Table.Head class="w-20 max-w-20 min-w-20 font-semibold whitespace-normal sm:w-40 sm:max-w-40 sm:min-w-40 sm:whitespace-nowrap">
+                                    Project
+                                </Table.Head>
                                 <Table.Cell class="w-4 pr-0">
                                     <EventsFacetedFilter.ProjectTrigger changed={filterChanged} value={[projectQuery.data.id!]} />
                                 </Table.Cell>
                                 <Table.Cell>{projectQuery.data.name}</Table.Cell>
                             {:else}
-                                <Table.Head class="w-20 max-w-20 min-w-20 font-semibold whitespace-normal sm:w-40 sm:max-w-40 sm:min-w-40 sm:whitespace-nowrap"
-                                    ><Skeleton class="h-6 w-full rounded-full" /></Table.Head
-                                >
+                                <Table.Head class="w-20 max-w-20 min-w-20 font-semibold whitespace-normal sm:w-40 sm:max-w-40 sm:min-w-40 sm:whitespace-nowrap">
+                                    <Skeleton class="h-6 w-full rounded-full" />
+                                </Table.Head>
                                 <Table.Cell class="w-4 pr-0"></Table.Cell>
                                 <Table.Cell class="flex items-center"><Skeleton class="h-6 w-full rounded-full" /></Table.Cell>
                             {/if}
@@ -332,9 +344,9 @@
                     {/if}
                     {#if stack.tags && stack.tags.length > 0}
                         <Table.Row class="group">
-                            <Table.Head class="w-20 max-w-20 min-w-20 font-semibold whitespace-normal sm:w-36 sm:max-w-36 sm:min-w-36 sm:whitespace-nowrap"
-                                >Tags</Table.Head
-                            >
+                            <Table.Head class="w-20 max-w-20 min-w-20 font-semibold whitespace-normal sm:w-36 sm:max-w-36 sm:min-w-36 sm:whitespace-nowrap">
+                                Tags
+                            </Table.Head>
                             <Table.Cell class="w-4 pr-0"></Table.Cell>
                             <Table.Cell class="flex flex-wrap items-center justify-start gap-2 overflow-auto">
                                 <TagList onTagClick={(tag) => filterChanged(new EventsFacetedFilter.TagFilter([tag]))} tags={stack.tags} />
@@ -343,9 +355,9 @@
                     {/if}
                     {#if (stack.status === 'fixed' || stack.status === 'regressed') && stack.date_fixed}
                         <Table.Row>
-                            <Table.Head class="w-20 max-w-20 min-w-20 font-semibold whitespace-normal sm:w-36 sm:max-w-36 sm:min-w-36 sm:whitespace-nowrap"
-                                >Fixed</Table.Head
-                            >
+                            <Table.Head class="w-20 max-w-20 min-w-20 font-semibold whitespace-normal sm:w-36 sm:max-w-36 sm:min-w-36 sm:whitespace-nowrap">
+                                Fixed
+                            </Table.Head>
                             <Table.Cell class="w-4 pr-0"></Table.Cell>
                             <Table.Cell>
                                 {stack.fixed_in_version && `In ${stack.fixed_in_version} on `}
@@ -355,9 +367,9 @@
                     {/if}
                     {#if stack.status === 'snoozed' && stack.snooze_until_utc}
                         <Table.Row>
-                            <Table.Head class="w-20 max-w-20 min-w-20 font-semibold whitespace-normal sm:w-36 sm:max-w-36 sm:min-w-36 sm:whitespace-nowrap"
-                                >Snoozed Until</Table.Head
-                            >
+                            <Table.Head class="w-20 max-w-20 min-w-20 font-semibold whitespace-normal sm:w-36 sm:max-w-36 sm:min-w-36 sm:whitespace-nowrap">
+                                Snoozed Until
+                            </Table.Head>
                             <Table.Cell class="w-4 pr-0"></Table.Cell>
                             <Table.Cell><DateTime value={stack.snooze_until_utc} /></Table.Cell>
                         </Table.Row>

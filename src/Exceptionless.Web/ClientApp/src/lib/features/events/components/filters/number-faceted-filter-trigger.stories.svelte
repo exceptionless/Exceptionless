@@ -1,6 +1,6 @@
 <script lang="ts" module>
     import Filter from '@lucide/svelte/icons/filter';
-    import { defineMeta } from '@storybook/addon-svelte-csf';
+    import { defineMeta } from '@storybook/sveltekit';
 
     import NumberTrigger from './number-faceted-filter-trigger.svelte';
 

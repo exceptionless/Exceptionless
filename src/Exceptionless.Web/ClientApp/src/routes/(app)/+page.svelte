@@ -1,10 +1,12 @@
 <script lang="ts">
     import { goto } from '$app/navigation';
-    import { getOrganizationQuery, getOrganizationsQuery } from '$features/organizations/api.svelte';
-    import { organization } from '$features/organizations/context.svelte';
-    import { getSavedViewsQuery, isSavedViewDeleted } from '$features/saved-views/api.svelte';
-    import { getSavedViewDefaultHref, resolveSavedViewDefaults } from '$features/saved-views/defaults';
-    import { getMeQuery } from '$features/users/api.svelte';
+
+    import { useOrganizationOnboarding } from '#features/onboarding/onboarding-state.svelte.ts';
+    import { getOrganizationQuery, getOrganizationsQuery } from '#features/organizations/api.svelte.ts';
+    import { organization } from '#features/organizations/context.svelte.ts';
+    import { getSavedViewsQuery, isSavedViewDeleted } from '#features/saved-views/api.svelte.ts';
+    import { getSavedViewDefaultHref, resolveSavedViewDefaults } from '#features/saved-views/defaults.ts';
+    import { getMeQuery } from '#features/users/api.svelte.ts';
 
     const currentUserQuery = getMeQuery();
     const organizationsQuery = getOrganizationsQuery({});
@@ -25,6 +27,9 @@
         }
     });
     const currentOrganization = $derived(membershipOrganization ?? currentOrganizationQuery.data);
+    const onboarding = useOrganizationOnboarding(() => organization.current);
+    // First-run users belong in setup, not an empty Stacks view. Impersonated organizations keep the normal landing.
+    const setupHref = $derived(membershipOrganization && onboarding.isAwaitingFirstEvent ? onboarding.continueSetupHref : undefined);
     const savedViews = $derived((savedViewsQuery.data ?? []).filter((savedView) => !isSavedViewDeleted(savedView)));
     const defaults = $derived.by(() => {
         return resolveSavedViewDefaults({
@@ -41,13 +46,21 @@
             currentUserQuery.isPending ||
             organizationsQuery.isPending ||
             savedViewsQuery.isPending ||
+            !onboarding.isSettled ||
             (organizationIdToLoad && currentOrganizationQuery.isPending)
         ) {
             return;
         }
 
+        if (setupHref) {
+            void goto(`${setupHref}${setupHref.endsWith('/configure') ? '?redirect=true' : ''}`, {
+                replace: true
+            });
+            return;
+        }
+
         void goto(getSavedViewDefaultHref(defaults, savedViews), {
-            replaceState: true
+            replace: true
         });
     });
 </script>

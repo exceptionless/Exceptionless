@@ -1,9 +1,11 @@
-import type { IFilter } from '$comp/faceted-filter';
-
 import { goto } from '$app/navigation';
 import { resolve } from '$app/paths';
-import { toFilter } from '$features/events/components/filters/helpers.svelte';
 import { SvelteURLSearchParams } from 'svelte/reactivity';
+
+import type { IFilter } from '#comp/faceted-filter/index.ts';
+
+import { toFilter } from '#features/events/components/filters/helpers.svelte.ts';
+import { toDateMathRangeSinceStartOfDay } from '#features/shared/utils/datemath.ts';
 
 interface ListNavigationOptions {
     time?: null | string;
@@ -15,6 +17,7 @@ export const ALL_TIME_QUERY_VALUE = 'all';
 
 const LIST_FILTER_QUERY_PARAM_NAMES = [
     'bot',
+    'environment',
     'filter',
     'first',
     'level',
@@ -66,6 +69,23 @@ export const LIST_FILTER_QUERY_PARAM_RESET = Object.fromEntries(LIST_FILTER_QUER
     null
 >;
 
+export function deserializeEnvironmentQueryParam(value: string): string[] {
+    try {
+        const values: unknown = JSON.parse(value);
+        if (Array.isArray(values)) {
+            return values.filter((name): name is string => typeof name === 'string');
+        }
+
+        if (typeof values === 'string') {
+            return [values];
+        }
+    } catch {
+        // Single names are also accepted in hand-written URLs.
+    }
+
+    return [value];
+}
+
 export function deserializeTimeQueryParam(time: string): string {
     const trimmed = time.trim();
     const shortcutMatch = TIME_SHORTCUT_PATTERN.exec(trimmed);
@@ -85,6 +105,17 @@ export function deserializeTimeQueryParam(time: string): string {
 }
 
 /**
+ * Drilldowns from a stack or event details page have no time range of their own, and the event they come from can be older
+ * than the list's default range. Search from the start of the day the stack first occurred, so the destination includes the
+ * event the value came from and the Date filter shows the range. Without a start date, search all time.
+ */
+export function getDetailsNavigationOptions(since?: Date | null | string): ListNavigationOptions {
+    return {
+        time: toDateMathRangeSinceStartOfDay(since) ?? null
+    };
+}
+
+/**
  * Stack filter drilldowns mean "show every event for this stack".
  * Clear any active date range so the destination cannot hide older stack events.
  */
@@ -101,6 +132,7 @@ export function getEventsNavigationOptionsForFilter(filter: IFilter): ListNaviga
 export function getListFilterQueryParams(source: ListFilterQueryParams): ListFilterQueryParamSnapshot {
     return {
         bot: source.bot ?? null,
+        environment: source.environment ?? null,
         filter: source.filter ?? null,
         first: source.first ?? null,
         level: source.level ?? null,
@@ -154,6 +186,11 @@ export function serializeTimeQueryParam(time: string): string {
 function trySetRegisteredFilterQueryParam(queryParams: SvelteURLSearchParams, filter: IFilter): boolean {
     if (filter.type === 'string' && filter.key === 'string-stack' && 'value' in filter && typeof filter.value === 'string' && filter.value.trim()) {
         queryParams.set('stack', filter.value);
+        return true;
+    }
+
+    if (filter.type === 'environment' && 'value' in filter && Array.isArray(filter.value) && filter.value.length > 0) {
+        queryParams.set('environment', JSON.stringify(filter.value));
         return true;
     }
 

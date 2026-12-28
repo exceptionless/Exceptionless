@@ -1,23 +1,24 @@
 <script lang="ts">
-    import { browser } from '$app/environment';
+    import { browser } from '$app/env';
     import { goto } from '$app/navigation';
     import { resolve } from '$app/paths';
     import { page } from '$app/state';
-    import ErrorMessage from '$comp/error-message.svelte';
-    import Logo from '$comp/logo.svelte';
-    import { Muted } from '$comp/typography';
-    import { Badge } from '$comp/ui/badge';
-    import { Button } from '$comp/ui/button';
-    import * as Card from '$comp/ui/card';
-    import { Checkbox } from '$comp/ui/checkbox';
-    import { Spinner } from '$comp/ui/spinner';
-    import { accessToken } from '$features/auth/index.svelte';
-    import { clearAuthenticationSession } from '$features/auth/session.svelte';
-    import { getOrganizationsQuery } from '$features/organizations/api.svelte';
-    import { getMeQuery } from '$features/users/api.svelte';
-    import { getProblemMessage } from '$shared/validation';
     import { useFetchClient } from '@foundatiofx/fetchclient';
     import { SvelteSet } from 'svelte/reactivity';
+
+    import ErrorMessage from '#comp/error-message.svelte';
+    import Logo from '#comp/logo.svelte';
+    import { Muted } from '#comp/typography/index.ts';
+    import { Badge } from '#comp/ui/badge/index.ts';
+    import { Button } from '#comp/ui/button/index.ts';
+    import * as Card from '#comp/ui/card/index.ts';
+    import { Checkbox } from '#comp/ui/checkbox/index.ts';
+    import { Spinner } from '#comp/ui/spinner/index.ts';
+    import { accessToken } from '#features/auth/index.svelte.ts';
+    import { clearAuthenticationSession } from '#features/auth/session.svelte.ts';
+    import { getOrganizationsQuery } from '#features/organizations/api.svelte.ts';
+    import { getMeQuery } from '#features/users/api.svelte.ts';
+    import { getProblemMessage } from '#shared/validation.ts';
 
     interface OAuthAuthorizeConsentResponse {
         client_id?: string;
@@ -100,7 +101,7 @@
         const returnUrl = `${page.url.pathname}${page.url.search}`;
         const loginUrl = `${resolve('/(auth)/login')}?redirect=${encodeURIComponent(returnUrl)}`;
         void goto(loginUrl, {
-            replaceState: true
+            replace: true
         });
     });
 
@@ -216,6 +217,10 @@
                 return 'Offline Access';
             case 'projects:read':
                 return 'Projects Read';
+            case 'saved-views:read':
+                return 'Saved Views Read';
+            case 'saved-views:write':
+                return 'Saved Views Write';
             case 'stacks:read':
                 return 'Stacks Read';
             case 'stacks:write':
@@ -307,7 +312,7 @@
         const returnUrl = `${page.url.pathname}${page.url.search}`;
         const loginUrl = `${resolve('/(auth)/login')}?redirect=${encodeURIComponent(returnUrl)}`;
         await goto(loginUrl, {
-            replaceState: true
+            replace: true
         });
     }
 
@@ -340,7 +345,7 @@
 <div class="mx-auto flex w-full max-w-2xl flex-col items-center">
     <Card.Root class="w-full" size="sm">
         <Card.Header>
-            <Logo class="max-h-10" />
+            <Logo class="h-16 max-h-none w-auto object-contain" />
             <Card.Title>Approve OAuth access</Card.Title>
             <Card.Description>Review the requested Exceptionless access before continuing.</Card.Description>
         </Card.Header>

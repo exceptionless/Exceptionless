@@ -19,10 +19,11 @@ public sealed class StripeBillingClient : IStripeBillingClient
         return service.GetAsync(id);
     }
 
-    public async Task<IReadOnlyCollection<Stripe.Invoice>> ListInvoicesAsync(InvoiceListOptions options)
+    public async Task<InvoicePage> ListInvoicesAsync(InvoiceListOptions options)
     {
         var service = new InvoiceService(Client);
-        return (await service.ListAsync(options)).ToList();
+        var invoices = await service.ListAsync(options);
+        return new InvoicePage(invoices.Data, invoices.HasMore);
     }
 
     public IAsyncEnumerable<Stripe.Invoice> ListInvoicesAutoPagingAsync(InvoiceListOptions options)

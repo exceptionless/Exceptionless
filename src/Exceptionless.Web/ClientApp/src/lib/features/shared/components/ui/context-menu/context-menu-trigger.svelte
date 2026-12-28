@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { ContextMenu as ContextMenuPrimitive } from "bits-ui";
-	import { cn } from "$lib/utils.js";
+	import { cn } from "#lib/utils.ts";
 
 	let {
 		ref = $bindable(null),
@@ -12,6 +12,6 @@
 <ContextMenuPrimitive.Trigger
 	bind:ref
 	data-slot="context-menu-trigger"
-	class={cn("cn-context-menu-trigger select-none", className)}
+	class={cn("select-none", className)}
 	{...restProps}
 />

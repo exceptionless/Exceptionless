@@ -1,7 +1,6 @@
 using System.Text.Json;
 using Exceptionless.Core.Models;
 using Exceptionless.Web.Api.Infrastructure;
-using Microsoft.AspNetCore.TestHost;
 using Xunit;
 
 namespace Exceptionless.Tests.Api;
@@ -47,6 +46,7 @@ public sealed class OpenApiSnapshotTests : IClassFixture<AppWebHostFactory>
         var paths = document.RootElement.GetProperty("paths");
 
         // Assert
+        Assert.Equal("3.2.0", document.RootElement.GetProperty("openapi").GetString());
         Assert.True(paths.TryGetProperty("/api/v2/auth/login", out var loginPath));
         Assert.True(loginPath.TryGetProperty("post", out var loginPost));
         Assert.True(loginPost.TryGetProperty("requestBody", out _));
@@ -70,6 +70,9 @@ public sealed class OpenApiSnapshotTests : IClassFixture<AppWebHostFactory>
         Assert.True(assistantChatPath.TryGetProperty("post", out var assistantChatPost));
         AssertResponseCodes(assistantChatPost, "200", "400", "401", "403", "404", "426", "429", "503");
 
+        var addUserPost = paths.GetProperty("/api/v2/organizations/{id}/users/{email}").GetProperty("post");
+        AssertResponseCodes(addUserPost, "200", "403", "404", "426", "429");
+
         Assert.True(paths.TryGetProperty("/api/v2/events/by-ref/{referenceId}/user-description", out var userDescriptionPath));
         Assert.True(userDescriptionPath.TryGetProperty("post", out var userDescriptionPost));
         Assert.True(userDescriptionPost.TryGetProperty("requestBody", out _));
@@ -86,6 +89,21 @@ public sealed class OpenApiSnapshotTests : IClassFixture<AppWebHostFactory>
             .GetProperty("application/problem+json")
             .GetProperty("schema");
         Assert.Equal("#/components/schemas/HttpValidationProblemDetails", validationProblemSchema.GetProperty("$ref").GetString());
+
+        foreach (string route in new[]
+        {
+            "/api/v2/events/submit",
+            "/api/v2/events/submit/{type}",
+            "/api/v2/projects/{projectId}/events/submit",
+            "/api/v2/projects/{projectId}/events/submit/{type}"
+        })
+        {
+            var environmentParameter = Assert.Single(paths.GetProperty(route).GetProperty("get").GetProperty("parameters").EnumerateArray(),
+                parameter => parameter.GetProperty("name").GetString() == "environment");
+            Assert.Equal("query", environmentParameter.GetProperty("in").GetString());
+            Assert.Equal("string", environmentParameter.GetProperty("schema").GetProperty("type").GetString());
+            Assert.False(environmentParameter.TryGetProperty("required", out var required) && required.GetBoolean());
+        }
     }
 
     [Fact]
@@ -101,6 +119,11 @@ public sealed class OpenApiSnapshotTests : IClassFixture<AppWebHostFactory>
 
         // Assert
         Assert.True(schemas.TryGetProperty("Login", out _));
+        var persistentEvent = schemas.GetProperty("PersistentEvent");
+        var eventEnvironment = persistentEvent.GetProperty("properties").GetProperty("environment");
+        Assert.Contains(eventEnvironment.GetProperty("type").EnumerateArray(), type => type.GetString() == "string");
+        Assert.Equal(64, eventEnvironment.GetProperty("maxLength").GetInt32());
+        Assert.DoesNotContain(persistentEvent.GetProperty("required").EnumerateArray(), name => name.GetString() == "environment");
         Assert.True(schemas.TryGetProperty("Signup", out _));
         Assert.True(schemas.TryGetProperty("NewProject", out _));
         Assert.True(schemas.TryGetProperty("SavedViewColumnSettings", out var savedViewColumnSettings));

@@ -1,10 +1,11 @@
 <script lang="ts">
-    import type { NotificationProps } from '$comp/notification';
-
     import { resolve } from '$app/paths';
-    import { Notification, NotificationDescription, NotificationTitle } from '$comp/notification';
-    import { A } from '$comp/typography';
-    import { SuspensionCode } from '$features/organizations/models';
+
+    import type { NotificationProps } from '#comp/notification/index.ts';
+
+    import { Notification, NotificationDescription, NotificationTitle } from '#comp/notification/index.ts';
+    import { A } from '#comp/typography/index.ts';
+    import { SuspensionCode } from '#features/organizations/models.ts';
 
     interface Props extends NotificationProps {
         isChatEnabled: boolean;
@@ -32,6 +33,24 @@
             <p>
                 To unsuspend <strong>{name}</strong>, please
                 <A href={changePlanHref}>update your billing information</A>.
+            </p>
+        {:else if suspensionCode === SuspensionCode.PlanLimit}
+            <p>
+                The Free plan allows one user and one project. <A href={changePlanHref}>Upgrade your plan</A> or remove excess
+                <A
+                    href={resolve('/(app)/organization/[organizationId]/users', {
+                        organizationId
+                    })}
+                >
+                    users and pending invitations
+                </A>
+                and <A
+                    href={resolve('/(app)/organization/[organizationId]/projects', {
+                        organizationId
+                    })}
+                >
+                    projects
+                </A>. Event ingestion resumes automatically once both limits are met.
             </p>
         {:else if suspensionCode === SuspensionCode.Abuse || suspensionCode === SuspensionCode.Overage}
             <p>

@@ -1,20 +1,41 @@
 <script lang="ts">
-    import type { GetEventsParams } from '$features/events/api.svelte';
-
     import { resolve } from '$app/paths';
     import { page } from '$app/state';
-    import * as DataTable from '$comp/data-table';
-    import * as FacetedFilter from '$comp/faceted-filter';
-    import RefreshButton from '$comp/refresh-button.svelte';
-    import { H3 } from '$comp/typography';
-    import { Label } from '$comp/ui/label';
-    import { Switch } from '$comp/ui/switch';
-    import { showBillingDialogOnUpgradeProblem } from '$features/billing/upgrade-required.svelte';
-    import { getOrganizationSessionsCountQuery, getOrganizationSessionsQuery, PERSISTENT_EVENT_DELETE_RECONCILE_EVENT } from '$features/events/api.svelte';
-    import EventDetailSheet from '$features/events/components/event-detail-sheet.svelte';
+    import { error } from '@sveltejs/kit';
+    import { createTable } from '@tanstack/svelte-table';
+    import { useEventListener, watch } from 'runed';
+    import { onDestroy, untrack } from 'svelte';
+    import { debounce } from 'throttle-debounce';
+
+    import type { GetEventsParams } from '#features/events/api.svelte.ts';
+
+    import * as DataTable from '#comp/data-table/index.ts';
+    import * as FacetedFilter from '#comp/faceted-filter/index.ts';
+    import RefreshButton from '#comp/refresh-button.svelte';
+    import { H3 } from '#comp/typography/index.ts';
+    import { Label } from '#comp/ui/label/index.ts';
+    import { Switch } from '#comp/ui/switch/index.ts';
+    import { showBillingDialogOnUpgradeProblem } from '#features/billing/upgrade-required.svelte.ts';
+    import { getOrganizationSessionsCountQuery, getOrganizationSessionsQuery, PERSISTENT_EVENT_DELETE_RECONCILE_EVENT } from '#features/events/api.svelte.ts';
+    import EventDetailSheet from '#features/events/components/event-detail-sheet.svelte';
+    import {
+        applyTimeFilter,
+        buildFilterCacheKey,
+        deserializeFilters,
+        filterChanged,
+        filterRemoved,
+        getFiltersFromCache,
+        getTimeFilter,
+        mergeFilterOverrides,
+        serializeFilters,
+        TIME_FILTER_KEY,
+        toFilter,
+        updateFilterCache
+    } from '#features/events/components/filters/helpers.svelte.ts';
     import {
         BooleanFilter,
         DateFilter,
+        EnvironmentFilter,
         LevelFilter,
         ProjectFilter,
         ReferenceFilter,
@@ -23,45 +44,32 @@
         StringFilter,
         TagFilter,
         VersionFilter
-    } from '$features/events/components/filters';
-    import {
-        applyTimeFilter,
-        buildFilterCacheKey,
-        deserializeFilters,
-        filterChanged,
-        filterRemoved,
-        getFiltersFromCache,
-        serializeFilters,
-        toFilter,
-        updateFilterCache
-    } from '$features/events/components/filters/helpers.svelte';
-    import OrganizationDefaultsFacetedFilterBuilder from '$features/events/components/filters/organization-defaults-faceted-filter-builder.svelte';
-    import { buildEventDetailsHref, type EventSummaryModel, type SummaryTemplateKeys } from '$features/events/components/summary/index';
-    import EventsDataTable from '$features/events/components/table/events-data-table.svelte';
-    import { getOrganizationQuery } from '$features/organizations/api.svelte';
-    import { organization } from '$features/organizations/context.svelte';
-    import { premiumPage } from '$features/organizations/premium-page.svelte';
-    import SavedViewPicker from '$features/saved-views/components/saved-view-picker.svelte';
-    import { isSavedViewHydrationPending, isSavedViewUnavailable, useSavedViews } from '$features/saved-views/use-saved-views.svelte';
-    import { defaultSessionColumnVisibility, getSessionColumns } from '$features/sessions/components/session-table-columns';
-    import SessionsDashboardChart from '$features/sessions/components/sessions-dashboard-chart.svelte';
-    import SessionsStatsDashboard from '$features/sessions/components/sessions-stats-dashboard.svelte';
-    import { getSessionQueryFilter, getSessionViewFilters, normalizeSessionSavedView } from '$features/sessions/saved-view-invariants';
-    import * as agg from '$features/shared/api/aggregations';
-    import { createPageSizePreference, getSharedTableOptions, removeTableData, removeTableSelection } from '$features/shared/table.svelte';
-    import { fillDateSeries } from '$features/shared/utils/charts.js';
-    import { parseDateMathRange, toDateMathRange } from '$features/shared/utils/datemath';
-    import { ChangeType, type WebSocketMessageValue } from '$features/websockets/models';
-    import { DEFAULT_OFFSET } from '$shared/api/api.svelte';
-    import { createQueryParameters } from '$shared/query-params';
-    import { error } from '@sveltejs/kit';
-    import { createTable } from '@tanstack/svelte-table';
-    import { useEventListener, watch } from 'runed';
-    import { onDestroy, untrack } from 'svelte';
-    import { debounce } from 'throttle-debounce';
+    } from '#features/events/components/filters/index.ts';
+    import OrganizationDefaultsFacetedFilterBuilder from '#features/events/components/filters/organization-defaults-faceted-filter-builder.svelte';
+    import { buildEventDetailsHref, type EventSummaryModel, type SummaryTemplateKeys } from '#features/events/components/summary/index.ts';
+    import EventsDataTable from '#features/events/components/table/events-data-table.svelte';
+    import { getOrganizationQuery } from '#features/organizations/api.svelte.ts';
+    import { organization } from '#features/organizations/context.svelte.ts';
+    import { premiumPage } from '#features/organizations/premium-page.svelte.ts';
+    import SavedViewPicker from '#features/saved-views/components/saved-view-picker.svelte';
+    import { applyFilterOrder, getFilterOrder } from '#features/saved-views/saved-view-drafts.ts';
+    import { isSavedViewHydrationPending, isSavedViewUnavailable, useSavedViews } from '#features/saved-views/use-saved-views.svelte.ts';
+    import { defaultSessionColumnVisibility, getSessionColumns } from '#features/sessions/components/session-table-columns.ts';
+    import SessionsDashboardChart from '#features/sessions/components/sessions-dashboard-chart.svelte';
+    import SessionsStatsDashboard from '#features/sessions/components/sessions-stats-dashboard.svelte';
+    import { getSessionQueryFilter, getSessionViewFilters, normalizeSessionSavedView } from '#features/sessions/saved-view-invariants.ts';
+    import * as agg from '#features/shared/api/aggregations.ts';
+    import { showInvalidQueryProblem } from '#features/shared/query-problems.ts';
+    import { createPageSizePreference, getSharedTableOptions, removeTableData, removeTableSelection } from '#features/shared/table.svelte.ts';
+    import { fillDateSeries } from '#features/shared/utils/charts.ts';
+    import { parseDateMathRange, toDateMathRange } from '#features/shared/utils/datemath.ts';
+    import { ChangeType, type WebSocketMessageValue } from '#features/websockets/models.ts';
+    import { DEFAULT_OFFSET, getDateHistogramTerm } from '#shared/api/api.svelte.ts';
+    import { createQueryParameters } from '#shared/query-params/index.ts';
 
     import {
         ALL_TIME_QUERY_VALUE,
+        deserializeEnvironmentQueryParam,
         deserializeTimeQueryParam,
         getListFilterQueryParams,
         LIST_FILTER_QUERY_PARAM_RESET,
@@ -82,6 +90,7 @@
         after: undefined as string | undefined,
         before: undefined as string | undefined,
         bot: undefined as string | undefined,
+        environment: undefined as string | undefined,
         filter: undefined as string | undefined,
         filters: undefined as string | undefined,
         first: undefined as string | undefined,
@@ -159,6 +168,10 @@
             queryFilters.push(new BooleanFilter('first', first));
         }
 
+        if (params.environment) {
+            queryFilters.push(new EnvironmentFilter(deserializeEnvironmentQueryParam(params.environment)));
+        }
+
         if (params.level) {
             queryFilters.push(new LevelFilter(splitQueryParam(params.level) as never[]));
         }
@@ -225,6 +238,7 @@
             after: 'string',
             before: 'string',
             bot: 'string',
+            environment: 'string',
             filter: 'string',
             filters: 'string',
             first: 'string',
@@ -324,10 +338,11 @@
     );
 
     function getCurrentFilters(params: SessionListFilterQueryParams = getSessionListFilterQueryParams()): FacetedFilter.IFilter[] {
-        return applyTimeFilter(getCurrentFiltersWithoutTime(params), getQueryTime(params));
+        return applyTimeFilter(getCurrentFiltersInViewOrder(params), getQueryTime(params));
     }
 
-    function getCurrentFiltersWithoutTime(params: SessionListFilterQueryParams = getSessionListFilterQueryParams()): FacetedFilter.IFilter[] {
+    /** Filters from the saved view and URL, keeping the time filter where the saved view put it. */
+    function getCurrentFiltersInViewOrder(params: SessionListFilterQueryParams = getSessionListFilterQueryParams()): FacetedFilter.IFilter[] {
         const savedViewFilters = getSavedViewFilters();
         const queryFilters = getQueryFilters(params) ?? [];
         const serializedExpressionFilters = params.filters != null && params.filters ? getSessionViewFilters(deserializeFilters(params.filters)) : [];
@@ -338,10 +353,11 @@
         const expressionFilters = [...rawExpressionFilters, ...serializedExpressionFilters];
 
         if (savedViewFilters) {
+            const overrideFilters = [...expressionFilters, ...queryFilters];
             return mergeFilterOverrides(
-                savedViewFilters.filter((filter) => filter.type !== 'date'),
-                [...expressionFilters, ...queryFilters],
-                getQueryFilterRemovalKeys(savedViewFilters, params)
+                savedViewFilters.filter((filter) => filter.type !== 'date' || filter.key === TIME_FILTER_KEY),
+                overrideFilters,
+                [...overrideFilters.map((filter) => filter.key), ...getQueryFilterRemovalKeys(savedViewFilters, params)]
             );
         }
 
@@ -353,6 +369,10 @@
         return getFiltersFromCache(filterCacheKey(filter), filter).filter((currentFilter) => currentFilter.type !== 'date');
     }
 
+    function getCurrentFiltersWithoutTime(params: SessionListFilterQueryParams = getSessionListFilterQueryParams()): FacetedFilter.IFilter[] {
+        return getCurrentFiltersInViewOrder(params).filter((filter) => filter.key !== TIME_FILTER_KEY);
+    }
+
     function getQueryFilterRemovalKeys(savedViewFilters: FacetedFilter.IFilter[], params: SessionListFilterQueryParams): string[] {
         const removedKeys: string[] = [];
 
@@ -362,6 +382,10 @@
 
         if (params.first === '') {
             removedKeys.push('boolean-first');
+        }
+
+        if (params.environment === '') {
+            removedKeys.push('environment');
         }
 
         if (params.level === '') {
@@ -424,26 +448,17 @@
         };
     }
 
-    function mergeFilterOverrides(
-        baseFilters: FacetedFilter.IFilter[],
-        overrideFilters: FacetedFilter.IFilter[],
-        removedFilterKeys: string[] = []
-    ): FacetedFilter.IFilter[] {
-        if (overrideFilters.length === 0 && removedFilterKeys.length === 0) {
-            return baseFilters;
-        }
-        const overrideKeys = new Set([...overrideFilters.map((filter) => filter.key), ...removedFilterKeys]);
-        return [...baseFilters.filter((filter) => !overrideKeys.has(filter.key)), ...overrideFilters];
-    }
-
     let filters = $state(getCurrentFilters());
     let isInternalFilterUpdate = false;
+    let keepSelectionOnInternalFilterUpdate = false;
     watch(
         [() => page.url.pathname, () => getSessionListFilterQueryParams(), () => savedViewsState.activeSavedView],
         ([pathname, currentQueryParams, activeSavedView], [previousPathname, previousQueryParams, previousSavedView]) => {
             const savedViewChanged = pathname !== previousPathname || activeSavedView?.id !== previousSavedView?.id;
             const queryChanged = JSON.stringify(currentQueryParams) !== JSON.stringify(previousQueryParams);
-            if (savedViewChanged || queryChanged) {
+            const keepSelection = isInternalFilterUpdate && keepSelectionOnInternalFilterUpdate && !savedViewChanged;
+            keepSelectionOnInternalFilterUpdate = false;
+            if ((savedViewChanged || queryChanged) && !keepSelection) {
                 table.resetRowSelection();
             }
 
@@ -453,7 +468,7 @@
             }
 
             isInternalFilterUpdate = false;
-            filters = getCurrentFilters(currentQueryParams);
+            filters = keepChipOrder(getCurrentFilters(currentQueryParams), savedViewChanged);
         },
         {
             lazy: true
@@ -469,6 +484,11 @@
         });
         savedViewsState.handleResetToSaved();
         filters = getCurrentFilters();
+    }
+
+    /** URL changes within the same view rebuild filters from the saved definition, so keep the user's chip order. */
+    function keepChipOrder(rebuilt: FacetedFilter.IFilter[], savedViewChanged: boolean): FacetedFilter.IFilter[] {
+        return savedViewChanged ? rebuilt : applyFilterOrder(rebuilt, getFilterOrder(filters ?? []));
     }
 
     function onFilterChanged(addedOrUpdated: FacetedFilter.IFilter): void {
@@ -491,12 +511,25 @@
         filters = updatedFilters;
     }
 
-    function updateFilters(updatedFilters: FacetedFilter.IFilter[], options: { clearPagination?: boolean; history?: 'push' | 'replace' } = {}): void {
+    function onFiltersReordered(reordered: FacetedFilter.IFilter[]): void {
+        // Only the chip order changed, so the results are the same: keep the page, the selection and the history entry.
+        updateFilters(reordered, {
+            clearPagination: false,
+            clearSelection: false,
+            history: 'replace'
+        });
+        filters = reordered;
+    }
+
+    function updateFilters(
+        updatedFilters: FacetedFilter.IFilter[],
+        options: { clearPagination?: boolean; clearSelection?: boolean; history?: 'push' | 'replace' } = {}
+    ): void {
         const sessionFilters = getSessionViewFilters(updatedFilters);
         const shouldClearPagination = options.clearPagination ?? true;
         const filter = toFilter(sessionFilters.filter((currentFilter) => currentFilter.type !== 'date'));
         const expressionFilters = sessionFilters.filter((currentFilter) => currentFilter.type !== 'date' && !isQueryParamFilter(currentFilter));
-        const time = ((sessionFilters.find((currentFilter) => currentFilter.type === 'date') as DateFilter | undefined)?.value as string | undefined) ?? null;
+        const time = (getTimeFilter(sessionFilters)?.value as string | undefined) ?? null;
         const baseTime = savedViewsState.activeSavedView?.time ?? DEFAULT_TIME_RANGE;
         const savedViewFilters = getSavedViewFilters();
         const baseQueryFilterParams = getQueryFilterParams(savedViewFilters ?? []);
@@ -520,6 +553,7 @@
             newTimeParam !== queryParams.time ||
             queryFilterParams.bot !== queryParams.bot ||
             queryFilterParams.first !== queryParams.first ||
+            queryFilterParams.environment !== queryParams.environment ||
             queryFilterParams.level !== queryParams.level ||
             queryFilterParams.project !== queryParams.project ||
             queryFilterParams.reference !== queryParams.reference ||
@@ -533,12 +567,13 @@
         const shouldClearPaginationForFilter = shouldClearPagination && effectiveQueryWillChange;
         const paginationWillChange = shouldClearPaginationForFilter && (queryParams.after != null || queryParams.before != null || queryParams.page != null);
 
-        if (effectiveQueryWillChange) {
+        if (effectiveQueryWillChange && (options.clearSelection ?? true)) {
             table.resetRowSelection();
         }
         updateFilterCache(filterCacheKey(filter), sessionFilters);
         if (paginationWillChange || urlQueryWillChange) {
             isInternalFilterUpdate = true;
+            keepSelectionOnInternalFilterUpdate = !(options.clearSelection ?? true);
         }
 
         queryParams.update(
@@ -546,6 +581,7 @@
                 after: shouldClearPaginationForFilter ? null : queryParams.after,
                 before: shouldClearPaginationForFilter ? null : queryParams.before,
                 bot: queryFilterParams.bot,
+                environment: queryFilterParams.environment,
                 filter: null,
                 filters: newFiltersParam,
                 first: queryFilterParams.first,
@@ -594,6 +630,7 @@
 
         return {
             bot: getDelta(currentParams.bot, baseParams.bot),
+            environment: getDelta(currentParams.environment, baseParams.environment),
             first: getDelta(currentParams.first, baseParams.first),
             level: getDelta(currentParams.level, baseParams.level),
             project: getDelta(currentParams.project, baseParams.project),
@@ -609,6 +646,7 @@
     function getQueryFilterParams(currentFilters: FacetedFilter.IFilter[]) {
         const botFilter = currentFilters.find((filter): filter is BooleanFilter => filter instanceof BooleanFilter && filter.term === 'bot');
         const firstFilter = currentFilters.find((filter): filter is BooleanFilter => filter instanceof BooleanFilter && filter.term === 'first');
+        const environmentFilter = currentFilters.find((filter): filter is EnvironmentFilter => filter.type === 'environment');
         const levelFilter = currentFilters.find((filter): filter is LevelFilter => filter.type === 'level');
         const projectFilter = currentFilters.find((filter): filter is ProjectFilter => filter.type === 'project');
         const referenceFilter = currentFilters.find((filter): filter is ReferenceFilter => filter.type === 'reference');
@@ -620,6 +658,7 @@
 
         return {
             bot: botFilter?.value === undefined ? null : String(botFilter.value),
+            environment: environmentFilter?.value.length ? JSON.stringify(environmentFilter.value) : null,
             first: firstFilter?.value === undefined ? null : String(firstFilter.value),
             level: levelFilter?.value.length ? levelFilter.value.join(',') : null,
             project: projectFilter?.value.length ? projectFilter.value.join(',') : null,
@@ -645,7 +684,7 @@
             return false;
         }
 
-        return ['level', 'project', 'reference', 'session', 'status', 'tag', 'version'].includes(filter.type);
+        return ['environment', 'level', 'project', 'reference', 'session', 'status', 'tag', 'version'].includes(filter.type);
     }
 
     const viewActive = $derived(
@@ -828,10 +867,11 @@
             return;
         }
         lastProblem = problem;
-        untrack(() =>
-            showBillingDialogOnUpgradeProblem(problem, organization.current, async () => {
-                await sessionsQuery.refetch();
-            })
+        untrack(
+            () =>
+                showBillingDialogOnUpgradeProblem(problem, organization.current, async () => {
+                    await sessionsQuery.refetch();
+                }) || showInvalidQueryProblem(problem)
         );
     });
 
@@ -839,7 +879,7 @@
         enabled: () => hasPremiumFeatures && !isSavedViewRoutePending,
         params: {
             get aggregations() {
-                return `avg:value cardinality:user date:(date${DEFAULT_OFFSET ? `^${DEFAULT_OFFSET}` : ''} cardinality:user)`;
+                return `avg:value cardinality:user date:(${getDateHistogramTerm()} cardinality:user)`;
             },
             get filter() {
                 return eventsQueryParameters.filter;
@@ -900,8 +940,8 @@
 <div class="flex flex-col">
     <div class="mb-4 flex flex-wrap items-start gap-2">
         <H3 class="my-0 shrink-0">{pageTitle}</H3>
-        <div class="order-3 flex w-full flex-wrap items-start gap-1.5 md:order-none md:w-auto md:min-w-0 md:flex-1">
-            <FacetedFilter.Root changed={onFilterChanged} {filters} remove={onFilterRemoved}>
+        <div class="order-3 flex w-full flex-wrap items-start gap-1.5 md:order-none md:w-auto md:flex-1">
+            <FacetedFilter.Root changed={onFilterChanged} {filters} remove={onFilterRemoved} reorder={onFiltersReordered} time={getQueryTime()}>
                 <OrganizationDefaultsFacetedFilterBuilder includeTypeFacet={false} />
             </FacetedFilter.Root>
         </div>

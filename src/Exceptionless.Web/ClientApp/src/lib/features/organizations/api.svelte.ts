@@ -1,12 +1,14 @@
-import type { WebSocketMessageValue } from '$features/websockets/models';
-import type { BillingPlan, ChangePlanRequest, ChangePlanResult } from '$lib/generated/api';
 import type { QueryClient } from '@tanstack/svelte-query';
 
-import { accessToken } from '$features/auth/index.svelte';
-import { fetchApiJson } from '$features/shared/api/api.svelte';
-import { queryKeys as userQueryKeys } from '$features/users/api.svelte';
 import { type FetchClientResponse, type ProblemDetails, useFetchClient } from '@foundatiofx/fetchclient';
 import { createMutation, createQuery, useQueryClient } from '@tanstack/svelte-query';
+
+import type { BillingPlan, ChangePlanRequest, ChangePlanResult } from '#lib/generated/api.ts';
+
+import { accessToken } from '#features/auth/index.svelte.ts';
+import { fetchApiJson } from '#features/shared/api/api.svelte.ts';
+import { queryKeys as userQueryKeys } from '#features/users/api.svelte.ts';
+import { ChangeType, type WebSocketMessageValue } from '#features/websockets/models.ts';
 
 import type { Invoice, InvoiceGridModel, NewOrganization, SuspensionCode, ViewOrganization } from './models';
 
@@ -59,6 +61,43 @@ export async function invalidatePlanOverageQueries(queryClient: QueryClient, mes
     await invalidateOrganizationUsageQueries(queryClient, message.organization_id);
 }
 
+/**
+ * Handles a user being added to or removed from an organization. Everyone in the organization sees its member list
+ * change; the affected user's own organizations, `/` redirect, and command palette follow their memberships.
+ */
+export async function invalidateUserMembershipQueries(
+    queryClient: QueryClient,
+    message: WebSocketMessageValue<'UserMembershipChanged'>,
+    currentUserId: string | undefined
+) {
+    const { change_type, organization_id, user_id } = message;
+    await queryClient.invalidateQueries({
+        queryKey: userQueryKeys.organization(organization_id)
+    });
+
+    if (!currentUserId || user_id !== currentUserId) {
+        return;
+    }
+
+    await Promise.all([
+        queryClient.invalidateQueries({
+            queryKey: queryKeys.list(undefined)
+        }),
+        queryClient.invalidateQueries({
+            queryKey: userQueryKeys.me()
+        })
+    ]);
+
+    if (change_type === ChangeType.Removed) {
+        // The user can no longer read this organization, so mark what is cached stale without refetching it;
+        // the layout moves them to another organization once the refreshed list arrives.
+        await queryClient.invalidateQueries({
+            queryKey: queryKeys.id(organization_id, undefined),
+            refetchType: 'none'
+        });
+    }
+}
+
 export const queryKeys = {
     adminSearch: (params: GetAdminSearchOrganizationsParams) =>
         [
@@ -83,7 +122,15 @@ export const queryKeys = {
             : ([...queryKeys.type, id] as const),
     ids: (ids: string[] | undefined) => [...queryKeys.type, ...(ids ?? [])] as const,
     invoice: (id: string | undefined) => [...queryKeys.type, 'invoice', id] as const,
-    invoices: (id: string | undefined) => [...queryKeys.type, id, 'invoices'] as const,
+    invoices: (id: string | undefined, params?: GetInvoicesRequest['params']) =>
+        [
+            ...queryKeys.type,
+            id,
+            'invoices',
+            {
+                params
+            }
+        ] as const,
     list: (mode: 'stats' | undefined) =>
         mode
             ? ([
@@ -430,7 +477,7 @@ export function getInvoicesQuery(request: GetInvoicesRequest) {
 
             return response;
         },
-        queryKey: queryKeys.invoices(request.route.organizationId)
+        queryKey: queryKeys.invoices(request.route.organizationId, request.params)
     }));
 }
 
@@ -536,7 +583,12 @@ export function patchOrganization(request: PatchOrganizationRequest) {
                 queryKey: queryKeys.id(request.route.id, undefined)
             });
         },
-        onSuccess: (organization: ViewOrganization) => updateOrganizationCache(queryClient, request.route.id, organization)
+        onSuccess: async (organization: ViewOrganization) => {
+            updateOrganizationCache(queryClient, request.route.id, organization);
+            await queryClient.invalidateQueries({
+                queryKey: queryKeys.list(undefined)
+            });
+        }
     }));
 }
 

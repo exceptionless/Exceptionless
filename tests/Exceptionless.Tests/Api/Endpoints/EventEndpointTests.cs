@@ -17,7 +17,6 @@ using Exceptionless.Core.Repositories.Queries;
 using Exceptionless.Core.Services;
 using Exceptionless.Core.Utility;
 using Exceptionless.DateTimeExtensions;
-using Exceptionless.Helpers;
 using Exceptionless.Tests.Extensions;
 using Exceptionless.Tests.Utility;
 using Exceptionless.Web.Api.Results;
@@ -420,6 +419,37 @@ public partial class EventEndpointTests : IntegrationTestsBase
         Assert.Equal(TestConstants.UserEmail, description.EmailAddress);
     }
 
+    [Theory]
+    [InlineData(false, null)]
+    [InlineData(true, TestConstants.UserEmail)]
+    public async Task PostUserDescription_WithIncludePrivateInformationSetting_QueuesExpectedEmailAddressAsync(bool includePrivateInformation, string? expectedEmailAddress)
+    {
+        // Arrange
+        var project = await _projectRepository.GetByIdAsync(TestConstants.ProjectId);
+        Assert.NotNull(project);
+        project.Configuration.Settings[SettingsDictionary.KnownKeys.IncludePrivateInformation] = includePrivateInformation.ToString();
+        await _projectRepository.SaveAsync(project, o => o.ImmediateConsistency().Cache());
+        await _eventUserDescriptionQueue.DeleteQueueAsync();
+
+        // Act
+        await SendRequestAsync(r => r
+            .Post()
+            .AsTestOrganizationClientUser()
+            .AppendPath("events/by-ref/TestReferenceId/user-description")
+            .Content(new UserDescription { Description = "Test Description", EmailAddress = TestConstants.UserEmail })
+            .StatusCodeShouldBeAccepted()
+        );
+
+        // Assert
+        var entry = await _eventUserDescriptionQueue.DequeueAsync(TestCancellationToken);
+        Assert.NotNull(entry);
+        Assert.Equal(expectedEmailAddress, entry.Value.EmailAddress);
+        Assert.Equal("Test Description", entry.Value.Description);
+
+        await entry.AbandonAsync();
+        await _eventUserDescriptionQueue.DeleteQueueAsync();
+    }
+
     [Fact]
     public async Task PostEvent_WithNoMatchingEvent_UserDescriptionIsAbandonedAsync()
     {
@@ -591,6 +621,80 @@ public partial class EventEndpointTests : IntegrationTestsBase
 
         var ev = (await _eventRepository.GetAllAsync()).Documents.Single();
         Assert.Equal(message, ev.Message);
+    }
+
+    [Theory]
+    [InlineData("application/json; charset=\"utf-8\"", "GZIP")]
+    [InlineData("application/json; charset=utf8", "x-gzip")]
+    public async Task PostAsync_UnusualHeaderSpelling_SavesEvent(string contentType, string contentEncoding)
+    {
+        // Arrange
+        /* language=json */
+        const string json = """{"type":"log","message":"Café"}""";
+        using var content = new ByteArrayContent(Encoding.UTF8.GetBytes(json).Compress());
+        content.Headers.TryAddWithoutValidation("Content-Type", contentType);
+        content.Headers.TryAddWithoutValidation("Content-Encoding", contentEncoding);
+        using var client = CreateHttpClient();
+        client.DefaultRequestHeaders.Add("Authorization", "Bearer " + TestConstants.ApiKey);
+        var job = GetService<EventPostsJob>();
+
+        // Act
+        using var response = await client.PostAsync("events", content, TestCancellationToken);
+        await job.RunAsync(TestCancellationToken);
+        await RefreshDataAsync();
+        var events = (await _eventRepository.GetAllAsync()).Documents;
+
+        // Assert
+        Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
+        var ev = Assert.Single(events);
+        Assert.Equal("Café", ev.Message);
+    }
+
+    [Theory]
+    [InlineData("br")]
+    [InlineData("gzip, gzip")]
+    public async Task PostAsync_UnsupportedContentEncoding_ReturnsUnsupportedMediaType(string contentEncoding)
+    {
+        // Arrange
+        /* language=json */
+        const string json = """{"message":"unreadable"}""";
+        using var content = new StringContent(json, Encoding.UTF8, "application/json");
+        content.Headers.TryAddWithoutValidation("Content-Encoding", contentEncoding);
+        using var client = CreateHttpClient();
+        client.DefaultRequestHeaders.Add("Authorization", "Bearer " + TestConstants.ApiKey);
+
+        // Act
+        using var response = await client.PostAsync("events", content, TestCancellationToken);
+        var stats = await _eventQueue.GetQueueStatsAsync();
+
+        // Assert
+        Assert.Equal(HttpStatusCode.UnsupportedMediaType, response.StatusCode);
+        Assert.Equal("gzip, deflate", String.Join(", ", response.Headers.GetValues("Accept-Encoding")));
+        Assert.Equal(0, stats.Enqueued);
+    }
+
+    [Fact]
+    public async Task SubmitAsync_GetWithBodyHeaders_SavesEvent()
+    {
+        // Arrange
+        using var request = new HttpRequestMessage(HttpMethod.Get, "events/submit?message=Caf%C3%A9");
+        request.Content = new ByteArrayContent([]);
+        request.Content.Headers.TryAddWithoutValidation("Content-Type", "application/json; charset=utf-16");
+        request.Content.Headers.TryAddWithoutValidation("Content-Encoding", "gzip");
+        using var client = CreateHttpClient();
+        client.DefaultRequestHeaders.Add("Authorization", "Bearer " + TestConstants.ApiKey);
+        var job = GetService<EventPostsJob>();
+
+        // Act
+        using var response = await client.SendAsync(request, TestCancellationToken);
+        await job.RunAsync(TestCancellationToken);
+        await RefreshDataAsync();
+        var events = (await _eventRepository.GetAllAsync()).Documents;
+
+        // Assert
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var ev = Assert.Single(events);
+        Assert.Equal("Café", ev.Message);
     }
 
     [Fact]

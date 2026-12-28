@@ -1,12 +1,13 @@
-import type { WorkInProgressResult } from '$features/shared/models';
-import type { WebSocketMessageValue } from '$features/websockets/models';
-
-import { accessToken } from '$features/auth/index.svelte';
-import { setOrganizationDefaultSavedView } from '$features/organizations/api.svelte';
-import { setCurrentUserSavedViewDefault, setCurrentUserSavedViewOrder } from '$features/users/api.svelte';
-import { ChangeType } from '$features/websockets/models';
 import { type ProblemDetails, useFetchClient } from '@foundatiofx/fetchclient';
 import { createMutation, createQuery, type QueryClient, useQueryClient } from '@tanstack/svelte-query';
+
+import type { WorkInProgressResult } from '#features/shared/models/index.ts';
+import type { WebSocketMessageValue } from '#features/websockets/models.ts';
+
+import { accessToken } from '#features/auth/index.svelte.ts';
+import { setOrganizationDefaultSavedView } from '#features/organizations/api.svelte.ts';
+import { setCurrentUserSavedViewDefault, setCurrentUserSavedViewOrder } from '#features/users/api.svelte.ts';
+import { ChangeType } from '#features/websockets/models.ts';
 
 import type { NewSavedView, SavedView, UpdateSavedView, UpdateSavedViewDefault, UpdateSavedViewOrder } from './models';
 
@@ -20,6 +21,10 @@ export async function invalidateSavedViewQueries(queryClient: QueryClient, messa
 
     // Removals: evict from cache immediately without a refetch.
     if (change_type === ChangeType.Removed) {
+        if (id && !removedSavedViewIds.includes(id)) {
+            removedSavedViewIds = [...removedSavedViewIds, id];
+        }
+
         if (id && organization_id) {
             const cached = queryClient.getQueryData<SavedView[]>(queryKeys.organization(organization_id));
             const savedView = cached?.find((v) => v.id === id);
@@ -89,6 +94,8 @@ export const queryKeys = {
 };
 
 let deletedSavedViewIds = $state<string[]>([]);
+// Views the server reported as removed, wherever that happened. A view missing from a list may only be on another page.
+let removedSavedViewIds = $state<string[]>([]);
 
 type UpdateUserSavedViewOrder = UpdateSavedViewOrder & {
     view_type: string;
@@ -168,6 +175,10 @@ export function getSavedViewsQuery(request: { route: { organizationId: string | 
 
 export function isSavedViewDeleted(savedView: SavedView): boolean {
     return !!savedView.id && deletedSavedViewIds.includes(savedView.id);
+}
+
+export function isSavedViewRemoved(id: string): boolean {
+    return removedSavedViewIds.includes(id);
 }
 
 export function markSavedViewDeleted(savedView: SavedView): void {

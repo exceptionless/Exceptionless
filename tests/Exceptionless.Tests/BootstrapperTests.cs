@@ -1,7 +1,5 @@
 using Exceptionless.Core;
 using Microsoft.Extensions.FileProviders;
-using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Logging;
 using Xunit;
 
 namespace Exceptionless.Tests;

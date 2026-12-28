@@ -2,14 +2,17 @@
     import { goto } from '$app/navigation';
     import { resolve } from '$app/paths';
     import { page } from '$app/state';
-    import { A, H3 } from '$comp/typography';
-    import { accessToken } from '$features/auth/index.svelte';
-    import { getOrganizationQuery } from '$features/organizations/api.svelte';
-    import OrganizationAdminActionsDropdownMenu from '$features/organizations/components/organization-admin-actions-dropdown-menu.svelte';
-    import { organization } from '$features/organizations/context.svelte';
-    import { getMeQuery } from '$features/users/api.svelte';
-    import GlobalUser from '$features/users/components/global-user.svelte';
     import { toast } from 'svelte-sonner';
+
+    import ErrorMessage from '#comp/error-message.svelte';
+    import { A, H3 } from '#comp/typography/index.ts';
+    import { accessToken } from '#features/auth/index.svelte.ts';
+    import { getOrganizationQuery } from '#features/organizations/api.svelte.ts';
+    import OrganizationAdminActionsDropdownMenu from '#features/organizations/components/organization-admin-actions-dropdown-menu.svelte';
+    import { organization } from '#features/organizations/context.svelte.ts';
+    import { isMissingOrDenied } from '#features/shared/query-problems.ts';
+    import { getMeQuery } from '#features/users/api.svelte.ts';
+    import GlobalUser from '#features/users/components/global-user.svelte';
 
     import type { NavigationItemContext } from '../../../routes.svelte';
 
@@ -38,13 +41,14 @@
     const currentPath = $derived(page.url.pathname);
 
     $effect(() => {
-        if (organizationQuery.isError) {
+        // After any other failure, such as a failed background refresh, stay on the page.
+        if (isMissingOrDenied(organizationQuery.error)) {
             toast.error(`The organization "${organizationId}" could not be found.`);
             goto(resolve('/(app)/organization/list'));
             return;
         }
 
-        if (organizationQuery.isSuccess) {
+        if (organizationQuery.data) {
             organization.current = organizationQuery.data.id;
         }
     });
@@ -54,13 +58,13 @@
     <div class="flex items-start justify-between">
         <div class="flex flex-col gap-1">
             <H3 class="flex flex-wrap items-center gap-x-1">
-                {#if organizationQuery.isSuccess}
+                {#if organizationQuery.data}
                     <span>{organizationQuery.data.name}</span>
                 {/if}
                 <span class="shrink-0">Settings</span>
             </H3>
         </div>
-        {#if organizationQuery.isSuccess}
+        {#if organizationQuery.data}
             <GlobalUser>
                 <OrganizationAdminActionsDropdownMenu organization={organizationQuery.data} />
             </GlobalUser>
@@ -73,7 +77,7 @@
                 <A
                     variant="ghost"
                     href={route.href}
-                    data-sveltekit-noscroll
+                    data-sveltekit-reset={false}
                     class="shrink-0 rounded-md px-3 py-1.5 text-sm font-medium transition-colors {isActive
                         ? 'bg-background text-foreground shadow-xs'
                         : 'text-muted-foreground hover:bg-muted hover:text-foreground'}"
@@ -82,8 +86,10 @@
                 </A>
             {/each}
         </nav>
-        {#if organizationQuery.isSuccess}
+        {#if organizationQuery.data}
             {@render children()}
+        {:else if organizationQuery.isLoadingError}
+            <ErrorMessage message="Unable to load organization data." />
         {/if}
     </div>
 </div>

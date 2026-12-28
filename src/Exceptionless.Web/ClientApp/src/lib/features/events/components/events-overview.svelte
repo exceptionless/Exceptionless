@@ -1,31 +1,34 @@
 <script lang="ts">
-    import type { IFilter } from '$comp/faceted-filter';
-    import type { AssistantFixResource } from '$features/assistant/controls.svelte';
-    import type { UpdateProject, ViewProject } from '$features/projects/models';
     import type { ProblemDetails } from '@foundatiofx/fetchclient';
 
-    import CopyToClipboardButton from '$comp/copy-to-clipboard-button.svelte';
-    import DateTime from '$comp/formatters/date-time.svelte';
-    import TimeAgo from '$comp/formatters/time-ago.svelte';
-    import { CodeBlock } from '$comp/typography';
-    import { Button } from '$comp/ui/button';
-    import * as Dialog from '$comp/ui/dialog';
-    import { Skeleton } from '$comp/ui/skeleton';
-    import * as Table from '$comp/ui/table';
-    import * as Tabs from '$comp/ui/tabs';
-    import { assistantPageContext } from '$features/assistant/page-context.svelte';
-    import { getEventWithNavigationQuery } from '$features/events/api.svelte';
-    import * as EventsFacetedFilter from '$features/events/components/filters';
-    import { getExtendedDataItems, hasErrorOrSimpleError } from '$features/events/persistent-event';
-    import { getOrganizationQuery } from '$features/organizations/api.svelte';
-    import { getProjectQuery, updateProject } from '$features/projects/api.svelte';
-    import StackCard from '$features/stacks/components/stack-card.svelte';
     import Braces from '@lucide/svelte/icons/braces';
     import EventsIcon from '@lucide/svelte/icons/calendar-days';
     import ChevronLeft from '@lucide/svelte/icons/chevron-left';
     import ChevronRight from '@lucide/svelte/icons/chevron-right';
     import { onMount, tick } from 'svelte';
     import { toast } from 'svelte-sonner';
+
+    import type { IFilter } from '#comp/faceted-filter/index.ts';
+    import type { AssistantFixResource } from '#features/assistant/controls.svelte.ts';
+    import type { UpdateProject, ViewProject } from '#features/projects/models.ts';
+
+    import CopyToClipboardButton from '#comp/copy-to-clipboard-button.svelte';
+    import DateTime from '#comp/formatters/date-time.svelte';
+    import TimeAgo from '#comp/formatters/time-ago.svelte';
+    import { CodeBlock } from '#comp/typography/index.ts';
+    import { Button } from '#comp/ui/button/index.ts';
+    import * as Dialog from '#comp/ui/dialog/index.ts';
+    import { Skeleton } from '#comp/ui/skeleton/index.ts';
+    import * as Table from '#comp/ui/table/index.ts';
+    import * as Tabs from '#comp/ui/tabs/index.ts';
+    import { assistantPageContext } from '#features/assistant/page-context.svelte.ts';
+    import { getEventWithNavigationQuery } from '#features/events/api.svelte.ts';
+    import * as EventsFacetedFilter from '#features/events/components/filters/index.ts';
+    import { getExtendedDataItems, hasErrorOrSimpleError } from '#features/events/persistent-event.ts';
+    import { getOrganizationQuery } from '#features/organizations/api.svelte.ts';
+    import { getProjectQuery, updateProject } from '#features/projects/api.svelte.ts';
+    import { canKeepLoadedData } from '#features/shared/query-problems.ts';
+    import StackCard from '#features/stacks/components/stack-card.svelte';
 
     import type { PersistentEvent } from '../models/index';
 
@@ -135,6 +138,7 @@
 
     const event = $derived(eventQuery.data?.event);
     const navigation = $derived(eventQuery.data?.navigation);
+    const currentNavigation = $derived(event?.id === id ? navigation : undefined);
 
     const projectQuery = getProjectQuery({
         route: {
@@ -250,14 +254,14 @@
     }
 
     function navigateToNext(): void {
-        if (navigation?.nextId && onNavigate) {
-            onNavigate(navigation.nextId);
+        if (currentNavigation?.nextId) {
+            onNavigate?.(currentNavigation.nextId);
         }
     }
 
     function navigateToPrevious(): void {
-        if (navigation?.previousId && onNavigate) {
-            onNavigate(navigation.previousId);
+        if (currentNavigation?.previousId) {
+            onNavigate?.(currentNavigation.previousId);
         }
     }
 
@@ -299,11 +303,11 @@
     }
 
     $effect(() => {
-        if (projectQuery.isError) {
+        if (projectQuery.isError && !canKeepLoadedData(projectQuery)) {
             handleError(projectQuery.error);
         }
 
-        if (eventQuery.isError) {
+        if (eventQuery.isError && !canKeepLoadedData(eventQuery)) {
             handleError(eventQuery.error);
         }
     });
@@ -372,7 +376,7 @@
             {#if onNavigate && (navigation?.previousId || navigation?.nextId)}
                 <Button
                     aria-label="Older event"
-                    disabled={!navigation?.previousId}
+                    disabled={!currentNavigation?.previousId}
                     onclick={navigateToPrevious}
                     size="icon-sm"
                     title="Older event"
@@ -380,7 +384,14 @@
                 >
                     <ChevronLeft class="size-4" />
                 </Button>
-                <Button aria-label="Newer event" disabled={!navigation?.nextId} onclick={navigateToNext} size="icon-sm" title="Newer event" variant="outline">
+                <Button
+                    aria-label="Newer event"
+                    disabled={!currentNavigation?.nextId}
+                    onclick={navigateToNext}
+                    size="icon-sm"
+                    title="Newer event"
+                    variant="outline"
+                >
                     <ChevronRight class="size-4" />
                 </Button>
             {/if}
@@ -436,8 +447,10 @@
                             ondrop={(event) => handlePromotedTabDrop(event, tab)}
                             ondragend={handlePromotedTabDragEnd}
                             title={isPromotedTab(tab) ? 'Drag to reorder custom tab' : undefined}
-                            value={tab}>{tab}</Tabs.Trigger
+                            value={tab}
                         >
+                            {tab === 'Environment' ? 'Machine & runtime' : tab}
+                        </Tabs.Trigger>
                     {/each}
                 </Tabs.List>
                 {#if canScrollTabsRight}

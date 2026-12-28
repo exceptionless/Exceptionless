@@ -1,13 +1,14 @@
 <script lang="ts">
-    import ErrorMessage from '$comp/error-message.svelte';
-    import { A, P } from '$comp/typography';
-    import * as AlertDialog from '$comp/ui/alert-dialog';
-    import * as Field from '$comp/ui/field';
-    import { Input } from '$comp/ui/input';
-    import { ClientConfigurationSettingSchema } from '$features/projects/schemas';
-    import { ariaInvalid, getFormErrorMessages, mapFieldErrors, problemDetailsToFormErrors } from '$shared/validation';
     import { ProblemDetails } from '@foundatiofx/fetchclient';
     import { createForm } from '@tanstack/svelte-form';
+
+    import ErrorMessage from '#comp/error-message.svelte';
+    import { A, P } from '#comp/typography/index.ts';
+    import * as AlertDialog from '#comp/ui/alert-dialog/index.ts';
+    import * as Field from '#comp/ui/field/index.ts';
+    import { Input } from '#comp/ui/input/index.ts';
+    import { ClientConfigurationSettingSchema } from '#features/projects/schemas.ts';
+    import { ariaInvalid, getFormErrorMessages, mapFieldErrors, problemDetailsToFormErrors } from '#shared/validation.ts';
 
     import type { ClientConfigurationSetting } from '../../models';
 
@@ -63,10 +64,10 @@
         >
             <AlertDialog.Header>
                 <AlertDialog.Title>Update {setting.key} Configuration Value</AlertDialog.Title>
-                <AlertDialog.Description
-                    >The <A href="https://exceptionless.com/docs/project-settings/#client-configuration" target="_blank">configuration value</A> will be sent to the
-                    Exceptionless clients in real time.</AlertDialog.Description
-                >
+                <AlertDialog.Description>
+                    The <A href="https://exceptionless.com/docs/project-settings/#client-configuration" target="_blank">configuration value</A> will be sent to the
+                    Exceptionless clients in real time.
+                </AlertDialog.Description>
             </AlertDialog.Header>
 
             <form.Subscribe selector={(state) => state.errors}>

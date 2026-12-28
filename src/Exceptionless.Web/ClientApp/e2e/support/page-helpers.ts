@@ -1,7 +1,14 @@
 import { expect, type Locator, type Page } from '@playwright/test';
+import { parse } from 'devalue';
 
 export function escapeRegExp(value: string): string {
     return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/** Reads the `page.state` that SvelteKit stored with the current history entry. */
+export async function getHistoryPageState(page: Page): Promise<Record<string, unknown> | undefined> {
+    const serialized = await page.evaluate(() => (window.history.state as null | { 'sveltekit:metadata'?: { state?: string } })?.['sveltekit:metadata']?.state);
+    return serialized ? (parse(serialized) as Record<string, unknown>) : undefined;
 }
 
 export function getIdFromUrl(page: Page, pattern: RegExp): string {
@@ -62,15 +69,19 @@ export async function navigateToSidebarView(page: Page, parentName: string, chil
     await childLink.click();
 }
 
-export async function selectProjectType(page: Page, optionName: string): Promise<void> {
-    await page.getByRole('button', { name: /Please select a project type|Command Line:/ }).click();
-    const option = page.getByRole('option', { name: optionName });
-
-    try {
-        await option.click({ timeout: 5_000 });
-    } catch {
-        await page.keyboard.press('Enter');
+/** Picks a platform tile on the client setup page, for example "REST API (curl)". */
+export async function selectProjectType(page: Page, platformName: string): Promise<void> {
+    // A chosen platform collapses to one row; reopen the grid to pick another.
+    const change = page.getByRole('button', { name: /^Change platform from / });
+    if (await change.isVisible()) {
+        await change.click();
     }
+
+    await page
+        .locator('[data-tour="project-configure-platform"]')
+        .getByRole('button', { name: new RegExp(`^${escapeRegExp(platformName)}(?:\\s|$)`) })
+        .click();
+    await expect(page.getByRole('heading', { name: `Connect ${platformName}` })).toBeVisible();
 }
 
 export async function waitForEmailValidation(page: Page): Promise<void> {

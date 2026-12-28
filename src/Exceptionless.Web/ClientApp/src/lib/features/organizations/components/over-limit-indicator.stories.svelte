@@ -1,5 +1,5 @@
 <script module lang="ts">
-    import { defineMeta } from '@storybook/addon-svelte-csf';
+    import { defineMeta } from '@storybook/sveltekit';
 
     import OverLimitIndicator from './over-limit-indicator.svelte';
 
@@ -8,8 +8,7 @@
             isOverLimit: {
                 control: {
                     type: 'boolean'
-                },
-                defaultValue: true
+                }
             }
         },
         component: OverLimitIndicator,
