@@ -7,6 +7,7 @@ using Exceptionless.Core.Models;
 using Exceptionless.Core.Models.Data;
 using Exceptionless.Core.Plugins.EventProcessor;
 using Exceptionless.Core.Plugins.EventProcessor.Default;
+using Exceptionless.Core.Queues.Models;
 using Exceptionless.Core.Utility;
 using Exceptionless.Insulation.Geo;
 using Exceptionless.Tests.Utility;
@@ -14,6 +15,7 @@ using Foundatio.Caching;
 using Foundatio.Resilience;
 using Foundatio.Serializer;
 using Foundatio.Storage;
+using Moq;
 using Xunit;
 
 namespace Exceptionless.Tests.Plugins;
@@ -218,6 +220,27 @@ public sealed class GeoTests : TestWithServices
         Assert.Equal("US", location?.Country);
         Assert.Equal("TX", location?.Level1);
         Assert.Equal("Irving", location?.Locality);
+    }
+
+    [Fact]
+    public async Task EventBatchProcessingAsync_PostsFromDifferentClients_UsesIpAddressOfEachPost()
+    {
+        // Arrange
+        var resolver = new Mock<IGeoIpService>();
+        resolver.Setup(r => r.ResolveIpAsync(GREEN_BAY_IP, It.IsAny<CancellationToken>())).ReturnsAsync(new GeoResult { Latitude = 44.5, Longitude = -88.1, Locality = "Green Bay" });
+        resolver.Setup(r => r.ResolveIpAsync(IRVING_IP, It.IsAny<CancellationToken>())).ReturnsAsync(new GeoResult { Latitude = 32.8, Longitude = -96.9, Locality = "Irving" });
+        var plugin = new GeoPlugin(resolver.Object, _serializer, _options, Log);
+        var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
+        var project = _projectData.GenerateSampleProject();
+        var contexts = new[] { GREEN_BAY_IP, IRVING_IP }
+            .Select(ip => new EventContext(new PersistentEvent { Geo = "unknown" }, organization, project, new EventPostInfo { IpAddress = ip }))
+            .ToList();
+
+        // Act
+        await plugin.EventBatchProcessingAsync(contexts);
+
+        // Assert
+        Assert.Equal(["Green Bay", "Irving"], contexts.Select(c => c.Event.GetLocation(_serializer, _logger)?.Locality));
     }
 
     [Fact]

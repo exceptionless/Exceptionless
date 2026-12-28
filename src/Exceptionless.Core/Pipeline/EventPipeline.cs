@@ -9,7 +9,12 @@ namespace Exceptionless.Core.Pipeline;
 
 public class EventPipeline : PipelineBase<EventContext, EventPipelineActionBase>
 {
-    public EventPipeline(IServiceProvider serviceProvider, AppOptions options, ILoggerFactory loggerFactory) : base(serviceProvider, options, loggerFactory) { }
+    private readonly EventPostBatcher _postBatcher;
+
+    public EventPipeline(IServiceProvider serviceProvider, AppOptions options, ILoggerFactory loggerFactory) : base(serviceProvider, options, loggerFactory)
+    {
+        _postBatcher = new EventPostBatcher(RunBatchAsync);
+    }
 
     public Task<EventContext> RunAsync(PersistentEvent ev, Organization organization, Project project, EventPostInfo? epi = null, bool allowExtendedEventDateRange = false)
     {
@@ -29,9 +34,16 @@ public class EventPipeline : PipelineBase<EventContext, EventPipelineActionBase>
 
     public override async Task<ICollection<EventContext>> RunAsync(ICollection<EventContext> contexts)
     {
-        if (contexts.Count == 0)
-            return contexts;
+        if (EventPostBatcher.CanShareRun(contexts))
+            await _postBatcher.RunAsync(contexts);
+        else if (contexts.Count > 0)
+            await RunBatchAsync(contexts);
 
+        return contexts;
+    }
+
+    private async Task RunBatchAsync(ICollection<EventContext> contexts)
+    {
         using var _ = AppDiagnostics.StartActivity("Event Pipeline");
         AppDiagnostics.EventsSubmitted.Add(contexts.Count);
         try
@@ -77,8 +89,6 @@ public class EventPipeline : PipelineBase<EventContext, EventPipelineActionBase>
             AppDiagnostics.EventsProcessErrors.Add(contexts.Count);
             throw;
         }
-
-        return contexts;
     }
 
     protected override IList<Type> GetActionTypes()

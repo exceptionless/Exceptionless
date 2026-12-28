@@ -55,6 +55,7 @@ public class EventPostsJob : QueueJobBase<EventPost>
     {
         var entry = context.QueueEntry;
         var ep = entry.Value;
+        ep.IsRetry = entry.Attempts > 1;
 
         using var _ = _logger.BeginScope(new ExceptionlessState().Organization(ep.OrganizationId).Project(ep.ProjectId));
 
