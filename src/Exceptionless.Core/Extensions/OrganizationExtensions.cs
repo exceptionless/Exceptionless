@@ -55,21 +55,14 @@ public static class OrganizationExtensions
         organization.SuspendedByUserId = null;
     }
 
-    /// <summary>
-    /// Gets the organizations that used up their API requests for the current period.
-    /// </summary>
-    public static async Task<IReadOnlySet<string>> GetOrganizationIdsOverRequestLimitAsync(IReadOnlyCollection<string> organizationIds, ICacheClient cacheClient, int apiThrottleLimit, TimeProvider timeProvider)
+    public static async Task<bool> IsOverRequestLimitAsync(string organizationId, ICacheClient cacheClient, int apiThrottleLimit, TimeProvider timeProvider)
     {
-        if (apiThrottleLimit is Int32.MaxValue || organizationIds.Count is 0)
-            return new HashSet<string>();
+        if (apiThrottleLimit == Int32.MaxValue)
+            return false;
 
-        long periodTicks = timeProvider.GetUtcNow().UtcDateTime.Floor(TimeSpan.FromMinutes(15)).Ticks;
-        var organizationIdsByCacheKey = organizationIds.Distinct(StringComparer.Ordinal).ToDictionary(id => String.Concat("api", ":", id, ":", periodTicks), StringComparer.Ordinal);
-        var requestCounts = await cacheClient.GetAllAsync<long>(organizationIdsByCacheKey.Keys);
-        return requestCounts
-            .Where(count => count.Value.HasValue && count.Value.Value >= apiThrottleLimit)
-            .Select(count => organizationIdsByCacheKey[count.Key])
-            .ToHashSet(StringComparer.Ordinal);
+        string cacheKey = String.Concat("api", ":", organizationId, ":", timeProvider.GetUtcNow().UtcDateTime.Floor(TimeSpan.FromMinutes(15)).Ticks);
+        var limit = await cacheClient.GetAsync<long>(cacheKey);
+        return limit.HasValue && limit.Value >= apiThrottleLimit;
     }
 
     public static int GetMaxEventsPerMonthWithBonus(this Organization organization, TimeProvider timeProvider)
