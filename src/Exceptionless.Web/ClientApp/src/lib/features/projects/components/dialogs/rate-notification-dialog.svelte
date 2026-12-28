@@ -68,7 +68,7 @@
 </script>
 
 <AlertDialog.Root bind:open>
-    <AlertDialog.Content class="sm:max-w-[425px]">
+    <AlertDialog.Content class="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-[425px]">
         <form
             onsubmit={(event) => {
                 event.preventDefault();

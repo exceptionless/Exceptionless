@@ -11,7 +11,12 @@
     import { Skeleton } from '#comp/ui/skeleton/index.ts';
     import { Switch } from '#comp/ui/switch/index.ts';
     import { showUpgradeDialog } from '#features/billing/upgrade-required.svelte.ts';
-    import { getProjectsQuery, getProjectUserNotificationSettings, postProjectUserNotificationSettings } from '#features/projects/api.svelte.ts';
+    import {
+        getPendingProjectUserNotificationSettingsSaves,
+        getProjectsQuery,
+        getProjectUserNotificationSettings,
+        postProjectUserNotificationSettings
+    } from '#features/projects/api.svelte.ts';
     import UserNotificationSettingsForm from '#features/projects/components/user-notification-settings-form.svelte';
     import AlertDescription from '#features/shared/components/ui/alert/alert-description.svelte';
     import AlertTitle from '#features/shared/components/ui/alert/alert-title.svelte';
@@ -67,6 +72,17 @@
 
     const updateProjectNotificationSettings = postProjectUserNotificationSettings({
         route: {
+            get userId() {
+                return meQuery.data?.id;
+            }
+        }
+    });
+
+    const pendingSaves = getPendingProjectUserNotificationSettingsSaves({
+        route: {
+            get id() {
+                return selectedProject?.id;
+            },
             get userId() {
                 return meQuery.data?.id;
             }
@@ -207,6 +223,7 @@
                 upgrade={handleUpgrade}
                 settings={selectedProjectNotificationSettings?.data}
                 projectId={selectedProject.id}
+                hasPendingSave={pendingSaves.current > 0}
                 save={onProjectNotificationChanged}
                 {emailNotificationsEnabled}
                 hasPremiumFeatures={selectedProject.has_premium_features}

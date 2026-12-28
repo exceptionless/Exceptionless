@@ -1,6 +1,6 @@
 <script lang="ts">
     import InfoIcon from '@lucide/svelte/icons/info';
-    import { untrack } from 'svelte';
+    import { onDestroy, untrack } from 'svelte';
     import { debounce } from 'throttle-debounce';
 
     import type { NotificationSettings, RateNotification } from '#features/projects/models.ts';
@@ -14,6 +14,8 @@
 
     interface Props {
         emailNotificationsEnabled?: boolean;
+        /** Whether a save for this project has not finished, including one that an earlier form started. */
+        hasPendingSave?: boolean;
         hasPremiumFeatures?: boolean;
         projectId: string;
         save: (projectId: string, settings: NotificationSettings) => Promise<void>;
@@ -21,7 +23,7 @@
         upgrade: () => Promise<void> | void;
     }
 
-    let { emailNotificationsEnabled = true, hasPremiumFeatures = false, projectId, save, settings, upgrade }: Props = $props();
+    let { emailNotificationsEnabled = true, hasPendingSave = false, hasPremiumFeatures = false, projectId, save, settings, upgrade }: Props = $props();
 
     // A switch change can still be waiting when the user leaves this project, so keep the project that it belongs to.
     const formProjectId = untrack(() => projectId);
@@ -30,6 +32,14 @@
     // Each save replaces all of the settings, so changes are saved one at a time.
     let isSaving = $state(false);
     let hasUnsavedSwitch = $state(false);
+
+    // The settings are out of date until a save that started before this form opened finishes.
+    let isWaitingForEarlierSave = $state(untrack(() => hasPendingSave));
+    $effect(() => {
+        if (!hasPendingSave) {
+            isWaitingForEarlierSave = false;
+        }
+    });
 
     // Local state for switch values, synced when settings prop changes
     let sendDailySummary = $state(false);
@@ -100,6 +110,16 @@
             errorMessage = 'Error saving notification settings. Please try again.';
         }
     });
+
+    // Start a waiting save now, so that the next form for this project knows about it.
+    onDestroy(() => {
+        debouncedSave.cancel();
+        if (hasUnsavedSwitch) {
+            saveSettings(getCurrentSettings()).catch(() => {
+                // The page shows the error.
+            });
+        }
+    });
 </script>
 
 {#if settings?.send_daily_summary !== undefined}
@@ -112,7 +132,12 @@
                     <div class="text-sm font-medium">Daily Project Summary</div>
                     <Muted class="text-xs">Receive a daily summary of your project activity.</Muted>
                 </div>
-                <Switch id="send_daily_summary" bind:checked={sendDailySummary} onCheckedChange={onSwitchChange} disabled={!emailNotificationsEnabled} />
+                <Switch
+                    id="send_daily_summary"
+                    bind:checked={sendDailySummary}
+                    onCheckedChange={onSwitchChange}
+                    disabled={!emailNotificationsEnabled || isWaitingForEarlierSave}
+                />
             </div>
         </div>
 
@@ -137,7 +162,7 @@
                             id="report_new_errors"
                             bind:checked={reportNewErrors}
                             onCheckedChange={onSwitchChange}
-                            disabled={!emailNotificationsEnabled || !hasPremiumFeatures}
+                            disabled={!emailNotificationsEnabled || !hasPremiumFeatures || isWaitingForEarlierSave}
                         />
                     </div>
                 </div>
@@ -152,7 +177,7 @@
                             id="report_critical_errors"
                             bind:checked={reportCriticalErrors}
                             onCheckedChange={onSwitchChange}
-                            disabled={!emailNotificationsEnabled || !hasPremiumFeatures}
+                            disabled={!emailNotificationsEnabled || !hasPremiumFeatures || isWaitingForEarlierSave}
                         />
                     </div>
                 </div>
@@ -167,7 +192,7 @@
                             id="report_event_regressions"
                             bind:checked={reportEventRegressions}
                             onCheckedChange={onSwitchChange}
-                            disabled={!emailNotificationsEnabled || !hasPremiumFeatures}
+                            disabled={!emailNotificationsEnabled || !hasPremiumFeatures || isWaitingForEarlierSave}
                         />
                     </div>
                 </div>
@@ -182,7 +207,7 @@
                             id="report_new_events"
                             bind:checked={reportNewEvents}
                             onCheckedChange={onSwitchChange}
-                            disabled={!emailNotificationsEnabled || !hasPremiumFeatures}
+                            disabled={!emailNotificationsEnabled || !hasPremiumFeatures || isWaitingForEarlierSave}
                         />
                     </div>
                 </div>
@@ -197,7 +222,7 @@
                             id="report_critical_events"
                             bind:checked={reportCriticalEvents}
                             onCheckedChange={onSwitchChange}
-                            disabled={!emailNotificationsEnabled || !hasPremiumFeatures}
+                            disabled={!emailNotificationsEnabled || !hasPremiumFeatures || isWaitingForEarlierSave}
                         />
                     </div>
                 </div>
@@ -206,7 +231,7 @@
 
         <RateNotifications
             disabled={!emailNotificationsEnabled || !hasPremiumFeatures}
-            isSaving={isSaving || hasUnsavedSwitch}
+            isSaving={isSaving || hasUnsavedSwitch || isWaitingForEarlierSave}
             rules={settings.rate_notifications ?? []}
             save={saveRateNotifications}
         />

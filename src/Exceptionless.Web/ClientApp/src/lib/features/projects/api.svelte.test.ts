@@ -6,6 +6,7 @@ import type { NotificationSettings, ViewProject } from './models';
 import {
     deleteProject,
     deleteProjectData,
+    getPendingProjectUserNotificationSettingsSaves,
     getProjectQuery,
     getProjectsQuery,
     postProjectData,
@@ -163,6 +164,47 @@ describe('project read lifecycle', () => {
         expect(mocks.post).toHaveBeenCalledExactlyOnceWith('users/user-id/projects/project-id/notifications', { report_new_errors: true });
         expect(client.getQueryData<NotificationSettings>(queryKey)).toEqual({ rate_notifications: rateNotifications, report_new_errors: true });
         expect(client.getQueryData<NotificationSettings>(otherQueryKey)).toEqual({ rate_notifications: [], report_new_errors: false });
+    });
+
+    it('saves notification settings one at a time and counts the unfinished saves of each project', async () => {
+        // Arrange
+        const first = Promise.withResolvers<{ ok: boolean }>();
+        mocks.post.mockReturnValueOnce(first.promise).mockResolvedValue({ ok: true });
+        postProjectUserNotificationSettings({ route: { userId: 'user-id' } });
+        const mutation = new MutationObserver(client, mocks.createMutation.mock.calls[0]![0]());
+        const pending = getPendingProjectUserNotificationSettingsSaves({ route: { id: 'project-id', userId: 'user-id' } });
+        const otherPending = getPendingProjectUserNotificationSettingsSaves({ route: { id: 'other-project-id', userId: 'user-id' } });
+
+        // Act
+        const saves = [true, false].map((report_new_errors) => mutation.mutate({ projectId: 'project-id', settings: { report_new_errors } } as never));
+        await vi.waitFor(() => expect(mocks.post).toHaveBeenCalled());
+        const whileSaving = { other: otherPending.current, pending: pending.current, posts: mocks.post.mock.calls.length };
+        first.resolve({ ok: true });
+        await Promise.all(saves);
+
+        // Assert
+        expect(whileSaving).toEqual({ other: 0, pending: 2, posts: 1 });
+        expect(mocks.post).toHaveBeenCalledTimes(2);
+        expect(pending.current).toBe(0);
+    });
+
+    it('keeps saved notification settings when a read that started before the save finishes later', async () => {
+        // Arrange
+        const queryKey = queryKeys.userNotificationSettings('project-id', 'user-id');
+        const staleRead = Promise.withResolvers<NotificationSettings>();
+        client.setQueryData(queryKey, { rate_notifications: ['removed'] });
+        const read = client.fetchQuery({ queryFn: () => staleRead.promise, queryKey }).catch(() => undefined);
+        mocks.post.mockResolvedValue({ ok: true });
+        postProjectUserNotificationSettings({ route: { userId: 'user-id' } });
+        const mutation = new MutationObserver(client, mocks.createMutation.mock.calls[0]![0]());
+
+        // Act
+        await mutation.mutate({ projectId: 'project-id', settings: { rate_notifications: [] } } as never);
+        staleRead.resolve({ rate_notifications: ['removed'] } as never);
+        await read;
+
+        // Assert
+        expect(client.getQueryData<NotificationSettings>(queryKey)).toEqual({ rate_notifications: [] });
     });
 });
 

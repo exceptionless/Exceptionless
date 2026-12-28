@@ -1,9 +1,9 @@
 import { expect, test } from '../fixtures/e2e-test';
 
 test.skip(process.env.E2E_ENV === 'production', 'Receiving the email requires local Mailpit.');
-test.use({ e2eUseGeneratedUser: true, viewport: { height: 844, width: 390 } });
+test.use({ e2eUseGeneratedUser: true, viewport: { height: 400, width: 390 } });
 
-test('user can add a rate notification on a phone and receive its email', async ({ e2eApi, e2eScenario, page }) => {
+test('user can add a rate notification on a short phone screen and receive its email', async ({ e2eApi, e2eScenario, page }) => {
     // Arrange
     const { email, projectId, projectName, projectToken, run } = e2eScenario;
     const dialog = page.getByRole('alertdialog');
