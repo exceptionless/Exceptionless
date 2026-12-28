@@ -1,9 +1,10 @@
 using Exceptionless.Core.Models;
+using Foundatio.Xunit;
 using Xunit;
 
 namespace Exceptionless.Tests.Models;
 
-public sealed class EventTests
+public sealed class EventTests(ITestOutputHelper output) : TestWithLoggingBase(output)
 {
     [Fact]
     public void GetHashCode_EqualEvents_ReturnsSameHashCode()
