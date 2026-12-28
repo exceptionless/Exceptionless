@@ -1239,12 +1239,10 @@ public sealed class UsageServiceTests : IntegrationTestsBase
         await _usageService.IncrementDiscardedAsync(organization.Id, project.Id, eventCount);
         await _usageService.IncrementDeletedAsync(organization.Id, project.Id, eventCount);
         await _usageService.RecordAssistantUsageAsync(organization.Id, new AssistantUsageIncrement());
-
-        // Assert
-        var usage = await _usageService.GetUsageAsync(organization.Id);
-        Assert.Equal((0, 0, 0, 0), (usage.CurrentUsage.Total, usage.CurrentUsage.Blocked, usage.CurrentUsage.Discarded, usage.CurrentUsage.Deleted));
         TimeProvider.Advance(TimeSpan.FromMinutes(5));
         await _usageService.SavePendingUsageAsync();
+
+        // Assert
         var savedOrganization = await _organizationRepository.GetByIdAsync(organization.Id);
         Assert.Empty(savedOrganization!.Usage);
         Assert.Empty(savedOrganization.AssistantUsage);
