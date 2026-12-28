@@ -14,7 +14,7 @@ Meet the scope, approach, and proof points before you mark a PR ready for review
 - Aim for under 200 changed lines, not counting generated files. Agree on a plan with a maintainer before you write more than 500.
 - Record unrelated finds in an issue or in a list for a maintainer. Do not add them to the PR, and do not open more PRs for them. Report a security problem to a maintainer in private, never in a public issue or PR.
 - Do not add a public API, a setting, or a behavior change that goes beyond the agreed problem. Name each one in the description.
-- Branch from `main`, unless the PR is stacked on another PR or follows up on one. Stack at most two PRs, and state the merge order.
+- Fetch first, then start the branch from `origin/main`. A stacked or follow-up PR starts from its parent PR's branch instead. Stack at most two PRs, and state the merge order.
 
 **Approach**
 
@@ -25,7 +25,7 @@ Meet the scope, approach, and proof points before you mark a PR ready for review
 
 **Proof**
 
-- For a bug fix, add a test that fails on `main` and passes with the fix.
+- For a bug fix, add a test that fails on the PR's base branch and passes with the fix.
 - For a performance change, give the numbers from before and after. For a visible change, use it in the running app and add a screenshot.
 - All checks pass, and the branch has no conflicts with its base.
 
@@ -133,7 +133,7 @@ tests/                         # C# tests and HTTP samples
 - Use short sentences, common words, and one idea per sentence, in the spirit of ASD-STE100 (Simplified Technical English). Put deep technical detail in a collapsed `<details>` block.
 - Leave out file lists, implementation narration, test inventories, and per-review-round history. After review rounds, rewrite the description to match the current state instead of appending to it.
 - Use `feature/` for feature branch names and `issue/` for bug fix or issue branch names; keep PR titles neutral and project-facing, and do not add tool or automation branding or session links unless the user explicitly asks for it.
-- Before creating a PR branch, fetch the default branch and branch from `origin/main` (or the repository default), never from a detached or unknown worktree `HEAD`. Before pushing a long-running change, fetch again and rebase if the base branch moved.
+- Follow the branch rule in the [Pull Request Bar](#pull-request-bar), and never branch from a detached or unknown worktree `HEAD`. Before pushing a long-running change, fetch again and rebase if the base branch moved.
 - Keep descriptions concise: what changed, why, affected APIs/behaviors, verification, and breaking changes.
 - In isolated worktrees, Git metadata and GitHub network checks may be unavailable. Retry from an environment with normal repository and network access before declaring credentials or the repository blocked.
 
