@@ -1,3 +1,4 @@
+using System.Runtime.ExceptionServices;
 using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Models.WorkItems;
@@ -44,6 +45,7 @@ public class RateNotificationService(IQueue<WorkItemData> workItemQueue, ICacheC
         var utcNow = timeProvider.GetUtcNow().UtcDateTime;
         var rules = project.NotificationSettings
             .SelectMany(settings => settings.Value.RateNotifications ?? Enumerable.Empty<RateNotification>(), (settings, rule) => (UserId: settings.Key, Rule: rule));
+        ExceptionDispatchInfo? queueFailure = null;
 
         foreach (var group in rules.GroupBy(r => r.Rule.Events))
         {
@@ -77,14 +79,16 @@ public class RateNotificationService(IQueue<WorkItemData> workItemQueue, ICacheC
                         ReachedUtc = utcNow
                     });
                 }
-                catch
+                catch (Exception ex)
                 {
-                    // Let the next event queue the rule.
+                    // Let the next event queue the rule. These events are never checked again, so the other rules must still count them.
                     await cacheClient.RemoveAsync(queuedKey);
-                    throw;
+                    queueFailure ??= ExceptionDispatchInfo.Capture(ex);
                 }
             }
         }
+
+        queueFailure?.Throw();
     }
 
     /// <summary>
