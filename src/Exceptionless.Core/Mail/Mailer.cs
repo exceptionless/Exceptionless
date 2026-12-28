@@ -318,6 +318,10 @@ public class Mailer : IMailer
 
     public async Task SendRateNotificationAsync(User user, Project project, RateNotification rule, long eventCount, DateTime reachedUtc)
     {
+        ArgumentNullException.ThrowIfNull(user);
+        ArgumentNullException.ThrowIfNull(project);
+        ArgumentNullException.ThrowIfNull(rule);
+
         bool isErrors = rule.Events is RateNotificationEvents.Errors;
         const string template = "rate-notification";
         string subject = $"[{project.Name}] {FormatCount(eventCount)} in {rule.WindowMinutes} minutes";
