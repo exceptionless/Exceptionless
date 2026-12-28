@@ -477,6 +477,33 @@ public class AdminEndpointTests : IntegrationTestsBase
     }
 
     [Fact]
+    public async Task TrialSettingsAsync_NoBlockedDomains_DoesNotRestoreDefaults()
+    {
+        // Arrange
+        var updated = await SendRequestAsAsync<TrialSettings>(request => request
+            .Put()
+            .AsGlobalAdminUser()
+            .AppendPaths("admin", "trial-settings")
+            // The test client leaves out empty lists, so send the JSON that the browser sends.
+            .Content("{\"blocked_email_domains\":[]}", "application/json")
+            .StatusCodeShouldBeOk());
+        Assert.NotNull(updated);
+        Assert.Empty(updated.BlockedEmailDomains);
+        await _cache.RemoveAllAsync();
+
+        // Act
+        var settings = await SendRequestAsAsync<TrialSettings>(request => request
+            .AsGlobalAdminUser()
+            .AppendPaths("admin", "trial-settings")
+            .StatusCodeShouldBeOk());
+
+        // Assert
+        Assert.NotNull(settings);
+        Assert.False(settings.IsDefault);
+        Assert.Empty(settings.BlockedEmailDomains);
+    }
+
+    [Fact]
     public async Task TrialSettingsAsync_InvalidDomain_ReturnsUnprocessableEntity()
     {
         // Arrange
