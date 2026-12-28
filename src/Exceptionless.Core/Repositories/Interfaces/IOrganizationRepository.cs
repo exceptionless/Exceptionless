@@ -13,5 +13,10 @@ public interface IOrganizationRepository : ISearchableRepository<Organization>
     Task<FindResults<Organization>> GetByFilterAsync(AppFilter systemFilter, string? userFilter, string? sort, CommandOptionsDescriptor<Organization>? options = null);
     Task<FindResults<Organization>> GetByCriteriaAsync(string? criteria, CommandOptionsDescriptor<Organization> options, OrganizationSortBy sortBy, bool? paid = null, bool? suspended = null);
     Task<BillingPlanStats> GetBillingPlanStatsAsync();
+
+    /// <summary>
+    /// Sets one data key without saving the rest of the organization. A null value removes the key. Keys ignore case.
+    /// The passed organization is not updated. Hold the organization lock so overlapping writes can't cache an older version.
+    /// </summary>
     Task SetDataAsync(Organization organization, string key, string? value);
 }
