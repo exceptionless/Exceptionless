@@ -855,6 +855,27 @@ public sealed class EventPipelineTests : IntegrationTestsBase
     }
 
     [Fact]
+    public async Task ProcessBatchAsync_StackIsLocked_WaitsOnceForAllItsEvents()
+    {
+        // Arrange
+        var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
+        var project = _projectData.GenerateSampleProject();
+        var lockProvider = new Mock<ILockProvider>();
+        var action = ActivatorUtilities.CreateInstance<AssignToStackAction>(GetService<IServiceProvider>(), lockProvider.Object);
+        var contexts = Enumerable.Range(0, 3)
+            .Select(_ => _eventData.GenerateEvent(organizationId: organization.Id, projectId: project.Id, occurrenceDate: TimeProvider.GetUtcNow(), generateTags: false, generateData: false, type: Event.KnownTypes.Log, source: "locked"))
+            .Select(ev => new EventContext(ev, organization, project))
+            .ToList();
+
+        // Act
+        await action.ProcessBatchAsync(contexts);
+
+        // Assert
+        Assert.All(contexts, c => Assert.StartsWith("Unable to create new stack", c.ErrorMessage, StringComparison.Ordinal));
+        lockProvider.Verify(p => p.TryAcquireAsync(It.IsAny<string>(), It.IsAny<TimeSpan?>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
     public async Task ProcessBatchAsync_StacksCannotBeSaved_StopsCreatingStacks()
     {
         // Arrange

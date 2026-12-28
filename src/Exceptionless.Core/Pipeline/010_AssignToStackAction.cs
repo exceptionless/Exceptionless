@@ -44,17 +44,26 @@ public class AssignToStackAction : EventPipelineActionBase
         var creationErrors = new ConcurrentQueue<Exception>();
         await CreateMissingStacksAsync(contexts, creationErrors);
 
+        var failedContexts = new Dictionary<string, EventContext>();
         foreach (var ctx in contexts)
         {
             if (String.IsNullOrEmpty(ctx.Event.StackId))
             {
                 if (stacksBySignatureHash.TryGetValue(ctx.SignatureHash!, out var value))
                     ctx.Stack = value.Stack;
+                else if (failedContexts.TryGetValue(ctx.SignatureHash!, out var failed))
+                    ctx.SetError(failed.ErrorMessage!, failed.Exception); // Waiting for the same lock with every event could take longer than the queue holds this post for us.
                 else if (ctx is { Stack: null, HasError: false })
-                    await CreateStackAsync(ctx, creationErrors); // The first event with this signature could not create the stack, so try again.
+                    await CreateStackAsync(ctx, creationErrors); // The first event with this signature was invalid, so try again.
 
                 if (ctx.Stack is null)
+                {
+                    // An invalid event says nothing about the next event with the same signature.
+                    if (ctx.Exception is not MiniValidatorException)
+                        failedContexts.TryAdd(ctx.SignatureHash!, ctx);
+
                     continue;
+                }
             }
             else
             {
