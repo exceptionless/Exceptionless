@@ -932,7 +932,10 @@ public sealed class EventPipelineTests : IntegrationTestsBase
             .Returns<string, TimeSpan?, bool, CancellationToken>((resource, expires, releaseOnDispose, cancellationToken) => String.Equals(resource, lockedStack, StringComparison.Ordinal)
                 ? Task.FromResult<ILock?>(null)
                 : innerLockProvider.TryAcquireAsync(resource, expires, releaseOnDispose, cancellationToken));
-        var action = new AssignToStackAction(_stackRepository, GetService<FormattingPluginManager>(), GetService<IMessagePublisher>(), GetService<AppOptions>(), lockProvider.Object, Log);
+        var formatting = GetService<FormattingPluginManager>();
+        var publisher = GetService<IMessagePublisher>();
+        var options = GetService<AppOptions>();
+        var action = new AssignToStackAction(_stackRepository, formatting, publisher, options, lockProvider.Object, Log);
         var contexts = new[] { "locked", "valid" }
             .Select(source => _eventData.GenerateEvent(organizationId: organization.Id, projectId: project.Id, occurrenceDate: TimeProvider.GetUtcNow(), generateTags: false, generateData: false, type: Event.KnownTypes.Log, source: source))
             .Select(ev => new EventContext(ev, organization, project))
