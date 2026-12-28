@@ -369,7 +369,7 @@ public class AdminEndpointTests : IntegrationTestsBase
         var settingsService = GetService<SystemSettingsService>();
         await settingsService.UpdateAsync(TestConstants.UserId, s => s.EventSubmissionEnabled = false);
         var cache = Assert.IsType<InMemoryCacheClient>(_cache);
-        string cacheKey = cache.Keys.Single(k => k.EndsWith($"SystemSettings:{SystemSettings.DefaultId}", StringComparison.Ordinal));
+        string cacheKey = cache.Keys.Single(k => k.EndsWith("SystemSettings:current", StringComparison.Ordinal));
         await cache.SetAsync<ICollection<FindHit<SystemSettings>>>(cacheKey, [new FindHit<SystemSettings>(SystemSettings.DefaultId, new SystemSettings(), 0)]);
 
         // Act

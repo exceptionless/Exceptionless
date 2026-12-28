@@ -9,6 +9,9 @@ namespace Exceptionless.Core.Repositories;
 
 public sealed class SystemSettingsRepository : RepositoryBase<SystemSettings>, ISystemSettingsRepository
 {
+    private const string CurrentCacheKey = "current";
+    private static readonly TimeSpan CurrentCacheDuration = TimeSpan.FromMinutes(5);
+
     public SystemSettingsRepository(ExceptionlessElasticConfiguration configuration, MiniValidationValidator validator, AppOptions options)
         : base(configuration.SystemSettings, validator, options)
     {
@@ -17,24 +20,17 @@ public sealed class SystemSettingsRepository : RepositoryBase<SystemSettings>, I
 
     public async Task<SystemSettings?> GetCurrentAsync()
     {
-        // GetByIdAsync ignores a cached entry without a document, so it would ask Elasticsearch every time while no settings are saved.
-        try
-        {
-            var cachedHits = await Cache.GetAsync<ICollection<FindHit<SystemSettings>>>(SystemSettings.DefaultId);
-            if (cachedHits is { HasValue: true, IsNull: false })
-                return cachedHits.Value.FirstOrDefault()?.Document;
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Error getting cached system settings: {Message}", ex.Message);
-        }
+        // Use a separate cache key, because the entry of GetByIdAsync does not remember that no settings are saved.
+        var cachedHits = await GetCachedFindHit(new CommandOptions().CacheKey(CurrentCacheKey));
+        if (cachedHits is not null)
+            return cachedHits.FirstOrDefault()?.Document;
 
         var settings = await GetByIdAsync(SystemSettings.DefaultId, o => o.Cache(false));
 
-        // Add the entry here instead of with Cache(), which would replace newer settings that somebody saved in the meantime.
         try
         {
-            await Cache.AddAsync<ICollection<FindHit<SystemSettings>>>(SystemSettings.DefaultId, [new FindHit<SystemSettings>(SystemSettings.DefaultId, settings, 0)], TimeSpan.FromMinutes(5));
+            // Only add the entry if there is none. Newer settings may have been saved while these were loading.
+            await Cache.AddAsync(CurrentCacheKey, ToCacheEntry(settings), CurrentCacheDuration);
         }
         catch (Exception ex)
         {
@@ -42,5 +38,19 @@ public sealed class SystemSettingsRepository : RepositoryBase<SystemSettings>, I
         }
 
         return settings;
+    }
+
+    protected override async Task InvalidateCacheAsync(IReadOnlyCollection<ModifiedDocument<SystemSettings>> documents, ChangeType? changeType = null)
+    {
+        await base.InvalidateCacheAsync(documents, changeType);
+
+        // Replace the entry instead of removing it, so a read that started before this change can't add the old settings again.
+        foreach (var document in documents)
+            await Cache.SetAsync(CurrentCacheKey, ToCacheEntry(changeType is ChangeType.Removed ? null : document.Value), CurrentCacheDuration);
+    }
+
+    private static ICollection<FindHit<SystemSettings>> ToCacheEntry(SystemSettings? settings)
+    {
+        return settings is null ? [] : [new FindHit<SystemSettings>(settings.Id, settings, 0)];
     }
 }

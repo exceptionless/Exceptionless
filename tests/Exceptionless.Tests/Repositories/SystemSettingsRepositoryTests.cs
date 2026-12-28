@@ -45,6 +45,38 @@ public sealed class SystemSettingsRepositoryTests : IntegrationTestsBase
     }
 
     [Fact]
+    public async Task GetCurrentAsync_SettingsSaved_ReturnsNewSettingsFromCache()
+    {
+        // Arrange
+        var cache = Assert.IsType<InMemoryCacheClient>(GetService<ICacheClient>());
+        await _repository.GetCurrentAsync();
+
+        // Act
+        await GetService<SystemSettingsService>().UpdateAsync(TestConstants.UserId, s => s.EventSubmissionEnabled = false);
+        long writes = cache.Writes;
+        var settings = await _repository.GetCurrentAsync();
+        long writesWhenCached = cache.Writes - writes;
+
+        // Assert
+        Assert.NotNull(settings);
+        Assert.False(settings.EventSubmissionEnabled);
+        Assert.Equal(0, writesWhenCached);
+    }
+
+    [Fact]
+    public async Task GetCurrentAsync_SettingsRemoved_ReturnsNull()
+    {
+        // Arrange
+        await GetService<SystemSettingsService>().UpdateAsync(TestConstants.UserId, s => s.EventSubmissionEnabled = false);
+
+        // Act
+        await _repository.RemoveAsync(SystemSettings.DefaultId);
+
+        // Assert
+        Assert.Null(await _repository.GetCurrentAsync());
+    }
+
+    [Fact]
     public async Task GetCurrentAsync_CacheUnavailable_ReturnsSavedSettings()
     {
         // Arrange
