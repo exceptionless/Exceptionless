@@ -1,7 +1,6 @@
 using System.Security.Claims;
 using Exceptionless.Core;
 using Exceptionless.Core.Authentication;
-using Exceptionless.Core.Configuration;
 using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Mail;
 using Exceptionless.Core.Models;

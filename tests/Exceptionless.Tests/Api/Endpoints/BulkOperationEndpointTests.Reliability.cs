@@ -1,5 +1,5 @@
-using Exceptionless.Core.Configuration;
 using System.Collections.Concurrent;
+using Exceptionless.Core.Configuration;
 using Exceptionless.Core.Messaging.Models;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Models.BackgroundTasks;
@@ -13,18 +13,15 @@ using Exceptionless.Core.Services.BulkOperations;
 using Exceptionless.Core.Utility;
 using Exceptionless.Tests.Extensions;
 using Exceptionless.Web.Models;
+using Foundatio.Caching;
 using Foundatio.Jobs;
+using Foundatio.Lock;
 using Foundatio.Messaging;
 using Foundatio.Queues;
 using Foundatio.Repositories;
-using Foundatio.Repositories.Models;
-using Foundatio.Repositories.Options;
 using Foundatio.Repositories.Utility;
-using Foundatio.Serializer;
-using Foundatio.Caching;
-using Foundatio.Lock;
 using Foundatio.Resilience;
-using Microsoft.Extensions.Logging;
+using Foundatio.Serializer;
 using Moq;
 using Xunit;
 

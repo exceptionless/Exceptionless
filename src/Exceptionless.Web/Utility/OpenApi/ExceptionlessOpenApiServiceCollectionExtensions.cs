@@ -1,5 +1,3 @@
-using Microsoft.Extensions.DependencyInjection;
-
 namespace Exceptionless.Web.Utility.OpenApi;
 
 internal static class ExceptionlessOpenApiServiceCollectionExtensions

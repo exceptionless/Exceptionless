@@ -1,7 +1,6 @@
 using System.Net;
 using System.Text.Json;
 using Exceptionless.Core.Extensions;
-using Exceptionless.Core.Jobs;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Repositories;
 using Exceptionless.Core.Utility;

@@ -4,8 +4,6 @@ using System.Reflection.Emit;
 using Exceptionless.Web.Api.Filters;
 using Exceptionless.Web.Api.Results;
 using Foundatio.Mediator;
-using Microsoft.AspNetCore.Http;
-using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace Exceptionless.Tests.Api.Filters;
