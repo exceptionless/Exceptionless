@@ -21,21 +21,22 @@ public sealed class GeoPlugin : EventProcessorPluginBase
 
     public override Task EventBatchProcessingAsync(ICollection<EventContext> contexts)
     {
-        var geoGroups = contexts.GroupBy(c => c.Event.Geo);
+        // The events can come from several posts.
+        var geoGroups = contexts.GroupBy(c => (c.Event.Geo, c.EventPostInfo?.IpAddress));
 
         var tasks = new List<Task>();
         foreach (var group in geoGroups)
         {
-            if (GeoResult.TryParse(group.Key, out var result) && result is not null && result.IsValid())
+            if (GeoResult.TryParse(group.Key.Geo, out var result) && result is not null && result.IsValid())
             {
                 group.ForEach(c => UpdateGeoAndLocation(c.Event, result, false));
                 continue;
             }
 
             // The geo coordinates are all the same, set the location from the result of any of the ip addresses.
-            if (!String.IsNullOrEmpty(group.Key))
+            if (!String.IsNullOrEmpty(group.Key.Geo))
             {
-                var ips = group.SelectMany(c => c.Event.GetIpAddresses(_serializer, _logger)).Union(new[] { group.First().EventPostInfo?.IpAddress }).Distinct().ToList();
+                var ips = group.SelectMany(c => c.Event.GetIpAddresses(_serializer, _logger)).Union(new[] { group.Key.IpAddress }).Distinct().ToList();
                 if (ips.Count > 0)
                     tasks.Add(UpdateGeoInformationAsync(group, ips));
                 continue;

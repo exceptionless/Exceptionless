@@ -15,23 +15,31 @@ public sealed class SubmissionClientPlugin : EventProcessorPluginBase
     {
         contexts.ForEach(c => c.Event.Data?.Remove(Event.KnownDataKeys.SubmissionClient));
 
-        var firstContext = contexts.FirstOrDefault();
-        var epi = firstContext?.EventPostInfo;
-        if (epi is null)
-            return Task.CompletedTask;
+        // The events can come from several posts.
+        foreach (var clientContexts in contexts.GroupBy(c => (IpAddress: c.IncludePrivateInformation ? c.EventPostInfo?.IpAddress : null, c.EventPostInfo?.UserAgent)))
+        {
+            var submissionClient = CreateSubmissionClient(clientContexts.Key.IpAddress, clientContexts.Key.UserAgent);
+            if (submissionClient is not null)
+                clientContexts.ForEach(c => c.Event.SetSubmissionClient(submissionClient));
+        }
 
-        bool hasIpAddress = firstContext!.IncludePrivateInformation && !String.IsNullOrEmpty(epi.IpAddress);
-        bool hasUserAgent = !String.IsNullOrEmpty(epi.UserAgent);
+        return Task.CompletedTask;
+    }
+
+    private static SubmissionClient? CreateSubmissionClient(string? ipAddress, string? userAgent)
+    {
+        bool hasIpAddress = !String.IsNullOrEmpty(ipAddress);
+        bool hasUserAgent = !String.IsNullOrEmpty(userAgent);
         if (!hasIpAddress && !hasUserAgent)
-            return Task.CompletedTask;
+            return null;
 
         var submissionClient = new SubmissionClient();
         if (hasIpAddress)
-            submissionClient.IpAddress = !epi.IpAddress.IsLocalHost() ? epi.IpAddress!.Trim() : "127.0.0.1";
+            submissionClient.IpAddress = !ipAddress.IsLocalHost() ? ipAddress!.Trim() : "127.0.0.1";
 
         if (hasUserAgent)
         {
-            string[] parts = epi.UserAgent!.Split(new[] { '/' }, StringSplitOptions.RemoveEmptyEntries);
+            string[] parts = userAgent!.Split(new[] { '/' }, StringSplitOptions.RemoveEmptyEntries);
             if (parts.Length == 2 && Version.TryParse(parts[1], out var version))
             {
                 submissionClient.UserAgent = parts[0].Trim().ToLowerInvariant();
@@ -39,11 +47,10 @@ public sealed class SubmissionClientPlugin : EventProcessorPluginBase
             }
             else
             {
-                submissionClient.UserAgent = epi.UserAgent.Trim().ToLowerInvariant();
+                submissionClient.UserAgent = userAgent.Trim().ToLowerInvariant();
             }
         }
 
-        contexts.ForEach(c => c.Event.SetSubmissionClient(submissionClient));
-        return Task.CompletedTask;
+        return submissionClient;
     }
 }
