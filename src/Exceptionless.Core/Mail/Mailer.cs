@@ -272,6 +272,10 @@ public class Mailer : IMailer
 
     public async Task SendOrganizationBudgetAlertAsync(User user, Organization organization, OrganizationBudgetAlert alert)
     {
+        ArgumentNullException.ThrowIfNull(user);
+        ArgumentNullException.ThrowIfNull(organization);
+        ArgumentNullException.ThrowIfNull(alert);
+
         const string template = "organization-budget-alert";
         string subject = $"[{organization.Name}] Budget Alert: {alert.Threshold}% of monthly event allowance used";
         var message = new OrganizationBudgetAlertEmail(
