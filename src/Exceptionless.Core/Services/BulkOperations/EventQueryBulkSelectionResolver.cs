@@ -8,10 +8,7 @@ using Exceptionless.Core.Repositories.Configuration;
 using Exceptionless.Core.Repositories.Options;
 using Exceptionless.Core.Repositories.Queries;
 using Foundatio.Repositories;
-using Foundatio.Repositories.Elasticsearch.Extensions;
 using Exceptionless.Core.Repositories.Base;
-using Foundatio.Repositories.Extensions;
-using Foundatio.Repositories.Models;
 using Foundatio.Repositories.Options;
 using Foundatio.Serializer;
 

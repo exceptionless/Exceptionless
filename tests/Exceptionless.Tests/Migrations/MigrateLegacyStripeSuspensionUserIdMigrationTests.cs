@@ -7,7 +7,6 @@ using Exceptionless.Core.Repositories.Configuration;
 using Foundatio.Lock;
 using Foundatio.Repositories;
 using Foundatio.Repositories.Migrations;
-using Foundatio.Repositories.Utility;
 using Foundatio.Utility;
 using Exceptionless.Tests.Utility;
 using Xunit;

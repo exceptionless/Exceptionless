@@ -13,7 +13,6 @@ using McSherry.SemanticVersioning;
 using Foundatio.Repositories;
 using Foundatio.Repositories.Models;
 using System.Reflection;
-using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using DataDictionary = Exceptionless.Core.Models.DataDictionary;
 

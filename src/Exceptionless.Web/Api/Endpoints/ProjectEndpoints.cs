@@ -1,6 +1,5 @@
 using Exceptionless.Core.Authorization;
 using Exceptionless.Core.Models;
-using Exceptionless.Core.Models.WorkItems;
 using Exceptionless.Core.Extensions;
 using Exceptionless.Web.Api.Filters;
 using Exceptionless.Web.Api.Infrastructure;

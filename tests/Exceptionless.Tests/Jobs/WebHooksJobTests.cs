@@ -17,7 +17,6 @@ using Foundatio.Queues;
 using Foundatio.Repositories;
 using Foundatio.Resilience;
 using Foundatio.Serializer;
-using Microsoft.AspNetCore.Http;
 using Moq;
 using OpenTelemetry;
 using OpenTelemetry.Trace;

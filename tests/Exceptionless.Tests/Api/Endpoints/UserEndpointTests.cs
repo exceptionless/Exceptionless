@@ -18,7 +18,6 @@ using Exceptionless.Web.Models.OAuth;
 using Exceptionless.Web.Utility;
 using FluentRest;
 using Foundatio.Repositories;
-using Foundatio.Repositories.Models;
 using Foundatio.Repositories.Utility;
 using Xunit;
 

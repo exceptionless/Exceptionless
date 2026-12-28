@@ -2,7 +2,6 @@ using Exceptionless.Core.Authorization;
 using Exceptionless.Web.Api.Filters;
 using Exceptionless.Web.Api.Results;
 using Exceptionless.Web.Models;
-using Exceptionless.Web.Utility;
 using Exceptionless.Web.Utility.OpenApi;
 using Foundatio.Mediator;
 using Microsoft.AspNetCore.Mvc;

@@ -3,7 +3,6 @@ using Exceptionless.Core.Authorization;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Repositories.Queries;
 using Exceptionless.Web.Api.Infrastructure;
-using Microsoft.AspNetCore.Http;
 using Xunit;
 
 namespace Exceptionless.Tests.Api.Infrastructure;

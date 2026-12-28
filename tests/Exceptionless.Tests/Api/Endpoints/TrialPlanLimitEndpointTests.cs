@@ -7,7 +7,6 @@ using Exceptionless.Core.Utility;
 using Exceptionless.Tests.Utility;
 using Exceptionless.Tests.Extensions;
 using Foundatio.Repositories;
-using FluentRest;
 using Xunit;
 
 namespace Exceptionless.Tests.Api.Endpoints;

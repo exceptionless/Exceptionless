@@ -1,6 +1,5 @@
 using Elastic.Clients.Elasticsearch.Mapping;
 using Exceptionless.Core.Migrations;
-using Exceptionless.Core.Billing;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Repositories;
 using Exceptionless.Core.Repositories.Configuration;

@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Text.Json;
-using Exceptionless.Core;
 using Exceptionless.Core.Authorization;
 using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Serialization;

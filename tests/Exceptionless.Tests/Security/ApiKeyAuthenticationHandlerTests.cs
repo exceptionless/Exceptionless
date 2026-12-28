@@ -14,7 +14,6 @@ using Foundatio.Lock;
 using Foundatio.Repositories;
 using Foundatio.Repositories.Options;
 using Microsoft.AspNetCore.Authentication;
-using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Options;
 using Moq;
 using Xunit;

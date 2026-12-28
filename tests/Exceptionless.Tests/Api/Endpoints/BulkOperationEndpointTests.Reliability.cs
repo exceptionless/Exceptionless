@@ -17,14 +17,11 @@ using Foundatio.Jobs;
 using Foundatio.Messaging;
 using Foundatio.Queues;
 using Foundatio.Repositories;
-using Foundatio.Repositories.Models;
-using Foundatio.Repositories.Options;
 using Foundatio.Repositories.Utility;
 using Foundatio.Serializer;
 using Foundatio.Caching;
 using Foundatio.Lock;
 using Foundatio.Resilience;
-using Microsoft.Extensions.Logging;
 using Moq;
 using Xunit;
 

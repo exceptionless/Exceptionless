@@ -8,7 +8,6 @@ using System.Text.RegularExpressions;
 using Exceptionless.Core.Authorization;
 using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Models;
-using Exceptionless.Core.Models.Data;
 using Exceptionless.Core.Queries.Validation;
 using Exceptionless.Core.Repositories;
 using Exceptionless.Core.Repositories.Configuration;
@@ -21,10 +20,8 @@ using Exceptionless.Web.Assistant;
 using Foundatio.Mediator;
 using Foundatio.Repositories;
 using Foundatio.Repositories.Elasticsearch.Extensions;
-using Foundatio.Repositories.Extensions;
 using Foundatio.Repositories.Models;
 using Foundatio.Serializer;
-using Microsoft.Extensions.Logging;
 using ModelContextProtocol.Server;
 
 namespace Exceptionless.Web.Mcp;

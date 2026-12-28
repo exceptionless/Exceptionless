@@ -1,7 +1,6 @@
 using Elastic.Clients.Elasticsearch.Mapping;
 using Exceptionless.Core.Migrations;
 using Exceptionless.Core.Repositories.Configuration;
-using Foundatio.Lock;
 using Foundatio.Repositories.Migrations;
 using Foundatio.Utility;
 using Xunit;
