@@ -29,6 +29,8 @@ public class BudgetAlertService(IQueue<WorkItemData> workItemQueue, ICacheClient
     /// </summary>
     public async Task EnqueueDueAlertAsync(Organization organization)
     {
+        ArgumentNullException.ThrowIfNull(organization);
+
         try
         {
             if (await GetDueAlertAsync(organization) is not null)
@@ -45,6 +47,8 @@ public class BudgetAlertService(IQueue<WorkItemData> workItemQueue, ICacheClient
     /// </summary>
     public async Task<OrganizationBudgetAlert?> GetDueAlertAsync(Organization organization)
     {
+        ArgumentNullException.ThrowIfNull(organization);
+
         int eventLimit = organization.GetMaxEventsPerMonthWithBonus(timeProvider);
         if (eventLimit <= 0)
             return null;
@@ -68,16 +72,27 @@ public class BudgetAlertService(IQueue<WorkItemData> workItemQueue, ICacheClient
 
     public Task<bool> IsSentToUserAsync(string organizationId, OrganizationBudgetAlert alert, string userId)
     {
+        ArgumentException.ThrowIfNullOrEmpty(organizationId);
+        ArgumentNullException.ThrowIfNull(alert);
+        ArgumentException.ThrowIfNullOrEmpty(userId);
+
         return IsSentAsync(GetSentKey(organizationId, alert.MonthUtc, userId), alert);
     }
 
     public Task MarkSentToUserAsync(string organizationId, OrganizationBudgetAlert alert, string userId)
     {
+        ArgumentException.ThrowIfNullOrEmpty(organizationId);
+        ArgumentNullException.ThrowIfNull(alert);
+        ArgumentException.ThrowIfNullOrEmpty(userId);
+
         return cacheClient.SetAsync(GetSentKey(organizationId, alert.MonthUtc, userId), alert, _sentMarkerLifetime);
     }
 
     public Task MarkSentAsync(string organizationId, OrganizationBudgetAlert alert)
     {
+        ArgumentException.ThrowIfNullOrEmpty(organizationId);
+        ArgumentNullException.ThrowIfNull(alert);
+
         return cacheClient.SetAsync(GetSentKey(organizationId, alert.MonthUtc), alert, _sentMarkerLifetime);
     }
 
