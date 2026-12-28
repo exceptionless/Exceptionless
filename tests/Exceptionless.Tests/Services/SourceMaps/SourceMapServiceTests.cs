@@ -13,8 +13,6 @@ using Foundatio.Caching;
 using Foundatio.Lock;
 using Foundatio.Serializer;
 using Foundatio.Storage;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.Logging;
 using Xunit;
 
 namespace Exceptionless.Tests.Services.SourceMaps;

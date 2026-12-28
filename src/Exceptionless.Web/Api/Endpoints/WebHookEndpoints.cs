@@ -5,12 +5,11 @@ using Exceptionless.Core.Models;
 using Exceptionless.Web.Api.Filters;
 using Exceptionless.Web.Api.Results;
 using Exceptionless.Web.Models;
-using Exceptionless.Web.Utility;
-using Foundatio.Mediator;
-using HttpIResult = Microsoft.AspNetCore.Http.IResult;
-using Microsoft.AspNetCore.Mvc;
-using WebHookMessages = Exceptionless.Web.Api.Messages;
 using Exceptionless.Web.Utility.OpenApi;
+using Foundatio.Mediator;
+using Microsoft.AspNetCore.Mvc;
+using HttpIResult = Microsoft.AspNetCore.Http.IResult;
+using WebHookMessages = Exceptionless.Web.Api.Messages;
 
 namespace Exceptionless.Web.Api.Endpoints;
 
@@ -29,13 +28,16 @@ public static class WebHookEndpoints
         .Produces<IReadOnlyCollection<WebHook>>()
         .ProducesProblem(StatusCodes.Status404NotFound)
         .WithSummary("Get by project")
-        .WithMetadata(new EndpointDocumentation {
-            ParameterDescriptions = new() {
+        .WithMetadata(new EndpointDocumentation
+        {
+            ParameterDescriptions = new()
+            {
                 ["projectId"] = "The identifier of the project.",
                 ["page"] = "The page parameter is used for pagination. This value must be greater than 0.",
                 ["limit"] = "A limit on the number of objects to be returned. Limit can range between 1 and 100 items.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["404"] = "The project could not be found.",
             }
         });
@@ -47,11 +49,14 @@ public static class WebHookEndpoints
         .Produces<WebHook>()
         .ProducesProblem(StatusCodes.Status404NotFound)
         .WithSummary("Get by id")
-        .WithMetadata(new EndpointDocumentation {
-            ParameterDescriptions = new() {
+        .WithMetadata(new EndpointDocumentation
+        {
+            ParameterDescriptions = new()
+            {
                 ["id"] = "The identifier of the web hook.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["404"] = "The web hook could not be found.",
             }
         });
@@ -70,9 +75,11 @@ public static class WebHookEndpoints
         .ProducesProblem(StatusCodes.Status400BadRequest)
         .ProducesProblem(StatusCodes.Status409Conflict)
         .WithSummary("Create")
-        .WithMetadata(new EndpointDocumentation {
+        .WithMetadata(new EndpointDocumentation
+        {
             RequestBodyDescription = "The web hook.",
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["201"] = "Created",
                 ["400"] = "An error occurred while creating the web hook.",
                 ["409"] = "The web hook already exists.",
@@ -87,11 +94,14 @@ public static class WebHookEndpoints
         .ProducesProblem(StatusCodes.Status404NotFound)
         .ProducesProblem(StatusCodes.Status500InternalServerError)
         .WithSummary("Remove")
-        .WithMetadata(new EndpointDocumentation {
-            ParameterDescriptions = new() {
+        .WithMetadata(new EndpointDocumentation
+        {
+            ParameterDescriptions = new()
+            {
                 ["ids"] = "A comma-delimited list of web hook identifiers.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["202"] = "Accepted",
                 ["400"] = "One or more validation errors occurred.",
                 ["404"] = "One or more web hooks were not found.",

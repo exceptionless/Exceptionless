@@ -1,7 +1,6 @@
 using System.Net.Sockets;
 using Exceptionless.Core.Utility;
 using Foundatio.Xunit;
-using Microsoft.Extensions.Logging;
 using Moq;
 using Moq.Protected;
 using Xunit;

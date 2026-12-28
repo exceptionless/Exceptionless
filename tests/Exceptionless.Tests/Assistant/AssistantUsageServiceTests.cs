@@ -11,7 +11,6 @@ using Foundatio.Messaging;
 using Foundatio.Resilience;
 using Foundatio.Serializer;
 using Foundatio.Xunit;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
 using Xunit;

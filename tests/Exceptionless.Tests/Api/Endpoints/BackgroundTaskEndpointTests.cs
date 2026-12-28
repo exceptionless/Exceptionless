@@ -6,7 +6,6 @@ using Exceptionless.Core.Services.BackgroundTasks;
 using Exceptionless.Core.Utility;
 using Exceptionless.Tests.Extensions;
 using Exceptionless.Tests.Hubs;
-using Exceptionless.Tests.Utility;
 using Exceptionless.Web.Api.Results;
 using Exceptionless.Web.Hubs;
 using Exceptionless.Web.Models;
