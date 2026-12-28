@@ -46,7 +46,7 @@ public class SampleEventsAction(UsageService usageService, ICacheClient cacheCli
                 bool isStored = used < eventLimit / 2
                     || IsImportant(ctx)
                     || (IsNotificationPending(ctx) && pendingStacks.Add(ctx.Event.StackId))
-                    || (used < eventLimit * 3 / 4 && Random.Shared.Next(SampleInterval) == 0);
+                    || (used < eventLimit * 3 / 4 && Random.Shared.Next(SampleInterval) is 0);
                 if (isStored)
                     used++;
                 else
