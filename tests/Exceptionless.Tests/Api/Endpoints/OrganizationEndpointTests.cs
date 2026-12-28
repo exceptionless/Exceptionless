@@ -17,6 +17,7 @@ using Exceptionless.Web.Models;
 using Exceptionless.Web.Utility;
 using FluentRest;
 using Foundatio.Caching;
+using Foundatio.Lock;
 using Foundatio.Repositories;
 using Foundatio.Repositories.Elasticsearch;
 using Foundatio.Repositories.Models;
@@ -53,6 +54,7 @@ public sealed class OrganizationEndpointTests : IntegrationTestsBase
     {
         base.RegisterServices(services);
         services.ReplaceSingleton<IStripeBillingClient, FakeStripeBillingClient>();
+        services.ReplaceSingleton<ILockProvider>(s => new ImmediateDeadlineLockProvider(s.GetRequiredService<CacheLockProvider>()));
     }
 
     private async Task WithBillingEnabledAsync(Func<Task> action)
@@ -285,6 +287,75 @@ public sealed class OrganizationEndpointTests : IntegrationTestsBase
         var cached = await GetService<ICacheClient>().GetAsync<ICollection<FindHit<Organization>>>($"{nameof(Organization)}:{SampleDataService.TEST_ORG_ID}");
         Assert.True(cached.HasValue);
         Assert.Equal(value, Assert.Single(cached.Value).Document?.Data?.GetValueOrDefault(key));
+    }
+
+    [Fact]
+    public async Task SetDataAsync_WhenOrganizationStaysLocked_ReturnsConflict()
+    {
+        // Arrange
+        await using var organizationLock = await _billingManager.TryAcquireOrganizationLockAsync(SampleDataService.TEST_ORG_ID);
+        Assert.NotNull(organizationLock);
+        var lockProvider = Assert.IsType<ImmediateDeadlineLockProvider>(GetService<ILockProvider>());
+        lockProvider.IsEnabled = true;
+
+        // Act
+        var responses = await Task.WhenAll(
+            SendRequestAsync(r => r
+                .AsTestOrganizationUser()
+                .Post()
+                .AppendPaths("organizations", SampleDataService.TEST_ORG_ID, "data", "billing_name")
+                .Content(new ValueFromBody<string>("Acme"))
+                .ExpectedStatus(HttpStatusCode.Conflict)
+            ),
+            SendRequestAsync(r => r
+                .AsTestOrganizationUser()
+                .Delete()
+                .AppendPaths("organizations", SampleDataService.TEST_ORG_ID, "data", "billing_name")
+                .ExpectedStatus(HttpStatusCode.Conflict)
+            ));
+
+        // Assert
+        Assert.All(responses, response => Assert.Equal(HttpStatusCode.Conflict, response.StatusCode));
+    }
+
+    [Fact]
+    public async Task SetDataAsync_WithoutOrganizationAccess_DoesNotChangeData()
+    {
+        // Arrange
+        const string key = "billing_name";
+        await SendRequestAsync(r => r
+            .AsTestOrganizationUser()
+            .Post()
+            .AppendPaths("organizations", SampleDataService.TEST_ORG_ID, "data", key)
+            .Content(new ValueFromBody<string>("Acme"))
+            .StatusCodeShouldBeOk()
+        );
+
+        // Act
+        await SendRequestAsync(r => r
+            .AsFreeOrganizationUser()
+            .Post()
+            .AppendPaths("organizations", SampleDataService.TEST_ORG_ID, "data", key)
+            .Content(new ValueFromBody<string>("Other"))
+            .StatusCodeShouldBeNotFound()
+        );
+        await SendRequestAsync(r => r
+            .AsFreeOrganizationUser()
+            .Delete()
+            .AppendPaths("organizations", SampleDataService.TEST_ORG_ID, "data", key)
+            .StatusCodeShouldBeNotFound()
+        );
+        await SendRequestAsync(r => r
+            .AsTestOrganizationClientUser()
+            .Post()
+            .AppendPaths("organizations", SampleDataService.TEST_ORG_ID, "data", key)
+            .Content(new ValueFromBody<string>("Other"))
+            .StatusCodeShouldBeForbidden()
+        );
+
+        // Assert
+        var organization = await _organizationRepository.GetByIdAsync(SampleDataService.TEST_ORG_ID, o => o.Cache(false));
+        Assert.Equal("Acme", organization?.Data?.GetValueOrDefault(key));
     }
 
     [Fact]
@@ -3649,5 +3720,25 @@ public sealed class OrganizationEndpointTests : IntegrationTestsBase
         var content = new MultipartFormDataContent();
         content.Add(fileContent, "file", "icon.png");
         return content;
+    }
+
+    /// <summary>Makes a lock that is already held time out at once instead of after the real wait.</summary>
+    private sealed class ImmediateDeadlineLockProvider(ILockProvider inner) : ILockProvider
+    {
+        public bool IsEnabled { get; set; }
+
+        public Task<ILock> AcquireAsync(string resource, TimeSpan? timeUntilExpires = null, bool releaseOnDispose = true, CancellationToken cancellationToken = default)
+            => inner.AcquireAsync(resource, timeUntilExpires, releaseOnDispose, IsEnabled ? new CancellationToken(true) : cancellationToken);
+
+        public Task<ILock?> TryAcquireAsync(string resource, TimeSpan? timeUntilExpires = null, bool releaseOnDispose = true, CancellationToken cancellationToken = default)
+            => inner.TryAcquireAsync(resource, timeUntilExpires, releaseOnDispose, cancellationToken);
+
+        public Task<bool> IsLockedAsync(string resource) => inner.IsLockedAsync(resource);
+
+        public Task ReleaseAsync(string resource, string lockId) => inner.ReleaseAsync(resource, lockId);
+
+        public Task ReleaseAsync(string resource) => inner.ReleaseAsync(resource);
+
+        public Task RenewAsync(string resource, string lockId, TimeSpan? timeUntilExpires = null) => inner.RenewAsync(resource, lockId, timeUntilExpires);
     }
 }

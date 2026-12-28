@@ -821,10 +821,7 @@ public class OrganizationHandler(
         if (organization is null)
             return Result.NotFound("Organization not found.");
 
-        // Overlapping writes could otherwise leave an older version in the cache.
-        await using var organizationLock = await billingManager.AcquireOrganizationLockAsync(organization.Id);
-        await repository.SetDataAsync(organization, message.Key.Trim(), message.Value.Value.Trim());
-        return Result.Success();
+        return await SetDataAsync(organization, message.Key.Trim(), message.Value.Value.Trim());
     }
 
     public async Task<Result> Handle(DeleteOrganizationData message)
@@ -833,9 +830,22 @@ public class OrganizationHandler(
         if (organization is null)
             return Result.NotFound("Organization not found.");
 
-        await using var organizationLock = await billingManager.AcquireOrganizationLockAsync(organization.Id);
-        await repository.SetDataAsync(organization, message.Key, null);
-        return Result.Success();
+        return await SetDataAsync(organization, message.Key, null);
+    }
+
+    private async Task<Result> SetDataAsync(Organization organization, string key, string? value)
+    {
+        try
+        {
+            // Overlapping writes could otherwise leave an older version in the cache.
+            await using var organizationLock = await billingManager.AcquireOrganizationLockAsync(organization.Id);
+            await repository.SetDataAsync(organization, key, value);
+            return Result.Success();
+        }
+        catch (LockAcquisitionTimeoutException)
+        {
+            return Result.Conflict("Another change to the organization is still in progress. Please try again.");
+        }
     }
 
     public async Task<Result> Handle(SetOrganizationFeature message)
