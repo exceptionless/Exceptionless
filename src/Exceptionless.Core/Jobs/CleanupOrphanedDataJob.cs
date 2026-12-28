@@ -196,6 +196,8 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
             .Conflicts(Conflicts.Proceed)
             // The next phase must not find events this one deleted, which would be reported as version conflicts.
             .Refresh(true)
+            // The default of one minute would end the job in the middle of a large delete.
+            .RequestConfiguration(c => c.RequestTimeout(TimeSpan.FromHours(1)))
             .Query(q => q.Terms(t => t.Field(field).Terms(ToTerms(ids)))));
         _logger.LogRequest(response);
         if (response.Failures is { Count: > 0 } failures)
@@ -279,11 +281,17 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
 
                     // Saved together, so that no duplicate is deleted when a stack is invalid. Refreshed, because clearing the stack cache
                     // below also clears the list that hides deleted stacks until the next refresh.
-                    await _stackRepository.SaveAsync(stacks, o => o.ImmediateConsistency());
-                    processed++;
+                    try
+                    {
+                        await _stackRepository.SaveAsync(stacks, o => o.ImmediateConsistency());
+                        processed++;
+                    }
+                    finally
+                    {
+                        // Events could still arrive on the duplicates until they were deleted. The save can also fail after that, such as when the cache is unavailable.
+                        await MoveEventsAsync(context, duplicateStackIds, targetStackId);
+                    }
 
-                    // Events could still arrive on the duplicates until they were deleted.
-                    await MoveEventsAsync(context, duplicateStackIds, targetStackId);
                     _logger.LogInformation("De-duped stack: Target={TargetId} Dupes={DuplicateIds}", targetStackId, duplicateStackIds);
 
                     if (_timeProvider.GetUtcNow().UtcDateTime.Subtract(lastStatus) > TimeSpan.FromSeconds(5))

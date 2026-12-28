@@ -7,14 +7,19 @@ using Exceptionless.Core.Models;
 using Exceptionless.Core.Repositories;
 using Exceptionless.Core.Repositories.Configuration;
 using Exceptionless.Tests.Utility;
+using Foundatio.Caching;
 using Foundatio.Jobs;
+using Foundatio.Lock;
+using Foundatio.Messaging;
+using Foundatio.Queues;
 using Foundatio.Repositories;
 using Foundatio.Repositories.Exceptions;
 using Foundatio.Repositories.Utility;
+using Foundatio.Resilience;
+using Foundatio.Serializer;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace Exceptionless.Tests.Jobs;
@@ -565,6 +570,25 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
         Assert.Equal(7, await _eventRepository.CountAsync(q => q.Stack(target.Id), o => o.ImmediateConsistency()));
     }
 
+    [Fact]
+    public async Task FixDuplicateStacks_SaveFailsAfterDeletingTheDuplicate_MovesItsRemainingEvents()
+    {
+        // Arrange - An event arrives just before the duplicate is deleted, and the save then fails as it would without a cache
+        var (target, duplicate) = await AddDuplicateStacksAsync(duplicateEvents: 2, targetEvents: 3);
+        using var _ = _stackRepository.DocumentsSaved.AddHandler(async (_, _) =>
+        {
+            await _eventRepository.AddAsync(_eventData.GenerateEvent(duplicate.OrganizationId, duplicate.ProjectId, duplicate.Id));
+            throw new InvalidOperationException("The cache is unavailable");
+        });
+
+        // Act
+        await FixDuplicateStacksAsync();
+
+        // Assert
+        Assert.Null(await _stackRepository.GetByIdAsync(duplicate.Id));
+        Assert.Equal(6, await _eventRepository.CountAsync(q => q.Stack(target.Id), o => o.ImmediateConsistency()));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -965,14 +989,29 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
         _disposables.Add(proxy);
         await proxy.StartAsync(TestCancellationToken);
 
-        var services = GetService<IServiceProvider>();
-        var configuration = GetService<IConfiguration>();
-        var appOptions = AppOptions.ReadFromConfiguration(configuration);
+        var appOptions = AppOptions.ReadFromConfiguration(GetService<IConfiguration>());
         appOptions.ElasticsearchOptions.ServerUrl = proxy.Urls.Single();
-        var elasticConfiguration = ActivatorUtilities.CreateInstance<ExceptionlessElasticConfiguration>(services, appOptions);
+        var elasticConfiguration = new ExceptionlessElasticConfiguration(
+            appOptions,
+            GetService<IQueue<WorkItemData>>(),
+            GetService<ICacheClient>(),
+            GetService<IMessageBus>(),
+            GetService<IServiceProvider>(),
+            GetService<ITextSerializer>(),
+            TimeProvider,
+            GetService<IResiliencePolicyProvider>(),
+            Log);
         _disposables.Add(elasticConfiguration);
 
-        return ActivatorUtilities.CreateInstance<CleanupOrphanedDataJob>(services, elasticConfiguration);
+        return new CleanupOrphanedDataJob(
+            elasticConfiguration,
+            _stackRepository,
+            _eventRepository,
+            GetService<ICacheClient>(),
+            GetService<ILockProvider>(),
+            TimeProvider,
+            GetService<IResiliencePolicyProvider>(),
+            Log);
     }
 
     private Task RunJobAsync() => _job.RunAsync(TestCancellationToken);

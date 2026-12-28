@@ -5,9 +5,10 @@ using Exceptionless.Core.Repositories.Configuration;
 using Exceptionless.Tests.Utility;
 using Foundatio.Caching;
 using Foundatio.Jobs;
+using Foundatio.Lock;
 using Foundatio.Repositories;
 using Foundatio.Repositories.Utility;
-using Microsoft.Extensions.DependencyInjection;
+using Foundatio.Resilience;
 using Xunit;
 using LogLevel = Microsoft.Extensions.Logging.LogLevel;
 
@@ -96,8 +97,15 @@ public sealed class CleanupOrphanedDataConflictTests(ITestOutputHelper output, A
 
     private CleanupOrphanedDataJob CreateLoggedJob()
     {
-        var services = GetService<IServiceProvider>();
-        return ActivatorUtilities.CreateInstance<CleanupOrphanedDataJob>(services, Log);
+        return new CleanupOrphanedDataJob(
+            GetService<ExceptionlessElasticConfiguration>(),
+            GetService<IStackRepository>(),
+            GetService<IEventRepository>(),
+            GetService<ICacheClient>(),
+            GetService<ILockProvider>(),
+            TimeProvider,
+            GetService<IResiliencePolicyProvider>(),
+            Log);
     }
 
     private async Task<PersistentEvent[]> AddOrphanedEventsAsync(int count)
