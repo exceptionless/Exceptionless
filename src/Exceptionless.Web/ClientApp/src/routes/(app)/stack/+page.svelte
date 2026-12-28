@@ -13,8 +13,9 @@
 
     import * as DataTable from '#comp/data-table/index.ts';
     import * as FacetedFilter from '#comp/faceted-filter/index.ts';
+    import NumberFormatter from '#comp/formatters/number.svelte';
     import RefreshButton from '#comp/refresh-button.svelte';
-    import { H3 } from '#comp/typography/index.ts';
+    import { H3, Muted } from '#comp/typography/index.ts';
     import { showBillingDialogOnUpgradeProblem } from '#features/billing/upgrade-required.svelte.ts';
     import {
         type GetEventsParams,
@@ -809,6 +810,10 @@
             return result.data?.meta.total as number | undefined;
         }
     );
+    // The API stops returning rows before the end of a very long list, so the last page explains why the rest are missing.
+    const listTotal = $derived((eventsQuery.data?.meta.total as number | undefined) ?? 0);
+    const listedStackCount = $derived(table.getPageCount() * eventsQueryParameters.limit!);
+    const isEndOfTruncatedList = $derived(listTotal > listedStackCount && table.store.state.pagination.pageIndex === table.getPageCount() - 1);
     const pageRowCount = $derived(table.getRowModel().rows.length);
     const isPageSelected = $derived(pageRowCount > 0 && table.getIsAllRowsSelected());
     const selectedRowCount = $derived(table.getSelectedRowModel().rows.length);
@@ -1117,6 +1122,12 @@
                     />
                 {/snippet}
             </EventsDataTable>
+            {#if isEndOfTruncatedList}
+                <Muted class="text-center">
+                    Only the first <NumberFormatter value={listedStackCount} /> of <NumberFormatter value={listTotal} /> stacks are listed. Filter the list to find
+                    the rest.
+                </Muted>
+            {/if}
         {/if}
     </div>
 </div>

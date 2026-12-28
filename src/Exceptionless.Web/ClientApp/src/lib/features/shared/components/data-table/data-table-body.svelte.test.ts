@@ -245,4 +245,30 @@ describe('DataTableBody', () => {
 
         expect(messageLink?.getAttribute('href')).toBe('/stack/stack-id');
     });
+
+    it('opens the row when Enter is pressed on it', async () => {
+        // Arrange
+        const onRowClick = vi.fn();
+        render(DataTableBodyTestHarness, { kind: 'event', onRowClick });
+        const row = screen.getByText('IOException').closest('tr')!;
+
+        // Act
+        await fireEvent.keyDown(row, { key: 'Enter' });
+
+        // Assert
+        expect(onRowClick).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: 'event-id' }));
+    });
+
+    it('does not open the row when Enter is pressed on a control inside it', async () => {
+        // Arrange
+        const onRowClick = vi.fn();
+        render(DataTableBodyTestHarness, { kind: 'event', onRowClick });
+        const control = screen.getByText('IOException').closest('a')!;
+
+        // Act
+        await fireEvent.keyDown(control, { key: 'Enter' });
+
+        // Assert
+        expect(onRowClick).not.toHaveBeenCalled();
+    });
 });

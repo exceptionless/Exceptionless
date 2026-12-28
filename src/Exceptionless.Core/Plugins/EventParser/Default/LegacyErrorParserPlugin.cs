@@ -1,4 +1,5 @@
-﻿using System.Text.Json;
+﻿using System.Text;
+using System.Text.Json;
 using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Pipeline;
@@ -19,14 +20,14 @@ public class LegacyErrorParserPlugin : PluginBase, IEventParserPlugin
         _jsonOptions = jsonOptions;
     }
 
-    public List<PersistentEvent>? ParseEvents(string input, int apiVersion, string? userAgent)
+    public List<PersistentEvent>? ParseEvents(ReadOnlySpan<byte> utf8Input, int apiVersion, string? userAgent)
     {
         if (apiVersion != 1)
             return null;
 
         try
         {
-            var ctx = new EventUpgraderContext(input);
+            var ctx = new EventUpgraderContext(Encoding.UTF8.GetString(utf8Input));
             _manager.Upgrade(ctx);
 
             return ctx.Documents.ToList<PersistentEvent>(_jsonOptions);

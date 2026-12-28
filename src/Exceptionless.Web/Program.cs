@@ -26,14 +26,9 @@ using Joonasw.AspNetCore.SecurityHeaders.Csp;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
-using Microsoft.AspNetCore.Hosting.Server;
-using Microsoft.AspNetCore.Hosting.Server.Features;
-using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.Net.Http.Headers;
-using ModelContextProtocol.AspNetCore;
 using ModelContextProtocol.Server;
 using OpenTelemetry;
 using Scalar.AspNetCore;
@@ -256,7 +251,10 @@ public partial class Program
             app.UseWaitForStartupActionsBeforeServingRequests();
 
             if (!String.IsNullOrEmpty(options.ExceptionlessApiKey) && !String.IsNullOrEmpty(options.ExceptionlessServerUrl))
+            {
                 app.UseExceptionless(ExceptionlessClient.Default);
+                ExceptionlessClient.Default.Configuration.RedactRequestPathTokens();
+            }
 
             app.Use(async (context, next) =>
             {

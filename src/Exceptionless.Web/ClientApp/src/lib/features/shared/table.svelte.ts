@@ -149,11 +149,13 @@ export function getSharedTableOptions<TData extends RowData, TPaginationStrategy
             configuration.queryParameters.limit = currentPageInfo.pageSize;
         }
 
-        // Handle memory pagination directly (no parameter change needed)
         if (isMemoryPaging && allData().length > 0) {
             const start = currentPageInfo.pageIndex * currentPageInfo.pageSize;
             setData(allData().slice(start, start + currentPageInfo.pageSize));
-        } else if (isCursorPaging) {
+        }
+
+        // The query parameters own the current page; an effect below resets the table to the page they hold.
+        if (isCursorPaging) {
             updateCursorPagingParameters(configuration.queryParameters as TableCursorPagingParameters, meta(), paginationChange);
         } else if (isOffsetPaging || isMemoryPaging) {
             updatePageNumberPagingParameters(configuration.queryParameters as TableMemoryPagingParameters | TableOffsetPagingParameters, currentPageInfo);
@@ -193,7 +195,8 @@ export function getSharedTableOptions<TData extends RowData, TPaginationStrategy
             const pageInfo = pagination();
             const pageSize = pageInfo.pageSize;
             const maxValidPageIndex = Math.max(0, Math.ceil(data.length / pageSize) - 1);
-            const needsAdjustment = pageInfo.pageIndex > maxValidPageIndex;
+            // No rows can mean they are still loading, so keep the requested page until there are some.
+            const needsAdjustment = data.length > 0 && pageInfo.pageIndex > maxValidPageIndex;
             const targetPageIndex = needsAdjustment ? maxValidPageIndex : pageInfo.pageIndex;
 
             // Update pagination state only if needed
@@ -202,6 +205,10 @@ export function getSharedTableOptions<TData extends RowData, TPaginationStrategy
                     ...prev,
                     pageIndex: targetPageIndex
                 }));
+                updatePageNumberPagingParameters(configuration.queryParameters as TableMemoryPagingParameters, {
+                    pageIndex: targetPageIndex,
+                    pageSize
+                });
             }
 
             // Calculate slice with the appropriate page index
@@ -425,6 +432,13 @@ export function resolvePageCount(
         }
 
         return Math.max(previousPageCount, currentPage + 1, totalPages ?? 0);
+    }
+
+    // The API can stop before the total, so a page without a next link is the last one. Its number comes from the response,
+    // because the table can already be on another page that is still loading.
+    if (strategy === 'offset' && totalPages !== undefined && !hasNextPage) {
+        const lastPage = Number(meta?.links?.previous?.page ?? 0) + 1;
+        return Math.min(lastPage, totalPages);
     }
 
     return totalPages ?? (hasNextPage ? Math.max(previousPageCount, currentPage + 1) : currentPage);

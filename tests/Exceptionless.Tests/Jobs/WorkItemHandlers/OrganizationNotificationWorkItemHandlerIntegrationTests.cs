@@ -1,9 +1,7 @@
-using Exceptionless.Core;
 using Exceptionless.Core.Billing;
 using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Jobs.WorkItemHandlers;
 using Exceptionless.Core.Mail;
-using Exceptionless.Core.Models;
 using Exceptionless.Core.Models.WorkItems;
 using Exceptionless.Core.Repositories;
 using Exceptionless.Core.Services;
@@ -11,7 +9,6 @@ using Exceptionless.Tests.Mail;
 using Exceptionless.Tests.Utility;
 using Foundatio.Jobs;
 using Foundatio.Repositories;
-using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace Exceptionless.Tests.Jobs.WorkItemHandlers;

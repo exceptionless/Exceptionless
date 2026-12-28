@@ -135,11 +135,33 @@ describe('resolvePageCount', () => {
     });
 
     it('keeps offset pagination tied to the returned total', () => {
-        const meta = { links: {}, total: 21200 } as QueryMeta;
+        const meta = { links: { next: { page: '3', rel: 'next', url: '/events?page=3' } }, total: 21200 } as QueryMeta;
 
         const result = resolvePageCount('offset', meta, 2, 50, 1060);
 
         expect(result).toBe(424);
+    });
+
+    it('uses the current offset page as the final page when there is no next link', () => {
+        // Arrange
+        const meta = { links: { previous: { page: '20', rel: 'previous', url: '/stacks?page=20' } }, total: 1200 } as QueryMeta;
+
+        // Act
+        const result = resolvePageCount('offset', meta, 21, 50, 24);
+
+        // Assert
+        expect(result).toBe(21);
+    });
+
+    it('keeps the last offset page while the page the user went back to is loading', () => {
+        // Arrange
+        const lastPageMeta = { links: { previous: { page: '20', rel: 'previous', url: '/stacks?page=20' } }, total: 1200 } as QueryMeta;
+
+        // Act
+        const result = resolvePageCount('offset', lastPageMeta, 1, 50, 21);
+
+        // Assert
+        expect(result).toBe(21);
     });
 
     it('keeps a known offset page count when a later response omits total but has a next page', () => {

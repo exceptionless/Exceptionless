@@ -135,7 +135,9 @@ Rules for the request body:
 
 - Send `application/json`. The server also accepts `text/plain`, where each line becomes a log event. Other content
   types get `415 Unsupported Media Type`.
-- Compress with `Content-Encoding: gzip` or `deflate` if you like. The .NET client compresses bodies over 4 KB.
+- Encode text as UTF-8. The server also reads other charsets named in `Content-Type`, and treats unknown names as UTF-8.
+- Compress with `Content-Encoding: gzip` or `deflate` if you like. Any other encoding, or more than one, gets `415`. The
+  .NET client compresses bodies over 4 KB.
 - Don't send an empty body. A `POST` with `Content-Length: 0` gets `411 Length Required`.
 - Keep the body under the server's size limit, 200,000 bytes by default (`MaximumEventPostSize` on self-hosted servers).
   A compressed body may expand to ten times the limit; larger payloads are dropped when processed.

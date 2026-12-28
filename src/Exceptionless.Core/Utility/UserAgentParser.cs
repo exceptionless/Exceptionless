@@ -12,7 +12,7 @@ public sealed class UserAgentParser
 
     public UserAgentParser(TimeProvider timeProvider, ILoggerFactory loggerFactory)
     {
-        _localCache = new InMemoryCacheClient(new InMemoryCacheClientOptions { MaxItems = 250, CloneValues = true, TimeProvider = timeProvider, LoggerFactory = loggerFactory });
+        _localCache = new InMemoryCacheClient(new InMemoryCacheClientOptions { MaxItems = 1000, CloneValues = true, TimeProvider = timeProvider, LoggerFactory = loggerFactory });
         _logger = loggerFactory.CreateLogger<UserAgentParser>();
     }
 

@@ -48,7 +48,8 @@ sources: # code the page is checked against; not rendered
 ```
 
 `sources` paths are relative to this repository unless prefixed with `Exceptionless.Net:` or
-`Exceptionless.JavaScript:`.
+`Exceptionless.JavaScript:`. When you move or delete a listed file, update the pages that list it. CI checks this on every
+pull request; run `deno task verify:frontmatter` in `docs/` to check it locally.
 
 ## Code
 

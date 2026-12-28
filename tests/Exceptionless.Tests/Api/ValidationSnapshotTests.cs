@@ -1,7 +1,6 @@
 using System.Text.Json;
 using Exceptionless.Core.Utility;
 using Exceptionless.Tests.Extensions;
-using Exceptionless.Tests.Utility;
 using Xunit;
 
 namespace Exceptionless.Tests.Api;

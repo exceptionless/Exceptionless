@@ -184,9 +184,9 @@ view's filters. See [Delete events](/docs/events/#delete-events).
 
 ### Act on every matching stack {#act-on-every-matching-stack}
 
-When you select every stack on the page and more stacks match the list's filters and date range, a bar above the list
-says **All** _N_ **stacks on this page are selected.** Select **Select all** _N_ **stacks matching this filter** to
-select all of them, or **Clear selection** to go back.
+When you select every stack on the page and more stacks match the list's filters and date range, the toolbar above the
+list offers **Select all ~**_N_ **matching** next to **Actions**. Select it to include all of them, or **Clear selection**
+to go back.
 
 Then pick an action from **Actions**. A dialog such as **Mark Matching Stacks Ignored**, **Snooze Matching Stacks**, or
 **Delete Matching Stacks** shows about how many stacks match; the final count can differ. Confirm to start. The action

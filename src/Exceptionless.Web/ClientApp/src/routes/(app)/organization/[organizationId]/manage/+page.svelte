@@ -289,6 +289,6 @@
     </div>
 </div>
 
-{#if organizationQuery.isSuccess}
+{#if organizationQuery.data}
     <RemoveOrganizationDialog bind:open={showRemoveDialog} name={organizationQuery.data.name} {remove} />
 {/if}

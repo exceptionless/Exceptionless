@@ -111,8 +111,21 @@ export type ElasticsearchSnapshot = {
     total_shards: number;
 };
 
+export type ElasticsearchSnapshotRetention = {
+    expire_after_milliseconds?: null | number;
+    max_count?: null | number;
+    min_count?: null | number;
+    oldest_snapshot_utc?: null | string;
+    /** Null for snapshots that no lifecycle policy manages. */
+    policy?: null | string;
+    repository: string;
+    snapshot_count: number;
+};
+
 export type ElasticsearchSnapshotsResponse = {
     repositories: string[];
+    /** Null when the lifecycle policies could not be read. */
+    retention?: ElasticsearchSnapshotRetention[] | null;
     snapshots: ElasticsearchSnapshot[];
 };
 

@@ -3,6 +3,7 @@
     import { resolve } from '$app/paths';
     import { page } from '$app/state';
     import { createForm } from '@tanstack/svelte-form';
+    import { onMount } from 'svelte';
     import { toast } from 'svelte-sonner';
 
     import ErrorMessage from '#comp/error-message.svelte';
@@ -19,6 +20,7 @@
 
     const token = page.params.token;
     const shouldCancel = page.url.searchParams.get('cancel') === 'true';
+    let cancelFailed = $state(false);
 
     const form = createForm(() => ({
         defaultValues: {
@@ -49,14 +51,23 @@
     }));
 
     async function handleCancelToken() {
-        if (shouldCancel && token) {
-            await cancelResetPassword(token);
-            await goto(resolve('/(auth)/login'));
+        if (!shouldCancel || !token) {
+            return;
         }
+
+        cancelFailed = false;
+        try {
+            await cancelResetPassword(token);
+        } catch {
+            cancelFailed = true;
+            return;
+        }
+
+        await goto(resolve('/(auth)/login'));
     }
 
-    $effect(() => {
-        handleCancelToken();
+    onMount(() => {
+        void handleCancelToken();
     });
 </script>
 
@@ -64,12 +75,20 @@
     <Card.Root class="mx-auto w-sm">
         <Card.Header>
             <Logo />
-            <Card.Title class="text-center text-2xl">Cancelling password reset...</Card.Title>
+            <Card.Title class="text-center text-2xl">{cancelFailed ? 'Unable to cancel password reset' : 'Cancelling password reset...'}</Card.Title>
         </Card.Header>
         <Card.Content>
-            <div class="flex justify-center">
-                <Spinner class="size-8" />
-            </div>
+            {#if cancelFailed}
+                <P class="text-center" role="alert">We could not cancel the password reset. Please try again.</P>
+                <Button class="mt-4 w-full" onclick={handleCancelToken}>Try Again</Button>
+                <P class="mt-4 text-center text-sm">
+                    <A href={resolve('/(auth)/login')}>Back to Login</A>
+                </P>
+            {:else}
+                <div class="flex justify-center">
+                    <Spinner class="size-8" />
+                </div>
+            {/if}
         </Card.Content>
     </Card.Root>
 {:else}

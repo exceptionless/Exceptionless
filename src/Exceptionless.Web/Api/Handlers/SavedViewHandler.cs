@@ -19,6 +19,7 @@ using Foundatio.Lock;
 using Foundatio.Mediator;
 using Foundatio.Queues;
 using Foundatio.Repositories;
+using Foundatio.Repositories.Models;
 using DataDictionary = Exceptionless.Core.Models.DataDictionary;
 
 namespace Exceptionless.Web.Api.Handlers;
@@ -281,22 +282,22 @@ public partial class SavedViewHandler(
         }
 
         var savedViews = message.Definitions.Select(definition => new SavedView
-            {
-                OrganizationId = PredefinedSavedViewsDataSeed.SystemOrganizationId,
-                CreatedByUserId = GetCurrentUserId(),
-                PredefinedKey = definition.Key,
-                Name = definition.Name,
-                Slug = definition.Slug,
-                ViewType = definition.ViewType,
-                Filter = definition.Filter,
-                Time = definition.Time,
-                Sort = definition.Sort,
-                FilterDefinitions = definition.FilterDefinitions is { } filterDefinitions ? JsonSerializer.Serialize(filterDefinitions) : null,
-                Columns = CopyColumns(definition.Columns),
-                ShowStats = definition.ShowStats,
-                ShowChart = definition.ShowChart,
-                Version = 1
-            })
+        {
+            OrganizationId = PredefinedSavedViewsDataSeed.SystemOrganizationId,
+            CreatedByUserId = GetCurrentUserId(),
+            PredefinedKey = definition.Key,
+            Name = definition.Name,
+            Slug = definition.Slug,
+            ViewType = definition.ViewType,
+            Filter = definition.Filter,
+            Time = definition.Time,
+            Sort = definition.Sort,
+            FilterDefinitions = definition.FilterDefinitions is { } filterDefinitions ? JsonSerializer.Serialize(filterDefinitions) : null,
+            Columns = CopyColumns(definition.Columns),
+            ShowStats = definition.ShowStats,
+            ShowChart = definition.ShowChart,
+            Version = 1
+        })
             .ToList();
 
         foreach (var savedView in savedViews)
@@ -702,9 +703,12 @@ public partial class SavedViewHandler(
 
             if (!upsertResult.HasSkippedCustomizations)
             {
-                organization.Data ??= new DataDictionary();
-                organization.Data[PredefinedSavedViewsDataSeed.PredefinedSavedViewsContentHashDataKey] = definitionsContentHash;
-                await organizationRepository.SaveAsync(organization, o => o.Cache().ImmediateConsistency());
+                // Elasticsearch merges this into the stored data, so only this key changes. SaveAsync and ActionPatch
+                // write back the whole organization, which can undo a concurrent change.
+                // Refresh, because accepting an invitation finds the organization by search and then saves all of it;
+                // a stale copy would erase the hash. Clients only need the notifications the saved views already send.
+                var data = new DataDictionary { [PredefinedSavedViewsDataSeed.PredefinedSavedViewsContentHashDataKey] = definitionsContentHash };
+                await organizationRepository.PatchAsync(organizationId, new PartialPatch(new { data }), o => o.ImmediateConsistency().Notifications(false));
             }
         }, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(15));
 
