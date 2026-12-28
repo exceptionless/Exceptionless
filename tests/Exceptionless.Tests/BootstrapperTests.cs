@@ -105,6 +105,23 @@ public class BootstrapperTests
                 && entry.Message.StartsWith("Web Sockets is NOT enabled", StringComparison.Ordinal));
     }
 
+    [Theory]
+    [InlineData("redis", null, 1)]
+    [InlineData("redis", "0", 1)]
+    [InlineData("redis", "16", 16)]
+    [InlineData("", "16", 1)]
+    public void ReadFromConfiguration_EventPostConcurrency_NeedsRedis(string cacheProvider, string? value, int expected)
+    {
+        // Arrange
+        KeyValuePair<string, string?>[] values = [new("BaseURL", "http://localhost:5000"), new("ConnectionStrings:Cache", $"provider={cacheProvider}"), new("EventPostConcurrency", value)];
+
+        // Act
+        var options = CreateOptions(values);
+
+        // Assert
+        Assert.Equal(expected, options.EventPostConcurrency);
+    }
+
     private static AppOptions CreateConfiguredOptions()
     {
         var options = CreateOptions(

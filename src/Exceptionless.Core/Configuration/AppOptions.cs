@@ -73,6 +73,11 @@ public class AppOptions
 
     public int BulkBatchSize { get; internal set; }
 
+    /// <summary>
+    /// The number of event posts that one process handles at the same time. Always one without Redis.
+    /// </summary>
+    public int EventPostConcurrency { get; internal set; }
+
     public AssistantOptions AssistantOptions { get; internal set; } = null!;
     public AuthOptions AuthOptions { get; internal set; } = null!;
     public BillingOptions BillingOptions { get; internal set; } = null!;
@@ -135,6 +140,11 @@ public class AppOptions
         options.AuthOptions = AuthOptions.ReadFromConfiguration(config);
         options.BillingOptions = BillingOptions.ReadFromConfiguration(config);
         options.CacheOptions = CacheOptions.ReadFromConfiguration(config, options);
+
+        // The in-memory cache loses counts that change on several threads at the same time.
+        bool usesRedis = String.Equals(options.CacheOptions.Provider, "redis", StringComparison.OrdinalIgnoreCase);
+        options.EventPostConcurrency = usesRedis ? Math.Max(1, config.GetValue(nameof(options.EventPostConcurrency), 1)) : 1;
+
         options.ElasticsearchOptions = ElasticsearchOptions.ReadFromConfiguration(config, options);
         options.EmailOptions = EmailOptions.ReadFromConfiguration(config, options);
         options.IntercomOptions = IntercomOptions.ReadFromConfiguration(config);

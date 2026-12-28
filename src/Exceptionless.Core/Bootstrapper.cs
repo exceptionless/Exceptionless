@@ -517,12 +517,12 @@ public class Bootstrapper
         await dataHelper.EnqueueSampleEventsAsync();
     }
 
-    public static void AddHostedJobs(IServiceCollection services, ILoggerFactory loggerFactory)
+    public static void AddHostedJobs(IServiceCollection services, AppOptions appOptions, ILoggerFactory loggerFactory)
     {
         services.AddJob<CloseInactiveSessionsJob>(o => o.WaitForStartupActions());
         services.AddJob<DailySummaryJob>(o => o.WaitForStartupActions());
         services.AddJob<EventNotificationsJob>(o => o.WaitForStartupActions());
-        services.AddJob<EventPostsJob>(o => o.WaitForStartupActions());
+        services.AddJob<EventPostsJob>(o => o.WaitForStartupActions().InstanceCount(appOptions.EventPostConcurrency));
         services.AddJob<EventUserDescriptionsJob>(o => o.WaitForStartupActions());
         services.AddJob<MailMessageJob>(o => o.WaitForStartupActions());
         services.AddJob<MigrationJob>(o => o.WaitForStartupActions());
