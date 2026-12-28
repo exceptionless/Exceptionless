@@ -452,71 +452,77 @@ public class UsageService : IAssistantUsageRecorder
 
     public async Task<UsageInfoResponse> GetUsageAsync(string organizationId, string? projectId = null)
     {
-        return await FindUsageAsync(organizationId, projectId)
-            ?? throw new UsageServiceException(projectId is null ? $"Organization '{organizationId}' not found." : $"Project '{projectId}' not found.");
+        if (projectId is null)
+        {
+            var lastOrganizationSaveTask = GetLastOrganizationSaveAsync();
+            var organization = await _organizationRepository.GetByIdAsync(organizationId, o => o.Cache());
+            if (organization is null)
+                throw new UsageServiceException($"Organization '{organizationId}' not found.");
+
+            return await GetUsageAsync(organization, lastOrganizationSaveTask);
+        }
+
+        var lastProjectSaveTask = GetLastProjectSaveAsync();
+        var project = await _projectRepository.GetByIdAsync(projectId, o => o.Cache());
+        if (project is null)
+            throw new UsageServiceException($"Project '{projectId}' not found.");
+
+        return await GetUsageAsync(project, lastProjectSaveTask);
     }
 
     /// <summary>
-    /// Gets the usage of several organizations or projects, in the same order. The usage is null when the organization or project does not exist.
+    /// Gets the usage of several organizations by organization id. Organizations that do not exist are left out.
     /// </summary>
-    public async Task<UsageInfoResponse?[]> GetUsageAsync(IReadOnlyCollection<(string OrganizationId, string? ProjectId)> items)
+    public async Task<IReadOnlyDictionary<string, UsageInfoResponse>> GetOrganizationUsageAsync(IReadOnlyCollection<string> organizationIds)
     {
-        // Load all of them into the cache at once. Otherwise each one that is not cached needs its own Elasticsearch request.
-        if (items.Count > 1)
-        {
-            await _organizationRepository.GetByIdsAsync(items.Where(i => i.ProjectId is null).Select(i => i.OrganizationId).ToArray(), o => o.Cache());
-            await _projectRepository.GetByIdsAsync(items.Select(i => i.ProjectId).OfType<string>().ToArray(), o => o.Cache());
-        }
+        ArgumentNullException.ThrowIfNull(organizationIds);
 
-        return await Task.WhenAll(items.Select(i => FindUsageAsync(i.OrganizationId, i.ProjectId)));
+        var lastSaveTask = GetLastOrganizationSaveAsync();
+        var organizations = await _organizationRepository.GetByIdsAsync(organizationIds.ToArray(), o => o.Cache());
+        var usages = await Task.WhenAll(organizations.Select(async o => (o.Id, Usage: await GetUsageAsync(o, lastSaveTask))));
+        return usages.ToDictionary(u => u.Id, u => u.Usage);
     }
 
-    private async Task<UsageInfoResponse?> FindUsageAsync(string organizationId, string? projectId)
+    /// <summary>
+    /// Gets the usage of several projects by project id. Projects that do not exist are left out.
+    /// </summary>
+    public async Task<IReadOnlyDictionary<string, UsageInfoResponse>> GetProjectUsageAsync(IReadOnlyCollection<string> projectIds)
+    {
+        ArgumentNullException.ThrowIfNull(projectIds);
+
+        var lastSaveTask = GetLastProjectSaveAsync();
+        var projects = await _projectRepository.GetByIdsAsync(projectIds.ToArray(), o => o.Cache());
+        var usages = await Task.WhenAll(projects.Select(async p => (p.Id, Usage: await GetUsageAsync(p, lastSaveTask))));
+        return usages.ToDictionary(u => u.Id, u => u.Usage);
+    }
+
+    // Start reading the last save before loading the organization or project. Otherwise a save in between would be missing from both the saved and the pending usage.
+    private Task<CacheValue<DateTime>> GetLastOrganizationSaveAsync() => _cache.GetAsync<DateTime>("usage:last-organization-save");
+    private Task<CacheValue<DateTime>> GetLastProjectSaveAsync() => _cache.GetAsync<DateTime>("usage:last-project-save");
+
+    private Task<UsageInfoResponse> GetUsageAsync(Organization organization, Task<CacheValue<DateTime>> lastSaveTask)
+    {
+        organization.TrimUsage(_timeProvider);
+        return AddPendingUsageAsync(organization.GetCurrentUsage(_timeProvider), organization.GetCurrentHourlyUsage(_timeProvider), lastSaveTask, organization.Id);
+    }
+
+    private Task<UsageInfoResponse> GetUsageAsync(Project project, Task<CacheValue<DateTime>> lastSaveTask)
+    {
+        project.TrimUsage(_timeProvider);
+        return AddPendingUsageAsync(project.GetCurrentUsage(_timeProvider), project.GetCurrentHourlyUsage(_timeProvider), lastSaveTask, project.OrganizationId, project.Id);
+    }
+
+    private async Task<UsageInfoResponse> AddPendingUsageAsync(UsageInfo currentUsage, UsageHourInfo currentHourUsage, Task<CacheValue<DateTime>> lastSaveTask, string organizationId, string? projectId = null)
     {
         var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
         var currentBucketUtc = utcNow.Floor(_bucketSize);
-
-        // Read the last save before the organization or project. Otherwise a save in between would be missing from both the saved and the pending usage.
-        var lastUsageSaveCacheTask = _cache.GetAsync<DateTime>(projectId is null ? "usage:last-organization-save" : "usage:last-project-save");
         var isThrottledTask = _cache.GetAsync<bool>(GetThrottledKey(currentBucketUtc, organizationId));
-
-        UsageInfoResponse usage;
-        if (projectId is null)
-        {
-            var organization = await _organizationRepository.GetByIdAsync(organizationId, o => o.Cache());
-            if (organization is null)
-                return null;
-
-            organization.TrimUsage(_timeProvider);
-
-            usage = new UsageInfoResponse
-            {
-                IsThrottled = (await isThrottledTask)?.Value ?? false,
-                CurrentUsage = organization.GetCurrentUsage(_timeProvider),
-                CurrentHourUsage = organization.GetCurrentHourlyUsage(_timeProvider)
-            };
-        }
-        else
-        {
-            var project = await _projectRepository.GetByIdAsync(projectId, o => o.Cache());
-            if (project is null)
-                return null;
-
-            project.TrimUsage(_timeProvider);
-
-            usage = new UsageInfoResponse
-            {
-                IsThrottled = (await isThrottledTask)?.Value ?? false,
-                CurrentUsage = project.GetCurrentUsage(_timeProvider),
-                CurrentHourUsage = project.GetCurrentHourlyUsage(_timeProvider)
-            };
-        }
 
         // default to checking just the previous bucket
         var lastUsageSave = utcNow.Subtract(_bucketSize).Floor(_bucketSize);
 
         // last usage save is the last time we processed usage
-        var lastUsageSaveCache = await lastUsageSaveCacheTask;
+        var lastUsageSaveCache = await lastSaveTask;
         if (lastUsageSaveCache.HasValue)
             lastUsageSave = lastUsageSaveCache.Value.Add(_bucketSize);
 
@@ -537,6 +543,13 @@ public class UsageService : IAssistantUsageRecorder
         }
 
         var counters = await _cache.GetAllAsync<int>(counterKeys);
+        var usage = new UsageInfoResponse
+        {
+            IsThrottled = (await isThrottledTask)?.Value ?? false,
+            CurrentUsage = currentUsage,
+            CurrentHourUsage = currentHourUsage
+        };
+
         while (bucketUtc <= currentBucketUtc)
         {
             // get current bucket counters
