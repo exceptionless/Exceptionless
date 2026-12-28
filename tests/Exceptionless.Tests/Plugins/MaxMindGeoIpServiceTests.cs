@@ -74,6 +74,24 @@ public sealed class MaxMindGeoIpServiceTests : TestWithServices
         Assert.Equal("US", result?.Country);
     }
 
+    [Fact]
+    public async Task ResolveIpAsync_DisposedWhileDatabaseLoads_ReturnsNothing()
+    {
+        // Arrange
+        await SaveDatabaseAsync("US");
+        _storage.PauseReads();
+
+        // Act
+        var resolving = _service.ResolveIpAsync("8.8.8.8", TestCancellationToken);
+        await _storage.ReadStarted.WaitAsync(TestCancellationToken);
+        _service.Dispose();
+        _storage.ResumeReads();
+        var result = await resolving;
+
+        // Assert
+        Assert.Null(result);
+    }
+
     public override ValueTask DisposeAsync()
     {
         _service.Dispose();
