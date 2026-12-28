@@ -34,7 +34,17 @@ public sealed class SseConnectionManager : IDisposable
     /// Streams the user's messages until the caller cancels, the credentials expire or the connection is closed.
     /// A client that stops reading is dropped with <paramref name="abort" />.
     /// </summary>
-    public async IAsyncEnumerable<string> StreamAsync(string userId, IReadOnlyCollection<string> organizationIds, DateTimeOffset expiresUtc, Action abort, [EnumeratorCancellation] CancellationToken cancellationToken)
+    public IAsyncEnumerable<string> StreamAsync(string userId, IReadOnlyCollection<string> organizationIds, DateTimeOffset expiresUtc, Action abort, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(userId);
+        ArgumentNullException.ThrowIfNull(organizationIds);
+        ArgumentNullException.ThrowIfNull(abort);
+
+        // Separate because an iterator would check its arguments only once the first message is read.
+        return ReadMessagesAsync(userId, organizationIds, expiresUtc, abort, cancellationToken);
+    }
+
+    private async IAsyncEnumerable<string> ReadMessagesAsync(string userId, IReadOnlyCollection<string> organizationIds, DateTimeOffset expiresUtc, Action abort, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         string connectionId = Guid.NewGuid().ToString("N");
         var messages = Channel.CreateBounded<string>(new BoundedChannelOptions(MaxPendingMessages) { SingleReader = true });
@@ -75,6 +85,9 @@ public sealed class SseConnectionManager : IDisposable
     /// </summary>
     public async Task<bool> AddOrganizationAsync(string connectionId, string organizationId)
     {
+        ArgumentException.ThrowIfNullOrEmpty(connectionId);
+        ArgumentException.ThrowIfNullOrEmpty(organizationId);
+
         if (!_connections.TryGetValue(connectionId, out var connection))
             return false;
 
@@ -93,6 +106,9 @@ public sealed class SseConnectionManager : IDisposable
     /// </summary>
     public void Send(IEnumerable<string> connectionIds, object message)
     {
+        ArgumentNullException.ThrowIfNull(connectionIds);
+        ArgumentNullException.ThrowIfNull(message);
+
         string? data = null;
         foreach (string connectionId in connectionIds)
         {
@@ -103,11 +119,15 @@ public sealed class SseConnectionManager : IDisposable
 
     public void SendToAll(object message)
     {
+        ArgumentNullException.ThrowIfNull(message);
+
         Send(_connections.Keys, message);
     }
 
     public void Close(string connectionId)
     {
+        ArgumentException.ThrowIfNullOrEmpty(connectionId);
+
         if (_connections.TryRemove(connectionId, out var connection))
             connection.Messages.TryComplete();
     }
