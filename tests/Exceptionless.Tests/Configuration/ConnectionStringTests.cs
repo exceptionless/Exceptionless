@@ -37,6 +37,7 @@ public class ConnectionStringTests(ITestOutputHelper output) : TestWithLoggingBa
         { "MessageBus", "provider=redis", "Redis", Redis, "redis", Redis },
         { "MessageBus", "provider=rabbitmq", "RabbitMQ", RabbitMQ, "rabbitmq", RabbitMQ },
         { "MessageBus", "provider=rabbitmq", "RabbitMQ", "amqp://localhost/team@tenant", "rabbitmq", "amqp://localhost/team@tenant" },
+        { "MessageBus", "provider=rabbitmq", "RabbitMQ", "amqp://localhost?heartbeat=10#fragment", "rabbitmq", "amqp://localhost?heartbeat=10#fragment" },
         { "MessageBus", "provider=rabbitmq", "RabbitMQ", "amqp://user:YWI==@localhost?heartbeat=10", "rabbitmq", "amqp://user:YWI==@localhost?heartbeat=10" },
         { "MessageBus", $"provider=rabbitmq;server={RabbitMQ}", null, null, "rabbitmq", RabbitMQ },
         { "MessageBus", $"provider=rabbitmq;{RabbitMQ}", null, null, "rabbitmq", RabbitMQ },

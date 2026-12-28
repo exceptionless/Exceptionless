@@ -196,11 +196,9 @@ public static partial class SensitiveDataLogging
         if (Uri.TryCreate(connectionString, UriKind.Absolute, out var uri) && !String.IsNullOrEmpty(uri.Host))
             return SanitizeUri(connectionString);
 
-        if (String.Equals(provider, "redis", StringComparison.OrdinalIgnoreCase)
-            && TrySanitizeRedisConnectionString(connectionString, out string? safeRedisConnectionString))
-        {
-            return safeRedisConnectionString;
-        }
+        // The key=value parser below would keep the password of a value the driver can't read, as part of a longer key.
+        if (String.Equals(provider, "redis", StringComparison.OrdinalIgnoreCase))
+            return TrySanitizeRedisConnectionString(connectionString, out string? safeRedisConnectionString) ? safeRedisConnectionString : RedactedValue;
 
         try
         {

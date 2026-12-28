@@ -176,8 +176,8 @@ public class Bootstrapper
             var uri = new Uri(connectionString!);
             _ = new ConnectionFactory { Uri = uri };
 
-            // RabbitMQ URIs have no fragment. An unescaped "#" in the password starts one and hides the real host.
-            if (uri.Fragment.Length is 0)
+            // The driver ignores a fragment, but an unescaped "#" in the password starts one that holds the "@" and the real host.
+            if (!uri.Fragment.Contains('@'))
                 return;
         }
         catch (Exception) { }

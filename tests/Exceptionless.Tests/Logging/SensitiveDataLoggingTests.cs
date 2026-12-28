@@ -155,6 +155,26 @@ public class SensitiveDataLoggingTests
     }
 
     [Fact]
+    public void ApplySensitiveDataLogging_RedisConnectionStringDriverCannotRead_RedactsWholeValue()
+    {
+        // Arrange
+        var sink = new CollectingSink();
+        using var logger = new LoggerConfiguration()
+            .ApplySensitiveDataLogging()
+            .WriteTo.Sink(sink)
+            .CreateLogger();
+        var options = new CacheOptions { Provider = "redis", ConnectionString = "one:6379,ssl=true;two:6379,password=hunter2" };
+
+        // Act
+        logger.Information("Loaded configuration {@Options}", options);
+
+        // Assert
+        string rendered = sink.Events.Single().Properties["Options"].ToString();
+        Assert.Contains("[REDACTED]", rendered, StringComparison.Ordinal);
+        Assert.DoesNotContain("hunter2", rendered, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ApplySensitiveDataLogging_ExceptionlessSink_SerializedPayloadPreservesSafeValuesAndOmitsCanarySecrets()
     {
         Event? submittedEvent = null;
