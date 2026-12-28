@@ -1,6 +1,4 @@
-using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Billing;
-using Exceptionless.Core.Models;
 using Exceptionless.Core.Pipeline;
 using Exceptionless.Core.Services.SourceMaps;
 using Foundatio.Serializer;

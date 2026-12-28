@@ -1,5 +1,4 @@
-﻿using Exceptionless.Core;
-using Exceptionless.Core.Extensions;
+﻿using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Models.Data;
 using Exceptionless.Core.Plugins.Formatting;
@@ -9,7 +8,6 @@ using Foundatio.Repositories.Extensions;
 using Foundatio.Repositories.Utility;
 using Foundatio.Serializer;
 using Foundatio.Utility;
-using Microsoft.Extensions.Logging;
 
 namespace Exceptionless.Tests.Utility;
 

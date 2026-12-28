@@ -1,7 +1,6 @@
 using Exceptionless.Core.Billing;
 using Exceptionless.Core.Configuration;
 using Exceptionless.Core.Models;
-using Microsoft.Extensions.Configuration;
 using Xunit;
 
 namespace Exceptionless.Tests.Billing;
