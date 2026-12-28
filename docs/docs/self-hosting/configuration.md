@@ -93,8 +93,8 @@ Connection strings use `key=value` pairs separated by semicolons. The Cache, Que
 strings name a `provider`. If another connection string has the provider's name, its values are added, so
 `provider=redis` reuses `EX_ConnectionStrings__Redis`.
 
-Redis and RabbitMQ values aren't combined. The shared connection string is used unless one with options follows the
-provider, such as `provider=redis;redis:6379,password=secret`.
+Put a whole Redis or RabbitMQ connection string in only one place. If one with options also follows the provider, such as
+`provider=redis;redis:6379,password=secret`, the two are combined and the password in `EX_ConnectionStrings__Redis` can win.
 
 | Environment variable                  | Example                                     | What it does                                                                                                                                                                                         |
 | ------------------------------------- | ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

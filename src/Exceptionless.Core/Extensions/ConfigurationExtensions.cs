@@ -46,14 +46,24 @@ public static class ConfigurationExtensions
     }
 
     /// <summary>
-    /// Gets a connection string in the driver's own format. An inline value wins over the one named after the provider,
-    /// and an inline server=... is only the fallback.
+    /// Gets a connection string in the driver's own format: the inline value, or the one named after the provider when the
+    /// inline value is missing or is only a server=... fallback. When both have options they are combined, and the named one can win.
     /// </summary>
     public static string? GetNativeConnectionString(this IConfiguration config, string provider, Dictionary<string, string?> inline)
     {
-        string? native = JoinNativeConnectionString(inline, out bool isServer);
-        string? shared = JoinNativeConnectionString(config.GetConnectionString(provider).ParseConnectionString(defaultKey: "server"), out _);
-        return isServer ? shared ?? native : native ?? shared;
+        var named = config.GetConnectionString(provider).ParseConnectionString(defaultKey: "server");
+        string? inlineNative = JoinNativeConnectionString(inline, out bool isInlineServer);
+        string? namedNative = JoinNativeConnectionString(named, out _);
+
+        if (inlineNative is null || isInlineServer)
+            return namedNative ?? inlineNative;
+
+        // A host without options has nothing to add.
+        if (namedNative is null || !namedNative.Contains('='))
+            return inlineNative;
+
+        inline.AddRange(named);
+        return JoinNativeConnectionString(inline, out _);
     }
 
     // The key=value parser splits a native value at its first single "=" and unescapes any "==" before it,
