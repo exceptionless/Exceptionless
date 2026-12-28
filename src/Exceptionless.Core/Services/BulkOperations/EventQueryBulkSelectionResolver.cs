@@ -4,11 +4,11 @@ using Exceptionless.Core.Models.BackgroundTasks;
 using Exceptionless.Core.Models.BulkOperations;
 using Exceptionless.Core.Queries.Validation;
 using Exceptionless.Core.Repositories;
+using Exceptionless.Core.Repositories.Base;
 using Exceptionless.Core.Repositories.Configuration;
 using Exceptionless.Core.Repositories.Options;
 using Exceptionless.Core.Repositories.Queries;
 using Foundatio.Repositories;
-using Exceptionless.Core.Repositories.Base;
 using Foundatio.Repositories.Options;
 using Foundatio.Serializer;
 

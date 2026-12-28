@@ -45,7 +45,12 @@ public sealed class UpdateOrganizationPlanLimitsMigrationTests : IntegrationTest
         var unchanged = new Organization { Name = "Current Free limits", PlanId = "EX_FREE", PlanName = "Free", PlanDescription = "Free", MaxUsers = 1, MaxProjects = 1 };
         var otherOrganizations = Enumerable.Range(0, 97).Select(index => new Organization
         {
-            Name = $"Existing Free Organization {index}", PlanId = "EX_FREE", PlanName = "Free", PlanDescription = "Free", MaxUsers = -1, MaxProjects = -1
+            Name = $"Existing Free Organization {index}",
+            PlanId = "EX_FREE",
+            PlanName = "Free",
+            PlanDescription = "Free",
+            MaxUsers = -1,
+            MaxProjects = -1
         }).ToArray();
         await _organizationRepository.AddAsync([limited, deleted, custom, unchanged, .. otherOrganizations], options => options.ImmediateConsistency());
         await _organizationRepository.GetByIdAsync(limited.Id, options => options.Cache());

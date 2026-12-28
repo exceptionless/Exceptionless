@@ -4,11 +4,11 @@ using Exceptionless.Core.Migrations;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Repositories;
 using Exceptionless.Core.Repositories.Configuration;
+using Exceptionless.Tests.Utility;
 using Foundatio.Lock;
 using Foundatio.Repositories;
 using Foundatio.Repositories.Migrations;
 using Foundatio.Utility;
-using Exceptionless.Tests.Utility;
 using Xunit;
 
 namespace Exceptionless.Tests.Migrations;

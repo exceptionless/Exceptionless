@@ -156,7 +156,8 @@ public sealed class ApiFilterPolicyTests
 
     private static HttpRequest CreateGlobalAdminRequest()
     {
-        var context = new DefaultHttpContext {
+        var context = new DefaultHttpContext
+        {
             User = new ClaimsPrincipal(new ClaimsIdentity(
                 [new Claim(ClaimTypes.Role, AuthorizationRoles.GlobalAdmin)],
                 authenticationType: "Test"))

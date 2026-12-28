@@ -1,17 +1,17 @@
 using Exceptionless.Core.Authorization;
-using Exceptionless.Core.Models;
 using Exceptionless.Core.Extensions;
+using Exceptionless.Core.Models;
 using Exceptionless.Web.Api.Filters;
 using Exceptionless.Web.Api.Infrastructure;
 using Exceptionless.Web.Api.Results;
 using Exceptionless.Web.Models;
 using Exceptionless.Web.Utility;
+using Exceptionless.Web.Utility.OpenApi;
 using Foundatio.Mediator;
-using HttpIResult = Microsoft.AspNetCore.Http.IResult;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
+using HttpIResult = Microsoft.AspNetCore.Http.IResult;
 using ProjectMessages = Exceptionless.Web.Api.Messages;
-using Exceptionless.Web.Utility.OpenApi;
 
 namespace Exceptionless.Web.Api.Endpoints;
 
@@ -28,8 +28,10 @@ public static class ProjectEndpoints
         .RequireAuthorization(AuthorizationRoles.ProjectsReadPolicy)
         .Produces<IReadOnlyCollection<ViewProject>>()
         .WithSummary("Get all")
-        .WithMetadata(new EndpointDocumentation {
-            ParameterDescriptions = new() {
+        .WithMetadata(new EndpointDocumentation
+        {
+            ParameterDescriptions = new()
+            {
                 ["filter"] = "A filter that controls what data is returned from the server.",
                 ["sort"] = "Controls the sort order that the data is returned in. In this example -created returns the results descending by the created date.",
                 ["page"] = "The page parameter is used for pagination. This value must be greater than 0.",
@@ -44,8 +46,10 @@ public static class ProjectEndpoints
         .Produces<IReadOnlyCollection<ViewProject>>()
         .ProducesProblem(StatusCodes.Status404NotFound)
         .WithSummary("Get all")
-        .WithMetadata(new EndpointDocumentation {
-            ParameterDescriptions = new() {
+        .WithMetadata(new EndpointDocumentation
+        {
+            ParameterDescriptions = new()
+            {
                 ["organizationId"] = "The identifier of the organization.",
                 ["filter"] = "A filter that controls what data is returned from the server.",
                 ["sort"] = "Controls the sort order that the data is returned in. In this example -created returns the results descending by the created date.",
@@ -53,7 +57,8 @@ public static class ProjectEndpoints
                 ["limit"] = "A limit on the number of objects to be returned. Limit can range between 1 and 100 items.",
                 ["mode"] = "If no mode is set then the lightweight project object will be returned. If the mode is set to stats than the fully populated object will be returned.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["404"] = "The organization could not be found.",
             }
         });
@@ -65,12 +70,15 @@ public static class ProjectEndpoints
         .Produces<ViewProject>()
         .ProducesProblem(StatusCodes.Status404NotFound)
         .WithSummary("Get by id")
-        .WithMetadata(new EndpointDocumentation {
-            ParameterDescriptions = new() {
+        .WithMetadata(new EndpointDocumentation
+        {
+            ParameterDescriptions = new()
+            {
                 ["id"] = "The identifier of the project.",
                 ["mode"] = "If no mode is set then the lightweight project object will be returned. If the mode is set to stats than the fully populated object will be returned.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["404"] = "The project could not be found.",
             }
         });
@@ -86,9 +94,11 @@ public static class ProjectEndpoints
         .ProducesProblem(StatusCodes.Status409Conflict)
         .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
         .WithSummary("Create")
-        .WithMetadata(new EndpointDocumentation {
+        .WithMetadata(new EndpointDocumentation
+        {
             RequestBodyDescription = "The project.",
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["201"] = "Created",
                 ["400"] = "An error occurred while creating the project.",
                 ["409"] = "The project already exists.",
@@ -104,13 +114,16 @@ public static class ProjectEndpoints
         .ProducesProblem(StatusCodes.Status404NotFound)
         .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
         .WithSummary("Update")
-        .WithMetadata(new EndpointDocumentation {
+        .WithMetadata(new EndpointDocumentation
+        {
             RequestBodyRequired = true,
             RequestBodyDescription = "The changes",
-            ParameterDescriptions = new() {
+            ParameterDescriptions = new()
+            {
                 ["id"] = "The identifier of the project.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["400"] = "An error occurred while updating the project.",
                 ["404"] = "The project could not be found.",
             }
@@ -125,13 +138,16 @@ public static class ProjectEndpoints
         .ProducesProblem(StatusCodes.Status404NotFound)
         .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
         .WithSummary("Update")
-        .WithMetadata(new EndpointDocumentation {
+        .WithMetadata(new EndpointDocumentation
+        {
             RequestBodyRequired = true,
             RequestBodyDescription = "The changes",
-            ParameterDescriptions = new() {
+            ParameterDescriptions = new()
+            {
                 ["id"] = "The identifier of the project.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["400"] = "An error occurred while updating the project.",
                 ["404"] = "The project could not be found.",
             }
@@ -145,11 +161,14 @@ public static class ProjectEndpoints
         .ProducesProblem(StatusCodes.Status404NotFound)
         .ProducesProblem(StatusCodes.Status500InternalServerError)
         .WithSummary("Remove")
-        .WithMetadata(new EndpointDocumentation {
-            ParameterDescriptions = new() {
+        .WithMetadata(new EndpointDocumentation
+        {
+            ParameterDescriptions = new()
+            {
                 ["ids"] = "A comma-delimited list of project identifiers.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["202"] = "Accepted",
                 ["400"] = "One or more validation errors occurred.",
                 ["404"] = "One or more projects were not found.",
@@ -173,11 +192,14 @@ public static class ProjectEndpoints
         .Produces(StatusCodes.Status304NotModified)
         .ProducesProblem(StatusCodes.Status404NotFound)
         .WithSummary("Get configuration settings")
-        .WithMetadata(new EndpointDocumentation {
-            ParameterDescriptions = new() {
+        .WithMetadata(new EndpointDocumentation
+        {
+            ParameterDescriptions = new()
+            {
                 ["v"] = "The client configuration version.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["304"] = "The client configuration version is the current version.",
                 ["404"] = "The project could not be found.",
             }
@@ -190,12 +212,15 @@ public static class ProjectEndpoints
         .Produces(StatusCodes.Status304NotModified)
         .ProducesProblem(StatusCodes.Status404NotFound)
         .WithSummary("Get configuration settings")
-        .WithMetadata(new EndpointDocumentation {
-            ParameterDescriptions = new() {
+        .WithMetadata(new EndpointDocumentation
+        {
+            ParameterDescriptions = new()
+            {
                 ["id"] = "The identifier of the project.",
                 ["v"] = "The client configuration version.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["304"] = "The client configuration version is the current version.",
                 ["404"] = "The project could not be found.",
             }
@@ -209,13 +234,16 @@ public static class ProjectEndpoints
         .ProducesProblem(StatusCodes.Status400BadRequest)
         .ProducesProblem(StatusCodes.Status404NotFound)
         .WithSummary("Add configuration value")
-        .WithMetadata(new EndpointDocumentation {
+        .WithMetadata(new EndpointDocumentation
+        {
             RequestBodyDescription = "The configuration value.",
-            ParameterDescriptions = new() {
+            ParameterDescriptions = new()
+            {
                 ["id"] = "The identifier of the project.",
                 ["key"] = "The key name of the configuration object.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["400"] = "Invalid configuration value.",
                 ["404"] = "The project could not be found.",
             }
@@ -228,12 +256,15 @@ public static class ProjectEndpoints
         .ProducesProblem(StatusCodes.Status400BadRequest)
         .ProducesProblem(StatusCodes.Status404NotFound)
         .WithSummary("Remove configuration value")
-        .WithMetadata(new EndpointDocumentation {
-            ParameterDescriptions = new() {
+        .WithMetadata(new EndpointDocumentation
+        {
+            ParameterDescriptions = new()
+            {
                 ["id"] = "The identifier of the project.",
                 ["key"] = "The key name of the configuration object.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["400"] = "Invalid key value.",
                 ["404"] = "The project could not be found.",
             }
@@ -245,11 +276,14 @@ public static class ProjectEndpoints
         .Produces<WorkInProgressResult>(StatusCodes.Status202Accepted)
         .ProducesProblem(StatusCodes.Status404NotFound)
         .WithSummary("Generate sample project data")
-        .WithMetadata(new EndpointDocumentation {
-            ParameterDescriptions = new() {
+        .WithMetadata(new EndpointDocumentation
+        {
+            ParameterDescriptions = new()
+            {
                 ["id"] = "The identifier of the project.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["202"] = "Accepted",
                 ["404"] = "The project could not be found.",
             }
@@ -261,11 +295,14 @@ public static class ProjectEndpoints
         .Produces<WorkInProgressResult>(StatusCodes.Status202Accepted)
         .ProducesProblem(StatusCodes.Status404NotFound)
         .WithSummary("Reset project data")
-        .WithMetadata(new EndpointDocumentation {
-            ParameterDescriptions = new() {
+        .WithMetadata(new EndpointDocumentation
+        {
+            ParameterDescriptions = new()
+            {
                 ["id"] = "The identifier of the project.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["202"] = "Accepted",
                 ["404"] = "The project could not be found.",
             }
@@ -277,11 +314,14 @@ public static class ProjectEndpoints
         .Produces<WorkInProgressResult>(StatusCodes.Status202Accepted)
         .ProducesProblem(StatusCodes.Status404NotFound)
         .WithSummary("Reset project data")
-        .WithMetadata(new EndpointDocumentation {
-            ParameterDescriptions = new() {
+        .WithMetadata(new EndpointDocumentation
+        {
+            ParameterDescriptions = new()
+            {
                 ["id"] = "The identifier of the project.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["202"] = "Accepted",
                 ["404"] = "The project could not be found.",
             }
@@ -300,12 +340,15 @@ public static class ProjectEndpoints
         .Produces<NotificationSettings>()
         .ProducesProblem(StatusCodes.Status404NotFound)
         .WithSummary("Get user notification settings")
-        .WithMetadata(new EndpointDocumentation {
-            ParameterDescriptions = new() {
+        .WithMetadata(new EndpointDocumentation
+        {
+            ParameterDescriptions = new()
+            {
                 ["id"] = "The identifier of the project.",
                 ["userId"] = "The identifier of the user.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["404"] = "The project could not be found.",
             }
         });
@@ -325,13 +368,16 @@ public static class ProjectEndpoints
         .Produces(StatusCodes.Status200OK)
         .ProducesProblem(StatusCodes.Status404NotFound)
         .WithSummary("Set user notification settings")
-        .WithMetadata(new EndpointDocumentation {
+        .WithMetadata(new EndpointDocumentation
+        {
             RequestBodyDescription = "The notification settings.",
-            ParameterDescriptions = new() {
+            ParameterDescriptions = new()
+            {
                 ["id"] = "The identifier of the project.",
                 ["userId"] = "The identifier of the user.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["404"] = "The project could not be found.",
             }
         });
@@ -344,13 +390,16 @@ public static class ProjectEndpoints
         .Produces(StatusCodes.Status200OK)
         .ProducesProblem(StatusCodes.Status404NotFound)
         .WithSummary("Set user notification settings")
-        .WithMetadata(new EndpointDocumentation {
+        .WithMetadata(new EndpointDocumentation
+        {
             RequestBodyDescription = "The notification settings.",
-            ParameterDescriptions = new() {
+            ParameterDescriptions = new()
+            {
                 ["id"] = "The identifier of the project.",
                 ["userId"] = "The identifier of the user.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["404"] = "The project could not be found.",
             }
         });
@@ -364,13 +413,16 @@ public static class ProjectEndpoints
         .ProducesProblem(StatusCodes.Status404NotFound)
         .ProducesProblem(StatusCodes.Status426UpgradeRequired)
         .WithSummary("Set an integrations notification settings")
-        .WithMetadata(new EndpointDocumentation {
+        .WithMetadata(new EndpointDocumentation
+        {
             RequestBodyDescription = "The notification settings.",
-            ParameterDescriptions = new() {
+            ParameterDescriptions = new()
+            {
                 ["id"] = "The identifier of the project.",
                 ["integration"] = "The identifier of the integration.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["404"] = "The project or integration could not be found.",
                 ["426"] = "Please upgrade your plan to enable integrations.",
             }
@@ -385,13 +437,16 @@ public static class ProjectEndpoints
         .ProducesProblem(StatusCodes.Status404NotFound)
         .ProducesProblem(StatusCodes.Status426UpgradeRequired)
         .WithSummary("Set an integrations notification settings")
-        .WithMetadata(new EndpointDocumentation {
+        .WithMetadata(new EndpointDocumentation
+        {
             RequestBodyDescription = "The notification settings.",
-            ParameterDescriptions = new() {
+            ParameterDescriptions = new()
+            {
                 ["id"] = "The identifier of the project.",
                 ["integration"] = "The identifier of the integration.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["404"] = "The project or integration could not be found.",
                 ["426"] = "Please upgrade your plan to enable integrations.",
             }
@@ -403,12 +458,15 @@ public static class ProjectEndpoints
         .Produces(StatusCodes.Status200OK)
         .ProducesProblem(StatusCodes.Status404NotFound)
         .WithSummary("Remove user notification settings")
-        .WithMetadata(new EndpointDocumentation {
-            ParameterDescriptions = new() {
+        .WithMetadata(new EndpointDocumentation
+        {
+            ParameterDescriptions = new()
+            {
                 ["id"] = "The identifier of the project.",
                 ["userId"] = "The identifier of the user.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["404"] = "The project could not be found.",
             }
         });
@@ -426,12 +484,15 @@ public static class ProjectEndpoints
         .ProducesProblem(StatusCodes.Status400BadRequest)
         .ProducesProblem(StatusCodes.Status404NotFound)
         .WithSummary("Promote tab")
-        .WithMetadata(new EndpointDocumentation {
-            ParameterDescriptions = new() {
+        .WithMetadata(new EndpointDocumentation
+        {
+            ParameterDescriptions = new()
+            {
                 ["id"] = "The identifier of the project.",
                 ["name"] = "The tab name.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["400"] = "Invalid tab name.",
                 ["404"] = "The project could not be found.",
             }
@@ -450,12 +511,15 @@ public static class ProjectEndpoints
         .ProducesProblem(StatusCodes.Status400BadRequest)
         .ProducesProblem(StatusCodes.Status404NotFound)
         .WithSummary("Promote tab")
-        .WithMetadata(new EndpointDocumentation {
-            ParameterDescriptions = new() {
+        .WithMetadata(new EndpointDocumentation
+        {
+            ParameterDescriptions = new()
+            {
                 ["id"] = "The identifier of the project.",
                 ["name"] = "The tab name.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["400"] = "Invalid tab name.",
                 ["404"] = "The project could not be found.",
             }
@@ -468,12 +532,15 @@ public static class ProjectEndpoints
         .ProducesProblem(StatusCodes.Status400BadRequest)
         .ProducesProblem(StatusCodes.Status404NotFound)
         .WithSummary("Demote tab")
-        .WithMetadata(new EndpointDocumentation {
-            ParameterDescriptions = new() {
+        .WithMetadata(new EndpointDocumentation
+        {
+            ParameterDescriptions = new()
+            {
                 ["id"] = "The identifier of the project.",
                 ["name"] = "The tab name.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["400"] = "Invalid tab name.",
                 ["404"] = "The project could not be found.",
             }
@@ -489,13 +556,16 @@ public static class ProjectEndpoints
         .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
         .WithSummary("Add environment")
         .WithDescription("Lists an environment on the project. Events are never changed, and a name that was being discarded is accepted from now on.")
-        .WithMetadata(new EndpointDocumentation {
+        .WithMetadata(new EndpointDocumentation
+        {
             RequestBodyRequired = true,
             RequestBodyDescription = "The environment to list.",
-            ParameterDescriptions = new() {
+            ParameterDescriptions = new()
+            {
                 ["id"] = "The identifier of the project.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["404"] = "The project could not be found.",
                 ["409"] = "The environment is already listed. Names are case-insensitive.",
                 ["422"] = "The name is not a valid environment name, or the project already lists the maximum number of environments.",
@@ -510,14 +580,17 @@ public static class ProjectEndpoints
         .ProducesProblem(StatusCodes.Status404NotFound)
         .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
         .WithSummary("Update environment")
-        .WithMetadata(new EndpointDocumentation {
+        .WithMetadata(new EndpointDocumentation
+        {
             RequestBodyRequired = true,
             RequestBodyDescription = "The changes.",
-            ParameterDescriptions = new() {
+            ParameterDescriptions = new()
+            {
                 ["id"] = "The identifier of the project.",
                 ["name"] = "The environment name. Matching is case-insensitive.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["404"] = "The project or the listed environment could not be found.",
             }
         });
@@ -529,12 +602,15 @@ public static class ProjectEndpoints
         .ProducesProblem(StatusCodes.Status404NotFound)
         .WithSummary("Remove environment")
         .WithDescription("Removes an environment from the project's list. Events are never deleted.")
-        .WithMetadata(new EndpointDocumentation {
-            ParameterDescriptions = new() {
+        .WithMetadata(new EndpointDocumentation
+        {
+            ParameterDescriptions = new()
+            {
                 ["id"] = "The identifier of the project.",
                 ["name"] = "The environment name. Matching is case-insensitive.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["404"] = "The project could not be found.",
             }
         });
@@ -547,13 +623,16 @@ public static class ProjectEndpoints
         .ProducesProblem(StatusCodes.Status404NotFound)
         .WithSummary("Update environment settings")
         .WithDescription("Sets whether unlisted environments and events without an environment are discarded, and whether they send notifications. Omitted settings are unchanged.")
-        .WithMetadata(new EndpointDocumentation {
+        .WithMetadata(new EndpointDocumentation
+        {
             RequestBodyRequired = true,
             RequestBodyDescription = "The settings to change.",
-            ParameterDescriptions = new() {
+            ParameterDescriptions = new()
+            {
                 ["id"] = "The identifier of the project.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["404"] = "The project could not be found.",
             }
         });
@@ -565,11 +644,14 @@ public static class ProjectEndpoints
         .ProducesProblem(StatusCodes.Status404NotFound)
         .WithSummary("Get discarded environments")
         .WithDescription("Gets the environment names that recently had events discarded because they are not listed, with the number of events discarded.")
-        .WithMetadata(new EndpointDocumentation {
-            ParameterDescriptions = new() {
+        .WithMetadata(new EndpointDocumentation
+        {
+            ParameterDescriptions = new()
+            {
                 ["id"] = "The identifier of the project.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["404"] = "The project could not be found.",
             }
         });
@@ -580,13 +662,16 @@ public static class ProjectEndpoints
         .Produces(StatusCodes.Status201Created)
         .Produces(StatusCodes.Status204NoContent)
         .WithSummary("Check for unique name")
-        .WithMetadata(new EndpointDocumentation {
-            ParameterDescriptions = new() {
+        .WithMetadata(new EndpointDocumentation
+        {
+            ParameterDescriptions = new()
+            {
                 ["name"] = "The project name to check.",
                 ["organizationId"] = "The organization identifier that scopes the name check.",
                 ["projectId"] = "The current project identifier to exclude from the uniqueness check.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["201"] = "The project name is not available.",
                 ["204"] = "The project name is available.",
             }
@@ -600,13 +685,16 @@ public static class ProjectEndpoints
         .ProducesProblem(StatusCodes.Status400BadRequest)
         .ProducesProblem(StatusCodes.Status404NotFound)
         .WithSummary("Add custom data")
-        .WithMetadata(new EndpointDocumentation {
+        .WithMetadata(new EndpointDocumentation
+        {
             RequestBodyDescription = "Any string value.",
-            ParameterDescriptions = new() {
+            ParameterDescriptions = new()
+            {
                 ["id"] = "The identifier of the project.",
                 ["key"] = "The key name of the data object.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["400"] = "Invalid key or value.",
                 ["404"] = "The project could not be found.",
             }
@@ -619,12 +707,15 @@ public static class ProjectEndpoints
         .ProducesProblem(StatusCodes.Status400BadRequest)
         .ProducesProblem(StatusCodes.Status404NotFound)
         .WithSummary("Remove custom data")
-        .WithMetadata(new EndpointDocumentation {
-            ParameterDescriptions = new() {
+        .WithMetadata(new EndpointDocumentation
+        {
+            ParameterDescriptions = new()
+            {
                 ["id"] = "The identifier of the project.",
                 ["key"] = "The key name of the data object.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["400"] = "Invalid key or value.",
                 ["404"] = "The project could not be found.",
             }

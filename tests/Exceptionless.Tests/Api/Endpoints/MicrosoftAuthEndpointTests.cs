@@ -197,7 +197,8 @@ public sealed class MicrosoftAuthEndpointTests : IntegrationTestsBase
         _authOptions.EnableAccountCreation = false;
         string emailAddress = TestOAuthProviderClient.GetEmailAddress(code);
         var organization = (await _organizationRepository.GetAllAsync()).Documents.First();
-        var invite = new Invite {
+        var invite = new Invite
+        {
             Token = StringExtensions.GetNewToken(),
             EmailAddress = emailAddress,
             DateAdded = TimeProvider.GetUtcNow().UtcDateTime

@@ -4,8 +4,8 @@ using Exceptionless.Core.Jobs;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Repositories;
 using Exceptionless.Core.Utility;
-using Exceptionless.Tests.Utility;
 using Exceptionless.Tests.Extensions;
+using Exceptionless.Tests.Utility;
 using Foundatio.Repositories;
 using Xunit;
 
@@ -114,8 +114,15 @@ public sealed class TrialPlanLimitEndpointTests : IntegrationTestsBase
     public async Task RecheckPlanLimitSuspensionAsync_AnotherSuspensionReason_PreservesSuspension(SuspensionCode code)
     {
         // Arrange
-        var organization = new Organization { Name = "Manual suspension", IsSuspended = true, SuspensionCode = code,
-            SuspendedByUserId = TestConstants.UserId, SuspensionDate = TimeProvider.GetUtcNow().UtcDateTime, SuspensionNotes = "Manual suspension reason" };
+        var organization = new Organization
+        {
+            Name = "Manual suspension",
+            IsSuspended = true,
+            SuspensionCode = code,
+            SuspendedByUserId = TestConstants.UserId,
+            SuspensionDate = TimeProvider.GetUtcNow().UtcDateTime,
+            SuspensionNotes = "Manual suspension reason"
+        };
         _billingManager.ApplyBillingPlan(organization, _billingPlans.FreePlan);
         await _organizationRepository.AddAsync(organization);
 

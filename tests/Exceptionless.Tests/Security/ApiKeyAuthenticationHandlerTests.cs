@@ -43,9 +43,14 @@ public sealed class ApiKeyAuthenticationHandlerTests(ITestOutputHelper output) :
         string origin = (String.IsNullOrWhiteSpace(appOptions.ApiUrl) ? appOptions.BaseURL : appOptions.ApiUrl).GetOrigin();
         var token = new OAuthToken
         {
-            Id = tokenId, UserId = user.Id, ClientId = clientId, AuthenticationVersion = "current",
-            AccessTokenHash = OAuthService.CreateTokenHash(accessToken), RefreshTokenHash = refreshHash,
-            Resource = OAuthService.CreateResourceUri(origin, OAuthService.McpResource), OrganizationIds = ["organization"]
+            Id = tokenId,
+            UserId = user.Id,
+            ClientId = clientId,
+            AuthenticationVersion = "current",
+            AccessTokenHash = OAuthService.CreateTokenHash(accessToken),
+            RefreshTokenHash = refreshHash,
+            Resource = OAuthService.CreateResourceUri(origin, OAuthService.McpResource),
+            OrganizationIds = ["organization"]
         };
         var cache = GetService<ICacheClient>();
         await cache.SetAsync($"oauth:access:{token.AccessTokenHash}", tokenId);

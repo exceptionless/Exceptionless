@@ -60,15 +60,27 @@ public sealed class WebHooksJobTests : TestWithServices
         notification.Data = legacyPayload
             ? new VersionOnePlugin.VersionOneWebHookEvent(GetService<AppOptions>().BaseURL)
             {
-                Id = TestConstants.EventId, Message = "<event>", ProjectId = hook.ProjectId, ProjectName = "Test project",
-                OrganizationId = hook.OrganizationId, OrganizationName = "Test organization",
-                ErrorStackId = TestConstants.StackId, ErrorStackTitle = "Test stack", ErrorStackTags = []
+                Id = TestConstants.EventId,
+                Message = "<event>",
+                ProjectId = hook.ProjectId,
+                ProjectName = "Test project",
+                OrganizationId = hook.OrganizationId,
+                OrganizationName = "Test organization",
+                ErrorStackId = TestConstants.StackId,
+                ErrorStackTitle = "Test stack",
+                ErrorStackTags = []
             }
             : new WebHookEvent(GetService<AppOptions>().BaseURL)
             {
-                Id = TestConstants.EventId, Message = "<event>", ProjectId = hook.ProjectId, ProjectName = "Test project",
-                OrganizationId = hook.OrganizationId, OrganizationName = "Test organization",
-                StackId = TestConstants.StackId, StackTitle = "Test stack", StackTags = []
+                Id = TestConstants.EventId,
+                Message = "<event>",
+                ProjectId = hook.ProjectId,
+                ProjectName = "Test project",
+                OrganizationId = hook.OrganizationId,
+                OrganizationName = "Test organization",
+                StackId = TestConstants.StackId,
+                StackTitle = "Test stack",
+                StackTags = []
             };
         await _queue.EnqueueAsync(notification);
 
@@ -301,14 +313,22 @@ public sealed class WebHooksJobTests : TestWithServices
 
     private static WebHook CreateWebHook(string url) => new()
     {
-        Id = TestConstants.WebHookId, OrganizationId = TestConstants.OrganizationId, ProjectId = TestConstants.ProjectId,
-        Url = url, Version = WebHook.KnownVersions.Version2, EventTypes = [WebHook.KnownEventTypes.NewError]
+        Id = TestConstants.WebHookId,
+        OrganizationId = TestConstants.OrganizationId,
+        ProjectId = TestConstants.ProjectId,
+        Url = url,
+        Version = WebHook.KnownVersions.Version2,
+        EventTypes = [WebHook.KnownEventTypes.NewError]
     };
 
     private static WebHookNotification CreateNotification(WebHook hook) => new()
     {
-        OrganizationId = hook.OrganizationId, ProjectId = hook.ProjectId, WebHookId = hook.Id,
-        Type = WebHookType.General, Url = hook.Url, Data = new { synthetic = "delivery-test" }
+        OrganizationId = hook.OrganizationId,
+        ProjectId = hook.ProjectId,
+        WebHookId = hook.Id,
+        Type = WebHookType.General,
+        Url = hook.Url,
+        Data = new { synthetic = "delivery-test" }
     };
 
     private static IHttpClientFactory CreateClientFactory(HttpMessageHandler handler)
