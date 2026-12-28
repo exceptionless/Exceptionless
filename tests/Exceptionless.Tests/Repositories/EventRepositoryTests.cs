@@ -220,6 +220,72 @@ public sealed class EventRepositoryTests : IntegrationTestsBase
     }
 
     [Fact]
+    public async Task GetOpenSessionsAsync_WithSearchFields_ReturnsSearchFields()
+    {
+        // Arrange
+        var sessionStart = await AddSearchableEventAsync(Event.KnownTypes.Session);
+
+        // Act
+        var results = await _repository.GetOpenSessionsAsync(DateTime.UtcNow);
+
+        // Assert
+        var openSession = Assert.Single(results.Documents);
+        Assert.Equal(sessionStart.Id, openSession.Id);
+        Assert.Equal("enterprise", openSession.Idx?["plan-s"]?.ToString());
+        Assert.False(openSession.Data!.ContainsKey("error"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task UpdateSessionStartLastActivityAsync_WithSessionStart_UpdatesSessionAndKeepsSearchFields(bool isSessionEnd)
+    {
+        // Arrange
+        var sessionStart = await AddSearchableEventAsync(Event.KnownTypes.Session);
+
+        // Act
+        bool isUpdated = await _repository.UpdateSessionStartLastActivityAsync(sessionStart.Id, sessionStart.Date.UtcDateTime.AddMinutes(1), isSessionEnd);
+
+        // Assert
+        Assert.True(isUpdated);
+        var updated = await _repository.GetByIdAsync(sessionStart.Id, o => o.IncludeSearchFields());
+        Assert.NotNull(updated);
+        Assert.Equal(60, updated.Value);
+        Assert.Equal(isSessionEnd, updated.HasSessionEndTime());
+        Assert.Equal("enterprise", updated.Idx?["plan-s"]?.ToString());
+        Assert.Equal(isSessionEnd, updated.Idx?.ContainsKey($"{Event.KnownDataKeys.SessionEnd}-d"));
+    }
+
+    [Fact]
+    public async Task UpdateSessionStartLastActivityAsync_WithOtherEventType_ReturnsFalse()
+    {
+        // Arrange
+        var ev = await AddSearchableEventAsync(Event.KnownTypes.Log);
+
+        // Act
+        bool isUpdated = await _repository.UpdateSessionStartLastActivityAsync(ev.Id, ev.Date.UtcDateTime.AddMinutes(1));
+
+        // Assert
+        Assert.False(isUpdated);
+    }
+
+    [Fact]
+    public async Task GetByIdAsync_IncludeSearchFields_LoadsSearchFieldsWithoutDerivedError()
+    {
+        // Arrange
+        var ev = await AddSearchableEventAsync(Event.KnownTypes.Error);
+
+        // Act
+        var actual = await _repository.GetByIdAsync(ev.Id, o => o.IncludeSearchFields());
+
+        // Assert
+        Assert.NotNull(actual);
+        Assert.Equal("enterprise", actual.Idx?["plan-s"]?.ToString());
+        Assert.True(actual.Data!.ContainsKey(Event.KnownDataKeys.Error));
+        Assert.False(actual.Data.ContainsKey("error"));
+    }
+
+    [Fact]
     public async Task RemoveAllByOrganizationAndClientIpAsync_WithDateRange_RemovesMatchingEvents()
     {
         // Arrange
@@ -323,5 +389,16 @@ public sealed class EventRepositoryTests : IntegrationTestsBase
             var ev = await _repository.AddAsync(_eventData.GenerateEvent(projectId: TestConstants.ProjectId, organizationId: TestConstants.OrganizationId, stackId: TestConstants.StackId, occurrenceDate: date), o => o.ImmediateConsistency());
             _ids.Add(Tuple.Create(ev.Id, date));
         }
+    }
+
+    private Task<PersistentEvent> AddSearchableEventAsync(string type)
+    {
+        var ev = _eventData.GenerateEvent(TestConstants.OrganizationId, TestConstants.ProjectId, TestConstants.StackId2, occurrenceDate: DateTimeOffset.UtcNow.AddMinutes(-10), type: type, generateData: false);
+        ev.Value = 0;
+        ev.Data![Event.KnownDataKeys.Error] = new Error { Type = "System.TimeoutException", Message = "Timed out" };
+        ev.Data["plan"] = "enterprise";
+        ev.CopyDataToIndex();
+
+        return _repository.AddAsync(ev, o => o.ImmediateConsistency());
     }
 }
