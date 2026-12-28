@@ -398,11 +398,13 @@ ctx._source.is_regression_notification_pending = params.isRegressionNotification
 
     protected override Task AddDocumentsToCacheAsync(ICollection<FindHit<Stack>> findHits, ICommandOptions options, bool isDirtyRead)
     {
+        // Reading a deleted stack by its id also gets here. Its signature must not find it again.
         var cacheEntries = new Dictionary<string, FindHit<Stack>>();
-        foreach (var hit in findHits.Where(d => !String.IsNullOrEmpty(d.Document?.SignatureHash)))
+        foreach (var hit in findHits.Where(d => d.Document is { IsDeleted: false } && !String.IsNullOrEmpty(d.Document.SignatureHash)))
             cacheEntries[GetStackSignatureCacheKey(hit.Document!)] = hit;
 
-        // A stack that was found by a search does not need this.
+        // A stack that was found by a search does not need this. InvalidateCacheAsync keeps these entries on purpose: a new stack that changes
+        // still cannot be found by a search.
         var newStackIds = new Dictionary<string, string>();
         var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
         foreach (var stack in cacheEntries.Values.Select(h => h.Document!).Where(s => !isDirtyRead && utcNow - s.CreatedUtc < _newStackIdExpiration))

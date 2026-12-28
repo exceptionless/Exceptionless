@@ -122,9 +122,11 @@ public sealed class StackRepositoryTests : IntegrationTestsBase
 
         // Act
         var result = await _repository.GetStackBySignatureHashAsync(stack.ProjectId, stack.SignatureHash);
+        var secondResult = await _repository.GetStackBySignatureHashAsync(stack.ProjectId, stack.SignatureHash);
 
         // Assert
         Assert.Null(result);
+        Assert.Null(secondResult);
     }
 
     [Fact]
