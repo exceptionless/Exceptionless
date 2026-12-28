@@ -1,7 +1,5 @@
 using Exceptionless.Core;
 using Foundatio.Xunit;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
 using StackExchange.Redis;
 using Xunit;
 
