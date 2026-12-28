@@ -94,6 +94,40 @@ public sealed class StackRepositoryTests : IntegrationTestsBase
     }
 
     [Fact]
+    public async Task GetStackBySignatureHashAsync_AnotherWorkerCachedThatThereIsNoStack_ReturnsNewStack()
+    {
+        // Arrange
+        var stack = await _repository.AddAsync(_stackData.GenerateStack(projectId: TestConstants.ProjectId, organizationId: TestConstants.OrganizationId), o => o.Cache());
+        bool replaced = await _cache.ReplaceAsync<ICollection<FindHit<Stack>>>($"{nameof(Stack)}:{stack.ProjectId}:{stack.SignatureHash}:v2", []);
+
+        // Act
+        var result = await _repository.GetStackBySignatureHashAsync(stack.ProjectId, stack.SignatureHash);
+
+        // Assert
+        Assert.True(replaced);
+        Assert.Equal(stack.Id, result?.Id);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task GetStackBySignatureHashAsync_NewStackWasDeleted_ReturnsNull(bool softDelete)
+    {
+        // Arrange
+        var stack = await _repository.AddAsync(_stackData.GenerateStack(projectId: TestConstants.ProjectId, organizationId: TestConstants.OrganizationId), o => o.Cache());
+        if (softDelete)
+            await _repository.SoftDeleteAsync([stack]);
+        else
+            await _repository.RemoveAsync(stack, o => o.ImmediateConsistency());
+
+        // Act
+        var result = await _repository.GetStackBySignatureHashAsync(stack.ProjectId, stack.SignatureHash);
+
+        // Assert
+        Assert.Null(result);
+    }
+
+    [Fact]
     public async Task CanGetByFixedAsync()
     {
         var stack = await _repository.AddAsync(_stackData.GenerateStack(projectId: TestConstants.ProjectId, organizationId: TestConstants.OrganizationId), o => o.ImmediateConsistency());
