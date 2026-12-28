@@ -54,6 +54,8 @@ public class SavedViewRepository : RepositoryOwnedByOrganization<SavedView>, ISa
 
     public Task<IReadOnlyCollection<SavedView>> GetSystemPredefinedAsync(string viewType)
     {
+        ArgumentException.ThrowIfNullOrEmpty(viewType);
+
         return FindAllAsync(q => q
             .Organization(PredefinedSavedViewsDataSeed.SystemOrganizationId)
             .FieldEquals(e => e.ViewType, viewType)
