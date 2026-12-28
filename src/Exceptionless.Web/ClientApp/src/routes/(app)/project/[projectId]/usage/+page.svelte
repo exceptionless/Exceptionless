@@ -29,7 +29,7 @@
     });
 
     const hasMonthlyUsage = $derived((organizationQuery.data?.max_events_per_month ?? 0) > 0);
-    const canChangePlan = $derived(organizationQuery.isSuccess && !!PUBLIC_STRIPE_PUBLISHABLE_KEY);
+    const canChangePlan = $derived(!!organizationQuery.data && !!PUBLIC_STRIPE_PUBLISHABLE_KEY);
     const remainingEventLimit = $derived(getRemainingEventLimit(organizationQuery.data));
     const nextBillingDate = $derived(getNextBillingDateUtc(organizationQuery.data));
 
@@ -84,7 +84,7 @@
             <Skeleton class="h-50 w-full" />
             <Skeleton class="h-6 w-1/3" />
         </div>
-    {:else if projectQuery.error || organizationQuery.error}
+    {:else if projectQuery.isLoadingError || organizationQuery.isLoadingError}
         <ErrorMessage message="Unable to load usage data." />
     {:else if !hasMonthlyUsage}
         <Muted>Monthly usage is not available for this organization. Please contact support for more information</Muted>

@@ -245,7 +245,7 @@
     </div>
 </div>
 
-{#if projectQuery.isSuccess}
+{#if projectQuery.data}
     <ResetProjectDataDialog bind:open={showResetDialog} name={projectQuery.data.name} {reset} />
     <RemoveProjectDialog bind:open={showRemoveDialog} name={projectQuery.data.name} {remove} />
 {/if}

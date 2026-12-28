@@ -5,9 +5,11 @@ import { isApplicationApiRequest, trackPendingApiRequests } from '../support/api
 import { seedRepresentativeEvent } from '../support/event-data';
 import { ExceptionlessE2EJourney } from '../support/exceptionless-journey';
 import { getHistoryPageState, getVisibleText } from '../support/page-helpers';
+import { installWebSocketTestHarness, waitForWebSocketConnection } from '../support/web-socket';
 
 test('home navigation honors personal and organization saved views and survives deletion', async ({ e2eApi, e2eScenario, page, request }) => {
     // Arrange
+    await installWebSocketTestHarness(page);
     const pendingApiRequests = trackPendingApiRequests(page);
     const failedApiRequests = captureFailedApiRequests(page);
     const savedViewListLimits: string[] = [];
@@ -61,10 +63,14 @@ test('home navigation honors personal and organization saved views and survives 
         await expect(page.getByRole('heading', { name: viewName })).toBeVisible({ timeout: 30_000 });
 
         // Act
+        await waitForWebSocketConnection(page);
+        await pendingApiRequests.waitForPendingRequests();
+        const homeViewRefresh = waitForCurrentUserRefresh(page);
         await openViewMenu(page);
         await page.getByRole('menuitem', { name: 'Set as my home view' }).click();
         // Assert
         await expect(page.getByText(`"${viewName}" is now your home view.`)).toBeVisible();
+        await homeViewRefresh;
 
         await expect
             .poll(
@@ -94,10 +100,14 @@ test('home navigation honors personal and organization saved views and survives 
         await expect(page.getByText(`"${viewName}" is now the organization home view.`)).toBeVisible();
 
         // Act
+        await waitForWebSocketConnection(page);
+        await pendingApiRequests.waitForPendingRequests();
+        const homeViewRefresh = waitForCurrentUserRefresh(page);
         await openViewMenu(page);
         await page.getByRole('menuitem', { name: 'Clear my home view' }).click();
         // Assert
         await expect(page.getByText('Personal home view cleared.')).toBeVisible();
+        await homeViewRefresh;
 
         // Act
         await pendingApiRequests.waitForPendingRequests();
@@ -1322,4 +1332,11 @@ function savedViewSlug(value: string): string {
         .replace(/[^a-z0-9]+/g, '-')
         .replace(/^-+|-+$/g, '')
         .replace(/-+/g, '-');
+}
+
+// Changing the personal home view sends a UserChanged message. The app then reloads the current user and, only after that
+// finishes, assistant access. Between the two no request is pending, so waiting for pending requests alone is not enough.
+async function waitForCurrentUserRefresh(page: Page): Promise<void> {
+    const response = await page.waitForResponse((response) => new URL(response.url()).pathname === '/api/v2/assistant/access');
+    expect(await response.finished()).toBeNull();
 }

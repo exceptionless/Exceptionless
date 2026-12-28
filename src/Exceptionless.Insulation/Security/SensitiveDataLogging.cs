@@ -1,8 +1,12 @@
 using System.Collections.Frozen;
+using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
+using System.Text.RegularExpressions;
 using Exceptionless.Core;
 using Exceptionless.Core.Configuration;
+using Exceptionless.Models;
+using Exceptionless.Models.Data;
 using Foundatio.Utility;
 using Serilog;
 using Serilog.Core;
@@ -12,9 +16,10 @@ using StackExchange.Redis;
 namespace Exceptionless.Insulation.Security;
 
 /// <summary>
-/// Replaces configuration option objects with safe, structured copies before they reach log sinks.
+/// Replaces configuration option objects with safe, structured copies, and removes emailed tokens from request paths,
+/// before they reach log sinks.
 /// </summary>
-public static class SensitiveDataLogging
+public static partial class SensitiveDataLogging
 {
     private const string RedactedValue = "[REDACTED]";
 
@@ -120,11 +125,44 @@ public static class SensitiveDataLogging
                 .ToArray());
 
     private static readonly SensitiveOptionsDestructuringPolicy _policy = new();
+    private static readonly RequestPathEnricher _requestPathEnricher = new();
 
     public static LoggerConfiguration ApplySensitiveDataLogging(this LoggerConfiguration configuration)
     {
-        return configuration.Destructure.With(_policy);
+        return configuration
+            .Destructure.With(_policy)
+            .Enrich.With(_requestPathEnricher);
     }
+
+    /// <summary>Removes password reset and email verification tokens from the requests the Exceptionless client reports.</summary>
+    public static void RedactRequestPathTokens(this ExceptionlessConfiguration configuration)
+    {
+        // Runs after the ASP.NET Core plugin (priority 90) adds the request.
+        configuration.AddPlugin("redact-request-path-tokens", 95, context =>
+        {
+            context.Event.Source = RedactRequestPathTokens(context.Event.Source);
+            if (context.Event.Data.TryGetValue(Event.KnownDataKeys.RequestInfo, out object? value) && value is RequestInfo request)
+                request.Path = RedactRequestPathTokens(request.Path);
+        });
+    }
+
+    /// <summary>Removes password reset and email verification tokens from the path of a traced request.</summary>
+    public static void RedactRequestPathTokens(this Activity activity)
+    {
+        if (activity.GetTagItem("url.path") is string path)
+            activity.SetTag("url.path", RedactRequestPathTokens(path));
+    }
+
+    /// <summary>Removes password reset and email verification tokens from a request path.</summary>
+    [return: NotNullIfNotNull(nameof(path))]
+    public static string? RedactRequestPathTokens(string? path)
+    {
+        return path is null ? null : RequestPathTokenRegex().Replace(path, RedactedValue);
+    }
+
+    // The routes that carry a token in the path. The page link is /reset-password/{token}.
+    [GeneratedRegex("(?<=/(?:reset-password|cancel-reset-password|verify-email-address)/)[^/?#]+", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex RequestPathTokenRegex();
 
     private static SensitivePropertyRule Redact<TOptions>(string propertyName)
     {
@@ -329,6 +367,21 @@ public static class SensitiveDataLogging
 
             result = new StructureValue(safeProperties, optionsType.Name);
             return true;
+        }
+    }
+
+    private sealed class RequestPathEnricher : ILogEventEnricher
+    {
+        // RequestPath comes from request logging and the hosting scope, Path from request log messages.
+        private static readonly string[] _propertyNames = ["RequestPath", "Path"];
+
+        public void Enrich(LogEvent logEvent, ILogEventPropertyFactory propertyFactory)
+        {
+            foreach (string name in _propertyNames)
+            {
+                if (logEvent.Properties.GetValueOrDefault(name) is ScalarValue { Value: { } value } && value.ToString() is { } path && RequestPathTokenRegex().IsMatch(path))
+                    logEvent.AddOrUpdateProperty(new LogEventProperty(name, new ScalarValue(RedactRequestPathTokens(path))));
+            }
         }
     }
 }

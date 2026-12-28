@@ -1,7 +1,6 @@
 using Exceptionless.Core.Queries.Validation;
 using Exceptionless.Core.Utility;
 using Exceptionless.Tests.Extensions;
-using FluentRest;
 using Xunit;
 
 namespace Exceptionless.Tests.Api.Endpoints;

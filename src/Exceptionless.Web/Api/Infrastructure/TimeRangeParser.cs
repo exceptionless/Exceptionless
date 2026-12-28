@@ -1,4 +1,3 @@
-using Exceptionless.Core.Extensions;
 using Exceptionless.DateTimeExtensions;
 
 namespace Exceptionless.Web.Api.Infrastructure;

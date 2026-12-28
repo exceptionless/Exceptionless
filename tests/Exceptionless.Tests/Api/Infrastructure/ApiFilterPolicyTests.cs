@@ -3,7 +3,6 @@ using Exceptionless.Core.Authorization;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Repositories.Queries;
 using Exceptionless.Web.Api.Infrastructure;
-using Microsoft.AspNetCore.Http;
 using Xunit;
 
 namespace Exceptionless.Tests.Api.Infrastructure;
@@ -157,7 +156,8 @@ public sealed class ApiFilterPolicyTests
 
     private static HttpRequest CreateGlobalAdminRequest()
     {
-        var context = new DefaultHttpContext {
+        var context = new DefaultHttpContext
+        {
             User = new ClaimsPrincipal(new ClaimsIdentity(
                 [new Claim(ClaimTypes.Role, AuthorizationRoles.GlobalAdmin)],
                 authenticationType: "Test"))

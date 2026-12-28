@@ -19,19 +19,19 @@ public class JsonEventParserPlugin : PluginBase, IEventParserPlugin
         _jsonOptions = new JsonSerializerOptions(jsonOptions) { RespectNullableAnnotations = false };
     }
 
-    public List<PersistentEvent>? ParseEvents(string input, int apiVersion, string? userAgent)
+    public List<PersistentEvent>? ParseEvents(ReadOnlySpan<byte> utf8Input, int apiVersion, string? userAgent)
     {
         if (apiVersion < 2)
             return null;
 
         var events = new List<PersistentEvent>();
-        switch (input.GetJsonType())
+        switch (utf8Input.GetJsonType())
         {
             case JsonType.Object:
             {
                 try
                 {
-                    var ev = JsonSerializer.Deserialize<PersistentEvent>(input, _jsonOptions);
+                    var ev = JsonSerializer.Deserialize<PersistentEvent>(utf8Input, _jsonOptions);
                     if (ev is not null)
                         events.Add(ev);
                 }
@@ -47,7 +47,7 @@ public class JsonEventParserPlugin : PluginBase, IEventParserPlugin
             {
                 try
                 {
-                    var parsedEvents = JsonSerializer.Deserialize<PersistentEvent[]>(input, _jsonOptions);
+                    var parsedEvents = JsonSerializer.Deserialize<PersistentEvent[]>(utf8Input, _jsonOptions);
                     if (parsedEvents is { Length: > 0 })
                         events.AddRange(parsedEvents.Where(e => e is not null));
                 }
