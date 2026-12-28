@@ -32,6 +32,7 @@ const NOTIFICATION_DELAY = 6000;
 
 let events: { id: number; organizationId: string }[];
 let nextResponse: Promise<void> | undefined;
+let responseTime: number;
 
 function addEvent(id: number, organizationId = 'organization-a') {
     events.push({ id, organizationId });
@@ -55,6 +56,7 @@ async function fetchEvents(input: Request | string | URL): Promise<Response> {
     const held = nextResponse;
     nextResponse = undefined;
     await held;
+    await new Promise((resolve) => setTimeout(resolve, responseTime));
 
     return Response.json(
         result.map(({ id }) => ({ data: { Message: `event-${id}` }, date: '2026-01-01T00:00:00Z', id: `${id}`, template_key: 'event-simple-summary' }))
@@ -95,6 +97,7 @@ describe('Stream page', () => {
         organization.current = 'organization-a';
         events = [];
         nextResponse = undefined;
+        responseTime = 0;
         addEvent(1);
         addEvent(2);
         mocks.useFetchClient.mockReturnValue(new FetchClient({ baseUrl: 'http://localhost/api/v2/', fetch: fetchEvents }));
@@ -179,9 +182,28 @@ describe('Stream page', () => {
         await notify(ChangeType.Added, 3);
         await settle(NOTIFICATION_DELAY);
         await release();
+        await settle(NOTIFICATION_DELAY);
 
         // Assert
         expect(rows()).toEqual(['event-1', 'event-2', 'event-3']);
+    });
+
+    it.each([
+        { interval: 2000, loadTime: 0 },
+        { interval: 6000, loadTime: 8000 }
+    ])('shows new events while one arrives every $interval ms and a load takes $loadTime ms', async ({ interval, loadTime }) => {
+        // Arrange
+        responseTime = loadTime;
+
+        // Act
+        for (const id of [3, 4, 5, 6, 7]) {
+            addEvent(id);
+            await notify(ChangeType.Added, id);
+            await settle(interval);
+        }
+
+        // Assert
+        expect(rows()).toContain('event-3');
     });
 
     it('keeps the same rows while paused', async () => {

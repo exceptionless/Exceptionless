@@ -319,7 +319,31 @@
         }
     }
 
-    const debouncedLoadData = debounce(5000, loadData);
+    const LOAD_DELAY = 5000;
+    let waitingSince: number | undefined;
+    const debouncedLoadData = debounce(LOAD_DELAY, () => {
+        // A new load would discard the one in progress, so a slow API would never show anything.
+        if (client.isLoading) {
+            debouncedLoadData();
+            return;
+        }
+
+        waitingSince = undefined;
+        void loadData();
+    });
+
+    /** Loads events 5 seconds after the last notification, and every 5 seconds while notifications keep arriving. */
+    function scheduleLoadData() {
+        debouncedLoadData();
+
+        const now = Date.now();
+        waitingSince ??= now;
+        if (now - waitingSince >= LOAD_DELAY && !client.isLoading) {
+            waitingSince = now;
+            void loadData();
+        }
+    }
+
     onDestroy(() => {
         loadDataRequestId++;
         debouncedLoadData.cancel();
@@ -342,7 +366,7 @@
         }
 
         // Schedule this even while paused. The API lists a new event shortly after its notification, so a Stream resumed in between needs another load.
-        debouncedLoadData();
+        scheduleLoadData();
     }
 
     useEventListener(document, PERSISTENT_EVENT_DELETE_RECONCILE_EVENT, () => debouncedLoadData());
