@@ -7,6 +7,7 @@ namespace Exceptionless.Core.Pipeline;
 [Priority(60)]
 public class UpdateStatsAction : EventPipelineActionBase
 {
+    private const int MaxConcurrentStacks = 10;
     private readonly StackService _stackService;
 
     public UpdateStatsAction(StackService stackService, AppOptions options, ILoggerFactory loggerFactory) : base(options, loggerFactory)
@@ -25,7 +26,7 @@ public class UpdateStatsAction : EventPipelineActionBase
     {
         // Each stack has its own counters and handles its own errors, so there is no need to wait for one before starting the next.
         var stacks = contexts.Where(c => !c.IsNew).GroupBy(c => c.Event.StackId);
-        return Task.WhenAll(stacks.Select(IncrementEventCountersAsync));
+        return Parallel.ForEachAsync(stacks, new ParallelOptions { MaxDegreeOfParallelism = MaxConcurrentStacks }, async (stackGroup, _) => await IncrementEventCountersAsync(stackGroup));
     }
 
     private async Task IncrementEventCountersAsync(IGrouping<string, EventContext> stackGroup)
