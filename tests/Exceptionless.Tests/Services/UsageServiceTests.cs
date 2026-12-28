@@ -574,6 +574,55 @@ public sealed class UsageServiceTests : IntegrationTestsBase
         }
     }
 
+    [Theory]
+    [InlineData(-1, false)]
+    [InlineData(1, false)]
+    [InlineData(1, true)]
+    public async Task SavePendingUsageAsync_BonusEndedDuringMonth_RecordsLimitWithoutBonus(int savedMinutesAfterMonthEnd, bool planChangesFirst)
+    {
+        // Arrange
+        var mayUtc = new DateTime(2015, 5, 1, 0, 0, 0, DateTimeKind.Utc);
+        var juneUtc = mayUtc.AddMonths(1);
+        TimeProvider.SetUtcNow(mayUtc);
+        var organization = new Organization { Name = "Test", CreatedUtc = mayUtc };
+        _billingManager.ApplyBillingPlan(organization, _plans.SmallPlan, new User { Id = TestConstants.UserId });
+        _billingManager.ApplyBonus(organization, 5_000, mayUtc.AddDays(14));
+        organization.StripeCustomerId = "cus_test";
+        organization.CardLast4 = "4242";
+        organization.SubscribeDate = mayUtc;
+        organization = await _organizationRepository.AddAsync(organization, o => o.ImmediateConsistency().Cache());
+        var project = await _projectRepository.AddAsync(new Project
+        {
+            Name = "Test",
+            OrganizationId = organization.Id,
+            NextSummaryEndOfDayTicks = TimeProvider.GetUtcNow().UtcDateTime.Ticks
+        }, o => o.ImmediateConsistency().Cache());
+
+        // A bucket can only be saved once its five minutes are over, so the event before midnight is one bucket earlier.
+        TimeProvider.SetUtcNow(juneUtc.AddMinutes(savedMinutesAfterMonthEnd < 0 ? -10 : -5));
+        await _usageService.IncrementTotalAsync(organization.Id, project.Id);
+        TimeProvider.SetUtcNow(juneUtc.AddMinutes(savedMinutesAfterMonthEnd));
+        if (planChangesFirst)
+        {
+            _billingManager.ApplyBillingPlan(organization, _plans.MediumPlan);
+            await _organizationRepository.SaveAsync(organization, o => o.ImmediateConsistency().Cache().Originals());
+        }
+
+        // Act
+        await _usageService.SavePendingUsageAsync();
+
+        // Assert
+        organization = await _organizationRepository.GetByIdAsync(organization.Id);
+        project = await _projectRepository.GetByIdAsync(project.Id);
+        Assert.NotNull(organization);
+        Assert.NotNull(project);
+        foreach (var usage in new[] { organization.Usage, project.Usage })
+        {
+            var mayUsage = Assert.Single(usage, u => u.Date == mayUtc);
+            Assert.Equal((_plans.SmallPlan.MaxEventsPerMonth, 1), (mayUsage.Limit, mayUsage.Total));
+        }
+    }
+
     [Fact]
     public async Task GetEventsLeftAsync_WhenMonthRollsOver_IgnoresLastBucketOfPreviousMonth()
     {

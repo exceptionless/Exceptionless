@@ -369,6 +369,8 @@ public class BillingManager
         if (organization.MaxEventsPerMonth is 0)
             return;
 
+        organization.RemoveEndedBonusFromNewestUsage(_timeProvider);
+
         var currentMonthUtc = _timeProvider.GetUtcNow().UtcDateTime.StartOfMonth();
         var monthUtc = organization.Usage.Count > 0 ? organization.Usage.Max(u => u.Date).StartOfMonth().AddMonths(1) : currentMonthUtc.AddMonths(-1);
         for (; monthUtc.IsBefore(currentMonthUtc); monthUtc = monthUtc.AddMonths(1))

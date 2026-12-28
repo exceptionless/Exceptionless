@@ -165,6 +165,8 @@ public class UsageService : IAssistantUsageRecorder
                         // The plan or bonus may have changed since a finished month ended, so keep the limit recorded for it.
                         if (bucketUtc.StartOfMonth() == utcNow.StartOfMonth())
                             usage.Limit = organization.GetMaxEventsPerMonthWithBonus(_timeProvider);
+                        else
+                            organization.RemoveEndedBonusFromNewestUsage(_timeProvider);
 
                         usage.Total += bucketTotal?.Value ?? 0;
                         usage.Blocked += bucketBlocked?.Value ?? 0;

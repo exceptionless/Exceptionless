@@ -159,4 +159,20 @@ public static class OrganizationExtensions
 
         return usage;
     }
+
+    /// <summary>
+    /// A bonus can end after its month's limit was last recorded. Only the newest record is updated, because every plan or
+    /// bonus change records its own month, so older records can belong to a previous plan.
+    /// </summary>
+    public static void RemoveEndedBonusFromNewestUsage(this Organization organization, TimeProvider timeProvider)
+    {
+        var newestUsage = organization.Usage.MaxBy(u => u.Date);
+        if (newestUsage is null || organization.BonusExpiration is not { } bonusExpirationUtc || bonusExpirationUtc.IsAfter(timeProvider.GetUtcNow().UtcDateTime))
+            return;
+
+        var monthUtc = newestUsage.Date.StartOfMonth();
+        bool hasBonusEndedDuringMonth = bonusExpirationUtc.IsAfter(monthUtc) && bonusExpirationUtc.IsBefore(monthUtc.AddMonths(1));
+        if (hasBonusEndedDuringMonth && newestUsage.Limit == organization.MaxEventsPerMonth + organization.BonusEventsPerMonth)
+            newestUsage.Limit = organization.MaxEventsPerMonth;
+    }
 }
