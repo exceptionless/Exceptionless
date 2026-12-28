@@ -11,7 +11,7 @@ namespace Exceptionless.Web.Mcp;
 
 public sealed partial class ExceptionlessMcpTools
 {
-    private const string TelemetryTimeDescription = "Optional relative time range such as 24h or 7d. Defaults to the last 24 hours when no time is supplied. Do not combine with startUtc or endUtc. With only one absolute bound, end defaults to now and start defaults to 24 hours before end. Retention still applies.";
+    private const string TelemetryTimeDescription = TimeSyntaxDescription + " Omit for the last 24 hours. An open end means now, and an open start means 24 hours before the end. Retention still applies.";
 
     [McpServerTool(Name = "get_event_measurements", Title = "Discover event measurements", ReadOnly = true, OpenWorld = false, UseStructuredContent = true)]
     [Description("Discovers native measurement names and exact, case-sensitive units in a project's filtered events. Use before sorting numeric observations or calling get_event_chart. Examples: duration/s, allocated/By, sql.calls/{call}. Up to 100 names and 20 units per name; truncated=true means discovery is incomplete and the filter/time window should be narrowed. Requires events:read and the same plan access as the chart API.")]
@@ -21,12 +21,10 @@ public sealed partial class ExceptionlessMcpTools
         [Description(EventFilterDescription)]
         string? filter = null,
         [Description(TelemetryTimeDescription)]
-        string? last = null,
-        [Description(StartUtcDescription)]
-        string? startUtc = null,
-        [Description(EndUtcDescription)]
-        string? endUtc = null)
-        => RunTelemetryQueryAsync(projectId, filter, last, startUtc, endUtc,
+        string? time = null,
+        [Description(TimeZoneDescription)]
+        string? timeZone = null)
+        => RunTelemetryQueryAsync(projectId, filter, time, timeZone,
             (scope, start, end) => _eventTelemetryService.GetMeasurementsAsync(scope, filter, start, end));
 
     [McpServerTool(Name = "get_event_chart", Title = "Query event measurement history", ReadOnly = true, OpenWorld = false, UseStructuredContent = true)]
@@ -49,18 +47,16 @@ public sealed partial class ExceptionlessMcpTools
         [Description(EventFilterDescription)]
         string? filter = null,
         [Description(TelemetryTimeDescription)]
-        string? last = null,
-        [Description(StartUtcDescription)]
-        string? startUtc = null,
-        [Description(EndUtcDescription)]
-        string? endUtc = null)
+        string? time = null,
+        [Description(TimeZoneDescription)]
+        string? timeZone = null)
     {
         var chart = new EventChart { Measurement = measurement, Unit = unit, Aggregation = aggregation, GroupBy = groupBy, Mode = mode };
-        return RunTelemetryQueryAsync(projectId, filter, last, startUtc, endUtc,
+        return RunTelemetryQueryAsync(projectId, filter, time, timeZone,
             (scope, start, end) => _eventTelemetryService.GetChartAsync(scope, chart, filter, start, end), chart);
     }
 
-    private async Task<McpResponse<T>> RunTelemetryQueryAsync<T>(string? projectId, string? filter, string? last, string? startUtc, string? endUtc,
+    private async Task<McpResponse<T>> RunTelemetryQueryAsync<T>(string? projectId, string? filter, string? time, string? timeZone,
         Func<AppFilter, DateTime, DateTime, Task<T>> query, EventChart? chart = null)
     {
         try
@@ -72,14 +68,14 @@ public sealed partial class ExceptionlessMcpTools
             if (chart is not null)
             {
                 var errors = new List<ValidationResult>();
-                if (!Validator.TryValidateObject(chart, new ValidationContext(chart), errors, validateAllProperties: true))
+                if (!await Validator.TryValidateObjectAsync(chart, new ValidationContext(chart), errors, validateAllProperties: true))
                     return McpResponse<T>.Failed(new McpErrorInfo(McpErrorCodes.InvalidChart, String.Join(" ", errors.Select(e => e.ErrorMessage))));
             }
 
             var validation = await ValidateSearchAsync(filter, sort: null, DefaultLimit, EventFilterFields, EventSortFields, _eventQueryValidator, allowEventFields: true);
             if (validation.Error is not null)
                 return McpResponse<T>.Failed(validation.Error);
-            if (!TryResolveTimeRange(last, startUtc, endUtc, out var timeRange, out var timeError))
+            if (!TryResolveTimeRange(time, timeZone, out var timeRange, out var timeError))
                 return McpResponse<T>.Failed(timeError);
 
             var projectContext = await _mcpContextService.ResolveProjectAsync(projectId);
@@ -97,7 +93,7 @@ public sealed partial class ExceptionlessMcpTools
             DateTime end = timeRange.EndUtc ?? _timeProvider.GetUtcNow().UtcDateTime;
             DateTime start = timeRange.StartUtc ?? end.AddDays(-1);
             if (start >= end)
-                return McpResponse<T>.Failed(McpErrors.InvalidTimeRange("startUtc must be before endUtc (defaults to now).", last, startUtc, endUtc));
+                return McpResponse<T>.Failed(McpErrors.InvalidTimeRange("time must start before it ends; an open end means now.", time, timeZone));
 
             var result = await query(scope, start, end);
             bool truncated = result is EventChartResult { Truncated: true } or EventMeasurementCatalog { Truncated: true };

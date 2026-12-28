@@ -29,8 +29,10 @@
                 class={buttonVariants({
                     variant: 'destructive'
                 })}
-                onclick={onSubmit}>Remove Slack</AlertDialog.Action
+                onclick={onSubmit}
             >
+                Remove Slack
+            </AlertDialog.Action>
         </AlertDialog.Footer>
     </AlertDialog.Content>
 </AlertDialog.Root>

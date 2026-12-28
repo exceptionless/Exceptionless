@@ -4,6 +4,7 @@ import type { ColumnOrderState, ColumnSizingState, ColumnVisibilityState } from 
 import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
 import { page } from '$app/state';
 import { tick, untrack } from 'svelte';
+import { toast } from 'svelte-sonner';
 import { SvelteSet, SvelteURL } from 'svelte/reactivity';
 
 import type { IFilter } from '#comp/faceted-filter/index.ts';
@@ -14,7 +15,9 @@ import {
     buildFilterCacheKey,
     deserializeFilters,
     getFiltersFromCache,
-    serializeFilters
+    serializeFilters,
+    toFilter,
+    toUngroupedFilter
 } from '#features/events/components/filters/helpers.svelte.ts';
 import { chartSignature } from '#features/events/event-chart.ts';
 import { getVisibleUrl } from '#features/navigation/visible-url.ts';
@@ -25,7 +28,7 @@ import { getMeQuery } from '#features/users/api.svelte.ts';
 import type { AutoFillColumnSelection, WrappedColumnIds } from './column-settings';
 import type { SavedView } from './models';
 
-import { getSavedViewsByViewQuery } from './api.svelte';
+import { getSavedViewsByViewQuery, isSavedViewDeleted, isSavedViewRemoved } from './api.svelte';
 import {
     columnOrdersEqual,
     filterAvailableColumnIds,
@@ -44,6 +47,7 @@ import {
 } from './column-settings';
 import {
     applyFilterChanges,
+    applyFilterOrder,
     applyRecordChanges,
     applyWrappedColumnChanges,
     buildFilterChanges,
@@ -51,6 +55,7 @@ import {
     buildRecordChanges,
     buildWrappedColumnChanges,
     clearSavedViewDraft,
+    getFilterOrder,
     getMatchingFilterOverrideKeys,
     getSavedViewDraft,
     mergeFilterOverrides,
@@ -156,6 +161,7 @@ type SavedViewDraftFilterPageState = App.PageState & {
 const SAVED_VIEW_QUERY_PARAMETER_FILTER_KEYS: readonly string[] = [
     'boolean-bot',
     'boolean-first',
+    'environment',
     'level',
     'project',
     'reference',
@@ -168,18 +174,39 @@ const SAVED_VIEW_QUERY_PARAMETER_FILTER_KEYS: readonly string[] = [
 ];
 const savedViewDraftFilterHistoryStateKey = '__exceptionlessSavedViewDraftFilter';
 
-export function clearSavedViewQueryParams(queryParams: SavedViewQueryParams): void {
-    queryParams.filter = null;
+interface OpenedSavedView {
+    id: string;
+    key: string;
+    organizationId: null | string | undefined;
+}
+
+export function clearSavedViewQueryParams(queryParams: SavedViewQueryParams, history?: 'push' | 'replace'): void {
+    const values: Partial<SavedViewQueryParams> = {
+        filter: null
+    };
 
     if (supportsFiltersQueryParam(queryParams)) {
-        queryParams.filters = null;
+        values.filters = null;
     }
 
-    setSortQueryParam(queryParams, null);
-    setTimeQueryParam(queryParams, null);
+    if (supportsSortQueryParam(queryParams)) {
+        values.sort = null;
+    }
+
+    if (supportsTimeQueryParam(queryParams)) {
+        values.time = null;
+    }
 
     if (supportsSavedQueryParam(queryParams)) {
-        queryParams.saved = null;
+        values.saved = null;
+    }
+
+    if (queryParams.update) {
+        queryParams.update(values, {
+            history
+        });
+    } else {
+        Object.assign(queryParams, values);
     }
 }
 
@@ -216,7 +243,7 @@ export function getComparableSavedViewFilter(
     defaultFilter: null | string | undefined
 ): null | string {
     if (filter != null) {
-        return filter || null;
+        return getUpgradedSavedViewFilter(filter, filterDefinitions) || null;
     }
 
     return filterDefinitions ? null : (defaultFilter ?? null);
@@ -318,8 +345,19 @@ export function isSavedViewDraftFilterHistoryEntry(entry: unknown, viewId: strin
     return candidate.viewId === viewId && candidate.filter === filter;
 }
 
+// Views saved before raw OR filters were grouped store the ungrouped filter. Treat it as the grouped one their chips build.
+function getUpgradedSavedViewFilter(filter: string, filterDefinitions: null | string | undefined): string {
+    if (!filter || !filterDefinitions) {
+        return filter;
+    }
+
+    const filters = deserializeFilters(filterDefinitions).filter((definition) => definition.type !== 'date');
+    return filter === toUngroupedFilter(filters) ? toFilter(filters) : filter;
+}
+
 const SAVED_VIEW_OVERRIDE_QUERY_PARAMETERS = [
     'bot',
+    'environment',
     'filter',
     'filters',
     'first',
@@ -347,6 +385,15 @@ export function hasMissingSavedView(options: {
     savedViews: SavedView[] | undefined;
 }): boolean {
     return !!options.savedViewKey && !options.activeSavedView && !!options.savedViews && !options.isLoading;
+}
+
+export function hasOpenSavedViewBeenRemoved(
+    opened: OpenedSavedView | undefined,
+    savedViewKey: null | string | undefined,
+    organizationId: null | string | undefined,
+    wasRemovedElsewhere: (id: string) => boolean
+): boolean {
+    return !!opened && opened.key === savedViewKey && opened.organizationId === organizationId && wasRemovedElsewhere(opened.id);
 }
 
 export function hasSavedViewAutoFillChange(
@@ -429,6 +476,11 @@ export function setTimeQueryParam(queryParams: SavedViewQueryParams, value: null
     if (supportsTimeQueryParam(queryParams)) {
         queryParams.time = value;
     }
+}
+
+/** A list that doesn't include a view may just predate it, so it only counts as missing once a newer list agrees. */
+export function shouldRecheckMissingSavedView(isMissing: boolean, isFetching: boolean, recheckedKey: string | undefined, key: string): boolean {
+    return isMissing && !isFetching && recheckedKey !== key;
 }
 
 export function shouldTrackPendingSavedViewDraft(trackerViewId: string, activeViewId: string | undefined, appliedDraftKey: string): boolean {
@@ -581,6 +633,7 @@ export function useSavedViews(options: UseSavedViewsOptions): UseSavedViewsRetur
         const keys: string[] = [];
         const queryParameterKeys = [
             ['bot', 'boolean-bot'],
+            ['environment', 'environment'],
             ['first', 'boolean-first'],
             ['level', 'level'],
             ['project', 'project'],
@@ -656,7 +709,7 @@ export function useSavedViews(options: UseSavedViewsOptions): UseSavedViewsRetur
 
         if (options.applyFilters) {
             const serverFilters = getServerFilters(view);
-            const draftFilters = applyFilterChanges(serverFilters, draft?.filterChanges);
+            const draftFilters = applyFilterOrder(applyFilterChanges(serverFilters, draft?.filterChanges), draft?.filterOrder);
             const currentFilters = options.getFilterDefinitions ? deserializeFilters(options.getFilterDefinitions()) : [];
             options.applyFilters(mergeFilterOverrides(draftFilters, currentFilters, overrideKeys), {
                 history: 'replace'
@@ -716,11 +769,15 @@ export function useSavedViews(options: UseSavedViewsOptions): UseSavedViewsRetur
             const serverFilters = getServerFilters(view);
             let currentFilters = deserializeFilters(options.getFilterDefinitions());
             if (preserveExplicitFilterOverrides) {
-                const storedDraftFilters = applyFilterChanges(serverFilters, storedDraft?.filterChanges);
+                const storedDraftFilters = applyFilterOrder(applyFilterChanges(serverFilters, storedDraft?.filterChanges), storedDraft?.filterOrder);
                 currentFilters = mergeFilterOverrides(currentFilters, storedDraftFilters, getActiveFilterOverrideKeys(currentFilters));
             }
 
             draft.filterChanges = buildFilterChanges(serverFilters, currentFilters);
+            const currentOrder = getFilterOrder(currentFilters);
+            if (getFilterOrder(applyFilterChanges(serverFilters, draft.filterChanges)).join('\n') !== currentOrder.join('\n')) {
+                draft.filterOrder = currentOrder;
+            }
         }
 
         if (options.getColumnVisibility) {
@@ -1171,14 +1228,71 @@ export function useSavedViews(options: UseSavedViewsOptions): UseSavedViewsRetur
         void persistDraftAfterStateSettles(view.id, identity, draftKey, currentDraft, draftPersistenceGeneration);
     });
 
-    const isMissing = $derived(
-        hasMissingSavedView({
-            activeSavedView,
-            isLoading: savedViewsListQuery.isLoading,
-            savedViewKey: options.slug ?? options.queryParams.saved,
-            savedViews
-        })
+    // The open view can be deleted from elsewhere, such as by Exie or a teammate. That is not a bad link, so return to the
+    // page instead of showing not found, which would also take down an Exie conversation that is still answering.
+    let openedSavedView = $state.raw<OpenedSavedView>();
+
+    $effect(() => {
+        const view = activeSavedView;
+        const key = options.slug ?? options.queryParams.saved;
+        if (view && key) {
+            openedSavedView = {
+                id: view.id,
+                key,
+                organizationId: organization.current
+            };
+        }
+    });
+
+    const wasOpenSavedViewRemoved = $derived(
+        hasOpenSavedViewBeenRemoved(
+            openedSavedView,
+            options.slug ?? options.queryParams.saved,
+            organization.current,
+            (id) =>
+                isSavedViewRemoved(id) &&
+                !isSavedViewDeleted({
+                    id
+                } as SavedView)
+        )
     );
+
+    const isAbsentFromList = $derived(
+        !wasOpenSavedViewRemoved &&
+            hasMissingSavedView({
+                activeSavedView,
+                isLoading: savedViewsListQuery.isLoading,
+                savedViewKey: options.slug ?? options.queryParams.saved,
+                savedViews
+            })
+    );
+    const savedViewListKey = $derived(`${organization.current}:${options.slug ?? options.queryParams.saved}`);
+    let recheckedSavedViewListKey = $state<string>();
+    const isMissing = $derived(isAbsentFromList && !savedViewsListQuery.isFetching && recheckedSavedViewListKey === savedViewListKey);
+
+    // Exie can link to a view moments after creating it, before the list on this page has caught up.
+    $effect(() => {
+        const key = savedViewListKey;
+        if (shouldRecheckMissingSavedView(isAbsentFromList, savedViewsListQuery.isFetching, recheckedSavedViewListKey, key)) {
+            untrack(() => {
+                void savedViewsListQuery.refetch().finally(() => {
+                    recheckedSavedViewListKey = key;
+                });
+            });
+        }
+    });
+
+    $effect(() => {
+        if (wasOpenSavedViewRemoved) {
+            untrack(() => {
+                toast.info('This view was deleted.');
+                // Replace the entry, so going back doesn't return to a view that no longer exists.
+                void clearSavedView({
+                    replace: true
+                });
+            });
+        }
+    });
 
     function handleLoadView(view: SavedView) {
         if (options.baseHref) {
@@ -1304,14 +1418,18 @@ export function useSavedViews(options: UseSavedViewsOptions): UseSavedViewsRetur
         serverHydratedSavedViewId = normalizedView.id;
     }
 
-    async function handleClearSavedView(): Promise<void> {
-        clearSavedViewQueryParams(options.queryParams);
+    async function clearSavedView(navigation?: { replace: boolean }): Promise<void> {
+        clearSavedViewQueryParams(options.queryParams, navigation?.replace ? 'replace' : undefined);
         applyColumnState(undefined);
         applyDisplayState(undefined);
 
         if (options.baseHref) {
-            await goto(options.baseHref);
+            await goto(options.baseHref, navigation);
         }
+    }
+
+    function handleClearSavedView(): Promise<void> {
+        return clearSavedView();
     }
 
     return {
@@ -1399,14 +1517,11 @@ function normalizeFilterDefinitions(value: null | string | undefined): string {
             return '[]';
         }
 
-        return serializeFilters(sortFilterDefinitions(deserializeFilters(value)));
+        // Order matters: users arrange chips, and saving stores that arrangement.
+        return serializeFilters(deserializeFilters(value));
     } catch {
         return value;
     }
-}
-
-function sortFilterDefinitions(filters: IFilter[]): IFilter[] {
-    return [...filters].sort((a, b) => a.key.localeCompare(b.key));
 }
 
 function supportsFiltersQueryParam(queryParams: SavedViewQueryParams): queryParams is SavedViewQueryParams & { filters: null | string | undefined } {
@@ -1421,7 +1536,7 @@ function trackPendingDraftChanges(tracker: PendingDraftTracker, currentDraft: Sa
     trackChangedFilterKeys(tracker.touchedFilterKeys, tracker.previousFilterDefinitions, currentFilterDefinitions);
     tracker.previousFilterDefinitions = currentFilterDefinitions;
 
-    for (const field of ['autoFillColumnId', 'columnOrder', 'showChart', 'showStats', 'sort'] as const) {
+    for (const field of ['autoFillColumnId', 'columnOrder', 'filterOrder', 'showChart', 'showStats', 'sort'] as const) {
         if (JSON.stringify(tracker.previousDraft?.[field]) !== JSON.stringify(currentDraft?.[field])) {
             tracker.touchedFields.add(field);
         }

@@ -44,6 +44,9 @@ public sealed class PersistentEventQueryValidatorTests : TestWithServices
     [InlineData("data.age:[* TO 10]", "idx.age-n:[* TO 10]", true, true)]
     [InlineData("type:404 AND data.age:(>30 AND <=40)", "type:404 AND idx.age-n:(>30 AND <=40)", true, true)]
     [InlineData("type:404", "type:404", true, false)]
+    [InlineData("environment:production", "environment:production", true, false)]
+    [InlineData("environment:(production OR staging)", "environment:(production OR staging)", true, false)]
+    [InlineData("_missing_:environment", "_missing_:environment", true, false)]
     [InlineData("reference:404", "reference:404", true, false)]
     [InlineData("organization:404", "organization:404", true, false)]
     [InlineData("project:404", "project:404", true, false)]
@@ -97,6 +100,8 @@ public sealed class PersistentEventQueryValidatorTests : TestWithServices
     [InlineData("cardinality:stack", true, false)]
     [InlineData("cardinality:user", true, false)]
     [InlineData("cardinality:type", true, false)]
+    [InlineData("terms:(environment~100)", true, false)]
+    [InlineData("cardinality:environment", true, false)]
     [InlineData("cardinality:source", true, true)]
     [InlineData("cardinality:tags", true, true)]
     [InlineData("cardinality:geo", true, true)]
@@ -125,6 +130,8 @@ public sealed class PersistentEventQueryValidatorTests : TestWithServices
     [InlineData("date:(date cardinality:stack sum:count~1) cardinality:stack terms:(first @include:true) sum:count~1", true, false)] // dashboards
     [InlineData("date:(date cardinality:user sum:value avg:value sum:count~1) min:date max:date cardinality:user sum:count~1", true, false)] // stack dashboard
     [InlineData("avg:value cardinality:user date:(date cardinality:user)", true, false)] // session dashboard
+    [InlineData("date:(date^Europe/Amsterdam cardinality:stack sum:count~1) cardinality:stack terms:(first @include:true) sum:count~1", true, false)] // dashboards bucketed in a time zone
+    [InlineData("date:(date^America/Argentina/Buenos_Aires cardinality:user)", true, false)]
     [InlineData("date:(date~month terms:(project cardinality:stack terms:(first @include:true)) cardinality:stack terms:(first @include:true))", true, true)] // Breakdown of total events, new events and unique events per month by project
     public async Task CanProcessAggregationsAsync(string? query, bool isValid, bool usesPremiumFeatures)
     {
@@ -133,5 +140,32 @@ public sealed class PersistentEventQueryValidatorTests : TestWithServices
         Assert.Equal(isValid, info.IsValid);
         if (isValid)
             Assert.Equal(usesPremiumFeatures, info.UsesPremiumFeatures);
+    }
+
+    [Theory]
+    [InlineData("*timeout*", false)]
+    [InlineData("message:*timeout", false)]
+    [InlineData("type:error (?imeout)", false)]
+    [InlineData("NOT message:*timeout*", false)]
+    [InlineData("type:error AND (tag:a OR tag:*b)", false)]
+    [InlineData("time*", true)]
+    [InlineData("message:time*out", true)]
+    [InlineData("message:*", true)]
+    [InlineData("*", true)]
+    [InlineData("message:\"*timeout*\"", true)]
+    [InlineData("message:/.*timeout.*/", true)]
+    [InlineData("_exists_:environment", true)]
+    [InlineData("date:[* TO now]", true)]
+    public async Task ValidateQueryAsync_LeadingWildcard_IsRejected(string query, bool isValid)
+    {
+        // Arrange
+        string? expectedMessage = isValid ? null : AppQueryValidator.LeadingWildcardMessage;
+
+        // Act
+        var result = await _validator.ValidateQueryAsync(query);
+
+        // Assert
+        Assert.Equal(isValid, result.IsValid);
+        Assert.Equal(expectedMessage, result.Message);
     }
 }

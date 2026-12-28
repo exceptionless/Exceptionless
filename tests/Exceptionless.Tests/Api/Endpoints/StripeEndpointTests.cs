@@ -9,9 +9,7 @@ using Exceptionless.Core.Repositories;
 using Exceptionless.Core.Utility;
 using Exceptionless.Tests.Extensions;
 using Exceptionless.Tests.Utility;
-using FluentRest;
 using Foundatio.Repositories;
-using Microsoft.Extensions.DependencyInjection;
 using Stripe;
 using Xunit;
 
@@ -509,6 +507,7 @@ public class StripeEndpointTests : IntegrationTestsBase
     [Theory]
     [InlineData("2026-08-26.dahlia")]
     [InlineData("2026-09-30.endive")]
+    [InlineData("2026-10-28.endive")]
     public async Task PostAsync_WithNewerSubscriptionDeletedEvent_SuspendsOrganization(string apiVersion)
     {
         // Arrange

@@ -30,8 +30,10 @@
                 class={buttonVariants({
                     variant: 'destructive'
                 })}
-                onclick={onSubmit}>Leave Organization</AlertDialog.Action
+                onclick={onSubmit}
             >
+                Leave Organization
+            </AlertDialog.Action>
         </AlertDialog.Footer>
     </AlertDialog.Content>
 </AlertDialog.Root>

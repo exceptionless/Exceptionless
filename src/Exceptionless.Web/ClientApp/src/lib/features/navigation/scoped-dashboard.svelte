@@ -36,7 +36,7 @@
         if (projectId) {
             query.set('project', projectId);
         }
-        const destination = view === 'stacks' ? resolve('/(app)/stack') : resolve('/(app)/event');
+        const destination = view === 'stacks' ? resolve('/(app)/stack') : view === 'sessions' ? resolve('/(app)/sessions') : resolve('/(app)/event');
         void goto(`${destination}?${query}${page.url.hash}`, {
             replace: true
         });

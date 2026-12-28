@@ -7,11 +7,16 @@
 
     import FacetedFilterBuilder from './faceted-filter-builder.svelte';
 
-    let { changed, filters, remove }: { changed: (filter: IFilter) => void; filters: IFilter[]; remove: (filter?: IFilter) => void } = $props();
+    let {
+        changed,
+        filters,
+        remove,
+        reorder
+    }: { changed: (filter: IFilter) => void; filters: IFilter[]; remove: (filter?: IFilter) => void; reorder?: (filters: IFilter[]) => void } = $props();
 </script>
 
 <Tooltip.Provider>
-    <FacetedFilterBuilder {filters} {changed} {remove}>
+    <FacetedFilterBuilder {filters} {changed} {remove} {reorder}>
         <DateFacetedFilterBuilder term="date" title="Date" />
         <KeywordFacetedFilterBuilder />
     </FacetedFilterBuilder>

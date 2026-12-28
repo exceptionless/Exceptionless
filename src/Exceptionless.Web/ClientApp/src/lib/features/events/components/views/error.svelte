@@ -58,8 +58,8 @@
                 <Table.Cell class="w-4 pr-0"></Table.Cell>
                 <Table.Cell>{submissionMethod}</Table.Cell>
             </Table.Row>
-        {/if}</Table.Body
-    >
+        {/if}
+    </Table.Body>
 </Table.Root>
 
 <div class="mt-4 mb-2 flex justify-between">
@@ -100,12 +100,13 @@
             </Table.Row>
         </Table.Header>
         <Table.Body>
-            {#each modules as module (module.module_id)}
+            <!-- Module IDs are optional and can repeat in submitted events. -->
+            {#each modules as module, index (index)}
                 <Table.Row>
                     <Table.Cell class="whitespace-nowrap">{module.name}</Table.Cell>
                     <Table.Cell>{module.version}</Table.Cell>
                 </Table.Row>
-            {/each}</Table.Body
-        >
+            {/each}
+        </Table.Body>
     </Table.Root>
 {/if}

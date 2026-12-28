@@ -6,8 +6,6 @@ using Exceptionless.Web.Api.Handlers;
 using Exceptionless.Web.Api.Messages;
 using Exceptionless.Web.Models;
 using Foundatio.Caching;
-using Microsoft.AspNetCore.Http;
-using Microsoft.Extensions.Configuration;
 using Xunit;
 
 namespace Exceptionless.Tests.Api.Handlers;
@@ -122,12 +120,17 @@ public sealed class ContactHandlerTests : TestWithServices
             return Task.CompletedTask;
         }
 
+        public Task SendOrganizationTrialEndingAsync(User user, Organization organization)
+        {
+            return Task.CompletedTask;
+        }
+
         public Task SendProjectDailySummaryAsync(User user, Project project, IEnumerable<Stack>? mostFrequent, IEnumerable<Stack>? newest, DateTime startDate, bool hasSubmittedEvents, double count, double uniqueCount, double newCount, double fixedCount, int blockedCount, int tooBigCount, bool isFreePlan)
         {
             return Task.CompletedTask;
         }
 
-        public Task SendUserEmailVerifyAsync(User user)
+        public Task SendUserEmailVerifyAsync(User user, bool isNewAccount = false)
         {
             return Task.CompletedTask;
         }

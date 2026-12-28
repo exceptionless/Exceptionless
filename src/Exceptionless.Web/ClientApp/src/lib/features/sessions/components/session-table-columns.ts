@@ -6,10 +6,11 @@ import TimeAgo from '#comp/formatters/time-ago.svelte';
 import { Checkbox } from '#comp/ui/checkbox/index.ts';
 import Summary from '#features/events/components/summary/summary.svelte';
 import EventsUserIdentitySummaryCell from '#features/events/components/table/events-user-identity-summary-cell.svelte';
+import EnvironmentName from '#features/projects/components/environment-name.svelte';
 
 import SessionDurationCell from './session-duration-cell.svelte';
 
-export const defaultSessionColumnVisibility: ColumnVisibilityState = {};
+export const defaultSessionColumnVisibility: ColumnVisibilityState = { environment: false };
 
 export function getSessionColumns(): ColumnDef<StockFeatures, EventSummaryModel<SummaryTemplateKeys>, unknown>[] {
     return [
@@ -74,6 +75,15 @@ export function getSessionColumns(): ColumnDef<StockFeatures, EventSummaryModel<
             },
             minSize: 112,
             size: 224
+        },
+        {
+            accessorKey: 'environment',
+            cell: (prop) => renderComponent(EnvironmentName, { environment: prop.getValue<string | undefined>(), projectId: prop.row.original.project_id }),
+            header: 'Environment',
+            id: 'environment',
+            maxSize: 640,
+            minSize: 96,
+            size: 144
         },
         {
             accessorFn: (row) => row.date,

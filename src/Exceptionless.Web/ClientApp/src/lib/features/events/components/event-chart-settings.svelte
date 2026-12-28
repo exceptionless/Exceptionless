@@ -221,24 +221,23 @@
                             <Field.Field>
                                 <Field.FieldLabel for={`chart-${item.key}`}>{item.label}</Field.FieldLabel>
                                 <Select.Root type="single" value={field.state.value} onValueChange={field.handleChange}>
-                                    <Select.Trigger id={`chart-${item.key}`}
-                                        >{item.options.find((option) => option.value === field.state.value)?.label}</Select.Trigger
-                                    >
-                                    <Select.Content
-                                        ><Select.Group
-                                            >{#each item.options as option (option.value)}<Select.Item value={option.value}>{option.label}</Select.Item
-                                                >{/each}</Select.Group
-                                        ></Select.Content
-                                    >
+                                    <Select.Trigger id={`chart-${item.key}`}>
+                                        {item.options.find((option) => option.value === field.state.value)?.label}
+                                    </Select.Trigger>
+                                    <Select.Content>
+                                        <Select.Group>
+                                            {#each item.options as option (option.value)}<Select.Item value={option.value}>{option.label}</Select.Item>{/each}
+                                        </Select.Group>
+                                    </Select.Content>
                                 </Select.Root>
                             </Field.Field>
                         {/snippet}
                     </form.Field>
                 {/each}
-                <Field.FieldDescription
-                    >Use the recorded unit, such as s for seconds, By for bytes, or {'{call}'} for calls. Units are exact: ms and s are separate series. To count
-                    all events, clear Measurement and Unit and select Count with Time buckets.</Field.FieldDescription
-                >
+                <Field.FieldDescription>
+                    Use the recorded unit, such as s for seconds, By for bytes, or {'{call}'} for calls. Units are exact: ms and s are separate series. To count all
+                    events, clear Measurement and Unit and select Count with Time buckets.
+                </Field.FieldDescription>
                 {#if catalog.error}<ErrorMessage message={catalog.error.title ?? 'Unable to load available measurements.'} />{/if}
                 {#if catalog.data?.truncated}<p class="text-muted-foreground text-sm">
                         Only the most common measurements are suggested. You can enter another name and unit.
@@ -251,19 +250,21 @@
                     onclick={() => {
                         onApply(null);
                         open = false;
-                    }}>Default chart</Button
+                    }}
                 >
+                    Default chart
+                </Button>
                 <Button type="submit">Apply</Button>
             </Dialog.Footer>
         </form>
     </Dialog.Content>
 </Dialog.Root>
-<datalist id="event-measurement-names"
-    >{#each [...new Set(catalog.data?.measurements.map((m) => m.name) ?? [])] as name (name)}<option value={name}></option>{/each}</datalist
->
-<datalist id="event-measurement-units"
-    >{#each [...new Set(catalog.data?.measurements.map((m) => m.unit) ?? [])] as unit (unit)}<option value={unit}></option>{/each}</datalist
->
-<datalist id="event-measurement-groups"
-    ><option value="source"></option><option value="stack"></option><option value="outcome"></option><option value="result"></option></datalist
->
+<datalist id="event-measurement-names">
+    {#each [...new Set(catalog.data?.measurements.map((m) => m.name) ?? [])] as name (name)}<option value={name}></option>{/each}
+</datalist>
+<datalist id="event-measurement-units">
+    {#each [...new Set(catalog.data?.measurements.map((m) => m.unit) ?? [])] as unit (unit)}<option value={unit}></option>{/each}
+</datalist>
+<datalist id="event-measurement-groups">
+    <option value="source"></option><option value="stack"></option><option value="outcome"></option><option value="result"></option>
+</datalist>

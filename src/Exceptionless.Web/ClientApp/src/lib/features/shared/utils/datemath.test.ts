@@ -10,6 +10,7 @@ import {
     parseDateMath,
     parseDateMathRange,
     toDateMathRange,
+    toDateMathRangeSinceStartOfDay,
     validateAndResolveTime,
     validateDateMath
 } from './datemath';
@@ -505,6 +506,44 @@ describe('DateMath Library', () => {
                 const result = extractRangeExpressions(pattern);
                 expect(result).toBeNull();
             });
+        });
+    });
+
+    describe('toDateMathRangeSinceStartOfDay', () => {
+        const originalTimeZone = process.env.TZ;
+
+        beforeEach(() => {
+            process.env.TZ = 'Europe/Amsterdam';
+        });
+
+        afterEach(() => {
+            process.env.TZ = originalTimeZone;
+        });
+
+        it('keeps the offset of the start day when it differs from today', () => {
+            // Arrange
+            vi.setSystemTime(new Date('2026-11-30T12:00:00Z'));
+
+            // Act
+            const range = toDateMathRangeSinceStartOfDay('2026-07-01T22:30:00Z');
+
+            // Assert
+            expect(range).toBe('[2026-07-01T22:00:00.000Z TO now]');
+            expect(parseDateMathRange(range!).start.toISOString()).toBe('2026-07-01T22:00:00.000Z');
+        });
+
+        it('returns undefined without a valid date', () => {
+            // Arrange
+            const missing = undefined;
+            const invalid = 'not a date';
+
+            // Act
+            const missingRange = toDateMathRangeSinceStartOfDay(missing);
+            const invalidRange = toDateMathRangeSinceStartOfDay(invalid);
+
+            // Assert
+            expect(missingRange).toBeUndefined();
+            expect(invalidRange).toBeUndefined();
         });
     });
 });

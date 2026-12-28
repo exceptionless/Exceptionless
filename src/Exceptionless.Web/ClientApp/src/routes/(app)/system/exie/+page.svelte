@@ -130,8 +130,9 @@
             <Card.Header class="flex flex-row flex-wrap items-start justify-between gap-3">
                 <div class="space-y-1">
                     <Card.Title>Organization Usage</Card.Title>
-                    <Card.Description>Usage is ordered by provider cost, then token consumption. Durable totals may lag by up to five minutes.</Card.Description
-                    >
+                    <Card.Description>
+                        Usage is ordered by provider cost, then token consumption. Durable totals may lag by up to five minutes.
+                    </Card.Description>
                 </div>
             </Card.Header>
             <Card.Content class="px-0">
@@ -191,8 +192,9 @@
                                     <Table.Cell>
                                         <Badge variant={riskBadgeVariant(tokenRisk)}>{utilizationLabel(organization.token_utilization)}</Badge>
                                         {#if organization.monthly_token_limit}
-                                            <span class="text-muted-foreground ml-1 text-xs">of <NumberCompact value={organization.monthly_token_limit} /></span
-                                            >
+                                            <span class="text-muted-foreground ml-1 text-xs">
+                                                of <NumberCompact value={organization.monthly_token_limit} />
+                                            </span>
                                         {/if}
                                     </Table.Cell>
                                     <Table.Cell class="text-right"><Currency value={organization.cost_usd} /></Table.Cell>

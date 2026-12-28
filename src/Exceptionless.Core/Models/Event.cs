@@ -2,6 +2,7 @@
 using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Serialization;
 using MiniValidation;
@@ -9,8 +10,34 @@ using MiniValidation;
 namespace Exceptionless.Core.Models;
 
 [DebuggerDisplay("Type: {Type}, Date: {Date}, Message: {Message}, Value: {Value}, Count: {Count}")]
-public class Event : IData, IJsonOnDeserialized
+public partial class Event : IData, IJsonOnDeserialized
 {
+    private string? _environment;
+
+    /// <summary>
+    /// The deployment environment, such as production, staging, or development.
+    /// Missing or invalid names remain unspecified. Machine and runtime information is stored separately in data.@environment.
+    /// </summary>
+    [StringLength(64)]
+    public string? Environment
+    {
+        get => _environment;
+        set => _environment = NormalizeEnvironment(value);
+    }
+
+    /// <summary>
+    /// Returns the trimmed deployment name, or null when it is not a valid name. Names are identifiers so they can be used in filters and
+    /// scripts: 1 to 64 ASCII letters, digits, periods, underscores, or hyphens, starting with a letter or digit.
+    /// </summary>
+    public static string? NormalizeEnvironment(string? value)
+    {
+        string? name = value?.Trim();
+        return name is not null && EnvironmentNameRegex().IsMatch(name) ? name : null;
+    }
+
+    [GeneratedRegex(@"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}\z", RegexOptions.CultureInvariant)]
+    private static partial Regex EnvironmentNameRegex();
+
     /// <summary>
     /// The event type (ie. error, log message, feature usage). Check <see cref="KnownTypes">Event.KnownTypes</see> for standard event types.
     /// Nullable in transit; the pipeline infers a default before save. Validated as required on repository save.
@@ -137,7 +164,7 @@ public class Event : IData, IJsonOnDeserialized
 
     protected bool Equals(Event other)
     {
-        return String.Equals(Type, other.Type) && String.Equals(Source, other.Source) && Tags.CollectionEquals(other.Tags) && String.Equals(Message, other.Message) && String.Equals(Geo, other.Geo) && Value == other.Value && Equals(Data, other.Data)
+        return String.Equals(Environment, other.Environment) && String.Equals(Type, other.Type) && String.Equals(Source, other.Source) && Tags.CollectionEquals(other.Tags) && String.Equals(Message, other.Message) && String.Equals(Geo, other.Geo) && Value == other.Value && Equals(Data, other.Data)
             && Outcome == other.Outcome && Result == other.Result && ParentReferenceId == other.ParentReferenceId && RootReferenceId == other.RootReferenceId
             && (Measurements ?? []).OrderBy(m => m?.Name, StringComparer.Ordinal).SequenceEqual((other.Measurements ?? []).OrderBy(m => m?.Name, StringComparer.Ordinal))
             && (Labels ?? []).OrderBy(d => d.Key, StringComparer.Ordinal).SequenceEqual((other.Labels ?? []).OrderBy(d => d.Key, StringComparer.Ordinal));
@@ -171,6 +198,10 @@ public class Event : IData, IJsonOnDeserialized
                 hashCode = (hashCode * 397) ^ (measurement?.GetHashCode() ?? 0);
             foreach (var label in (Labels ?? []).OrderBy(d => d.Key, StringComparer.Ordinal))
                 hashCode = (hashCode * 397) ^ label.GetHashCode();
+            if (Environment is not null)
+            {
+                hashCode = (hashCode * 397) ^ Environment.GetHashCode();
+            }
             return hashCode;
         }
     }

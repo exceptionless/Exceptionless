@@ -88,7 +88,7 @@
     }
 </script>
 
-{#if organizationQuery.isError}
+{#if organizationQuery.isLoadingError}
     <ErrorMessage message="Unable to load organization data." />
 {:else if !isGlobalAdmin}
     <ErrorMessage message="You do not have permission to manage features." />

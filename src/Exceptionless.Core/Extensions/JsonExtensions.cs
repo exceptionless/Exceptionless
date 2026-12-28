@@ -49,7 +49,18 @@ public static class JsonExtensions
         return JsonType.None;
     }
 
-
+    /// <summary>
+    /// Determines the JSON type of UTF-8 text (Object, Array, or None).
+    /// </summary>
+    public static JsonType GetJsonType(this ReadOnlySpan<byte> utf8Value)
+    {
+        return utf8Value.TrimStart(" \t\r\n"u8) switch
+        {
+            [(byte)'{', ..] => JsonType.Object,
+            [(byte)'[', ..] => JsonType.Array,
+            _ => JsonType.None
+        };
+    }
 }
 
 public enum JsonType : byte

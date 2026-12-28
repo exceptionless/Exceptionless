@@ -77,8 +77,10 @@
                         projectId
                     })}
                     size="sm"
-                    variant="outline">Manage source maps</Button
+                    variant="outline"
                 >
+                    Manage source maps
+                </Button>
             </div>
         </Popover.Content>
     </Popover.Root>

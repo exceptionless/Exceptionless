@@ -1,6 +1,5 @@
 using Exceptionless.Core.Extensions;
 using Foundatio.Mediator;
-using Microsoft.AspNetCore.Http;
 using HttpResults = Microsoft.AspNetCore.Http.Results;
 using IResult = Microsoft.AspNetCore.Http.IResult;
 
@@ -151,6 +150,9 @@ public sealed class ApiResultMapper : IMediatorResultMapper<IResult>
 
         if (value is WorkInProgressResult)
             return HttpResults.Json(value, statusCode: StatusCodes.Status202Accepted);
+
+        if (value is IAcceptedResponse accepted)
+            return HttpResults.Json(accepted.Body, statusCode: StatusCodes.Status202Accepted);
 
         return HttpResults.Ok(value);
     }

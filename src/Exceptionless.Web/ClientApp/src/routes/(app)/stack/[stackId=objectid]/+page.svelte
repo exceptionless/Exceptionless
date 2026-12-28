@@ -14,14 +14,22 @@
     import { showBillingDialogOnUpgradeProblem } from '#features/billing/index.ts';
     import { buildEventDetailsHref } from '#features/events/components/summary/index.ts';
     import { organization } from '#features/organizations/context.svelte.ts';
+    import { getStackQuery } from '#features/stacks/api.svelte.ts';
     import StackDetails from '#features/stacks/components/stack-details.svelte';
 
-    import { getEventsNavigationOptionsForFilter, redirectToEventsWithFilter } from '../../redirect-to-events.svelte.ts';
+    import { getDetailsNavigationOptions, redirectToEventsWithFilter } from '../../redirect-to-events.svelte.ts';
 
     const stackId = $derived(page.params.stackId || '');
+    const stackQuery = getStackQuery({
+        route: {
+            get id() {
+                return stackId;
+            }
+        }
+    });
 
     async function filterChanged(addedOrUpdated: IFilter) {
-        await redirectToEventsWithFilter(organization.current, addedOrUpdated, getEventsNavigationOptionsForFilter(addedOrUpdated));
+        await redirectToEventsWithFilter(organization.current, addedOrUpdated, getDetailsNavigationOptions(stackQuery.data?.first_occurrence));
     }
 
     async function handleDeleted() {

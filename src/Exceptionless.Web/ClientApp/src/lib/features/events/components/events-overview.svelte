@@ -27,6 +27,7 @@
     import { getExtendedDataItems, hasErrorOrSimpleError } from '#features/events/persistent-event.ts';
     import { getOrganizationQuery } from '#features/organizations/api.svelte.ts';
     import { getProjectQuery, updateProject } from '#features/projects/api.svelte.ts';
+    import { canKeepLoadedData } from '#features/shared/query-problems.ts';
     import StackCard from '#features/stacks/components/stack-card.svelte';
 
     import type { PersistentEvent } from '../models/index';
@@ -137,6 +138,7 @@
 
     const event = $derived(eventQuery.data?.event);
     const navigation = $derived(eventQuery.data?.navigation);
+    const currentNavigation = $derived(event?.id === id ? navigation : undefined);
 
     const projectQuery = getProjectQuery({
         route: {
@@ -252,14 +254,14 @@
     }
 
     function navigateToNext(): void {
-        if (navigation?.nextId && onNavigate) {
-            onNavigate(navigation.nextId);
+        if (currentNavigation?.nextId) {
+            onNavigate?.(currentNavigation.nextId);
         }
     }
 
     function navigateToPrevious(): void {
-        if (navigation?.previousId && onNavigate) {
-            onNavigate(navigation.previousId);
+        if (currentNavigation?.previousId) {
+            onNavigate?.(currentNavigation.previousId);
         }
     }
 
@@ -301,11 +303,11 @@
     }
 
     $effect(() => {
-        if (projectQuery.isError) {
+        if (projectQuery.isError && !canKeepLoadedData(projectQuery)) {
             handleError(projectQuery.error);
         }
 
-        if (eventQuery.isError) {
+        if (eventQuery.isError && !canKeepLoadedData(eventQuery)) {
             handleError(eventQuery.error);
         }
     });
@@ -374,7 +376,7 @@
             {#if onNavigate && (navigation?.previousId || navigation?.nextId)}
                 <Button
                     aria-label="Older event"
-                    disabled={!navigation?.previousId}
+                    disabled={!currentNavigation?.previousId}
                     onclick={navigateToPrevious}
                     size="icon-sm"
                     title="Older event"
@@ -382,7 +384,14 @@
                 >
                     <ChevronLeft class="size-4" />
                 </Button>
-                <Button aria-label="Newer event" disabled={!navigation?.nextId} onclick={navigateToNext} size="icon-sm" title="Newer event" variant="outline">
+                <Button
+                    aria-label="Newer event"
+                    disabled={!currentNavigation?.nextId}
+                    onclick={navigateToNext}
+                    size="icon-sm"
+                    title="Newer event"
+                    variant="outline"
+                >
                     <ChevronRight class="size-4" />
                 </Button>
             {/if}
@@ -438,8 +447,10 @@
                             ondrop={(event) => handlePromotedTabDrop(event, tab)}
                             ondragend={handlePromotedTabDragEnd}
                             title={isPromotedTab(tab) ? 'Drag to reorder custom tab' : undefined}
-                            value={tab}>{tab}</Tabs.Trigger
+                            value={tab}
                         >
+                            {tab === 'Environment' ? 'Machine & runtime' : tab}
+                        </Tabs.Trigger>
                     {/each}
                 </Tabs.List>
                 {#if canScrollTabsRight}

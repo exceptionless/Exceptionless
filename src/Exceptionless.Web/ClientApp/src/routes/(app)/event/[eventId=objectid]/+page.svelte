@@ -14,15 +14,23 @@
     import EventsOverview from '#features/events/components/events-overview.svelte';
     import { buildEventDetailsHref } from '#features/events/components/summary/index.ts';
     import { organization } from '#features/organizations/context.svelte.ts';
+    import { isMissingOrDenied } from '#features/shared/query-problems.ts';
 
-    import { getEventsNavigationOptionsForFilter, redirectToEventsWithFilter } from '../../redirect-to-events.svelte.ts';
+    import { getDetailsNavigationOptions, redirectToEventsWithFilter } from '../../redirect-to-events.svelte.ts';
+
+    let eventDate = $state<string>();
 
     async function filterChanged(addedOrUpdated: FacetedFilter.IFilter) {
-        await redirectToEventsWithFilter(organization.current, addedOrUpdated, getEventsNavigationOptionsForFilter(addedOrUpdated));
+        await redirectToEventsWithFilter(organization.current, addedOrUpdated, getDetailsNavigationOptions(eventDate));
     }
 
     async function handleError(problem: ProblemDetails) {
         if (showBillingDialogOnUpgradeProblem(problem, organization.current)) {
+            return;
+        }
+
+        if (!isMissingOrDenied(problem)) {
+            toast.error('Unable to load event details.');
             return;
         }
 
@@ -32,6 +40,7 @@
 
     async function handleEventLoaded(event: PersistentEvent) {
         organization.current = event.organization_id;
+        eventDate = event.date;
         assistantPageContext.setPageEvent(event);
         await goto(buildEventDetailsHref(event.id, event.stack_id), {
             replace: true

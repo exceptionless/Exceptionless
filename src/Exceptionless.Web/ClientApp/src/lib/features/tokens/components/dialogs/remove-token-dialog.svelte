@@ -31,8 +31,10 @@
                 class={buttonVariants({
                     variant: 'destructive'
                 })}
-                onclick={onSubmit}>Delete Token</AlertDialog.Action
+                onclick={onSubmit}
             >
+                Delete Token
+            </AlertDialog.Action>
         </AlertDialog.Footer>
     </AlertDialog.Content>
 </AlertDialog.Root>

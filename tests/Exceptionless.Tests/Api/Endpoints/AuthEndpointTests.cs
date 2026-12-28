@@ -1,13 +1,12 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Net;
-using System.Net.Http;
 using System.Net.Http.Headers;
-using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using Exceptionless.Core.Authorization;
 using Exceptionless.Core.Configuration;
 using Exceptionless.Core.Extensions;
+using Exceptionless.Core.Mail;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Queues.Models;
 using Exceptionless.Core.Repositories;
@@ -16,6 +15,7 @@ using Exceptionless.Core.Utility;
 using Exceptionless.DateTimeExtensions;
 using Exceptionless.Tests.Authentication;
 using Exceptionless.Tests.Extensions;
+using Exceptionless.Tests.Mail;
 using Exceptionless.Tests.Utility;
 using Exceptionless.Web.Models;
 using Exceptionless.Web.Security;
@@ -24,7 +24,6 @@ using Foundatio.Queues;
 using Foundatio.Repositories;
 using Foundatio.Repositories.Utility;
 using Microsoft.AspNetCore.Authentication;
-using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Xunit;
 using User = Exceptionless.Core.Models.User;
@@ -53,9 +52,17 @@ public class AuthEndpointTests : IntegrationTestsBase
         _oauthTokenRepository = GetService<IOAuthTokenRepository>();
     }
 
+    protected override void RegisterServices(IServiceCollection services)
+    {
+        base.RegisterServices(services);
+        services.AddSingleton<CountingMailer>();
+        services.ReplaceSingleton<IMailer>(sp => sp.GetRequiredService<CountingMailer>());
+    }
+
     protected override async Task ResetDataAsync()
     {
         await base.ResetDataAsync();
+        GetService<CountingMailer>().Reset();
         ConfigureAuthOptions();
         var service = GetService<SampleDataService>();
         await service.CreateDataAsync();
@@ -71,8 +78,6 @@ public class AuthEndpointTests : IntegrationTestsBase
     {
         _authOptions.EnableAccountCreation = true;
         _authOptions.EnableActiveDirectoryAuth = false;
-        _authOptions.FacebookId = "facebook-client-id";
-        _authOptions.FacebookSecret = "facebook-client-secret";
         _authOptions.GitHubId = "github-client-id";
         _authOptions.GitHubSecret = "github-client-secret";
         _authOptions.GoogleId = "google-client-id";
@@ -213,6 +218,58 @@ public class AuthEndpointTests : IntegrationTestsBase
         Assert.True(user.IsEmailAddressVerified);
         Assert.Null(user.VerifyEmailAddressToken);
         Assert.Equal(DateTime.MinValue, user.VerifyEmailAddressTokenExpiration);
+    }
+
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public async Task Signup_UnverifiedAddress_SendsWelcomeOnlyWithoutAnInvite(bool withInviteForAnotherAddress, bool expectedIsNewAccount)
+    {
+        // Arrange
+        _authOptions.EnableAccountCreation = true;
+        _authOptions.EnableActiveDirectoryAuth = false;
+        const string email = "welcome-check@exceptionless.io";
+
+        var organizations = await _organizationRepository.GetAllAsync();
+        var organization = organizations.Documents.First();
+        string? inviteToken = null;
+        if (withInviteForAnotherAddress)
+        {
+            var invite = new Invite
+            {
+                Token = StringExtensions.GetNewToken(),
+                EmailAddress = "invited-original@exceptionless.io",
+                DateAdded = DateTime.UtcNow
+            };
+            organization.Invites.Add(invite);
+            await _organizationRepository.SaveAsync(organization, o => o.ImmediateConsistency());
+            inviteToken = invite.Token;
+        }
+
+        // Act
+        await SendRequestAsync(r => r
+           .Post()
+           .AppendPath("auth/signup")
+           .Content(new Signup
+           {
+               Name = "Welcome Check",
+               Email = email,
+               Password = "Password1$",
+               InviteToken = inviteToken
+           })
+           .StatusCodeShouldBeOk()
+        );
+
+        // Assert
+        var user = await _userRepository.GetByEmailAddressAsync(email);
+        Assert.NotNull(user);
+        Assert.False(user.IsEmailAddressVerified);
+        Assert.Equal(withInviteForAnotherAddress, user.OrganizationIds.Contains(organization.Id));
+
+        // Invited users join an organization that already has apps, so their email skips the "connect your app" welcome.
+        var call = Assert.Single(GetService<CountingMailer>().UserEmailVerifyCalls);
+        Assert.Equal(email, call.EmailAddress);
+        Assert.Equal(expectedIsNewAccount, call.IsNewAccount);
     }
 
     [Fact]
@@ -503,7 +560,8 @@ public class AuthEndpointTests : IntegrationTestsBase
         Assert.Single(problemDetails.Errors);
         Assert.Contains(problemDetails.Errors, error => String.Equals(error.Key, "password"));
 
-        await SendRequestAsync(r => r
+        // The Svelte signup form uses this title to explain that the account already exists.
+        var existingAccountProblem = await SendRequestAsAsync<Microsoft.AspNetCore.Mvc.ProblemDetails>(r => r
             .Post()
             .AppendPath("auth/signup")
             .Content(new Signup
@@ -514,19 +572,25 @@ public class AuthEndpointTests : IntegrationTestsBase
             })
             .StatusCodeShouldBeUnauthorized()
         );
+
+        Assert.NotNull(existingAccountProblem);
+        Assert.Equal("Login failed.", existingAccountProblem.Title);
     }
 
     [Fact]
-    public async Task FacebookAsync_WithConfiguredProvider_ReturnsToken()
+    public async Task FacebookAsync_RemovedProvider_ReturnsNotFound()
     {
-        // Arrange
-        const string code = "facebook-user";
+        // Arrange is handled by the configured authentication fixture.
 
         // Act
-        var result = await SendExternalLoginAsync("facebook", code);
+        var response = await SendRequestAsync(request => request
+            .Post()
+            .AppendPaths("auth", "facebook")
+            .Content(new ExternalAuthInfo { ClientId = "facebook-client-id", Code = "facebook-user", RedirectUri = "http://localhost" })
+            .StatusCodeShouldBeNotFound());
 
         // Assert
-        await AssertExternalLoginAsync(result, "facebook", code);
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
     [Fact]
@@ -556,16 +620,20 @@ public class AuthEndpointTests : IntegrationTestsBase
     }
 
     [Fact]
-    public async Task LiveAsync_WithConfiguredProvider_ReturnsToken()
+    public async Task MicrosoftAsync_WithLinkedIdentity_ReturnsToken()
     {
         // Arrange
-        const string code = "live-user";
+        const string code = "microsoft-user";
+        var user = new User { EmailAddress = TestOAuthProviderClient.GetEmailAddress(code), FullName = "Microsoft User" };
+        user.MarkEmailAddressVerified();
+        user.AddOAuthAccount("Microsoft", code, user.EmailAddress);
+        await _userRepository.AddAsync(user, o => o.ImmediateConsistency());
 
         // Act
-        var result = await SendExternalLoginAsync("live", code);
+        var result = await SendExternalLoginAsync("microsoft", code);
 
         // Assert
-        await AssertExternalLoginAsync(result, "windowslive", code);
+        await AssertExternalLoginAsync(result, "microsoft", code);
     }
 
     [Fact]
@@ -1264,14 +1332,15 @@ public class AuthEndpointTests : IntegrationTestsBase
         }
 
         // Act
-        var response = await SendRequestAsync(request => request
+        var problem = await SendRequestAsAsync<Microsoft.AspNetCore.Mvc.ProblemDetails>(request => request
             .Post()
             .AppendPath("auth/login")
             .Content(new Login { Email = SampleDataService.TEST_USER_EMAIL, Password = SampleDataService.TEST_USER_PASSWORD })
             .StatusCodeShouldBeUnauthorized());
 
-        // Assert
-        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        // Assert: the Svelte login form uses this title to show a rate limit message.
+        Assert.NotNull(problem);
+        Assert.Equal("Login denied.", problem.Title);
     }
 
     [Fact]
@@ -1761,6 +1830,23 @@ public class AuthEndpointTests : IntegrationTestsBase
     }
 
     [Fact]
+    public async Task CancelResetPasswordAsync_WithUnknownToken_ReturnsOk()
+    {
+        // Arrange
+        // A retry can send a token that the first request already cleared.
+        const string token = "unknown-token";
+
+        // Act
+        using var response = await SendRequestAsync(r => r
+            .Post()
+            .AppendPath($"auth/cancel-reset-password/{token}")
+            .StatusCodeShouldBeOk());
+
+        // Assert
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
     public async Task CancelResetPasswordClearsTokenAsync()
     {
         const string email = "cancel-reset-password@exceptionless.io";
@@ -1995,14 +2081,14 @@ public class AuthEndpointTests : IntegrationTestsBase
         Assert.False(token.IsSuspended);
     }
 
-    private async Task AssertExternalLoginAsync(TokenResult? result, string providerName, string providerUserId)
+    private async Task AssertExternalLoginAsync(TokenResult? result, string providerName, string providerUserId, bool isEmailVerified = true)
     {
         Assert.NotNull(result);
         Assert.False(String.IsNullOrEmpty(result.Token));
 
         var user = await _userRepository.GetByEmailAddressAsync(TestOAuthProviderClient.GetEmailAddress(providerUserId));
         Assert.NotNull(user);
-        Assert.True(user.IsEmailAddressVerified);
+        Assert.Equal(isEmailVerified, user.IsEmailAddressVerified);
         var account = Assert.Single(user.OAuthAccounts);
         Assert.Equal(providerName, account.Provider);
         Assert.Equal(providerUserId, account.ProviderUserId);
@@ -2028,8 +2114,6 @@ public class AuthEndpointTests : IntegrationTestsBase
     private sealed record AuthOptionsState(
         bool EnableAccountCreation,
         bool EnableActiveDirectoryAuth,
-        string? FacebookId,
-        string? FacebookSecret,
         string? GitHubId,
         string? GitHubSecret,
         string? GoogleId,
@@ -2043,8 +2127,6 @@ public class AuthEndpointTests : IntegrationTestsBase
             return new AuthOptionsState(
                 options.EnableAccountCreation,
                 options.EnableActiveDirectoryAuth,
-                options.FacebookId,
-                options.FacebookSecret,
                 options.GitHubId,
                 options.GitHubSecret,
                 options.GoogleId,
@@ -2057,8 +2139,6 @@ public class AuthEndpointTests : IntegrationTestsBase
         {
             options.EnableAccountCreation = EnableAccountCreation;
             options.EnableActiveDirectoryAuth = EnableActiveDirectoryAuth;
-            options.FacebookId = FacebookId;
-            options.FacebookSecret = FacebookSecret;
             options.GitHubId = GitHubId;
             options.GitHubSecret = GitHubSecret;
             options.GoogleId = GoogleId;

@@ -75,10 +75,10 @@
 </script>
 
 <div class="space-y-6">
-    <Muted
-        >The <A href="https://exceptionless.com/docs/project-settings/#client-configuration" target="_blank">configuration value</A> will be sent to the Exceptionless
-        clients in real time. This allows you to change how your app works without redeploying your app.</Muted
-    >
+    <Muted>
+        The <A href="https://exceptionless.com/docs/project-settings/#client-configuration" target="_blank">configuration value</A> will be sent to the Exceptionless
+        clients in real time. This allows you to change how your app works without redeploying your app.
+    </Muted>
 
     <ProjectsConfigDataTable bind:limit={queryParams.limit!} isLoading={projectConfigQuery.isLoading} {table}>
         {#snippet toolbarChildren()}

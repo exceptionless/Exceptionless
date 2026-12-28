@@ -11,13 +11,13 @@ using Exceptionless.Core.Services;
 using Exceptionless.Core.Utility;
 using Exceptionless.Core.Validation;
 using Exceptionless.Tests.Extensions;
+using Exceptionless.Web.Api.Infrastructure;
 using Exceptionless.Web.Api.Results;
 using Exceptionless.Web.Models;
 using Exceptionless.Web.Models.OAuth;
 using Exceptionless.Web.Utility;
 using FluentRest;
 using Foundatio.Repositories;
-using Foundatio.Repositories.Models;
 using Foundatio.Repositories.Utility;
 using Xunit;
 
@@ -379,6 +379,39 @@ public sealed class UserEndpointTests : IntegrationTestsBase
         // Assert
         Assert.NotNull(users);
         Assert.NotEmpty(users);
+    }
+
+    [Fact]
+    public async Task GetByOrganizationAsync_MoreUsersThanCanBePaged_LinksOnlyToPagesThatReturnUsers()
+    {
+        // Arrange
+        var organizationRepository = GetService<IOrganizationRepository>();
+        var organization = await organizationRepository.GetByIdAsync(SampleDataService.TEST_ORG_ID);
+        Assert.NotNull(organization);
+        for (int index = 0; index < Pagination.MaximumSkip + (2 * Pagination.MaximumLimit); index++)
+            organization.Invites.Add(new Invite { DateAdded = TimeProvider.GetUtcNow().UtcDateTime, EmailAddress = $"invite-{index}@exceptionless.test", Token = $"token-{index}" });
+
+        await organizationRepository.SaveAsync(organization, o => o.ImmediateConsistency().Cache());
+        int lastPage = (Pagination.MaximumSkip / Pagination.MaximumLimit) + 1;
+
+        // Act
+        var previousResponse = await GetPageAsync(lastPage - 1);
+        var lastResponse = await GetPageAsync(lastPage);
+        var lastUsers = await lastResponse.DeserializeAsync<IReadOnlyCollection<ViewUser>>();
+
+        // Assert
+        Assert.Contains(GetLinks(previousResponse), link => link.Contains("rel=\"next\""));
+        Assert.Equal(Pagination.MaximumLimit, lastUsers?.Count);
+        Assert.DoesNotContain(GetLinks(lastResponse), link => link.Contains("rel=\"next\""));
+
+        Task<HttpResponseMessage> GetPageAsync(int page) => SendRequestAsync(r => r
+            .AsGlobalAdminUser()
+            .AppendPath($"organizations/{SampleDataService.TEST_ORG_ID}/users")
+            .QueryString("page", page)
+            .QueryString("limit", Pagination.MaximumLimit)
+            .StatusCodeShouldBeOk());
+
+        static IEnumerable<string> GetLinks(HttpResponseMessage response) => response.Headers.TryGetValues("Link", out var links) ? links : [];
     }
 
     [Fact]
@@ -973,6 +1006,39 @@ public sealed class UserEndpointTests : IntegrationTestsBase
     }
 
     [Fact]
+    public async Task VerifyEmailAddressAsync_TokenForAnotherAccount_ReturnsTheVerifiedAccount()
+    {
+        // Arrange
+        var signedInUser = await _userRepository.GetByEmailAddressAsync(SampleDataService.TEST_ORG_USER_EMAIL);
+        Assert.NotNull(signedInUser);
+        signedInUser.ResetVerifyEmailAddressTokenAndExpiration(TimeProvider);
+        await _userRepository.SaveAsync(signedInUser, o => o.ImmediateConsistency());
+
+        var otherUser = new User { EmailAddress = "verify-other@exceptionless.test", FullName = "Other User" };
+        otherUser.Roles.Add(AuthorizationRoles.Client);
+        otherUser.Roles.Add(AuthorizationRoles.User);
+        otherUser.ResetVerifyEmailAddressTokenAndExpiration(TimeProvider);
+        await _userRepository.AddAsync(otherUser, o => o.ImmediateConsistency());
+
+        // Act
+        var result = await SendRequestAsAsync<VerifyEmailAddressResult>(r => r
+            .AsTestOrganizationUser()
+            .AppendPaths("users", "verify-email-address", otherUser.VerifyEmailAddressToken!)
+            .StatusCodeShouldBeOk()
+        );
+
+        // Assert
+        Assert.NotNull(result);
+        Assert.Equal(otherUser.EmailAddress, result.EmailAddress);
+        var verifiedUser = await _userRepository.GetByIdAsync(otherUser.Id);
+        Assert.NotNull(verifiedUser);
+        Assert.True(verifiedUser.IsEmailAddressVerified);
+        var unchangedUser = await _userRepository.GetByIdAsync(signedInUser.Id);
+        Assert.NotNull(unchangedUser);
+        Assert.False(unchangedUser.IsEmailAddressVerified);
+    }
+
+    [Fact]
     public Task UnverifyEmailAddressAsync_NonAdmin_ReturnsForbidden()
     {
         return SendRequestAsync(r => r
@@ -1054,6 +1120,36 @@ public sealed class UserEndpointTests : IntegrationTestsBase
 
         // Assert
         Assert.NotNull(result);
+    }
+
+    [Theory]
+    [InlineData("Microsoft", false)]
+    [InlineData("Google", true)]
+    public async Task UpdateEmailAddressAsync_LinkedProviderEmail_RequiresProofForMicrosoft(string provider, bool isVerified)
+    {
+        // Arrange
+        const string email = "linked-provider@exceptionless.test";
+        var user = await _userRepository.GetByEmailAddressAsync(SampleDataService.TEST_ORG_USER_EMAIL);
+        Assert.NotNull(user);
+        user.AddOAuthAccount(provider, "provider-user", email);
+        await _userRepository.SaveAsync(user, o => o.ImmediateConsistency().Cache());
+
+        // Act
+        var result = await SendRequestAsAsync<UpdateEmailAddressResult>(r => r
+            .Post()
+            .AsTestOrganizationUser()
+            .AppendPaths("users", user.Id, "email-address", email)
+            .StatusCodeShouldBeOk());
+
+        // Assert
+        Assert.NotNull(result);
+        Assert.Equal(isVerified, result.IsVerified);
+        var updatedUser = await _userRepository.GetByIdAsync(user.Id);
+        Assert.NotNull(updatedUser);
+        Assert.Equal(email, updatedUser.EmailAddress);
+        Assert.Equal(isVerified, updatedUser.IsEmailAddressVerified);
+        Assert.Equal(isVerified, String.IsNullOrEmpty(updatedUser.VerifyEmailAddressToken));
+        Assert.Equal(!isVerified, updatedUser.HasValidVerifyEmailAddressTokenExpiration(TimeProvider));
     }
 
     [Fact]

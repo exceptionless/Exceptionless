@@ -30,8 +30,10 @@
                 class={buttonVariants({
                     variant: 'destructive'
                 })}
-                onclick={onSubmit}>Delete Project</AlertDialog.Action
+                onclick={onSubmit}
             >
+                Delete Project
+            </AlertDialog.Action>
         </AlertDialog.Footer>
     </AlertDialog.Content>
 </AlertDialog.Root>

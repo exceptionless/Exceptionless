@@ -156,7 +156,8 @@ public static class PersistentEventExtensions
         if (duration < 0)
             duration = 0;
 
-        decimal newDuration = (decimal)(lastActivityUtc - ev.Date.UtcDateTime).TotalSeconds;
+        // Avoid losing tick precision through TotalSeconds' double representation.
+        decimal newDuration = (lastActivityUtc - ev.Date.UtcDateTime).Ticks / (decimal)TimeSpan.TicksPerSecond;
         if (duration >= newDuration)
             lastActivityUtc = ev.Date.UtcDateTime.AddSeconds((double)duration);
         else
@@ -183,6 +184,7 @@ public static class PersistentEventExtensions
     {
         var startEvent = new PersistentEvent
         {
+            Environment = source.Environment,
             Date = source.Date,
             Geo = source.Geo,
             OrganizationId = source.OrganizationId,

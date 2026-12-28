@@ -7,11 +7,6 @@ using Exceptionless.Core;
 using Exceptionless.Web.Api.Endpoints;
 using Exceptionless.Web.Assistant;
 using Foundatio.Caching;
-using Microsoft.AspNetCore.Http;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
 using OpenTelemetry.Trace;
@@ -46,7 +41,7 @@ public sealed class AssistantDiagnosticsTests
     [Theory]
     [InlineData("empty_response")]
     [InlineData("output_limit")]
-    [InlineData("malformed_response")]
+    [InlineData("incomplete_stream")]
     [InlineData("tool_round_limit")]
     [InlineData("usage_limit")]
     public async Task WriteResponseAsync_StreamedError_RecordsCorrelatedFailureWithoutChangingResponse(string reason)
@@ -295,6 +290,17 @@ public sealed class AssistantDiagnosticsTests
         Assert.Null(provider.ReasoningTokens);
         Assert.Equal("unknown", provider.FinishReason);
         Assert.DoesNotContain("private", Assert.Single(logger.Entries).Message);
+    }
+
+    [Fact]
+    public void StartTool_CountEvents_RecordsTheToolName()
+    {
+        var logger = new RecordingAssistantLogger();
+        using var diagnostics = new AssistantTurnDiagnostics(logger, TimeProvider.System, "organization-id", "conversation-id", "request-id");
+
+        diagnostics.StartTool("count_events");
+
+        Assert.Equal("count_events", diagnostics.LastTool);
     }
 
     [Fact]

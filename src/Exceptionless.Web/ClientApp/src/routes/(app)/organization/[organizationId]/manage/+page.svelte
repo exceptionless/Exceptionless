@@ -166,7 +166,7 @@
                 bind:ref={iconInput}
                 aria-label="Upload organization icon"
                 accept="image/png,image/jpeg,image/gif,image/webp"
-                class="sr-only"
+                class="hidden"
                 disabled={isIconSaving}
                 tabindex={-1}
                 type="file"
@@ -289,6 +289,6 @@
     </div>
 </div>
 
-{#if organizationQuery.isSuccess}
+{#if organizationQuery.data}
     <RemoveOrganizationDialog bind:open={showRemoveDialog} name={organizationQuery.data.name} {remove} />
 {/if}

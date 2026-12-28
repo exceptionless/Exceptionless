@@ -1,4 +1,5 @@
 import Body from './data-table-body.svelte';
+import BulkSelection from './data-table-bulk-selection.svelte';
 import Empty from './data-table-empty.svelte';
 import Footer from './data-table-footer.svelte';
 import Loading from './data-table-loading.svelte';
@@ -13,8 +14,10 @@ import Root from './data-table.svelte';
 
 export {
     Body,
+    BulkSelection,
     Root as DataTable,
     Body as DataTableBody,
+    BulkSelection as DataTableBulkSelection,
     Empty as DataTableEmpty,
     Footer as DataTableFooter,
     Loading as DataTableLoading,

@@ -29,6 +29,8 @@ public class OAuthService(OAuthServerOptions options, ICacheClient cacheClient, 
         AuthorizationRoles.StacksRead,
         AuthorizationRoles.StacksWrite,
         AuthorizationRoles.EventsRead,
+        AuthorizationRoles.SavedViewsRead,
+        AuthorizationRoles.SavedViewsWrite,
         AuthorizationRoles.OfflineAccess
     ],
     [
@@ -56,6 +58,8 @@ public class OAuthService(OAuthServerOptions options, ICacheClient cacheClient, 
         AuthorizationRoles.StacksRead,
         AuthorizationRoles.StacksWrite,
         AuthorizationRoles.EventsRead,
+        AuthorizationRoles.SavedViewsRead,
+        AuthorizationRoles.SavedViewsWrite,
         AuthorizationRoles.OfflineAccess
     ];
 
@@ -64,7 +68,10 @@ public class OAuthService(OAuthServerOptions options, ICacheClient cacheClient, 
         AuthorizationRoles.McpRead,
         AuthorizationRoles.ProjectsRead,
         AuthorizationRoles.StacksRead,
+        AuthorizationRoles.StacksWrite,
         AuthorizationRoles.EventsRead,
+        AuthorizationRoles.SavedViewsRead,
+        AuthorizationRoles.SavedViewsWrite,
         AuthorizationRoles.OfflineAccess
     ];
 
@@ -206,7 +213,8 @@ public class OAuthService(OAuthServerOptions options, ICacheClient cacheClient, 
 
     private async Task<OAuthApplication> RefreshObservedApplicationAsync(OAuthApplication application)
     {
-        if (!String.Equals(application.CreatedByUserId, OAuthApplication.SystemUserId, StringComparison.Ordinal)
+        // Once an administrator saves an application, a metadata change must not replace their settings or reclassify it.
+        if (!IsSelfRegistered(application)
             || !String.Equals(application.Notes, ClientMetadataNotes, StringComparison.Ordinal)
             || !options.EnableClientIdMetadataDocuments
             || !OAuthClientMetadataService.TryCreateClientMetadataDocumentUri(application.ClientId, out _))
@@ -223,13 +231,13 @@ public class OAuthService(OAuthServerOptions options, ICacheClient cacheClient, 
         if (!changed)
             return application;
 
+        if (!await oauthApplicationRepository.UpdateObservedMetadataAsync(application.Id, observedApplication.Name, observedApplication.RedirectUris, observedApplication.Scopes))
+            return application;
+
         application.Name = observedApplication.Name;
         application.RedirectUris = observedApplication.RedirectUris;
         application.Scopes = observedApplication.Scopes;
-        application.UpdatedByUserId = OAuthApplication.SystemUserId;
-        application.UpdatedUtc = timeProvider.GetUtcNow().UtcDateTime;
 
-        await oauthApplicationRepository.SaveAsync(application, o => o.ImmediateConsistency());
         await ClearAccessTokenClientValidityCacheAsync(application.ClientId);
         return application;
     }
@@ -250,7 +258,7 @@ public class OAuthService(OAuthServerOptions options, ICacheClient cacheClient, 
         if (metadata.ResponseTypes is { Length: > 0 } && !metadata.ResponseTypes.Contains("code", StringComparer.Ordinal))
             return false;
 
-        if (!String.IsNullOrWhiteSpace(metadata.TokenEndpointAuthMethod) && !String.Equals(metadata.TokenEndpointAuthMethod, "none", StringComparison.Ordinal))
+        if (!SupportsPublicClientAuthentication(metadata))
             return false;
 
         if (metadata.RedirectUris is not { Length: > 0 and <= 20 }
@@ -285,6 +293,15 @@ public class OAuthService(OAuthServerOptions options, ICacheClient cacheClient, 
         return true;
     }
 
+    private static bool SupportsPublicClientAuthentication(OAuthClientMetadataDocument metadata)
+    {
+        // Clients such as ChatGPT prefer private_key_jwt but also list "none" in token_endpoint_auth_methods_supported.
+        if (metadata.TokenEndpointAuthMethodsSupported is { } supportedMethods)
+            return supportedMethods.Contains("none", StringComparer.Ordinal);
+
+        return String.IsNullOrWhiteSpace(metadata.TokenEndpointAuthMethod) || String.Equals(metadata.TokenEndpointAuthMethod, "none", StringComparison.Ordinal);
+    }
+
     private static OAuthClientOptions MapClient(OAuthApplication application)
     {
         return new OAuthClientOptions
@@ -292,9 +309,17 @@ public class OAuthService(OAuthServerOptions options, ICacheClient cacheClient, 
             ClientId = application.ClientId,
             Name = application.Name,
             RedirectUris = application.RedirectUris,
-            Scopes = application.Scopes,
+            // A self-registered client chose its own scopes, and could register again with all of them, so that list
+            // restricts nothing. The signed-in user's consent limits its grant. Scopes an administrator saved stay enforced.
+            Scopes = IsSelfRegistered(application) ? SupportedScopes : application.Scopes,
             IsDisabled = application.IsDisabled
         }.Normalize();
+    }
+
+    private static bool IsSelfRegistered(OAuthApplication application)
+    {
+        return String.Equals(application.CreatedByUserId, OAuthApplication.SystemUserId, StringComparison.Ordinal)
+            && String.Equals(application.UpdatedByUserId, OAuthApplication.SystemUserId, StringComparison.Ordinal);
     }
 
     private static string NormalizeClientName(string? clientName, string clientId)
@@ -334,7 +359,10 @@ public class OAuthService(OAuthServerOptions options, ICacheClient cacheClient, 
             .ToArray();
     }
 
-    public async Task<OAuthValidationResult> ValidateAuthorizationRequestAsync(OAuthAuthorizeRequest request, string expectedResource, OAuthResourceDefinition resourceDefinition)
+    // narrowToClientScopes drops optional supported scopes an administrator has not allowed for this client, for building
+    // the consent page, because clients commonly request everything discovery advertises. Leave it false when issuing a
+    // code, which stores the scopes from the request as submitted.
+    public async Task<OAuthValidationResult> ValidateAuthorizationRequestAsync(OAuthAuthorizeRequest request, string expectedResource, OAuthResourceDefinition resourceDefinition, bool narrowToClientScopes = false)
     {
         if (String.IsNullOrWhiteSpace(request.ClientId))
             return OAuthValidationResult.Invalid("invalid_request", "Missing client_id.");
@@ -360,6 +388,15 @@ public class OAuthService(OAuthServerOptions options, ICacheClient cacheClient, 
             return OAuthValidationResult.Invalid("invalid_scope", "At least one scope is required.");
 
         var allowedScopes = GetAllowedScopes(client);
+        if (narrowToClientScopes)
+        {
+            requestedScopes = requestedScopes
+                .Where(s => allowedScopes.Contains(s, StringComparer.Ordinal)
+                    || !SupportedScopes.Contains(s, StringComparer.Ordinal)
+                    || resourceDefinition.RequiredScopes.Contains(s, StringComparer.Ordinal))
+                .ToArray();
+        }
+
         if (requestedScopes.Any(s => !allowedScopes.Contains(s, StringComparer.Ordinal)))
         {
             // Only name server-supported scopes; do not reflect arbitrary request values.

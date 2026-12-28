@@ -1,20 +1,22 @@
 <script lang="ts">
-	import type { ComponentProps } from "svelte";
-	import { cn } from "#lib/utils.ts";
-	import { PaginationLink } from "./index.ts";
+	import { Pagination as PaginationPrimitive } from "bits-ui";
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
+	import { buttonVariants } from "#comp/ui/button/index.ts";
+	import { cn } from "#lib/utils.ts";
 
-	type PaginationNextProps = ComponentProps<typeof PaginationLink>;
-
-	let { class: className, ...restProps }: PaginationNextProps = $props();
+	let {
+		ref = $bindable(null),
+		class: className,
+		...restProps
+	}: PaginationPrimitive.NextButtonProps = $props();
 </script>
 
-<PaginationLink
+<PaginationPrimitive.NextButton
+	bind:ref
 	aria-label="Go to next page"
-	size="default"
-	class={cn("pr-1.5!", className)}
+	class={cn(buttonVariants({ variant: "ghost", size: "default" }), "pr-1.5!", className)}
 	{...restProps}
 >
-	<span class="cn-pagination-next-text hidden sm:block">Next</span>
-	<ChevronRightIcon data-icon="inline-end" />
-</PaginationLink>
+	<span class="hidden sm:block">Next</span>
+	<ChevronRightIcon data-icon="inline-end" class="cn-rtl-flip" />
+</PaginationPrimitive.NextButton>

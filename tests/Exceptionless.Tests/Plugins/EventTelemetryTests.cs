@@ -61,7 +61,7 @@ public sealed class EventTelemetryTests(ITestOutputHelper output) : TestWithServ
              "labels":{"version":"4.90","size":"00123","runtime":"net10"},"value":42,"data":{"@ref:session":"session-001"}}
             """;
 
-        var ev = Assert.Single(parser.ParseEvents(json, 2, null));
+        var ev = Assert.Single(parser.ParseEvents(System.Text.Encoding.UTF8.GetBytes(json), System.Text.Encoding.UTF8, 2, null));
         var copy = serializer.Deserialize<PersistentEvent>(serializer.SerializeToString(ev))!;
 
         Assert.Equal("suite-001", copy.ParentReferenceId);
@@ -114,7 +114,7 @@ public sealed class EventTelemetryTests(ITestOutputHelper output) : TestWithServ
     {
         var parser = GetService<EventParserPluginManager>();
 
-        var events = parser.ParseEvents("[{" + property + ",\"data\":{\"existing\":true}},{\"message\":\"second\"}]", 2, null);
+        var events = parser.ParseEvents(System.Text.Encoding.UTF8.GetBytes("[{" + property + ",\"data\":{\"existing\":true}},{\"message\":\"second\"}]"), System.Text.Encoding.UTF8, 2, null);
 
         Assert.Equal(2, events.Count);
         Assert.True(events[0].Data!.ContainsKey(key));

@@ -143,11 +143,11 @@
             <AlertTitle>Email notifications are currently disabled</AlertTitle>
             {#if !isEmailAddressVerified}
                 <AlertDescription>
-                    <span
-                        >To enable email notifications you must first verify your email address. <A class="inline" onclick={handleResendVerificationEmail}
-                            >Resend verification email.</A
-                        ></span
-                    >
+                    <span>
+                        To enable email notifications you must first verify your email address. <A class="inline" onclick={handleResendVerificationEmail}>
+                            Resend verification email.
+                        </A>
+                    </span>
                 </AlertDescription>
             {/if}
         </Alert>
@@ -185,7 +185,7 @@
             <H3>Project Notifications</H3>
             <Muted>Choose how often you want to receive notifications for event occurrences in this project.</Muted>
             <Select.Root bind:value={queryParams.project!} type="single">
-                <Select.Trigger class="w-full">
+                <Select.Trigger aria-label="Project" class="w-full">
                     {selectedProject.name}
                 </Select.Trigger>
                 <Select.Content>

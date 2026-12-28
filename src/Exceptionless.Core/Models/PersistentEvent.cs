@@ -1,8 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using System.Diagnostics;
-using Exceptionless.Core.Validation;
 using Exceptionless.Core.Attributes;
-using Exceptionless.Core.Extensions;
+using Exceptionless.Core.Validation;
 using Foundatio.Repositories.Models;
 
 namespace Exceptionless.Core.Models;

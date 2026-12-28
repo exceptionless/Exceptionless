@@ -124,10 +124,16 @@
     }
 
     let filters = $state(sanitizeStackFilters(getFiltersFromCache(filterCacheKey(queryParams.filter), queryParams.filter)));
+    let reorderedFilter: null | string = null;
     watch(
         [() => queryParams.filter],
         ([filter]) => {
-            table.resetRowSelection();
+            const isReorder = reorderedFilter !== null && filter === reorderedFilter;
+            reorderedFilter = null;
+            if (!isReorder) {
+                table.resetRowSelection();
+            }
+
             filters = sanitizeStackFilters(getFiltersFromCache(filterCacheKey(filter), filter), true);
         },
         {
@@ -171,15 +177,28 @@
         filters = updatedFilters;
     }
 
-    function updateFilters(updatedFilters: FacetedFilter.IFilter[]): void {
+    function onFiltersReordered(reordered: FacetedFilter.IFilter[]): void {
+        // Only the chip order changed, so the results are the same: keep the page and the selection.
+        updateFilters(reordered, {
+            reorder: true
+        });
+        filters = reordered;
+    }
+
+    function updateFilters(updatedFilters: FacetedFilter.IFilter[], options: { reorder?: boolean } = {}): void {
         const sanitizedFilters = sanitizeStackFilters(updatedFilters);
         const filter = toFilter(sanitizedFilters);
-        if (queryParams.filter !== filter) {
-            table.resetRowSelection();
+        updateFilterCache(filterCacheKey(filter), sanitizedFilters);
+        if (options.reorder) {
+            reorderedFilter = queryParams.filter !== filter ? filter : null;
+        } else {
+            if (queryParams.filter !== filter) {
+                table.resetRowSelection();
+            }
+
+            queryParams.page = 1;
         }
 
-        updateFilterCache(filterCacheKey(filter), sanitizedFilters);
-        queryParams.page = 1;
         queryParams.filter = filter;
     }
 
@@ -275,8 +294,8 @@
 <div class="flex flex-col">
     <div class="mb-4 flex flex-wrap items-start gap-2">
         <Muted class="w-full shrink-0">Manage project stacks, including restoring ignored or discarded stacks</Muted>
-        <div class="order-3 flex w-full flex-wrap items-start gap-1.5 md:order-none md:w-auto md:min-w-0 md:flex-1">
-            <FacetedFilter.Root changed={onFilterChanged} {filters} remove={onFilterRemoved}>
+        <div class="order-3 flex w-full flex-wrap items-start gap-1.5 md:order-none md:w-auto md:flex-1">
+            <FacetedFilter.Root changed={onFilterChanged} {filters} remove={onFilterRemoved} reorder={onFiltersReordered}>
                 <StackFacetedFilterBuilder includeProject={false} />
             </FacetedFilter.Root>
         </div>

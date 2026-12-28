@@ -1,5 +1,3 @@
-using Microsoft.Extensions.DependencyInjection;
-
 namespace Exceptionless.Web.Utility.OpenApi;
 
 internal static class ExceptionlessOpenApiServiceCollectionExtensions
@@ -26,6 +24,7 @@ internal static class ExceptionlessOpenApiServiceCollectionExtensions
             options.AddSchemaTransformer<NumericTypeSchemaTransformer>();
             options.AddSchemaTransformer<ReadOnlyPropertySchemaTransformer>();
             options.AddSchemaTransformer<RequiredPropertySchemaTransformer>();
+            options.AddSchemaTransformer<EventEnvironmentSchemaTransformer>();
             options.AddSchemaTransformer<UniqueItemsSchemaTransformer>();
             options.AddSchemaTransformer<XEnumNamesSchemaTransformer>();
         });

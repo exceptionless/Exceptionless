@@ -2,7 +2,6 @@ using Exceptionless.Core.Models;
 using Exceptionless.Core.Repositories;
 using Exceptionless.Core.Repositories.Queries;
 using Foundatio.Repositories;
-using Foundatio.Repositories.Extensions;
 using Foundatio.Repositories.Models;
 
 namespace Exceptionless.Core.Services;

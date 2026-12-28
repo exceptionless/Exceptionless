@@ -141,8 +141,10 @@
                         onclick={() => {
                             open = false;
                             onLoadView(duplicateView);
-                        }}>load it</Button
-                    > instead, or save with a different name.
+                        }}
+                    >
+                        load it
+                    </Button> instead, or save with a different name.
                 </Muted>
             </div>
         {/if}

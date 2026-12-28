@@ -12,6 +12,7 @@
     import { SvelteURLSearchParams } from 'svelte/reactivity';
     import { fade } from 'svelte/transition';
 
+    import type { AssistantContext } from '#features/assistant/assistant-starters.ts';
     import type { AssistantPromptRequest } from '#features/assistant/models.ts';
     import type { SavedView } from '#features/saved-views/models.ts';
 
@@ -40,12 +41,16 @@
     import { isShallowNavigationWithinPage } from '#features/navigation/shallow-navigation.ts';
     import { getVisibleUrl } from '#features/navigation/visible-url.ts';
     import Notifications from '#features/notifications/components/notifications.svelte';
+    import SetupTopBar from '#features/onboarding/components/setup-top-bar.svelte';
+    import { useFirstEventToast } from '#features/onboarding/first-event-toast.svelte.ts';
+    import { useOrganizationOnboarding } from '#features/onboarding/onboarding-state.svelte.ts';
     import {
         getOrganizationQuery,
         getOrganizationsQuery,
         invalidateOrganizationQueries,
         invalidateOrganizationUsageQueries,
-        invalidatePlanOverageQueries
+        invalidatePlanOverageQueries,
+        invalidateUserMembershipQueries
     } from '#features/organizations/api.svelte.ts';
     import OrganizationNotifications from '#features/organizations/components/organization-notifications.svelte';
     import { organization, showOrganizationNotifications } from '#features/organizations/context.svelte.ts';
@@ -55,17 +60,18 @@
     import { setProductTourControls } from '#features/product-tours/controls.svelte.ts';
     import { isProductTourSetupRoute } from '#features/product-tours/eligibility.ts';
     import { productTourCheckpoint } from '#features/product-tours/state.svelte.ts';
-    import { invalidateProjectQueries } from '#features/projects/api.svelte.ts';
+    import { getOrganizationProjectsQuery, invalidateProjectQueries } from '#features/projects/api.svelte.ts';
     import { getSavedViewsQuery, invalidateSavedViewQueries, isSavedViewDeleted, putUserSavedViewOrder } from '#features/saved-views/api.svelte.ts';
     import { getPersonalSavedViewOrder, resolvePersonalSavedViewOrder } from '#features/saved-views/ordering.ts';
     import { savedViewHref } from '#features/saved-views/slugs.ts';
     import { appKeyboardShortcuts, isKeyboardShortcut } from '#features/shared/keyboard-shortcuts.ts';
     import { createProjectStackNotificationRefresher, invalidateStackQueries, type ProjectStackNotificationRefresher } from '#features/stacks/api.svelte.ts';
+    import TaskPanel from '#features/tasks/components/task-panel.svelte';
     import { invalidateTokenQueries } from '#features/tokens/api.svelte.ts';
     import { getMeQuery, invalidateUserQueries } from '#features/users/api.svelte.ts';
     import { getGravatarFromCurrentUser } from '#features/users/gravatar.svelte.ts';
     import { invalidateWebhookQueries } from '#features/webhooks/api.svelte.ts';
-    import { ChangeType, isEntityChangedType, isPlanOverageType, type WebSocketMessageType } from '#features/websockets/models.ts';
+    import { ChangeType, isEntityChangedType, isPlanOverageType, isUserMembershipChangedType, type WebSocketMessageType } from '#features/websockets/models.ts';
     import { WebSocketClient } from '#features/websockets/web-socket-client.svelte.ts';
     import { Telemetry } from '#lib/telemetry/index.ts';
 
@@ -101,6 +107,15 @@
     let assistantPath = $derived(getAssistantPath(assistantResourceContext, getAssistantSourcePath()));
     let assistantExpandHref = $derived(buildAssistantPageHref(getVisibleHref(), assistantPath, assistantProjectId));
     let assistantReturnHref = $derived(getAssistantReturnHref());
+    // The full-page view keeps the context of the page Exie was expanded from.
+    let assistantContextBeforePage = $state<AssistantContext>();
+    // Only the expand flow carries a source page; opening Exie directly has no page context.
+    let isExpandedAssistantPage = $derived(isAssistantPage && (getVisibleUrl().searchParams.has('from') || getVisibleUrl().searchParams.has('context')));
+    let assistantContext = $derived(
+        isAssistantPage
+            ? ((isExpandedAssistantPage ? assistantContextBeforePage : undefined) ?? getAssistantContextFromPath(assistantPath))
+            : getAssistantContext(assistantResourceContext, page.params.projectId)
+    );
     let commandResetKey = $state(0);
     let isKeyboardShortcutsOpen = $state(false);
     let isOrganizationSwitcherOpen = $state(false);
@@ -154,6 +169,49 @@
         isKeyboardShortcutsOpen = false;
         isOrganizationSwitcherOpen = false;
         isUserMenuOpen = false;
+    }
+
+    function getAssistantContext(context: AssistantResourceContext | undefined, routeProjectId: string | undefined): AssistantContext | undefined {
+        if (context?.eventId) {
+            return {
+                kind: 'event',
+                title: context.title
+            };
+        }
+
+        if (context?.stackId) {
+            return {
+                kind: 'stack',
+                title: context.title
+            };
+        }
+
+        return routeProjectId
+            ? {
+                  kind: 'project'
+              }
+            : undefined;
+    }
+
+    function getAssistantContextFromPath(path: string): AssistantContext | undefined {
+        const pathname = path.split(/[?#]/)[0] ?? '';
+        if (/\/event\/[a-f0-9]{24}$/i.test(pathname)) {
+            return {
+                kind: 'event'
+            };
+        }
+
+        if (/\/stack\/[a-f0-9]{24}$/i.test(pathname)) {
+            return {
+                kind: 'stack'
+            };
+        }
+
+        return /\/project\/[a-f0-9]{24}\//i.test(pathname)
+            ? {
+                  kind: 'project'
+              }
+            : undefined;
     }
 
     function getAssistantPath(context: AssistantResourceContext | undefined, fallback: string): string {
@@ -331,6 +389,26 @@
         }
     });
     const updateAssistantConversationSharing = putAssistantConversationSharingMutation();
+    const assistantProjectsQuery = getOrganizationProjectsQuery({
+        enabled: () => assistantAccessState === 'available' && (isAssistantOpen || isAssistantPage),
+        route: {
+            get organizationId() {
+                return organization.current;
+            }
+        }
+    });
+    let assistantProjects = $derived(
+        (assistantProjectsQuery.data?.data ?? []).flatMap((project) =>
+            project.id && project.name
+                ? [
+                      {
+                          id: project.id,
+                          name: project.name
+                      }
+                  ]
+                : []
+        )
+    );
 
     setAssistantControls({
         ask: (prompt) => void askAssistant(prompt),
@@ -375,6 +453,9 @@
 
         if (isPlanOverageType(data)) {
             await invalidatePlanOverageQueries(queryClient, data.message);
+        } else if (isUserMembershipChangedType(data)) {
+            // Sent when a user is added to or removed from an organization (an invitation, or a member being removed).
+            await invalidateUserMembershipQueries(queryClient, data.message, meQuery.data?.id);
         } else if (isEntityChangedType(data)) {
             switch (data.type) {
                 case 'OrganizationChanged':
@@ -398,9 +479,13 @@
                 case 'TokenChanged':
                     await invalidateTokenQueries(queryClient, data.message);
                     break;
-                case 'UserChanged':
-                    await invalidateUserQueries(queryClient, data.message);
+                case 'UserChanged': {
+                    const currentUserAffected = await invalidateUserQueries(queryClient, data.message);
+                    if (currentUserAffected) {
+                        await invalidateAssistantAccessQueries(queryClient);
+                    }
                     break;
+                }
                 case 'WebHookChanged':
                     await invalidateWebhookQueries(queryClient, data.message);
                     break;
@@ -411,12 +496,6 @@
                     break;
             }
         }
-
-        // This event is fired when a user is added or removed from an organization.
-        // if (data.type === "UserMembershipChanged" && data.message?.organization_id) {
-        //     $rootScope.$emit("OrganizationChanged", data.message);
-        //     $rootScope.$emit("ProjectChanged", data.message);
-        // }
     }
 
     // Close Sidebar on page change on mobile
@@ -442,6 +521,12 @@
             queryClient.cancelQueries();
             queryClient.invalidateQueries();
             gotoLogin();
+        }
+    });
+
+    $effect(() => {
+        if (!isAssistantPage) {
+            assistantContextBeforePage = getAssistantContext(assistantResourceContext, page.params.projectId);
         }
     });
 
@@ -492,6 +577,12 @@
             if (isKeyboardShortcut(e, appKeyboardShortcuts.stacks)) {
                 e.preventDefault();
                 void goto(resolve('/(app)/stack'));
+                return;
+            }
+
+            if (isAssistantEnabled && isKeyboardShortcut(e, appKeyboardShortcuts.assistant)) {
+                e.preventDefault();
+                void toggleAssistantPanel();
                 return;
             }
 
@@ -726,6 +817,26 @@
         intercomUnreadCount = Math.max(0, unreadCount);
     }
 
+    // These pages show Exie's empty state until the first event; while it shows, it replaces the setup notifications.
+    const eventListRouteIds = new Set<null | string>([
+        '/(app)/event',
+        '/(app)/event/[slug=savedview]',
+        '/(app)/stack',
+        '/(app)/stack/[slug=savedview]',
+        '/(app)/stream'
+    ]);
+    const isEventListPage = $derived(eventListRouteIds.has(page.route.id));
+    const eventListOnboarding = useOrganizationOnboarding(() => organization.current, {
+        enabled: () => isEventListPage
+    });
+    const isShowingExieEmptyState = $derived(isEventListPage && eventListOnboarding.isAwaitingFirstEvent);
+    useFirstEventToast({
+        getEventsHref: () => (page.route.id?.startsWith('/(app)/event') ? undefined : resolve('/(app)/event')),
+        getOrganizationId: () => organization.current,
+        hasReceivedEvents: () => eventListOnboarding.hasReceivedEvents,
+        isAwaitingFirstEvent: () => eventListOnboarding.isAwaitingFirstEvent,
+        isOnEmptyStatePage: () => isEventListPage
+    });
     const setupPath = resolve('/(app)/organization/add');
     const isSetupPage = $derived(page.url.pathname === setupPath);
     const suppressAutomaticProductTours = $derived(isProductTourSetupRoute(page.route.id));
@@ -748,9 +859,11 @@
 </script>
 
 {#snippet setupShell()}
-    <div class="flex h-screen w-full items-center justify-center px-4">
-        <main class="w-full">
+    <div class="flex min-h-dvh w-full flex-col">
+        <SetupTopBar canCancel={organizations.length > 0} emailAddress={meQuery.data?.email_address} />
+        <main class="flex w-full flex-1 justify-center px-4 py-6 sm:py-10">
             <div
+                class="w-full"
                 in:fade={{
                     delay: 150,
                     duration: 150
@@ -827,7 +940,7 @@
                     routes={filteredRoutes}
                     {stopImpersonating}
                 />
-                <KeyboardShortcutsDialog bind:open={isKeyboardShortcutsOpen} />
+                <KeyboardShortcutsDialog assistantEnabled={isAssistantEnabled} bind:open={isKeyboardShortcutsOpen} />
 
                 <Notifications />
 
@@ -836,6 +949,7 @@
                         accessMessage={assistantAccess?.message}
                         accessState={assistantAccessState}
                         collapseHref={isAssistantPage ? assistantReturnHref : undefined}
+                        context={assistantContext}
                         conversationSharing={assistantConversationSharingQuery.data}
                         onConversationSharingChange={(enabled) =>
                             updateAssistantConversationSharing.mutateAsync({
@@ -854,12 +968,22 @@
                         path={assistantPath}
                         promptRequest={assistantPromptRequest}
                         projectId={assistantProjectId}
+                        projects={assistantProjects}
+                        projectsLoaded={assistantProjectsQuery.isSuccess}
+                        userId={meQuery.data?.id}
                     />
                 {/if}
 
                 {#if !isAssistantPage}
                     {#if showOrganizationNotifications.current}
-                        <OrganizationNotifications {isChatEnabled} {openChat} {requiresPremium} premiumFeatureName={premiumPage.current} class="mb-4" />
+                        <OrganizationNotifications
+                            {isChatEnabled}
+                            ignoreSetupPrompts={isShowingExieEmptyState}
+                            {openChat}
+                            {requiresPremium}
+                            premiumFeatureName={premiumPage.current}
+                            class="mb-4"
+                        />
                     {/if}
 
                     <div
@@ -895,6 +1019,7 @@
         isNavigationOverlayOpen={isProductTourNavigationOverlayOpen}
         isSetupPage={suppressAutomaticProductTours}
         openAssistant={openAssistantPanel}
+        organizationCreatedUtc={organizations.find((organizationItem) => organizationItem.id === organization.current)?.created_utc}
         organizationId={organization.current}
         pathname={page.url.pathname}
         setMobileNavigationOpen={(open) => (sidebar.isMobile ? sidebar.setOpenMobile(open) : sidebar.setOpen(open))}
@@ -919,6 +1044,7 @@
 
     <ChangePlanDialogHost />
     <UpgradeRequiredDialog />
+    <TaskPanel />
 {/if}
 
 <Telemetry

@@ -2,7 +2,7 @@ import { QueryClient } from '@tanstack/svelte-query';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { serializeFilters } from '#features/events/components/filters/helpers.svelte.ts';
-import { DateFilter, ProjectFilter, StringFilter } from '#features/events/components/filters/index.ts';
+import { DateFilter, EnvironmentFilter, ProjectFilter, StringFilter } from '#features/events/components/filters/index.ts';
 import { ChangeType } from '#features/websockets/models.ts';
 
 import type { SavedView } from './models';
@@ -25,6 +25,7 @@ import {
     getSavedViewOverrideSignature,
     getSavedViewStateSignature,
     hasMissingSavedView,
+    hasOpenSavedViewBeenRemoved,
     hasSavedViewAutoFillChange,
     hasSavedViewColumnChanges,
     isSavedViewDraftFilterHistoryEntry,
@@ -34,6 +35,7 @@ import {
     type SavedViewQueryParams,
     setSortQueryParam,
     setTimeQueryParam,
+    shouldRecheckMissingSavedView,
     shouldTrackPendingSavedViewDraft,
     supportsSortQueryParam,
     supportsTimeQueryParam,
@@ -160,6 +162,9 @@ describe('useSavedViews', () => {
             expect(getSavedViewOverrideSignature(new URL('https://example.test/event/errors?time=30d&status=open'))).not.toBe(baseline);
             expect(getSavedViewOverrideSignature(new URL('https://example.test/event/errors?time=90d'))).not.toBe(baseline);
             expect(getSavedViewOverrideSignature(new URL('https://example.test/event/errors?time=90d&status=open&sort=type'))).not.toBe(baseline);
+            expect(getSavedViewOverrideSignature(new URL('https://example.test/event/errors?time=90d&status=open&environment=%5B%22staging%22%5D'))).not.toBe(
+                baseline
+            );
         });
     });
 
@@ -173,10 +178,13 @@ describe('useSavedViews', () => {
                 version: 1 as const
             };
 
-            expect(getExpressionFilterOverrideKeys([new StringFilter('error.type', 'OldException')], [new ProjectFilter(['project-1'])], draft)).toEqual([
-                'string-error.type',
-                'keyword'
-            ]);
+            expect(
+                getExpressionFilterOverrideKeys(
+                    [new StringFilter('error.type', 'OldException')],
+                    [new ProjectFilter(['project-1']), new EnvironmentFilter(['staging'])],
+                    draft
+                )
+            ).toEqual(['string-error.type', 'keyword']);
         });
     });
 
@@ -342,18 +350,30 @@ describe('useSavedViews', () => {
             expect(result).toBe(true);
         });
 
-        it('treats equivalent filter definitions in different order as equal', () => {
+        it('treats equivalent filter definitions in the same order as equal', () => {
             // Arrange
             const seededDefinitions =
-                '[{"type":"date","term":"date","value":"[now-7d TO now]"},{"type":"project"},{"type":"status","value":["open","regressed"],"hidden":true},{"type":"type","value":["404"],"hidden":true}]';
+                '[{"type":"project"},{"type":"date","term":"date","value":"[now-7d TO now]"},{"type":"status","value":["open","regressed"],"hidden":true}]';
             const serializedDefinitions =
-                '[{"type":"project","value":[]},{"type":"status","value":["open","regressed"],"hidden":true},{"type":"type","value":["404"],"hidden":true},{"type":"date","term":"date","value":"[now-7d TO now]"}]';
+                '[{"type":"project","value":[]},{"type":"date","term":"date","value":"[now-7d TO now]"},{"type":"status","value":["open","regressed"],"hidden":true}]';
 
             // Act
             const result = filterDefinitionsEqual(serializedDefinitions, seededDefinitions);
 
             // Assert
             expect(result).toBe(true);
+        });
+
+        it('treats reordered filter definitions as a change', () => {
+            // Arrange
+            const savedDefinitions = '[{"type":"project","value":[]},{"type":"date","term":"date","value":"[now-7d TO now]"}]';
+            const reorderedDefinitions = '[{"type":"date","term":"date","value":"[now-7d TO now]"},{"type":"project","value":[]}]';
+
+            // Act
+            const result = filterDefinitionsEqual(reorderedDefinitions, savedDefinitions);
+
+            // Assert
+            expect(result).toBe(false);
         });
 
         it('uses the route default filter when saved views do not have filter definitions', () => {
@@ -370,6 +390,22 @@ describe('useSavedViews', () => {
 
             // Assert
             expect(result).toBeNull();
+        });
+
+        it('reads a filter saved before raw OR filters were grouped as the grouped filter its chips build', () => {
+            // Arrange
+            const definitions = JSON.stringify([
+                { type: 'tag', value: ['critical'] },
+                { type: 'keyword', value: 'type:error OR type:log' }
+            ]);
+
+            // Act
+            const legacy = getComparableSavedViewFilter('tag:critical type:error OR type:log', definitions, null);
+            const custom = getComparableSavedViewFilter('type:error', definitions, null);
+
+            // Assert
+            expect(legacy).toBe('tag:critical (type:error OR type:log)');
+            expect(custom).toBe('type:error');
         });
     });
 
@@ -1030,5 +1066,46 @@ describe('useSavedViews', () => {
             // Assert
             expect(updated).toBeUndefined();
         });
+    });
+});
+
+describe('shouldRecheckMissingSavedView', () => {
+    it.each([
+        { expected: true, isFetching: false, isMissing: true, recheckedKey: undefined, scenario: 'first absent from the list' },
+        { expected: true, isFetching: false, isMissing: true, recheckedKey: 'org:other', scenario: 'a different view was rechecked' },
+        { expected: false, isFetching: false, isMissing: true, recheckedKey: 'org:view', scenario: 'already rechecked' },
+        { expected: false, isFetching: true, isMissing: true, recheckedKey: undefined, scenario: 'a newer list is on its way' },
+        { expected: false, isFetching: false, isMissing: false, recheckedKey: undefined, scenario: 'the view is in the list' }
+    ])('returns $expected when $scenario', ({ expected, isFetching, isMissing, recheckedKey }) => {
+        // Act
+        const result = shouldRecheckMissingSavedView(isMissing, isFetching, recheckedKey, 'org:view');
+
+        // Assert
+        expect(result).toBe(expected);
+    });
+});
+
+describe('hasOpenSavedViewBeenRemoved', () => {
+    const opened = { id: 'view-1', key: 'production-errors', organizationId: 'organization-1' };
+
+    it.each([
+        ['the server reported it removed', opened.key, opened.organizationId, true, true],
+        ['it was not reported removed, even if it left a page of the list', opened.key, opened.organizationId, false, false],
+        ['the route moved to another view', 'other-view', opened.organizationId, true, false],
+        ['the organization changed', opened.key, 'organization-2', true, false]
+    ])('when %s', (_, key, organizationId, removed, expected) => {
+        // Act
+        const result = hasOpenSavedViewBeenRemoved(opened, key, organizationId, () => removed);
+
+        // Assert
+        expect(result).toBe(expected);
+    });
+
+    it('is false before a view has been opened', () => {
+        // Act
+        const result = hasOpenSavedViewBeenRemoved(undefined, opened.key, opened.organizationId, () => true);
+
+        // Assert
+        expect(result).toBe(false);
     });
 });

@@ -1,5 +1,4 @@
 using Exceptionless.Core.Utility;
-using Microsoft.Extensions.Logging;
 using Xunit;
 
 namespace Exceptionless.Tests.Utility;

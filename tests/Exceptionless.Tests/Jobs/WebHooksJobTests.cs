@@ -17,7 +17,6 @@ using Foundatio.Queues;
 using Foundatio.Repositories;
 using Foundatio.Resilience;
 using Foundatio.Serializer;
-using Microsoft.AspNetCore.Http;
 using Moq;
 using OpenTelemetry;
 using OpenTelemetry.Trace;
@@ -61,15 +60,27 @@ public sealed class WebHooksJobTests : TestWithServices
         notification.Data = legacyPayload
             ? new VersionOnePlugin.VersionOneWebHookEvent(GetService<AppOptions>().BaseURL)
             {
-                Id = TestConstants.EventId, Message = "<event>", ProjectId = hook.ProjectId, ProjectName = "Test project",
-                OrganizationId = hook.OrganizationId, OrganizationName = "Test organization",
-                ErrorStackId = TestConstants.StackId, ErrorStackTitle = "Test stack", ErrorStackTags = []
+                Id = TestConstants.EventId,
+                Message = "<event>",
+                ProjectId = hook.ProjectId,
+                ProjectName = "Test project",
+                OrganizationId = hook.OrganizationId,
+                OrganizationName = "Test organization",
+                ErrorStackId = TestConstants.StackId,
+                ErrorStackTitle = "Test stack",
+                ErrorStackTags = []
             }
             : new WebHookEvent(GetService<AppOptions>().BaseURL)
             {
-                Id = TestConstants.EventId, Message = "<event>", ProjectId = hook.ProjectId, ProjectName = "Test project",
-                OrganizationId = hook.OrganizationId, OrganizationName = "Test organization",
-                StackId = TestConstants.StackId, StackTitle = "Test stack", StackTags = []
+                Id = TestConstants.EventId,
+                Message = "<event>",
+                ProjectId = hook.ProjectId,
+                ProjectName = "Test project",
+                OrganizationId = hook.OrganizationId,
+                OrganizationName = "Test organization",
+                StackId = TestConstants.StackId,
+                StackTitle = "Test stack",
+                StackTags = []
             };
         await _queue.EnqueueAsync(notification);
 
@@ -199,10 +210,11 @@ public sealed class WebHooksJobTests : TestWithServices
         // Arrange
         var requests = new ConcurrentQueue<(string Path, string Cookie, string TraceParent, string TraceState, string Baggage)>();
         var activities = new ConcurrentQueue<Activity>();
+        var sampledTraceIds = new ConcurrentDictionary<ActivityTraceId, bool>();
         using var tracing = Sdk.CreateTracerProviderBuilder()
-            .SetSampler(sampled ? new AlwaysOnSampler() : new AlwaysOffSampler())
+            .SetSampler(new TrackingSampler(sampled ? new AlwaysOnSampler() : new AlwaysOffSampler(), sampledTraceIds))
             .AddHttpClientInstrumentation(options => options.EnrichWithHttpRequestMessage = WebHookDelivery.EnrichActivity)
-            .AddProcessor(new CaptureActivityProcessor(activities))
+            .AddProcessor(new CaptureActivityProcessor(activities, sampledTraceIds))
             .Build();
         // Inspect outgoing diagnostics without including the receiver's request logs.
         Log.SetLogLevel("Microsoft.AspNetCore", LogLevel.Warning);
@@ -301,14 +313,22 @@ public sealed class WebHooksJobTests : TestWithServices
 
     private static WebHook CreateWebHook(string url) => new()
     {
-        Id = TestConstants.WebHookId, OrganizationId = TestConstants.OrganizationId, ProjectId = TestConstants.ProjectId,
-        Url = url, Version = WebHook.KnownVersions.Version2, EventTypes = [WebHook.KnownEventTypes.NewError]
+        Id = TestConstants.WebHookId,
+        OrganizationId = TestConstants.OrganizationId,
+        ProjectId = TestConstants.ProjectId,
+        Url = url,
+        Version = WebHook.KnownVersions.Version2,
+        EventTypes = [WebHook.KnownEventTypes.NewError]
     };
 
     private static WebHookNotification CreateNotification(WebHook hook) => new()
     {
-        OrganizationId = hook.OrganizationId, ProjectId = hook.ProjectId, WebHookId = hook.Id,
-        Type = WebHookType.General, Url = hook.Url, Data = new { synthetic = "delivery-test" }
+        OrganizationId = hook.OrganizationId,
+        ProjectId = hook.ProjectId,
+        WebHookId = hook.Id,
+        Type = WebHookType.General,
+        Url = hook.Url,
+        Data = new { synthetic = "delivery-test" }
     };
 
     private static IHttpClientFactory CreateClientFactory(HttpMessageHandler handler)
@@ -318,9 +338,29 @@ public sealed class WebHooksJobTests : TestWithServices
         return factory.Object;
     }
 
-    private sealed class CaptureActivityProcessor(ConcurrentQueue<Activity> activities) : BaseProcessor<Activity>
+    /// <summary>
+    /// Captures only activities this tracer sampled. Integration test hosts in the same process register their own
+    /// tracers, which record HttpClient activities that would otherwise reach this processor too.
+    /// </summary>
+    private sealed class CaptureActivityProcessor(ConcurrentQueue<Activity> activities, ConcurrentDictionary<ActivityTraceId, bool> sampledTraceIds) : BaseProcessor<Activity>
     {
-        public override void OnEnd(Activity activity) => activities.Enqueue(activity);
+        public override void OnEnd(Activity activity)
+        {
+            if (sampledTraceIds.ContainsKey(activity.TraceId))
+                activities.Enqueue(activity);
+        }
+    }
+
+    private sealed class TrackingSampler(Sampler inner, ConcurrentDictionary<ActivityTraceId, bool> sampledTraceIds) : Sampler
+    {
+        public override SamplingResult ShouldSample(in SamplingParameters samplingParameters)
+        {
+            var result = inner.ShouldSample(samplingParameters);
+            if (result.Decision != SamplingDecision.Drop)
+                sampledTraceIds.TryAdd(samplingParameters.TraceId, true);
+
+            return result;
+        }
     }
 
     private sealed class DelegateHandler(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> send) : HttpMessageHandler

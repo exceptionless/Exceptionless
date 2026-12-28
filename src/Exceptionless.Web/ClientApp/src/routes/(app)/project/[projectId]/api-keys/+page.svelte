@@ -97,8 +97,10 @@
             <A
                 href={resolve('/(app)/project/[projectId]/configure', {
                     projectId
-                })}>Client setup</A
-            >.
+                })}
+            >
+                Client setup
+            </A>.
         </Muted>
     </div>
 

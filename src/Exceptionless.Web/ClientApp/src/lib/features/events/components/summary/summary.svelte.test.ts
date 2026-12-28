@@ -14,6 +14,7 @@ describe('Summary', () => {
             date: '2026-09-09T00:00:00Z',
             id: 'anonymous-session-event',
             project_id: 'project-id',
+            stack_id: 'stack-id',
             tags: [],
             template_key: 'event-session-summary'
         };
@@ -33,6 +34,7 @@ describe('Summary', () => {
             date: '2026-07-28T00:00:00Z',
             id: 'event-id',
             project_id: 'project-id',
+            stack_id: 'stack-id',
             tags: [],
             template_key: 'event-error-summary'
         };
@@ -52,6 +54,7 @@ describe('Summary', () => {
             date: '2026-07-28T00:00:00Z',
             id: 'event-id',
             project_id: 'project-id',
+            stack_id: 'stack-id',
             tags: [],
             template_key: 'event-error-summary'
         };

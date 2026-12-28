@@ -196,8 +196,10 @@
                     type="submit"
                     class={buttonVariants({
                         variant: 'default'
-                    })}>Set Bonus</AlertDialog.Action
+                    })}
                 >
+                    Set Bonus
+                </AlertDialog.Action>
             </AlertDialog.Footer>
         </form>
     </AlertDialog.Content>

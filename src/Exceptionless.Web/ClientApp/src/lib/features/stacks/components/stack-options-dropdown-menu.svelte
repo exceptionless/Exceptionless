@@ -1,10 +1,11 @@
 <script lang="ts">
     import { goto } from '$app/navigation';
     import { resolve } from '$app/paths';
+    import Flag from '@lucide/svelte/icons/flag';
     import Reference from '@lucide/svelte/icons/link-2';
     import ListTree from '@lucide/svelte/icons/list-tree';
     import Settings from '@lucide/svelte/icons/settings';
-    import Delete from '@lucide/svelte/icons/trash';
+    import Delete from '@lucide/svelte/icons/trash-2';
     import PromoteToExternal from '@lucide/svelte/icons/trending-up';
     import { toast } from 'svelte-sonner';
 
@@ -130,31 +131,31 @@
     </DropdownMenu.Trigger>
     <DropdownMenu.Content align="end">
         <DropdownMenu.Group>
-            <DropdownMenu.GroupHeading>Stack Options</DropdownMenu.GroupHeading>
-            <DropdownMenu.Separator />
+            <DropdownMenu.GroupHeading class="text-muted-foreground px-1.5 py-1 text-xs font-medium">Stack options</DropdownMenu.GroupHeading>
             <DropdownMenu.CheckboxItem
                 checked={stack.occurrences_are_critical}
                 onclick={() => updateCritical()}
-                title="All future occurrences will be marked as critical"
+                title="Mark future occurrences of this stack as critical. Existing events don't change."
             >
+                <Flag aria-hidden="true" class="text-muted-foreground" />
                 Future Occurrences Are Critical
             </DropdownMenu.CheckboxItem>
             <DropdownMenu.Separator />
             <DropdownMenu.Item onclick={() => promoteToExternal()} title="Used to promote stacks to external systems">
-                <PromoteToExternal class="mr-2 size-4" />
+                <PromoteToExternal aria-hidden="true" class="text-muted-foreground" />
                 Promote To External
             </DropdownMenu.Item>
             <DropdownMenu.Item onclick={() => (openAddStackReferenceDialog = true)} title="Add a reference link to an external resource">
-                <Reference class="mr-2 size-4" />
+                <Reference aria-hidden="true" class="text-muted-foreground" />
                 Add Reference Link
             </DropdownMenu.Item>
             <DropdownMenu.Item onclick={() => (openStackingInformationDialog = true)} title="View the values used to group events into this stack">
-                <ListTree class="mr-2 size-4" />
+                <ListTree aria-hidden="true" class="text-muted-foreground" />
                 View Stacking Information
             </DropdownMenu.Item>
             <DropdownMenu.Separator />
-            <DropdownMenu.Item onclick={() => (openRemoveStackDialog = true)} class="text-destructive" title="Delete this stack">
-                <Delete class="mr-2 size-4" />
+            <DropdownMenu.Item onclick={() => (openRemoveStackDialog = true)} title="Delete this stack and all its events" variant="destructive">
+                <Delete aria-hidden="true" />
                 Delete
             </DropdownMenu.Item>
         </DropdownMenu.Group>

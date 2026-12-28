@@ -33,10 +33,10 @@ function svelteEffectDepthDiagnostics(): Plugin {
     const sourcesPath = join(packageDirectory, 'src/internal/client/reactivity/sources.js');
     const batchPath = join(packageDirectory, 'src/internal/client/reactivity/batch.js');
 
-    const stateUpdateNeedle = '\tif (!source.equals(value)) {\n';
+    const stateUpdateNeedle = '\tif (!same || (entry !== undefined && (entry.e || !source.equals.call(entry, value)))) {\n';
     const stateUpdateReplacement = `${stateUpdateNeedle}\t\tglobalThis.${SVELTE_RUNTIME_DIAGNOSTICS_GLOBAL}?.recordStateUpdate(source);\n`;
-    const flushStartNeedle = '\tflush() {\n\t\ttry {\n';
-    const flushStartReplacement = `\tflush() {\n\t\tglobalThis.${SVELTE_RUNTIME_DIAGNOSTICS_GLOBAL}?.startFlush();\n\n\t\ttry {\n`;
+    const flushStartNeedle = '\tflush() {\n';
+    const flushStartReplacement = `${flushStartNeedle}\t\tglobalThis.${SVELTE_RUNTIME_DIAGNOSTICS_GLOBAL}?.startFlush();\n\n`;
     const flushEndNeedle = '\t\t} finally {\n\t\t\tflush_count = 0;\n';
     const flushEndReplacement = `\t\t} finally {\n\t\t\tglobalThis.${SVELTE_RUNTIME_DIAGNOSTICS_GLOBAL}?.endFlush();\n\t\t\tflush_count = 0;\n`;
     const effectDepthNeedle = '\t} catch (error) {\n\t\tif (DEV) {\n\t\t\t// stack contains no useful information, replace it\n';

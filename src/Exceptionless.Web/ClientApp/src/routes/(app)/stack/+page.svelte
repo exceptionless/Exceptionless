@@ -13,8 +13,9 @@
 
     import * as DataTable from '#comp/data-table/index.ts';
     import * as FacetedFilter from '#comp/faceted-filter/index.ts';
+    import NumberFormatter from '#comp/formatters/number.svelte';
     import RefreshButton from '#comp/refresh-button.svelte';
-    import { H3 } from '#comp/typography/index.ts';
+    import { H3, Muted } from '#comp/typography/index.ts';
     import { showBillingDialogOnUpgradeProblem } from '#features/billing/upgrade-required.svelte.ts';
     import {
         type GetEventsParams,
@@ -31,14 +32,18 @@
         filterChanged,
         filterRemoved,
         getFiltersFromCache,
+        getTimeFilter,
         hasSingleTypeFilter,
+        mergeFilterOverrides,
         serializeFilters,
+        TIME_FILTER_KEY,
         toFilter,
         updateFilterCache
     } from '#features/events/components/filters/helpers.svelte.ts';
     import {
         BooleanFilter,
         DateFilter,
+        EnvironmentFilter,
         LevelFilter,
         ProjectFilter,
         ReferenceFilter,
@@ -51,13 +56,19 @@
     } from '#features/events/components/filters/index.ts';
     import OrganizationDefaultsFacetedFilterBuilder from '#features/events/components/filters/organization-defaults-faceted-filter-builder.svelte';
     import EventsDataTable from '#features/events/components/table/events-data-table.svelte';
-    import { defaultStackColumnVisibility, getColumns } from '#features/events/components/table/options.svelte.ts';
+    import { defaultStackColumnVisibility, getColumns, getStackSortMode, type StackSortMode } from '#features/events/components/table/options.svelte.ts';
     import { filterUsesPremiumFeatures } from '#features/events/premium-filter.ts';
+    import ExieEmptyState from '#features/onboarding/components/exie-empty-state.svelte';
+    import GettingStartedChecklist from '#features/onboarding/components/getting-started-checklist.svelte';
+    import { useOrganizationOnboarding } from '#features/onboarding/onboarding-state.svelte.ts';
     import { organization } from '#features/organizations/context.svelte.ts';
     import { premiumPage } from '#features/organizations/premium-page.svelte.ts';
     import SavedViewPicker from '#features/saved-views/components/saved-view-picker.svelte';
+    import { applyFilterOrder, getFilterOrder } from '#features/saved-views/saved-view-drafts.ts';
     import { isSavedViewHydrationPending, isSavedViewUnavailable, useSavedViews } from '#features/saved-views/use-saved-views.svelte.ts';
+    import { createAllMatchingSelection, getAllMatchingIdentity } from '#features/shared/all-matching-selection.svelte.ts';
     import * as agg from '#features/shared/api/aggregations.ts';
+    import { showInvalidQueryProblem } from '#features/shared/query-problems.ts';
     import { createPageSizePreference, getSharedTableOptions, removeTableData, removeTableSelection } from '#features/shared/table.svelte.ts';
     import { fillDateSeries } from '#features/shared/utils/charts.ts';
     import { parseDateMathRange, toDateMathRange } from '#features/shared/utils/datemath.ts';
@@ -65,11 +76,12 @@
     import TableStacksBulkActionsDropdownMenu from '#features/stacks/components/stacks-bulk-actions-dropdown-menu.svelte';
     import { StackStatus } from '#features/stacks/models.ts';
     import { ChangeType, type WebSocketMessageValue } from '#features/websockets/models.ts';
-    import { DEFAULT_OFFSET } from '#shared/api/api.svelte.ts';
+    import { DEFAULT_OFFSET, getDateHistogramTerm } from '#shared/api/api.svelte.ts';
     import { createQueryParameters } from '#shared/query-params/index.ts';
 
     import {
         ALL_TIME_QUERY_VALUE,
+        deserializeEnvironmentQueryParam,
         deserializeTimeQueryParam,
         getEventsNavigationOptionsForFilter,
         getListFilterQueryParams,
@@ -109,6 +121,7 @@
     const pageSizePreference = createPageSizePreference(PAGE_SIZE_PREFERENCE_KEY);
     const DEFAULT_PARAMS = {
         bot: undefined as string | undefined,
+        environment: undefined as string | undefined,
         filter: undefined as string | undefined,
         first: undefined as string | undefined,
         level: undefined as string | undefined,
@@ -117,6 +130,7 @@
         project: undefined as string | undefined,
         reference: undefined as string | undefined,
         session: undefined as string | undefined,
+        sort: undefined as string | undefined,
         stack: undefined as string | undefined,
         status: undefined as string | undefined,
         tag: undefined as string | undefined,
@@ -132,6 +146,14 @@
     function getEffectiveFilter(): null | string {
         const filter = toFilter(getCurrentFiltersWithoutTime());
         return filter || null;
+    }
+
+    function getEffectiveStackSort(): StackSortMode {
+        return getStackSortMode(getPersistedStackSort()) ?? 'stack_frequent';
+    }
+
+    function getPersistedStackSort(): string | undefined {
+        return queryParams.sort ?? savedViewsState.activeSavedView?.sort ?? undefined;
     }
 
     function getQueryFilters(params: ListFilterQueryParams = queryParams): FacetedFilter.IFilter[] | null {
@@ -153,6 +175,10 @@
         const first = parseBooleanQueryParam(params.first);
         if (first !== undefined) {
             filters.push(new BooleanFilter('first', first));
+        }
+
+        if (params.environment) {
+            filters.push(new EnvironmentFilter(deserializeEnvironmentQueryParam(params.environment)));
         }
 
         if (params.level) {
@@ -210,6 +236,12 @@
         return undefined;
     }
 
+    function setStackSort(mode: StackSortMode): void {
+        const savedViewSort = getStackSortMode(savedViewsState.activeSavedView?.sort) ?? 'stack_frequent';
+        queryParams.sort = mode === savedViewSort ? null : mode;
+        table.setPageIndex(0);
+    }
+
     function splitQueryParam(value: string): string[] {
         return value
             .split(',')
@@ -223,6 +255,7 @@
         history: 'push',
         schema: {
             bot: 'string',
+            environment: 'string',
             filter: 'string',
             first: 'string',
             level: 'string',
@@ -231,6 +264,7 @@
             project: 'string',
             reference: 'string',
             session: 'string',
+            sort: 'string',
             stack: 'string',
             status: 'string',
             tag: 'string',
@@ -269,6 +303,7 @@
         getFilterDefinitions: () => serializeFilters(filters ?? []),
         getShowChart: () => showChart,
         getShowStats: () => showStats,
+        getSort: getPersistedStackSort,
         getTime: getQueryTime,
         queryParams,
         setColumnOrder: (v) => table.setColumnOrder(v),
@@ -319,20 +354,22 @@
     );
 
     function getCurrentFilters(params: ListFilterQueryParams = queryParams): FacetedFilter.IFilter[] {
-        return applyTimeFilter(getCurrentFiltersWithoutTime(params), getQueryTime(params));
+        return applyTimeFilter(getCurrentFiltersInViewOrder(params), getQueryTime(params));
     }
 
-    function getCurrentFiltersWithoutTime(params: ListFilterQueryParams = queryParams): FacetedFilter.IFilter[] {
+    /** Filters from the saved view and URL, keeping the time filter where the saved view put it. */
+    function getCurrentFiltersInViewOrder(params: ListFilterQueryParams = queryParams): FacetedFilter.IFilter[] {
         const savedViewFilters = getSavedViewFilters();
         const queryFilters = getQueryFilters(params) ?? [];
         const expressionFilters =
             params.filter != null ? getFiltersFromCache(filterCacheKey(params.filter), params.filter).filter((filter) => filter.type !== 'date') : [];
 
         if (savedViewFilters) {
+            const overrideFilters = [...expressionFilters, ...queryFilters];
             return mergeFilterOverrides(
-                savedViewFilters.filter((filter) => filter.type !== 'date'),
-                [...expressionFilters, ...queryFilters],
-                getQueryFilterRemovalKeys(savedViewFilters, params)
+                savedViewFilters.filter((filter) => filter.type !== 'date' || filter.key === TIME_FILTER_KEY),
+                overrideFilters,
+                [...overrideFilters.map((filter) => filter.key), ...getQueryFilterRemovalKeys(savedViewFilters, params)]
             );
         }
 
@@ -342,6 +379,10 @@
 
         const filter = savedViewsState.activeSavedView?.filter ?? DEFAULT_FILTER;
         return getFiltersFromCache(filterCacheKey(filter), filter).filter((filter) => filter.type !== 'date');
+    }
+
+    function getCurrentFiltersWithoutTime(params: ListFilterQueryParams = queryParams): FacetedFilter.IFilter[] {
+        return getCurrentFiltersInViewOrder(params).filter((filter) => filter.key !== TIME_FILTER_KEY);
     }
 
     function getQueryFilterRemovalKeys(savedViewFilters: FacetedFilter.IFilter[], params: ListFilterQueryParams = queryParams): string[] {
@@ -357,6 +398,10 @@
 
         if (params.filter === '') {
             removedKeys.push(...savedViewFilters.filter((filter) => filter.type !== 'date' && !isQueryParamFilter(filter)).map((filter) => filter.key));
+        }
+
+        if (params.environment === '') {
+            removedKeys.push('environment');
         }
 
         if (params.level === '') {
@@ -407,27 +452,17 @@
         return deserializeFilters(savedView.filter_definitions);
     }
 
-    function mergeFilterOverrides(
-        baseFilters: FacetedFilter.IFilter[],
-        overrideFilters: FacetedFilter.IFilter[],
-        removedFilterKeys: string[] = []
-    ): FacetedFilter.IFilter[] {
-        if (overrideFilters.length === 0 && removedFilterKeys.length === 0) {
-            return baseFilters;
-        }
-
-        const overrideKeys = new Set([...overrideFilters.map((filter) => filter.key), ...removedFilterKeys]);
-        return [...baseFilters.filter((filter) => !overrideKeys.has(filter.key)), ...overrideFilters];
-    }
-
     let filters = $state(getCurrentFilters());
     let isInternalFilterUpdate = false;
+    let keepSelectionOnInternalFilterUpdate = false;
     watch(
         [() => page.url.pathname, () => getListFilterQueryParams(queryParams), () => savedViewsState.activeSavedView],
         ([pathname, currentQueryParams, activeSavedView], [previousPathname, previousQueryParams, previousSavedView]) => {
             const savedViewChanged = pathname !== previousPathname || activeSavedView?.id !== previousSavedView?.id;
             const queryChanged = JSON.stringify(currentQueryParams) !== JSON.stringify(previousQueryParams);
-            if (savedViewChanged || queryChanged) {
+            const keepSelection = isInternalFilterUpdate && keepSelectionOnInternalFilterUpdate && !savedViewChanged;
+            keepSelectionOnInternalFilterUpdate = false;
+            if ((savedViewChanged || queryChanged) && !keepSelection) {
                 table.resetRowSelection();
             }
 
@@ -437,7 +472,7 @@
             }
 
             isInternalFilterUpdate = false;
-            const updatedFilters = getCurrentFilters(currentQueryParams);
+            const updatedFilters = keepChipOrder(getCurrentFilters(currentQueryParams), savedViewChanged);
             if (serializeFilters(filters ?? []) !== serializeFilters(updatedFilters)) {
                 filters = updatedFilters;
             }
@@ -453,6 +488,11 @@
         queryParams.update(LIST_FILTER_QUERY_PARAM_RESET);
         savedViewsState.handleResetToSaved();
         filters = getCurrentFilters();
+    }
+
+    /** URL changes within the same view rebuild filters from the saved definition, so keep the user's chip order. */
+    function keepChipOrder(rebuilt: FacetedFilter.IFilter[], savedViewChanged: boolean): FacetedFilter.IFilter[] {
+        return savedViewChanged ? rebuilt : applyFilterOrder(rebuilt, getFilterOrder(filters ?? []));
     }
 
     async function onFilterChanged(addedOrUpdated: FacetedFilter.IFilter) {
@@ -481,12 +521,27 @@
         filters = updatedFilters;
     }
 
-    function updateFilters(updatedFilters: FacetedFilter.IFilter[], options: { clearPagination?: boolean; history?: 'push' | 'replace' } = {}): void {
+    function onFiltersReordered(reordered: FacetedFilter.IFilter[]): void {
+        // Only the chip order changed, so the results are the same: keep the page, the selection and the history entry.
+        const previousIdentity = allMatching.identity;
+        updateFilters(reordered, {
+            clearPagination: false,
+            clearSelection: false,
+            history: 'replace'
+        });
+        filters = reordered;
+        allMatching.keep(previousIdentity);
+    }
+
+    function updateFilters(
+        updatedFilters: FacetedFilter.IFilter[],
+        options: { clearPagination?: boolean; clearSelection?: boolean; history?: 'push' | 'replace' } = {}
+    ): void {
         const shouldClearPagination = options.clearPagination ?? true;
         const filter = toFilter(updatedFilters.filter((f) => f.type !== 'date'));
         const expressionFilters = updatedFilters.filter((f) => f.type !== 'date' && !isQueryParamFilter(f));
         const filterParam = toFilter(expressionFilters);
-        const time = ((updatedFilters.find((f) => f.type === 'date') as DateFilter | undefined)?.value as string | undefined) ?? null;
+        const time = (getTimeFilter(updatedFilters)?.value as string | undefined) ?? null;
         const baseTime = savedViewsState.activeSavedView?.time ?? DEFAULT_TIME_RANGE;
         const baseFilter = savedViewsState.activeSavedView?.filter ?? DEFAULT_FILTER;
         const savedViewFilters = getSavedViewFilters();
@@ -501,6 +556,7 @@
             newTimeParam !== queryParams.time ||
             queryFilterParams.bot !== queryParams.bot ||
             queryFilterParams.first !== queryParams.first ||
+            queryFilterParams.environment !== queryParams.environment ||
             queryFilterParams.level !== queryParams.level ||
             queryFilterParams.project !== queryParams.project ||
             queryFilterParams.reference !== queryParams.reference ||
@@ -514,7 +570,7 @@
         const shouldClearPaginationForFilter = shouldClearPagination && effectiveQueryWillChange;
         const paginationWillChange = shouldClearPaginationForFilter && queryParams.page != null;
 
-        if (effectiveQueryWillChange) {
+        if (effectiveQueryWillChange && (options.clearSelection ?? true)) {
             table.resetRowSelection();
         }
 
@@ -524,11 +580,13 @@
         // If the URL doesn't change, the watch won't fire and the flag would stay stale.
         if (paginationWillChange || urlQueryWillChange) {
             isInternalFilterUpdate = true;
+            keepSelectionOnInternalFilterUpdate = !(options.clearSelection ?? true);
         }
 
         queryParams.update(
             {
                 bot: queryFilterParams.bot,
+                environment: queryFilterParams.environment,
                 filter: newFilterParam,
                 first: queryFilterParams.first,
                 level: queryFilterParams.level,
@@ -580,6 +638,7 @@
 
         return {
             bot: getDelta(currentParams.bot, baseParams.bot),
+            environment: getDelta(currentParams.environment, baseParams.environment),
             first: getDelta(currentParams.first, baseParams.first),
             level: getDelta(currentParams.level, baseParams.level),
             project: getDelta(currentParams.project, baseParams.project),
@@ -596,6 +655,7 @@
     function getQueryFilterParams(filters: FacetedFilter.IFilter[]) {
         const botFilter = filters.find((f): f is BooleanFilter => f instanceof BooleanFilter && f.term === 'bot');
         const firstFilter = filters.find((f): f is BooleanFilter => f instanceof BooleanFilter && f.term === 'first');
+        const environmentFilter = filters.find((filter): filter is EnvironmentFilter => filter.type === 'environment');
         const levelFilter = filters.find((f): f is LevelFilter => f.type === 'level');
         const projectFilter = filters.find((f): f is ProjectFilter => f.type === 'project');
         const referenceFilter = filters.find((f): f is ReferenceFilter => f.type === 'reference');
@@ -608,6 +668,7 @@
 
         return {
             bot: botFilter?.value === undefined ? null : String(botFilter.value),
+            environment: environmentFilter?.value.length ? JSON.stringify(environmentFilter.value) : null,
             first: firstFilter?.value === undefined ? null : String(firstFilter.value),
             level: levelFilter?.value.length ? levelFilter.value.join(',') : null,
             project: projectFilter?.value.length ? projectFilter.value.join(',') : null,
@@ -634,7 +695,7 @@
             return false;
         }
 
-        return ['level', 'project', 'reference', 'session', 'status', 'tag', 'type', 'version'].includes(filter.type);
+        return ['environment', 'level', 'project', 'reference', 'session', 'status', 'tag', 'type', 'version'].includes(filter.type);
     }
 
     function setPageSize(value: number): void {
@@ -661,7 +722,9 @@
         set limit(value) {
             setPageSize(value);
         },
-        mode: 'stack_frequent',
+        get mode() {
+            return getEffectiveStackSort();
+        },
         offset: DEFAULT_OFFSET,
         get page() {
             return queryParams.page ?? undefined;
@@ -702,6 +765,7 @@
             columnPersistenceKey: 'stacks-column-visibility',
             get columns() {
                 return getColumns<EventSummaryModel<SummaryTemplateKeys>>(eventsQueryParameters.mode, {
+                    onStackSort: setStackSort,
                     onTagClick: (tag) => onFilterChanged(new TagFilter([tag])),
                     showType: !hasSingleTypeFilter(eventsQueryParameters.filter)
                 });
@@ -721,6 +785,80 @@
         })
     );
 
+    watch(
+        getEffectiveStackSort,
+        () => {
+            table.resetRowSelection();
+        },
+        {
+            lazy: true
+        }
+    );
+
+    // Gmail-style "select everything matching the filter". It belongs to the query it was made for, so a different
+    // filter, time range, project or saved view drops it.
+    const allMatching = createAllMatchingSelection(
+        () =>
+            getAllMatchingIdentity({
+                filter: eventsQueryParameters.filter,
+                organizationId: organization.current,
+                savedViewId: savedViewsState.activeSavedView?.id,
+                time: eventsQueryParameters.time
+            }),
+        async () => {
+            const result = await matchingTotalQuery.refetch();
+            return result.data?.meta.total as number | undefined;
+        }
+    );
+    // The API stops returning rows before the end of a very long list, so the last page explains why the rest are missing.
+    const listTotal = $derived((eventsQuery.data?.meta.total as number | undefined) ?? 0);
+    const listedStackCount = $derived(table.getPageCount() * eventsQueryParameters.limit!);
+    const isEndOfTruncatedList = $derived(listTotal > listedStackCount && table.store.state.pagination.pageIndex === table.getPageCount() - 1);
+    const pageRowCount = $derived(table.getRowModel().rows.length);
+    const isPageSelected = $derived(pageRowCount > 0 && table.getIsAllRowsSelected());
+    const selectedRowCount = $derived(table.getSelectedRowModel().rows.length);
+
+    // The same request the list makes, asking only for the total, so the count always agrees with the list.
+    const matchingTotalQuery = getOrganizationEventsQuery({
+        enabled: () => !isSavedViewRoutePending && isPageSelected,
+        get params() {
+            return {
+                filter: eventsQueryParameters.filter,
+                include: 'total' as const,
+                limit: 1,
+                mode: eventsQueryParameters.mode,
+                offset: DEFAULT_OFFSET,
+                time: eventsQueryParameters.time
+            };
+        },
+        route: {
+            get organizationId() {
+                return organization.current;
+            }
+        }
+    });
+    const totalMatching = $derived((matchingTotalQuery.data?.meta.total ?? eventsQuery.data?.meta.total) as number | undefined);
+    const allMatchingTarget = $derived.by(() => {
+        const selection = allMatching.active;
+        if (!selection || !organization.current) {
+            return undefined;
+        }
+
+        return {
+            count: selection.count,
+            filter: eventsQueryParameters.filter ?? '',
+            offset: DEFAULT_OFFSET,
+            organizationId: organization.current,
+            time: eventsQueryParameters.time
+        };
+    });
+
+    $effect(() => {
+        if (!allMatching.active || !isPageSelected) {
+            untrack(() => allMatching.clear());
+        }
+    });
+
     async function handleRefresh() {
         table.resetRowSelection();
         await eventsQuery.refetch();
@@ -729,6 +867,14 @@
     function reset() {
         table.resetRowSelection();
         table.setPageIndex(0);
+    }
+
+    function selectAllMatching() {
+        if (totalMatching === undefined) {
+            return;
+        }
+
+        allMatching.select(totalMatching);
     }
 
     const debouncedReconciliationRefetch = debounce(1500, () => eventsQuery.refetch());
@@ -779,10 +925,11 @@
         }
 
         lastErrorAt = errorUpdatedAt;
-        untrack(() =>
-            showBillingDialogOnUpgradeProblem(eventsQuery.error, organization.current, async () => {
-                await eventsQuery.refetch();
-            })
+        untrack(
+            () =>
+                showBillingDialogOnUpgradeProblem(eventsQuery.error, organization.current, async () => {
+                    await eventsQuery.refetch();
+                }) || showInvalidQueryProblem(eventsQuery.error)
         );
     });
 
@@ -790,7 +937,7 @@
         enabled: () => !isSavedViewRoutePending,
         params: {
             get aggregations() {
-                return `date:(date${DEFAULT_OFFSET ? `^${DEFAULT_OFFSET}` : ''} cardinality:stack sum:count~1) cardinality:stack terms:(first @include:true) sum:count~1`;
+                return `date:(${getDateHistogramTerm()} cardinality:stack sum:count~1) cardinality:stack terms:(first @include:true) sum:count~1`;
             },
             get filter() {
                 return eventsQueryParameters.filter;
@@ -856,6 +1003,8 @@
     function onRangeSelect(start: Date, end: Date) {
         onFilterChanged(new DateFilter('date', toDateMathRange(start, end)));
     }
+
+    const onboarding = useOrganizationOnboarding(() => organization.current);
 </script>
 
 {#if savedViewsState.isMissing}
@@ -865,8 +1014,8 @@
 <div class="flex flex-col">
     <div class="mb-4 flex flex-wrap items-start gap-2">
         <H3 class="my-0 shrink-0">{pageTitle}</H3>
-        <div class="order-3 flex w-full flex-wrap items-start gap-1.5 md:order-none md:w-auto md:min-w-0 md:flex-1">
-            <FacetedFilter.Root changed={onFilterChanged} {filters} remove={onFilterRemoved}>
+        <div class="order-3 flex w-full flex-wrap items-start gap-1.5 md:order-none md:w-auto md:flex-1">
+            <FacetedFilter.Root changed={onFilterChanged} {filters} remove={onFilterRemoved} reorder={onFiltersReordered} time={getQueryTime()}>
                 <OrganizationDefaultsFacetedFilterBuilder />
             </FacetedFilter.Root>
         </div>
@@ -893,6 +1042,7 @@
                     {showStats}
                     setShowChart={(v) => (showChart = v)}
                     setShowStats={(v) => (showStats = v)}
+                    sort={getPersistedStackSort()}
                     {table}
                     time={getQueryTime() ?? undefined}
                     view={VIEW}
@@ -904,43 +1054,81 @@
     </div>
 
     <div class="flex flex-col gap-y-4">
-        {#if showStats}
-            <EventsStatsDashboard
-                eventsPerHour={stats.eventsPerHour}
-                isLoading={isSavedViewRoutePending || (chartDataQuery.isLoading && !chartDataQuery.isSuccess)}
-                newStacks={stats.newStacks}
-                totalEvents={stats.totalEvents}
-                totalStacks={stats.totalStacks}
+        <GettingStartedChecklist />
+
+        {#if onboarding.isAwaitingFirstEvent}
+            <ExieEmptyState
+                continueSetupHref={onboarding.continueSetupHref}
+                sampleProject={onboarding.firstProject
+                    ? {
+                          id: onboarding.firstProject.id,
+                          name: onboarding.firstProject.name
+                      }
+                    : undefined}
             />
+        {:else}
+            {#if showStats}
+                <EventsStatsDashboard
+                    eventsPerHour={stats.eventsPerHour}
+                    isLoading={isSavedViewRoutePending || (chartDataQuery.isLoading && !chartDataQuery.isSuccess)}
+                    newStacks={stats.newStacks}
+                    totalEvents={stats.totalEvents}
+                    totalStacks={stats.totalStacks}
+                />
+            {/if}
+
+            {#if showChart}
+                <EventsDashboardChart
+                    data={chartData()}
+                    isLoading={isSavedViewRoutePending || (chartDataQuery.isLoading && !chartDataQuery.isSuccess)}
+                    {onRangeSelect}
+                />
+            {/if}
+
+            <EventsDataTable
+                autoFillColumnId={savedViewsState.autoFillColumnId}
+                bind:limit={eventsQueryParameters.limit!}
+                isLoading={isSavedViewRoutePending || eventsQuery.isFetching}
+                onAutoFillColumnResized={() => savedViewsState.setAutoFillColumnId(null)}
+                {rowClick}
+                {rowHref}
+                {table}
+                wrappedColumnIds={savedViewsState.wrappedColumnIds}
+            >
+                {#snippet footerChildren()}
+                    <div class="flex min-w-0 flex-1 items-center gap-3">
+                        <TableStacksBulkActionsDropdownMenu allMatching={allMatchingTarget} onAllMatchingStarted={() => allMatching.clear()} {table} />
+                        <DataTable.BulkSelection
+                            allMatchingCount={allMatching.active?.count}
+                            {isPageSelected}
+                            noun="stack"
+                            onClear={() => {
+                                allMatching.clear();
+                                table.resetRowSelection();
+                            }}
+                            onSelectAllMatching={selectAllMatching}
+                            pageCount={pageRowCount}
+                            selectedCount={selectedRowCount}
+                            {totalMatching}
+                        />
+                    </div>
+
+                    <!-- On narrow screens the toolbar switches to the selection while anything is selected, so it fits on one line. -->
+                    <DataTable.Pager
+                        bind:value={eventsQueryParameters.limit!}
+                        class={selectedRowCount > 0 || allMatching.active ? 'max-sm:hidden' : undefined}
+                        {table}
+                        variant="floating"
+                    />
+                {/snippet}
+            </EventsDataTable>
+            {#if isEndOfTruncatedList}
+                <Muted class="text-center">
+                    Only the first <NumberFormatter value={listedStackCount} /> of <NumberFormatter value={listTotal} /> stacks are listed. Filter the list to find
+                    the rest.
+                </Muted>
+            {/if}
         {/if}
-
-        {#if showChart}
-            <EventsDashboardChart
-                data={chartData()}
-                isLoading={isSavedViewRoutePending || (chartDataQuery.isLoading && !chartDataQuery.isSuccess)}
-                {onRangeSelect}
-            />
-        {/if}
-
-        <EventsDataTable
-            autoFillColumnId={savedViewsState.autoFillColumnId}
-            bind:limit={eventsQueryParameters.limit!}
-            isLoading={isSavedViewRoutePending || eventsQuery.isFetching}
-            onAutoFillColumnResized={() => savedViewsState.setAutoFillColumnId(null)}
-            {rowClick}
-            {rowHref}
-            {table}
-            wrappedColumnIds={savedViewsState.wrappedColumnIds}
-        >
-            {#snippet footerChildren()}
-                <div class="flex min-w-0 items-center gap-3">
-                    <TableStacksBulkActionsDropdownMenu {table} />
-                    <DataTable.Selection {table} />
-                </div>
-
-                <DataTable.Pager bind:value={eventsQueryParameters.limit!} {table} variant="floating" />
-            {/snippet}
-        </EventsDataTable>
     </div>
 </div>
 

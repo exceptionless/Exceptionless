@@ -9,9 +9,9 @@ using Exceptionless.Tests.Extensions;
 using Exceptionless.Tests.Utility;
 using Exceptionless.Web.Api.Results;
 using Exceptionless.Web.Models;
-using FluentRest;
 using Foundatio.Jobs;
 using Foundatio.Repositories;
+using Foundatio.Repositories.Models;
 using Xunit;
 
 namespace Exceptionless.Tests.Api.Endpoints;
@@ -455,7 +455,8 @@ public sealed class SavedViewEndpointTests : IntegrationTestsBase
         var columnSettings = new Dictionary<string, SavedViewColumnSettings>
         {
             ["summary"] = new() { AutoFill = true, Position = 0, Visible = true, Wrap = true },
-            ["project"] = new() { Position = 1, Visible = true, Width = 240 }
+            ["project"] = new() { Position = 1, Visible = true, Width = 240 },
+            ["environment"] = new() { Visible = false }
         };
 
         // Act
@@ -476,6 +477,7 @@ public sealed class SavedViewEndpointTests : IntegrationTestsBase
         // Assert
         Assert.NotNull(result);
         Assert.Equal(240, result.Columns?["project"].Width);
+        Assert.False(result.Columns?["environment"].Visible);
         Assert.True(result.Columns?["project"].Visible);
         Assert.Equal(1, result.Columns?["project"].Position);
         Assert.True(result.Columns?["summary"].AutoFill);
@@ -861,6 +863,9 @@ public sealed class SavedViewEndpointTests : IntegrationTestsBase
     [Fact]
     public async Task GetByOrganizationAsync_FirstRequest_CreatesPredefinedSavedViewsOnce()
     {
+        // Arrange
+        await _organizationRepository.PatchAsync(SampleDataService.TEST_ORG_ID, new ScriptPatch("ctx._source.data = null;"), o => o.ImmediateConsistency());
+
         // Act
         var filters = await SendRequestAsAsync<List<ViewSavedView>>(r => r
             .AsTestOrganizationUser()
@@ -891,6 +896,47 @@ public sealed class SavedViewEndpointTests : IntegrationTestsBase
 
         Assert.NotNull(afterDelete);
         Assert.DoesNotContain(afterDelete, IsPredefinedSavedView);
+    }
+
+    [Fact]
+    public async Task GetByOrganizationAsync_ConcurrentInvite_PreservesTheInvitation()
+    {
+        // Arrange
+        const string email = "concurrent-saved-view-invite@exceptionless.test";
+        var original = await _organizationRepository.GetByIdAsync(SampleDataService.TEST_ORG_ID);
+        Assert.NotNull(original);
+        original.Data ??= new DataDictionary();
+        original.Data["billing_name"] = "Acme Billing";
+        await _organizationRepository.SaveAsync(original, o => o.Cache().ImmediateConsistency());
+
+        // The views are saved after the organization is loaded, so this adds the invitation in the middle of the initialization.
+        using var handler = _savedViewRepository.DocumentsChanging.AddHandler(async (_, _) =>
+        {
+            var current = await _organizationRepository.GetByIdAsync(SampleDataService.TEST_ORG_ID);
+            if (current is null || current.Invites.Count > 0)
+                return;
+
+            current.Invites.Add(new Invite { DateAdded = TimeProvider.GetUtcNow().UtcDateTime, EmailAddress = email, Token = "concurrent-invite" });
+            await _organizationRepository.SaveAsync(current, o => o.Cache().ImmediateConsistency());
+        });
+
+        // Act
+        var views = await SendRequestAsAsync<List<ViewSavedView>>(r => r
+            .AsTestOrganizationUser()
+            .AppendPaths("organizations", SampleDataService.TEST_ORG_ID, "saved-views")
+            .StatusCodeShouldBeOk());
+
+        // Assert
+        Assert.NotNull(views);
+        Assert.Contains(views, IsPredefinedSavedView);
+        var organization = await _organizationRepository.GetByIdAsync(SampleDataService.TEST_ORG_ID, o => o.Cache());
+        Assert.NotNull(organization?.Data);
+        Assert.Equal("Acme Billing", organization.Data["billing_name"]?.ToString());
+        Assert.False(String.IsNullOrWhiteSpace(organization.Data[PredefinedSavedViewsDataSeed.PredefinedSavedViewsContentHashDataKey]?.ToString()));
+        var invite = Assert.Single(organization.Invites, invite => String.Equals(invite.EmailAddress, email));
+        var invitedOrganization = await _organizationRepository.GetByInviteTokenAsync(invite.Token);
+        Assert.NotNull(invitedOrganization?.Data);
+        Assert.Contains(PredefinedSavedViewsDataSeed.PredefinedSavedViewsContentHashDataKey, invitedOrganization.Data);
     }
 
     [Fact]

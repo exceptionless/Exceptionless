@@ -2,7 +2,7 @@
     import Ban from '@lucide/svelte/icons/ban';
     import CheckCircle from '@lucide/svelte/icons/check-circle';
     import Eye from '@lucide/svelte/icons/eye';
-    import { defineMeta } from '@storybook/addon-svelte-csf';
+    import { defineMeta } from '@storybook/sveltekit';
 
     import { A } from '#comp/typography/index.ts';
     import { Button } from '#comp/ui/button/index.ts';

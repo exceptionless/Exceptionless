@@ -302,9 +302,9 @@
                         {#each headerGroup.headers as header (header.id)}
                             {@const headerClass = getHeaderColumnClass(header)}
                             <Table.Head class={[headerClass, header.column.getCanResize() && 'group relative']} style={getColumnStyle(header.column)}>
-                                <DataTableColumnHeader class={getHeaderContentClass(header, headerClass)} column={header.column}
-                                    ><FlexRender {header} /></DataTableColumnHeader
-                                >
+                                <DataTableColumnHeader class={getHeaderContentClass(header, headerClass)} column={header.column}>
+                                    <FlexRender {header} />
+                                </DataTableColumnHeader>
                                 {#if header.column.getCanResize()}
                                     <button
                                         aria-label={`Resize ${header.column.id} column`}
@@ -338,7 +338,7 @@
                         tabindex={rowClick ? 0 : undefined}
                         onkeydown={rowClick
                             ? (event) => {
-                                  if (event.key === 'Enter' || event.key === ' ') {
+                                  if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) {
                                       event.preventDefault();
                                       const firstCell = row.getVisibleCells()[0];
                                       if (firstCell) {

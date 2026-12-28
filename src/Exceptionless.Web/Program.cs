@@ -26,14 +26,10 @@ using Joonasw.AspNetCore.SecurityHeaders.Csp;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
-using Microsoft.AspNetCore.Hosting.Server;
-using Microsoft.AspNetCore.Hosting.Server.Features;
-using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.Net.Http.Headers;
-using ModelContextProtocol.AspNetCore;
+using ModelContextProtocol.Server;
 using OpenTelemetry;
 using Scalar.AspNetCore;
 using Serilog;
@@ -200,11 +196,23 @@ public partial class Program
             builder.Services.AddScoped<McpContextService>();
             // Leave the protocol version unset so native v2 and down-level MCP clients can negotiate a supported version.
             builder.Services.AddMcpServer(options =>
-                options.ServerInstructions = "Exceptionless MCP tools are stateless. Direct get and stack-update tools accept a globally unique eventId or stackId without projectId; an explicitly supplied projectId is validated against that resource. Search and other scoped tools may omit scope only when the current OAuth grant exposes exactly one matching organization or project; otherwise use list_organizations, list_projects, or resolve_project and pass the required id explicitly. Previous tool calls never change the scope of later calls.")
+            {
+                options.ServerInstructions = "Exceptionless MCP tools are stateless. Direct get and stack-update tools accept a globally unique eventId or stackId without projectId; an explicitly supplied projectId is validated against that resource. Search and other scoped tools may omit scope only when the current OAuth grant exposes exactly one matching organization or project; otherwise use list_organizations, list_projects, or resolve_project and pass the required id explicitly. Previous tool calls never change the scope of later calls.";
+                // The SDK answers both discovery methods with empty lists when no resources are registered.
+                options.Capabilities = new() { Resources = new() };
+            })
                 .WithHttpTransport()
-                .WithTools<ExceptionlessMcpTools>()
+                .WithTools<ExceptionlessMcpTools>(McpJsonSerializerOptions.Default)
                 .WithRequestFilters(filters => filters.AddCallToolFilter(next => async (context, cancellationToken) =>
-                    McpToolResultFilter.MarkStructuredErrors(await next(context, cancellationToken))));
+                {
+                    if (context.MatchedPrimitive is McpServerTool tool
+                        && McpToolResultFilter.RejectUnknownArguments(tool.ProtocolTool.Name, tool.ProtocolTool.InputSchema, context.Params?.Arguments?.Keys) is { } rejected)
+                    {
+                        return rejected;
+                    }
+
+                    return McpToolResultFilter.MarkStructuredErrors(await next(context, cancellationToken));
+                }));
             builder.Services.AddSingleton(_ => new ThrottlingOptions
             {
                 MaxRequestsForUserIdentifierFunc = _ => options.ApiThrottleLimit,
@@ -243,7 +251,10 @@ public partial class Program
             app.UseWaitForStartupActionsBeforeServingRequests();
 
             if (!String.IsNullOrEmpty(options.ExceptionlessApiKey) && !String.IsNullOrEmpty(options.ExceptionlessServerUrl))
+            {
                 app.UseExceptionless(ExceptionlessClient.Default);
+                ExceptionlessClient.Default.Configuration.RedactRequestPathTokens();
+            }
 
             app.Use(async (context, next) =>
             {
@@ -259,10 +270,9 @@ public partial class Program
                 await next();
             });
 
-            var serverAddressesFeature = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>();
-            bool ssl = options.AppMode != AppMode.Development && serverAddressesFeature is not null && serverAddressesFeature.Addresses.Any(a => a.StartsWith("https://"));
-
-            if (ssl)
+            // Resolves the HTTPS port lazily on the first request (HTTPS_PORT or the bound https addresses)
+            // and does nothing when there is no HTTPS endpoint. Server addresses are not known until startup.
+            if (options.AppMode != AppMode.Development)
                 app.UseHttpsRedirection();
 
             var frontendOptions = app.Services.GetRequiredService<AppOptions>();
@@ -321,6 +331,7 @@ public partial class Program
             app.MapOpenApi("/docs/v2/openapi.json");
             app.MapScalarApiReference("/docs", ConfigureScalar);
             app.MapApiEndpoints();
+            SpaCspReportEndpoint.Map(app);
             app.MapGet("/mcp", () => Results.StatusCode(StatusCodes.Status405MethodNotAllowed))
                 .RequireAuthorization(AuthorizationRoles.McpPolicy)
                 .ExcludeFromDescription();
@@ -398,7 +409,7 @@ public partial class Program
     private static RequestDelegate CreateRequestDelegate(IEndpointRouteBuilder endpoints, string filePath)
     {
         var app = endpoints.CreateApplicationBuilder();
-        string[] reservedPrefixes = ["/api", "/docs", "/health", "/ready", "/mcp", "/.well-known", "/_app"];
+        string[] reservedPrefixes = ["/api", "/docs", "/health", "/ready", "/mcp", "/.well-known", "/_app", SpaCspReportEndpoint.Path];
         app.Use(next => context =>
         {
             if ((!HttpMethods.IsGet(context.Request.Method) && !HttpMethods.IsHead(context.Request.Method)) ||
@@ -433,7 +444,6 @@ public partial class Program
             Environment.SetEnvironmentVariable("PUBLIC_EXCEPTIONLESS_SERVER_URL", options.ExceptionlessServerUrl);
             Environment.SetEnvironmentVariable("PUBLIC_STRIPE_PUBLISHABLE_KEY",
                 options.StripeOptions.StripePublishableApiKey);
-            Environment.SetEnvironmentVariable("PUBLIC_FACEBOOK_APPID", options.AuthOptions.FacebookId);
             Environment.SetEnvironmentVariable("PUBLIC_GITHUB_APPID", options.AuthOptions.GitHubId);
             Environment.SetEnvironmentVariable("PUBLIC_GOOGLE_APPID", options.AuthOptions.GoogleId);
             Environment.SetEnvironmentVariable("PUBLIC_MICROSOFT_APPID", options.AuthOptions.MicrosoftId);

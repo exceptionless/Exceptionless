@@ -1,7 +1,6 @@
 using System.Security.Claims;
 using Exceptionless.Core;
 using Exceptionless.Core.Authentication;
-using Exceptionless.Core.Configuration;
 using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Mail;
 using Exceptionless.Core.Models;
@@ -18,7 +17,6 @@ using Foundatio.Caching;
 using Foundatio.Mediator;
 using Foundatio.Repositories;
 using Foundatio.Repositories.Models;
-using Microsoft.AspNetCore.Http;
 using Moq;
 using Xunit;
 
@@ -99,6 +97,44 @@ public sealed class AuthHandlerTests : TestWithServices
         providerClient.VerifyAll();
     }
 
+    [Fact]
+    public async Task Handle_LinkExternalAccountThatIsAnotherUsersOnlyLogin_ReturnsConflictWithoutChanges()
+    {
+        // Arrange
+        const string provider = "github";
+        const string providerId = "123456789";
+        var owner = GetService<UserData>().GenerateUser(id: TestConstants.UserId, emailAddress: TestConstants.UserEmail) with { Password = null };
+        owner.AddOAuthAccount(provider, providerId, owner.EmailAddress);
+        var current = GetService<UserData>().GenerateUser(id: TestConstants.UserId2, emailAddress: TestConstants.UserEmail2);
+        var context = new DefaultHttpContext { User = new ClaimsPrincipal(new ClaimsIdentity(IdentityUtils.UserAuthenticationType)) };
+        context.Request.SetUser(current);
+        var users = new Mock<IUserRepository>(MockBehavior.Strict);
+        users.Setup(repository => repository.GetUserByOAuthProviderAsync(provider, providerId)).ReturnsAsync(owner);
+        var tokens = new Mock<ITokenRepository>(MockBehavior.Strict);
+        var oauthTokens = new Mock<IOAuthTokenRepository>(MockBehavior.Strict);
+        var providerClient = new Mock<IOAuthProviderClient>(MockBehavior.Strict);
+        providerClient.Setup(client => client.GetGitHubUserInfoAsync(It.IsAny<ExternalAuthInfo>(), "test-client", "test-secret"))
+            .ReturnsAsync(new OAuth2.Models.UserInfo { ProviderName = provider, Id = providerId, Email = owner.EmailAddress });
+        var options = GetService<AppOptions>().AuthOptions;
+        options.GitHubId = "test-client";
+        options.GitHubSecret = "test-secret";
+        var handler = CreateHandler(users.Object, tokens.Object, oauthTokens.Object, providerClient.Object);
+
+        // Act
+        var result = await handler.Handle(new GitHubLogin(new ExternalAuthInfo(), context));
+
+        // Assert
+        Assert.Equal(ResultStatus.Conflict, result.Status);
+        Assert.Contains("GitHub", result.Message);
+        Assert.DoesNotContain(owner.EmailAddress, result.Message);
+        Assert.Contains(owner.OAuthAccounts, account => String.Equals(account.ProviderUserId, providerId, StringComparison.Ordinal));
+        Assert.DoesNotContain(current.OAuthAccounts, account => String.Equals(account.ProviderUserId, providerId, StringComparison.Ordinal));
+        users.VerifyAll();
+        users.VerifyNoOtherCalls();
+        tokens.VerifyNoOtherCalls();
+        oauthTokens.VerifyNoOtherCalls();
+    }
+
     [Theory]
     [MemberData(nameof(LoginRepositoryExceptions))]
     public async Task Handle_LoginRepositoryException_ReturnsUnauthorizedResult(Exception exception)
@@ -128,9 +164,66 @@ public sealed class AuthHandlerTests : TestWithServices
         new OperationCanceledException("Repository operation was canceled.")
     };
 
-    private AuthHandler CreateHandler(IUserRepository userRepository, ITokenRepository tokenRepository, IOAuthTokenRepository oauthTokenRepository, IOAuthProviderClient providerClient)
+    [Theory]
+    [InlineData("facebook")]
+    [InlineData("windowslive")]
+    public async Task Handle_RemoveLastUsableExternalLogin_ReturnsBadRequest(string retiredProvider)
+    {
+        // Arrange
+        var user = GetService<UserData>().GenerateUser(id: TestConstants.UserId, emailAddress: TestConstants.UserEmail);
+        user.Password = null;
+        user.AddOAuthAccount("google", "google-user", user.EmailAddress);
+        user.AddOAuthAccount(retiredProvider, "retired-user", user.EmailAddress);
+        var context = new DefaultHttpContext();
+        context.Request.SetUser(user);
+        var users = new Mock<IUserRepository>(MockBehavior.Strict);
+        var tokens = new Mock<ITokenRepository>(MockBehavior.Strict);
+        var oauthTokens = new Mock<IOAuthTokenRepository>(MockBehavior.Strict);
+        var handler = CreateHandler(users.Object, tokens.Object, oauthTokens.Object, GetService<IOAuthProviderClient>());
+
+        // Act
+        var result = await handler.Handle(new RemoveExternalLogin("google", new ValueFromBody<string>("google-user"), context));
+
+        // Assert
+        Assert.Equal(ResultStatus.BadRequest, result.Status);
+        Assert.Equal(2, user.OAuthAccounts.Count);
+        users.VerifyNoOtherCalls();
+        tokens.VerifyNoOtherCalls();
+        oauthTokens.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task Handle_MicrosoftProviderFails_DoesNotAccessUserRepository()
+    {
+        // Arrange
+        var userRepository = new Mock<IUserRepository>(MockBehavior.Strict);
+        var oauthProvider = new Mock<IOAuthProviderClient>(MockBehavior.Strict);
+        oauthProvider.Setup(provider => provider.GetMicrosoftUserInfoAsync(It.IsAny<ExternalAuthInfo>(), "microsoft-client-id", "microsoft-client-secret"))
+            .ThrowsAsync(new InvalidOperationException("Microsoft provider failed."));
+        var handler = CreateHandler(
+            userRepository.Object,
+            GetService<ITokenRepository>(),
+            GetService<IOAuthTokenRepository>(),
+            oauthProvider.Object);
+
+        // Act
+        var exception = await Record.ExceptionAsync(async () =>
+        {
+            _ = await handler.Handle(new MicrosoftLogin(
+                new ExternalAuthInfo { ClientId = "microsoft-client-id", Code = "provider-failure", RedirectUri = "http://localhost" },
+                new DefaultHttpContext()));
+        });
+
+        // Assert
+        Assert.IsType<InvalidOperationException>(exception);
+        userRepository.VerifyNoOtherCalls();
+    }
+
+    private AuthHandler CreateHandler(IUserRepository userRepository, ITokenRepository tokenRepository, IOAuthTokenRepository oauthTokenRepository, IOAuthProviderClient oauthProvider)
     {
         var appOptions = GetService<AppOptions>();
+        appOptions.AuthOptions.MicrosoftId = "microsoft-client-id";
+        appOptions.AuthOptions.MicrosoftSecret = "microsoft-client-secret";
 
         return new AuthHandler(
             appOptions.AuthOptions,
@@ -139,7 +232,7 @@ public sealed class AuthHandlerTests : TestWithServices
             userRepository,
             tokenRepository,
             oauthTokenRepository,
-            providerClient,
+            oauthProvider,
             GetService<ICacheClient>(),
             GetService<AuthService>(),
             GetService<IMailer>(),

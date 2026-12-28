@@ -1,6 +1,5 @@
 using System.Text;
 using Exceptionless.Core;
-using Exceptionless.Core.Authorization;
 using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Geo;
 using Exceptionless.Core.Models;
@@ -16,19 +15,18 @@ using Exceptionless.Core.Services;
 using Exceptionless.Core.Validation;
 using Exceptionless.DateTimeExtensions;
 using Exceptionless.Web.Api.Infrastructure;
-using Exceptionless.Web.Api.Results;
 using Exceptionless.Web.Api.Messages;
+using Exceptionless.Web.Api.Results;
 using Exceptionless.Web.Extensions;
-using Exceptionless.Web.Models;
 using Exceptionless.Web.Utility;
 using Foundatio.Caching;
 using Foundatio.Mediator;
 using Foundatio.Queues;
-using Foundatio.Serializer;
 using Foundatio.Repositories;
 using Foundatio.Repositories.Elasticsearch.Extensions;
 using Foundatio.Repositories.Extensions;
 using Foundatio.Repositories.Models;
+using Foundatio.Serializer;
 using Microsoft.Net.Http.Headers;
 
 namespace Exceptionless.Web.Api.Handlers;
@@ -50,6 +48,7 @@ public class EventHandler(
     AppOptions appOptions,
     SystemSettingsService systemSettingsService,
     UsageService usageService,
+    EventDeletionService eventDeletionService,
     TimeProvider timeProvider,
     LinkGenerator linkGenerator,
     ILoggerFactory loggerFactory)
@@ -363,11 +362,13 @@ public class EventHandler(
         // Set the project for the configuration response filter.
         httpContext.Request.SetProject(project);
 
+        // Match RemovePrivateInformationPlugin: drop the email address when private information is not collected.
+        bool includePrivateInformation = project.Configuration.Settings.GetBoolean(SettingsDictionary.KnownKeys.IncludePrivateInformation, true);
         var eventUserDescription = new EventUserDescription
         {
             ProjectId = project.Id,
             ReferenceId = message.ReferenceId,
-            EmailAddress = message.Description.EmailAddress,
+            EmailAddress = includePrivateInformation ? message.Description.EmailAddress : null,
             Description = message.Description.Description,
             Data = message.Description.Data
         };
@@ -453,7 +454,6 @@ public class EventHandler(
         // Set the project for the configuration response filter.
         httpContext.Request.SetProject(project);
 
-        string? contentEncoding = httpContext.Request.Headers.TryGetAndReturn(Headers.ContentEncoding);
         var ev = new Event
         {
             Type = !String.IsNullOrEmpty(message.Type) ? message.Type : Event.KnownTypes.Log
@@ -472,6 +472,9 @@ public class EventHandler(
                     break;
                 case "source":
                     ev.Source = kvp.Value.FirstOrDefault();
+                    break;
+                case "environment" when kvp.Value.Count == 1 && Event.NormalizeEnvironment(kvp.Value[0]) is not null:
+                    ev.Environment = kvp.Value[0];
                     break;
                 case "message":
                     ev.Message = kvp.Value.FirstOrDefault();
@@ -521,19 +524,15 @@ public class EventHandler(
         try
         {
             string mediaType = String.Empty;
-            string charSet = String.Empty;
             if (httpContext.Request.ContentType is not null && MediaTypeHeaderValue.TryParse(httpContext.Request.ContentType, out var contentTypeHeader))
-            {
                 mediaType = contentTypeHeader.MediaType.ToString();
-                charSet = contentTypeHeader.Charset.ToString();
-            }
 
+            // The payload is the event built from the query string, serialized here as uncompressed UTF-8, so the request's charset and content encoding do not apply.
             using var stream = new MemoryStream(ev.GetBytes(serializer));
             await eventPostService.EnqueueAsync(new EventPost(appOptions.EnableArchive)
             {
                 ApiVersion = message.ApiVersion,
-                CharSet = charSet,
-                ContentEncoding = contentEncoding,
+                CharSet = Encoding.UTF8.WebName,
                 IpAddress = httpContext.Request.GetClientIpAddress(),
                 MediaType = mediaType,
                 OrganizationId = project.OrganizationId,
@@ -663,23 +662,7 @@ public class EventHandler(
             _logger.LogInformation("User {User} deleted {RemovedCount} events in project ({ProjectId})", currentUser.Id, projectGroup.Count(), ev.ProjectId);
         }
 
-        await eventRepository.RemoveAsync(list);
-
-        foreach (var projectGroup in projectGroups)
-        {
-            try
-            {
-                await usageService.IncrementDeletedAsync(projectGroup.Key.OrganizationId, projectGroup.Key.ProjectId, projectGroup.Count());
-            }
-            catch (OperationCanceledException)
-            {
-                throw;
-            }
-            catch (Exception ex)
-            {
-                _logger.LogWarning(ex, "Failed to increment deleted usage metrics for org {OrganizationId} project {ProjectId}: {Message}", projectGroup.Key.OrganizationId, projectGroup.Key.ProjectId, ex.Message);
-            }
-        }
+        await eventDeletionService.DeleteAsync(list.ToList());
 
         if (results.Failure.Count == 0)
             return new WorkInProgressResult();
@@ -824,8 +807,10 @@ public class EventHandler(
                             Date = e.Date,
                             ProjectId = e.ProjectId,
                             ProjectName = projectNames.GetValueOrDefault(e.ProjectId),
+                            StackId = e.StackId,
                             Tags = e.Tags?.OfType<string>().Order(StringComparer.OrdinalIgnoreCase).ToArray() ?? [],
                             Type = e.Type,
+                            Environment = e.Environment,
                             Version = e.GetVersion(),
                             Data = summaryData.Data
                         };
@@ -874,7 +859,7 @@ public class EventHandler(
                     string[] stackIds = stackTerms.Buckets.Skip(skip).Take(limit + 1).Select(t => t.Key).ToArray();
                     var stacks = (await stackRepository.GetByIdsAsync(stackIds)).Select(s => s.ApplyOffset(ti.Offset)).ToList();
 
-                    var stackSummaries = await GetStackSummariesAsync(stacks, stackTerms.Buckets, sf, ti);
+                    var stackSummaries = await GetStackSummariesAsync(stacks, stackTerms.Buckets, sf, ti, filter);
 
                     double? totalStackCount = countResponse.Aggregations.Cardinality("cardinality_stack_id")?.Value;
                     long? total = includeTotal && totalStackCount.HasValue ? Convert.ToInt64(totalStackCount.Value) : null;
@@ -956,14 +941,14 @@ public class EventHandler(
                 : o.SearchBeforeToken(before, serializer).SearchAfterToken(after, serializer).PageLimit(limit).TrackTotalHits(includeTotal));
     }
 
-    private async Task<ICollection<StackSummaryModel>> GetStackSummariesAsync(List<Stack> stacks, IReadOnlyCollection<KeyedBucket<string>> stackTerms, AppFilter sf, TimeInfo ti)
+    private async Task<ICollection<StackSummaryModel>> GetStackSummariesAsync(List<Stack> stacks, IReadOnlyCollection<KeyedBucket<string>> stackTerms, AppFilter sf, TimeInfo ti, string? filter)
     {
         if (stacks.Count == 0)
             return new List<StackSummaryModel>(0);
 
         var projects = await projectRepository.GetByIdsAsync(stacks.Select(s => s.ProjectId).Distinct().ToArray(), o => o.Cache());
         var projectNames = projects.ToDictionary(p => p.Id, p => p.Name);
-        var totalUsers = await GetUserCountByProjectIdsAsync(stacks, sf, ti.Range.UtcStart, ti.Range.UtcEnd);
+        var totalUsers = await GetUserCountByProjectIdsAsync(stacks, sf, ti.Range.UtcStart, ti.Range.UtcEnd, filter);
         return stacks.Join(stackTerms, s => s.Id, tk => tk.Key, (stack, term) =>
         {
             var data = formattingPluginManager.GetStackSummaryData(stack);
@@ -989,9 +974,10 @@ public class EventHandler(
         }).ToList();
     }
 
-    private async Task<Dictionary<string, double>> GetUserCountByProjectIdsAsync(ICollection<Stack> stacks, AppFilter sf, DateTime utcStart, DateTime utcEnd)
+    private async Task<Dictionary<string, double>> GetUserCountByProjectIdsAsync(ICollection<Stack> stacks, AppFilter sf, DateTime utcStart, DateTime utcEnd, string? filter)
     {
-        using var scopedCacheClient = new ScopedCacheClient(cacheClient, $"Project:user-count:{utcStart.Floor(TimeSpan.FromMinutes(15)).Ticks}-{utcEnd.Floor(TimeSpan.FromMinutes(15)).Ticks}");
+        filter = await EventEnvironmentFilter.GetAsync(filter);
+        using var scopedCacheClient = new ScopedCacheClient(cacheClient, $"Project:user-count:{utcStart.Floor(TimeSpan.FromMinutes(15)).Ticks}-{utcEnd.Floor(TimeSpan.FromMinutes(15)).Ticks}:{filter?.ToSHA1()}");
         var projectIds = stacks.Select(s => s.ProjectId).Distinct().ToList();
         var cachedTotals = await scopedCacheClient.GetAllAsync<double>(projectIds);
 
@@ -999,12 +985,15 @@ public class EventHandler(
         if (totals.Count == projectIds.Count)
             return totals;
 
-        var systemFilter = new RepositoryQuery<PersistentEvent>().AppFilter(sf).DateRange(utcStart, utcEnd, (PersistentEvent e) => e.Date).Index(utcStart, utcEnd);
+        var systemFilter = new RepositoryQuery<PersistentEvent>().AppFilter(sf).EnforceEventStackFilter().DateRange(utcStart, utcEnd, (PersistentEvent e) => e.Date).Index(utcStart, utcEnd);
         var projects = cachedTotals
             .Where(kvp => !kvp.Value.HasValue && stacks.Contains(s => s.ProjectId == kvp.Key))
             .Select(kvp => new Project { Id = kvp.Key, OrganizationId = stacks.First(s => s.ProjectId == kvp.Key).OrganizationId })
             .ToList();
-        var countResult = await eventRepository.CountAsync(q => q.SystemFilter(systemFilter).FilterExpression(projects.BuildFilter()).EnforceEventStackFilter().AggregationsExpression("terms:(project_id cardinality:user)"));
+        // A filter expression on the system filter replaces this one, so both constraints are combined here.
+        string projectFilter = projects.BuildFilter();
+        string countFilter = filter is null ? projectFilter : $"({projectFilter}) AND ({filter})";
+        var countResult = await eventRepository.CountAsync(q => q.SystemFilter(systemFilter).FilterExpression(countFilter).EnforceEventStackFilter().AggregationsExpression("terms:(project_id cardinality:user)"));
 
         var projectTerms = countResult.Aggregations.Terms<string>("terms_project_id")?.Buckets ?? [];
         var aggregations = projectTerms.ToDictionary(t => t.Key, t => t.Aggregations.Cardinality("cardinality_user")?.Value.GetValueOrDefault() ?? 0);

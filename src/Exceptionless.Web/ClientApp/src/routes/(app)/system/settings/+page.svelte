@@ -12,6 +12,7 @@
     import { Switch } from '#comp/ui/switch/index.ts';
     import { getEventSubmissionSettingsQuery, putEventSubmissionSettingsMutation } from '#features/admin/api.svelte.ts';
     import AssistantSettings from '#features/admin/components/assistant-settings.svelte';
+    import TrialSettings from '#features/admin/components/trial-settings.svelte';
 
     const settingsQuery = getEventSubmissionSettingsQuery();
     const updateSettings = putEventSubmissionSettingsMutation();
@@ -99,8 +100,10 @@
                             variant="outline"
                             aria-label="Reset event submission to deployment default"
                             disabled={updateSettings.isPending}
-                            onclick={resetEventSubmission}>Reset</Button
+                            onclick={resetEventSubmission}
                         >
+                            Reset
+                        </Button>
                     {/if}
                     <Button
                         type="button"
@@ -114,5 +117,7 @@
                 </div>
             {/if}
         </Field.Field>
+        <Separator />
+        <TrialSettings />
     </Field.FieldGroup>
 </div>

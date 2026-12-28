@@ -7,6 +7,7 @@
     import type { ViewOrganization } from '#features/organizations/models.ts';
     import type { TableMemoryPagingParameters } from '#features/shared/table.svelte.ts';
 
+    import DataTablePager from '#comp/data-table/data-table-pager.svelte';
     import DataTableViewOptions from '#comp/data-table/data-table-view-options.svelte';
     import { H3 } from '#comp/typography/index.ts';
     import { Button } from '#comp/ui/button/index.ts';
@@ -42,8 +43,12 @@
     });
 
     const organizationsQuery = getOrganizationsQuery({
+        // The API returns all of the user's organizations at once and ignores page and limit.
         get params() {
-            return organizationsQueryParameters;
+            return {
+                filter: organizationsQueryParameters.filter,
+                mode: organizationsQueryParameters.mode
+            };
         },
         refetchInterval: ORGANIZATION_USAGE_REFETCH_INTERVAL_MS
     });
@@ -88,6 +93,9 @@
                 <Plus class="size-4" aria-hidden="true" />
                 <span class="sr-only">Add Organization</span>
             </Button>
+        {/snippet}
+        {#snippet footerChildren()}
+            <DataTablePager value={table.store.state.pagination.pageSize} {table} />
         {/snippet}
     </OrganizationsDataTable>
 </div>

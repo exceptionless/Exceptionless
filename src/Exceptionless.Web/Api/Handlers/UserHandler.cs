@@ -170,7 +170,7 @@ public class UserHandler(
         int page = Pagination.GetPage(message.Page);
         int limit = Pagination.GetLimit(message.Limit);
         int skip = Pagination.GetSkip(page, limit);
-        if (skip > 1000)
+        if (skip > Pagination.MaximumSkip)
             return new PagedResult<ViewUser>(Array.Empty<ViewUser>(), false, page, 0);
 
         var results = await repository.GetByOrganizationIdAsync(message.OrganizationId, o => o.PageLimit(1000));
@@ -190,7 +190,7 @@ public class UserHandler(
 
         long total = results.Total + organization.Invites.Count;
         var pagedUsers = users.Skip(skip).Take(limit).ToList();
-        return new PagedResult<ViewUser>(pagedUsers, total > Pagination.GetSkip(page + 1, limit), page, total);
+        return new PagedResult<ViewUser>(pagedUsers, total > Pagination.GetSkip(page + 1, limit) && !Pagination.NextPageExceedsSkipLimit(page, limit), page, total);
     }
 
     public async Task<Result<object>> Handle(UpdateUserMessage message)
@@ -284,7 +284,10 @@ public class UserHandler(
 
         user.ResetPasswordResetToken();
         user.EmailAddress = email;
-        user.IsEmailAddressVerified = user.OAuthAccounts.Any(oa => String.Equals(oa.EmailAddress(), email, StringComparison.InvariantCultureIgnoreCase));
+        // Microsoft Graph profile email does not prove mailbox ownership.
+        user.IsEmailAddressVerified = user.OAuthAccounts.Any(oa =>
+            !String.Equals(oa.Provider, OAuthAccount.KnownProviders.Microsoft, StringComparison.OrdinalIgnoreCase)
+            && String.Equals(oa.EmailAddress(), email, StringComparison.InvariantCultureIgnoreCase));
         if (user.IsEmailAddressVerified)
             user.MarkEmailAddressVerified();
         else
@@ -306,14 +309,14 @@ public class UserHandler(
         return new UpdateEmailAddressResult { IsVerified = user.IsEmailAddressVerified };
     }
 
-    public async Task<Result> Handle(VerifyEmailAddress message)
+    public async Task<Result<VerifyEmailAddressResult>> Handle(VerifyEmailAddress message)
     {
         var user = await repository.GetByVerifyEmailAddressTokenAsync(message.Token);
         if (user is null)
         {
             var currentUser = HttpContext.Request.GetUser();
             if (currentUser.IsEmailAddressVerified)
-                return Result.Success();
+                return new VerifyEmailAddressResult { EmailAddress = currentUser.EmailAddress };
 
             return Result.NotFound("User not found.");
         }
@@ -324,7 +327,7 @@ public class UserHandler(
         user.MarkEmailAddressVerified();
         await repository.SaveAsync(user, o => o.Cache());
 
-        return Result.Success();
+        return new VerifyEmailAddressResult { EmailAddress = user.EmailAddress };
     }
 
     public async Task<Result> Handle(ResendVerificationEmail message)

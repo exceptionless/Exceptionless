@@ -85,13 +85,15 @@
 
     async function addSlack() {
         toast.dismiss(toastId);
+        const requestProjectId = projectId;
+        const requestOrganizationId = organization.current;
 
         try {
             const code = await slackOAuthLogin();
             await addSlackMutation.mutateAsync(code);
             toastId = toast.success('Successfully connected Slack integration.');
         } catch (error) {
-            if (showBillingDialogOnUpgradeProblem(error, organization.current, () => addSlack())) {
+            if (showUpgradeDialogForProject(error, requestProjectId, requestOrganizationId, () => addSlack())) {
                 return;
             }
 
@@ -126,13 +128,34 @@
         }
     }
 
+    // Project-scoped mutations read the current route when they run, so a late upgrade
+    // retry must not run after the user has moved to another project.
+    function showUpgradeDialogForProject(
+        error: unknown,
+        requestProjectId: string,
+        requestOrganizationId: string | undefined,
+        retry: () => Promise<void>
+    ): boolean {
+        return showBillingDialogOnUpgradeProblem(error, requestOrganizationId, async () => {
+            if (projectId === requestProjectId) {
+                await retry();
+            }
+        });
+    }
+
     async function updateSlackNotificationSettings(settings: NotificationSettings) {
         toast.dismiss(toastId);
+        const requestProjectId = projectId;
+        const requestOrganizationId = organization.current;
 
         try {
             await updateSlackNotificationSettingsResponse.mutateAsync(settings);
             toastId = toast.success('Successfully updated Slack notification settings.');
-        } catch {
+        } catch (error) {
+            if (showUpgradeDialogForProject(error, requestProjectId, requestOrganizationId, () => updateSlackNotificationSettings(settings))) {
+                return;
+            }
+
             toastId = toast.error('Error updating Slack notification settings. Please try again.');
         }
     }
@@ -180,10 +203,10 @@
 <div class="space-y-6">
     <section class="space-y-2">
         <H4>Zapier</H4>
-        <Muted
-            >Exceptionless has a native Zapier integration. You can use Zapier to connect your Exceptionless account to over 3,000 other applications all
-            without writing any code.</Muted
-        >
+        <Muted>
+            Exceptionless has a native Zapier integration. You can use Zapier to connect your Exceptionless account to over 3,000 other applications all without
+            writing any code.
+        </Muted>
 
         <Button href="https://zapier.com/apps/exceptionless/integrations" target="_blank"><Zapier class="mr-2 size-4" /> Connect Zapier</Button>
     </section>
@@ -191,10 +214,10 @@
     {#if isSlackEnabled}
         <section class="space-y-2">
             <H4>Slack</H4>
-            <Muted
-                >Integrate Exceptionless with Slack to receive real-time notifications about new errors, critical events, and system alerts directly in your
-                team's Slack channels. Keep your team informed and respond faster to issues without constantly checking the dashboard.</Muted
-            >
+            <Muted>
+                Integrate Exceptionless with Slack to receive real-time notifications about new errors, critical events, and system alerts directly in your
+                team's Slack channels. Keep your team informed and respond faster to issues without constantly checking the dashboard.
+            </Muted>
 
             {#if hasSlackIntegration}
                 <IntegrationNotificationSettingsForm settings={slackNotificationSettingsQuery.data} save={updateSlackNotificationSettings} />

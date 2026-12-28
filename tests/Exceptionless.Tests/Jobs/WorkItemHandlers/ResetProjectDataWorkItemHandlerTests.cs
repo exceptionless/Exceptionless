@@ -1,5 +1,4 @@
 using Exceptionless.Core.Billing;
-using Exceptionless.Core.Jobs;
 using Exceptionless.Core.Models.WorkItems;
 using Exceptionless.Core.Repositories;
 using Exceptionless.Core.Services;
