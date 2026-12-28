@@ -6,6 +6,7 @@ using Foundatio.Jobs;
 using Foundatio.Queues;
 using Foundatio.Repositories.Exceptions;
 using Foundatio.Repositories.Extensions;
+using Foundatio.Repositories.Models;
 using Foundatio.Resilience;
 using Microsoft.Extensions.Logging;
 
@@ -59,14 +60,16 @@ public class EventUserDescriptionsJob : QueueJobBase<EventUserDescription>
             Description = description.Description
         };
 
-        if (description.Data is not null && description.Data.Count > 0)
+        // The lookup leaves out the event's search fields, so saving its result would erase them. Patch the stored event instead.
+        await _eventRepository.PatchAsync(ev.Id, new ActionPatch<PersistentEvent>(storedEvent =>
         {
-            ev.Data ??= new DataDictionary();
-            ev.Data.AddRange(description.Data);
-        }
+            if (description.Data is not null && description.Data.Count > 0)
+            {
+                storedEvent.Data ??= new DataDictionary();
+                storedEvent.Data.AddRange(description.Data);
+            }
 
-        ev.SetUserDescription(ud);
-
-        await _eventRepository.SaveAsync(ev);
+            storedEvent.SetUserDescription(ud);
+        }));
     }
 }
