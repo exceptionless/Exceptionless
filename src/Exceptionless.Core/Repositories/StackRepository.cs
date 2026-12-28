@@ -283,13 +283,21 @@ if (ctx._source.{field} == true) {{
             }
         } while (stacks.Count < signatureHashes.Count && await results.NextPageAsync());
 
-        var expiresIn = new CommandOptions<Stack>().GetExpiresIn();
-        if (foundHits.Count > 0)
-            await AddDocumentsToCacheWithKeyAsync(foundHits, expiresIn);
+        // The search already has the answer, so a failed cache write must not fail the lookup.
+        try
+        {
+            var expiresIn = new CommandOptions<Stack>().GetExpiresIn();
+            if (foundHits.Count > 0)
+                await AddDocumentsToCacheWithKeyAsync(foundHits, expiresIn);
 
-        // Another process can create and cache a stack after the search, so only remember that it is missing when nothing is cached.
-        await Task.WhenAll(uncachedHashes.Where(hash => !stacks.ContainsKey(hash)).Select(hash =>
-            Cache.AddAsync<ICollection<FindHit<Stack>>>(GetStackSignatureCacheKey(projectId, hash), [], expiresIn)));
+            // Another process can create and cache a stack after the search, so only remember that it is missing when nothing is cached.
+            await Task.WhenAll(uncachedHashes.Where(hash => !stacks.ContainsKey(hash)).Select(hash =>
+                Cache.AddAsync<ICollection<FindHit<Stack>>>(GetStackSignatureCacheKey(projectId, hash), [], expiresIn)));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error caching stacks by signature: {Message}", ex.Message);
+        }
 
         return stacks;
     }
