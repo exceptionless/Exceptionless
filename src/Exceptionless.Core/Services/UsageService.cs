@@ -616,6 +616,9 @@ public class UsageService : IAssistantUsageRecorder
 
             currentTotal = organization.GetCurrentUsage(_timeProvider).Total;
             await _cache.SetAsync(totalCacheKey, currentTotal, TimeSpan.FromHours(8));
+
+            // A save that finished after the first read has moved its counters into this total, so read the counters again to not count them twice.
+            cachedValues = await _cache.GetAllAsync<int>([bucketTotalCacheKey, previousBucketTotalCacheKey]);
         }
 
         // if already over limit, return
