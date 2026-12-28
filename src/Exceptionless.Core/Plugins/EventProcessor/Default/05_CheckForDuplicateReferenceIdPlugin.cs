@@ -44,6 +44,8 @@ public sealed class CheckForDuplicateReferenceIdPlugin : EventProcessorPluginBas
     /// </summary>
     public async Task ReleaseReferenceIdsAsync(IEnumerable<EventContext> failedContexts)
     {
+        ArgumentNullException.ThrowIfNull(failedContexts);
+
         var cacheKeys = new List<string>();
         foreach (var context in failedContexts.Where(c => !c.IsSaved))
         {

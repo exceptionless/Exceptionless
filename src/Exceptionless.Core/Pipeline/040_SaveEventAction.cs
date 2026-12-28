@@ -1,4 +1,5 @@
-﻿using Exceptionless.Core.Plugins.EventProcessor;
+﻿using System.Collections.ObjectModel;
+using Exceptionless.Core.Plugins.EventProcessor;
 using Exceptionless.Core.Repositories;
 using Exceptionless.Core.Validation;
 using Foundatio.Repositories;
@@ -81,7 +82,7 @@ public class SaveEventAction : EventPipelineActionBase
         next.IsNew = next.Event.IsFirstOccurrence = true;
     }
 
-    private async Task<HashSet<string>> GetSavedEventIdsAsync(ICollection<EventContext> contexts)
+    private async Task<IReadOnlySet<string>> GetSavedEventIdsAsync(ICollection<EventContext> contexts)
     {
         try
         {
@@ -93,7 +94,7 @@ public class SaveEventAction : EventPipelineActionBase
         {
             // Retrying a saved event duplicates it, but not retrying a missing one loses it.
             _logger.LogError(ex, "Unable to check which events were saved, so all of them will be retried: {Message}", ex.Message);
-            return [];
+            return ReadOnlySet<string>.Empty;
         }
     }
 
