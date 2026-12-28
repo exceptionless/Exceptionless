@@ -145,7 +145,7 @@ public sealed class WebSocketTests : TestWithServices
 
         // Act
         var handled = _broker.OnEntityChangedAsync(entityChanged, TestCancellationToken);
-        int closing = sockets.Count(s => s.CloseCount == 1);
+        int closing = sockets.Count(s => s.CloseCount is 1);
         await handled.WaitAsync(TimeSpan.FromSeconds(30), TestCancellationToken);
 
         // Assert
