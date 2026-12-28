@@ -107,7 +107,8 @@
                     <span class={remainingEventLimit === 0 ? 'text-destructive font-bold' : 'font-bold'}>
                         <Number value={remainingEventLimit} />
                     </span>
-                    events remaining {#if projectQuery.data?.max_events_per_month}for this project{/if} until this billing period's limit is reset on
+                    events remaining {#if projectQuery.data?.max_events_per_month || projectQuery.data?.max_events_percent}for this project{/if} until this billing
+                    period's limit is reset on
                     <span class="font-bold">{formatLongDate(nextBillingDate)}</span>
                     (<TimeAgo value={nextBillingDate} />).
 

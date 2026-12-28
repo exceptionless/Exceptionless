@@ -980,6 +980,29 @@ public sealed partial class ProjectEndpointTests : IntegrationTestsBase
     }
 
     [Fact]
+    public async Task PatchAsync_MaxEventsPercent_SetsAndClearsIndependentlyOfFixedLimit()
+    {
+        // Arrange
+        var organization = await _organizationRepository.GetByIdAsync(SampleDataService.TEST_ORG_ID);
+        Assert.NotNull(organization);
+        organization.MaxEventsPerMonth = 1000;
+        await _organizationRepository.SaveAsync(organization, o => o.ImmediateConsistency().Cache());
+
+        // Act
+        var percent = await PatchProjectAsync(SampleDataService.TEST_PROJECT_ID, """{"max_events_percent":25}""");
+        var both = await PatchProjectAsync(SampleDataService.TEST_PROJECT_ID, """{"max_events_per_month":100}""");
+        var cleared = await PatchProjectAsync(SampleDataService.TEST_PROJECT_ID, """{"max_events_percent":null}""");
+
+        // Assert
+        Assert.Equal(25, percent.MaxEventsPercent);
+        Assert.Equal(250, percent.Usage.MaxBy(u => u.Date)?.Limit);
+        Assert.Equal(25, both.MaxEventsPercent);
+        Assert.Equal(100, both.Usage.MaxBy(u => u.Date)?.Limit);
+        Assert.Null(cleared.MaxEventsPercent);
+        Assert.Equal(100, cleared.MaxEventsPerMonth);
+    }
+
+    [Fact]
     public async Task PatchAsync_MonthsWithoutProjectUsage_ShowTheOrganizationsLimits()
     {
         // Arrange
@@ -1006,18 +1029,25 @@ public sealed partial class ProjectEndpointTests : IntegrationTestsBase
         Assert.Equal(25, Assert.Single(project.Usage, u => u.Date == currentMonthUtc).Limit);
     }
 
-    [Fact]
-    public async Task PatchAsync_MaxEventsPerMonthAddedAgain_CountsEventsSavedWithoutLimit()
+    [Theory]
+    [InlineData("max_events_per_month", 5)]
+    [InlineData("max_events_percent", 1)] // 5 of the organization's 500 events
+    public async Task PatchAsync_LimitAddedAgain_CountsEventsSavedWithoutLimit(string property, int value)
     {
         // Arrange
+        var organization = await _organizationRepository.GetByIdAsync(SampleDataService.TEST_ORG_ID);
+        Assert.NotNull(organization);
+        organization.MaxEventsPerMonth = 500;
+        await _organizationRepository.SaveAsync(organization, o => o.ImmediateConsistency().Cache());
+        string addLimit = $$"""{"{{property}}":{{value}}}""";
         var projectEventLimitService = GetService<ProjectEventLimitService>();
-        await PatchProjectAsync(SampleDataService.TEST_PROJECT_ID, """{"max_events_per_month":5}""");
+        await PatchProjectAsync(SampleDataService.TEST_PROJECT_ID, addLimit);
         await projectEventLimitService.CompleteAsync((await _projectRepository.GetByIdAsync(SampleDataService.TEST_PROJECT_ID))!, "post", 0);
-        await PatchProjectAsync(SampleDataService.TEST_PROJECT_ID, """{"max_events_per_month":null}""");
+        await PatchProjectAsync(SampleDataService.TEST_PROJECT_ID, $$"""{"{{property}}":null}""");
         await GetService<UsageService>().IncrementTotalAsync(SampleDataService.TEST_ORG_ID, SampleDataService.TEST_PROJECT_ID, 3);
 
         // Act
-        await PatchProjectAsync(SampleDataService.TEST_PROJECT_ID, """{"max_events_per_month":5}""");
+        await PatchProjectAsync(SampleDataService.TEST_PROJECT_ID, addLimit);
         int reserved = await projectEventLimitService.ReserveAsync((await _projectRepository.GetByIdAsync(SampleDataService.TEST_PROJECT_ID))!, "next", 5);
 
         // Assert
@@ -1025,12 +1055,14 @@ public sealed partial class ProjectEndpointTests : IntegrationTestsBase
     }
 
     [Theory]
-    [InlineData(0)]
-    [InlineData(-1)]
-    public async Task PatchAsync_MaxEventsPerMonthBelowOne_ReturnsValidationError(int maxEventsPerMonth)
+    [InlineData("max_events_per_month", 0)]
+    [InlineData("max_events_per_month", -1)]
+    [InlineData("max_events_percent", 0)]
+    [InlineData("max_events_percent", 101)]
+    public async Task PatchAsync_LimitOutOfRange_ReturnsValidationError(string property, int value)
     {
         // Arrange
-        string content = $$"""{"max_events_per_month":{{maxEventsPerMonth}}}""";
+        string content = $$"""{"{{property}}":{{value}}}""";
 
         // Act
         var problem = await SendRequestAsAsync<HttpValidationProblemDetails>(r => r
@@ -1043,9 +1075,10 @@ public sealed partial class ProjectEndpointTests : IntegrationTestsBase
 
         // Assert
         Assert.NotNull(problem);
-        Assert.Contains("max_events_per_month", problem.Errors.Keys);
+        Assert.Contains(property, problem.Errors.Keys);
         var project = await _projectRepository.GetByIdAsync(SampleDataService.TEST_PROJECT_ID);
         Assert.Null(project?.MaxEventsPerMonth);
+        Assert.Null(project?.MaxEventsPercent);
     }
 
     private async Task<ViewProject> PatchProjectAsync(string projectId, string content)

@@ -13,4 +13,10 @@ public record UpdateProject
     /// </summary>
     [Range(1, Int32.MaxValue)]
     public int? MaxEventsPerMonth { get; set; }
+
+    /// <summary>
+    /// The most events this project can save each month as a percentage of the organization's limit. It has no effect while the organization is unlimited. The lower limit applies when max_events_per_month is also set. Null removes it.
+    /// </summary>
+    [Range(1, 100)]
+    public int? MaxEventsPercent { get; set; }
 }

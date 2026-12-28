@@ -13406,6 +13406,16 @@
             ],
             "description": "The most events this project can save each month. Events over the limit are blocked. Null removes the limit, and the organization\u0027s limit always applies.",
             "format": "int32"
+          },
+          "max_events_percent": {
+            "maximum": 100,
+            "minimum": 1,
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "The most events this project can save each month as a percentage of the organization\u0027s limit. It has no effect while the organization is unlimited. The lower limit applies when max_events_per_month is also set. Null removes it.",
+            "format": "int32"
           }
         }
       },
@@ -14958,6 +14968,12 @@
               "null",
               "integer"
             ]
+          },
+          "max_events_percent": {
+            "type": [
+              "null",
+              "integer"
+            ]
           }
         },
         "description": "A class the tracks changes (i.e. the Delta) for a particular TEntityType."
@@ -16098,6 +16114,14 @@
               "integer"
             ],
             "description": "The most events this project can save each month, or null when only the organization\u0027s limit applies.",
+            "format": "int32"
+          },
+          "max_events_percent": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "The most events this project can save each month as a percentage of the organization\u0027s limit, or null for no such limit.",
             "format": "int32"
           },
           "environments": {

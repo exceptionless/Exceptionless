@@ -337,7 +337,7 @@ public class UsageService : IAssistantUsageRecorder
                     int maxEventsPerMonth = await GetMaxEventsPerMonthAsync(context);
 
                     var usage = project.GetUsage(bucketUtc);
-                    usage.Limit = GetProjectEventLimit(project.MaxEventsPerMonth, maxEventsPerMonth);
+                    usage.Limit = GetProjectEventLimit(project.MaxEventsPerMonth, project.MaxEventsPercent, maxEventsPerMonth);
                     usage.Total += bucketTotal?.Value ?? 0;
                     usage.Blocked += bucketBlocked?.Value ?? 0;
                     usage.Discarded += bucketDiscarded?.Value ?? 0;
@@ -455,10 +455,14 @@ public class UsageService : IAssistantUsageRecorder
     }
 
     /// <summary>
-    /// Gets the lower of a project's own monthly limit and its organization's, which is negative when unlimited.
+    /// Gets the lowest of a project's own monthly limits and its organization's, which is negative when unlimited.
     /// </summary>
-    public static int GetProjectEventLimit(int? projectLimit, int organizationLimit)
+    public static int GetProjectEventLimit(int? projectLimit, int? projectPercent, int organizationLimit)
     {
+        // Round up so that a small percentage of a small plan still accepts events.
+        if (projectPercent is { } percent && organizationLimit > 0)
+            organizationLimit = (int)(((long)organizationLimit * percent + 99) / 100);
+
         return projectLimit is { } limit && (organizationLimit < 0 || limit < organizationLimit) ? limit : organizationLimit;
     }
 

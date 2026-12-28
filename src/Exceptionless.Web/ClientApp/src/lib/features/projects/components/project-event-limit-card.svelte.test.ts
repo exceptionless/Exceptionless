@@ -16,13 +16,15 @@ describe('ProjectEventLimitCard', () => {
     });
 
     it.each([
-        { current: undefined, entered: '2500', expected: 2500 },
-        { current: 2500, entered: '', expected: null }
-    ])('saves $expected when "$entered" is entered', async ({ current, entered, expected }) => {
+        { current: undefined, entered: '2500', expected: 2500, label: 'Maximum events per month', property: 'max_events_per_month' },
+        { current: 2500, entered: '', expected: null, label: 'Maximum events per month', property: 'max_events_per_month' },
+        { current: undefined, entered: '25', expected: 25, label: "Maximum percentage of the organization's events", property: 'max_events_percent' },
+        { current: 25, entered: '', expected: null, label: "Maximum percentage of the organization's events", property: 'max_events_percent' }
+    ])('saves $property as $expected when "$entered" is entered', async ({ current, entered, expected, label, property }) => {
         // Arrange
         const user = userEvent.setup();
-        render(ProjectEventLimitCard, { project: { id: 'project-id', max_events_per_month: current } as ViewProject });
-        const input = screen.getByLabelText('Maximum events per month');
+        render(ProjectEventLimitCard, { project: { id: 'project-id', [property]: current } as unknown as ViewProject });
+        const input = screen.getByLabelText(label);
 
         // Act
         await user.clear(input);
@@ -33,7 +35,7 @@ describe('ProjectEventLimitCard', () => {
         await user.click(screen.getByRole('button', { name: 'Save event limit' }));
 
         // Assert
-        await waitFor(() => expect(mutateAsync).toHaveBeenCalledWith({ max_events_per_month: expected }));
+        await waitFor(() => expect(mutateAsync).toHaveBeenCalledWith({ max_events_per_month: null, max_events_percent: null, [property]: expected }));
     });
 
     it('follows changes made elsewhere after a save', async () => {

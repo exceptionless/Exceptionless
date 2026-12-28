@@ -118,6 +118,14 @@ public static class ProjectExtensions
             .ToList();
     }
 
+    /// <summary>
+    /// Whether the project has its own event limit, even if it has no effect because the organization is unlimited.
+    /// </summary>
+    public static bool HasEventLimit(this Project project)
+    {
+        return project.MaxEventsPerMonth is not null || project.MaxEventsPercent is not null;
+    }
+
     public static UsageInfo GetCurrentUsage(this Project project, TimeProvider timeProvider)
     {
         return project.GetUsage(timeProvider.GetUtcNow().UtcDateTime);
