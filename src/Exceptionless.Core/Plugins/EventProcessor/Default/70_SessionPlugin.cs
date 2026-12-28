@@ -50,7 +50,7 @@ public sealed class SessionPlugin : EventProcessorPluginBase
             .OrderBy(c => c.Event.Date)
             .GroupBy(c => (ProjectId: c.Project.Id, SessionId: c.Event.GetSessionId()!))
             .ToList();
-        if (sessions.Count == 0)
+        if (sessions.Count is 0)
             return;
 
         foreach (var session in sessions)
@@ -143,7 +143,7 @@ public sealed class SessionPlugin : EventProcessorPluginBase
             .Where(g => !String.IsNullOrEmpty(g.Key.Identity))
             .Select(g => (Contexts: g, CacheKey: GetIdentitySessionIdCacheKey(g.First().Project.Id, g.Key.Identity!, g.Key.Environment)))
             .ToList();
-        if (identityGroups.Count == 0)
+        if (identityGroups.Count is 0)
             return;
 
         var identitySessionIds = await GetSessionValuesAsync(identityGroups.Select(g => g.CacheKey).ToList(), _sessionTimeout);
@@ -343,7 +343,7 @@ public sealed class SessionPlugin : EventProcessorPluginBase
             _logger.LogError(context.Exception, "Unable to assign session start event to a stack: {Message}", context.ErrorMessage);
 
         startEventContexts.RemoveAll(c => c.HasError);
-        if (startEventContexts.Count == 0)
+        if (startEventContexts.Count is 0)
             return failedSessionIds;
 
         if (_updateStats.Enabled)
@@ -351,7 +351,7 @@ public sealed class SessionPlugin : EventProcessorPluginBase
 
         var savedEventIds = await AddSessionStartEventsAsync(startEventContexts.Select(c => c.Event).ToList());
         startEventContexts.RemoveAll(c => !savedEventIds.Contains(c.Event.Id));
-        if (startEventContexts.Count == 0)
+        if (startEventContexts.Count is 0)
             return failedSessionIds;
 
         // Remember the start events before anything else can fail. A session without a known start event gets another one.
@@ -402,7 +402,7 @@ public sealed class SessionPlugin : EventProcessorPluginBase
                 _logger.LogError(ex, "Unable to save session start event: {Message}", ex.Message);
 
                 // Several failures mean that Elasticsearch is not working. Waiting for the rest could take longer than the queue holds this post for us. An invalid event says nothing about the others.
-                if (ex is not MiniValidatorException && ++failures == MaxStartEventSaveFailures)
+                if (ex is not MiniValidatorException && ++failures is MaxStartEventSaveFailures)
                     break;
 
                 continue;
@@ -437,7 +437,7 @@ public sealed class SessionPlugin : EventProcessorPluginBase
     private async Task<IReadOnlyDictionary<(string ProjectId, string SessionId), string>> UpdateSessionStartEventsAsync(IReadOnlyCollection<SessionActivity> sessions)
     {
         var sessionStartEventIds = new Dictionary<(string ProjectId, string SessionId), string>();
-        if (sessions.Count == 0)
+        if (sessions.Count is 0)
             return sessionStartEventIds;
 
         var cachedEventIds = await GetSessionValuesAsync(sessions.Select(s => GetSessionStartEventIdCacheKey(s.ProjectId, s.SessionId)).ToList(), TimeSpan.FromDays(1));
@@ -451,7 +451,7 @@ public sealed class SessionPlugin : EventProcessorPluginBase
             activities.Add(new SessionStartActivity(eventId, session.LastActivityUtc, session.HasEnded));
         }
 
-        if (activities.Count == 0)
+        if (activities.Count is 0)
             return sessionStartEventIds;
 
         IReadOnlySet<string> updatedEventIds;
