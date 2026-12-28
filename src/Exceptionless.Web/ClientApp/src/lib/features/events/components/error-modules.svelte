@@ -64,7 +64,7 @@
 </script>
 
 {#snippet sortableHead(column: SortColumn, label: string)}
-    {@const direction = sortColumn === column ? sortDirection : undefined}
+    {const direction = $derived(sortColumn === column ? sortDirection : undefined)}
     <Table.Head aria-sort={direction} class="px-0">
         <Button onclick={() => sortBy(column)} size="sm" variant="ghost">
             {label}
