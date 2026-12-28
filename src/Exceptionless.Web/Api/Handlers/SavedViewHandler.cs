@@ -901,16 +901,8 @@ public partial class SavedViewHandler(
 
     private async Task<IReadOnlyCollection<PredefinedSavedViewDefinition>> GetPredefinedSavedViewsAsync()
     {
-        // Every saved view request needs these definitions, so read all view types with one query.
-        var results = await repository.FindAsync(
-            q => q.Organization(PredefinedSavedViewsDataSeed.SystemOrganizationId).SortAscending(view => view.Name),
-            o => o.PageLimit(1000 * NewSavedView.ValidViewTypes.Length));
-        var savedViewsByViewType = results.Documents.Where(view => view.UserId is null).ToLookup(view => view.ViewType, StringComparer.Ordinal);
-
-        return NewSavedView.ValidViewTypes
-            .SelectMany(viewType => savedViewsByViewType[viewType])
-            .Select(savedView => ToPredefinedSavedView(savedView, GetPredefinedKey(savedView)))
-            .ToList();
+        var results = await repository.GetSystemPredefinedAsync(o => o.PageLimit(MaxViewsPerOrganization));
+        return results.Documents.Select(savedView => ToPredefinedSavedView(savedView, GetPredefinedKey(savedView))).ToList();
     }
 
     private async Task DeleteSystemPredefinedSavedViewAsync(SavedView source)
@@ -924,10 +916,10 @@ public partial class SavedViewHandler(
             await repository.RemoveAsync(existing.Id, o => o.ImmediateConsistency());
     }
 
-    private async Task<List<SavedView>> GetSystemPredefinedSavedViewsAsync(string viewType)
+    private async Task<IReadOnlyCollection<SavedView>> GetSystemPredefinedSavedViewsAsync(string viewType)
     {
-        var results = await repository.GetByViewAsync(PredefinedSavedViewsDataSeed.SystemOrganizationId, viewType, o => o.PageLimit(1000));
-        return results.Documents.Where(view => view.UserId is null).ToList();
+        var results = await repository.GetSystemPredefinedAsync(viewType, o => o.PageLimit(MaxViewsPerOrganization));
+        return results.Documents;
     }
 
     private static PredefinedSavedViewDefinition ToPredefinedSavedView(SavedView savedView, string key)

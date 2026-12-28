@@ -1,5 +1,6 @@
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Repositories.Configuration;
+using Exceptionless.Core.Seed;
 using Exceptionless.Core.Validation;
 using Foundatio.Repositories;
 using Foundatio.Repositories.Models;
@@ -40,6 +41,24 @@ public class SavedViewRepository : RepositoryOwnedByOrganization<SavedView>, ISa
             .FieldOr(g => g
                 .FieldEmpty(e => e.UserId!)
                 .FieldEquals(e => e.UserId!, userId)), options);
+    }
+
+    public Task<FindResults<SavedView>> GetSystemPredefinedAsync(CommandOptionsDescriptor<SavedView>? options = null)
+    {
+        return FindAsync(q => q
+            .Organization(PredefinedSavedViewsDataSeed.SystemOrganizationId)
+            .FieldEmpty(e => e.UserId!)
+            .SortAscending(e => e.ViewType)
+            .SortAscending(e => e.Name), options);
+    }
+
+    public Task<FindResults<SavedView>> GetSystemPredefinedAsync(string viewType, CommandOptionsDescriptor<SavedView>? options = null)
+    {
+        return FindAsync(q => q
+            .Organization(PredefinedSavedViewsDataSeed.SystemOrganizationId)
+            .FieldEquals(e => e.ViewType, viewType)
+            .FieldEmpty(e => e.UserId!)
+            .SortAscending(e => e.Name), options);
     }
 
     public Task<FindResults<SavedView>> GetPredefinedForForceUpdateAsync(
