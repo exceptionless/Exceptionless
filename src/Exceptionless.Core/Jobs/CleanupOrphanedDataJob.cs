@@ -102,13 +102,13 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
                 .AddAggregation("terms_parent_id", a => a.Terms(c => c.Field(parentId).Include(new TermsInclude(batchNumber, buckets)).Size(batchSize * 2))), $"listing {parentType} IDs");
 
             string[] parentIds = parentIdTerms.Aggregations?.GetStringTerms("terms_parent_id")?.Buckets.Select(b => b.Key.ToString()!).ToArray() ?? [];
-            if (parentIds.Length == 0)
+            if (parentIds.Length is 0)
                 continue;
 
             totalParents += parentIds.Length;
 
             string[] missingParentIds = await GetMissingIdsAsync<T>(index, parentIds);
-            if (missingParentIds.Length == 0)
+            if (missingParentIds.Length is 0)
             {
                 _logger.LogInformation("{BatchNumber}/{BatchCount}: Did not find any missing {ParentType} out of {ParentCount}", batchNumber, buckets, parentType, parentIds.Length);
                 continue;
@@ -138,13 +138,13 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
     {
         // An empty ID names no parent and Elasticsearch rejects a multi-get without documents. Those events are kept.
         ids = ids.Where(id => !String.IsNullOrEmpty(id)).ToArray();
-        if (ids.Length == 0)
+        if (ids.Length is 0)
             return [];
 
         var parents = await ReadDocumentsAsync<T>(index.Name, ids);
         var missingIds = parents.Where(p => !p.Found || p.Source!.IsDeleted).Select(p => p.Id).ToHashSet();
         string[] notFoundIds = parents.Where(p => !p.Found).Select(p => p.Id).ToArray();
-        if (notFoundIds.Length == 0)
+        if (notFoundIds.Length is 0)
             return [.. missingIds];
 
         // A reindex moves the alias before it copies the documents written since it started. Until that copy succeeds, only the previous index has them.
@@ -160,7 +160,7 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
                 continue;
 
             string[] keptIds = (await ReadDocumentsAsync<T>(version.Name, notFoundIds)).Where(p => p.Found && !p.Source!.IsDeleted).Select(p => p.Id).ToArray();
-            if (keptIds.Length == 0)
+            if (keptIds.Length is 0)
                 continue;
 
             missingIds.ExceptWith(keptIds);
