@@ -51,6 +51,10 @@ public static class ConfigurationExtensions
     /// </summary>
     public static string? GetNativeConnectionString(this IConfiguration config, string provider, Dictionary<string, string?> inline)
     {
+        ArgumentNullException.ThrowIfNull(config);
+        ArgumentNullException.ThrowIfNull(provider);
+        ArgumentNullException.ThrowIfNull(inline);
+
         var named = config.GetConnectionString(provider).ParseConnectionString(defaultKey: "server");
         string? inlineNative = JoinNativeConnectionString(inline, out bool isInlineServer);
         string? namedNative = JoinNativeConnectionString(named, out _);
@@ -62,8 +66,9 @@ public static class ConfigurationExtensions
         if (namedNative is null || !namedNative.Contains('='))
             return inlineNative;
 
-        inline.AddRange(named);
-        return JoinNativeConnectionString(inline, out _);
+        var combined = new Dictionary<string, string?>(inline, inline.Comparer);
+        combined.AddRange(named);
+        return JoinNativeConnectionString(combined, out _);
     }
 
     // The key=value parser splits a native value at its first single "=" and unescapes any "==" before it,

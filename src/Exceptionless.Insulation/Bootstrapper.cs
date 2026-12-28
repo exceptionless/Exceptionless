@@ -174,6 +174,7 @@ public class Bootstrapper
         try
         {
             var uri = new Uri(connectionString!);
+            // Setting the factory's Uri parses it, and throws when the driver can't use it.
             _ = new ConnectionFactory { Uri = uri };
 
             // The driver ignores a fragment, but an unescaped "#" in the password starts one that holds the "@" and the real host.
