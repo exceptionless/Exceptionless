@@ -1,4 +1,5 @@
 ﻿using Exceptionless.Core.Models;
+using Exceptionless.Core.Models.Data;
 using Exceptionless.Core.Pipeline;
 using Exceptionless.Core.Queues.Models;
 using Exceptionless.Core.Utility;
@@ -21,6 +22,12 @@ public class EventContext : ExtensibleObject, IPipelineContext
 
     public PersistentEvent Event { get; set; }
     public EventPostInfo? EventPostInfo { get; set; }
+
+    /// <summary>
+    /// The error converted from the event data, so later plugins don't have to convert it again.
+    /// </summary>
+    public Error? EventError { get; set; }
+
     public Stack? Stack { get; set; }
     public Project Project { get; set; }
     public Organization Organization { get; set; }

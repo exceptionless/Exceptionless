@@ -41,5 +41,7 @@ public sealed class SourceMapPlugin : EventProcessorPluginBase
         var result = await _sourceMapService.ProcessAsync(request, error);
         if (result.Modified)
             context.Event.SetError(error);
+
+        context.EventError = error;
     }
 }
