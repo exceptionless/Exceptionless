@@ -373,7 +373,7 @@ public class EventPostJobTests : IntegrationTestsBase
         // Act
         await _job.RunAsync(TestCancellationToken);
         var failedStats = await _eventQueue.GetQueueStatsAsync();
-        TimeProvider.Advance(TimeSpan.FromMinutes(1));
+        await AdvanceUntilPostIsRequeuedAsync();
         await _job.RunAsync(TestCancellationToken);
         await RefreshDataAsync();
 
@@ -861,6 +861,20 @@ public class EventPostJobTests : IntegrationTestsBase
             hasFailed = true;
             throw new InvalidOperationException("Simulated save failure");
         });
+    }
+
+    private async Task AdvanceUntilPostIsRequeuedAsync()
+    {
+        // The queue starts the retry delay on a background task, so the clock can advance before the delay is registered.
+        // Within the timeout the clock moves less than 7 hours, so reference ids, which are kept for a day, do not expire.
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestCancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(10));
+
+        while ((await _eventQueue.GetQueueStatsAsync()).Queued == 0)
+        {
+            TimeProvider.Advance(TimeSpan.FromMinutes(1));
+            await Task.Delay(TimeSpan.FromMilliseconds(25), timeout.Token);
+        }
     }
 
     private PersistentEvent GenerateLogEvent(string? referenceId, string? message = null)
