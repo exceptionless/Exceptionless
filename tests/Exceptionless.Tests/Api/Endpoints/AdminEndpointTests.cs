@@ -10,6 +10,7 @@ using Exceptionless.Core.Repositories;
 using Exceptionless.Core.Repositories.Configuration;
 using Exceptionless.Core.Services;
 using Exceptionless.Core.Utility;
+using Exceptionless.Core.Validation;
 using Exceptionless.Tests.Extensions;
 using Exceptionless.Tests.Utility;
 using Exceptionless.Web.Api.Handlers;
@@ -17,11 +18,14 @@ using Exceptionless.Web.Api.Results;
 using Exceptionless.Web.Models.Admin;
 using Foundatio.Caching;
 using Foundatio.Jobs;
+using Foundatio.Messaging;
 using Foundatio.Queues;
 using Foundatio.Repositories;
 using Foundatio.Repositories.Migrations;
 using Foundatio.Repositories.Models;
 using Foundatio.Repositories.Utility;
+using Foundatio.Resilience;
+using Foundatio.Serializer;
 using Foundatio.Storage;
 using Moq;
 using Xunit;
@@ -413,9 +417,10 @@ public class AdminEndpointTests : IntegrationTestsBase
         var cache = new Mock<ICacheClient>(MockBehavior.Strict);
         cache.Setup(c => c.GetAsync<SystemSettings?>(It.IsAny<string>())).ThrowsAsync(unavailable);
         cache.Setup(c => c.AddAsync(It.IsAny<string>(), It.IsAny<SystemSettings?>(), It.IsAny<TimeSpan?>())).ThrowsAsync(unavailable);
-        var services = GetService<IServiceProvider>();
-        using var configuration = ActivatorUtilities.CreateInstance<ExceptionlessElasticConfiguration>(services, cache.Object);
-        var repository = ActivatorUtilities.CreateInstance<SystemSettingsRepository>(services, configuration);
+        var options = GetService<AppOptions>();
+        using var configuration = new ExceptionlessElasticConfiguration(options, GetService<IQueue<WorkItemData>>(), cache.Object, GetService<IMessageBus>(), GetService<IServiceProvider>(),
+            GetService<ITextSerializer>(), TimeProvider, GetService<IResiliencePolicyProvider>(), Log);
+        var repository = new SystemSettingsRepository(configuration, GetService<MiniValidationValidator>(), options);
 
         // Act
         var settings = await repository.GetCurrentAsync();
