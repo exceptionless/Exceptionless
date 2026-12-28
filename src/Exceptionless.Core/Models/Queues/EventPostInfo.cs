@@ -1,6 +1,4 @@
-﻿using System.Text.Json.Serialization;
-
-namespace Exceptionless.Core.Queues.Models;
+﻿namespace Exceptionless.Core.Queues.Models;
 
 public record EventPostInfo
 {
@@ -26,8 +24,7 @@ public record EventPost : EventPostInfo
     public string FilePath { get; set; } = null!;
 
     /// <summary>
-    /// The queue delivered this post before, but it was not completed.
+    /// The events of this post failed before, in this post or in the post they were split from.
     /// </summary>
-    [JsonIgnore]
     public bool IsRetry { get; set; }
 }

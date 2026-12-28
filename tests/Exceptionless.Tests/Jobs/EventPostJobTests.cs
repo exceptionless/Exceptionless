@@ -258,6 +258,50 @@ public class EventPostJobTests : IntegrationTestsBase
     }
 
     [Fact]
+    public async Task RunAsync_BatchFails_MarksSplitEventsAsRetry()
+    {
+        // Arrange
+        await EnqueueEventPostAsync([GenerateEvent(type: Event.KnownTypes.Log), GenerateEvent(type: Event.KnownTypes.Log)]);
+        using var handler = _eventRepository.DocumentsAdding.AddSyncHandler((_, _) => throw new InvalidOperationException("Simulated failure"));
+
+        // Act
+        await _job.RunAsync(TestCancellationToken);
+        var entry = await _eventQueue.DequeueAsync(TestCancellationToken);
+
+        // Assert
+        Assert.NotNull(entry);
+        // The Redis queue stores the post as JSON.
+        var storedPost = _serializer.Deserialize<EventPost>(_serializer.SerializeToBytes(entry.Value));
+        Assert.True(storedPost?.IsRetry);
+    }
+
+    [Fact]
+    public async Task RunAsync_SavingTakesLongerThanQueueTimeout_DoesNotDeliverPostAgain()
+    {
+        // Arrange
+        TimeProvider.SetUtcNow(TimeProvider.GetUtcNow());
+        await EnqueueEventPostAsync(GenerateEvent(type: Event.KnownTypes.Log));
+        using var savingHandler = _eventRepository.DocumentsAdding.AddHandler(async (_, _) =>
+        {
+            for (int minute = 0; minute < 6; minute++)
+            {
+                var renewed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                using var renewedHandler = _eventQueue.LockRenewed.AddSyncHandler((_, _) => renewed.TrySetResult());
+                TimeProvider.Advance(TimeSpan.FromMinutes(1));
+                await renewed.Task.WaitAsync(TimeSpan.FromSeconds(5), TestCancellationToken);
+            }
+        });
+
+        // Act
+        await _job.RunAsync(TestCancellationToken);
+        var stats = await _eventQueue.GetQueueStatsAsync();
+
+        // Assert
+        Assert.Equal(1, stats.Completed);
+        Assert.Equal(0, stats.Abandoned);
+    }
+
+    [Fact]
     public async Task RunAsync_RecordingUsageFails_DoesNotSaveEventsTwice()
     {
         // Arrange
