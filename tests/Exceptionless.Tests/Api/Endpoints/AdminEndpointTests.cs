@@ -7,6 +7,7 @@ using Exceptionless.Core.Billing;
 using Exceptionless.Core.Migrations;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Repositories;
+using Exceptionless.Core.Repositories.Configuration;
 using Exceptionless.Core.Services;
 using Exceptionless.Core.Utility;
 using Exceptionless.Tests.Extensions;
@@ -22,6 +23,7 @@ using Foundatio.Repositories.Migrations;
 using Foundatio.Repositories.Models;
 using Foundatio.Repositories.Utility;
 using Foundatio.Storage;
+using Moq;
 using Xunit;
 
 namespace Exceptionless.Tests.Api.Endpoints;
@@ -400,6 +402,28 @@ public class AdminEndpointTests : IntegrationTestsBase
         Assert.Null(settings);
         Assert.Null(cachedSettings);
         Assert.Equal(0, writesWhenCached);
+    }
+
+    [Fact]
+    public async Task GetCurrentAsync_CacheUnavailable_ReturnsSavedSettings()
+    {
+        // Arrange
+        await GetService<SystemSettingsService>().UpdateAsync(TestConstants.UserId, s => s.EventSubmissionEnabled = false);
+        var unavailable = new InvalidOperationException("Cache unavailable");
+        var cache = new Mock<ICacheClient>(MockBehavior.Strict);
+        cache.Setup(c => c.GetAsync<SystemSettings?>(It.IsAny<string>())).ThrowsAsync(unavailable);
+        cache.Setup(c => c.AddAsync(It.IsAny<string>(), It.IsAny<SystemSettings?>(), It.IsAny<TimeSpan?>())).ThrowsAsync(unavailable);
+        var services = GetService<IServiceProvider>();
+        using var configuration = ActivatorUtilities.CreateInstance<ExceptionlessElasticConfiguration>(services, cache.Object);
+        var repository = ActivatorUtilities.CreateInstance<SystemSettingsRepository>(services, configuration);
+
+        // Act
+        var settings = await repository.GetCurrentAsync();
+
+        // Assert
+        Assert.NotNull(settings);
+        Assert.False(settings.EventSubmissionEnabled);
+        cache.VerifyAll();
     }
 
     [Fact]

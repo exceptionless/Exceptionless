@@ -35,7 +35,15 @@ public sealed class SystemSettingsRepository : RepositoryBase<SystemSettings>, I
         var settings = await GetByIdAsync(SystemSettings.DefaultId, o => o.Cache(false));
 
         // Only add: when somebody saved settings in the meantime, the entry already holds newer ones.
-        await Cache.AddAsync(CurrentCacheKey, settings, _currentCacheExpiration);
+        try
+        {
+            await Cache.AddAsync(CurrentCacheKey, settings, _currentCacheExpiration);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error caching system settings: {Message}", ex.Message);
+        }
+
         return settings;
     }
 
