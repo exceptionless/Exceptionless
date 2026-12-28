@@ -861,7 +861,7 @@ public sealed class EventPipelineTests : IntegrationTestsBase
         var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
         var project = _projectData.GenerateSampleProject();
         var lockProvider = new Mock<ILockProvider>();
-        var action = ActivatorUtilities.CreateInstance<AssignToStackAction>(GetService<IServiceProvider>(), lockProvider.Object);
+        var action = new AssignToStackAction(_stackRepository, GetService<FormattingPluginManager>(), GetService<IMessagePublisher>(), GetService<AppOptions>(), lockProvider.Object, Log);
         var contexts = Enumerable.Range(0, 3)
             .Select(_ => _eventData.GenerateEvent(organizationId: organization.Id, projectId: project.Id, occurrenceDate: TimeProvider.GetUtcNow(), generateTags: false, generateData: false, type: Event.KnownTypes.Log, source: "locked"))
             .Select(ev => new EventContext(ev, organization, project))
@@ -890,7 +890,7 @@ public sealed class EventPipelineTests : IntegrationTestsBase
             await Task.Yield();
             throw new DocumentException("Elasticsearch is not available");
         });
-        var action = ActivatorUtilities.CreateInstance<AssignToStackAction>(GetService<IServiceProvider>(), repository.Object);
+        var action = new AssignToStackAction(repository.Object, GetService<FormattingPluginManager>(), GetService<IMessagePublisher>(), GetService<AppOptions>(), GetService<ILockProvider>(), Log);
         var contexts = Enumerable.Range(0, 40)
             .Select(i => _eventData.GenerateEvent(organizationId: organization.Id, projectId: project.Id, occurrenceDate: TimeProvider.GetUtcNow(), generateTags: false, generateData: false, type: Event.KnownTypes.Log, source: $"source-{i}"))
             .Select(ev => new EventContext(ev, organization, project))
