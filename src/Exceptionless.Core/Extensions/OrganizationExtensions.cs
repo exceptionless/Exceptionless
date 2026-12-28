@@ -60,7 +60,7 @@ public static class OrganizationExtensions
     /// </summary>
     public static async Task<IReadOnlySet<string>> GetOrganizationIdsOverRequestLimitAsync(IReadOnlyCollection<string> organizationIds, ICacheClient cacheClient, int apiThrottleLimit, TimeProvider timeProvider)
     {
-        if (apiThrottleLimit == Int32.MaxValue || organizationIds.Count == 0)
+        if (apiThrottleLimit is Int32.MaxValue || organizationIds.Count is 0)
             return new HashSet<string>();
 
         long periodTicks = timeProvider.GetUtcNow().UtcDateTime.Floor(TimeSpan.FromMinutes(15)).Ticks;
