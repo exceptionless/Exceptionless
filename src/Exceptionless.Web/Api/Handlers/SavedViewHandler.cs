@@ -305,7 +305,7 @@ public partial class SavedViewHandler(
 
         foreach (var viewType in NewSavedView.ValidViewTypes)
         {
-            var existingViews = await GetSystemPredefinedSavedViewsAsync(viewType);
+            var existingViews = await repository.GetSystemPredefinedAsync(viewType);
             if (existingViews.Count > 0)
                 await repository.RemoveAsync(existingViews.Select(v => v.Id).ToList(), o => o.ImmediateConsistency());
         }
@@ -862,7 +862,7 @@ public partial class SavedViewHandler(
 
     private async Task<SavedView> UpsertSystemPredefinedSavedViewAsync(SavedView source)
     {
-        var existingPredefinedViews = await GetSystemPredefinedSavedViewsAsync(source.ViewType);
+        var existingPredefinedViews = await repository.GetSystemPredefinedAsync(source.ViewType);
         var key = GetPredefinedKey(source);
         var existing = existingPredefinedViews.FirstOrDefault(view => String.Equals(view.PredefinedKey, key, StringComparison.OrdinalIgnoreCase))
             ?? existingPredefinedViews.FirstOrDefault(view => String.IsNullOrWhiteSpace(view.PredefinedKey) && String.Equals(view.Slug, source.Slug, StringComparison.OrdinalIgnoreCase));
@@ -901,25 +901,19 @@ public partial class SavedViewHandler(
 
     private async Task<IReadOnlyCollection<PredefinedSavedViewDefinition>> GetPredefinedSavedViewsAsync()
     {
-        var results = await repository.GetSystemPredefinedAsync(o => o.PageLimit(MaxViewsPerOrganization));
-        return results.Documents.Select(savedView => ToPredefinedSavedView(savedView, GetPredefinedKey(savedView))).ToList();
+        var savedViews = await repository.GetSystemPredefinedAsync();
+        return savedViews.Select(savedView => ToPredefinedSavedView(savedView, GetPredefinedKey(savedView))).ToList();
     }
 
     private async Task DeleteSystemPredefinedSavedViewAsync(SavedView source)
     {
         var key = GetPredefinedKey(source);
-        var existingPredefinedViews = await GetSystemPredefinedSavedViewsAsync(source.ViewType);
+        var existingPredefinedViews = await repository.GetSystemPredefinedAsync(source.ViewType);
         var existing = existingPredefinedViews.FirstOrDefault(view => String.Equals(view.PredefinedKey, key, StringComparison.OrdinalIgnoreCase))
             ?? existingPredefinedViews.FirstOrDefault(view => String.IsNullOrWhiteSpace(view.PredefinedKey) && String.Equals(view.Slug, source.Slug, StringComparison.OrdinalIgnoreCase));
 
         if (existing is not null)
             await repository.RemoveAsync(existing.Id, o => o.ImmediateConsistency());
-    }
-
-    private async Task<IReadOnlyCollection<SavedView>> GetSystemPredefinedSavedViewsAsync(string viewType)
-    {
-        var results = await repository.GetSystemPredefinedAsync(viewType, o => o.PageLimit(MaxViewsPerOrganization));
-        return results.Documents;
     }
 
     private static PredefinedSavedViewDefinition ToPredefinedSavedView(SavedView savedView, string key)

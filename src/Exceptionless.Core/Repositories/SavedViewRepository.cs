@@ -43,22 +43,34 @@ public class SavedViewRepository : RepositoryOwnedByOrganization<SavedView>, ISa
                 .FieldEquals(e => e.UserId!, userId)), options);
     }
 
-    public Task<FindResults<SavedView>> GetSystemPredefinedAsync(CommandOptionsDescriptor<SavedView>? options = null)
+    public Task<IReadOnlyCollection<SavedView>> GetSystemPredefinedAsync()
     {
-        return FindAsync(q => q
+        return FindAllAsync(q => q
             .Organization(PredefinedSavedViewsDataSeed.SystemOrganizationId)
             .FieldEmpty(e => e.UserId!)
             .SortAscending(e => e.ViewType)
-            .SortAscending(e => e.Name), options);
+            .SortAscending(e => e.Name));
     }
 
-    public Task<FindResults<SavedView>> GetSystemPredefinedAsync(string viewType, CommandOptionsDescriptor<SavedView>? options = null)
+    public Task<IReadOnlyCollection<SavedView>> GetSystemPredefinedAsync(string viewType)
     {
-        return FindAsync(q => q
+        return FindAllAsync(q => q
             .Organization(PredefinedSavedViewsDataSeed.SystemOrganizationId)
             .FieldEquals(e => e.ViewType, viewType)
             .FieldEmpty(e => e.UserId!)
-            .SortAscending(e => e.Name), options);
+            .SortAscending(e => e.Name));
+    }
+
+    private async Task<IReadOnlyCollection<SavedView>> FindAllAsync(RepositoryQueryDescriptor<SavedView> query)
+    {
+        var savedViews = new List<SavedView>();
+        var results = await FindAsync(query, o => o.SearchAfterPaging().PageLimit(100));
+        do
+        {
+            savedViews.AddRange(results.Documents);
+        } while (await results.NextPageAsync());
+
+        return savedViews;
     }
 
     public Task<FindResults<SavedView>> GetPredefinedForForceUpdateAsync(
