@@ -20,6 +20,7 @@ public class MaxMindGeoIpService : IGeoIpService, IDisposable
     private readonly Lock _databaseLock = new();
     private DatabaseReader? _database;
     private DateTime _nextDatabaseCheckUtc = DateTime.MinValue;
+    private bool _isDisposed;
 
     public MaxMindGeoIpService(IFileStorage storage, TimeProvider timeProvider, ILoggerFactory loggerFactory)
     {
@@ -116,7 +117,7 @@ public class MaxMindGeoIpService : IGeoIpService, IDisposable
         }
     }
 
-    private bool IsDatabaseCheckDue() => _timeProvider.GetUtcNow().UtcDateTime >= _nextDatabaseCheckUtc;
+    private bool IsDatabaseCheckDue() => !_timeProvider.GetUtcNow().UtcDateTime.IsBefore(_nextDatabaseCheckUtc);
 
     private async Task<DatabaseReader?> LoadDatabaseAsync(CancellationToken cancellationToken)
     {
@@ -150,13 +151,24 @@ public class MaxMindGeoIpService : IGeoIpService, IDisposable
         lock (_databaseLock)
         {
             _database?.Dispose();
-            _database = database;
+            _database = null;
+
+            // The service can be disposed while the database is still loading.
+            if (_isDisposed)
+                database?.Dispose();
+            else
+                _database = database;
         }
     }
 
     public void Dispose()
     {
-        ReplaceDatabase(null);
+        lock (_databaseLock)
+        {
+            _isDisposed = true;
+            ReplaceDatabase(null);
+        }
+
         GC.SuppressFinalize(this);
     }
 }
