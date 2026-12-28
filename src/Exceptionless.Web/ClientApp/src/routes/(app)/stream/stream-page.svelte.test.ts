@@ -206,6 +206,25 @@ describe('Stream page', () => {
         expect(rows()).toContain('event-3');
     });
 
+    it('loads every 5 seconds while events arrive just under 5 seconds apart', async () => {
+        // Arrange
+        const waitForNextEvent = 4850;
+
+        // Act
+        for (const id of [3, 4, 5]) {
+            addEvent(id);
+            await notify(ChangeType.Added, id);
+            await settle(waitForNextEvent);
+        }
+
+        addEvent(6);
+        await notify(ChangeType.Added, 6);
+        await settle(400);
+
+        // Assert
+        expect(rows()).toEqual(['event-1', 'event-2', 'event-3', 'event-4', 'event-5', 'event-6']);
+    });
+
     it('keeps the same rows while paused', async () => {
         // Arrange
         addEvent(3);

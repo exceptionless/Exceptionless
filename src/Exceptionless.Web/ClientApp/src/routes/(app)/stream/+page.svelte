@@ -320,33 +320,35 @@
     }
 
     const LOAD_DELAY = 5000;
-    let waitingSince: number | undefined;
+    let steadyLoadInterval: ReturnType<typeof setInterval> | undefined;
     const debouncedLoadData = debounce(LOAD_DELAY, () => {
+        clearInterval(steadyLoadInterval);
+        steadyLoadInterval = undefined;
+
         // A new load would discard the one in progress, so a slow API would never show anything.
         if (client.isLoading) {
             debouncedLoadData();
             return;
         }
 
-        waitingSince = undefined;
         void loadData();
     });
 
     /** Loads events 5 seconds after the last notification, and every 5 seconds while notifications keep arriving. */
     function scheduleLoadData() {
+        // Start this timer first. When both are due at once, it stops the interval, so only one load runs.
         debouncedLoadData();
-
-        const now = Date.now();
-        waitingSince ??= now;
-        if (now - waitingSince >= LOAD_DELAY && !client.isLoading) {
-            waitingSince = now;
-            void loadData();
-        }
+        steadyLoadInterval ??= setInterval(() => {
+            if (!client.isLoading) {
+                void loadData();
+            }
+        }, LOAD_DELAY);
     }
 
     onDestroy(() => {
         loadDataRequestId++;
         debouncedLoadData.cancel();
+        clearInterval(steadyLoadInterval);
     });
     function onPersistentEventChanged(message: WebSocketMessageValue<'PersistentEventChanged'>) {
         if (message.id && message.change_type === ChangeType.Removed) {
