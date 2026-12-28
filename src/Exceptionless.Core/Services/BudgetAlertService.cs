@@ -52,7 +52,7 @@ public class BudgetAlertService(IQueue<WorkItemData> workItemQueue, ICacheClient
         var monthUtc = timeProvider.GetUtcNow().UtcDateTime.StartOfMonth();
         int currentEventCount = organization.GetUsage(monthUtc, timeProvider).Total;
         int threshold = organization.BudgetAlertThresholds.LastOrDefault(t => IsReached(currentEventCount, eventLimit, t));
-        if (threshold == 0)
+        if (threshold is 0)
             return null;
 
         var alert = new OrganizationBudgetAlert

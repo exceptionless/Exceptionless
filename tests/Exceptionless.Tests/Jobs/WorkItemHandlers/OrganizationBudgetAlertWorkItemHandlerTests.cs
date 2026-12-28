@@ -128,7 +128,7 @@ public class OrganizationBudgetAlertWorkItemHandlerTests : IntegrationTestsBase
         int attempts = 0;
         _mailer.OnOrganizationBudgetAlert = () =>
         {
-            if (++attempts == 3)
+            if (++attempts is 3)
                 throw new InvalidOperationException("Simulated mailer failure.");
 
             return Task.CompletedTask;
