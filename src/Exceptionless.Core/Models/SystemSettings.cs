@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.Text.Json.Serialization;
 using Exceptionless.Core.Attributes;
 using Exceptionless.Core.Messaging.Models;
 using Foundatio.Repositories.Models;
@@ -24,8 +25,9 @@ public sealed class SystemSettings : IIdentity, IHaveDates
     public SystemNotification? SystemNotification { get; set; }
 
     /// <summary>
-    /// Email domains that can't start a free trial. Null uses <see cref="Exceptionless.Core.Billing.TrialEmailAddress.DefaultBlockedDomains"/>.
+    /// Email domains that can't start a free trial. Null uses <see cref="Exceptionless.Core.Billing.TrialEmailAddress.DefaultBlockedDomains"/>. An empty list blocks no domains.
     /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
     public List<string>? TrialBlockedEmailDomains { get; set; }
 
     [ObjectId]

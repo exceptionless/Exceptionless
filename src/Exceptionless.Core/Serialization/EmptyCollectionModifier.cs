@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Reflection;
+using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 
 namespace Exceptionless.Core.Serialization;
@@ -16,6 +17,10 @@ public static class EmptyCollectionModifier
     {
         foreach (var property in typeInfo.Properties)
         {
+            // Some properties need to keep an empty collection because it means something else than null.
+            if (property.AttributeProvider?.GetCustomAttributes(typeof(JsonIgnoreAttribute), true) is [JsonIgnoreAttribute { Condition: JsonIgnoreCondition.Never }])
+                continue;
+
             // For properties typed as IEnumerable (but not string), check at compile time
             if (typeof(IEnumerable).IsAssignableFrom(property.PropertyType) && property.PropertyType != typeof(string))
             {
