@@ -926,10 +926,10 @@ public sealed class EventPipelineTests : IntegrationTestsBase
         var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
         var project = _projectData.GenerateSampleProject();
         var innerLockProvider = GetService<ILockProvider>();
-        int attempts = 0;
+        string lockedStack = $"new-stack:{project.Id}:{new[] { Event.KnownTypes.Log, "locked" }.ToSHA1()}";
         var lockProvider = new Mock<ILockProvider>();
         lockProvider.Setup(p => p.TryAcquireAsync(It.IsAny<string>(), It.IsAny<TimeSpan?>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
-            .Returns<string, TimeSpan?, bool, CancellationToken>((resource, expires, releaseOnDispose, cancellationToken) => Interlocked.Increment(ref attempts) == 1
+            .Returns<string, TimeSpan?, bool, CancellationToken>((resource, expires, releaseOnDispose, cancellationToken) => String.Equals(resource, lockedStack, StringComparison.Ordinal)
                 ? Task.FromResult<ILock?>(null)
                 : innerLockProvider.TryAcquireAsync(resource, expires, releaseOnDispose, cancellationToken));
         var action = ActivatorUtilities.CreateInstance<AssignToStackAction>(GetService<IServiceProvider>(), lockProvider.Object);
