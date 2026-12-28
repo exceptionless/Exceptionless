@@ -200,6 +200,7 @@ public class EventPostsJob : QueueJobBase<EventPost>
         var eventsToRetry = new List<PersistentEvent>();
         try
         {
+            // The pipeline records each result on its context, so the results are still available when it throws.
             await _eventPipeline.RunAsync(contexts);
             if (!isInternalProject && isDebugLogLevelEnabled)
             {
