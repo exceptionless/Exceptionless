@@ -6,11 +6,11 @@ using Exceptionless.Web.Api.Infrastructure;
 using Exceptionless.Web.Api.Results;
 using Exceptionless.Web.Models;
 using Exceptionless.Web.Utility;
-using Foundatio.Mediator;
-using HttpIResult = Microsoft.AspNetCore.Http.IResult;
-using Microsoft.AspNetCore.Mvc;
-using SavedViewMessages = Exceptionless.Web.Api.Messages;
 using Exceptionless.Web.Utility.OpenApi;
+using Foundatio.Mediator;
+using Microsoft.AspNetCore.Mvc;
+using HttpIResult = Microsoft.AspNetCore.Http.IResult;
+using SavedViewMessages = Exceptionless.Web.Api.Messages;
 
 namespace Exceptionless.Web.Api.Endpoints;
 
@@ -28,13 +28,16 @@ public static class SavedViewEndpoints
         .Produces<IReadOnlyCollection<ViewSavedView>>()
         .ProducesProblem(StatusCodes.Status404NotFound)
         .WithSummary("Get by organization")
-        .WithMetadata(new EndpointDocumentation {
-            ParameterDescriptions = new() {
+        .WithMetadata(new EndpointDocumentation
+        {
+            ParameterDescriptions = new()
+            {
                 ["organizationId"] = "The identifier of the organization.",
                 ["page"] = "The page parameter is used for pagination. This value must be greater than 0.",
                 ["limit"] = "A limit on the number of objects to be returned. Limit can range between 1 and 100 items.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["404"] = "The organization could not be found.",
             }
         });
@@ -44,14 +47,17 @@ public static class SavedViewEndpoints
         .Produces<IReadOnlyCollection<ViewSavedView>>()
         .ProducesProblem(StatusCodes.Status404NotFound)
         .WithSummary("Get by organization and view")
-        .WithMetadata(new EndpointDocumentation {
-            ParameterDescriptions = new() {
+        .WithMetadata(new EndpointDocumentation
+        {
+            ParameterDescriptions = new()
+            {
                 ["organizationId"] = "The identifier of the organization.",
                 ["viewType"] = "The dashboard view type (events, issues, stream).",
                 ["page"] = "The page parameter is used for pagination. This value must be greater than 0.",
                 ["limit"] = "A limit on the number of objects to be returned. Limit can range between 1 and 100 items.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["404"] = "The organization could not be found.",
             }
         });
@@ -62,11 +68,14 @@ public static class SavedViewEndpoints
         .Produces<ViewSavedView>()
         .ProducesProblem(StatusCodes.Status404NotFound)
         .WithSummary("Get by id")
-        .WithMetadata(new EndpointDocumentation {
-            ParameterDescriptions = new() {
+        .WithMetadata(new EndpointDocumentation
+        {
+            ParameterDescriptions = new()
+            {
                 ["id"] = "The identifier of the saved view.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["404"] = "The saved view could not be found.",
             }
         });
@@ -80,13 +89,16 @@ public static class SavedViewEndpoints
         .ProducesProblem(StatusCodes.Status404NotFound)
         .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
         .WithSummary("Update the current user's saved view default")
-        .WithMetadata(new EndpointDocumentation {
+        .WithMetadata(new EndpointDocumentation
+        {
             RequestBodyDescription = "The personal saved view default. A null saved view identifier clears the preference.",
             RequestBodyRequired = true,
-            ParameterDescriptions = new() {
+            ParameterDescriptions = new()
+            {
                 ["organizationId"] = "The identifier of the organization.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["200"] = "The personal saved view default was updated.",
                 ["409"] = "The saved view preferences could not be updated due to a concurrent request.",
                 ["404"] = "The organization could not be found.",
@@ -104,14 +116,17 @@ public static class SavedViewEndpoints
         .ProducesProblem(StatusCodes.Status404NotFound)
         .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
         .WithSummary("Update the current user's saved view order")
-        .WithMetadata(new EndpointDocumentation {
+        .WithMetadata(new EndpointDocumentation
+        {
             RequestBodyDescription = "The ordered saved view identifiers for one dashboard section. An empty list resets the section to alphabetical order.",
             RequestBodyRequired = true,
-            ParameterDescriptions = new() {
+            ParameterDescriptions = new()
+            {
                 ["organizationId"] = "The identifier of the organization.",
                 ["viewType"] = "The dashboard view type (events, sessions, stacks, or stream).",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["200"] = "The personal saved view order was updated.",
                 ["400"] = "The request body is malformed or omits the saved view identifiers.",
                 ["409"] = "The saved view preferences could not be updated due to a concurrent request.",
@@ -128,13 +143,16 @@ public static class SavedViewEndpoints
         .ProducesProblem(StatusCodes.Status404NotFound)
         .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
         .WithSummary("Update the organization's saved view default")
-        .WithMetadata(new EndpointDocumentation {
+        .WithMetadata(new EndpointDocumentation
+        {
             RequestBodyDescription = "The shared saved view default. A null saved view identifier clears the preference.",
             RequestBodyRequired = true,
-            ParameterDescriptions = new() {
+            ParameterDescriptions = new()
+            {
                 ["organizationId"] = "The identifier of the organization.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["200"] = "The organization saved view default was updated.",
                 ["404"] = "The organization could not be found.",
                 ["422"] = "The saved view is private or is not accessible in this organization.",
@@ -152,12 +170,15 @@ public static class SavedViewEndpoints
         .ProducesProblem(StatusCodes.Status409Conflict)
         .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
         .WithSummary("Create")
-        .WithMetadata(new EndpointDocumentation {
+        .WithMetadata(new EndpointDocumentation
+        {
             RequestBodyDescription = "The saved view.",
-            ParameterDescriptions = new() {
+            ParameterDescriptions = new()
+            {
                 ["organizationId"] = "The identifier of the organization.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["201"] = "Created",
                 ["400"] = "An error occurred while creating the saved view.",
                 ["409"] = "The saved view already exists.",
@@ -169,11 +190,14 @@ public static class SavedViewEndpoints
         .Produces<IReadOnlyCollection<ViewSavedView>>()
         .ProducesProblem(StatusCodes.Status404NotFound)
         .WithSummary("Create or update predefined saved views")
-        .WithMetadata(new EndpointDocumentation {
-            ParameterDescriptions = new() {
+        .WithMetadata(new EndpointDocumentation
+        {
+            ParameterDescriptions = new()
+            {
                 ["organizationId"] = "The identifier of the organization.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["200"] = "The predefined saved views were created or updated.",
                 ["404"] = "The organization could not be found.",
             }
@@ -184,8 +208,10 @@ public static class SavedViewEndpoints
         .RequireAuthorization(AuthorizationRoles.GlobalAdminPolicy)
         .Produces<IReadOnlyCollection<PredefinedSavedViewDefinition>>()
         .WithSummary("Get global predefined saved views as seed JSON")
-        .WithMetadata(new EndpointDocumentation {
-            ResponseDescriptions = new() {
+        .WithMetadata(new EndpointDocumentation
+        {
+            ResponseDescriptions = new()
+            {
                 ["200"] = "The current predefined saved views.",
             }
         });
@@ -196,11 +222,14 @@ public static class SavedViewEndpoints
         .Produces<IReadOnlyCollection<PredefinedSavedViewDefinition>>()
         .ProducesProblem(StatusCodes.Status404NotFound)
         .WithSummary("Get an organization's saved views exported as predefined definitions")
-        .WithMetadata(new EndpointDocumentation {
-            ParameterDescriptions = new() {
+        .WithMetadata(new EndpointDocumentation
+        {
+            ParameterDescriptions = new()
+            {
                 ["organizationId"] = "The identifier of the organization to export from.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["200"] = "The organization's saved views as predefined definitions.",
                 ["404"] = "The organization could not be found.",
             }
@@ -212,9 +241,11 @@ public static class SavedViewEndpoints
         .RequireAuthorization(AuthorizationRoles.GlobalAdminPolicy)
         .Produces<IReadOnlyCollection<PredefinedSavedViewDefinition>>()
         .WithSummary("Replace all predefined saved views with the provided definitions")
-        .WithMetadata(new EndpointDocumentation {
+        .WithMetadata(new EndpointDocumentation
+        {
             RequestBodyDescription = "The full set of predefined saved view definitions.",
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["200"] = "The predefined saved views were replaced.",
             }
         });
@@ -225,8 +256,10 @@ public static class SavedViewEndpoints
         .Produces<WorkInProgressResult>(StatusCodes.Status202Accepted)
         .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
         .WithSummary("Force update organization saved views that match a predefined saved view key")
-        .WithMetadata(new EndpointDocumentation {
-            ResponseDescriptions = new() {
+        .WithMetadata(new EndpointDocumentation
+        {
+            ResponseDescriptions = new()
+            {
                 ["202"] = "The predefined saved view force update was queued.",
                 ["422"] = "The predefined saved view definitions contain duplicate keys.",
             }
@@ -238,11 +271,14 @@ public static class SavedViewEndpoints
         .Produces<ViewSavedView>()
         .ProducesProblem(StatusCodes.Status404NotFound)
         .WithSummary("Save a saved view as a global predefined saved view")
-        .WithMetadata(new EndpointDocumentation {
-            ParameterDescriptions = new() {
+        .WithMetadata(new EndpointDocumentation
+        {
+            ParameterDescriptions = new()
+            {
                 ["id"] = "The identifier of the saved view to promote.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["200"] = "The predefined saved view was created or updated.",
                 ["404"] = "The saved view could not be found.",
             }
@@ -255,11 +291,14 @@ public static class SavedViewEndpoints
         .Produces(StatusCodes.Status204NoContent)
         .ProducesProblem(StatusCodes.Status404NotFound)
         .WithSummary("Delete a global predefined saved view")
-        .WithMetadata(new EndpointDocumentation {
-            ParameterDescriptions = new() {
+        .WithMetadata(new EndpointDocumentation
+        {
+            ParameterDescriptions = new()
+            {
                 ["id"] = "The identifier of the saved view whose predefined saved view should be deleted.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["204"] = "The predefined saved view was deleted.",
                 ["404"] = "The saved view could not be found.",
             }
@@ -274,13 +313,16 @@ public static class SavedViewEndpoints
         .ProducesProblem(StatusCodes.Status409Conflict)
         .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
         .WithSummary("Update")
-        .WithMetadata(new EndpointDocumentation {
+        .WithMetadata(new EndpointDocumentation
+        {
             RequestBodyDescription = "The changes",
             RequestBodyRequired = true,
-            ParameterDescriptions = new() {
+            ParameterDescriptions = new()
+            {
                 ["id"] = "The identifier of the saved view.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["400"] = "An error occurred while updating the saved view.",
                 ["404"] = "The saved view could not be found.",
             }
@@ -295,13 +337,16 @@ public static class SavedViewEndpoints
         .ProducesProblem(StatusCodes.Status409Conflict)
         .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
         .WithSummary("Update")
-        .WithMetadata(new EndpointDocumentation {
+        .WithMetadata(new EndpointDocumentation
+        {
             RequestBodyDescription = "The changes",
             RequestBodyRequired = true,
-            ParameterDescriptions = new() {
+            ParameterDescriptions = new()
+            {
                 ["id"] = "The identifier of the saved view.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["400"] = "An error occurred while updating the saved view.",
                 ["404"] = "The saved view could not be found.",
             }
@@ -314,11 +359,14 @@ public static class SavedViewEndpoints
         .ProducesProblem(StatusCodes.Status404NotFound)
         .ProducesProblem(StatusCodes.Status500InternalServerError)
         .WithSummary("Remove")
-        .WithMetadata(new EndpointDocumentation {
-            ParameterDescriptions = new() {
+        .WithMetadata(new EndpointDocumentation
+        {
+            ParameterDescriptions = new()
+            {
                 ["ids"] = "A comma-delimited list of saved view identifiers.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["202"] = "Accepted",
                 ["400"] = "One or more validation errors occurred.",
                 ["404"] = "One or more saved views were not found.",

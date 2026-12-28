@@ -1,4 +1,3 @@
-using System.Threading;
 using Exceptionless.Core.Services;
 using Foundatio.Lock;
 using Foundatio.Messaging;

@@ -1,11 +1,8 @@
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Utility;
 using Exceptionless.Tests.Extensions;
-using Exceptionless.Tests.Utility;
 using Exceptionless.Web.Api.Infrastructure;
-using Exceptionless.Web.Models;
 using Foundatio.Repositories.Models;
-using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Xunit;
 

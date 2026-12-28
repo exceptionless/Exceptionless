@@ -1,3 +1,4 @@
+using System.Reflection;
 using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Models.Data;
@@ -9,11 +10,9 @@ using Exceptionless.Core.Services;
 using Exceptionless.Core.Utility;
 using Exceptionless.Tests.Utility;
 using Foundatio.Queues;
-using McSherry.SemanticVersioning;
 using Foundatio.Repositories;
 using Foundatio.Repositories.Models;
-using System.Reflection;
-using Microsoft.Extensions.DependencyInjection;
+using McSherry.SemanticVersioning;
 using Xunit;
 using DataDictionary = Exceptionless.Core.Models.DataDictionary;
 

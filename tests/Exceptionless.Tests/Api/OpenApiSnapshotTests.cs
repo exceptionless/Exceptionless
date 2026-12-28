@@ -1,7 +1,6 @@
 using System.Text.Json;
 using Exceptionless.Core.Models;
 using Exceptionless.Web.Api.Infrastructure;
-using Microsoft.AspNetCore.TestHost;
 using Xunit;
 
 namespace Exceptionless.Tests.Api;
