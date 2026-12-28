@@ -427,9 +427,9 @@ public class EventPostJobTests : IntegrationTestsBase
     }
 
     [Theory]
-    [InlineData(20)]
-    [InlineData(101)]
-    public async Task RunAsync_DuplicateReferenceIds_SavesEachReferenceIdOnce(int lastEventTypeLength)
+    [InlineData(20, 2)]
+    [InlineData(101, 4)]
+    public async Task RunAsync_DuplicateReferenceIds_SavesOnlyTheFirstEvent(int lastEventTypeLength, int expectedPosts)
     {
         // Arrange
         // The queue redelivers the failing event after a delay. Freeze time so that does not happen during another test.
@@ -437,18 +437,46 @@ public class EventPostJobTests : IntegrationTestsBase
         await EnqueueEventPostAsync(GenerateLogEvent("already-saved"));
         await _job.RunAsync(TestCancellationToken);
         var last = GenerateLogEvent("last-event");
-        // A type longer than 100 characters fails the whole batch, so every event is retried.
+        // A type longer than 100 characters fails the whole batch, so every event that is not a duplicate is retried.
         last.Type = new string('a', lastEventTypeLength);
-        await EnqueueEventPostAsync([GenerateLogEvent("already-saved"), GenerateLogEvent("same-post"), GenerateLogEvent("same-post"), last]);
+        await EnqueueEventPostAsync([GenerateLogEvent("already-saved", "duplicate"), GenerateLogEvent("same-post"), GenerateLogEvent("same-post", "duplicate"), last]);
 
         // Act
         await _job.RunUntilEmptyAsync(TestCancellationToken);
         await RefreshDataAsync();
         var savedEvents = (await _eventRepository.GetAllAsync()).Documents;
+        var queueStats = await _eventQueue.GetQueueStatsAsync();
 
         // Assert
-        Assert.Single(savedEvents, ev => String.Equals(ev.ReferenceId, "already-saved", StringComparison.Ordinal));
-        Assert.Single(savedEvents, ev => String.Equals(ev.ReferenceId, "same-post", StringComparison.Ordinal));
+        Assert.Equal("already-saved", Assert.Single(savedEvents, ev => String.Equals(ev.ReferenceId, "already-saved", StringComparison.Ordinal)).Message);
+        Assert.Equal("same-post", Assert.Single(savedEvents, ev => String.Equals(ev.ReferenceId, "same-post", StringComparison.Ordinal)).Message);
+        // Another worker could save a retried duplicate before the original, so duplicates must not be retried.
+        Assert.Equal(expectedPosts, queueStats.Enqueued);
+    }
+
+    [Fact]
+    public async Task RunAsync_BatchThrowsWithDiscardedEvent_CountsDiscardedEventOnce()
+    {
+        // Arrange
+        // The queue redelivers the failing event after a delay. Freeze time so that does not happen during another test.
+        TimeProvider.SetUtcNow(TimeProvider.GetUtcNow());
+        var discarded = GenerateLogEvent("discarded");
+        discarded.Date = TimeProvider.GetUtcNow().AddYears(-20);
+        var invalid = GenerateLogEvent("invalid");
+        // A type longer than 100 characters fails the whole batch.
+        invalid.Type = new string('a', 101);
+        await EnqueueEventPostAsync([discarded, GenerateLogEvent("valid"), invalid]);
+
+        // Act
+        await _job.RunUntilEmptyAsync(TestCancellationToken);
+        await RefreshDataAsync();
+        var queueStats = await _eventQueue.GetQueueStatsAsync();
+        var usage = await _usageService.GetUsageAsync(TestConstants.OrganizationId, TestConstants.ProjectId);
+
+        // Assert
+        Assert.Equal(3, queueStats.Enqueued);
+        Assert.Equal(1, usage.CurrentUsage.Discarded);
+        Assert.Equal(1, usage.CurrentUsage.Total);
     }
 
     [Fact]
@@ -581,6 +609,34 @@ public class EventPostJobTests : IntegrationTestsBase
         var firstOccurrence = Assert.Single(savedEvents, ev => ev.IsFirstOccurrence);
         Assert.Equal("second", firstOccurrence.Message);
         Assert.Equal(firstOccurrence.Id, Assert.Single(newNotifications).EventId);
+    }
+
+    [Fact]
+    public async Task RunAsync_BatchThrowsAfterStackIsCreated_ReportsStackAsNewWithRetriedEvent()
+    {
+        // Arrange
+        // The queue redelivers the failing event after a delay. Freeze time so that does not happen during another test.
+        TimeProvider.SetUtcNow(TimeProvider.GetUtcNow());
+        await ReportNewEventsAsync();
+        var invalid = GenerateLogEvent("invalid-event");
+        // The stack for this event fails validation, which fails the whole batch.
+        invalid.Type = new string('a', 101);
+        await EnqueueEventPostAsync([GenerateLogEvent("reference-1"), GenerateLogEvent("reference-1", "duplicate"), invalid]);
+
+        // Act
+        await _job.RunUntilEmptyAsync(TestCancellationToken);
+        await _stackService.SaveStackUsagesAsync(cancellationToken: TestCancellationToken);
+        await RefreshDataAsync();
+        var savedEvents = (await _eventRepository.GetAllAsync()).Documents;
+        var stacks = (await _stackRepository.GetAllAsync()).Documents;
+        var newNotifications = (await DequeueNotificationsAsync()).Where(n => n.IsNew).ToList();
+
+        // Assert
+        var savedEvent = Assert.Single(savedEvents);
+        Assert.Equal("reference-1", savedEvent.Message);
+        Assert.True(savedEvent.IsFirstOccurrence);
+        Assert.Equal(1, Assert.Single(stacks).TotalOccurrences);
+        Assert.Equal(savedEvent.Id, Assert.Single(newNotifications).EventId);
     }
 
     private sealed class FailingPipeline(IServiceProvider services, AppOptions options, ILoggerFactory loggerFactory)

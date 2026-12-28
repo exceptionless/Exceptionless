@@ -238,7 +238,10 @@ public class EventPostsJob : QueueJobBase<EventPost>
             if (!isInternalProject)
                 _logger.LogError(ex, "Error processing EventPost {QueueEntryId} {FilePath}: {Message}", entry.Id, payloadPath, ex.Message);
 
-            await _duplicateReferenceIdPlugin.ReleaseReferenceIdsAsync(contexts);
+            // Cancelled events are not retried, so discarded events must be counted here. Retrying a duplicate could save it instead of the original.
+            await TryRecordUsageAsync(organization, project, contexts, entry.Id, isInternalProject);
+            var failedContexts = contexts.Where(c => !c.IsSaved && !c.IsCancelled).ToList();
+            await _duplicateReferenceIdPlugin.ReleaseReferenceIdsAsync(failedContexts);
             await ReleaseFirstOccurrencesAsync(contexts);
 
             if (ex is ArgumentException || ex is DocumentNotFoundException)
@@ -247,7 +250,7 @@ public class EventPostsJob : QueueJobBase<EventPost>
                 return JobResult.Success;
             }
 
-            eventsToRetry.AddRange(contexts.Where(c => !c.IsSaved).Select(c => c.Event));
+            eventsToRetry.AddRange(failedContexts.Select(c => c.Event));
         }
 
         // The queue retries a post with a single event. Other events are put back into the queue so each one is retried separately.
@@ -329,7 +332,8 @@ public class EventPostsJob : QueueJobBase<EventPost>
     }
 
     /// <summary>
-    /// The stacks of these events exist, but the events that should be their first occurrence were not saved.
+    /// The stacks of these events exist, but the events that should be their first occurrence were not saved. This includes cancelled
+    /// events, so that a later event can take over from them.
     /// </summary>
     private Task ReleaseFirstOccurrencesAsync(ICollection<EventContext> contexts)
     {
