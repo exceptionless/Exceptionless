@@ -4,7 +4,6 @@ using Exceptionless.Core.Repositories;
 using Exceptionless.Core.Services;
 using Foundatio.Jobs;
 using Foundatio.Lock;
-using Foundatio.Repositories;
 using Microsoft.Extensions.Logging;
 
 namespace Exceptionless.Core.Jobs.WorkItemHandlers;

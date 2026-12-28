@@ -12,7 +12,6 @@ using Exceptionless.Tests.Utility;
 using Foundatio.Jobs;
 using Foundatio.Queues;
 using Foundatio.Repositories;
-using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using DataDictionary = Exceptionless.Core.Models.DataDictionary;
 
