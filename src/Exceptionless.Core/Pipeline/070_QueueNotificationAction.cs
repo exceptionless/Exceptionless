@@ -106,14 +106,14 @@ public class QueueNotificationAction : EventPipelineActionBase
     /// or the first one after it was created in an environment that does not notify. Stacks created before environments were managed
     /// are never pending, so they are never reported as new again.
     /// </summary>
-    private async Task<bool> IsNewForNotificationAsync(EventContext ctx)
+    private Task<bool> IsNewForNotificationAsync(EventContext ctx)
     {
         // An event that took over as the first occurrence can belong to a stack that waits for a notifying environment. Claim that, or the
-        // next event reports the stack as new again.
+        // next event reports the stack as new again. Otherwise reserve it, because another worker may already have claimed it.
         if (ctx is { IsNew: true, Stack.IsNewNotificationPending: false })
-            return true;
+            return _stackRepository.TryReserveNotificationAsync(ctx.Stack, PendingStackNotification.New);
 
-        return await ClaimPendingAsync(ctx, PendingStackNotification.New);
+        return ClaimPendingAsync(ctx, PendingStackNotification.New);
     }
 
     private async Task ReleaseAsync(Stack stack, bool isNew, bool isRegression)

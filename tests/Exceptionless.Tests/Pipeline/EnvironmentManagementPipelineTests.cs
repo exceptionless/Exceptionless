@@ -313,6 +313,27 @@ public sealed class EnvironmentManagementPipelineTests : IntegrationTestsBase
     }
 
     [Fact]
+    public async Task RunAsync_WhenFirstOccurrenceIsReleasedAfterNewNotification_DoesNotNotifyAsNewAgain()
+    {
+        // Arrange
+        await AddWebHookAsync();
+        var project = await ConfigureProjectAsync(p => p.Environments = [new ProjectEnvironment { Name = "dev", Notify = false }]);
+        var dev = await RunAsync(project, "dev");
+        var production = await RunAsync(project, "Production");
+        // Another worker can report the stack as new before the worker that failed to save the first event releases it.
+        await _stackRepository.ReleaseFirstOccurrenceAsync([dev.Stack!]);
+
+        // Act
+        var later = await RunAsync(project, "Production");
+        var notifications = await DequeueNotificationsAsync();
+
+        // Assert
+        Assert.True(later.IsNew);
+        Assert.Equal(production.Event.Id, Assert.Single(notifications, n => n.IsNew).EventId);
+        Assert.Equal(1, (await _webHookQueue.GetQueueStatsAsync()).Enqueued);
+    }
+
+    [Fact]
     public async Task RunAsync_WhenNewStackStartsInNotifyingEnvironment_NotifiesOnceAndNeverMarksItPending()
     {
         // Arrange
