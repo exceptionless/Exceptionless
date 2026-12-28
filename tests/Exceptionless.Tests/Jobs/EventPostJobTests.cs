@@ -196,8 +196,10 @@ public class EventPostJobTests : IntegrationTestsBase
         // Arrange
         var production = GenerateEvent(type: Event.KnownTypes.Log);
         production.Environment = "Production";
+        production.ReferenceId = "production-event";
         var staging = GenerateEvent(type: Event.KnownTypes.Log);
         staging.Environment = "Staging";
+        staging.ReferenceId = "staging-event";
         await EnqueueEventPostAsync([production, staging]);
 
         var services = GetService<IServiceProvider>();
@@ -300,14 +302,15 @@ public class EventPostJobTests : IntegrationTestsBase
     private sealed class FailingPipeline(IServiceProvider services, AppOptions options, ILoggerFactory loggerFactory)
         : EventPipeline(services, options, loggerFactory)
     {
-        protected override IList<Type> GetActionTypes() => [];
+        protected override IList<Type> GetActionTypes() => [typeof(RunEventProcessingPluginsAction)];
 
-        public override Task<ICollection<EventContext>> RunAsync(ICollection<EventContext> contexts)
+        public override async Task<ICollection<EventContext>> RunAsync(ICollection<EventContext> contexts)
         {
+            await base.RunAsync(contexts);
             foreach (var context in contexts)
                 context.SetError("Simulated transient batch failure", new InvalidOperationException("Retry this event"));
 
-            return Task.FromResult(contexts);
+            return contexts;
         }
     }
 

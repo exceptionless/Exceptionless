@@ -27,18 +27,20 @@ public class EventPostsJob : QueueJobBase<EventPost>
     private readonly EventPostService _eventPostService;
     private readonly EventParserPluginManager _eventParserPluginManager;
     private readonly EventPipeline _eventPipeline;
+    private readonly CheckForDuplicateReferenceIdPlugin _duplicateReferenceIdPlugin;
     private readonly UsageService _usageService;
     private readonly IOrganizationRepository _organizationRepository;
     private readonly IProjectRepository _projectRepository;
     private readonly ITextSerializer _serializer;
     private readonly AppOptions _appOptions;
 
-    public EventPostsJob(IQueue<EventPost> queue, EventPostService eventPostService, EventParserPluginManager eventParserPluginManager, EventPipeline eventPipeline, UsageService usageService, IOrganizationRepository organizationRepository, IProjectRepository projectRepository, ITextSerializer serializer, AppOptions appOptions, TimeProvider timeProvider,
+    public EventPostsJob(IQueue<EventPost> queue, EventPostService eventPostService, EventParserPluginManager eventParserPluginManager, EventPipeline eventPipeline, CheckForDuplicateReferenceIdPlugin duplicateReferenceIdPlugin, UsageService usageService, IOrganizationRepository organizationRepository, IProjectRepository projectRepository, ITextSerializer serializer, AppOptions appOptions, TimeProvider timeProvider,
         IResiliencePolicyProvider resiliencePolicyProvider, ILoggerFactory loggerFactory) : base(queue, timeProvider, resiliencePolicyProvider, loggerFactory)
     {
         _eventPostService = eventPostService;
         _eventParserPluginManager = eventParserPluginManager;
         _eventPipeline = eventPipeline;
+        _duplicateReferenceIdPlugin = duplicateReferenceIdPlugin;
         _usageService = usageService;
         _organizationRepository = organizationRepository;
         _projectRepository = projectRepository;
@@ -194,11 +196,11 @@ public class EventPostsJob : QueueJobBase<EventPost>
             await _usageService.IncrementBlockedAsync(organization.Id, project.Id, discarded);
         }
 
-        int errorCount = 0;
-        var eventsToRetry = new List<PersistentEvent>();
+        var contexts = events.Select(ev => new EventContext(ev, organization, project, ep)).ToList();
+        var failedContexts = new List<EventContext>();
         try
         {
-            var contexts = await _eventPipeline.RunAsync(events, organization, project, ep);
+            await _eventPipeline.RunAsync(contexts);
             if (!isInternalProject && isDebugLogLevelEnabled)
             {
                 using (_logger.BeginScope(new ExceptionlessState().Value(contexts.Count)))
@@ -221,12 +223,7 @@ public class EventPostsJob : QueueJobBase<EventPost>
                 if (ctx.Exception is MiniValidatorException)
                     continue;
 
-                errorCount++;
-                if (!isSingleEvent)
-                {
-                    // Put this single event back into the queue so we can retry it separately.
-                    eventsToRetry.Add(ctx.Event);
-                }
+                failedContexts.Add(ctx);
             }
         }
         catch (Exception ex)
@@ -240,19 +237,25 @@ public class EventPostsJob : QueueJobBase<EventPost>
                 return JobResult.Success;
             }
 
-            errorCount++;
-            if (!isSingleEvent)
-                eventsToRetry.AddRange(events);
+            failedContexts.AddRange(contexts);
         }
 
-        if (eventsToRetry.Count > 0)
-            await AppDiagnostics.PostsRetryTime.TimeAsync(() => RetryEventsAsync(eventsToRetry, ep, entry, project, isInternalProject));
-
-        if (isSingleEvent && errorCount > 0)
-            await AbandonEntryAsync(entry);
-        else
+        if (failedContexts.Count == 0)
+        {
             await CompleteEntryAsync(entry, ep, createdUtc);
+            return JobResult.Success;
+        }
 
+        await TryReleaseReferenceIdsAsync(failedContexts, entry.Id, isInternalProject);
+        if (isSingleEvent)
+        {
+            await AbandonEntryAsync(entry);
+            return JobResult.Success;
+        }
+
+        // Put the failed events back into the queue one by one so we can retry them separately.
+        await AppDiagnostics.PostsRetryTime.TimeAsync(() => RetryEventsAsync(failedContexts.Select(c => c.Event).ToList(), ep, entry, project, isInternalProject));
+        await CompleteEntryAsync(entry, ep, createdUtc);
         return JobResult.Success;
     }
 
@@ -318,6 +321,19 @@ public class EventPostsJob : QueueJobBase<EventPost>
             // The events are already saved, so retrying the post would save and count them twice.
             if (!isInternalProject)
                 _logger.LogError(ex, "Error recording usage for EventPost {QueueEntryId}: {Message}", queueEntryId, ex.Message);
+        }
+    }
+
+    private async Task TryReleaseReferenceIdsAsync(ICollection<EventContext> contexts, string queueEntryId, bool isInternalProject)
+    {
+        try
+        {
+            await _duplicateReferenceIdPlugin.ReleaseReferenceIdsAsync(contexts);
+        }
+        catch (Exception ex)
+        {
+            if (!isInternalProject)
+                _logger.LogError(ex, "Error releasing reference ids for EventPost {QueueEntryId}: {Message}", queueEntryId, ex.Message);
         }
     }
 

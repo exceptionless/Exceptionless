@@ -38,6 +38,15 @@ public sealed class CheckForDuplicateReferenceIdPlugin : EventProcessorPluginBas
         return _cacheClient.SetAllAsync(values, TimeSpan.FromDays(1));
     }
 
+    /// <summary>
+    /// Forgets the reference ids of events that were not saved. Otherwise their retry is discarded as a duplicate.
+    /// </summary>
+    public Task ReleaseReferenceIdsAsync(IEnumerable<EventContext> contexts)
+    {
+        string[] cacheKeys = [.. contexts.Where(c => !c.IsSaved && c.GetProperty("AddedReferenceId") is not null).Select(GetCacheKey)];
+        return cacheKeys.Length > 0 ? _cacheClient.RemoveAllAsync(cacheKeys) : Task.CompletedTask;
+    }
+
     private static string GetCacheKey(EventContext context)
     {
         return String.Concat("Project:", context.Project.Id, ":", context.Event.ReferenceId);

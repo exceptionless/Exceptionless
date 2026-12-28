@@ -1,5 +1,7 @@
-﻿using Exceptionless.Core.Plugins.EventProcessor;
+﻿using Exceptionless.Core.Extensions;
+using Exceptionless.Core.Plugins.EventProcessor;
 using Exceptionless.Core.Repositories;
+using Exceptionless.Core.Validation;
 using Microsoft.Extensions.Logging;
 
 namespace Exceptionless.Core.Pipeline;
@@ -21,13 +23,18 @@ public class SaveEventAction : EventPipelineActionBase
         try
         {
             await _eventRepository.AddAsync(contexts.Select(c => c.Event).ToList());
+            contexts.ForEach(c => c.IsSaved = true);
         }
         catch (Exception ex)
         {
             // Elasticsearch can save some of the events and reject others. Failing a saved event would store it again when it is retried.
-            var savedEventIds = await GetSavedEventIdsAsync(contexts);
-            foreach (var context in contexts.Where(c => !savedEventIds.Contains(c.Event.Id)))
+            var savedEventIds = ex is MiniValidatorException ? [] : await GetSavedEventIdsAsync(contexts);
+            foreach (var context in contexts)
             {
+                context.IsSaved = savedEventIds.Contains(context.Event.Id);
+                if (context.IsSaved)
+                    continue;
+
                 bool cont = false;
                 try
                 {

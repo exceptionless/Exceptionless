@@ -35,6 +35,11 @@ public class EventContext : ExtensibleObject, IPipelineContext
     public bool IsCancelled { get; set; }
     public bool IsProcessed { get; set; }
 
+    /// <summary>
+    /// The event is stored. A later step can still fail.
+    /// </summary>
+    public bool IsSaved { get; set; }
+
     public bool HasError => ErrorMessage is not null || Exception is not null;
 
     public void SetError(string message, Exception? ex = null)
