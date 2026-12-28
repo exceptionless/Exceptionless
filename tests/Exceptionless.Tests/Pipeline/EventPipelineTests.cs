@@ -21,6 +21,7 @@ using Exceptionless.Core.Utility;
 using Exceptionless.Core.Validation;
 using Exceptionless.DateTimeExtensions;
 using Exceptionless.Tests.Utility;
+using Foundatio.Caching;
 using Foundatio.Lock;
 using Foundatio.Messaging;
 using Foundatio.Queues;
@@ -387,7 +388,7 @@ public sealed class EventPipelineTests : IntegrationTestsBase
         var project = _projectData.GenerateSampleProject();
         var repository = DispatchProxy.Create<IEventRepository, PartialAddProxy>();
         ((PartialAddProxy)(object)repository).Inner = _eventRepository;
-        var plugin = ActivatorUtilities.CreateInstance<SessionPlugin>(GetService<IServiceProvider>(), repository);
+        var plugin = CreateSessionPlugin(repository);
         List<EventContext> CreateContexts(DateTimeOffset date) =>
         [
             new(GenerateEvent(date, "first@exceptionless.io"), organization, project),
@@ -426,7 +427,7 @@ public sealed class EventPipelineTests : IntegrationTestsBase
         proxy.IsSaved = ev => String.Equals(ev.GetSessionId(), sessionIds[^1], StringComparison.Ordinal);
         proxy.SelectSavedTogether = events => isInvalid ? [] : events.Where(proxy.IsSaved);
         proxy.SaveError = isInvalid ? new MiniValidatorException(new Dictionary<string, string[]>()) : new DocumentException("The event could not be saved");
-        var plugin = ActivatorUtilities.CreateInstance<SessionPlugin>(GetService<IServiceProvider>(), repository);
+        var plugin = CreateSessionPlugin(repository);
         List<EventContext> CreateContexts(DateTimeOffset date) => sessionIds.Select(id => new EventContext(GenerateEvent(date, sessionId: id), organization, project)).ToList();
 
         // Act
@@ -452,9 +453,8 @@ public sealed class EventPipelineTests : IntegrationTestsBase
 
         var stackRepository = new Mock<IStackRepository>();
         stackRepository.Setup(r => r.GetStackBySignatureHashAsync(project.Id, It.IsAny<string>())).ThrowsAsync(new DocumentException("Elasticsearch is not available"));
-        var services = GetService<IServiceProvider>();
-        var assignToStack = ActivatorUtilities.CreateInstance<AssignToStackAction>(services, stackRepository.Object);
-        var plugin = ActivatorUtilities.CreateInstance<SessionPlugin>(services, assignToStack);
+        var assignToStack = new AssignToStackAction(stackRepository.Object, GetService<FormattingPluginManager>(), GetService<IMessagePublisher>(), GetService<AppOptions>(), GetService<ILockProvider>(), Log);
+        var plugin = CreateSessionPlugin(assignToStack: assignToStack);
 
         // Act
         await plugin.EventBatchProcessingAsync([
@@ -481,7 +481,7 @@ public sealed class EventPipelineTests : IntegrationTestsBase
 
         var repository = DispatchProxy.Create<IEventRepository, FailAfterUpdateProxy>();
         ((FailAfterUpdateProxy)(object)repository).Inner = _eventRepository;
-        var failingPlugin = ActivatorUtilities.CreateInstance<SessionPlugin>(GetService<IServiceProvider>(), repository);
+        var failingPlugin = CreateSessionPlugin(repository);
 
         // Act
         await failingPlugin.EventBatchProcessingAsync([new EventContext(GenerateEvent(startDate.AddSeconds(10), type: Event.KnownTypes.SessionEnd, sessionId: "ended-session"), organization, project)]);
@@ -493,6 +493,12 @@ public sealed class EventPipelineTests : IntegrationTestsBase
         var firstSessionStart = results.Documents.Where(e => e.IsSessionStart()).OrderBy(e => e.Date).First();
         Assert.True(firstSessionStart.HasSessionEndTime());
         Assert.Equal(10m, firstSessionStart.Value);
+    }
+
+    private SessionPlugin CreateSessionPlugin(IEventRepository? eventRepository = null, AssignToStackAction? assignToStack = null)
+    {
+        return new SessionPlugin(GetService<ICacheClient>(), eventRepository ?? _eventRepository, assignToStack ?? GetService<AssignToStackAction>(), GetService<UpdateStatsAction>(),
+            GetService<LocationPlugin>(), GetService<ITextSerializer>(), GetService<AppOptions>(), Log);
     }
 
     /// <summary>
