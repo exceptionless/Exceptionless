@@ -14688,6 +14688,17 @@
             "description": "The total number of occurrences in the stack.",
             "format": "int32"
           },
+          "merged_occurrences": {
+            "type": [
+              "null",
+              "object"
+            ],
+            "additionalProperties": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "description": "How many of the total occurrences came from each duplicate stack that was merged into this one, by stack id."
+          },
           "first_occurrence": {
             "type": "string",
             "description": "The date of the 1st occurrence of this stack in UTC time.",

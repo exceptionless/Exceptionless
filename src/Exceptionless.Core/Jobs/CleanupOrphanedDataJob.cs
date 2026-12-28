@@ -270,7 +270,7 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
                     targetStack.LastOccurrence = stacks.Max(d => d.LastOccurrence);
                     targetStack.SnoozeUntilUtc = stacks.Max(d => d.SnoozeUntilUtc);
                     targetStack.DateFixed = stacks.Max(d => d.DateFixed);
-                    targetStack.TotalOccurrences += duplicateStacks.Sum(d => d.TotalOccurrences);
+                    MergeOccurrences(targetStack, duplicateStacks);
                     targetStack.Tags.AddRange(duplicateStacks.SelectMany(d => d.Tags));
                     targetStack.References = stacks.SelectMany(d => d.References).Distinct().ToList();
                     targetStack.OccurrencesAreCritical = stacks.Any(d => d.OccurrencesAreCritical);
@@ -279,11 +279,12 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
                     targetStack.IsDeleted = stacks.All(s => s.IsDeleted);
                     duplicateStacks.ForEach(s => s.IsDeleted = true);
 
-                    // Saved together, so that no duplicate is deleted when a stack is invalid. Refreshed, because clearing the stack cache
-                    // below also clears the list that hides deleted stacks until the next refresh.
+                    // The target is saved first, so that no duplicate is deleted before its data is on the target. Refreshed, because clearing
+                    // the stack cache below also clears the list that hides deleted stacks until the next refresh.
                     try
                     {
-                        await _stackRepository.SaveAsync(stacks, o => o.ImmediateConsistency());
+                        await _stackRepository.SaveAsync(targetStack, o => o.ImmediateConsistency());
+                        await _stackRepository.SaveAsync(duplicateStacks, o => o.ImmediateConsistency());
                         processed++;
                     }
                     finally
@@ -321,6 +322,19 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
             total += buckets.Count;
             batch++;
         }
+    }
+
+    // A duplicate can stay live after its occurrences were added to the target, because the stacks are not saved atomically. The target records
+    // what it got from each duplicate in the same document as its total, so a later merge does not add those occurrences again.
+    private static void MergeOccurrences(Stack targetStack, IReadOnlyCollection<Stack> duplicateStacks)
+    {
+        Stack[] stacks = [targetStack, .. duplicateStacks];
+        var ownOccurrences = stacks.ToDictionary(s => s.Id, s => Math.Max(0, s.TotalOccurrences - stacks.Sum(source => s.MergedOccurrences?.GetValueOrDefault(source.Id) ?? 0)));
+
+        targetStack.TotalOccurrences = ownOccurrences.Values.Sum();
+        targetStack.MergedOccurrences ??= [];
+        foreach (var duplicateStack in duplicateStacks)
+            targetStack.MergedOccurrences[duplicateStack.Id] = ownOccurrences[duplicateStack.Id];
     }
 
     private async Task<IReadOnlyCollection<StringTermsBucket>> GetDuplicateSignaturesAsync()

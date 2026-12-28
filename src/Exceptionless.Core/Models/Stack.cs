@@ -82,6 +82,11 @@ public class Stack : IOwnedByOrganizationAndProjectWithIdentity, IHaveDates, ISu
     public int TotalOccurrences { get; set; }
 
     /// <summary>
+    /// How many of the total occurrences came from each duplicate stack that was merged into this one, by stack id.
+    /// </summary>
+    public Dictionary<string, int>? MergedOccurrences { get; set; }
+
+    /// <summary>
     /// The date of the 1st occurrence of this stack in UTC time.
     /// </summary>
     public DateTime FirstOccurrence { get; set; }
