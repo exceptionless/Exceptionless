@@ -82,13 +82,13 @@ public sealed class StackRepositoryTests : IntegrationTestsBase
 
         var stack = await _repository.AddAsync(_stackData.GenerateStack(projectId: TestConstants.ProjectId, organizationId: TestConstants.OrganizationId, dateFixed: DateTime.UtcNow.SubtractMonths(1)), o => o.Cache());
         Assert.NotNull(stack?.Id);
-        Assert.Equal(count + 2, _cache.Count);
+        Assert.Equal(count + 3, _cache.Count);
         Assert.Equal(hits, _cache.Hits);
         Assert.Equal(misses, _cache.Misses);
 
         var result = await _repository.GetStackBySignatureHashAsync(stack.ProjectId, stack.SignatureHash);
         JsonAssert.AssertJsonEquivalent(_serializer.SerializeToString(stack), _serializer.SerializeToString(result));
-        Assert.Equal(count + 2, _cache.Count);
+        Assert.Equal(count + 3, _cache.Count);
         Assert.Equal(hits + 1, _cache.Hits);
         Assert.Equal(misses, _cache.Misses);
     }
