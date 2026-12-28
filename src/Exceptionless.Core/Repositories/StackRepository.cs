@@ -23,7 +23,6 @@ public class StackRepository : RepositoryOwnedByOrganizationAndProject<Stack>, I
     {
         _timeProvider = configuration.TimeProvider;
         AddRequiredField(s => s.SignatureHash);
-        DocumentsAdded.AddHandler(RememberNewStackIdsAsync);
     }
 
     public Task<FindResults<Stack>> GetExpiredSnoozedStatuses(DateTime utcNow, CommandOptionsDescriptor<Stack>? options = null)
@@ -249,12 +248,6 @@ if (ctx._source.{field} == true) {{
         return await GetByIdAsync(newStackId, o => o.Cache());
     }
 
-    private Task RememberNewStackIdsAsync(object sender, DocumentsEventArgs<Stack> args)
-    {
-        var stackIds = args.Documents.DistinctBy(s => (s.ProjectId, s.SignatureHash)).ToDictionary(s => GetNewStackIdCacheKey(s.ProjectId, s.SignatureHash), s => s.Id);
-        return Cache.SetAllAsync(stackIds, _newStackIdExpiration);
-    }
-
     public Task<FindResults<Stack>> GetIdsByQueryAsync(RepositoryQueryDescriptor<Stack> query, CommandOptionsDescriptor<Stack>? options = null)
     {
         return FindAsync(q => query.Configure().OnlyIds(), options);
@@ -403,16 +396,22 @@ ctx._source.is_regression_notification_pending = params.isRegressionNotification
         );
     }
 
-    protected override async Task AddDocumentsToCacheAsync(ICollection<FindHit<Stack>> findHits, ICommandOptions options, bool isDirtyRead)
+    protected override Task AddDocumentsToCacheAsync(ICollection<FindHit<Stack>> findHits, ICommandOptions options, bool isDirtyRead)
     {
-        await base.AddDocumentsToCacheAsync(findHits, options, isDirtyRead);
-
         var cacheEntries = new Dictionary<string, FindHit<Stack>>();
         foreach (var hit in findHits.Where(d => !String.IsNullOrEmpty(d.Document?.SignatureHash)))
             cacheEntries[GetStackSignatureCacheKey(hit.Document!)] = hit;
 
-        if (cacheEntries.Count > 0)
-            await AddDocumentsToCacheWithKeyAsync(cacheEntries, options.GetExpiresIn());
+        // A stack that was found by a search does not need this.
+        var newStackIds = new Dictionary<string, string>();
+        var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
+        foreach (var stack in cacheEntries.Values.Select(h => h.Document!).Where(s => !isDirtyRead && utcNow - s.CreatedUtc < _newStackIdExpiration))
+            newStackIds[GetNewStackIdCacheKey(stack.ProjectId, stack.SignatureHash)] = stack.Id;
+
+        return Task.WhenAll(
+            base.AddDocumentsToCacheAsync(findHits, options, isDirtyRead),
+            cacheEntries.Count > 0 ? AddDocumentsToCacheWithKeyAsync(cacheEntries, options.GetExpiresIn()) : Task.CompletedTask,
+            newStackIds.Count > 0 ? Cache.SetAllAsync(newStackIds, _newStackIdExpiration) : Task.CompletedTask);
     }
 
     protected override async Task InvalidateCacheAsync(IReadOnlyCollection<ModifiedDocument<Stack>> documents, ChangeType? changeType = null)
