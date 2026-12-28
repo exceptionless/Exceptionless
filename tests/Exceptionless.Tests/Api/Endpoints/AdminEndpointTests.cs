@@ -375,9 +375,8 @@ public class AdminEndpointTests : IntegrationTestsBase
         var settingsService = GetService<SystemSettingsService>();
         await settingsService.UpdateAsync(TestConstants.UserId, s => s.EventSubmissionEnabled = false);
         var cache = Assert.IsType<InMemoryCacheClient>(_cache);
-        string cacheKeyPrefix = cache.Keys.Single(k => k.EndsWith($"SystemSettings:{SystemSettings.DefaultId}", StringComparison.Ordinal))[..^SystemSettings.DefaultId.Length];
-        await cache.SetAsync<SystemSettings?>($"{cacheKeyPrefix}Current", null);
-        await cache.SetAsync<ICollection<FindHit<SystemSettings>>>($"{cacheKeyPrefix}{SystemSettings.DefaultId}", [new FindHit<SystemSettings>(SystemSettings.DefaultId, new SystemSettings(), 0)]);
+        string cacheKey = cache.Keys.Single(k => k.EndsWith($"SystemSettings:{SystemSettings.DefaultId}", StringComparison.Ordinal));
+        await cache.SetAsync<ICollection<FindHit<SystemSettings>>>(cacheKey, [new FindHit<SystemSettings>(SystemSettings.DefaultId, new SystemSettings(), 0)]);
 
         // Act
         await settingsService.UpdateAsync(TestConstants.UserId, s => s.AssistantEnabled = true);
@@ -415,8 +414,8 @@ public class AdminEndpointTests : IntegrationTestsBase
         await GetService<SystemSettingsService>().UpdateAsync(TestConstants.UserId, s => s.EventSubmissionEnabled = false);
         var unavailable = new InvalidOperationException("Cache unavailable");
         var cache = new Mock<ICacheClient>(MockBehavior.Strict);
-        cache.Setup(c => c.GetAsync<SystemSettings?>(It.IsAny<string>())).ThrowsAsync(unavailable);
-        cache.Setup(c => c.AddAsync(It.IsAny<string>(), It.IsAny<SystemSettings?>(), It.IsAny<TimeSpan?>())).ThrowsAsync(unavailable);
+        cache.Setup(c => c.GetAsync<ICollection<FindHit<SystemSettings>>>(It.IsAny<string>())).ThrowsAsync(unavailable);
+        cache.Setup(c => c.AddAsync(It.IsAny<string>(), It.IsAny<ICollection<FindHit<SystemSettings>>>(), It.IsAny<TimeSpan?>())).ThrowsAsync(unavailable);
         var options = GetService<AppOptions>();
         using var configuration = new ExceptionlessElasticConfiguration(options, GetService<IQueue<WorkItemData>>(), cache.Object, GetService<IMessageBus>(), GetService<IServiceProvider>(),
             GetService<ITextSerializer>(), TimeProvider, GetService<IResiliencePolicyProvider>(), Log);

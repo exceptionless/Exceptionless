@@ -9,9 +9,6 @@ namespace Exceptionless.Core.Repositories;
 
 public sealed class SystemSettingsRepository : RepositoryBase<SystemSettings>, ISystemSettingsRepository
 {
-    private const string CurrentCacheKey = "Current";
-    private static readonly TimeSpan _currentCacheExpiration = TimeSpan.FromMinutes(5);
-
     public SystemSettingsRepository(ExceptionlessElasticConfiguration configuration, MiniValidationValidator validator, AppOptions options)
         : base(configuration.SystemSettings, validator, options)
     {
@@ -20,12 +17,12 @@ public sealed class SystemSettingsRepository : RepositoryBase<SystemSettings>, I
 
     public async Task<SystemSettings?> GetCurrentAsync()
     {
-        // GetByIdAsync asks Elasticsearch every time when the document does not exist, so keep that answer in an entry of its own.
+        // GetByIdAsync ignores a cached entry without a document, so it would ask Elasticsearch every time while no settings are saved.
         try
         {
-            var cachedSettings = await Cache.GetAsync<SystemSettings?>(CurrentCacheKey);
-            if (cachedSettings.HasValue)
-                return cachedSettings.Value;
+            var cachedHits = await Cache.GetAsync<ICollection<FindHit<SystemSettings>>>(SystemSettings.DefaultId);
+            if (cachedHits is { HasValue: true, IsNull: false })
+                return cachedHits.Value.FirstOrDefault()?.Document;
         }
         catch (Exception ex)
         {
@@ -34,10 +31,10 @@ public sealed class SystemSettingsRepository : RepositoryBase<SystemSettings>, I
 
         var settings = await GetByIdAsync(SystemSettings.DefaultId, o => o.Cache(false));
 
-        // Only add: when somebody saved settings in the meantime, the entry already holds newer ones.
+        // Add the entry here instead of with Cache(), which would replace newer settings that somebody saved in the meantime.
         try
         {
-            await Cache.AddAsync(CurrentCacheKey, settings, _currentCacheExpiration);
+            await Cache.AddAsync<ICollection<FindHit<SystemSettings>>>(SystemSettings.DefaultId, [new FindHit<SystemSettings>(SystemSettings.DefaultId, settings, 0)], TimeSpan.FromMinutes(5));
         }
         catch (Exception ex)
         {
@@ -45,15 +42,5 @@ public sealed class SystemSettingsRepository : RepositoryBase<SystemSettings>, I
         }
 
         return settings;
-    }
-
-    protected override async Task InvalidateCacheAsync(IReadOnlyCollection<ModifiedDocument<SystemSettings>> documents, ChangeType? changeType = null)
-    {
-        await base.InvalidateCacheAsync(documents, changeType);
-
-        // Replace the entry instead of removing it. Otherwise a reader that started before the save could put the old answer back.
-        var settings = documents.Select(d => d.Value).FirstOrDefault(s => String.Equals(s.Id, SystemSettings.DefaultId, StringComparison.Ordinal));
-        if (settings is not null)
-            await Cache.SetAsync(CurrentCacheKey, changeType is ChangeType.Removed ? null : settings, _currentCacheExpiration);
     }
 }
