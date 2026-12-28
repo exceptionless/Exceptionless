@@ -16,8 +16,10 @@ public class MaxMindGeoIpService : IGeoIpService, IDisposable
     private readonly IFileStorage _storage;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger _logger;
+    private readonly SemaphoreSlim _loadLock = new(1, 1);
+    private readonly Lock _databaseLock = new();
     private DatabaseReader? _database;
-    private DateTime? _databaseLastChecked;
+    private DateTime _nextDatabaseCheckUtc = DateTime.MinValue;
 
     public MaxMindGeoIpService(IFileStorage storage, TimeProvider timeProvider, ILoggerFactory loggerFactory)
     {
@@ -40,23 +42,29 @@ public class MaxMindGeoIpService : IGeoIpService, IDisposable
         if (cacheValue.HasValue)
             return cacheValue.Value;
 
-        GeoResult? result = null;
-        var database = await GetDatabaseAsync(cancellationToken);
-        if (database is null)
-            return null;
+        await EnsureDatabaseAsync(cancellationToken);
 
         try
         {
-            if (database.TryCity(ip, out var city) && city?.Location is not null)
+            GeoResult? result = null;
+
+            // Disposing the reader frees memory that a running lookup still reads, so a reload can't replace it during a lookup.
+            lock (_databaseLock)
             {
-                result = new GeoResult
+                if (_database is null)
+                    return null;
+
+                if (_database.TryCity(ip, out var city) && city?.Location is not null)
                 {
-                    Latitude = city.Location.Latitude,
-                    Longitude = city.Location.Longitude,
-                    Country = city.Country.IsoCode,
-                    Level1 = city.MostSpecificSubdivision.IsoCode,
-                    Locality = city.City.Name
-                };
+                    result = new GeoResult
+                    {
+                        Latitude = city.Location.Latitude,
+                        Longitude = city.Location.Longitude,
+                        Country = city.Country.IsoCode,
+                        Level1 = city.MostSpecificSubdivision.IsoCode,
+                        Locality = city.City.Name
+                    };
+                }
             }
 
             await _localCache.SetAsync(ip, result);
@@ -78,32 +86,49 @@ public class MaxMindGeoIpService : IGeoIpService, IDisposable
         }
     }
 
-    private async Task<DatabaseReader?> GetDatabaseAsync(CancellationToken cancellationToken)
+    /// <summary>
+    /// Loads the database on the first lookup and again once it is a day old.
+    /// </summary>
+    private async Task EnsureDatabaseAsync(CancellationToken cancellationToken)
     {
-        // Try to load the new database from disk if the current one is a day old.
-        if (_database is not null && _databaseLastChecked.HasValue && _databaseLastChecked.Value < _timeProvider.GetUtcNow().UtcDateTime.SubtractDays(1))
-        {
-            _database.Dispose();
-            _database = null;
-        }
+        if (!IsDatabaseCheckDue())
+            return;
 
-        if (_database is not null)
-            return _database;
+        // Lookups wait for the first load. During a reload they keep using the current database.
+        var timeout = _database is null ? Timeout.InfiniteTimeSpan : TimeSpan.Zero;
+        if (!await _loadLock.WaitAsync(timeout, cancellationToken))
+            return;
 
-        if (_databaseLastChecked.HasValue && _databaseLastChecked.Value >= _timeProvider.GetUtcNow().UtcDateTime.SubtractSeconds(30))
-            return null;
-
-        _databaseLastChecked = _timeProvider.GetUtcNow().UtcDateTime;
-
-        if (!await _storage.ExistsAsync(DownloadGeoIPDatabaseJob.GEO_IP_DATABASE_PATH))
-        {
-            _logger.LogWarning("No GeoIP database was found");
-            return null;
-        }
-
-        _logger.LogInformation("Loading GeoIP database");
         try
         {
+            if (!IsDatabaseCheckDue())
+                return;
+
+            var database = await LoadDatabaseAsync(cancellationToken);
+            var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
+            _nextDatabaseCheckUtc = database is null ? utcNow.AddSeconds(30) : utcNow.AddDays(1);
+            if (database is not null)
+                ReplaceDatabase(database);
+        }
+        finally
+        {
+            _loadLock.Release();
+        }
+    }
+
+    private bool IsDatabaseCheckDue() => _timeProvider.GetUtcNow().UtcDateTime >= _nextDatabaseCheckUtc;
+
+    private async Task<DatabaseReader?> LoadDatabaseAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            if (!await _storage.ExistsAsync(DownloadGeoIPDatabaseJob.GEO_IP_DATABASE_PATH))
+            {
+                _logger.LogWarning("No GeoIP database was found");
+                return null;
+            }
+
+            _logger.LogInformation("Loading GeoIP database");
             using var stream = await _storage.GetFileStreamAsync(DownloadGeoIPDatabaseJob.GEO_IP_DATABASE_PATH, StreamMode.Read, cancellationToken);
             if (stream is null)
             {
@@ -111,24 +136,27 @@ public class MaxMindGeoIpService : IGeoIpService, IDisposable
                 return null;
             }
 
-            _database = new DatabaseReader(stream);
+            return new DatabaseReader(stream);
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Unable to open GeoIP database");
+            _logger.LogError(ex, "Unable to open GeoIP database: {Message}", ex.Message);
+            return null;
         }
+    }
 
-        return _database;
+    private void ReplaceDatabase(DatabaseReader? database)
+    {
+        lock (_databaseLock)
+        {
+            _database?.Dispose();
+            _database = database;
+        }
     }
 
     public void Dispose()
     {
-        if (_database is null)
-            return;
-
-        _database.Dispose();
-        _database = null;
-
+        ReplaceDatabase(null);
         GC.SuppressFinalize(this);
     }
 }
