@@ -141,7 +141,8 @@ public class MaxMindGeoIpService : IGeoIpService, IDisposable
 
             return new DatabaseReader(stream);
         }
-        catch (Exception ex)
+        // A canceled lookup is not a failed load, so the next lookup can load the database right away.
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
         {
             _logger.LogError(ex, "Unable to open GeoIP database: {Message}", ex.Message);
             return null;
