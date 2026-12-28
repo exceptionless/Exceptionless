@@ -123,6 +123,8 @@ public static class ProjectExtensions
     /// </summary>
     public static bool HasEventLimit(this Project project)
     {
+        ArgumentNullException.ThrowIfNull(project);
+
         return project.MaxEventsPerMonth is not null || project.MaxEventsPercent is not null;
     }
 
