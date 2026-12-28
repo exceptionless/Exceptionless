@@ -176,8 +176,8 @@ public class Bootstrapper
             var uri = new Uri(connectionString!);
             _ = new ConnectionFactory { Uri = uri };
 
-            // An unescaped "#", "/", or "?" in the password ends the host too early, which leaves the "@" outside the user info.
-            if (uri.UserInfo.Length > 0 || !uri.OriginalString.Contains('@'))
+            // RabbitMQ URIs have no fragment. An unescaped "#" in the password starts one and hides the real host.
+            if (uri.Fragment.Length is 0)
                 return;
         }
         catch (Exception) { }
