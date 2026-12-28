@@ -1084,6 +1084,8 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
 
         return new CleanupOrphanedDataJob(
             elasticConfiguration,
+            _organizationRepository,
+            _projectRepository,
             _stackRepository,
             _eventRepository,
             GetService<ICacheClient>(),

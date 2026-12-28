@@ -32,13 +32,16 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
 
     private readonly ExceptionlessElasticConfiguration _config;
     private readonly ElasticsearchClient _elasticClient;
+    private readonly IOrganizationRepository _organizationRepository;
+    private readonly IProjectRepository _projectRepository;
     private readonly IStackRepository _stackRepository;
     private readonly IEventRepository _eventRepository;
     private readonly ICacheClient _cacheClient;
     private readonly ILockProvider _lockProvider;
     private DateTime? _lastRun;
 
-    public CleanupOrphanedDataJob(ExceptionlessElasticConfiguration config, IStackRepository stackRepository,
+    public CleanupOrphanedDataJob(ExceptionlessElasticConfiguration config, IOrganizationRepository organizationRepository,
+        IProjectRepository projectRepository, IStackRepository stackRepository,
         IEventRepository eventRepository, ICacheClient cacheClient, ILockProvider lockProvider,
         TimeProvider timeProvider,
         IResiliencePolicyProvider resiliencePolicyProvider,
@@ -47,6 +50,8 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
     {
         _config = config;
         _elasticClient = config.Client;
+        _organizationRepository = organizationRepository;
+        _projectRepository = projectRepository;
         _stackRepository = stackRepository;
         _eventRepository = eventRepository;
         _cacheClient = cacheClient;
@@ -68,13 +73,15 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
 
     public async Task DeleteOrphanedEventsAsync(JobContext context)
     {
+        ArgumentNullException.ThrowIfNull(context);
+
         // Every parent type is checked before anything is deleted, so that a run that stops has deleted nothing.
         // The stacks and projects of a removed organization are gone too. They must not count as missing again, or removing one large organization would stop the job.
-        string[] organizationIds = await FindMissingParentsAsync<Organization>(context, _config.Organizations, e => e.OrganizationId);
-        var inMissingOrganization = ToTermsQuery(e => e.OrganizationId, organizationIds);
-        string[] projectIds = await FindMissingParentsAsync<Project>(context, _config.Projects, e => e.ProjectId, inMissingOrganization);
-        var inMissingProject = ToTermsQuery(e => e.ProjectId, projectIds);
-        string[] stackIds = await FindMissingParentsAsync<Stack>(context, _config.Stacks, e => e.StackId, inMissingOrganization, inMissingProject);
+        string[] organizationIds = await FindMissingParentsAsync<Organization>(context, _organizationRepository, _config.Organizations, e => e.OrganizationId, []);
+        var inMissingOrganization = ToTermsQueries(e => e.OrganizationId, organizationIds);
+        string[] projectIds = await FindMissingParentsAsync<Project>(context, _projectRepository, _config.Projects, e => e.ProjectId, inMissingOrganization);
+        var inMissingProject = ToTermsQueries(e => e.ProjectId, projectIds);
+        string[] stackIds = await FindMissingParentsAsync<Stack>(context, _stackRepository, _config.Stacks, e => e.StackId, [.. inMissingOrganization, .. inMissingProject]);
 
         await DeleteEventsAsync<Stack>(context, e => e.StackId, stackIds);
         await DeleteEventsAsync<Project>(context, e => e.ProjectId, projectIds);
@@ -83,7 +90,7 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
 
     /// <summary>Returns the IDs of the missing parents of all events that match none of the <paramref name="excluded"/> queries.</summary>
     /// <exception cref="DocumentException">So many parents are missing that their index was probably lost.</exception>
-    private async Task<string[]> FindMissingParentsAsync<T>(JobContext context, IIndex index, Expression<Func<PersistentEvent, object?>> parentId, params Query[] excluded) where T : class, ISupportSoftDeletes
+    private async Task<string[]> FindMissingParentsAsync<T>(JobContext context, ISearchableReadOnlyRepository<T> repository, IIndex index, Expression<Func<PersistentEvent, object?>> parentId, Query[] excluded) where T : class, ISupportSoftDeletes, new()
     {
         string parentType = typeof(T).Name;
         var query = new BoolQuery { MustNot = excluded };
@@ -131,13 +138,13 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
         }
 
         _logger.LogInformation("Found {MissingParentCount} missing {ParentType} out of {ParentCount}", missingParentIds.Count, parentType, totalParents);
-        await EnsureIndexNotLostAsync<T>(index, totalNotFound, totalParents);
+        await EnsureIndexNotLostAsync(repository, totalNotFound, totalParents);
 
         return [.. missingParentIds];
     }
 
     // A lost index looks the same as removed parents, and would make this job delete all events. Soft deleted parents do not count: their documents prove the index has them.
-    private async Task EnsureIndexNotLostAsync<T>(IIndex index, int notFound, int total) where T : class
+    private async Task EnsureIndexNotLostAsync<T>(ISearchableReadOnlyRepository<T> repository, int notFound, int total) where T : class, new()
     {
         if (notFound is 0)
             return;
@@ -145,8 +152,9 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
         string parentType = typeof(T).Name;
         const string advice = "No events were deleted. Check whether the index was lost or recreated, and restore it";
 
-        var documents = await SearchAsync<T>(s => s.Indices(index.Name).Size(0).TrackTotalHits(true), $"counting {parentType} documents");
-        if (documents.Total is 0)
+        // A count that misses documents can only stop the job, never let it continue.
+        long documents = await repository.CountAsync(o => o.IncludeSoftDeletes());
+        if (documents is 0)
             throw new DocumentException($"Orphan cleanup stopped: the {parentType} index holds no documents, but events reference {total}. {advice}.");
 
         if (notFound > AlwaysAllowedMissingParents && notFound > total / 2)
@@ -446,6 +454,9 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
 
         return response.Total;
     }
+
+    // Elasticsearch rejects a terms query with more than 65,536 values.
+    private static Query[] ToTermsQueries(Expression<Func<PersistentEvent, object?>> field, string[] ids) => ids.Chunk(10_000).Select(chunk => ToTermsQuery(field, chunk)).ToArray();
 
     private static Query ToTermsQuery(Expression<Func<PersistentEvent, object?>> field, string[] ids) => new TermsQuery { Field = Infer.Field(field), Terms = ToTerms(ids) };
 

@@ -100,6 +100,8 @@ public sealed class CleanupOrphanedDataConflictTests(ITestOutputHelper output, A
     {
         return new CleanupOrphanedDataJob(
             GetService<ExceptionlessElasticConfiguration>(),
+            GetService<IOrganizationRepository>(),
+            GetService<IProjectRepository>(),
             GetService<IStackRepository>(),
             GetService<IEventRepository>(),
             GetService<ICacheClient>(),
