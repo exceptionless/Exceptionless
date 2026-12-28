@@ -5,11 +5,11 @@ import { isApplicationApiRequest, trackPendingApiRequests } from '../support/api
 import { seedRepresentativeEvent } from '../support/event-data';
 import { ExceptionlessE2EJourney } from '../support/exceptionless-journey';
 import { getHistoryPageState, getVisibleText } from '../support/page-helpers';
-import { installWebSocketTestHarness, waitForWebSocketConnection } from '../support/web-socket';
+import { installPushTestHarness, waitForPushConnection } from '../support/push';
 
 test('home navigation honors personal and organization saved views and survives deletion', async ({ e2eApi, e2eScenario, page, request }) => {
     // Arrange
-    await installWebSocketTestHarness(page);
+    await installPushTestHarness(page);
     const pendingApiRequests = trackPendingApiRequests(page);
     const failedApiRequests = captureFailedApiRequests(page);
     const savedViewListLimits: string[] = [];
@@ -63,7 +63,7 @@ test('home navigation honors personal and organization saved views and survives 
         await expect(page.getByRole('heading', { name: viewName })).toBeVisible({ timeout: 30_000 });
 
         // Act
-        await waitForWebSocketConnection(page);
+        await waitForPushConnection(page);
         await pendingApiRequests.waitForPendingRequests();
         const homeViewRefresh = waitForCurrentUserRefresh(page);
         await openViewMenu(page);
@@ -100,7 +100,7 @@ test('home navigation honors personal and organization saved views and survives 
         await expect(page.getByText(`"${viewName}" is now the organization home view.`)).toBeVisible();
 
         // Act
-        await waitForWebSocketConnection(page);
+        await waitForPushConnection(page);
         await pendingApiRequests.waitForPendingRequests();
         const homeViewRefresh = waitForCurrentUserRefresh(page);
         await openViewMenu(page);
