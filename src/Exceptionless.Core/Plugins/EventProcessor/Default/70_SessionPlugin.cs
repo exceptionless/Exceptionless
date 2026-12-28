@@ -2,6 +2,7 @@
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Pipeline;
 using Exceptionless.Core.Repositories;
+using Exceptionless.Core.Validation;
 using Foundatio.Caching;
 using Foundatio.Repositories.Exceptions;
 using Foundatio.Repositories.Utility;
@@ -374,8 +375,8 @@ public sealed class SessionPlugin : EventProcessorPluginBase
         }
 
         int failures = 0;
-        var savedEventIds = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var startEvent in startEvents)
+        var savedEventIds = await GetSavedEventIdsAsync(startEvents);
+        foreach (var startEvent in startEvents.Where(e => !savedEventIds.Contains(e.Id)).ToList())
         {
             try
             {
@@ -383,14 +384,14 @@ public sealed class SessionPlugin : EventProcessorPluginBase
             }
             catch (DuplicateDocumentException)
             {
-                // The request for all events already saved this one.
+                // The request for all events saved this one, but it could not be read.
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Unable to save session start event: {Message}", ex.Message);
 
-                // Several failures mean that Elasticsearch is not working. Waiting for the rest could take longer than the queue holds this post for us.
-                if (++failures == MaxStartEventSaveFailures)
+                // Several failures mean that Elasticsearch is not working. Waiting for the rest could take longer than the queue holds this post for us. An invalid event says nothing about the others.
+                if (ex is not MiniValidatorException && ++failures == MaxStartEventSaveFailures)
                     break;
 
                 continue;
@@ -400,6 +401,23 @@ public sealed class SessionPlugin : EventProcessorPluginBase
         }
 
         return savedEventIds;
+    }
+
+    /// <summary>
+    /// Gets the ids of the events that a failed request for all events has saved.
+    /// </summary>
+    private async Task<HashSet<string>> GetSavedEventIdsAsync(IReadOnlyCollection<PersistentEvent> events)
+    {
+        try
+        {
+            var savedEvents = await _eventRepository.GetByIdsAsync(events.Select(e => e.Id).ToArray());
+            return savedEvents.Select(e => e.Id).ToHashSet(StringComparer.Ordinal);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Unable to read saved session start events: {Message}", ex.Message);
+            return new HashSet<string>(StringComparer.Ordinal);
+        }
     }
 
     /// <summary>
