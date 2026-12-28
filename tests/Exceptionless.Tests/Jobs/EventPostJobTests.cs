@@ -656,7 +656,7 @@ public class EventPostJobTests : IntegrationTestsBase
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestCancellationToken);
         timeout.CancelAfter(TimeSpan.FromSeconds(10));
 
-        while ((await _eventQueue.GetQueueStatsAsync()).Queued == 0)
+        while ((await _eventQueue.GetQueueStatsAsync()).Queued is 0)
         {
             TimeProvider.Advance(TimeSpan.FromMinutes(1));
             await Task.Delay(TimeSpan.FromMilliseconds(25), timeout.Token);

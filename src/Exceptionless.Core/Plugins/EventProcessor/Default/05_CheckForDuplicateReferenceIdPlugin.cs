@@ -56,7 +56,7 @@ public sealed class CheckForDuplicateReferenceIdPlugin : EventProcessorPluginBas
             cacheKeys.Add(GetCacheKey(context.Project.Id, referenceId));
         }
 
-        if (cacheKeys.Count == 0)
+        if (cacheKeys.Count is 0)
             return;
 
         try
