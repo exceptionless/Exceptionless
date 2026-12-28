@@ -22,11 +22,14 @@ public class UpdateStatsAction : EventPipelineActionBase
         return Task.CompletedTask;
     }
 
-    public override Task ProcessBatchAsync(ICollection<EventContext> contexts)
+    public override async Task ProcessBatchAsync(ICollection<EventContext> contexts)
     {
         // Each stack has its own counters and handles its own errors, so there is no need to wait for one before starting the next.
         var stacks = contexts.Where(c => !c.IsNew).GroupBy(c => c.Event.StackId);
-        return Parallel.ForEachAsync(stacks, new ParallelOptions { MaxDegreeOfParallelism = MaxConcurrentStacks }, async (stackGroup, _) => await IncrementEventCountersAsync(stackGroup));
+
+        // This does not use several threads, because the in-memory cache loses changes to a list that way.
+        foreach (var stackGroups in stacks.Chunk(MaxConcurrentStacks))
+            await Task.WhenAll(stackGroups.Select(IncrementEventCountersAsync));
     }
 
     private async Task IncrementEventCountersAsync(IGrouping<string, EventContext> stackGroup)
