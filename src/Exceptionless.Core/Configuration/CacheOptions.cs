@@ -21,7 +21,7 @@ public class CacheOptions
         if (cs != null)
         {
             var data = cs.ParseConnectionString();
-            options.Provider = data.GetString(nameof(options.Provider)).ToLowerInvariant();
+            options.Provider = data.GetString(nameof(options.Provider));
             options.ConnectionString = config.GetNativeConnectionString(options.Provider, data);
         }
         else

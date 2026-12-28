@@ -28,7 +28,7 @@ public class QueueOptions
         if (!String.IsNullOrWhiteSpace(cs))
         {
             var data = cs.ParseConnectionString();
-            options.Provider = data.GetString(nameof(options.Provider)).ToLowerInvariant();
+            options.Provider = data.GetString(nameof(options.Provider));
             if (String.Equals(options.Provider, "redis", StringComparison.Ordinal))
             {
                 options.ConnectionString = config.GetNativeConnectionString(options.Provider, data);

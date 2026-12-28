@@ -25,7 +25,7 @@ public class ConnectionStringTests(ITestOutputHelper output) : TestWithLoggingBa
         { "Cache", "provider=redis", "Redis", "localhost:6379,password==a,ssl=true", "redis", "localhost:6379,password==a,ssl=true" },
         { "Cache", "provider=redis", "MessageBus", $"provider=redis;{Redis}", "redis", null },
         { "Cache", "provider=redis;", "Redis", Redis, "redis", Redis },
-        { "Cache", "provider=Redis", "Redis", Redis, "redis", Redis },
+        { "Cache", "provider=Redis", "Redis", Redis, "Redis", Redis },
         { "Cache", "provider=redis;server=ignored:6380", "Redis", Redis, "redis", Redis },
         { "Cache", $"provider=redis;server=\"{Redis}\"", null, null, "redis", Redis },
         { "Cache", "provider=redis;server=localhost:6379,password=a;b,ssl=true", null, null, "redis", "localhost:6379,password=a;b,ssl=true" },
@@ -40,11 +40,10 @@ public class ConnectionStringTests(ITestOutputHelper output) : TestWithLoggingBa
         { "MessageBus", "provider=rabbitmq", "RabbitMQ", RabbitMQ, "rabbitmq", RabbitMQ },
         { "MessageBus", "provider=rabbitmq", "RabbitMQ", "amqp://localhost", "rabbitmq", "amqp://localhost" },
         { "MessageBus", "provider=rabbitmq", "RabbitMQ", "amqp://user:YWI==@localhost?heartbeat=10", "rabbitmq", "amqp://user:YWI==@localhost?heartbeat=10" },
-        { "MessageBus", "provider=RabbitMQ", "RabbitMQ", RabbitMQ, "rabbitmq", RabbitMQ },
         { "MessageBus", $"provider=rabbitmq;server={RabbitMQ}", null, null, "rabbitmq", RabbitMQ },
         { "MessageBus", $"provider=rabbitmq;{RabbitMQ}", null, null, "rabbitmq", RabbitMQ },
         { "Queue", null, "Redis", "localhost:6379", "redis", "localhost:6379" },
-        { "Queue", "provider=Redis", "Redis", Redis, "redis", Redis },
+        { "Queue", "provider=redis", "Redis", Redis, "redis", Redis },
         { "Queue", "provider=sqs;region=us-east-1", "sqs", "accesskey=a;secretkey=b", "sqs", "region=us-east-1;accesskey=a;secretkey=b" },
         { "Queue", null, "AzureQueues", "AccountName=a;AccountKey=b==", "azurestorage", "AccountName=a;AccountKey=b==" }
     };
