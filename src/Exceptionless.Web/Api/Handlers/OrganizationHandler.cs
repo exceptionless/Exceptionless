@@ -1103,13 +1103,14 @@ public class OrganizationHandler(
             .SystemFilter(systemFilter)
             .AggregationsExpression($"terms:(organization_id~{viewOrganizations.Count} cardinality:stack_id)")
             .EnforceEventStackFilter(false));
+        var projectCounts = await projectRepository.GetCountsByOrganizationIdsAsync(viewOrganizations.Select(o => o.Id).ToArray());
 
         foreach (var organization in viewOrganizations)
         {
             var organizationStats = result.Aggregations.Terms<string>("terms_organization_id")?.Buckets.FirstOrDefault(t => t.Key == organization.Id);
             organization.EventCount = organizationStats?.Total ?? 0;
             organization.StackCount = (long?)organizationStats?.Aggregations.Cardinality("cardinality_stack_id")?.Value ?? 0;
-            organization.ProjectCount = await projectRepository.GetCountByOrganizationIdAsync(organization.Id);
+            organization.ProjectCount = projectCounts.GetValueOrDefault(organization.Id);
         }
 
         return viewOrganizations;
