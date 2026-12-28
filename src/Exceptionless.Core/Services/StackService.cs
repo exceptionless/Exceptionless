@@ -31,16 +31,34 @@ public class StackService
     {
         ArgumentException.ThrowIfNullOrEmpty(organizationId);
         ArgumentException.ThrowIfNullOrEmpty(projectId);
-        ArgumentException.ThrowIfNullOrEmpty(stackId);
         if (count <= 0)
             return;
 
-        await Task.WhenAll(
-            _cache.ListAddAsync(GetStackOccurrenceSetCacheKey(), new StackUsageKey(organizationId, projectId, stackId)),
+        await IncrementStackCountersAsync(stackId, minOccurrenceDateUtc, maxOccurrenceDateUtc, count);
+        await AddPendingStacksAsync([new StackUsageKey(organizationId, projectId, stackId)]);
+    }
+
+    /// <summary>
+    /// Counts occurrences of a stack. They are saved after the stack is passed to <see cref="AddPendingStacksAsync"/>.
+    /// </summary>
+    public Task IncrementStackCountersAsync(string stackId, DateTime minOccurrenceDateUtc, DateTime maxOccurrenceDateUtc, int count)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(stackId);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(count);
+
+        return Task.WhenAll(
             _cache.IncrementAsync(GetStackOccurrenceCountCacheKey(stackId), count, _expireTimeout),
             _cache.SetIfLowerAsync(GetStackOccurrenceMinDateCacheKey(stackId), minOccurrenceDateUtc, _expireTimeout),
             _cache.SetIfHigherAsync(GetStackOccurrenceMaxDateCacheKey(stackId), maxOccurrenceDateUtc, _expireTimeout)
         );
+    }
+
+    /// <summary>
+    /// Lists stacks for the next save. Call this after their counters are incremented, because the save takes a stack off the list before it reads the counters.
+    /// </summary>
+    public Task AddPendingStacksAsync(IEnumerable<StackUsageKey> stacks)
+    {
+        return _cache.ListAddAsync(GetStackOccurrenceSetCacheKey(), stacks);
     }
 
     public async Task SaveStackUsagesAsync(bool sendNotifications = true, CancellationToken cancellationToken = default)
