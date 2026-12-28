@@ -54,6 +54,8 @@ public class ProjectRepository : RepositoryOwnedByOrganization<Project>, IProjec
 
     public async Task<IReadOnlyDictionary<string, long>> GetCountsByOrganizationIdsAsync(IReadOnlyCollection<string> organizationIds)
     {
+        ArgumentNullException.ThrowIfNull(organizationIds);
+
         if (organizationIds.Count is 0)
             return ReadOnlyDictionary<string, long>.Empty;
 
