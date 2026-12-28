@@ -487,7 +487,7 @@ public sealed partial class ExceptionlessMcpTools
         if (!String.IsNullOrWhiteSpace(query))
         {
             // An unknown field parses and runs, but matches nothing, so the view would always be empty.
-            var fieldError = GetFilterFieldError(query, SavedViewFilterFields, allowIndexedDataFields: true);
+            var fieldError = GetFilterFieldError(query, SavedViewFilterFields, allowEventFields: true);
             if (fieldError is not null)
                 return fieldError;
 

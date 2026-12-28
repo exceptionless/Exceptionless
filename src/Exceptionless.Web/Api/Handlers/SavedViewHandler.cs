@@ -7,6 +7,7 @@ using Exceptionless.Core.Models;
 using Exceptionless.Core.Models.WorkItems;
 using Exceptionless.Core.Repositories;
 using Exceptionless.Core.Seed;
+using Exceptionless.Core.Validation;
 using Exceptionless.Web.Api.Infrastructure;
 using Exceptionless.Web.Api.Messages;
 using Exceptionless.Web.Api.Results;
@@ -30,6 +31,7 @@ public partial class SavedViewHandler(
     IUserRepository userRepository,
     ILockProvider lockProvider,
     IQueue<WorkItemData> workItemQueue,
+    MiniValidationValidator miniValidationValidator,
     ApiMapper mapper,
     LinkGenerator linkGenerator,
     IHttpContextAccessor httpContextAccessor)
@@ -296,12 +298,24 @@ public partial class SavedViewHandler(
             Columns = CopyColumns(definition.Columns),
             ShowStats = definition.ShowStats,
             ShowChart = definition.ShowChart,
+            Chart = definition.Chart is null ? null : definition.Chart with { },
             Version = 1
         })
             .ToList();
 
         foreach (var savedView in savedViews)
             savedView.PredefinedContentHash = PredefinedSavedViewContentHasher.GetContentHash(savedView);
+
+        // Adding would also reject these, but only after the existing predefined views were removed.
+        foreach (var savedView in savedViews)
+        {
+            (bool isValid, var errors) = await miniValidationValidator.ValidateAsync(savedView);
+            if (!isValid)
+            {
+                string details = String.Join(" ", errors.SelectMany(error => error.Value));
+                return Result.Invalid(ValidationError.Create("definitions", $"Saved view \"{savedView.Name}\" is invalid: {details}"));
+            }
+        }
 
         foreach (var viewType in NewSavedView.ValidViewTypes)
         {
@@ -364,6 +378,10 @@ public partial class SavedViewHandler(
 
         var changedNames = message.Changes.GetChangedPropertyNames();
         message.Changes.Patch(original);
+
+        // Delta's cross-model copy skips null references. An explicit null chart restores the default.
+        if (changedNames.Contains(nameof(UpdateSavedView.Chart)) && message.Changes.TryGetPropertyValue(nameof(UpdateSavedView.Chart), out var chart))
+            original.Chart = (EventChart?)chart;
 
         if (changedNames.Contains(nameof(UpdateSavedView.Slug)))
             original.Slug = ToSlug(original.Slug);
@@ -822,6 +840,7 @@ public partial class SavedViewHandler(
             Columns = CopyColumns(definition.Columns),
             ShowStats = definition.ShowStats,
             ShowChart = definition.ShowChart,
+            Chart = definition.Chart is null ? null : definition.Chart with { },
             Version = 1
         };
 
@@ -842,6 +861,7 @@ public partial class SavedViewHandler(
         changed |= SetColumnsIfChanged(savedView, definition.Columns);
         changed |= SetIfChanged(savedView, definition.ShowStats, static (view, value) => view.ShowStats = value, static view => view.ShowStats);
         changed |= SetIfChanged(savedView, definition.ShowChart, static (view, value) => view.ShowChart = value, static view => view.ShowChart);
+        changed |= SetIfChanged(savedView, definition.Chart is null ? null : definition.Chart with { }, static (view, value) => view.Chart = value, static view => view.Chart);
         changed |= SetIfChanged(savedView, 1, static (view, value) => view.Version = value, static view => view.Version);
         changed |= SetIfChanged(savedView, PredefinedSavedViewContentHasher.GetContentHash(savedView), static (view, value) => view.PredefinedContentHash = value, static view => view.PredefinedContentHash);
 
@@ -947,7 +967,8 @@ public partial class SavedViewHandler(
             FilterDefinitions = ParseFilterDefinitions(savedView.FilterDefinitions),
             Columns = savedView.Columns,
             ShowStats = savedView.ShowStats,
-            ShowChart = savedView.ShowChart
+            ShowChart = savedView.ShowChart,
+            Chart = savedView.Chart
         };
     }
 

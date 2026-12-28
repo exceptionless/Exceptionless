@@ -2063,6 +2063,7 @@ public sealed class AssistantServiceTests
         NullLogger<ExceptionlessMcpTools>.Instance,
         TimeProvider.System,
         null!,
+        null!,
         assistantToolContext);
 
     private static AssistantService CreateAssistantService(

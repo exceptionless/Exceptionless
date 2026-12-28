@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { goto } from '$app/navigation';
     import { resolve } from '$app/paths';
     import { page } from '$app/state';
     import { type ProblemDetails, useFetchClient } from '@foundatiofx/fetchclient';
@@ -8,18 +9,23 @@
     import { onDestroy, untrack } from 'svelte';
     import { debounce } from 'throttle-debounce';
 
+    import type { EventChart } from '#generated/api.ts';
+
     import * as DataTable from '#comp/data-table/index.ts';
     import * as FacetedFilter from '#comp/faceted-filter/index.ts';
     import RefreshButton from '#comp/refresh-button.svelte';
     import { H3 } from '#comp/typography/index.ts';
     import { showBillingDialogOnUpgradeProblem } from '#features/billing/upgrade-required.svelte.ts';
+    import { getEventChartQuery } from '#features/events/api.svelte.ts';
     import {
         type GetEventsParams,
         getOrganizationCountQuery,
         getOrganizationEventsQuery,
         PERSISTENT_EVENT_DELETE_RECONCILE_EVENT
     } from '#features/events/api.svelte.ts';
+    import EventChartSettings from '#features/events/components/event-chart-settings.svelte';
     import EventDetailSheet from '#features/events/components/event-detail-sheet.svelte';
+    import EventMeasurementChart from '#features/events/components/event-measurement-chart.svelte';
     import EventsDashboardChart from '#features/events/components/events-dashboard-chart.svelte';
     import EventsStatsDashboard from '#features/events/components/events-stats-dashboard.svelte';
     import {
@@ -58,6 +64,7 @@
     import EventsDataTable from '#features/events/components/table/events-data-table.svelte';
     import { defaultEventColumnVisibility, getColumns } from '#features/events/components/table/options.svelte.ts';
     import InvestigationListTour from '#features/events/components/tours/investigation-list.svelte';
+    import { type MeasurementPoint, parseChartParameter } from '#features/events/event-chart.ts';
     import { filterUsesPremiumFeatures } from '#features/events/premium-filter.ts';
     import ExieEmptyState from '#features/onboarding/components/exie-empty-state.svelte';
     import GettingStartedChecklist from '#features/onboarding/components/getting-started-checklist.svelte';
@@ -245,6 +252,7 @@
             after: 'string',
             before: 'string',
             bot: 'string',
+            chart: 'string',
             environment: 'string',
             filter: 'string',
             first: 'string',
@@ -267,6 +275,9 @@
     const VIEW = 'events';
     let showStats = $state(true);
     let showChart = $state(true);
+    let savedChart = $state<EventChart | null>(null);
+    const chartOverride = $derived(parseChartParameter(queryParams.chart));
+    const chart = $derived(chartOverride === undefined ? savedChart : chartOverride);
     const savedViewsState = useSavedViews({
         applyFilters: (draftFilters, options) => {
             updateFilters(draftFilters, {
@@ -286,6 +297,7 @@
                 .getAllFlatColumns()
                 .filter((column) => column.columns.length === 0)
                 .map((column) => column.id),
+        getChart: () => chart,
         getColumnOrder: () => table.store.state.columnOrder,
         getColumnSizing: () => table.store.state.columnSizing,
         getColumnVisibility: () => table.store.state.columnVisibility,
@@ -296,6 +308,7 @@
         getSort: getEffectiveSort,
         getTime: getQueryTime,
         queryParams,
+        setChart: (value) => (savedChart = value),
         setColumnOrder: (v) => table.setColumnOrder(v),
         setColumnSizing: (v) => table.setColumnSizing(v),
         setColumnVisibility: (v) => table.setColumnVisibility(v),
@@ -855,7 +868,11 @@
 
     async function handleRefresh() {
         table.resetRowSelection();
-        await eventsQuery.refetch();
+        await Promise.all([
+            eventsQuery.refetch(),
+            ...(showChart && chart ? [measurementQuery.refetch()] : []),
+            ...(showStats || (showChart && !chart) ? [chartDataQuery.refetch()] : [])
+        ]);
     }
 
     async function reconcileTotalPages() {
@@ -1002,6 +1019,53 @@
         );
     });
 
+    const measurementQuery = getEventChartQuery({
+        get body() {
+            return chart
+                ? {
+                      chart,
+                      filter: eventsQueryParameters.filter,
+                      offset: DEFAULT_OFFSET,
+                      time: eventsQueryParameters.time
+                  }
+                : undefined;
+        },
+        get enabled() {
+            return showChart && !isSavedViewRoutePending;
+        },
+        get organizationId() {
+            return organization.current;
+        }
+    });
+
+    async function selectChartPoint(point: MeasurementPoint, series: string) {
+        if (point.event_id) {
+            await goto(
+                resolve('/(app)/event/[eventId=objectid]', {
+                    eventId: point.event_id
+                })
+            );
+            return;
+        }
+        const clauses = [eventsQueryParameters.filter].filter(Boolean);
+        if (chart?.group_by) {
+            const field = chart.group_by === 'source' ? 'source.keyword' : chart.group_by;
+            clauses.push(`${field}:${JSON.stringify(series)}`);
+        }
+
+        if (chart?.measurement) {
+            clauses.push(`measurements:(measurements.name:${JSON.stringify(chart.measurement)} AND measurements.unit:${JSON.stringify(chart.unit)})`);
+        }
+        const end = new Date(point.date.getTime() + (measurementQuery.data?.interval_milliseconds ?? 1000) - 1);
+        queryParams.update({
+            after: null,
+            before: null,
+            filter: clauses.map((clause) => `(${clause})`).join(' AND '),
+            page: null,
+            time: toDateMathRange(point.date, end)
+        });
+    }
+
     const chartDataQuery = getOrganizationCountQuery({
         enabled: () => !isSavedViewRoutePending,
         params: {
@@ -1076,8 +1140,8 @@
 
 <div class="flex flex-col">
     <div class="mb-4 flex flex-wrap items-start gap-2">
-        <H3 class="my-0 shrink-0">{pageTitle}</H3>
-        <div class="order-3 flex w-full flex-wrap items-start gap-1.5 md:order-none md:w-auto md:flex-1" data-tour="event-filters">
+        <H3 class="my-0 max-w-full shrink-0 wrap-anywhere">{pageTitle}</H3>
+        <div class="order-3 flex w-full flex-wrap items-start gap-1.5 md:order-none md:w-auto md:min-w-min md:flex-1" data-tour="event-filters">
             <FacetedFilter.Root changed={onFilterChanged} {filters} remove={onFilterRemoved} reorder={onFiltersReordered} time={getQueryTime()}>
                 <OrganizationDefaultsFacetedFilterBuilder />
             </FacetedFilter.Root>
@@ -1096,11 +1160,21 @@
                     isModified={savedViewsState.isModified}
                     onLoadView={savedViewsState.handleLoadView}
                     onClearSavedView={savedViewsState.handleClearSavedView}
-                    onResetToSaved={handleResetToSaved}
-                    onSavedViewUpdated={savedViewsState.handleSavedViewUpdated}
+                    onResetToSaved={() => {
+                        queryParams.chart = null;
+                        handleResetToSaved();
+                    }}
+                    onSavedViewUpdated={(view) => {
+                        savedViewsState.handleSavedViewUpdated(view);
+                        if (savedViewsState.activeSavedView?.id === view.id) {
+                            savedChart = view.chart ?? null;
+                            queryParams.chart = null;
+                        }
+                    }}
                     savedViews={savedViewsState.savedViews}
                     setAutoFillColumnId={savedViewsState.setAutoFillColumnId}
                     setWrappedColumnIds={savedViewsState.setWrappedColumnIds}
+                    {chart}
                     {showChart}
                     {showStats}
                     setShowChart={(v) => (showChart = v)}
@@ -1112,6 +1186,15 @@
                     wrappedColumnIds={savedViewsState.wrappedColumnIds}
                 />
             {/if}
+            <EventChartSettings
+                {chart}
+                filter={eventsQueryParameters.filter}
+                time={eventsQueryParameters.time}
+                onApply={(value) => {
+                    queryParams.chart = JSON.stringify(value);
+                    showChart = true;
+                }}
+            />
             <RefreshButton onRefresh={handleRefresh} isRefreshing={eventsQuery.isFetching} size="icon-lg" title="Refresh results" />
         </div>
     </div>
@@ -1142,7 +1225,18 @@
                 />
             {/if}
 
-            {#if showChart}
+            {#if showChart && chart}
+                {#if measurementQuery.error}
+                    <p role="alert" class="text-destructive text-sm">{measurementQuery.error.title ?? 'Unable to load chart.'}</p>
+                {:else}
+                    <EventMeasurementChart
+                        {chart}
+                        result={measurementQuery.data}
+                        isLoading={isSavedViewRoutePending || measurementQuery.isLoading}
+                        onSelect={selectChartPoint}
+                    />
+                {/if}
+            {:else if showChart}
                 <EventsDashboardChart
                     data={chartData()}
                     isLoading={isSavedViewRoutePending || (chartDataQuery.isLoading && !chartDataQuery.isSuccess)}

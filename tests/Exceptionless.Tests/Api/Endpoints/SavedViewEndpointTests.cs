@@ -18,6 +18,30 @@ namespace Exceptionless.Tests.Api.Endpoints;
 
 public sealed class SavedViewEndpointTests : IntegrationTestsBase
 {
+    [Fact]
+    public async Task Chart_CreatePatchAndExport_PreservesConfigurationAndExplicitReset()
+    {
+        var chart = new EventChart { Measurement = "duration", Unit = "ms", GroupBy = "source" };
+        var created = await SendRequestAsAsync<ViewSavedView>(r => r.Post().AsTestOrganizationUser()
+            .AppendPaths("organizations", SampleDataService.TEST_ORG_ID, "saved-views")
+            .Content(new NewSavedView { Name = "Measurements", ViewType = "events", Chart = chart }).StatusCodeShouldBeCreated());
+        Assert.Equal(chart, created!.Chart);
+
+        var patched = await SendRequestAsAsync<ViewSavedView>(r => r.Patch().AsTestOrganizationUser()
+            .AppendPaths("saved-views", created.Id).Content(new UpdateSavedView { Name = "Durations" }).StatusCodeShouldBeOk());
+        Assert.Equal(chart, patched!.Chart);
+        await RefreshDataAsync();
+
+        var exported = await SendRequestAsAsync<List<PredefinedSavedViewDefinition>>(r => r.AsGlobalAdminUser()
+            .AppendPaths("organizations", SampleDataService.TEST_ORG_ID, "saved-views", "export").StatusCodeShouldBeOk());
+        Assert.Equal(chart, Assert.Single(exported!, view => view.Name == "Durations").Chart);
+
+        var reset = await SendRequestAsAsync<ViewSavedView>(r => r.Patch().AsTestOrganizationUser()
+            .AppendPaths("saved-views", created.Id).Content(new Dictionary<string, object?> { ["chart"] = null }).StatusCodeShouldBeOk());
+        Assert.Null(reset!.Chart);
+        Assert.Null((await _savedViewRepository.GetByIdAsync(created.Id, o => o.Cache(false)))!.Chart);
+    }
+
     private readonly IOrganizationRepository _organizationRepository;
     private readonly ISavedViewRepository _savedViewRepository;
     private readonly IUserRepository _userRepository;
@@ -307,23 +331,23 @@ public sealed class SavedViewEndpointTests : IntegrationTestsBase
         Assert.Contains(savedViews.Documents, view => String.Equals(view.Name, "API Surface Import", StringComparison.Ordinal));
     }
 
-    [Fact]
-    public async Task PutPredefinedAsync_NullColumnSettings_PreservesExistingDefinitions()
+    [Theory]
+    [InlineData("\"columns\": { \"project\": null }")]
+    [InlineData("\"chart\": {}")]
+    public async Task PutPredefinedAsync_InvalidDefinition_PreservesExistingDefinitions(string invalidProperty)
     {
         // Arrange
         var existingViews = await GetSystemPredefinedSavedViewsAsync();
         Assert.NotEmpty(existingViews);
         var existingIds = existingViews.Select(view => view.Id).Order().ToArray();
-        const string definitions =
-            """
+        string definitions =
+            $$"""
             [{
-              "key": "events:invalid-columns",
-              "name": "Invalid Columns",
-              "slug": "invalid-columns",
+              "key": "events:invalid",
+              "name": "Invalid",
+              "slug": "invalid",
               "viewType": "events",
-              "columns": {
-                "project": null
-              }
+              {{invalidProperty}}
             }]
             """;
 

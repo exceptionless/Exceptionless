@@ -84,6 +84,24 @@ public sealed class McpToolContractTests
     }
 
     [Fact]
+    public void TelemetryTools_SchemasAdvertiseNativeFieldsAndQueryOptions()
+    {
+        var eventTool = CreateProtocolTool(nameof(ExceptionlessMcpTools.GetEventAsync));
+        string output = eventTool.OutputSchema!.Value.GetRawText();
+        Assert.Contains("measurements", output, StringComparison.Ordinal);
+        Assert.Contains("labels", output, StringComparison.Ordinal);
+        Assert.Contains("outcome", output, StringComparison.Ordinal);
+        Assert.Contains("parentReferenceId", output, StringComparison.Ordinal);
+
+        var chart = CreateProtocolTool(nameof(ExceptionlessMcpTools.GetEventChartAsync));
+        var properties = chart.InputSchema.GetProperty("properties");
+        Assert.Contains("p95", properties.GetProperty("aggregation").GetProperty("enum").EnumerateArray().Select(e => e.GetString()));
+        Assert.Equal(new[] { "buckets", "events" }, properties.GetProperty("mode").GetProperty("enum").EnumerateArray().Select(e => e.GetString()));
+        Assert.Contains("truncated", chart.OutputSchema!.Value.GetRawText(), StringComparison.Ordinal);
+        Assert.Contains("get_event_measurements", properties.GetProperty("measurement").GetProperty("description").GetString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Serialize_DatesWithoutTimeZone_WritesUtc()
     {
         // Arrange
@@ -163,5 +181,6 @@ public sealed class McpToolContractTests
         null!,
         NullLogger<ExceptionlessMcpTools>.Instance,
         TimeProvider.System,
+        null!,
         null!);
 }
