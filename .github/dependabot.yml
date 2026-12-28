@@ -24,21 +24,9 @@ updates:
     serilog:
       patterns:
         - "Serilog*"
-    testing:
+    xunit:
       patterns:
         - "xunit*"
-        - "Microsoft.NET.Test.Sdk"
-        - "GitHubActionsTestLogger"
-    build-tools:
-      patterns:
-        - "AsyncFixer"
-        - "MinVer"
-    minor-and-patch:
-      patterns:
-        - "*"
-      update-types:
-        - "minor"
-        - "patch"
 
 - package-ecosystem: "npm"
   directory: "/src/Exceptionless.Web/ClientApp"
@@ -47,43 +35,31 @@ updates:
   cooldown:
     default-days: 7
   groups:
+    eslint:
+      patterns:
+        - "eslint"
+        - "@eslint/*"
+    shiki:
+      patterns:
+        - "shiki"
+        - "@shikijs/*"
     storybook:
       patterns:
         - "storybook"
         - "@storybook/*"
-        - "@chromatic-com/storybook"
         - "eslint-plugin-storybook"
+    svelte:
+      patterns:
+        - "svelte"
+        - "svelte-check"
+        - "@sveltejs/*"
+    tailwind:
+      patterns:
+        - "tailwindcss"
+        - "@tailwindcss/*"
     tanstack:
       patterns:
         - "@tanstack/*"
-    linting:
-      patterns:
-        - "eslint*"
-        - "@eslint/*"
-        - "@stylistic/*"
-        - "typescript-eslint"
-        - "globals"
-        - "prettier*"
-    testing:
-      patterns:
-        - "vitest*"
-        - "jsdom"
-        - "@playwright/*"
-        - "@testing-library/*"
-    svelte:
-      patterns:
-        - "svelte*"
-        - "@sveltejs/*"
-        - "@lucide/svelte"
-        - "bits-ui"
-        - "layerchart"
-        - "runed"
-    minor-and-patch:
-      patterns:
-        - "*"
-      update-types:
-        - "minor"
-        - "patch"
     npm-security:
       applies-to: security-updates
       patterns:
