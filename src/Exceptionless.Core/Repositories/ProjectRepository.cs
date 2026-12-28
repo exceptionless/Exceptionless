@@ -1,4 +1,5 @@
-﻿using Exceptionless.Core.Extensions;
+﻿using System.Collections.ObjectModel;
+using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Repositories.Configuration;
 using Exceptionless.Core.Repositories.Queries;
@@ -53,8 +54,8 @@ public class ProjectRepository : RepositoryOwnedByOrganization<Project>, IProjec
 
     public async Task<IReadOnlyDictionary<string, long>> GetCountsByOrganizationIdsAsync(IReadOnlyCollection<string> organizationIds)
     {
-        if (organizationIds.Count == 0)
-            return new Dictionary<string, long>();
+        if (organizationIds.Count is 0)
+            return ReadOnlyDictionary<string, long>.Empty;
 
         var result = await CountAsync(q => q.Organization(organizationIds).AggregationsExpression($"terms:(organization_id~{organizationIds.Count})"));
         var buckets = result.Aggregations.Terms<string>("terms_organization_id")?.Buckets ?? [];
