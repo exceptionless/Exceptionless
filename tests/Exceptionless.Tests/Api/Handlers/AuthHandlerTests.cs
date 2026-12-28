@@ -1,7 +1,6 @@
 using System.Security.Claims;
 using Exceptionless.Core;
 using Exceptionless.Core.Authentication;
-using Exceptionless.Core.Configuration;
 using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Mail;
 using Exceptionless.Core.Models;
@@ -18,7 +17,6 @@ using Foundatio.Caching;
 using Foundatio.Mediator;
 using Foundatio.Repositories;
 using Foundatio.Repositories.Models;
-using Microsoft.AspNetCore.Http;
 using Moq;
 using Xunit;
 

@@ -2,7 +2,6 @@ using Exceptionless.Core.Models;
 using Exceptionless.Web.Api.Filters;
 using Exceptionless.Web.Extensions;
 using Exceptionless.Web.Utility;
-using Microsoft.AspNetCore.Http;
 using Xunit;
 using HttpResults = Microsoft.AspNetCore.Http.Results;
 

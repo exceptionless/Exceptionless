@@ -1,6 +1,5 @@
 using Exceptionless.Core.Services;
 using Foundatio.Caching;
-using Microsoft.Extensions.Logging;
 using Moq;
 using Xunit;
 using LoginState = Exceptionless.Core.Services.AuthService.LoginState;

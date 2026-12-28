@@ -7,6 +7,32 @@ updates:
     interval: weekly
   cooldown:
     default-days: 7
+  groups:
+    aspire:
+      patterns:
+        - "Aspire.*"
+    foundatio:
+      patterns:
+        - "Foundatio.*"
+    microsoft:
+      patterns:
+        - "Microsoft.AspNetCore.*"
+        - "Microsoft.Extensions.*"
+    opentelemetry:
+      patterns:
+        - "OpenTelemetry.*"
+    serilog:
+      patterns:
+        - "Serilog*"
+    testing:
+      patterns:
+        - "xunit*"
+        - "Microsoft.NET.Test.Sdk"
+        - "GitHubActionsTestLogger"
+    build-tools:
+      patterns:
+        - "AsyncFixer"
+        - "MinVer"
 
 - package-ecosystem: "npm"
   directory: "/src/Exceptionless.Web/ClientApp"
@@ -14,3 +40,47 @@ updates:
     interval: "weekly"
   cooldown:
     default-days: 7
+  groups:
+    storybook:
+      patterns:
+        - "storybook"
+        - "@storybook/*"
+        - "@chromatic-com/storybook"
+        - "eslint-plugin-storybook"
+    tanstack:
+      patterns:
+        - "@tanstack/*"
+    tailwind:
+      patterns:
+        - "tailwindcss"
+        - "@tailwindcss/*"
+    shiki:
+      patterns:
+        - "shiki"
+        - "@shikijs/*"
+    linting:
+      patterns:
+        - "eslint*"
+        - "@eslint/*"
+        - "@stylistic/*"
+        - "typescript-eslint"
+        - "globals"
+        - "prettier*"
+    testing:
+      patterns:
+        - "vitest*"
+        - "jsdom"
+        - "@playwright/*"
+        - "@testing-library/*"
+    svelte:
+      patterns:
+        - "svelte*"
+        - "@sveltejs/*"
+        - "@lucide/svelte"
+        - "bits-ui"
+        - "layerchart"
+        - "runed"
+    npm-security:
+      applies-to: security-updates
+      patterns:
+        - "*"

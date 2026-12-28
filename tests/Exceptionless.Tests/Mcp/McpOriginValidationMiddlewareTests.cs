@@ -1,8 +1,6 @@
 using Exceptionless.Core;
 using Exceptionless.Core.Services;
 using Exceptionless.Web.Mcp;
-using Microsoft.AspNetCore.Http;
-using Microsoft.Extensions.Configuration;
 using Xunit;
 
 namespace Exceptionless.Tests.Mcp;

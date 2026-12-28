@@ -9,7 +9,6 @@ using Exceptionless.Tests.Extensions;
 using Exceptionless.Tests.Utility;
 using Exceptionless.Web.Api.Results;
 using Exceptionless.Web.Models;
-using FluentRest;
 using Foundatio.Jobs;
 using Foundatio.Repositories;
 using Foundatio.Repositories.Models;
