@@ -525,14 +525,14 @@ public class UsageService : IAssistantUsageRecorder
         var bucketUtc = lastUsageSave.IsAfter(startOfMonthUtc) ? lastUsageSave : startOfMonthUtc;
 
         var counterKeys = new List<string>();
-        for (var date = bucketUtc; date <= currentBucketUtc; date = date.Add(_bucketSize))
+        for (var counterBucketUtc = bucketUtc; counterBucketUtc <= currentBucketUtc; counterBucketUtc = counterBucketUtc.Add(_bucketSize))
         {
             counterKeys.AddRange([
-                GetBucketTotalCacheKey(date, organizationId, projectId),
-                GetBucketBlockedCacheKey(date, organizationId, projectId),
-                GetBucketDiscardedCacheKey(date, organizationId, projectId),
-                GetBucketTooBigCacheKey(date, organizationId, projectId),
-                GetBucketDeletedCacheKey(date, organizationId, projectId)
+                GetBucketTotalCacheKey(counterBucketUtc, organizationId, projectId),
+                GetBucketBlockedCacheKey(counterBucketUtc, organizationId, projectId),
+                GetBucketDiscardedCacheKey(counterBucketUtc, organizationId, projectId),
+                GetBucketTooBigCacheKey(counterBucketUtc, organizationId, projectId),
+                GetBucketDeletedCacheKey(counterBucketUtc, organizationId, projectId)
             ]);
         }
 
