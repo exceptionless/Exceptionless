@@ -18,6 +18,7 @@ using Exceptionless.Core.Repositories;
 using Exceptionless.Core.Repositories.Configuration;
 using Exceptionless.Core.Services;
 using Exceptionless.Core.Utility;
+using Exceptionless.Core.Validation;
 using Exceptionless.DateTimeExtensions;
 using Exceptionless.Tests.Utility;
 using Foundatio.Caching;
@@ -410,6 +411,36 @@ public sealed class EventPipelineTests : IntegrationTestsBase
         Assert.All(results.Documents, e => Assert.Equal((true, 10m), (e.IsSessionStart(), e.Value)));
     }
 
+    [Theory]
+    [InlineData(false)] // Elasticsearch keeps rejecting the first events, but saved the last one with the request for all events.
+    [InlineData(true)] // The first events are invalid, so nothing is saved with the request for all events.
+    public async Task EventBatchProcessingAsync_FirstStartEventsCannotBeSaved_CreatesOneStartEventForLastSession(bool isInvalid)
+    {
+        // Arrange
+        string[] sessionIds = ["session-1", "session-2", "session-3", "session-4"];
+        var startDate = DateTimeOffset.Now.Subtract(TimeSpan.FromMinutes(5));
+        var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
+        var project = _projectData.GenerateSampleProject();
+        var repository = DispatchProxy.Create<IEventRepository, PartialAddProxy>();
+        var proxy = (PartialAddProxy)(object)repository;
+        proxy.Inner = _eventRepository;
+        proxy.IsSaved = ev => String.Equals(ev.GetSessionId(), sessionIds[^1], StringComparison.Ordinal);
+        proxy.SelectSavedTogether = events => isInvalid ? [] : events.Where(proxy.IsSaved);
+        proxy.SaveError = isInvalid ? new MiniValidatorException(new Dictionary<string, string[]>()) : new DocumentException("The event could not be saved");
+        var plugin = ActivatorUtilities.CreateInstance<SessionPlugin>(GetService<IServiceProvider>(), repository);
+        List<EventContext> CreateContexts(DateTimeOffset date) => sessionIds.Select(id => new EventContext(GenerateEvent(date, sessionId: id), organization, project)).ToList();
+
+        // Act
+        await plugin.EventBatchProcessingAsync(CreateContexts(startDate));
+        await plugin.EventBatchProcessingAsync(CreateContexts(startDate.AddSeconds(10)));
+        await RefreshDataAsync();
+
+        // Assert
+        var results = await _eventRepository.GetAllAsync(o => o.PageLimit(10));
+        var sessionStart = Assert.Single(results.Documents);
+        Assert.Equal((sessionIds[^1], 10m), (sessionStart.GetSessionId(), sessionStart.Value));
+    }
+
     [Fact]
     public async Task EventBatchProcessingAsync_UpdateFailsAfterSavingSessionEnd_DoesNotReopenSession()
     {
@@ -457,23 +488,29 @@ public sealed class EventPipelineTests : IntegrationTestsBase
     }
 
     /// <summary>
-    /// Saves only the first of several events that are added together, like a bulk request that fails for some of its items.
+    /// Saves only some of several events that are added together (the first one by default), like a bulk request that fails for some of its items.
     /// </summary>
     private class PartialAddProxy : DispatchProxy
     {
         public IEventRepository Inner { get; set; } = null!;
+        public Func<IEnumerable<PersistentEvent>, IEnumerable<PersistentEvent>> SelectSavedTogether { get; set; } = events => events.Take(1);
+        public Func<PersistentEvent, bool> IsSaved { get; set; } = _ => true;
+        public Exception SaveError { get; set; } = null!;
 
         protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
         {
             if (String.Equals(targetMethod!.Name, nameof(IEventRepository.AddAsync), StringComparison.Ordinal) && args![0] is IEnumerable<PersistentEvent> events)
-                return AddFirstAsync(events.First());
+                return AddSomeAsync(SelectSavedTogether(events).ToList());
+
+            if (String.Equals(targetMethod.Name, nameof(IEventRepository.AddAsync), StringComparison.Ordinal) && args![0] is PersistentEvent ev && !IsSaved(ev))
+                return Task.FromException<PersistentEvent>(SaveError);
 
             return targetMethod.Invoke(Inner, args);
         }
 
-        private async Task AddFirstAsync(PersistentEvent ev)
+        private async Task AddSomeAsync(IReadOnlyCollection<PersistentEvent> events)
         {
-            await Inner.AddAsync(ev);
+            await Inner.AddAsync(events);
             throw new DocumentException("Some events could not be saved");
         }
     }
