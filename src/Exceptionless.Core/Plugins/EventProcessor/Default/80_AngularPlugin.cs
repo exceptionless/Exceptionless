@@ -21,15 +21,15 @@ public sealed class AngularPlugin : EventProcessorPluginBase
         if (!context.Event.IsError())
             return Task.CompletedTask;
 
-        var error = context.Event.GetError(_serializer, _logger);
-        if (error is null)
-            return Task.CompletedTask;
-
         string? submissionMethod = context.Event.GetSubmissionMethod();
         if (submissionMethod is null || !String.Equals("$exceptionHandler", submissionMethod))
             return Task.CompletedTask;
 
         if (context.StackSignatureData.Count != 1 || !context.StackSignatureData.ContainsKey("NoStackingInformation"))
+            return Task.CompletedTask;
+
+        var error = context.Event.GetError(_serializer, _logger);
+        if (error is null)
             return Task.CompletedTask;
 
         string? cause = context.Event.Message;

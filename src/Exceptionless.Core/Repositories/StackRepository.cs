@@ -16,6 +16,7 @@ public class StackRepository : RepositoryOwnedByOrganizationAndProject<Stack>, I
     private readonly TimeProvider _timeProvider;
     private const string STACKING_VERSION = "v2";
     private static readonly TimeSpan _claimGuardExpiration = TimeSpan.FromDays(7);
+    private static readonly TimeSpan _newStackIdExpiration = TimeSpan.FromMinutes(5);
 
     public StackRepository(ExceptionlessElasticConfiguration configuration, MiniValidationValidator validator, AppOptions options)
         : base(configuration.Stacks, validator, options)
@@ -234,7 +235,17 @@ if (ctx._source.{field} == true) {{
     {
         string key = GetStackSignatureCacheKey(projectId, signatureHash);
         var hit = await FindOneAsync(q => q.Project(projectId).FieldEquals(s => s.SignatureHash, signatureHash), o => o.Cache(key));
-        return hit?.Document;
+        if (hit?.Document is not null)
+            return hit.Document;
+
+        // Elasticsearch finds a new stack only after a short delay. Until then it can be read by its id.
+        string? newStackId = await Cache.GetAsync<string?>(GetNewStackIdCacheKey(projectId, signatureHash), null);
+        if (String.IsNullOrEmpty(newStackId))
+            return null;
+
+        // The search result above is cached and says that there is no stack.
+        await Cache.RemoveAsync(key);
+        return await GetByIdAsync(newStackId, o => o.Cache());
     }
 
     public async Task<IReadOnlyDictionary<string, Stack>> GetStacksBySignatureHashAsync(string projectId, IReadOnlyCollection<string> signatureHashes)
@@ -435,16 +446,22 @@ ctx._source.is_regression_notification_pending = params.isRegressionNotification
         );
     }
 
-    protected override async Task AddDocumentsToCacheAsync(ICollection<FindHit<Stack>> findHits, ICommandOptions options, bool isDirtyRead)
+    protected override Task AddDocumentsToCacheAsync(ICollection<FindHit<Stack>> findHits, ICommandOptions options, bool isDirtyRead)
     {
-        await base.AddDocumentsToCacheAsync(findHits, options, isDirtyRead);
-
         var cacheEntries = new Dictionary<string, FindHit<Stack>>();
         foreach (var hit in findHits.Where(d => !String.IsNullOrEmpty(d.Document?.SignatureHash)))
             cacheEntries[GetStackSignatureCacheKey(hit.Document!)] = hit;
 
-        if (cacheEntries.Count > 0)
-            await AddDocumentsToCacheWithKeyAsync(cacheEntries, options.GetExpiresIn());
+        // A stack that was found by a search does not need this.
+        var newStackIds = new Dictionary<string, string>();
+        var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
+        foreach (var stack in cacheEntries.Values.Select(h => h.Document!).Where(s => !isDirtyRead && utcNow - s.CreatedUtc < _newStackIdExpiration))
+            newStackIds[GetNewStackIdCacheKey(stack.ProjectId, stack.SignatureHash)] = stack.Id;
+
+        return Task.WhenAll(
+            base.AddDocumentsToCacheAsync(findHits, options, isDirtyRead),
+            cacheEntries.Count > 0 ? AddDocumentsToCacheWithKeyAsync(cacheEntries, options.GetExpiresIn()) : Task.CompletedTask,
+            newStackIds.Count > 0 ? Cache.SetAllAsync(newStackIds, _newStackIdExpiration) : Task.CompletedTask);
     }
 
     protected override async Task InvalidateCacheAsync(IReadOnlyCollection<ModifiedDocument<Stack>> documents, ChangeType? changeType = null)
@@ -469,6 +486,7 @@ ctx._source.is_regression_notification_pending = params.isRegressionNotification
         ? String.Concat("notification-claim:", stack.Id, ":", GetPendingField(kind), ":", stack.DateFixed?.Ticks ?? 0)
         : String.Concat("notification-claim:", stack.Id, ":", GetPendingField(kind));
 
+    private static string GetNewStackIdCacheKey(string projectId, string signatureHash) => String.Concat("new-stack-id:", projectId, ":", signatureHash);
     private static string GetStackSignatureCacheKey(Stack stack) => GetStackSignatureCacheKey(stack.ProjectId, stack.SignatureHash);
     private static string GetStackSignatureCacheKey(string projectId, string signatureHash) => String.Concat(projectId, ":", signatureHash, ":", STACKING_VERSION);
 }

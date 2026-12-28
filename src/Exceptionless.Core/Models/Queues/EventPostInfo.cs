@@ -1,4 +1,6 @@
-﻿namespace Exceptionless.Core.Queues.Models;
+﻿using System.Text.Json.Serialization;
+
+namespace Exceptionless.Core.Queues.Models;
 
 public record EventPostInfo
 {
@@ -22,4 +24,10 @@ public record EventPost : EventPostInfo
 
     public bool ShouldArchive { get; init; }
     public string FilePath { get; set; } = null!;
+
+    /// <summary>
+    /// The queue delivered this post before, but it was not completed.
+    /// </summary>
+    [JsonIgnore]
+    public bool IsRetry { get; set; }
 }

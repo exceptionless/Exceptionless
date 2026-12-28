@@ -23,7 +23,7 @@ public class Bootstrapper
         Insulation.Bootstrapper.RegisterServices(services, appOptions, appOptions.RunJobsInProcess);
 
         if (appOptions.RunJobsInProcess)
-            Core.Bootstrapper.AddHostedJobs(services, loggerFactory);
+            Core.Bootstrapper.AddHostedJobs(services, appOptions, loggerFactory);
 
         var logger = loggerFactory.CreateLogger<Program>();
         services.AddStartupAction<MessageBusBroker>();

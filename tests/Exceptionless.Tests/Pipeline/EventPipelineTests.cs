@@ -442,6 +442,35 @@ public sealed class EventPipelineTests : IntegrationTestsBase
     }
 
     [Fact]
+    public async Task EventBatchProcessingAsync_StackOfNewSessionCannotBeLoaded_UpdatesExistingSession()
+    {
+        // Arrange
+        var startDate = DateTimeOffset.Now.Subtract(TimeSpan.FromMinutes(5));
+        var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
+        var project = _projectData.GenerateSampleProject();
+        await _pipeline.RunAsync(GenerateEvent(startDate, sessionId: "existing-session"), organization, project);
+        await RefreshDataAsync();
+
+        var stackRepository = new Mock<IStackRepository>();
+        stackRepository.Setup(r => r.GetStackBySignatureHashAsync(project.Id, It.IsAny<string>())).ThrowsAsync(new DocumentException("Elasticsearch is not available"));
+        var services = GetService<IServiceProvider>();
+        var assignToStack = ActivatorUtilities.CreateInstance<AssignToStackAction>(services, stackRepository.Object);
+        var plugin = ActivatorUtilities.CreateInstance<SessionPlugin>(services, assignToStack);
+
+        // Act
+        await plugin.EventBatchProcessingAsync([
+            new EventContext(GenerateEvent(startDate.AddSeconds(10), sessionId: "new-session"), organization, project),
+            new EventContext(GenerateEvent(startDate.AddSeconds(10), sessionId: "existing-session"), organization, project)
+        ]);
+        await RefreshDataAsync();
+
+        // Assert
+        var results = await _eventRepository.GetAllAsync(o => o.PageLimit(10));
+        var sessionStart = Assert.Single(results.Documents, e => e.IsSessionStart());
+        Assert.Equal(("existing-session", 10m), (sessionStart.GetSessionId(), sessionStart.Value));
+    }
+
+    [Fact]
     public async Task EventBatchProcessingAsync_UpdateFailsAfterSavingSessionEnd_DoesNotReopenSession()
     {
         // Arrange
@@ -1109,6 +1138,27 @@ public sealed class EventPipelineTests : IntegrationTestsBase
     }
 
     [Fact]
+    public async Task ProcessBatchAsync_StackIsLocked_WaitsOnceForAllItsEvents()
+    {
+        // Arrange
+        var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
+        var project = _projectData.GenerateSampleProject();
+        var lockProvider = new Mock<ILockProvider>();
+        var action = ActivatorUtilities.CreateInstance<AssignToStackAction>(GetService<IServiceProvider>(), lockProvider.Object);
+        var contexts = Enumerable.Range(0, 3)
+            .Select(_ => _eventData.GenerateEvent(organizationId: organization.Id, projectId: project.Id, occurrenceDate: TimeProvider.GetUtcNow(), generateTags: false, generateData: false, type: Event.KnownTypes.Log, source: "locked"))
+            .Select(ev => new EventContext(ev, organization, project))
+            .ToList();
+
+        // Act
+        await action.ProcessBatchAsync(contexts);
+
+        // Assert
+        Assert.All(contexts, c => Assert.StartsWith("Unable to create new stack", c.ErrorMessage, StringComparison.Ordinal));
+        lockProvider.Verify(p => p.TryAcquireAsync(It.IsAny<string>(), It.IsAny<TimeSpan?>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
     public async Task ProcessBatchAsync_StacksCannotBeSaved_StopsCreatingStacks()
     {
         // Arrange
@@ -1279,6 +1329,24 @@ public sealed class EventPipelineTests : IntegrationTestsBase
     }
 
     [Fact]
+    public async Task RunAsync_NewStackGetsTagBeforeItIsSearchable_KeepsOneStack()
+    {
+        // Arrange
+        var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
+        var project = _projectData.GenerateSampleProject();
+        PersistentEvent CreateEvent(string tag) => new() { Type = Event.KnownTypes.Log, Source = "shared", Date = TimeProvider.GetUtcNow(), Tags = [tag] };
+
+        // Act
+        var created = await _pipeline.RunAsync(CreateEvent("first"), organization, project);
+        var tagged = await _pipeline.RunAsync(CreateEvent("second"), organization, project);
+        var last = await _pipeline.RunAsync(CreateEvent("second"), organization, project);
+
+        // Assert
+        Assert.Equal([created.Event.StackId, created.Event.StackId], [tagged.Event.StackId, last.Event.StackId]);
+        Assert.False(last.IsNew);
+    }
+
+    [Fact]
     public async Task RunAsync_DifferentStackIdsWithSameSignature_PreservesBothStacks()
     {
         // Arrange
@@ -1315,6 +1383,33 @@ public sealed class EventPipelineTests : IntegrationTestsBase
         var savedSecondStack = await _stackRepository.GetByIdAsync(secondStack.Id, o => o.Cache());
         Assert.Contains("first-tag", savedFirstStack!.Tags);
         Assert.Contains("second-tag", savedSecondStack!.Tags);
+    }
+
+    [Fact]
+    public async Task ProcessBatchAsync_StackIsLocked_OnlyFailsThatEvent()
+    {
+        // Arrange
+        var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
+        var project = _projectData.GenerateSampleProject();
+        var innerLockProvider = GetService<ILockProvider>();
+        string lockedStack = $"new-stack:{project.Id}:{new[] { Event.KnownTypes.Log, "locked" }.ToSHA1()}";
+        var lockProvider = new Mock<ILockProvider>();
+        lockProvider.Setup(p => p.TryAcquireAsync(It.IsAny<string>(), It.IsAny<TimeSpan?>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
+            .Returns<string, TimeSpan?, bool, CancellationToken>((resource, expires, releaseOnDispose, cancellationToken) => String.Equals(resource, lockedStack, StringComparison.Ordinal)
+                ? Task.FromResult<ILock?>(null)
+                : innerLockProvider.TryAcquireAsync(resource, expires, releaseOnDispose, cancellationToken));
+        var action = ActivatorUtilities.CreateInstance<AssignToStackAction>(GetService<IServiceProvider>(), lockProvider.Object);
+        var contexts = new[] { "locked", "valid" }
+            .Select(source => _eventData.GenerateEvent(organizationId: organization.Id, projectId: project.Id, occurrenceDate: TimeProvider.GetUtcNow(), generateTags: false, generateData: false, type: Event.KnownTypes.Log, source: source))
+            .Select(ev => new EventContext(ev, organization, project))
+            .ToList();
+
+        // Act
+        await action.ProcessBatchAsync(contexts);
+
+        // Assert
+        Assert.Equal([true, false], contexts.Select(c => c.HasError));
+        Assert.Equal([false, true], contexts.Select(c => !String.IsNullOrEmpty(c.Event.StackId)));
     }
 
     [Fact]
