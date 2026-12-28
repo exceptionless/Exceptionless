@@ -123,7 +123,7 @@ public class Program
             })
             .ConfigureServices((ctx, services) =>
             {
-                AddJobs(services, jobOptions);
+                AddJobs(services, jobOptions, options);
                 services.AddAppOptions(options);
 
                 Bootstrapper.RegisterServices(services, options, jobOptions.RunDataSeedStartupAction);
@@ -134,7 +134,7 @@ public class Program
         return builder;
     }
 
-    private static void AddJobs(IServiceCollection services, JobRunnerOptions options)
+    private static void AddJobs(IServiceCollection services, JobRunnerOptions options, AppOptions appOptions)
     {
         services.AddJobLifetimeService();
 
@@ -163,7 +163,7 @@ public class Program
         if (options.EventNotifications)
             services.AddJob<EventNotificationsJob>(o => o.WaitForStartupActions());
         if (options.EventPosts)
-            services.AddJob<EventPostsJob>(o => o.WaitForStartupActions());
+            services.AddJob<EventPostsJob>(o => o.WaitForStartupActions().InstanceCount(appOptions.EventPostConcurrency));
         if (options.EventUsage)
             services.AddJob<EventUsageJob>(o => o.WaitForStartupActions());
         if (options.EventUserDescriptions)
