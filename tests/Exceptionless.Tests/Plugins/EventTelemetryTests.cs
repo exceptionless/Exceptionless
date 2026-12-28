@@ -1,9 +1,9 @@
-using Exceptionless.Core.Models;
+using System.Text;
 using Exceptionless.Core;
+using Exceptionless.Core.Models;
 using Exceptionless.Core.Pipeline;
-using Exceptionless.Core.Plugins.EventProcessor;
-using Microsoft.Extensions.Logging;
 using Exceptionless.Core.Plugins.EventParser;
+using Exceptionless.Core.Plugins.EventProcessor;
 using Exceptionless.Core.Validation;
 using Foundatio.Serializer;
 using Xunit;
@@ -61,7 +61,7 @@ public sealed class EventTelemetryTests(ITestOutputHelper output) : TestWithServ
              "labels":{"version":"4.90","size":"00123","runtime":"net10"},"value":42,"data":{"@ref:session":"session-001"}}
             """;
 
-        var ev = Assert.Single(parser.ParseEvents(System.Text.Encoding.UTF8.GetBytes(json), System.Text.Encoding.UTF8, 2, null));
+        var ev = Assert.Single(parser.ParseEvents(Encoding.UTF8.GetBytes(json), Encoding.UTF8, 2, null));
         var copy = serializer.Deserialize<PersistentEvent>(serializer.SerializeToString(ev))!;
 
         Assert.Equal("suite-001", copy.ParentReferenceId);
@@ -110,11 +110,18 @@ public sealed class EventTelemetryTests(ITestOutputHelper output) : TestWithServ
     [InlineData("\"result\":{\"old\":true}", "result")]
     [InlineData("\"dimensions\":{\"branch\":\"main\"}", "dimensions")]
     [InlineData("\"parent_reference_id\":\"legacy\"", "parent_reference_id")]
+    [InlineData("\"reference_id\":\"event-0001\",\"parent_reference_id\":\"event-0001\"", "parent_reference_id")]
+    [InlineData("\"result\":\"\"", "result")]
+    [InlineData("\"labels\":{\"app/name\":\"x\"}", "labels")]
+    [InlineData("\"measurements\":[null]", "measurements")]
+    [InlineData("\"measurements\":[{\"name\":\"duration\",\"value\":1}]", "measurements")]
+    [InlineData("\"measurements\":[{\"name\":\"duration\",\"unit\":\"s\"}]", "measurements")]
+    [InlineData("\"measurements\":[{\"name\":\"a\",\"value\":1,\"unit\":\"s\"},{\"name\":\"a\",\"value\":2,\"unit\":\"s\"}]", "measurements")]
     public void ParseEvents_LegacyRootValues_PreservesDataAndBatch(string property, string key)
     {
         var parser = GetService<EventParserPluginManager>();
 
-        var events = parser.ParseEvents(System.Text.Encoding.UTF8.GetBytes("[{" + property + ",\"data\":{\"existing\":true}},{\"message\":\"second\"}]"), System.Text.Encoding.UTF8, 2, null);
+        var events = parser.ParseEvents(Encoding.UTF8.GetBytes("[{" + property + ",\"data\":{\"existing\":true}},{\"message\":\"second\"}]"), Encoding.UTF8, 2, null);
 
         Assert.Equal(2, events.Count);
         Assert.True(events[0].Data!.ContainsKey(key));
@@ -123,7 +130,26 @@ public sealed class EventTelemetryTests(ITestOutputHelper output) : TestWithServ
         Assert.Null(events[0].Outcome);
         Assert.Null(events[0].Result);
         Assert.Null(events[0].Labels);
+        Assert.Null(events[0].Measurements);
+        Assert.Null(events[0].ParentReferenceId);
         Assert.Empty(EventTelemetryValidation.GetErrors(events[0]));
+    }
+
+    [Theory]
+    [InlineData(100, true)]
+    [InlineData(101, false)]
+    public void ParseEvents_RootResultLength_KeepsInvalidValueInData(int length, bool isNative)
+    {
+        // Arrange
+        string result = new('x', length);
+
+        // Act
+        var ev = Assert.Single(GetService<EventParserPluginManager>().ParseEvents(Encoding.UTF8.GetBytes($$"""{"result":"{{result}}"}"""), Encoding.UTF8, 2, null)!);
+
+        // Assert
+        Assert.Equal(isNative ? result : null, ev.Result);
+        Assert.Equal(!isNative, ev.Data!.ContainsKey("result"));
+        Assert.Empty(EventTelemetryValidation.GetErrors(ev));
     }
 
     [Theory]

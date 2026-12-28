@@ -1037,6 +1037,36 @@ public sealed class EventPipelineTests : IntegrationTestsBase
         Assert.Equal(StackStatus.Regressed, contexts[1].Stack?.Status);
     }
 
+    [Fact]
+    public async Task RunAsync_ErrorWithResultAndNoOutcome_RegressesFixedStack()
+    {
+        // Arrange
+        var fixedAt = new DateTimeOffset(2026, 10, 1, 12, 0, 0, TimeSpan.Zero);
+        TimeProvider.SetUtcNow(fixedAt);
+        var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
+        var project = _projectData.GenerateSampleProject();
+        var initial = await _pipeline.RunAsync(_eventData.GenerateEvent(projectId: project.Id, organizationId: organization.Id,
+            type: Event.KnownTypes.Error, occurrenceDate: fixedAt.AddMinutes(-2)), organization, project);
+        Assert.False(initial.HasError, initial.ErrorMessage);
+        var stack = Assert.IsType<Stack>(initial.Stack);
+        stack.MarkFixed(null, TimeProvider);
+        await _stackRepository.SaveAsync(stack, o => o.ImmediateConsistency().Cache());
+        TimeProvider.Advance(TimeSpan.FromMinutes(10));
+
+        // Existing clients can send a root result without knowing about outcomes.
+        var ev = _eventData.GenerateEvent(stackId: stack.Id, projectId: project.Id, organizationId: organization.Id,
+            type: Event.KnownTypes.Error, occurrenceDate: fixedAt.AddMinutes(1));
+        ev.Result = "failed";
+
+        // Act
+        var context = await _pipeline.RunAsync(ev, organization, project);
+
+        // Assert
+        Assert.False(context.HasError, context.ErrorMessage);
+        Assert.True(context.IsRegression);
+        Assert.Equal(StackStatus.Regressed, (await _stackRepository.GetByIdAsync(stack.Id))!.Status);
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData("1.0.1")]

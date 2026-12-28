@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using System.Text.RegularExpressions;
 using Exceptionless.Core.Models;
+using Exceptionless.Core.Validation;
 
 namespace Exceptionless.Core.Serialization;
 
@@ -25,47 +26,56 @@ internal static partial class EventTelemetryReader
                 typeInfo.Properties.RemoveAt(i);
     }
 
+    /// <summary>Reads a native value only when it would also pass pipeline validation, so anything else stays in <see cref="Event.Data"/>.</summary>
     public static bool TryRead(Event ev, string name, JsonElement value)
     {
+        // The reference is needed to detect an event that names itself as its parent.
+        var candidate = new Event { Data = null, ReferenceId = ev.ReferenceId };
         try
         {
             switch (name.Replace("_", "").ToLowerInvariant())
             {
-                case "outcome" when value.ValueKind == JsonValueKind.String && value.GetString() is Event.KnownOutcomes.Success or Event.KnownOutcomes.Failure or Event.KnownOutcomes.Unknown:
-                    ev.Outcome = value.GetString();
-                    return true;
+                case "outcome" when value.ValueKind == JsonValueKind.String:
+                    candidate.Outcome = value.GetString();
+                    break;
                 case "result" when value.ValueKind == JsonValueKind.String:
-                    ev.Result = value.GetString();
-                    return true;
-                case "parentreferenceid" when value.ValueKind == JsonValueKind.String && IsReference(value.GetString()):
-                    ev.ParentReferenceId = value.GetString();
-                    return true;
-                case "rootreferenceid" when value.ValueKind == JsonValueKind.String && IsReference(value.GetString()):
-                    ev.RootReferenceId = value.GetString();
-                    return true;
-                case "measurements" when value.ValueKind == JsonValueKind.Array && value.EnumerateArray().All(IsMeasurement):
-                    ev.Measurements = value.Deserialize<List<EventMeasurement>>(_options);
-                    return true;
-                case "labels" when value.ValueKind == JsonValueKind.Object && value.EnumerateObject().All(property => property.Value.ValueKind == JsonValueKind.String):
-                    ev.Labels = value.Deserialize<Dictionary<string, string>>(_options);
-                    return true;
+                    candidate.Result = value.GetString();
+                    break;
+                case "parentreferenceid" when value.ValueKind == JsonValueKind.String:
+                    candidate.ParentReferenceId = value.GetString();
+                    break;
+                case "rootreferenceid" when value.ValueKind == JsonValueKind.String:
+                    candidate.RootReferenceId = value.GetString();
+                    break;
+                case "measurements" when value.ValueKind == JsonValueKind.Array:
+                    candidate.Measurements = value.Deserialize<List<EventMeasurement>>(_options);
+                    break;
+                case "labels" when value.ValueKind == JsonValueKind.Object:
+                    candidate.Labels = value.Deserialize<Dictionary<string, string>>(_options);
+                    break;
+                default:
+                    return false;
             }
         }
         catch (JsonException)
         {
             // This property was previously extension data; preserve its original value.
+            return false;
         }
 
-        return false;
+        if (EventTelemetryValidation.GetErrors(candidate).Count > 0)
+            return false;
+
+        ev.Outcome = candidate.Outcome ?? ev.Outcome;
+        ev.Result = candidate.Result ?? ev.Result;
+        ev.ParentReferenceId = candidate.ParentReferenceId ?? ev.ParentReferenceId;
+        ev.RootReferenceId = candidate.RootReferenceId ?? ev.RootReferenceId;
+        ev.Measurements = candidate.Measurements ?? ev.Measurements;
+        ev.Labels = candidate.Labels ?? ev.Labels;
+        return true;
     }
 
     public static bool IsReference(string? value) => value is not null && ReferencePattern().IsMatch(value);
-
-    private static bool IsMeasurement(JsonElement element) => element.ValueKind == JsonValueKind.Null ||
-        (element.ValueKind == JsonValueKind.Object && element.EnumerateObject().Any(property =>
-            property.Name.Equals("name", StringComparison.OrdinalIgnoreCase) ||
-            property.Name.Equals("value", StringComparison.OrdinalIgnoreCase) ||
-            property.Name.Equals("unit", StringComparison.OrdinalIgnoreCase)));
 
     [GeneratedRegex("^[a-zA-Z0-9-]{8,100}$")]
     private static partial Regex ReferencePattern();

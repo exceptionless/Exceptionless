@@ -331,23 +331,23 @@ public sealed class SavedViewEndpointTests : IntegrationTestsBase
         Assert.Contains(savedViews.Documents, view => String.Equals(view.Name, "API Surface Import", StringComparison.Ordinal));
     }
 
-    [Fact]
-    public async Task PutPredefinedAsync_NullColumnSettings_PreservesExistingDefinitions()
+    [Theory]
+    [InlineData("\"columns\": { \"project\": null }")]
+    [InlineData("\"chart\": {}")]
+    public async Task PutPredefinedAsync_InvalidDefinition_PreservesExistingDefinitions(string invalidProperty)
     {
         // Arrange
         var existingViews = await GetSystemPredefinedSavedViewsAsync();
         Assert.NotEmpty(existingViews);
         var existingIds = existingViews.Select(view => view.Id).Order().ToArray();
-        const string definitions =
-            """
+        string definitions =
+            $$"""
             [{
-              "key": "events:invalid-columns",
-              "name": "Invalid Columns",
-              "slug": "invalid-columns",
+              "key": "events:invalid",
+              "name": "Invalid",
+              "slug": "invalid",
               "viewType": "events",
-              "columns": {
-                "project": null
-              }
+              {{invalidProperty}}
             }]
             """;
 

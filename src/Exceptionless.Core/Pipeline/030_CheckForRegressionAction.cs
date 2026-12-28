@@ -25,8 +25,8 @@ public class CheckForRegressionAction : EventPipelineActionBase
     {
         var stacks = contexts
             .Where(c => c.Stack is { Status: StackStatus.Fixed, DateFixed: not null })
-            // Explicit failures can regress. Events without outcome/result retain legacy behavior.
-            .Where(c => c.Event.Outcome == Event.KnownOutcomes.Failure || c.Event is { Outcome: null, Result: null })
+            // Explicit failures can regress. Without an outcome, errors and events without a result keep legacy behavior.
+            .Where(c => String.Equals(c.Event.Outcome, Event.KnownOutcomes.Failure) || (c.Event.Outcome is null && (c.Event.Result is null || c.Event.IsError())))
             .OrderBy(c => c.Event.Date)
             .GroupBy(c => c.Event.StackId);
 

@@ -7,6 +7,7 @@ using Exceptionless.Core.Models;
 using Exceptionless.Core.Models.WorkItems;
 using Exceptionless.Core.Repositories;
 using Exceptionless.Core.Seed;
+using Exceptionless.Core.Validation;
 using Exceptionless.Web.Api.Infrastructure;
 using Exceptionless.Web.Api.Messages;
 using Exceptionless.Web.Api.Results;
@@ -30,6 +31,7 @@ public partial class SavedViewHandler(
     IUserRepository userRepository,
     ILockProvider lockProvider,
     IQueue<WorkItemData> workItemQueue,
+    MiniValidationValidator miniValidationValidator,
     ApiMapper mapper,
     LinkGenerator linkGenerator,
     IHttpContextAccessor httpContextAccessor)
@@ -303,6 +305,17 @@ public partial class SavedViewHandler(
 
         foreach (var savedView in savedViews)
             savedView.PredefinedContentHash = PredefinedSavedViewContentHasher.GetContentHash(savedView);
+
+        // Adding would also reject these, but only after the existing predefined views were removed.
+        foreach (var savedView in savedViews)
+        {
+            (bool isValid, var errors) = await miniValidationValidator.ValidateAsync(savedView);
+            if (!isValid)
+            {
+                string details = String.Join(" ", errors.SelectMany(error => error.Value));
+                return Result.Invalid(ValidationError.Create("definitions", $"Saved view \"{savedView.Name}\" is invalid: {details}"));
+            }
+        }
 
         foreach (var viewType in NewSavedView.ValidViewTypes)
         {
