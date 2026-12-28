@@ -31,6 +31,10 @@ public class ProjectEventLimitService(UsageService usageService, ICacheClient ca
     /// </summary>
     public async Task<int> ReserveAsync(Project project, string postId, int eventCount)
     {
+        ArgumentNullException.ThrowIfNull(project);
+        ArgumentException.ThrowIfNullOrEmpty(postId);
+        ArgumentOutOfRangeException.ThrowIfNegative(eventCount);
+
         if (!project.HasEventLimit())
             return eventCount;
 
@@ -63,6 +67,10 @@ public class ProjectEventLimitService(UsageService usageService, ICacheClient ca
     /// </summary>
     public Task CompleteAsync(Project project, string postId, int savedEventCount)
     {
+        ArgumentNullException.ThrowIfNull(project);
+        ArgumentException.ThrowIfNullOrEmpty(postId);
+        ArgumentOutOfRangeException.ThrowIfNegative(savedEventCount);
+
         if (!project.HasEventLimit())
             return Task.CompletedTask;
 
@@ -74,6 +82,8 @@ public class ProjectEventLimitService(UsageService usageService, ICacheClient ca
     /// </summary>
     public Task ResetAsync(Project project)
     {
+        ArgumentNullException.ThrowIfNull(project);
+
         return cacheClient.RemoveAsync(GetStateKey(project));
     }
 
