@@ -421,6 +421,35 @@ public sealed class EventPipelineTests : IntegrationTestsBase
         Assert.False(sessionStart.HasSessionEndTime());
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData(Event.KnownTypes.SessionEnd)]
+    public async Task RunAsync_WithExistingSession_KeepsSessionStartSearchable(string? type)
+    {
+        // Arrange
+        const string sessionId = "searchable-session";
+        const string parentId = "parent-event";
+        var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
+        var project = _projectData.GenerateSampleProject();
+        var sessionStart = GenerateEvent(DateTimeOffset.Now.AddMinutes(-2), type: Event.KnownTypes.Session, sessionId: sessionId);
+        sessionStart.SetEventReference("parent", parentId);
+        sessionStart.Data!["plan"] = "enterprise";
+        var startContext = await _pipeline.RunAsync(sessionStart, organization, project);
+        Assert.False(startContext.HasError, startContext.ErrorMessage);
+        var activity = GenerateEvent(DateTimeOffset.Now.AddMinutes(-1), type: type, sessionId: sessionId);
+
+        // Act
+        var context = await _pipeline.RunAsync(activity, organization, project);
+        await RefreshDataAsync();
+
+        // Assert
+        Assert.False(context.HasError, context.ErrorMessage);
+        var results = await _eventRepository.FindAsync(q => q.FilterExpression($"type:session ref.parent:{parentId} data.plan:enterprise"));
+        var updatedSessionStart = Assert.Single(results.Documents);
+        Assert.True(updatedSessionStart.Value > 0);
+        Assert.Equal(type is not null, updatedSessionStart.HasSessionEndTime());
+    }
+
     [Fact]
     public async Task CreateManualSingleSessionStartEventAsync()
     {

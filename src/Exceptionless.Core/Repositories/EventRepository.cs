@@ -43,7 +43,8 @@ public class EventRepository : RepositoryOwnedByOrganizationAndProject<Persisten
     {
         var query = new RepositoryQuery<PersistentEvent>()
             .FieldEquals(e => e.Type, Event.KnownTypes.Session)
-            .ElasticFilter(new BoolQuery { MustNot = [new ExistsQuery { Field = $"idx.{Event.KnownDataKeys.SessionEnd}-d" }] });
+            .ElasticFilter(new BoolQuery { MustNot = [new ExistsQuery { Field = $"idx.{Event.KnownDataKeys.SessionEnd}-d" }] })
+            .Exclude(EventIndex.Alias.Error); // Replaces the default excludes, so the sessions can be saved without losing their search fields.
 
         if (createdBeforeUtc.Ticks > 0)
             query = query.DateRange(null, createdBeforeUtc, (PersistentEvent e) => e.Date); // No lower bound, upper bound is exclusive
@@ -56,7 +57,7 @@ public class EventRepository : RepositoryOwnedByOrganizationAndProject<Persisten
     /// </summary>
     public async Task<bool> UpdateSessionStartLastActivityAsync(string id, DateTime lastActivityUtc, bool isSessionEnd = false, bool hasError = false, bool sendNotifications = true)
     {
-        var ev = await GetByIdAsync(id);
+        var ev = await GetByIdAsync(id, o => o.IncludeSearchFields());
         if (ev is null)
             return false;
 

@@ -89,6 +89,25 @@ public class CloseInactiveSessionsJobTests : IntegrationTestsBase
     }
 
     [Fact]
+    public async Task RunAsync_WithSearchFields_KeepsClosedSessionSearchable()
+    {
+        // Arrange
+        const string parentId = "parent-event";
+        await CreateDataAsync(d => d.Event().TestProject().Type(Event.KnownTypes.Session).SessionId("inactive-session").Date(DateTimeOffset.UtcNow.SubtractMinutes(10))
+            .Reference("parent", parentId).Mutate(e => e.Data!["plan"] = "enterprise"));
+
+        // Act
+        var result = await _job.RunAsync(TestCancellationToken);
+        await RefreshDataAsync();
+
+        // Assert
+        Assert.Equal(JobResult.Success, result);
+        var results = await _eventRepository.FindAsync(q => q.FilterExpression($"ref.parent:{parentId} data.plan:enterprise"));
+        var sessionStart = Assert.Single(results.Documents);
+        Assert.True(sessionStart.HasSessionEndTime());
+    }
+
+    [Fact]
     public async Task WillNotCloseIdentitySessionsInDifferentEnvironmentsAsDuplicates()
     {
         // Arrange
