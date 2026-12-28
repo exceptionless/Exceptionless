@@ -1,5 +1,4 @@
 using System.Reflection;
-using Exceptionless;
 using Exceptionless.Core;
 using Exceptionless.Core.Configuration;
 using Exceptionless.Insulation.Security;

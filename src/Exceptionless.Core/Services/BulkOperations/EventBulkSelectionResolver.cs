@@ -3,11 +3,7 @@ using Exceptionless.Core.Models.BulkOperations;
 using Exceptionless.Core.Queries.Validation;
 using Exceptionless.Core.Repositories;
 using Exceptionless.Core.Repositories.Configuration;
-using Exceptionless.Core.Repositories.Queries;
 using Foundatio.Repositories;
-using Foundatio.Repositories.Elasticsearch.Extensions;
-using Foundatio.Repositories.Extensions;
-using Foundatio.Repositories.Options;
 using Foundatio.Serializer;
 
 namespace Exceptionless.Core.Services.BulkOperations;
