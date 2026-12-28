@@ -1000,7 +1000,7 @@ public sealed partial class ProjectEndpointTests : IntegrationTestsBase
 
         // Assert
         Assert.NotNull(viewOrganization);
-        var pastMonths = viewOrganization.Usage.Where(u => u.Date < currentMonthUtc).ToDictionary(u => u.Date, u => u.Limit);
+        var pastMonths = viewOrganization.Usage.Where(u => u.Date.IsBefore(currentMonthUtc)).ToDictionary(u => u.Date, u => u.Limit);
         Assert.Equal(3000, pastMonths[currentMonthUtc.AddMonths(-2)]);
         Assert.All(pastMonths, month => Assert.Equal(month.Value, Assert.Single(project.Usage, u => u.Date == month.Key).Limit));
         Assert.Equal(25, Assert.Single(project.Usage, u => u.Date == currentMonthUtc).Limit);

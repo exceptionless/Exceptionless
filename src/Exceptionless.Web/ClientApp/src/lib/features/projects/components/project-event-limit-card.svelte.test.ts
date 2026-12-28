@@ -26,7 +26,10 @@ describe('ProjectEventLimitCard', () => {
 
         // Act
         await user.clear(input);
-        if (entered) await user.type(input, entered);
+        if (entered) {
+            await user.type(input, entered);
+        }
+
         await user.click(screen.getByRole('button', { name: 'Save event limit' }));
 
         // Assert
