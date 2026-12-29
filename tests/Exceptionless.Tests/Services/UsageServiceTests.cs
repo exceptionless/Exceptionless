@@ -666,6 +666,33 @@ public sealed class UsageServiceTests : IntegrationTestsBase
     }
 
     [Fact]
+    public async Task SavePendingUsageAsync_OrganizationMissingAfterMonthEnds_KeepsProjectLimit()
+    {
+        // Arrange
+        var mayUtc = new DateTime(2015, 5, 1, 0, 0, 0, DateTimeKind.Utc);
+        var juneUtc = mayUtc.AddMonths(1);
+        TimeProvider.SetUtcNow(juneUtc.AddMinutes(-5));
+        var project = await _projectRepository.AddAsync(new Project
+        {
+            Name = "Test",
+            OrganizationId = TestConstants.OrganizationId,
+            NextSummaryEndOfDayTicks = TimeProvider.GetUtcNow().UtcDateTime.Ticks,
+            Usage = [new UsageInfo { Date = mayUtc, Limit = 15_000, Total = 10 }]
+        }, o => o.ImmediateConsistency().Cache());
+        await _usageService.IncrementTotalAsync(project.OrganizationId, project.Id);
+        TimeProvider.SetUtcNow(juneUtc.AddMinutes(1));
+
+        // Act
+        await _usageService.SavePendingUsageAsync();
+
+        // Assert
+        project = await _projectRepository.GetByIdAsync(project.Id);
+        Assert.NotNull(project);
+        var mayUsage = Assert.Single(project.Usage, u => u.Date == mayUtc);
+        Assert.Equal((15_000, 11), (mayUsage.Limit, mayUsage.Total));
+    }
+
+    [Fact]
     public async Task GetEventsLeftAsync_WhenMonthRollsOver_IgnoresLastBucketOfPreviousMonth()
     {
         // Arrange
