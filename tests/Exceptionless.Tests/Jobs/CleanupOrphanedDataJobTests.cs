@@ -1013,6 +1013,39 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
     }
 
     [Theory]
+    [InlineData(nameof(Organization), 1, false)]
+    [InlineData(nameof(Organization), 10, false)]
+    [InlineData(nameof(Organization), 10, true)]
+    [InlineData(nameof(Project), 1, false)]
+    [InlineData(nameof(Project), 10, false)]
+    [InlineData(nameof(Project), 10, true)]
+    public async Task RunAsync_FewOldParentsMissing_StopsUnlessAnOlderOneIsLeft(string parentType, int missingParents, bool olderParentLeft)
+    {
+        // Arrange - The parent that is left has one event, and each missing one has five
+        var beforeIndexUtc = DateTime.UtcNow.AddDays(-1);
+        string parentId = (olderParentLeft ? ObjectId.GenerateNewId(beforeIndexUtc) : ObjectId.GenerateNewId()).ToString();
+        bool missingOrganizations = parentType is nameof(Organization);
+        var organization = await _organizationRepository.AddAsync(_organizationData.GenerateOrganization(_billingManager, _plans, id: missingOrganizations ? parentId : ObjectId.GenerateNewId().ToString()), o => o.ImmediateConsistency());
+        var project = await _projectRepository.AddAsync(_projectData.GenerateProject(id: missingOrganizations ? ObjectId.GenerateNewId().ToString() : parentId, organizationId: organization.Id), o => o.ImmediateConsistency());
+        var stack = await _stackRepository.AddAsync(_stackData.GenerateStack(generateId: true, organizationId: organization.Id, projectId: project.Id), o => o.ImmediateConsistency());
+        var events = _eventData.GenerateEvents(1, organization.Id, project.Id, stack.Id).ToList();
+        for (int i = 0; i < missingParents; i++)
+        {
+            string organizationId = missingOrganizations ? ObjectId.GenerateNewId(beforeIndexUtc).ToString() : organization.Id;
+            events.AddRange(_eventData.GenerateEvents(5, organizationId, ObjectId.GenerateNewId(beforeIndexUtc).ToString(), ObjectId.GenerateNewId(beforeIndexUtc).ToString()));
+        }
+        await _eventRepository.AddAsync(events, o => o.ImmediateConsistency());
+
+        // Act
+        var result = await _job.TryRunAsync(TestCancellationToken);
+
+        // Assert
+        Assert.Equal(olderParentLeft ? 1 : events.Count, await _eventRepository.CountAsync(o => o.IncludeSoftDeletes().ImmediateConsistency()));
+        Assert.Equal(olderParentLeft, result.IsSuccess);
+        Assert.Equal(!olderParentLeft, result.Message?.Contains($"{missingParents} {parentType} documents") ?? false);
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task RunAsync_LargerParentRemoved_DeletesOnlyItsEvents(bool keepOrganization)
@@ -1112,10 +1145,11 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
     {
         // Arrange - A reindex stores a record of each document it could not copy, under the ID of that document
         await AddValidEventsAsync(0);
-        await _eventRepository.AddAsync(_eventData.GenerateEvents(3, TestConstants.OrganizationId2, TestConstants.ProjectId, TestConstants.StackId), o => o.ImmediateConsistency());
+        string organizationId = ObjectId.GenerateNewId().ToString();
+        await _eventRepository.AddAsync(_eventData.GenerateEvents(3, organizationId, TestConstants.ProjectId, TestConstants.StackId), o => o.ImmediateConsistency());
         var client = _elasticConfiguration.Client;
         string errorIndex = $"{_elasticConfiguration.Organizations.VersionedName}-error";
-        await client.IndexAsync(new { Status = 403 }, i => i.Index(errorIndex).Id(TestConstants.OrganizationId2), TestCancellationToken);
+        await client.IndexAsync(new { Status = 403 }, i => i.Index(errorIndex).Id(organizationId), TestCancellationToken);
 
         // Act
         try

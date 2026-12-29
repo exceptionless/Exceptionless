@@ -138,7 +138,7 @@ public sealed class CleanupOrphanedDataConflictTests(ITestOutputHelper output, A
 
         var eventData = GetService<EventData>();
         var eventRepository = GetService<IEventRepository>();
-        var events = eventData.GenerateEvents(count, TestConstants.OrganizationId, TestConstants.ProjectId, ObjectId.GenerateNewId().ToString()).ToArray();
+        var events = eventData.GenerateEvents(count, ObjectId.GenerateNewId().ToString(), ObjectId.GenerateNewId().ToString(), ObjectId.GenerateNewId().ToString()).ToArray();
         await eventRepository.AddAsync(events, o => o.ImmediateConsistency());
 
         return events;

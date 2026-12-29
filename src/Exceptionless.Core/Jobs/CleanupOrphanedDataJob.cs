@@ -111,7 +111,7 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
         const int batchSize = 500;
         int buckets = Math.Max(1, (int)uniqueParentIdCount.Value / batchSize);
         var missingParentIds = new List<string>();
-        int totalNotFound = 0;
+        var allNotFoundIds = new List<string>();
         int totalParents = 0;
         int olderNotFound = 0;
         int olderFound = 0;
@@ -135,7 +135,7 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
             totalParents += parentIds.Length;
 
             var (softDeletedIds, notFoundIds) = await GetMissingIdsAsync<T>(index, parentIds);
-            totalNotFound += notFoundIds.Length;
+            allNotFoundIds.AddRange(notFoundIds);
             // The clocks of the servers can differ. A parent from the hour before the index can be lost, but does not prove that the index is intact.
             olderNotFound += notFoundIds.Count(id => IsCreatedBefore(id, indexCreatedUtc));
             olderFound += parentIds.Except(notFoundIds).Count(id => IsCreatedBefore(id, indexCreatedUtc.AddHours(-1)));
@@ -145,19 +145,21 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
         }
 
         _logger.LogInformation("Found {MissingParentCount} missing {ParentType} out of {ParentCount}", missingParentIds.Count, parentType, totalParents);
-        await EnsureIndexNotLostAsync(repository, totalNotFound, totalParents, olderNotFound, olderFound);
+        await EnsureIndexNotLostAsync(repository, allNotFoundIds, totalParents, olderNotFound, olderFound);
 
         return [.. missingParentIds];
     }
 
     // A lost index looks the same as removed parents, and would make this job delete all events. Soft deleted parents do not count: their documents prove the index has them.
-    private async Task EnsureIndexNotLostAsync<T>(ISearchableReadOnlyRepository<T> repository, int notFound, int total, int olderNotFound, int olderFound) where T : class, new()
+    private async Task EnsureIndexNotLostAsync<T>(ISearchableReadOnlyRepository<T> repository, IReadOnlyCollection<string> notFoundIds, int total, int olderNotFound, int olderFound) where T : class, new()
     {
+        int notFound = notFoundIds.Count;
         if (notFound is 0)
             return;
 
         string parentType = typeof(T).Name;
-        const string advice = "No events were deleted. Check whether the index was lost or recreated, and restore it";
+        string advice = "No events were deleted. If the index was lost or recreated, restore it from a snapshot. If that is not possible, or these documents were removed on purpose, "
+            + $"delete the events that reference them by hand. The first missing IDs are {String.Join(", ", notFoundIds.Take(10))}";
 
         // A count that misses documents can only stop the job, never let it continue.
         long documents = await repository.CountAsync(o => o.IncludeSoftDeletes());
@@ -165,7 +167,9 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
             throw new DocumentException($"Orphan cleanup stopped: the {parentType} index holds no documents, but events reference {total}. {advice}.");
 
         // A reindexed or restored index still holds older parents. New parents do not change this answer, so the job stays stopped until the index is restored.
-        if (olderNotFound > AlwaysAllowedMissingParents && olderFound is 0)
+        // Each organization and project can hold many events, so losing even one of them counts.
+        int allowedOlderNotFound = typeof(T) == typeof(Stack) ? AlwaysAllowedMissingParents : 0;
+        if (olderNotFound > allowedOlderNotFound && olderFound is 0)
             throw new DocumentException($"Orphan cleanup stopped: {olderNotFound} {parentType} documents that events reference and that are older than the index are missing, and no older one is left. {advice}.");
 
         if (notFound > AlwaysAllowedMissingParents && notFound > total / 2)
