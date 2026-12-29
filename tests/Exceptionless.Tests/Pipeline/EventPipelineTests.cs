@@ -22,6 +22,7 @@ using Foundatio.Messaging;
 using Foundatio.Queues;
 using Foundatio.Repositories;
 using Foundatio.Repositories.Extensions;
+using Foundatio.Repositories.Utility;
 using Foundatio.Serializer;
 using Foundatio.Storage;
 using McSherry.SemanticVersioning;
@@ -835,6 +836,26 @@ public sealed class EventPipelineTests : IntegrationTestsBase
         var savedStack = await _stackRepository.GetByIdAsync(stackId, o => o.Cache());
         Assert.NotNull(savedStack);
         Assert.Equal(new[] { "first-tag", "second-tag" }, savedStack.Tags.Order(StringComparer.Ordinal).ToArray());
+    }
+
+    [Fact]
+    public async Task RunAsync_OneEventHasUnknownStack_ProcessesOtherEvents()
+    {
+        // Arrange
+        var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
+        var project = _projectData.GenerateSampleProject();
+        var validEvent = GenerateEvent();
+        var invalidEvent = GenerateEvent();
+        invalidEvent.StackId = ObjectId.GenerateNewId().ToString();
+
+        // Act
+        var contexts = await _pipeline.RunAsync([validEvent, invalidEvent], organization, project);
+        await RefreshDataAsync();
+
+        // Assert
+        Assert.Equal([null, "Invalid StackId."], contexts.Select(c => c.ErrorMessage));
+        var savedEvents = await _eventRepository.GetAllAsync();
+        Assert.Equal(validEvent.Id, Assert.Single(savedEvents.Documents).Id);
     }
 
     [Fact]

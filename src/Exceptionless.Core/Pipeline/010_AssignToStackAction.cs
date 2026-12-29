@@ -174,10 +174,8 @@ public class AssignToStackAction : EventPipelineActionBase
         await Task.WhenAll(stacksById.Values.Where(s => s.ShouldSave).Select(s => _stackRepository.UpdateTagsAsync(s.Stack)));
 
         // Set stack ids after they have been saved and created
-        contexts.ForEach(ctx =>
-        {
+        foreach (var ctx in contexts.Where(c => !c.HasError))
             ctx.Event.StackId = ctx.Stack!.Id;
-        });
     }
 
     public override Task ProcessAsync(EventContext ctx)
