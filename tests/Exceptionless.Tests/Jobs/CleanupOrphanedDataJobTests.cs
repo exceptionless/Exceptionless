@@ -527,7 +527,7 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
         await FixDuplicateStacksAsync();
 
         // Assert
-        Assert.Single(Log.LogEntries, e => e.LogLevel is LogLevel.Error && e.Message.StartsWith("Error fixing duplicate stack", StringComparison.Ordinal));
+        Assert.True(hasFailed);
         Assert.Null(await _stackRepository.GetByIdAsync(duplicate.Id));
         Assert.Single(await _stackRepository.GetByIdsAsync(otherStacks.Select(s => s.Id).ToArray()));
     }
