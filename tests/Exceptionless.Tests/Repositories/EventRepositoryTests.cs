@@ -347,8 +347,11 @@ public sealed class EventRepositoryTests : IntegrationTestsBase
     [Fact]
     public async Task UpdateSessionStartLastActivityAsync_UnknownId_ReturnsFalse()
     {
+        // Arrange
+        string unknownId = ObjectId.GenerateNewId().ToString();
+
         // Act
-        bool isUpdated = await _repository.UpdateSessionStartLastActivityAsync(ObjectId.GenerateNewId().ToString(), DateTime.UtcNow);
+        bool isUpdated = await _repository.UpdateSessionStartLastActivityAsync(unknownId, DateTime.UtcNow);
 
         // Assert
         Assert.False(isUpdated);
