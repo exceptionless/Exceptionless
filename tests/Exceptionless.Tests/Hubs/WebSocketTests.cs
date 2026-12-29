@@ -29,17 +29,23 @@ public sealed class WebSocketTests : TestWithServices
         _connectionManager = GetService<WebSocketConnectionManager>();
     }
 
-    [Fact]
-    public async Task Invoke_ReceiveFails_UnregistersUserAndOrganization()
+    [Theory]
+    [InlineData(null)]
+    [InlineData(WebSocketError.ConnectionClosedPrematurely)]
+    // The broker's close can read the peer's reply first, which leaves the middleware reading a closed socket.
+    [InlineData(WebSocketError.InvalidState)]
+    public async Task Invoke_ConnectionEnds_UnregistersUserAndOrganization(WebSocketError? receiveError)
     {
         // Arrange
         const string userId = "signed-in-user-id";
         const string organizationId = "signed-in-organization-id";
         var receive = new TaskCompletionSource<WebSocketReceiveResult>();
+        var text = Task.FromResult(new WebSocketReceiveResult(0, WebSocketMessageType.Text, true));
+        var socket = new TestWebSocket { Receives = new([text, text, receive.Task]) };
         var user = new User { Id = userId, FullName = "Test User", EmailAddress = "test@localhost", OrganizationIds = { organizationId } };
         var context = new DefaultHttpContext { User = new ClaimsPrincipal(user.ToIdentity()) };
         context.Request.Path = "/api/v2/push";
-        context.Features.Set<IHttpWebSocketFeature>(new TestWebSocketFeature(new TestWebSocket { PendingReceive = receive.Task }));
+        context.Features.Set<IHttpWebSocketFeature>(new TestWebSocketFeature(socket));
         var logger = GetService<ILogger<MessageBusBrokerMiddleware>>();
         var middleware = new MessageBusBrokerMiddleware(_ => Task.CompletedTask, _connectionManager, _connectionMapping, logger);
 
@@ -47,13 +53,17 @@ public sealed class WebSocketTests : TestWithServices
         var request = middleware.Invoke(context);
         var openUserConnections = await _connectionMapping.GetUserIdConnectionsAsync(userId);
         var openOrganizationConnections = await _connectionMapping.GetGroupConnectionsAsync(organizationId);
-        // The broker's close can read the peer's reply first, which leaves the middleware reading a closed socket.
-        receive.SetException(new WebSocketException(WebSocketError.InvalidState));
-        await Record.ExceptionAsync(() => request);
+        if (receiveError is { } error)
+            receive.SetException(new WebSocketException(error));
+        else
+            receive.SetResult(new WebSocketReceiveResult(0, WebSocketMessageType.Close, true, WebSocketCloseStatus.NormalClosure, null));
+
+        var exception = await Record.ExceptionAsync(() => request);
 
         // Assert
         Assert.Single(openUserConnections);
         Assert.Single(openOrganizationConnections);
+        Assert.Equal(receiveError is WebSocketError.InvalidState, exception is not null);
         Assert.Empty(await _connectionMapping.GetUserIdConnectionsAsync(userId));
         Assert.Empty(await _connectionMapping.GetGroupConnectionsAsync(organizationId));
         Assert.Empty(_connectionManager.GetAll());
