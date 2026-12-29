@@ -3,13 +3,20 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { OAuthAccount } from '#generated/api.ts';
 
-const { googleLogin, state } = vi.hoisted(() => ({
+const { githubLogin, googleLogin, microsoftLogin, refetch, state, toast, unlinkOAuthAccount } = vi.hoisted(() => ({
+    githubLogin: vi.fn(),
     googleLogin: vi.fn(),
+    microsoftLogin: vi.fn(),
+    refetch: vi.fn(),
     state: {
         enableOAuthLogin: false,
         hasLocalAccount: true,
-        oauthAccounts: [{ provider: 'facebook', provider_user_id: 'legacy-facebook-id', username: 'legacy-user' }] as Partial<OAuthAccount>[]
-    }
+        isLoaded: true,
+        oauthAccounts: [{ provider: 'facebook', provider_user_id: 'legacy-facebook-id', username: 'legacy-user' }] as Partial<OAuthAccount>[],
+        providers: ['GitHub', 'Google', 'Microsoft']
+    },
+    toast: { dismiss: vi.fn(), error: vi.fn(), success: vi.fn() },
+    unlinkOAuthAccount: vi.fn()
 }));
 
 import ExternalLogins from './+page.svelte';
@@ -18,22 +25,30 @@ vi.mock('#features/auth/index.svelte.ts', () => ({
     get enableOAuthLogin() {
         return state.enableOAuthLogin;
     },
-    gitHubClientId: '',
-    githubLogin: vi.fn(),
+    get gitHubClientId() {
+        return state.enableOAuthLogin && state.providers.includes('GitHub') ? 'github-client-id' : '';
+    },
+    githubLogin,
     get googleClientId() {
-        return state.enableOAuthLogin ? 'google-client-id' : '';
+        return state.enableOAuthLogin && state.providers.includes('Google') ? 'google-client-id' : '';
     },
     googleLogin,
-    microsoftClientId: '',
-    microsoftLogin: vi.fn()
+    get microsoftClientId() {
+        return state.enableOAuthLogin && state.providers.includes('Microsoft') ? 'microsoft-client-id' : '';
+    },
+    microsoftLogin
 }));
-vi.mock('#features/auth/api.svelte.ts', () => ({ unlinkOAuthAccount: vi.fn() }));
+vi.mock('#features/auth/api.svelte.ts', () => ({ unlinkOAuthAccount }));
+vi.mock('svelte-sonner', () => ({ toast }));
 vi.mock('#features/users/api.svelte.ts', () => ({
     getMeQuery: () => ({
-        data: {
-            has_local_account: state.hasLocalAccount,
-            o_auth_accounts: state.oauthAccounts
-        }
+        data: state.isLoaded
+            ? {
+                  has_local_account: state.hasLocalAccount,
+                  o_auth_accounts: state.oauthAccounts
+              }
+            : undefined,
+        refetch
     })
 }));
 
@@ -42,6 +57,8 @@ describe('external logins', () => {
         vi.clearAllMocks();
         state.enableOAuthLogin = false;
         state.hasLocalAccount = true;
+        state.isLoaded = true;
+        state.providers = ['GitHub', 'Google', 'Microsoft'];
         state.oauthAccounts = [{ provider: 'facebook', provider_user_id: 'legacy-facebook-id', username: 'legacy-user' }];
     });
 
@@ -106,15 +123,96 @@ describe('external logins', () => {
         expect(screen.getByText('GitHub (legacy-user)')).toBeVisible();
     });
 
-    it('links the provider to the signed-in user', async () => {
+    it.each([
+        ['GitHub', githubLogin],
+        ['Google', googleLogin],
+        ['Microsoft', microsoftLogin]
+    ])('links %s to the signed-in user', async (provider, login) => {
         // Arrange
         state.enableOAuthLogin = true;
         render(ExternalLogins);
 
         // Act
-        await fireEvent.click(screen.getByRole('button', { name: 'Link Google account' }));
+        await fireEvent.click(screen.getByRole('button', { name: `Link ${provider} account` }));
 
         // Assert
-        expect(googleLogin).toHaveBeenCalledExactlyOnceWith({ linkToCurrentUser: true });
+        expect(login).toHaveBeenCalledExactlyOnceWith({ linkToCurrentUser: true });
+    });
+
+    it.each(['GitHub', 'Google', 'Microsoft'])('only offers %s when it is the only configured provider', (provider) => {
+        // Arrange
+        state.enableOAuthLogin = true;
+        state.providers = [provider];
+
+        // Act
+        render(ExternalLogins);
+
+        // Assert
+        const linkButtons = screen.getAllByRole('button', { name: /^Link .* account$/ });
+        expect(linkButtons).toHaveLength(1);
+        expect(linkButtons[0]).toHaveAccessibleName(`Link ${provider} account`);
+    });
+
+    it.each([true, false])('shows an empty list without linked accounts, with a loaded user: %s', (isLoaded) => {
+        // Arrange
+        state.enableOAuthLogin = true;
+        state.isLoaded = isLoaded;
+        state.oauthAccounts = [];
+
+        // Act
+        render(ExternalLogins);
+
+        // Assert
+        expect(screen.getByText('No external logins were found.')).toBeVisible();
+    });
+
+    it('labels accounts without a username or a known provider', () => {
+        // Arrange
+        state.enableOAuthLogin = true;
+        state.oauthAccounts = [
+            { provider: 'github', provider_user_id: 'github-user', username: '' },
+            { provider: 'custom', provider_user_id: 'custom-user', username: 'custom-name' }
+        ];
+
+        // Act
+        render(ExternalLogins);
+
+        // Assert
+        expect(screen.getByText('GitHub (github-user)')).toBeVisible();
+        expect(screen.getByText('custom (custom-name)')).toBeVisible();
+    });
+
+    it('refreshes the list after unlinking an account', async () => {
+        // Arrange
+        state.enableOAuthLogin = true;
+        unlinkOAuthAccount.mockResolvedValue({ ok: true });
+        render(ExternalLogins);
+
+        // Act
+        await fireEvent.click(screen.getByRole('button', { name: 'Remove facebook account' }));
+
+        // Assert
+        await vi.waitFor(() => expect(toast.success).toHaveBeenCalledExactlyOnceWith('Successfully unlinked facebook account.'));
+        expect(unlinkOAuthAccount).toHaveBeenCalledExactlyOnceWith('facebook', 'legacy-facebook-id');
+        expect(refetch).toHaveBeenCalledOnce();
+        expect(toast.error).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ['is rejected', () => Promise.resolve({ ok: false })],
+        ['cannot be sent', () => Promise.reject(new Error('Network unavailable'))]
+    ])('shows an error when the unlink request %s', async (_, respond) => {
+        // Arrange
+        state.enableOAuthLogin = true;
+        unlinkOAuthAccount.mockImplementation(respond);
+        render(ExternalLogins);
+
+        // Act
+        await fireEvent.click(screen.getByRole('button', { name: 'Remove facebook account' }));
+
+        // Assert
+        await vi.waitFor(() => expect(toast.error).toHaveBeenCalledExactlyOnceWith('Error unlinking account. Please try again.'));
+        expect(refetch).not.toHaveBeenCalled();
+        expect(toast.success).not.toHaveBeenCalled();
     });
 });
