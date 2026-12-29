@@ -8,7 +8,7 @@ import { shallowRouting } from '#shared/shallow-routing.test-fake.svelte.ts';
 
 import type { SavedView, UpdateSavedView } from '../models';
 
-import SavedViewPickerTestHarness from './saved-view-picker.test-harness.svelte';
+import SavedViewNavigationTestHarness from '../saved-view-navigation.test-harness.svelte';
 
 const mocks = vi.hoisted(() => ({ getJSON: vi.fn(), patchJSON: vi.fn(), toast: { error: vi.fn(), success: vi.fn() } }));
 
@@ -41,7 +41,7 @@ describe('SavedViewPicker rename', () => {
             savedViews = [renamedView, otherView];
             return { data: renamedView };
         });
-        client = render(SavedViewPickerTestHarness).component.client;
+        client = render(SavedViewNavigationTestHarness).component.client;
         await screen.findByText('Errors ready');
     });
 

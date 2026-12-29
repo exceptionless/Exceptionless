@@ -7,7 +7,10 @@ import { isApplicationApiRequest, trackPendingApiRequests } from '../support/api
 import { seedRepresentativeEvent } from '../support/event-data';
 import { ExceptionlessE2EJourney } from '../support/exceptionless-journey';
 import { getHistoryPageState, getVisibleText } from '../support/page-helpers';
+import { createSessionEvent } from '../support/synthetic-event';
 import { installWebSocketTestHarness, waitForWebSocketConnection } from '../support/web-socket';
+
+const savedViewPaths = { events: 'event', sessions: 'sessions', stacks: 'stack' };
 
 test('home navigation honors personal and organization saved views and survives deletion', async ({ e2eApi, e2eScenario, page, request }) => {
     // Arrange
@@ -403,39 +406,44 @@ test('events saved view can be saved, renamed, loaded, and deleted', async ({ e2
     expect(failedApiRequests).toEqual([]);
 });
 
-test('renaming an open saved view follows its new URL and keeps its filters, their order, and the selection', async ({
-    e2eApi,
-    e2eScenario,
-    page,
-    request
-}) => {
-    // Arrange
-    const renamedViewName = `E2E Renamed ${e2eScenario.run.slice(-28)}`;
-    await openSavedViewWithUnsavedFilters(page, request, e2eApi, e2eScenario);
-    const firstChip = page.locator('[data-filter-chip]').first();
-    await expect(firstChip).toContainText('Date');
-    await page
-        .getByRole('button', { name: /^Reference/ })
-        .filter({ visible: true })
-        .first()
-        .click();
-    await page.getByRole('button', { name: 'Move filter left' }).click();
-    await page.keyboard.press('Escape');
-    await expect(firstChip).toContainText('Reference');
-    const rowCheckbox = page.getByRole('checkbox', { name: 'Select row' }).filter({ visible: true }).first();
-    await rowCheckbox.click();
-    await expect(rowCheckbox).toBeChecked();
+// Each page has its own filter and selection handling.
+for (const view of ['events', 'stacks', 'sessions'] as const) {
+    test(`renaming an open ${view} view follows its new URL and keeps its filters, their order, and the selection`, async ({
+        e2eApi,
+        e2eScenario,
+        page,
+        request
+    }) => {
+        // Arrange
+        const renamedViewName = `E2E Renamed ${e2eScenario.run.slice(-28)}`;
+        await openSavedViewWithUnsavedFilters(page, request, e2eApi, e2eScenario, view);
+        const firstChip = page.locator('[data-filter-chip]').first();
+        await expect(firstChip).toContainText('Date');
+        await page
+            .getByRole('button', { name: /^Reference/ })
+            .filter({ visible: true })
+            .first()
+            .click();
+        await page.getByRole('button', { name: 'Move filter left' }).click();
+        await page.keyboard.press('Escape');
+        await expect(firstChip).toContainText('Reference');
+        const rowCheckbox = page.getByRole('checkbox', { name: 'Select row' }).filter({ visible: true }).first();
+        await rowCheckbox.click();
+        await expect(rowCheckbox).toBeChecked();
 
-    // Act
-    await renameOpenView(page, renamedViewName);
+        // Act
+        await renameOpenView(page, renamedViewName);
 
-    // Assert
-    await expect(page).toHaveURL((url) => url.pathname === `/event/${savedViewSlug(renamedViewName)}` && url.searchParams.get('time') === '30d');
-    await expect(page.getByRole('heading', { name: renamedViewName })).toBeVisible();
-    await expect(getVisibleText(page, e2eScenario.message)).toBeVisible();
-    await expect(firstChip).toContainText('Reference');
-    await expect(rowCheckbox).toBeChecked();
-});
+        // Assert
+        await expect(page).toHaveURL(
+            (url) => url.pathname === `/${savedViewPaths[view]}/${savedViewSlug(renamedViewName)}` && url.searchParams.get('time') === '30d'
+        );
+        await expect(page.getByRole('heading', { name: renamedViewName })).toBeVisible();
+        await expect(getVisibleText(page, e2eScenario.message)).toBeVisible();
+        await expect(firstChip).toContainText('Reference');
+        await expect(rowCheckbox).toBeChecked();
+    });
+}
 
 test('a renamed saved view reloads its events when a filter changes', async ({ e2eApi, e2eScenario, page, request }) => {
     // Arrange
@@ -1374,15 +1382,28 @@ async function navigateClientSide(page: Page, href: string): Promise<void> {
     }, href);
 }
 
-async function openSavedViewWithUnsavedFilters(page: Page, request: APIRequestContext, e2eApi: E2EApiClient, scenario: E2EScenario): Promise<void> {
-    await seedRepresentativeEvent(e2eApi, scenario.userToken, scenario);
+async function openSavedViewWithUnsavedFilters(
+    page: Page,
+    request: APIRequestContext,
+    e2eApi: E2EApiClient,
+    scenario: E2EScenario,
+    view: keyof typeof savedViewPaths = 'events'
+): Promise<void> {
+    if (view === 'sessions') {
+        const session = createSessionEvent({ identity: scenario.run, name: scenario.message, sessionId: scenario.referenceId });
+        await e2eApi.submitEvent(scenario.projectId, scenario.projectToken, session);
+        await e2eApi.pollForEventByReference(scenario.userToken, scenario.projectId, scenario.referenceId);
+    } else {
+        await seedRepresentativeEvent(e2eApi, scenario.userToken, scenario);
+    }
+
     const name = `E2E Open ${scenario.run.slice(-28)}`;
     const created = await request.post(`/api/v2/organizations/${scenario.organizationId}/saved-views`, {
-        data: { filter_definitions: '[]', name, organization_id: scenario.organizationId, view_type: 'events' },
+        data: { filter_definitions: '[]', name, organization_id: scenario.organizationId, view_type: view },
         headers: { Authorization: `Bearer ${scenario.userToken}` }
     });
     expect(created.status()).toBe(201);
-    await page.goto(`/event/${savedViewSlug(name)}?time=30d&reference=${encodeURIComponent(scenario.referenceId)}`);
+    await page.goto(`/${savedViewPaths[view]}/${savedViewSlug(name)}?time=30d&reference=${encodeURIComponent(scenario.referenceId)}`);
     await expect(getVisibleText(page, scenario.message)).toBeVisible({ timeout: 30_000 });
 }
 
