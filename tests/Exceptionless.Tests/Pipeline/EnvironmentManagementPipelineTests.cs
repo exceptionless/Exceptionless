@@ -345,7 +345,8 @@ public sealed class EnvironmentManagementPipelineTests : IntegrationTestsBase
         var first = await _pipeline.RunAsync(NewEvent("Production", "test"), organization, project);
         organization.HasPremiumFeatures = true;
         var repository = DispatchProxy.Create<IStackRepository, FailingReservationProxy>();
-        var action = ActivatorUtilities.CreateInstance<QueueNotificationAction>(GetService<IServiceProvider>(), repository);
+        var serviceProvider = GetService<IServiceProvider>();
+        var action = ActivatorUtilities.CreateInstance<QueueNotificationAction>(serviceProvider, repository);
         await RefreshDataAsync();
 
         // Act
@@ -379,7 +380,8 @@ public sealed class EnvironmentManagementPipelineTests : IntegrationTestsBase
         // A regression can also take over as the first occurrence.
         regression.IsNew = isNew;
         var repository = DispatchProxy.Create<IStackRepository, FailingReservationProxy>();
-        var action = ActivatorUtilities.CreateInstance<QueueNotificationAction>(GetService<IServiceProvider>(), repository);
+        var serviceProvider = GetService<IServiceProvider>();
+        var action = ActivatorUtilities.CreateInstance<QueueNotificationAction>(serviceProvider, repository);
         await RefreshDataAsync();
 
         // Act
