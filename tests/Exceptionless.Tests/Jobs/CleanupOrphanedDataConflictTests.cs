@@ -98,19 +98,25 @@ public sealed class CleanupOrphanedDataConflictTests(ITestOutputHelper output, A
 
     private CleanupOrphanedDataJob CreateLoggedJob()
     {
+        var elasticConfiguration = GetService<ExceptionlessElasticConfiguration>();
         var organizationRepository = GetService<IOrganizationRepository>();
         var projectRepository = GetService<IProjectRepository>();
+        var stackRepository = GetService<IStackRepository>();
+        var eventRepository = GetService<IEventRepository>();
+        var cacheClient = GetService<ICacheClient>();
+        var lockProvider = GetService<ILockProvider>();
+        var resiliencePolicyProvider = GetService<IResiliencePolicyProvider>();
 
         return new CleanupOrphanedDataJob(
-            GetService<ExceptionlessElasticConfiguration>(),
+            elasticConfiguration,
             organizationRepository,
             projectRepository,
-            GetService<IStackRepository>(),
-            GetService<IEventRepository>(),
-            GetService<ICacheClient>(),
-            GetService<ILockProvider>(),
+            stackRepository,
+            eventRepository,
+            cacheClient,
+            lockProvider,
             TimeProvider,
-            GetService<IResiliencePolicyProvider>(),
+            resiliencePolicyProvider,
             Log);
     }
 

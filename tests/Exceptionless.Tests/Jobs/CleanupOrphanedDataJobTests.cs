@@ -1126,17 +1126,26 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
         _disposables.Add(proxy);
         await proxy.StartAsync(TestCancellationToken);
 
-        var appOptions = AppOptions.ReadFromConfiguration(GetService<IConfiguration>());
+        var configuration = GetService<IConfiguration>();
+        var workItemQueue = GetService<IQueue<WorkItemData>>();
+        var cacheClient = GetService<ICacheClient>();
+        var messageBus = GetService<IMessageBus>();
+        var serviceProvider = GetService<IServiceProvider>();
+        var serializer = GetService<ITextSerializer>();
+        var lockProvider = GetService<ILockProvider>();
+        var resiliencePolicyProvider = GetService<IResiliencePolicyProvider>();
+
+        var appOptions = AppOptions.ReadFromConfiguration(configuration);
         appOptions.ElasticsearchOptions.ServerUrl = proxy.Urls.Single();
         var elasticConfiguration = new ExceptionlessElasticConfiguration(
             appOptions,
-            GetService<IQueue<WorkItemData>>(),
-            GetService<ICacheClient>(),
-            GetService<IMessageBus>(),
-            GetService<IServiceProvider>(),
-            GetService<ITextSerializer>(),
+            workItemQueue,
+            cacheClient,
+            messageBus,
+            serviceProvider,
+            serializer,
             TimeProvider,
-            GetService<IResiliencePolicyProvider>(),
+            resiliencePolicyProvider,
             Log);
         _disposables.Add(elasticConfiguration);
 
@@ -1146,10 +1155,10 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
             _projectRepository,
             _stackRepository,
             _eventRepository,
-            GetService<ICacheClient>(),
-            GetService<ILockProvider>(),
+            cacheClient,
+            lockProvider,
             TimeProvider,
-            GetService<IResiliencePolicyProvider>(),
+            resiliencePolicyProvider,
             Log);
     }
 
