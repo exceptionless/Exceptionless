@@ -365,6 +365,22 @@ public sealed partial class ProjectEndpointTests : IntegrationTestsBase
     }
 
     [Fact]
+    public async Task GetByOrganizationAsync_FilterWithoutMatch_ReturnsEmpty()
+    {
+        // Act
+        var projects = await SendRequestAsAsync<List<ViewProject>>(r => r
+            .AsTestOrganizationUser()
+            .AppendPaths("organizations", SampleDataService.TEST_ORG_ID, "projects")
+            .QueryString("filter", "name:does-not-exist")
+            .StatusCodeShouldBeOk()
+        );
+
+        // Assert
+        Assert.NotNull(projects);
+        Assert.Empty(projects);
+    }
+
+    [Fact]
     public async Task GetByOrganizationAsync_ProjectsWithSavedAndPendingUsage_ReturnsUsageForEachProject()
     {
         // Arrange
