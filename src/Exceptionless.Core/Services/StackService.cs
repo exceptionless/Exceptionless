@@ -69,6 +69,8 @@ public class StackService
     /// </summary>
     public async Task AddPendingStacksAsync(IReadOnlyCollection<StackUsageKey> stacks)
     {
+        ArgumentNullException.ThrowIfNull(stacks);
+
         // The stacks are already counted. Listing them again changes nothing, but a caller that fails here would count them again.
         await _retryPolicy.ExecuteAsync(async _ => await _cache.ListAddAsync(GetStackOccurrenceSetCacheKey(), stacks));
     }
