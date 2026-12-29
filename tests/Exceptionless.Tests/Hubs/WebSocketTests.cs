@@ -170,6 +170,53 @@ public sealed class WebSocketTests : TestWithServices
         }
     }
 
+    [Fact]
+    public async Task OnEntityChangedAsync_UserSaved_SendsToEachOfTheUsersConnections()
+    {
+        // Arrange
+        const string userId = "saved-user-id";
+        TestWebSocket[] userSockets = [new(), new()];
+        var unrelatedSocket = new TestWebSocket();
+        foreach (var socket in userSockets)
+            await _connectionMapping.UserIdAddAsync(userId, _connectionManager.AddWebSocket(socket));
+
+        _connectionManager.AddWebSocket(unrelatedSocket);
+        var entityChanged = new EntityChanged { Id = userId, Type = nameof(User), ChangeType = ChangeType.Saved };
+
+        // Act
+        await _broker.OnEntityChangedAsync(entityChanged, TestCancellationToken);
+        foreach (var socket in userSockets)
+            await WaitForMessageAsync(socket);
+
+        // Assert
+        Assert.All(userSockets, socket => Assert.Contains("\"UserChanged\"", Assert.Single(socket.SentMessages)));
+        Assert.Empty(unrelatedSocket.SentMessages);
+    }
+
+    [Fact]
+    public async Task TypedBroadcastAsync_SystemNotification_SendsToEveryConnection()
+    {
+        // Arrange
+        TestWebSocket[] sockets = [new(), new()];
+        foreach (var socket in sockets)
+            _connectionManager.AddWebSocket(socket);
+
+        var notification = new SystemNotification { Date = DateTime.UtcNow, Message = "Maintenance tonight" };
+
+        // Act
+        await _broker.TypedBroadcastAsync(notification);
+        foreach (var socket in sockets)
+            await WaitForMessageAsync(socket);
+
+        // Assert
+        Assert.All(sockets, socket =>
+        {
+            string message = Assert.Single(socket.SentMessages);
+            Assert.Contains("\"SystemNotification\"", message);
+            Assert.Contains("Maintenance tonight", message);
+        });
+    }
+
     [Theory]
     [InlineData(ChangeType.Added)]
     [InlineData(ChangeType.Removed)]
