@@ -89,14 +89,23 @@ public sealed class EventPostBatcherTests : TestWithLoggingBase
         Assert.Equal(waitingPosts.Sum(p => p.Count), sharedRuns.Sum(run => run.Count));
     }
 
-    [Fact]
-    public async Task RunAsync_ProjectChangesWhilePostsWait_PostsWithDifferentSettingsRunSeparately()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task RunAsync_SettingsChangeWhilePostsWait_PostsWithDifferentSettingsRunSeparately(bool isOrganizationChange)
     {
         // Arrange
         var busy = StartFirstRuns();
         var changedUtc = new DateTime(2026, 1, 15, 12, 0, 0, DateTimeKind.Utc);
         var oldPosts = new[] { CreatePost(1), CreatePost(1) };
-        var newPosts = new[] { CreatePost(1, projectUpdatedUtc: changedUtc), CreatePost(1, projectUpdatedUtc: changedUtc) };
+        var newPosts = new[] { CreatePost(1), CreatePost(1) };
+        foreach (var context in newPosts.SelectMany(p => p))
+        {
+            if (isOrganizationChange)
+                context.Organization.UpdatedUtc = changedUtc;
+            else
+                context.Project.UpdatedUtc = changedUtc;
+        }
 
         // Act
         var waiting = oldPosts.Concat(newPosts).Select(_batcher.RunAsync).ToList();
@@ -131,11 +140,11 @@ public sealed class EventPostBatcherTests : TestWithLoggingBase
 
     private List<Task> StartFirstRuns() => Enumerable.Range(0, EventPostBatcher.MaxRunsPerProject).Select(_ => _batcher.RunAsync(CreatePost(1))).ToList();
 
-    private static List<EventContext> CreatePost(int eventCount, string projectId = "project", bool isRetry = false, DateTime projectUpdatedUtc = default)
+    private static List<EventContext> CreatePost(int eventCount, string projectId = "project", bool isRetry = false)
     {
         var post = new EventPost(false) { IsRetry = isRetry };
         var organization = new Organization { Id = "organization" };
-        var project = new Project { Id = projectId, UpdatedUtc = projectUpdatedUtc };
+        var project = new Project { Id = projectId };
         return Enumerable.Range(0, eventCount).Select(_ => new EventContext(new PersistentEvent(), organization, project, post)).ToList();
     }
 }
