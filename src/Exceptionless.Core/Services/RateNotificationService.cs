@@ -15,8 +15,9 @@ namespace Exceptionless.Core.Services;
 /// <remarks>
 /// The count in a window only rises when an event arrives, so checking on arrival finds every burst without a scheduled job.
 /// Events count when they are processed, so a queue backlog that drains quickly can count as a burst.
-/// A rule stays due until the worker has queued the email and marks it sent, so a later event can recover a lost work item.
-/// A crash can repeat an email, but it cannot silence a rule.
+/// The cooldown starts only when the worker has queued the email and marks it sent. A later event therefore recovers a lost
+/// work item, but only while the burst is still in the window. After that, the rule needs a new burst.
+/// A crash can repeat an email, but it cannot start a cooldown without one.
 /// </remarks>
 public class RateNotificationService(IQueue<WorkItemData> workItemQueue, ICacheClient cacheClient, TimeProvider timeProvider)
 {
