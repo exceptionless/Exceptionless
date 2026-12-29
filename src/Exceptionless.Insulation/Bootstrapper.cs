@@ -214,7 +214,11 @@ public class Bootstrapper
         else if (String.Equals(options.Provider, "redis"))
         {
             // The cache or message bus connection wins when there is one.
-            container.TryAddSingleton(s => GetRedisConnection(options.ConnectionString!, s.GetRequiredService<ILoggerFactory>()));
+            container.TryAddSingleton(s =>
+            {
+                var loggerFactory = s.GetRequiredService<ILoggerFactory>();
+                return GetRedisConnection(options.ConnectionString!, loggerFactory);
+            });
 
             container.ReplaceSingleton(s => CreateRedisQueue<EventPost>(s, options, runMaintenanceTasks, retries: 1));
             container.ReplaceSingleton(s => CreateRedisQueue<EventUserDescription>(s, options, runMaintenanceTasks));
