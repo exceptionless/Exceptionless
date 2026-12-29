@@ -3,6 +3,7 @@ using Exceptionless.Core.Models;
 using Exceptionless.Core.Repositories.Configuration;
 using Exceptionless.Core.Validation;
 using Foundatio.Repositories;
+using Foundatio.Repositories.Elasticsearch.Extensions;
 using Foundatio.Repositories.Exceptions;
 using Foundatio.Repositories.Models;
 using Foundatio.Repositories.Options;
@@ -45,6 +46,35 @@ public class StackRepository : RepositoryOwnedByOrganizationAndProject<Stack>, I
             q => q.Include(f => f.Id, f => f.OrganizationId, f => f.ProjectId, f => f.SignatureHash),
             o => o.SoftDeleteMode(SoftDeleteQueryMode.DeletedOnly).SearchAfterPaging().PageLimit(500)
         );
+    }
+
+    public async Task<string[]> GetMergedDuplicateIdsAsync(string[] stackIds)
+    {
+        // Includes live stacks, because another job can restore one after the caller read it as deleted.
+        var stacks = await SearchCompleteAsync(new RepositoryQuery<Stack>().Id(stackIds).Include(s => s.DuplicateSignature), SoftDeleteQueryMode.All);
+        if (stacks.Length is 0)
+            return [];
+
+        string[] signatures = stacks.Select(s => s.DuplicateSignature).Distinct().ToArray();
+        var liveStacks = await SearchCompleteAsync(new RepositoryQuery<Stack>().FieldEquals(s => s.DuplicateSignature, signatures).Include(s => s.MergedOccurrences), SoftDeleteQueryMode.ActiveOnly);
+        var mergedIds = liveStacks.SelectMany(s => s.MergedOccurrences?.Keys ?? Enumerable.Empty<string>()).ToHashSet();
+
+        return stackIds.Where(mergedIds.Contains).ToArray();
+    }
+
+    private async Task<Stack[]> SearchCompleteAsync(IRepositoryQuery query, SoftDeleteQueryMode softDeleteMode)
+    {
+        var options = ConfigureOptions(new CommandOptions<Stack>().SoftDeleteMode(softDeleteMode));
+        var search = await CreateSearchDescriptorAsync(query, options);
+        search.Size(10000);
+
+        var response = await _client.SearchAsync<Stack>(search);
+        _logger.LogRequest(response, options.GetQueryLogLevel());
+        EventRepository.EnsureComplete(response.Shards, response.TimedOut, "searching merged stacks");
+        if (!response.IsValidResponse)
+            throw new DocumentException("Elasticsearch could not search merged stacks.", response.ApiCallDetails?.OriginalException);
+
+        return response.Documents.ToArray();
     }
 
     public async Task<bool> IncrementEventCounterAsync(string organizationId, string projectId, string stackId, DateTime minOccurrenceDateUtc, DateTime maxOccurrenceDateUtc, int count, bool sendNotifications = true)

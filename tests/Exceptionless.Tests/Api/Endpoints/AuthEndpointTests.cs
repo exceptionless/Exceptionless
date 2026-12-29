@@ -761,6 +761,23 @@ public class AuthEndpointTests : IntegrationTestsBase
     }
 
     [Fact]
+    public async Task GitHubAsync_WithInvalidInviteAndAccountCreationEnabled_CreatesUserWithoutOrganization()
+    {
+        // Arrange
+        const string code = "github-invalid-invite-user";
+        string inviteToken = StringExtensions.GetNewToken();
+
+        // Act
+        var result = await SendExternalLoginAsync("github", code, inviteToken);
+
+        // Assert
+        await AssertExternalLoginAsync(result, "github", code);
+        var user = await _userRepository.GetByEmailAddressAsync(TestOAuthProviderClient.GetEmailAddress(code));
+        Assert.NotNull(user);
+        Assert.Empty(user.OrganizationIds);
+    }
+
+    [Fact]
     public async Task GitHubAsync_WithInvalidInviteAndAccountCreationDisabled_IsForbidden()
     {
         // Arrange

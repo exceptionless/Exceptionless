@@ -83,7 +83,7 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
         var inMissingProject = ToTermsQueries(e => e.ProjectId, projectIds);
         string[] stackIds = await FindMissingParentsAsync<Stack>(context, _stackRepository, _config.Stacks, e => e.StackId, [.. inMissingOrganization, .. inMissingProject]);
 
-        await DeleteEventsAsync<Stack>(context, e => e.StackId, stackIds);
+        await DeleteEventsAsync<Stack>(context, e => e.StackId, stackIds, RestoreUnfinishedMergesAsync);
         await DeleteEventsAsync<Project>(context, e => e.ProjectId, projectIds);
         await DeleteEventsAsync<Organization>(context, e => e.OrganizationId, organizationIds);
     }
@@ -224,11 +224,28 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
         return response.Docs.Select(d => d.Value1!).ToArray();
     }
 
-    private async Task DeleteEventsAsync<T>(JobContext context, Expression<Func<PersistentEvent, object?>> parentId, string[] missingParentIds)
+    // A merge that was interrupted leaves events on a deleted duplicate. It is merged again once it is restored.
+    private async Task<string[]> RestoreUnfinishedMergesAsync(string[] stackIds)
     {
-        foreach (string[] ids in missingParentIds.Chunk(1000))
+        string[] mergedIds = await _stackRepository.GetMergedDuplicateIdsAsync(stackIds);
+        if (mergedIds.Length is 0)
+            return [];
+
+        await _stackRepository.PatchAsync(mergedIds, new PartialPatch(new { is_deleted = false }), o => o.ImmediateConsistency());
+        _logger.LogWarning("Restored duplicate stacks {DuplicateIds}: their merge did not move every event", mergedIds);
+
+        return mergedIds;
+    }
+
+    private async Task DeleteEventsAsync<T>(JobContext context, Expression<Func<PersistentEvent, object?>> parentId, string[] missingParentIds, Func<string[], Task<string[]>>? restoreAsync = null)
+    {
+        foreach (string[] batch in missingParentIds.Chunk(1000))
         {
             await RenewLockAsync(context);
+            string[] ids = restoreAsync is null ? batch : batch.Except(await restoreAsync(batch)).ToArray();
+            if (ids.Length is 0)
+                continue;
+
             _logger.LogInformation("Deleting the events of {MissingParentCount} missing {ParentType} {MissingParentIds}", ids.Length, typeof(T).Name, ids);
             await DeleteEventsAsync(ToTermsQuery(parentId, ids), $"deleting events without {typeof(T).Name}");
         }
@@ -330,14 +347,15 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
                     {
                         await _stackRepository.SaveAsync(targetStack, o => o.ImmediateConsistency());
                         await _stackRepository.SaveAsync(duplicateStacks, o => o.ImmediateConsistency());
-                        processed++;
                     }
                     finally
                     {
                         // Events could still arrive on the duplicates until they were deleted. The save can also fail after that, such as when the cache is unavailable.
+                        // If this move fails or never runs, the next cleanup finds the duplicates in MergedOccurrences and restores them.
                         await MoveEventsAsync(context, duplicateStackIds, targetStackId);
                     }
 
+                    processed++;
                     _logger.LogInformation("De-duped stack: Target={TargetId} Dupes={DuplicateIds}", targetStackId, duplicateStackIds);
 
                     if (_timeProvider.GetUtcNow().UtcDateTime.Subtract(lastStatus) > TimeSpan.FromSeconds(5))
@@ -370,16 +388,32 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
     }
 
     // A duplicate can stay live after its occurrences were added to the target, because the stacks are not saved atomically. The target records
-    // what it got from each duplicate in the same document as its total, so a later merge does not add those occurrences again.
+    // what it got from each duplicate in the same document as its total, so a later merge does not add those occurrences again. It also takes
+    // over what its duplicates recorded, so that cleanup still finds the live stack for a duplicate that was merged in several steps.
     private static void MergeOccurrences(Stack targetStack, IReadOnlyCollection<Stack> duplicateStacks)
     {
-        Stack[] stacks = [targetStack, .. duplicateStacks];
-        var ownOccurrences = stacks.ToDictionary(s => s.Id, s => Math.Max(0, s.TotalOccurrences - stacks.Sum(source => s.MergedOccurrences?.GetValueOrDefault(source.Id) ?? 0)));
+        var occurrences = new Dictionary<string, int>();
+        var ownOccurrences = new Dictionary<string, int>();
+        foreach (var stack in duplicateStacks.Append(targetStack))
+        {
+            int remaining = stack.TotalOccurrences;
+            foreach (var (id, count) in stack.MergedOccurrences ?? [])
+            {
+                // The total can be lower than the recorded counts after the stack was reset.
+                int merged = Math.Min(count, remaining);
+                remaining -= merged;
+                occurrences[id] = Math.Max(merged, occurrences.GetValueOrDefault(id));
+            }
 
-        targetStack.TotalOccurrences = ownOccurrences.Values.Sum();
-        targetStack.MergedOccurrences ??= [];
-        foreach (var duplicateStack in duplicateStacks)
-            targetStack.MergedOccurrences[duplicateStack.Id] = ownOccurrences[duplicateStack.Id];
+            ownOccurrences[stack.Id] = remaining;
+        }
+
+        foreach (var (id, count) in ownOccurrences)
+            occurrences[id] = count;
+
+        targetStack.TotalOccurrences = occurrences.Values.Sum();
+        occurrences.Remove(targetStack.Id);
+        targetStack.MergedOccurrences = occurrences;
     }
 
     private async Task<IReadOnlyCollection<StringTermsBucket>> GetDuplicateSignaturesAsync()

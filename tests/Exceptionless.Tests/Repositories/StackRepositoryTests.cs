@@ -2,12 +2,14 @@ using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Messaging.Models;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Repositories;
+using Exceptionless.Core.Repositories.Configuration;
 using Exceptionless.Core.Repositories.Queries;
 using Exceptionless.Core.Utility;
 using Exceptionless.DateTimeExtensions;
 using Exceptionless.Tests.Utility;
 using Foundatio.Caching;
 using Foundatio.Repositories;
+using Foundatio.Repositories.Exceptions;
 using Foundatio.Repositories.Models;
 using Foundatio.Repositories.Options;
 using Foundatio.Serializer;
@@ -35,6 +37,35 @@ public sealed class StackRepositoryTests : IntegrationTestsBase
         await base.ResetDataAsync();
         var service = GetService<SampleDataService>();
         await service.CreateDataAsync();
+    }
+
+    [Fact]
+    public async Task GetMergedDuplicateIdsAsync_SearchIncomplete_Throws()
+    {
+        // Arrange - An index that cannot be searched by signature fails its shard while the others answer
+        var stack = _stackData.GenerateStack(generateId: true, projectId: TestConstants.ProjectId);
+        stack.IsDeleted = true;
+        await _repository.AddAsync(stack, o => o.ImmediateConsistency());
+        var configuration = GetService<ExceptionlessElasticConfiguration>();
+        string brokenIndex = $"{configuration.Stacks.Name}-broken";
+        await configuration.Client.Indices.CreateAsync(brokenIndex, c => c
+            .Mappings(m => m.Properties<Stack>(p => p.Date(s => s.DuplicateSignature).Boolean(s => s.IsDeleted)))
+            .Aliases(a => a.Add(configuration.Stacks.Name, _ => { })), TestCancellationToken);
+
+        // Act
+        Exception? exception;
+        try
+        {
+            exception = await Record.ExceptionAsync(async () => await _repository.GetMergedDuplicateIdsAsync([stack.Id]));
+        }
+        finally
+        {
+            await configuration.Client.Indices.DeleteAsync(brokenIndex, TestCancellationToken);
+        }
+
+        // Assert
+        Assert.IsType<DocumentException>(exception);
+        Assert.Contains("shards failed", exception.Message);
     }
 
     [Fact]
@@ -91,6 +122,35 @@ public sealed class StackRepositoryTests : IntegrationTestsBase
         Assert.Equal(count + 2, _cache.Count);
         Assert.Equal(hits + 1, _cache.Hits);
         Assert.Equal(misses, _cache.Misses);
+    }
+
+    [Fact]
+    public async Task GetStackBySignatureHashAsync_SignatureOfAnotherProject_ReturnsNull()
+    {
+        // Arrange
+        var stack = await _repository.AddAsync(_stackData.GenerateStack(projectId: TestConstants.ProjectIdWithNoRoles, organizationId: TestConstants.OrganizationId), o => o.ImmediateConsistency());
+
+        // Act
+        var result = await _repository.GetStackBySignatureHashAsync(TestConstants.ProjectId, stack.SignatureHash);
+
+        // Assert
+        Assert.Null(result);
+    }
+
+    [Fact]
+    public async Task GetStackBySignatureHashAsync_StackAddedAfterItWasMissing_ReturnsNewStack()
+    {
+        // Arrange
+        var stack = _stackData.GenerateStack(generateId: true, projectId: TestConstants.ProjectId, organizationId: TestConstants.OrganizationId);
+        var stackBeforeAdd = await _repository.GetStackBySignatureHashAsync(stack.ProjectId, stack.SignatureHash);
+        await _repository.AddAsync(stack, o => o.Cache());
+
+        // Act
+        var result = await _repository.GetStackBySignatureHashAsync(stack.ProjectId, stack.SignatureHash);
+
+        // Assert
+        Assert.Null(stackBeforeAdd);
+        Assert.Equal(stack.Id, result?.Id);
     }
 
     [Fact]
@@ -324,6 +384,142 @@ public sealed class StackRepositoryTests : IntegrationTestsBase
 
         // Assert
         Assert.False(repaired);
+    }
+
+    [Fact]
+    public async Task IncrementEventCounterAsync_NothingToCount_ReturnsFalse()
+    {
+        // Arrange
+        var stack = await _repository.AddAsync(_stackData.GenerateStack(projectId: TestConstants.ProjectId, organizationId: TestConstants.OrganizationId, totalOccurrences: 1), o => o.ImmediateConsistency());
+
+        // Act
+        bool modified = await _repository.IncrementEventCounterAsync(stack.OrganizationId, stack.ProjectId, stack.Id, stack.FirstOccurrence, stack.LastOccurrence, 0);
+
+        // Assert
+        Assert.False(modified);
+    }
+
+    [Fact]
+    public async Task IncrementEventCounterAsync_StackWasDeleted_ReturnsTrue()
+    {
+        // Arrange
+        var utcNow = TimeProvider.GetUtcNow().UtcDateTime;
+
+        // Act
+        bool modified = await _repository.IncrementEventCounterAsync(TestConstants.OrganizationId, TestConstants.ProjectId, TestConstants.InvalidStackId, utcNow, utcNow, 1);
+
+        // Assert
+        Assert.True(modified);
+    }
+
+    [Fact]
+    public async Task TryClaimNotificationAsync_StackWasDeleted_ReturnsFalse()
+    {
+        // Arrange
+        var stack = await AddPendingStackAsync();
+        await _repository.RemoveAsync(stack, o => o.ImmediateConsistency());
+
+        // Act
+        bool claimed = await _repository.TryClaimNotificationAsync(stack, PendingStackNotification.New);
+
+        // Assert
+        Assert.False(claimed);
+    }
+
+    [Fact]
+    public async Task TryClaimNotificationAsync_RegressionWithoutFixDate_ClaimsOnce()
+    {
+        // Arrange
+        var stack = await AddPendingStackAsync();
+        await _repository.MarkAsRegressedAsync(stack, notificationPending: true);
+
+        // Act
+        bool claimed = await _repository.TryClaimNotificationAsync(stack, PendingStackNotification.Regression);
+        bool claimedAgain = await _repository.TryClaimNotificationAsync(stack, PendingStackNotification.Regression);
+
+        // Assert
+        Assert.True(claimed);
+        Assert.False(claimedAgain);
+    }
+
+    [Theory]
+    [InlineData(nameof(IStackRepository.ReleaseNotificationAsync))]
+    [InlineData(nameof(IStackRepository.UpdateTagsAsync))]
+    [InlineData(nameof(IStackRepository.MarkAsRegressedAsync))]
+    [InlineData(nameof(IStackRepository.UpdateStateAsync))]
+    public async Task UpdateStack_StackWasDeleted_DoesNotFailOrRestoreIt(string method)
+    {
+        // Arrange
+        var stack = await AddPendingStackAsync();
+        await _repository.RemoveAsync(stack, o => o.ImmediateConsistency());
+
+        // Act
+        await (method switch
+        {
+            nameof(IStackRepository.ReleaseNotificationAsync) => _repository.ReleaseNotificationAsync(stack, PendingStackNotification.New),
+            nameof(IStackRepository.UpdateTagsAsync) => _repository.UpdateTagsAsync(stack),
+            nameof(IStackRepository.MarkAsRegressedAsync) => _repository.MarkAsRegressedAsync(stack),
+            nameof(IStackRepository.UpdateStateAsync) => _repository.UpdateStateAsync([stack]),
+            _ => throw new ArgumentOutOfRangeException(nameof(method), method, null)
+        });
+
+        // Assert
+        var saved = await _repository.GetByIdAsync(stack.Id, o => o.IncludeSoftDeletes());
+        Assert.Null(saved);
+    }
+
+    [Fact]
+    public async Task UpdateStateAsync_OneOfManyStacksWasDeleted_UpdatesTheOthers()
+    {
+        // Arrange
+        var deleted = await _repository.AddAsync(_stackData.GenerateStack(projectId: TestConstants.ProjectId, organizationId: TestConstants.OrganizationId), o => o.ImmediateConsistency());
+        var stack = await _repository.AddAsync(_stackData.GenerateStack(projectId: TestConstants.ProjectId, organizationId: TestConstants.OrganizationId), o => o.ImmediateConsistency());
+        await _repository.RemoveAsync(deleted, o => o.ImmediateConsistency());
+        deleted.Status = StackStatus.Ignored;
+        stack.Status = StackStatus.Ignored;
+
+        // Act
+        await _repository.UpdateStateAsync([deleted, stack]);
+
+        // Assert
+        var ignored = await _repository.FindAsync(q => q.FilterExpression("status:ignored"));
+        Assert.Equal(stack.Id, Assert.Single(ignored.Documents).Id);
+    }
+
+    [Fact]
+    public async Task GetExpiredSnoozedStatuses_ExpiredActiveAndNoSnooze_ReturnsExpired()
+    {
+        // Arrange
+        var utcNow = TimeProvider.GetUtcNow().UtcDateTime;
+        var expired = _stackData.GenerateStack(projectId: TestConstants.ProjectId, organizationId: TestConstants.OrganizationId, status: StackStatus.Snoozed);
+        expired.SnoozeUntilUtc = utcNow.AddMinutes(-1);
+        var active = _stackData.GenerateStack(projectId: TestConstants.ProjectId, organizationId: TestConstants.OrganizationId, status: StackStatus.Snoozed);
+        active.SnoozeUntilUtc = utcNow.AddMinutes(1);
+        await _repository.AddAsync([expired, active, _stackData.GenerateStack(projectId: TestConstants.ProjectId, organizationId: TestConstants.OrganizationId)], o => o.ImmediateConsistency());
+
+        // Act
+        var results = await _repository.GetExpiredSnoozedStatuses(utcNow);
+
+        // Assert
+        Assert.Equal(expired.Id, Assert.Single(results.Documents).Id);
+    }
+
+    [Fact]
+    public async Task SoftDeleteByProjectIdAsync_ManyProjects_DeletesOnlyStacksOfTheProject()
+    {
+        // Arrange
+        var stack = _stackData.GenerateStack(projectId: TestConstants.ProjectId, organizationId: TestConstants.OrganizationId);
+        var otherStack = _stackData.GenerateStack(projectId: TestConstants.ProjectIdWithNoRoles, organizationId: TestConstants.OrganizationId);
+        await _repository.AddAsync([stack, otherStack], o => o.ImmediateConsistency());
+
+        // Act
+        long deleted = await _repository.SoftDeleteByProjectIdAsync(TestConstants.OrganizationId, TestConstants.ProjectId);
+
+        // Assert
+        var stacks = await _repository.GetByIdsAsync([stack.Id, otherStack.Id], o => o.IncludeSoftDeletes());
+        Assert.Equal(1, deleted);
+        Assert.True(stacks.Single(s => String.Equals(s.Id, stack.Id, StringComparison.Ordinal)).IsDeleted);
+        Assert.False(stacks.Single(s => String.Equals(s.Id, otherStack.Id, StringComparison.Ordinal)).IsDeleted);
     }
 
     [Fact]

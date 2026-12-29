@@ -667,6 +667,91 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
     }
 
     [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task RunAsync_LastMoveFailedInEarlierRuns_KeepsTheEventsAndCompletesTheMerge(int failedRuns)
+    {
+        // Arrange - In each failed run, an event arrives just before the duplicate is deleted, and Elasticsearch rejects the move that follows
+        var (target, duplicate) = await AddDuplicateStacksAsync();
+        await SetOccurrencesAsync(target, 10);
+        await SetOccurrencesAsync(duplicate, 3);
+        int moves = 0;
+        var failingJob = await CreateJobAsync(path => Task.FromResult(path.EndsWith("/_update_by_query", StringComparison.Ordinal) && ++moves % 2 is 0));
+        using (_stackRepository.DocumentsSaving.AddHandler(async (_, args) =>
+        {
+            if (args.Documents.Any(d => String.Equals(d.Value.Id, duplicate.Id, StringComparison.Ordinal)))
+                await _eventRepository.AddAsync(_eventData.GenerateEvent(duplicate.OrganizationId, duplicate.ProjectId, duplicate.Id));
+        }))
+        {
+            for (int run = 0; run < failedRuns; run++)
+                await failingJob.RunAsync(TestCancellationToken);
+        }
+
+        // Act
+        await RunJobAsync();
+
+        // Assert
+        Assert.Equal(failedRuns * 2, moves);
+        Assert.Equal(3 + failedRuns, await _eventRepository.CountAsync(o => o.IncludeSoftDeletes().ImmediateConsistency()));
+        Assert.Equal(3 + failedRuns, await _eventRepository.CountAsync(q => q.Stack(target.Id), o => o.ImmediateConsistency()));
+        Assert.Equal(13, (await _stackRepository.GetByIdAsync(target.Id))!.TotalOccurrences);
+        Assert.Null(await _stackRepository.GetByIdAsync(duplicate.Id));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RunAsync_MergeInterruptedBeforeTheLastMove_MovesTheEventOnce(bool runCleanupDataFirst)
+    {
+        // Arrange - The state after a process exits between the delete of the duplicate and the last move
+        var (target, duplicate) = await AddDuplicateStacksAsync();
+        target.MergedOccurrences = new Dictionary<string, int> { [duplicate.Id] = 1 };
+        await SetOccurrencesAsync(target, 3);
+        duplicate.IsDeleted = true;
+        await SetOccurrencesAsync(duplicate, 1);
+
+        // The repository hides a stack for 30 seconds after its delete, which is over by the next run
+        var cacheClient = GetService<ICacheClient>();
+        await cacheClient.RemoveByPrefixAsync(nameof(Stack));
+        var cleanupDataJob = GetService<CleanupDataJob>();
+        IJob[] jobs = runCleanupDataFirst ? [cleanupDataJob, _job] : [_job, cleanupDataJob];
+
+        // Act - The second run must keep the event and remove the duplicate, which has no events left
+        foreach (var job in jobs.Concat([cleanupDataJob, _job]))
+            await job.RunAsync(TestCancellationToken);
+
+        // Assert
+        Assert.Equal(3, await _eventRepository.CountAsync(q => q.Stack(target.Id), o => o.ImmediateConsistency()));
+        Assert.Equal(3, await _eventRepository.CountAsync(o => o.IncludeSoftDeletes().ImmediateConsistency()));
+        Assert.Equal(3, (await _stackRepository.GetByIdAsync(target.Id))!.TotalOccurrences);
+        Assert.Null(await _stackRepository.GetByIdAsync(duplicate.Id, o => o.IncludeSoftDeletes()));
+    }
+
+    [Fact]
+    public async Task RunAsync_MergedInSeveralSteps_MovesTheEventsAndCountsEachOccurrenceOnce()
+    {
+        // Arrange - The first duplicate was merged into the second one, and its last event was not moved
+        var (target, second) = await AddDuplicateStacksAsync(duplicateEvents: 1, targetEvents: 3);
+        var first = await _stackRepository.AddAsync(_stackData.GenerateStack(generateId: true, organizationId: target.OrganizationId, projectId: target.ProjectId, signatureHash: target.SignatureHash), o => o.ImmediateConsistency());
+        await _eventRepository.AddAsync(_eventData.GenerateEvent(first.OrganizationId, first.ProjectId, first.Id), o => o.ImmediateConsistency());
+        await SetOccurrencesAsync(target, 10);
+        second.MergedOccurrences = new Dictionary<string, int> { [first.Id] = 3 };
+        await SetOccurrencesAsync(second, 5);
+        first.IsDeleted = true;
+        await SetOccurrencesAsync(first, 3);
+        await FixDuplicateStacksAsync();
+
+        // Act
+        await RunJobAsync();
+
+        // Assert
+        Assert.Equal(5, await _eventRepository.CountAsync(q => q.Stack(target.Id), o => o.ImmediateConsistency()));
+        Assert.Equal(15, (await _stackRepository.GetByIdAsync(target.Id))!.TotalOccurrences);
+        Assert.Null(await _stackRepository.GetByIdAsync(second.Id));
+        Assert.Null(await _stackRepository.GetByIdAsync(first.Id));
+    }
+
+    [Theory]
     [InlineData(false, 0, 13)]
     [InlineData(false, 2, 15)]
     [InlineData(true, 0, 13)]

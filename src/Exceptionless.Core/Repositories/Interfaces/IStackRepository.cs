@@ -51,5 +51,11 @@ public interface IStackRepository : IRepositoryOwnedByOrganizationAndProject<Sta
     Task<bool> SetEventCounterAsync(string stackId, DateTime firstOccurrenceUtc, DateTime lastOccurrenceUtc, long totalOccurrences, bool sendNotifications = true);
     Task<FindResults<Stack>> GetStacksForCleanupAsync(string organizationId, DateTime cutoff);
     Task<FindResults<Stack>> GetSoftDeleted();
+
+    /// <summary>
+    /// Returns the stacks that were merged into a stack that is still live. Their remaining events belong to that stack.
+    /// Throws when a search answered only partly.
+    /// </summary>
+    Task<string[]> GetMergedDuplicateIdsAsync(string[] stackIds);
     Task<long> SoftDeleteByProjectIdAsync(string organizationId, string projectId);
 }
