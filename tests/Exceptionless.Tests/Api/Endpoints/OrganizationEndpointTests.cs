@@ -309,8 +309,12 @@ public sealed class OrganizationEndpointTests : IntegrationTestsBase
         Assert.Empty(organization.Data ?? []);
     }
 
-    [Fact]
-    public async Task SetDataAsync_WithoutOrganizationAccess_DoesNotChangeData()
+    [Theory]
+    [InlineData(false, false, HttpStatusCode.NotFound)]
+    [InlineData(false, true, HttpStatusCode.NotFound)]
+    [InlineData(true, false, HttpStatusCode.Forbidden)]
+    [InlineData(true, true, HttpStatusCode.Forbidden)]
+    public async Task SetDataAsync_WithoutOrganizationAccess_DoesNotChangeData(bool useProjectKey, bool isDelete, HttpStatusCode expectedStatus)
     {
         // Arrange
         const string key = "ApiSurfaceKey";
@@ -323,26 +327,12 @@ public sealed class OrganizationEndpointTests : IntegrationTestsBase
         );
 
         // Act
-        await SendRequestAsync(r => r
-            .AsFreeOrganizationUser()
-            .Post()
-            .AppendPaths("organizations", SampleDataService.TEST_ORG_ID, "data", key)
-            .Content(new ValueFromBody<string>("Other"))
-            .StatusCodeShouldBeNotFound()
-        );
-        await SendRequestAsync(r => r
-            .AsFreeOrganizationUser()
-            .Delete()
-            .AppendPaths("organizations", SampleDataService.TEST_ORG_ID, "data", key)
-            .StatusCodeShouldBeNotFound()
-        );
-        await SendRequestAsync(r => r
-            .AsTestOrganizationClientUser()
-            .Post()
-            .AppendPaths("organizations", SampleDataService.TEST_ORG_ID, "data", key)
-            .Content(new ValueFromBody<string>("Other"))
-            .StatusCodeShouldBeForbidden()
-        );
+        await SendRequestAsync(r =>
+        {
+            r = useProjectKey ? r.AsTestOrganizationClientUser() : r.AsFreeOrganizationUser();
+            r = isDelete ? r.Delete() : r.Post().Content(new ValueFromBody<string>("Other"));
+            r.AppendPaths("organizations", SampleDataService.TEST_ORG_ID, "data", key).ExpectedStatus(expectedStatus);
+        });
 
         // Assert
         var organization = await _organizationRepository.GetByIdAsync(SampleDataService.TEST_ORG_ID, o => o.Cache(false));
