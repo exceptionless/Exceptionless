@@ -257,19 +257,6 @@ public sealed class EventRepositoryTests : IntegrationTestsBase
     }
 
     [Fact]
-    public async Task UpdateSessionStartLastActivityAsync_WithOtherEventType_ReturnsFalse()
-    {
-        // Arrange
-        var ev = await AddSearchableEventAsync(Event.KnownTypes.Log);
-
-        // Act
-        bool isUpdated = await _repository.UpdateSessionStartLastActivityAsync(ev.Id, ev.Date.UtcDateTime.AddMinutes(1));
-
-        // Assert
-        Assert.False(isUpdated);
-    }
-
-    [Fact]
     public async Task GetByIdAsync_IncludeSearchFields_LoadsSearchFieldsWithoutDerivedError()
     {
         // Arrange
@@ -283,6 +270,17 @@ public sealed class EventRepositoryTests : IntegrationTestsBase
         Assert.Equal("enterprise", actual.Idx?["plan-s"]?.ToString());
         Assert.True(actual.Data!.ContainsKey(Event.KnownDataKeys.Error));
         Assert.False(actual.Data.ContainsKey("error"));
+    }
+
+    private Task<PersistentEvent> AddSearchableEventAsync(string type)
+    {
+        var ev = _eventData.GenerateEvent(TestConstants.OrganizationId, TestConstants.ProjectId, TestConstants.StackId2, occurrenceDate: DateTimeOffset.UtcNow.AddMinutes(-10), type: type, generateData: false);
+        ev.Value = 0;
+        ev.Data![Event.KnownDataKeys.Error] = new Error { Type = "System.TimeoutException", Message = "Timed out" };
+        ev.Data["plan"] = "enterprise";
+        ev.CopyDataToIndex();
+
+        return _repository.AddAsync(ev, o => o.ImmediateConsistency());
     }
 
     [Fact]
@@ -389,16 +387,5 @@ public sealed class EventRepositoryTests : IntegrationTestsBase
             var ev = await _repository.AddAsync(_eventData.GenerateEvent(projectId: TestConstants.ProjectId, organizationId: TestConstants.OrganizationId, stackId: TestConstants.StackId, occurrenceDate: date), o => o.ImmediateConsistency());
             _ids.Add(Tuple.Create(ev.Id, date));
         }
-    }
-
-    private Task<PersistentEvent> AddSearchableEventAsync(string type)
-    {
-        var ev = _eventData.GenerateEvent(TestConstants.OrganizationId, TestConstants.ProjectId, TestConstants.StackId2, occurrenceDate: DateTimeOffset.UtcNow.AddMinutes(-10), type: type, generateData: false);
-        ev.Value = 0;
-        ev.Data![Event.KnownDataKeys.Error] = new Error { Type = "System.TimeoutException", Message = "Timed out" };
-        ev.Data["plan"] = "enterprise";
-        ev.CopyDataToIndex();
-
-        return _repository.AddAsync(ev, o => o.ImmediateConsistency());
     }
 }

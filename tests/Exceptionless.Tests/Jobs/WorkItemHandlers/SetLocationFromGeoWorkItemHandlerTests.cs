@@ -33,6 +33,24 @@ public sealed class SetLocationFromGeoWorkItemHandlerTests : IntegrationTestsBas
     }
 
     [Fact]
+    public async Task HandleItemAsync_WithCachedLocation_SavesLocationWithoutLookup()
+    {
+        // Arrange
+        await _geoCache.SetAsync(Geo, new Location { Country = "US", Level1 = "WI", Locality = "Green Bay" });
+        var (_, events) = await CreateDataAsync(d => d.Event().TestProject().Geo(Geo));
+        var context = await CreateContextAsync(events.Single().Id, Geo);
+
+        // Act
+        await _handler.HandleItemAsync(context);
+
+        // Assert
+        var ev = await _eventRepository.GetByIdAsync(events.Single().Id);
+        Assert.NotNull(ev);
+        Assert.Equal("Green Bay", ev.GetLocation(_serializer, _logger)?.Locality);
+        Assert.Equal(0, _geocodeService.CallCount);
+    }
+
+    [Fact]
     public async Task HandleItemAsync_WithSearchFields_KeepsEventSearchable()
     {
         // Arrange
@@ -56,7 +74,6 @@ public sealed class SetLocationFromGeoWorkItemHandlerTests : IntegrationTestsBas
 
         // The ingest pipeline derives a root level error field that must not end up in the custom data.
         Assert.False(ev.Data!.ContainsKey("error"));
-        Assert.Equal(0, _geocodeService.CallCount);
     }
 
     [Theory]
