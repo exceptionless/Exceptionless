@@ -70,8 +70,11 @@ public sealed class EventPostServiceTests : IntegrationTestsBase
     [Fact]
     public async Task GetEventPostPayloadAsync_PathIsMissing_ReturnsNull()
     {
+        // Arrange
+        string path = String.Empty;
+
         // Act
-        byte[]? result = await _eventPostService.GetEventPostPayloadAsync(String.Empty);
+        byte[]? result = await _eventPostService.GetEventPostPayloadAsync(path);
 
         // Assert
         Assert.Null(result);
