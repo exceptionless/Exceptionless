@@ -46,7 +46,7 @@
         "@stylistic/eslint-plugin": "^6.1.0",
         "@sveltejs/adapter-static": "^4.0.1",
         "@sveltejs/kit": "^3.5.3",
-        "@sveltejs/vite-plugin-svelte": "^7.3.3",
+        "@sveltejs/vite-plugin-svelte": "^7.4.0",
         "@tailwindcss/vite": "^4.3.5",
         "@tanstack/eslint-plugin-query": "^5.108.9",
         "@testing-library/jest-dom": "^8.0.0",
