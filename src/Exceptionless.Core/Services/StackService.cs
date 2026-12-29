@@ -33,11 +33,19 @@ public class StackService
     {
         ArgumentException.ThrowIfNullOrEmpty(organizationId);
         ArgumentException.ThrowIfNullOrEmpty(projectId);
+        ArgumentException.ThrowIfNullOrEmpty(stackId);
         if (count <= 0)
             return;
 
-        await IncrementStackCountersAsync(stackId, minOccurrenceDateUtc, maxOccurrenceDateUtc, count);
-        await AddPendingStacksAsync([new StackUsageKey(organizationId, projectId, stackId)]);
+        try
+        {
+            await IncrementStackCountersAsync(stackId, minOccurrenceDateUtc, maxOccurrenceDateUtc, count);
+        }
+        finally
+        {
+            // The count can be written when the dates are not.
+            await AddPendingStacksAsync([new StackUsageKey(organizationId, projectId, stackId)]);
+        }
     }
 
     /// <summary>

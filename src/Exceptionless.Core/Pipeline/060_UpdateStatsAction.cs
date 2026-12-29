@@ -24,7 +24,7 @@ public class UpdateStatsAction : EventPipelineActionBase
 
     public override async Task ProcessBatchAsync(ICollection<EventContext> contexts)
     {
-        var stacks = contexts.Where(c => !c.IsNew).GroupBy(c => c.Event.StackId).Select(g => g.ToList());
+        var stacks = contexts.Where(c => !c.IsNew).GroupBy(c => c.Event.StackId).Select(g => g.ToList()).ToList();
         var countedStacks = new List<List<EventContext>>();
 
         // Each stack has its own counters and handles its own errors, so there is no need to wait for one before starting the next.
@@ -34,12 +34,14 @@ public class UpdateStatsAction : EventPipelineActionBase
             countedStacks.AddRange(stacksToCount.Where((_, index) => counted[index]));
         }
 
-        if (countedStacks.Count is 0)
+        // Also list stacks that failed, because their count can be written when their dates are not. The save skips a stack without a count.
+        var stackKeys = stacks.Where(s => !String.IsNullOrEmpty(s[0].Event.StackId)).Select(s => new StackUsageKey(s[0].Event.OrganizationId, s[0].Event.ProjectId, s[0].Event.StackId)).ToList();
+        if (stackKeys.Count is 0)
             return;
 
         try
         {
-            await _stackService.AddPendingStacksAsync(countedStacks.Select(s => new StackUsageKey(s[0].Event.OrganizationId, s[0].Event.ProjectId, s[0].Event.StackId)).ToList());
+            await _stackService.AddPendingStacksAsync(stackKeys);
         }
         catch (Exception ex)
         {
