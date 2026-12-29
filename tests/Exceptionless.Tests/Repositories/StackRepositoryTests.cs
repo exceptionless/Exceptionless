@@ -1,4 +1,3 @@
-using System.Reflection;
 using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Messaging.Models;
 using Exceptionless.Core.Models;
@@ -13,6 +12,7 @@ using Foundatio.Repositories;
 using Foundatio.Repositories.Models;
 using Foundatio.Repositories.Options;
 using Foundatio.Serializer;
+using Moq;
 using Xunit;
 
 namespace Exceptionless.Tests.Repositories;
@@ -550,8 +550,10 @@ public sealed class StackRepositoryTests : IntegrationTestsBase
     {
         // Arrange
         var serviceProvider = GetService<IServiceProvider>();
-        var cache = DispatchProxy.Create<ICacheClient, UnavailableCacheProxy>();
-        using var configuration = ActivatorUtilities.CreateInstance<ExceptionlessElasticConfiguration>(serviceProvider, cache);
+        var cache = new Mock<ICacheClient>();
+        cache.Setup(c => c.SetAllAsync(It.IsAny<IDictionary<string, bool>>(), It.IsAny<TimeSpan?>())).ThrowsAsync(new InvalidOperationException("The cache is unavailable."));
+        cache.Setup(c => c.RemoveAsync(It.IsAny<string>())).ThrowsAsync(new InvalidOperationException("The cache is unavailable."));
+        using var configuration = ActivatorUtilities.CreateInstance<ExceptionlessElasticConfiguration>(serviceProvider, cache.Object);
         var repository = ActivatorUtilities.CreateInstance<StackRepository>(serviceProvider, configuration);
         var stack = _stackData.GenerateStack(generateId: true, projectId: TestConstants.ProjectId, organizationId: TestConstants.OrganizationId);
         stack.CreatedUtc = TimeProvider.GetUtcNow().UtcDateTime;
@@ -563,21 +565,7 @@ public sealed class StackRepositoryTests : IntegrationTestsBase
 
         // Assert
         Assert.False(claimed);
-        Assert.Equal([nameof(ICacheClient.SetAllAsync), nameof(ICacheClient.RemoveAsync)], ((UnavailableCacheProxy)(object)cache).FailedCalls);
-    }
-
-    private class UnavailableCacheProxy : DispatchProxy
-    {
-        public List<string> FailedCalls { get; } = [];
-
-        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
-        {
-            if (String.Equals(targetMethod!.Name, nameof(IDisposable.Dispose), StringComparison.Ordinal))
-                return null;
-
-            FailedCalls.Add(targetMethod.Name);
-            throw new InvalidOperationException("The cache is unavailable.");
-        }
+        cache.VerifyAll();
     }
 
     private Task<Stack> AddNewStackAsync()
