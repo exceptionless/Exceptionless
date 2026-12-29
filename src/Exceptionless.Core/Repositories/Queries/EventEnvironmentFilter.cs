@@ -41,6 +41,7 @@ public static class EventEnvironmentFilter
         {
             return GetConstraint(group.Right, negate);
         }
+
         if (group.Right is null)
         {
             return GetConstraint(group.Left, negate);
@@ -54,10 +55,12 @@ public static class EventEnvironmentFilter
         {
             return null;
         }
+
         if (left is null)
         {
             return right;
         }
+
         if (right is null)
         {
             return left;

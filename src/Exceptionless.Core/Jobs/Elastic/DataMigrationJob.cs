@@ -197,11 +197,13 @@ public class DataMigrationJob : JobBase
 
                 _logger.LogInformation("COMPLETED - {TargetIndex} ({TargetCount}) in {Duration:hh\\:mm} C:{Created} U:{Updated} D:{Deleted} X:{Conflicts} T:{Total} A:{Attempts} ID:{TaskId}", workItem.TargetIndex, targetCount.Count, duration, status.Created, status.Updated, status.Deleted, status.VersionConflicts, status.Total, workItem.Attempts, workItem.TaskId);
             }
+
             if (_timeProvider.GetUtcNow().UtcDateTime.Subtract(lastProgress) > TimeSpan.FromMinutes(5))
             {
                 _logger.LogInformation("STATUS - I:{Completed}/{Total} P:{Progress:F0}% T:{Duration:d\\.hh\\:mm} W:{Working} F:{Failed} R:{Retries}", completedTasks.Count, totalTasks, highestProgress * 100, _timeProvider.GetUtcNow().UtcDateTime.Subtract(started), workingTasks.Count, failedTasks.Count, retriesCount);
                 lastProgress = _timeProvider.GetUtcNow().UtcDateTime;
             }
+
             await Task.Delay(TimeSpan.FromSeconds(2), _timeProvider);
         }
 
