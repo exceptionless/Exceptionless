@@ -176,6 +176,28 @@ public sealed class ProjectEventLimitServiceTests : IntegrationTestsBase
     }
 
     [Fact]
+    public async Task ReserveAsync_BonusExpires_FollowsPercentOfTheLowerAllowance()
+    {
+        // Arrange
+        var project = await CreateProjectAsync(maxEventsPerMonth: null, maxEventsPercent: 10);
+        var organization = (await _organizationRepository.GetByIdAsync(project.OrganizationId))!;
+        organization.MaxEventsPerMonth = 1000;
+        organization.BonusEventsPerMonth = 1000;
+        organization.BonusExpiration = TimeProvider.GetUtcNow().UtcDateTime.AddHours(1);
+        await _organizationRepository.SaveAsync(organization, o => o.ImmediateConsistency().Cache());
+
+        // Act
+        TimeProvider.Advance(new TimeSpan(0, 59, 59));
+        int beforeExpiration = await _projectEventLimitService.ReserveAsync(project, "post", 500);
+        TimeProvider.Advance(TimeSpan.FromSeconds(2));
+        int afterExpiration = await _projectEventLimitService.ReserveAsync(project, "post", 500);
+
+        // Assert
+        Assert.Equal(200, beforeExpiration);
+        Assert.Equal(100, afterExpiration);
+    }
+
+    [Fact]
     public async Task ReserveAsync_PlanIsNoLongerUnlimited_CountsEventsSavedWhileItWas()
     {
         // Arrange

@@ -446,8 +446,15 @@ public class UsageService : IAssistantUsageRecorder
 
             if (context.Organization is not null)
             {
+                // Read the time before the limit, so a bonus that expires in between is never cached past its expiration.
+                var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
                 maxEventsPerMonth = context.Organization.GetMaxEventsPerMonthWithBonus(_timeProvider);
-                await _cache.SetAsync($"usage:limits:{context.OrganizationId}", maxEventsPerMonth, TimeSpan.FromDays(1));
+
+                var expiresIn = TimeSpan.FromDays(1);
+                if (context.Organization.BonusExpiration is { } bonusExpirationUtc && bonusExpirationUtc > utcNow && bonusExpirationUtc - utcNow < expiresIn)
+                    expiresIn = bonusExpirationUtc - utcNow;
+
+                await _cache.SetAsync($"usage:limits:{context.OrganizationId}", maxEventsPerMonth, expiresIn);
             }
         }
 
