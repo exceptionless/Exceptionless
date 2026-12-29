@@ -114,7 +114,7 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
         int totalNotFound = 0;
         int totalParents = 0;
         int olderNotFound = 0;
-        int olderParents = 0;
+        int olderFound = 0;
         var indexCreatedUtc = await GetCreatedUtcAsync(index);
 
         for (int batchNumber = 0; batchNumber < buckets; batchNumber++)
@@ -136,21 +136,22 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
 
             var (softDeletedIds, notFoundIds) = await GetMissingIdsAsync<T>(index, parentIds);
             totalNotFound += notFoundIds.Length;
-            olderParents += parentIds.Count(id => IsOlderThanIndex(id, indexCreatedUtc));
-            olderNotFound += notFoundIds.Count(id => IsOlderThanIndex(id, indexCreatedUtc));
+            // The clocks of the servers can differ. A parent from the hour before the index can be lost, but does not prove that the index is intact.
+            olderNotFound += notFoundIds.Count(id => IsCreatedBefore(id, indexCreatedUtc));
+            olderFound += parentIds.Except(notFoundIds).Count(id => IsCreatedBefore(id, indexCreatedUtc.AddHours(-1)));
             missingParentIds.AddRange(softDeletedIds);
             missingParentIds.AddRange(notFoundIds);
             _logger.LogInformation("{BatchNumber}/{BatchCount}: Found {MissingParentCount} missing {ParentType} out of {ParentCount}", batchNumber, buckets, softDeletedIds.Length + notFoundIds.Length, parentType, parentIds.Length);
         }
 
         _logger.LogInformation("Found {MissingParentCount} missing {ParentType} out of {ParentCount}", missingParentIds.Count, parentType, totalParents);
-        await EnsureIndexNotLostAsync(repository, totalNotFound, totalParents, olderNotFound, olderParents);
+        await EnsureIndexNotLostAsync(repository, totalNotFound, totalParents, olderNotFound, olderFound);
 
         return [.. missingParentIds];
     }
 
     // A lost index looks the same as removed parents, and would make this job delete all events. Soft deleted parents do not count: their documents prove the index has them.
-    private async Task EnsureIndexNotLostAsync<T>(ISearchableReadOnlyRepository<T> repository, int notFound, int total, int olderNotFound, int older) where T : class, new()
+    private async Task EnsureIndexNotLostAsync<T>(ISearchableReadOnlyRepository<T> repository, int notFound, int total, int olderNotFound, int olderFound) where T : class, new()
     {
         if (notFound is 0)
             return;
@@ -164,8 +165,8 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
             throw new DocumentException($"Orphan cleanup stopped: the {parentType} index holds no documents, but events reference {total}. {advice}.");
 
         // A reindexed or restored index still holds older parents. New parents do not change this answer, so the job stays stopped until the index is restored.
-        if (olderNotFound > AlwaysAllowedMissingParents && olderNotFound == older)
-            throw new DocumentException($"Orphan cleanup stopped: the {parentType} index holds none of the {older} {parentType} documents that events reference and that are older than the index. {advice}.");
+        if (olderNotFound > AlwaysAllowedMissingParents && olderFound is 0)
+            throw new DocumentException($"Orphan cleanup stopped: {olderNotFound} {parentType} documents that events reference and that are older than the index are missing, and no older one is left. {advice}.");
 
         if (notFound > AlwaysAllowedMissingParents && notFound > total / 2)
             throw new DocumentException($"Orphan cleanup stopped: {notFound} of the {total} {parentType} documents that events reference are missing, which is more than half. {advice}.");
@@ -180,8 +181,8 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
             ?? throw new DocumentException($"Elasticsearch did not return when {index.Name} was created.", response.ApiCallDetails?.OriginalException);
     }
 
-    // An ID holds the time it was created. The hour allows for clocks that differ between the servers.
-    private static bool IsOlderThanIndex(string id, DateTime indexCreatedUtc) => ObjectId.TryParse(id, out var objectId) && objectId.CreationTime < indexCreatedUtc.AddHours(-1);
+    // An ID holds the time it was created.
+    private static bool IsCreatedBefore(string id, DateTime utc) => ObjectId.TryParse(id, out var objectId) && objectId.CreationTime < utc;
 
     private async Task<SearchResponse<T>> SearchAsync<T>(Action<SearchRequestDescriptor<T>> search, string operation) where T : class
     {

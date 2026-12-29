@@ -985,14 +985,18 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
     }
 
     [Theory]
-    [InlineData(0, 24)]
-    [InlineData(1, 13)]
-    public async Task RunAsync_AsManyNewStacksAsLostStacks_StopsOnlyWithoutOlderStacks(int olderStacks, int expectedEvents)
+    [InlineData(0, 1440, 24)]
+    [InlineData(1, 1440, 13)]
+    [InlineData(0, 30, 24)]
+    [InlineData(1, 30, 25)]
+    public async Task RunAsync_AsManyNewStacksAsLostStacks_StopsUnlessAnOlderStackIsLeft(int olderStacks, int minutesBeforeIndex, int expectedEvents)
     {
-        // Arrange - Elasticsearch sets the creation date of the index, so the lost stacks are older than the real time. An older stack proves that the index was not recreated empty
+        // Arrange - An older stack proves that the index was not recreated empty, unless it is so recent that clocks that differ could explain it
         await AddValidEventsAsync(0);
         await _stackRepository.RemoveAllAsync(o => o.ImmediateConsistency());
-        var beforeIndexUtc = DateTime.UtcNow.AddDays(-1);
+        var settings = await _elasticConfiguration.Client.Indices.GetSettingsAsync(r => r.Indices(_elasticConfiguration.Stacks.Name), TestCancellationToken);
+        var indexSettings = settings.Settings.Values.Single().Settings!;
+        var beforeIndexUtc = (indexSettings.Index ?? indexSettings).CreationDate!.Value.UtcDateTime.AddMinutes(-minutesBeforeIndex);
         var stacks = Enumerable.Range(0, 12 + olderStacks)
             .Select(i => i < olderStacks ? ObjectId.GenerateNewId(beforeIndexUtc) : ObjectId.GenerateNewId())
             .Select(id => _stackData.GenerateStack(id: id.ToString(), organizationId: TestConstants.OrganizationId, projectId: TestConstants.ProjectId)).ToList();
@@ -1005,7 +1009,7 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
 
         // Assert
         Assert.Equal(expectedEvents, await _eventRepository.CountAsync(o => o.IncludeSoftDeletes().ImmediateConsistency()));
-        Assert.Equal(olderStacks > 0, result.IsSuccess);
+        Assert.Equal(expectedEvents is 13, result.IsSuccess);
     }
 
     [Theory]
