@@ -557,6 +557,50 @@ public class EventPostJobTests : IntegrationTestsBase
         Assert.Equal("first", Assert.Single((await _eventRepository.GetAllAsync()).Documents).Message);
     }
 
+    [Fact]
+    public async Task RunAsync_InvalidEventForExistingStack_IsNotRetried()
+    {
+        // Arrange
+        var valid = GenerateEvent(type: Event.KnownTypes.Log);
+        valid.SetManualStackingKey("manual");
+        await EnqueueEventPostAsync(valid);
+        await _job.RunAsync(TestCancellationToken);
+        // The stack exists, so this event is first validated when it is saved.
+        var invalid = GenerateEvent(type: new string('a', 101));
+        invalid.SetManualStackingKey("manual");
+        await EnqueueEventPostAsync(invalid);
+
+        // Act
+        await _job.RunAsync(TestCancellationToken);
+        var stats = await _eventQueue.GetQueueStatsAsync();
+        await RefreshDataAsync();
+
+        // Assert
+        Assert.Equal((2, 2, 0), (stats.Enqueued, stats.Completed, stats.Abandoned));
+        Assert.Equal(1, await _eventRepository.CountAsync());
+    }
+
+    [Fact]
+    public async Task RunAsync_EventWithId_UsesIdAsReferenceId()
+    {
+        // Arrange
+        const string submittedId = "000000000000000000000001";
+        var ev = GenerateEvent(type: Event.KnownTypes.Log);
+        ev.Id = submittedId;
+        ev.ReferenceId = null;
+        await EnqueueEventPostAsync(ev);
+
+        // Act
+        await _job.RunAsync(TestCancellationToken);
+        await RefreshDataAsync();
+        var savedEvents = (await _eventRepository.GetAllAsync()).Documents;
+
+        // Assert
+        var saved = Assert.Single(savedEvents);
+        Assert.Equal(submittedId, saved.ReferenceId);
+        Assert.NotEqual(submittedId, saved.Id);
+    }
+
     private async Task CreateDataAsync(BillingPlan? plan = null)
     {
         foreach (var organization in _organizationData.GenerateSampleOrganizations(_billingManager, _plans))
