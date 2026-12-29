@@ -16,7 +16,9 @@ public sealed class EventPipelineBatchTests : TestWithServices
 
     public EventPipelineBatchTests(ITestOutputHelper output) : base(output)
     {
-        _pipeline = new PipelineWithoutActions(GetService<IServiceProvider>(), GetService<AppOptions>(), Log);
+        var services = GetService<IServiceProvider>();
+        var options = GetService<AppOptions>();
+        _pipeline = new PipelineWithoutActions(services, options, Log);
     }
 
     [Fact]

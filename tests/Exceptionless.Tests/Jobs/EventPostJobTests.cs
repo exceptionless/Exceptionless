@@ -506,7 +506,8 @@ public class EventPostJobTests : IntegrationTestsBase
                 await cancellationTokenSource.CancelAsync();
                 return await _storage.GetFileStreamAsync(path, mode, cancellationToken);
             });
-        var job = ActivatorUtilities.CreateInstance<EventPostsJob>(GetService<IServiceProvider>(), new EventPostService(_eventQueue, storage.Object, TimeProvider, Log));
+        var services = GetService<IServiceProvider>();
+        var job = ActivatorUtilities.CreateInstance<EventPostsJob>(services, new EventPostService(_eventQueue, storage.Object, TimeProvider, Log));
 
         // Act
         var result = await job.RunAsync(cancellationTokenSource.Token);
