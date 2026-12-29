@@ -259,12 +259,12 @@ if (ctx._source.{field} == true) {{
 
         // Events that other workers have not counted yet extend the dates again when they are counted.
         const string script = @"
-Instant occurrence = Instant.parse(params.occurrenceDateUtc);
+Instant occurrenceUtc = Instant.parse(params.occurrenceDateUtc);
 boolean isOnlyOccurrence = ctx._source.total_occurrences == 1;
-Instant first = Instant.parse(ctx._source.first_occurrence);
-Instant last = Instant.parse(ctx._source.last_occurrence);
-boolean updateFirst = occurrence.isBefore(first) || (isOnlyOccurrence && occurrence.isAfter(first));
-boolean updateLast = occurrence.isAfter(last) || (isOnlyOccurrence && occurrence.isBefore(last));
+Instant firstUtc = Instant.parse(ctx._source.first_occurrence);
+Instant lastUtc = Instant.parse(ctx._source.last_occurrence);
+boolean updateFirst = occurrenceUtc.isBefore(firstUtc) || (isOnlyOccurrence && occurrenceUtc.isAfter(firstUtc));
+boolean updateLast = occurrenceUtc.isAfter(lastUtc) || (isOnlyOccurrence && occurrenceUtc.isBefore(lastUtc));
 if (!updateFirst && !updateLast) {
   ctx.op = 'noop';
   return;
