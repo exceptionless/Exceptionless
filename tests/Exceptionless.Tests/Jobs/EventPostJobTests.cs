@@ -19,6 +19,8 @@ using Foundatio.Caching;
 using Foundatio.Jobs;
 using Foundatio.Queues;
 using Foundatio.Repositories;
+using Foundatio.Repositories.Models;
+using Foundatio.Repositories.Utility;
 using Foundatio.Serializer;
 using Foundatio.Storage;
 using Moq;
@@ -391,6 +393,37 @@ public class EventPostJobTests : IntegrationTestsBase
         Assert.True(repository.IsLookupAttempted);
         Assert.False(context.IsSaved);
         Assert.Equal("Simulated save failure", context.ErrorMessage);
+    }
+
+    [Fact]
+    public async Task ProcessBatchAsync_MarkingSavedEventAsFirstOccurrenceFails_StillReportsStackAsNew()
+    {
+        // Arrange
+        var stackData = GetService<StackData>();
+        var organization = await _organizationRepository.GetByIdAsync(TestConstants.OrganizationId);
+        var project = await _projectRepository.GetByIdAsync(TestConstants.ProjectId);
+        Assert.NotNull(organization);
+        Assert.NotNull(project);
+        var stack = stackData.GenerateStack(generateId: true, projectId: project.Id, organizationId: organization.Id);
+        var rejected = new EventContext(GenerateLogEvent("reference-1"), organization, project) { IsNew = true, Stack = stack };
+        rejected.Event.Id = ObjectId.GenerateNewId().ToString();
+        var saved = new EventContext(GenerateLogEvent("reference-2"), organization, project) { Stack = stack };
+        saved.Event.Id = ObjectId.GenerateNewId().ToString();
+        var repository = new Mock<IEventRepository>();
+        repository.Setup(r => r.AddAsync(It.IsAny<IEnumerable<PersistentEvent>>(), It.IsAny<ICommandOptions>())).ThrowsAsync(new InvalidOperationException("Simulated save failure"));
+        repository.Setup(r => r.GetByIdsAsync(It.IsAny<Ids>(), It.IsAny<CommandOptionsDescriptor<PersistentEvent>>())).ReturnsAsync([saved.Event]);
+        repository.Setup(r => r.PatchAsync(It.IsAny<Id>(), It.IsAny<IPatchOperation>(), It.IsAny<ICommandOptions>())).ThrowsAsync(new InvalidOperationException("Simulated patch failure"));
+        var action = new SaveEventAction(repository.Object, _options, Log);
+
+        // Act
+        await action.ProcessBatchAsync([rejected, saved]);
+
+        // Assert
+        repository.VerifyAll();
+        Assert.True(rejected.HasError);
+        Assert.False(rejected.IsNew);
+        Assert.False(saved.HasError);
+        Assert.True(saved.IsNew);
     }
 
     [Fact]
