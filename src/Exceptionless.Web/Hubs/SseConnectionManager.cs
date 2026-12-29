@@ -32,19 +32,21 @@ public sealed class SseConnectionManager : IDisposable
 
     /// <summary>
     /// Streams the user's messages until the caller cancels, the credentials expire or the connection is closed.
-    /// A client that stops reading is dropped with <paramref name="abort" />.
+    /// A client that stops reading is dropped with <paramref name="abort" />. The stream ends before its first message when
+    /// <paramref name="isAccessCurrentAsync" /> finds that the user's session or organizations changed while it was registered.
     /// </summary>
-    public IAsyncEnumerable<string> StreamAsync(string userId, IReadOnlyCollection<string> organizationIds, DateTimeOffset expiresUtc, Action abort, CancellationToken cancellationToken)
+    public IAsyncEnumerable<string> StreamAsync(string userId, IReadOnlyCollection<string> organizationIds, DateTimeOffset expiresUtc, Func<Task<bool>> isAccessCurrentAsync, Action abort, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrEmpty(userId);
         ArgumentNullException.ThrowIfNull(organizationIds);
+        ArgumentNullException.ThrowIfNull(isAccessCurrentAsync);
         ArgumentNullException.ThrowIfNull(abort);
 
         // Separate because an iterator would check its arguments only once the first message is read.
-        return ReadMessagesAsync(userId, organizationIds, expiresUtc, abort, cancellationToken);
+        return ReadMessagesAsync(userId, organizationIds, expiresUtc, isAccessCurrentAsync, abort, cancellationToken);
     }
 
-    private async IAsyncEnumerable<string> ReadMessagesAsync(string userId, IReadOnlyCollection<string> organizationIds, DateTimeOffset expiresUtc, Action abort, [EnumeratorCancellation] CancellationToken cancellationToken)
+    private async IAsyncEnumerable<string> ReadMessagesAsync(string userId, IReadOnlyCollection<string> organizationIds, DateTimeOffset expiresUtc, Func<Task<bool>> isAccessCurrentAsync, Action abort, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         string connectionId = Guid.NewGuid().ToString("N");
         var messages = Channel.CreateBounded<string>(new BoundedChannelOptions(MaxPendingMessages) { SingleReader = true });
@@ -60,6 +62,10 @@ public sealed class SseConnectionManager : IDisposable
                 await _connectionMapping.GroupAddAsync(organizationId, connectionId);
 
             await _connectionMapping.UserIdAddAsync(userId, connectionId);
+
+            // The broker couldn't apply a logout or membership change to this stream until now.
+            if (!await isAccessCurrentAsync())
+                yield break;
 
             // Opens the stream only once it is registered, so a client that refetches on open can't miss a change.
             yield return KeepAliveMessage;
