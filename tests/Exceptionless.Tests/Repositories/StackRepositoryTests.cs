@@ -40,6 +40,32 @@ public sealed class StackRepositoryTests : IntegrationTestsBase
     }
 
     [Fact]
+    public async Task GetMergedDuplicateIdsAsync_TargetsLiveAndDeleted_ReturnsOnlyDuplicatesOfLiveTargets()
+    {
+        // Arrange
+        Stack GenerateStack(string signatureHash, bool isDeleted, params Stack[] mergedStacks)
+        {
+            var stack = _stackData.GenerateStack(generateId: true, projectId: TestConstants.ProjectId, signatureHash: signatureHash);
+            stack.IsDeleted = isDeleted;
+            stack.MergedOccurrences = mergedStacks.ToDictionary(s => s.Id, _ => 1);
+            return stack;
+        }
+
+        var merged = GenerateStack("live", isDeleted: true);
+        var notMerged = GenerateStack("live", isDeleted: true);
+        var liveTarget = GenerateStack("live", isDeleted: false, merged);
+        var mergedIntoDeleted = GenerateStack("deleted", isDeleted: true);
+        var deletedTarget = GenerateStack("deleted", isDeleted: true, mergedIntoDeleted);
+        await _repository.AddAsync([merged, notMerged, liveTarget, mergedIntoDeleted, deletedTarget], o => o.ImmediateConsistency());
+
+        // Act
+        string[] mergedIds = await _repository.GetMergedDuplicateIdsAsync([merged.Id, notMerged.Id, mergedIntoDeleted.Id, deletedTarget.Id]);
+
+        // Assert
+        Assert.Equal([merged.Id], mergedIds);
+    }
+
+    [Fact]
     public async Task GetMergedDuplicateIdsAsync_SearchIncomplete_Throws()
     {
         // Arrange - An index that cannot be searched by signature fails its shard while the others answer
