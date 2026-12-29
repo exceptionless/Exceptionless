@@ -688,7 +688,7 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
         // Arrange
         await AddValidEventsAsync(1);
         TimeProvider.Advance(TimeSpan.Zero);
-        await _job.DeleteOrphanedEventsByStackAsync(new JobContext(TestCancellationToken));
+        await _job.RunAsync(TestCancellationToken);
         TimeProvider.Advance(TimeSpan.FromMinutes(minutesSinceRun));
 
         // Act
