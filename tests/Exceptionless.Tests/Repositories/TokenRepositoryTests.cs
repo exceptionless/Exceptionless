@@ -24,7 +24,8 @@ public sealed class TokenRepositoryTests : IntegrationTestsBase
     {
         // Arrange
         string id = StringExtensions.GetNewToken();
-        var cache = Assert.IsType<InMemoryCacheClient>(GetService<ICacheClient>());
+        var cacheClient = GetService<ICacheClient>();
+        var cache = Assert.IsType<InMemoryCacheClient>(cacheClient);
 
         // Act
         var token = await _repository.GetCachedAsync(id);
