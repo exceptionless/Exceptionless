@@ -17,6 +17,7 @@ using Exceptionless.Core.Repositories.Configuration;
 using Exceptionless.Core.Utility;
 using Exceptionless.DateTimeExtensions;
 using Exceptionless.Tests.Utility;
+using Foundatio.Caching;
 using Foundatio.Lock;
 using Foundatio.Messaging;
 using Foundatio.Queues;
@@ -768,6 +769,106 @@ public sealed class EventPipelineTests : IntegrationTestsBase
             Assert.Same(stackContexts.First().Stack, stackContexts.Last().Stack);
             Assert.Equal(2, stackContexts.First().Stack!.TotalOccurrences);
         }
+    }
+
+    [Fact]
+    public async Task RunAsync_KnownAndNewStacksInOneBatch_AssignsEveryEventToItsStack()
+    {
+        // Arrange
+        var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
+        var project = _projectData.GenerateSampleProject();
+        var utcNow = TimeProvider.GetUtcNow();
+        PersistentEvent CreateEvent(string source, string? stackId = null) => _eventData.GenerateEvent(organizationId: organization.Id, projectId: project.Id, stackId: stackId, occurrenceDate: utcNow, generateTags: false, generateData: false, type: Event.KnownTypes.Log, source: source);
+
+        var known = await _pipeline.RunAsync(Enumerable.Range(0, 12).Select(i => CreateEvent($"known-{i}")).ToList(), organization, project);
+        var knownStackIds = known.ToDictionary(c => c.Event.Source!, c => c.Event.StackId);
+        await RefreshDataAsync();
+        var cache = GetService<ICacheClient>();
+        await cache.RemoveAllAsync();
+        await _pipeline.RunAsync([CreateEvent("known-0"), CreateEvent("known-1")], organization, project);
+
+        var events = new List<PersistentEvent> { CreateEvent("unrelated", knownStackIds["known-2"]) };
+        events.AddRange(Enumerable.Range(0, 24).SelectMany(i => new[] { CreateEvent($"known-{i % 12}"), CreateEvent($"new-{i}"), CreateEvent($"new-{i}") }));
+
+        // Act
+        var contexts = await _pipeline.RunAsync(events, organization, project);
+        await RefreshDataAsync();
+
+        // Assert
+        Assert.All(contexts, c => Assert.False(c.HasError, c.ErrorMessage));
+        Assert.Equal(knownStackIds["known-2"], contexts.First().Event.StackId);
+        Assert.All(contexts.Skip(1).Where(c => c.Event.Source!.StartsWith("known-", StringComparison.Ordinal)), c => Assert.Equal((knownStackIds[c.Event.Source!], false), (c.Event.StackId, c.IsNew)));
+
+        var newStacks = contexts.Where(c => c.Event.Source!.StartsWith("new-", StringComparison.Ordinal)).GroupBy(c => c.Event.Source).ToList();
+        Assert.Equal(24, newStacks.Count);
+        Assert.All(newStacks, g => Assert.Same(g.First().Stack, g.Last().Stack));
+        Assert.All(newStacks, g => Assert.Equal([true, false], g.Select(c => c.IsNew)));
+        Assert.Equal(36, (await _stackRepository.CountAsync()).Total);
+    }
+
+    [Fact]
+    public async Task RunAsync_UnreadableCachedStack_FindsStackInElasticsearch()
+    {
+        // Arrange
+        var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
+        var project = _projectData.GenerateSampleProject();
+        PersistentEvent CreateEvent(string source) => _eventData.GenerateEvent(organizationId: organization.Id, projectId: project.Id, occurrenceDate: TimeProvider.GetUtcNow(), generateTags: false, generateData: false, type: Event.KnownTypes.Log, source: source);
+        var knownContexts = await _pipeline.RunAsync([CreateEvent("unreadable"), CreateEvent("readable")], organization, project);
+        await RefreshDataAsync();
+
+        var cache = GetService<ICacheClient>();
+        string[] stackCacheKeys = ((InMemoryCacheClient)cache).Keys.Where(k => k.Contains(knownContexts.First().Stack!.SignatureHash, StringComparison.Ordinal)).ToArray();
+        foreach (string cacheKey in stackCacheKeys)
+            await cache.SetAsync(cacheKey, "not a stack");
+
+        // Act
+        var contexts = await _pipeline.RunAsync([CreateEvent("unreadable"), CreateEvent("readable")], organization, project);
+
+        // Assert
+        Assert.NotEmpty(stackCacheKeys);
+        Assert.All(contexts, c => Assert.False(c.HasError, c.ErrorMessage));
+        Assert.Equal(knownContexts.Select(c => c.Event.StackId), contexts.Select(c => c.Event.StackId));
+    }
+
+    [Fact]
+    public async Task RunAsync_StackOfAnotherProject_OnlyFailsThatEvent()
+    {
+        // Arrange
+        var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
+        var project = _projectData.GenerateSampleProject();
+        var stackData = GetService<StackData>();
+        var otherStack = stackData.GenerateStack(generateId: true, organizationId: organization.Id, projectId: TestConstants.ProjectIdWithNoRoles, type: Event.KnownTypes.Log);
+        await _stackRepository.AddAsync(otherStack, o => o.ImmediateConsistency());
+        PersistentEvent CreateEvent(string? stackId = null) => _eventData.GenerateEvent(organizationId: organization.Id, projectId: project.Id, stackId: stackId, occurrenceDate: TimeProvider.GetUtcNow(), generateTags: false, generateData: false, type: Event.KnownTypes.Log);
+
+        // Act
+        var contexts = await _pipeline.RunAsync([CreateEvent(otherStack.Id), CreateEvent()], organization, project);
+        await RefreshDataAsync();
+
+        // Assert
+        Assert.Equal(["Invalid StackId.", null], contexts.Select(c => c.ErrorMessage));
+        var savedEvents = await _eventRepository.GetAllAsync();
+        Assert.Equal(contexts.Last().Event.Id, Assert.Single(savedEvents.Documents).Id);
+    }
+
+    [Fact]
+    public async Task ProcessBatchAsync_EventWithoutTypeAndTags_CreatesLogStack()
+    {
+        // Arrange
+        var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
+        var project = _projectData.GenerateSampleProject();
+        var action = GetService<AssignToStackAction>();
+        var context = new EventContext(new PersistentEvent { Source = "source", Date = TimeProvider.GetUtcNow() }, organization, project);
+
+        // Act
+        await action.ProcessBatchAsync([context]);
+
+        // Assert
+        Assert.False(context.HasError, context.ErrorMessage);
+        var stack = await _stackRepository.GetByIdAsync(context.Event.StackId);
+        Assert.NotNull(stack);
+        Assert.Equal(Event.KnownTypes.Log, stack.Type);
+        Assert.Empty(stack.Tags);
     }
 
     [Fact]
