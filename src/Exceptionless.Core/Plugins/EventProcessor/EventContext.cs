@@ -46,12 +46,17 @@ public class EventContext : ExtensibleObject, IPipelineContext
     public bool IsLogMessageSignature { get; set; }
 
     /// <summary>
+    /// True when a log event would stack by its message, but its source already started as many of those stacks as it can.
+    /// </summary>
+    public bool IsLogMessageLimitReached { get; set; }
+
+    /// <summary>
     /// The hashes the error had with the project's earlier stacking versions, newest first. Set only after an upgrade.
     /// </summary>
     public IReadOnlyList<string> PreviousSignatureHashes { get; set; } = [];
 
     /// <summary>
-    /// The stack this error went to before the project's stacking version changed, when a new stack continues it.
+    /// The stack this event went to before the project's stacking version or rules changed, when a new stack continues it.
     /// </summary>
     public Stack? PreviousStack { get; set; }
 

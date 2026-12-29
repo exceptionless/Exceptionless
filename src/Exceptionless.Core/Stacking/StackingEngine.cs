@@ -41,9 +41,9 @@ public sealed class StackingEngine
     private readonly IReadOnlyDictionary<string, string?> _renamedRules;
     private readonly CompiledStackingRulesCache _compiledRules = new();
 
-    public StackingEngine(ITextSerializer serializer) : this(serializer, DiscoverPlatforms(), BuiltInStackingRules.All, BuiltInStackingRules.Renamed) { }
+    public StackingEngine(ITextSerializer serializer) : this(serializer, DiscoverPlatforms(), BuiltInStackingRules.All, BuiltInStackingRules.Renamed, BuiltInStackingRules.Previous) { }
 
-    internal StackingEngine(ITextSerializer serializer, IEnumerable<StackingPlatform> platforms, IEnumerable<StackingRuleSet> ruleSets, IReadOnlyDictionary<string, string?>? renamedRules = null)
+    internal StackingEngine(ITextSerializer serializer, IEnumerable<StackingPlatform> platforms, IEnumerable<StackingRuleSet> ruleSets, IReadOnlyDictionary<string, string?>? renamedRules = null, IReadOnlyList<StackingRuleSet>? previousRuleSets = null)
     {
         _serializer = serializer;
         _renamedRules = renamedRules ?? new Dictionary<string, string?>(StringComparer.Ordinal);
@@ -69,7 +69,12 @@ public sealed class StackingEngine
 
         _platformsByName = byName.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
         _platformsByUserAgent = byUserAgent.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
+        if (previousRuleSets is { Count: > 0 })
+            Previous = new StackingEngine(serializer, _platforms, previousRuleSets, renamedRules);
     }
+
+    /// <summary>The engine with the built-in rules as they were before their last change, or null when they didn't change.</summary>
+    public StackingEngine? Previous { get; }
 
     public IReadOnlyList<StackingPlatform> Platforms => _platforms;
 

@@ -48,6 +48,52 @@ public sealed class ProjectRepositoryTests : IntegrationTestsBase
     }
 
     [Fact]
+    public async Task SetStackingSettingsAsync_RulesChange_SavesTheNewAndPreviousSettings()
+    {
+        // Arrange
+        var project = _projectData.GenerateSampleProject();
+        project.StackingVersion = StackingVersions.Platform;
+        project.StackingRules = "type:A -> split a";
+        project.DisabledStackingRules = ["dotnet/efcore"];
+        project.Data!["UserNamespaces"] = "Acme.Orders";
+        await _repository.AddAsync(project, o => o.ImmediateConsistency());
+        var utcNow = TimeProvider.GetUtcNow().UtcDateTime;
+
+        // Act
+        bool modified = await _repository.SetStackingSettingsAsync(project, version: null, "type:B -> split b", disabledRules: []);
+
+        // Assert
+        Assert.True(modified);
+        var saved = await _repository.GetByIdAsync(project.Id, o => o.Cache(false));
+        Assert.NotNull(saved);
+        Assert.Equal("type:B -> split b", saved.StackingRules);
+        Assert.Null(saved.DisabledStackingRules);
+        var previous = Assert.Single(saved.PreviousStackingSettings!);
+        Assert.Equal("type:A -> split a", previous.Rules);
+        Assert.Equal(["dotnet/efcore"], previous.DisabledRules);
+        Assert.Equal("Acme.Orders", previous.UserNamespaces);
+        Assert.Equal(utcNow, previous.ReplacedUtc, TimeSpan.FromMinutes(1));
+    }
+
+    [Fact]
+    public async Task SetStackingSettingsAsync_VersionUpgrade_KeepsNoPreviousSettings()
+    {
+        // Arrange
+        var project = _projectData.GenerateSampleProject();
+        project.StackingVersion = StackingVersions.Legacy;
+        await _repository.AddAsync(project, o => o.ImmediateConsistency());
+
+        // Act
+        await _repository.SetStackingSettingsAsync(project, StackingVersions.Platform, "type:B -> split b");
+
+        // Assert
+        var saved = await _repository.GetByIdAsync(project.Id, o => o.Cache(false));
+        Assert.Equal(StackingVersions.Platform, saved?.StackingVersion);
+        Assert.NotNull(saved?.StackingVersionChangedUtc);
+        Assert.Null(saved.PreviousStackingSettings);
+    }
+
+    [Fact]
     public async Task IncrementNextSummaryEndOfDayTicksAsync()
     {
         Assert.Equal(0, await _repository.CountAsync());

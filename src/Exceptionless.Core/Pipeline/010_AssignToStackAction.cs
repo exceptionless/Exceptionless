@@ -4,6 +4,7 @@ using Exceptionless.Core.Models;
 using Exceptionless.Core.Plugins.EventProcessor;
 using Exceptionless.Core.Plugins.Formatting;
 using Exceptionless.Core.Repositories;
+using Exceptionless.Core.Stacking;
 using Foundatio.Caching;
 using Foundatio.Lock;
 using Foundatio.Messaging;
@@ -33,14 +34,16 @@ public class AssignToStackAction : EventPipelineActionBase
     private readonly IMessagePublisher _publisher;
     private readonly ILockProvider _lockProvider;
     private readonly ICacheClient _cache;
+    private readonly StackSignatureCalculator _signatureCalculator;
 
-    public AssignToStackAction(IStackRepository stackRepository, FormattingPluginManager formattingPluginManager, IMessagePublisher publisher, AppOptions options, ILockProvider lockProvider, ICacheClient cache, ILoggerFactory loggerFactory) : base(options, loggerFactory)
+    public AssignToStackAction(IStackRepository stackRepository, FormattingPluginManager formattingPluginManager, IMessagePublisher publisher, AppOptions options, ILockProvider lockProvider, ICacheClient cache, StackSignatureCalculator signatureCalculator, ILoggerFactory loggerFactory) : base(options, loggerFactory)
     {
         _stackRepository = stackRepository ?? throw new ArgumentNullException(nameof(stackRepository));
         _formattingPluginManager = formattingPluginManager ?? throw new ArgumentNullException(nameof(formattingPluginManager));
         _publisher = publisher;
         _lockProvider = lockProvider;
         _cache = cache;
+        _signatureCalculator = signatureCalculator;
     }
 
     protected override bool IsCritical => true;
@@ -75,6 +78,7 @@ public class AssignToStackAction : EventPipelineActionBase
                 if (ctx is { Stack: null, IsLogMessageSignature: true } && await _cache.GetAsync(GetLogMessageStacksKey(ctx.Project, ctx.Event.Source), 0L) >= MaximumLogMessageStacks)
                 {
                     ctx.IsLogMessageSignature = false;
+                    ctx.IsLogMessageLimitReached = true;
                     ctx.StackTitle = null;
                     ctx.StackSignatureData.Clear();
                     AddSourceSignature(ctx);
@@ -217,19 +221,44 @@ public class AssignToStackAction : EventPipelineActionBase
     }
 
     /// <summary>
-    /// The stack the error went to with an earlier stacking version, if there is one. A log message or 404 continues
-    /// its old source or path stack only to stay ignored, snoozed or discarded: the old stack held many kinds of
-    /// message, so a new kind is still news.
+    /// The stack the event went to before the project's stacking rules changed, or with an earlier stacking version, if
+    /// there is one. After a version change, a log message or 404 continues its old source or path stack only to stay
+    /// ignored, snoozed or discarded: the old stack held many kinds of message, so a new kind is still news.
     /// </summary>
     private async Task<Stack?> GetPreviousStackAsync(EventContext ctx)
     {
-        var stack = await FindPreviousStackAsync(ctx);
+        if (await FindStackAsync(ctx, GetReplacedSignatureHashes(ctx)) is { } replaced)
+            return replaced;
+
+        var stack = await FindStackAsync(ctx, ctx.PreviousSignatureHashes);
         return ctx.Event.IsError() || stack?.Status is StackStatus.Ignored or StackStatus.Discarded or StackStatus.Snoozed ? stack : null;
     }
 
-    private async Task<Stack?> FindPreviousStackAsync(EventContext ctx)
+    /// <summary>
+    /// The signatures the event had before the project's stacking rules changed. Only computed for an event that starts a
+    /// stack or could reopen one, since most events don't need them.
+    /// </summary>
+    private IReadOnlyList<string> GetReplacedSignatureHashes(EventContext ctx)
     {
-        foreach (string hash in ctx.PreviousSignatureHashes)
+        // The stack for a source that logs too many kinds of message doesn't continue the stack of one kind.
+        if (ctx.IsLogMessageLimitReached)
+            return [];
+
+        try
+        {
+            return _signatureCalculator.GetReplacedSignatureHashes(ctx.Event, ctx.Organization, ctx.Project, ctx.SignatureHash!);
+        }
+        catch (Exception ex)
+        {
+            // Losing the old stack's status is better than losing the event.
+            _logger.LogError(ex, "Unable to compute the previous stack signatures: project={ProjectId}: {Message}", ctx.Project.Id, ex.Message);
+            return [];
+        }
+    }
+
+    private async Task<Stack?> FindStackAsync(EventContext ctx, IReadOnlyList<string> signatureHashes)
+    {
+        foreach (string hash in signatureHashes)
         {
             if (await _stackRepository.GetStackBySignatureHashAsync(ctx.Event.ProjectId, hash) is { } stack)
                 return stack;
@@ -239,21 +268,25 @@ public class AssignToStackAction : EventPipelineActionBase
     }
 
     /// <summary>
-    /// The new version can put errors of several old stacks in one. That stack took over the status of whichever old one
+    /// A new version or rule can put errors of several old stacks in one. That stack took over the status of whichever old one
     /// recurred first, so when an error arrives from another that people decided differently about, it reopens: ignoring
     /// one problem must not hide the other.
     /// </summary>
     private async Task ReopenMergedStackAsync(EventContext ctx, Stack stack)
     {
-        if (stack.PreviousStackId is null || ctx.PreviousSignatureHashes.Count == 0 || IsActive(stack.Status))
+        if (stack.PreviousStackId is null || IsActive(stack.Status))
+            return;
+
+        IReadOnlyList<string> hashes = [.. GetReplacedSignatureHashes(ctx), .. ctx.PreviousSignatureHashes];
+        if (hashes.Count == 0)
             return;
 
         // Ignored and discarded stacks can get many events, so an old signature is only looked up once in a while.
-        string key = String.Concat("stack-continued:", stack.Id, ":", ctx.PreviousSignatureHashes[0]);
+        string key = String.Concat("stack-continued:", stack.Id, ":", hashes.Count == 1 ? hashes[0] : hashes.ToSHA1());
         if (await _cache.ExistsAsync(key))
             return;
 
-        var previous = await FindPreviousStackAsync(ctx);
+        var previous = await FindStackAsync(ctx, hashes);
         if (previous is null || String.Equals(previous.Id, stack.PreviousStackId, StringComparison.Ordinal) || previous.Status == stack.Status)
         {
             await _cache.SetAsync(key, true, _continuedStackExpiration);
@@ -309,7 +342,7 @@ public class AssignToStackAction : EventPipelineActionBase
     internal static string GetLogMessageStacksKeyPrefix(string projectId) => String.Concat("log-message-stacks:", projectId, ":");
 
     /// <summary>
-    /// A stack that continues one from an earlier stacking version keeps what people decided about that one: its status,
+    /// A stack that continues one from before a stacking version or rule change keeps what people decided about that one: its status,
     /// fix, snooze, criticality, references and description.
     /// </summary>
     private static void CarryOver(Stack previous, Stack stack)
