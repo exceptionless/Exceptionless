@@ -158,6 +158,29 @@ public sealed class RateNotificationServiceTests : TestWithServices
         Assert.Equal(11, Assert.Single(await DequeueAllAsync()).EventCount);
     }
 
+    [Fact]
+    public async Task ProcessEventsAsync_FirstEnqueueFails_StillCountsAndQueuesTheOtherRules()
+    {
+        // Arrange
+        var otherErrorRule = _rule with { Threshold = 5 };
+        var allRule = _rule with { Events = RateNotificationEvents.All };
+        AddRules(UserId, _rule, otherErrorRule, allRule);
+        int enqueueAttempts = 0;
+        using var failFirstEnqueue = _workItemQueue.Enqueuing.AddSyncHandler((_, _) =>
+        {
+            if (++enqueueAttempts is 1)
+                throw new InvalidOperationException("The queue is unavailable.");
+        });
+
+        // Act
+        var failure = await Record.ExceptionAsync(() => SendAsync(errors: 100));
+        var workItems = await DequeueAllAsync();
+
+        // Assert
+        Assert.IsType<InvalidOperationException>(failure);
+        Assert.Equal([(otherErrorRule.GetKey(), 100L), (allRule.GetKey(), 100L)], workItems.Select(workItem => (workItem.RuleKey, workItem.EventCount)));
+    }
+
     private void AddRules(string userId, params List<RateNotification> rules)
     {
         _project.NotificationSettings[userId] = new NotificationSettings { RateNotifications = rules };

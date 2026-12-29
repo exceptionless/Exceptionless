@@ -9,6 +9,7 @@ import {
     getPendingProjectUserNotificationSettingsSaves,
     getProjectQuery,
     getProjectsQuery,
+    getProjectUserNotificationSettings,
     postProjectData,
     postProjectUserNotificationSettings,
     queryKeys
@@ -144,6 +145,31 @@ describe('project read lifecycle', () => {
         expect(client.getQueryData<{ data: ViewProject[] }>(listKey('organization-id'))?.data.map((p) => p.id)).toEqual(['other-project-id']);
         expect(client.getQueryData<{ data: ViewProject[] }>(listKey('other-organization-id'))?.data.map((p) => p.id)).toEqual(['unrelated-project-id']);
         expect(client.getQueryState(listKey('organization-id'))?.isInvalidated).toBe(true);
+    });
+
+    it('shows saved notification settings without reading them again', async () => {
+        // Arrange
+        const route = { id: 'project-id', userId: 'user-id' };
+        mocks.getJSON.mockResolvedValue({ data: { report_new_errors: false } });
+        mocks.post.mockResolvedValue({ ok: true });
+        getProjectUserNotificationSettings({ route });
+        postProjectUserNotificationSettings({ route: { userId: route.userId } });
+        const observer = new QueryObserver(client, mocks.createQuery.mock.calls[0]![0]());
+        const stop = observer.subscribe(() => {});
+        await vi.waitUntil(() => observer.getCurrentResult().data);
+        const loaded = observer.getCurrentResult().data;
+        const mutation = new MutationObserver(client, mocks.createMutation.mock.calls[0]![0]());
+
+        // Act
+        await mutation.mutate({ projectId: route.id, settings: { report_new_errors: true } } as never);
+
+        // Assert
+        const path = 'users/user-id/projects/project-id/notifications';
+        expect(loaded).toEqual({ report_new_errors: false });
+        expect(mocks.getJSON).toHaveBeenCalledExactlyOnceWith(path, { signal: expect.any(AbortSignal) });
+        expect(mocks.post).toHaveBeenCalledExactlyOnceWith(path, { report_new_errors: true });
+        expect(observer.getCurrentResult().data).toEqual({ report_new_errors: true });
+        stop();
     });
 
     it('updates the cached settings of the saved project and keeps its rate notifications when they are left out', async () => {

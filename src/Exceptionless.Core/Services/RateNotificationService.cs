@@ -1,3 +1,4 @@
+using System.Runtime.ExceptionServices;
 using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Models.WorkItems;
@@ -38,9 +39,13 @@ public class RateNotificationService(IQueue<WorkItemData> workItemQueue, ICacheC
     /// </summary>
     public async Task ProcessEventsAsync(Project project, IReadOnlyCollection<PersistentEvent> events)
     {
+        ArgumentNullException.ThrowIfNull(project);
+        ArgumentNullException.ThrowIfNull(events);
+
         var utcNow = timeProvider.GetUtcNow().UtcDateTime;
         var rules = project.NotificationSettings
-            .SelectMany(settings => settings.Value.RateNotifications ?? [], (settings, rule) => (UserId: settings.Key, Rule: rule));
+            .SelectMany(settings => settings.Value.RateNotifications ?? Enumerable.Empty<RateNotification>(), (settings, rule) => (UserId: settings.Key, Rule: rule));
+        ExceptionDispatchInfo? queueFailure = null;
 
         foreach (var group in rules.GroupBy(r => r.Rule.Events))
         {
@@ -74,14 +79,16 @@ public class RateNotificationService(IQueue<WorkItemData> workItemQueue, ICacheC
                         ReachedUtc = utcNow
                     });
                 }
-                catch
+                catch (Exception ex)
                 {
-                    // Let the next event queue the rule.
+                    // Let the next event queue the rule. These events are never checked again, so the other rules must still count them.
                     await cacheClient.RemoveAsync(queuedKey);
-                    throw;
+                    queueFailure ??= ExceptionDispatchInfo.Capture(ex);
                 }
             }
         }
+
+        queueFailure?.Throw();
     }
 
     /// <summary>
@@ -89,11 +96,19 @@ public class RateNotificationService(IQueue<WorkItemData> workItemQueue, ICacheC
     /// </summary>
     public async Task<bool> IsCoolingDownAsync(string projectId, string userId, RateNotification rule, DateTime reachedUtc)
     {
+        ArgumentException.ThrowIfNullOrEmpty(projectId);
+        ArgumentException.ThrowIfNullOrEmpty(userId);
+        ArgumentNullException.ThrowIfNull(rule);
+
         return IsCoolingDown(rule, await cacheClient.GetAsync<DateTime>(GetSentKey(projectId, userId, rule)), reachedUtc);
     }
 
     public Task MarkSentAsync(string projectId, string userId, RateNotification rule)
     {
+        ArgumentException.ThrowIfNullOrEmpty(projectId);
+        ArgumentException.ThrowIfNullOrEmpty(userId);
+        ArgumentNullException.ThrowIfNull(rule);
+
         return cacheClient.SetAsync(GetSentKey(projectId, userId, rule), timeProvider.GetUtcNow().UtcDateTime, _sentMarkerLifetime);
     }
 
@@ -102,6 +117,10 @@ public class RateNotificationService(IQueue<WorkItemData> workItemQueue, ICacheC
     /// </summary>
     public Task PauseAsync(string projectId, string userId, RateNotification rule)
     {
+        ArgumentException.ThrowIfNullOrEmpty(projectId);
+        ArgumentException.ThrowIfNullOrEmpty(userId);
+        ArgumentNullException.ThrowIfNull(rule);
+
         return cacheClient.SetAsync(GetQueuedKey(GetSentKey(projectId, userId, rule)), true, _pauseInterval);
     }
 

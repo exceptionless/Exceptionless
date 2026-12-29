@@ -1,12 +1,162 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { NotificationSettings, RateNotification } from '#features/projects/models.ts';
 
 import { RateNotificationEvents } from '#generated/api.ts';
 
 import UserNotificationSettingsForm from './user-notification-settings-form.svelte';
+
+const settings: NotificationSettings = {
+    report_critical_errors: false,
+    report_critical_events: true,
+    report_event_regressions: true,
+    report_new_errors: true,
+    report_new_events: false,
+    send_daily_summary: false
+};
+const switchIds = [
+    'send_daily_summary',
+    'report_new_errors',
+    'report_critical_errors',
+    'report_event_regressions',
+    'report_new_events',
+    'report_critical_events'
+] as const;
+
+function getSwitch(id: string) {
+    return screen.getAllByRole<HTMLButtonElement>('switch').find((element) => element.id === id)!;
+}
+
+function getSwitchValues() {
+    return Object.fromEntries(screen.getAllByRole('switch').map((element) => [element.id, element.getAttribute('aria-checked') === 'true']));
+}
+
+function renderForm(options: { emailNotificationsEnabled?: boolean; hasPremiumFeatures?: boolean; settings?: NotificationSettings } = {}) {
+    const save = vi.fn<(projectId: string, settings: NotificationSettings) => Promise<void>>().mockResolvedValue();
+    const upgrade = vi.fn();
+    const { rerender } = render(UserNotificationSettingsForm, { hasPremiumFeatures: true, projectId: 'project-id', save, settings, upgrade, ...options });
+
+    return { rerender, save, upgrade };
+}
+
+describe('UserNotificationSettingsForm switches', () => {
+    beforeEach(() => {
+        vi.useFakeTimers();
+    });
+
+    afterEach(() => {
+        cleanup();
+        vi.useRealTimers();
+    });
+
+    it.each(switchIds)('shows the saved settings and saves all of them when %s changes', async (id) => {
+        // Arrange
+        const { save } = renderForm();
+        const initialValues = getSwitchValues();
+
+        // Act
+        await fireEvent.click(getSwitch(id));
+        await vi.advanceTimersByTimeAsync(500);
+
+        // Assert
+        expect(initialValues).toEqual(settings);
+        expect(save).toHaveBeenCalledExactlyOnceWith('project-id', { ...settings, [id]: !settings[id] });
+    });
+
+    it('saves several quick changes once', async () => {
+        // Arrange
+        const { save } = renderForm();
+
+        // Act
+        await fireEvent.click(getSwitch('send_daily_summary'));
+        await vi.advanceTimersByTimeAsync(499);
+        await fireEvent.click(getSwitch('report_new_errors'));
+        await vi.advanceTimersByTimeAsync(499);
+        const savesBeforeDelay = save.mock.calls.length;
+        await vi.advanceTimersByTimeAsync(1);
+
+        // Assert
+        expect(savesBeforeDelay).toBe(0);
+        expect(save).toHaveBeenCalledExactlyOnceWith('project-id', { ...settings, report_new_errors: false, send_daily_summary: true });
+    });
+
+    it('shows an error when saving fails and clears it on the next save', async () => {
+        // Arrange
+        const message = 'Error saving notification settings. Please try again.';
+        const { save } = renderForm();
+        save.mockRejectedValueOnce(new Error('Offline'));
+
+        // Act
+        await fireEvent.click(getSwitch('send_daily_summary'));
+        await vi.advanceTimersByTimeAsync(500);
+        const failure = screen.queryByText(message);
+        await fireEvent.click(getSwitch('send_daily_summary'));
+        await vi.advanceTimersByTimeAsync(500);
+
+        // Assert
+        expect(failure).not.toBeNull();
+        expect(screen.queryByText(message)).toBeNull();
+    });
+
+    it('shows the settings of another project and treats missing values as off', async () => {
+        // Arrange
+        const { rerender } = renderForm();
+
+        // Act
+        await rerender({ settings: { send_daily_summary: true } as NotificationSettings });
+
+        // Assert
+        expect(getSwitchValues()).toEqual({ ...Object.fromEntries(switchIds.map((id) => [id, false])), send_daily_summary: true });
+    });
+
+    it.each([
+        { disabled: [], name: 'nothing by default', options: {} },
+        { disabled: switchIds, name: 'every switch when emails are turned off', options: { emailNotificationsEnabled: false } },
+        { disabled: switchIds.slice(1), name: 'the event switches on a plan without notifications', options: { hasPremiumFeatures: false } }
+    ])('disables $name', ({ disabled, options }) => {
+        // Arrange
+        const getDisabledIds = () =>
+            screen
+                .getAllByRole<HTMLButtonElement>('switch')
+                .filter((element) => element.disabled)
+                .map((element) => element.id);
+
+        // Act
+        renderForm(options);
+
+        // Assert
+        expect(getDisabledIds()).toEqual(disabled);
+    });
+
+    it('offers an upgrade on a plan without notifications', async () => {
+        // Arrange
+        const { upgrade } = renderForm({ hasPremiumFeatures: false });
+
+        // Act
+        await fireEvent.click(screen.getByText('Upgrade now'));
+
+        // Assert
+        expect(upgrade).toHaveBeenCalledOnce();
+    });
+
+    it.each([
+        { initialSettings: undefined, name: 'the settings are loaded' },
+        { initialSettings: {} as NotificationSettings, name: 'the settings have values' }
+    ])('shows no switches until $name', async ({ initialSettings }) => {
+        // Arrange
+        const { rerender } = renderForm({ settings: initialSettings });
+        const switchesBeforeLoading = screen.queryAllByRole('switch').length;
+
+        // Act
+        await rerender({ settings });
+
+        // Assert
+        expect(switchesBeforeLoading).toBe(0);
+        expect(getSwitchValues()).toEqual(settings);
+    });
+});
 
 const rule: RateNotification = { cooldown_minutes: 60, events: RateNotificationEvents.Errors, threshold: 100, window_minutes: 5 };
 const otherRule: RateNotification = { cooldown_minutes: 1440, events: RateNotificationEvents.All, threshold: 5000, window_minutes: 30 };
@@ -29,7 +179,7 @@ async function enterThreshold(threshold: string) {
 }
 
 /** Renders the form and, like the app, refreshes its settings after each save. */
-function renderForm(
+function renderFormWithRules(
     rules: RateNotification[],
     { save: onSave, ...options }: { emailNotificationsEnabled?: boolean; hasPremiumFeatures?: boolean; save?: () => Promise<void> } = {}
 ) {
@@ -51,7 +201,7 @@ function renderForm(
     return { save };
 }
 
-describe('UserNotificationSettingsForm', () => {
+describe('UserNotificationSettingsForm rate notifications', () => {
     afterEach(() => {
         cleanup();
         vi.useRealTimers();
@@ -62,7 +212,7 @@ describe('UserNotificationSettingsForm', () => {
         { button: 'Edit 5,000 events in 30 minutes', name: 'edits a rule', rules: [rule, { ...otherRule, threshold: 250 }] }
     ])('$name without changing the other settings', async ({ button, rules }) => {
         // Arrange
-        const { save } = renderForm([rule, otherRule]);
+        const { save } = renderFormWithRules([rule, otherRule]);
 
         // Act
         await userEvent.click(screen.getByRole('button', { name: button }));
@@ -77,7 +227,7 @@ describe('UserNotificationSettingsForm', () => {
 
     it('removes a rule and keeps the keyboard focus in the section', async () => {
         // Arrange
-        const { save } = renderForm([rule, otherRule]);
+        const { save } = renderFormWithRules([rule, otherRule]);
 
         // Act
         await userEvent.click(screen.getByRole('button', { name: 'Remove 100 errors in 5 minutes' }));
@@ -92,7 +242,7 @@ describe('UserNotificationSettingsForm', () => {
         { clicks: ['Add Rate Notification', 'Save', 'Save', 'Cancel'], name: 'added in a dialog that is then closed' }
     ])('saves once and blocks other rule changes while a rule is being $name', async ({ clicks }) => {
         // Arrange
-        const { save } = renderForm([rule, otherRule], { save: () => new Promise(() => {}) });
+        const { save } = renderFormWithRules([rule, otherRule], { save: () => new Promise(() => {}) });
 
         // Act
         for (const name of clicks) {
@@ -111,7 +261,7 @@ describe('UserNotificationSettingsForm', () => {
         // Arrange
         vi.useFakeTimers();
         const pending = Promise.withResolvers<void>();
-        const { save } = renderForm([rule], { save: () => pending.promise });
+        const { save } = renderFormWithRules([rule], { save: () => pending.promise });
         await fireEvent.click(change());
         await vi.advanceTimersByTimeAsync(500);
 
@@ -132,7 +282,7 @@ describe('UserNotificationSettingsForm', () => {
 
     it('blocks rule changes while a switch change waits to be saved', async () => {
         // Arrange
-        const { save } = renderForm([rule]);
+        const { save } = renderFormWithRules([rule]);
 
         // Act
         await userEvent.click(screen.getAllByRole('switch')[0]!);
@@ -144,7 +294,7 @@ describe('UserNotificationSettingsForm', () => {
 
     it('keeps the dialog open with the entered values when saving fails', async () => {
         // Arrange
-        renderForm([], { save: () => Promise.reject(new Error('Offline')) });
+        renderFormWithRules([], { save: () => Promise.reject(new Error('Offline')) });
 
         // Act
         await userEvent.click(screen.getByRole('button', { name: 'Add Rate Notification' }));
@@ -158,7 +308,7 @@ describe('UserNotificationSettingsForm', () => {
 
     it('does not send the rules when a switch changes, so rules saved in another tab are kept', async () => {
         // Arrange
-        const { save } = renderForm([rule]);
+        const { save } = renderFormWithRules([rule]);
 
         // Act
         await userEvent.click(screen.getAllByRole('switch')[0]!);
@@ -172,7 +322,7 @@ describe('UserNotificationSettingsForm', () => {
         { name: 'when emails are turned off', options: { emailNotificationsEnabled: false } }
     ])('only allows removing rules $name', async ({ options }) => {
         // Arrange
-        const { save } = renderForm([rule], options);
+        const { save } = renderFormWithRules([rule], options);
 
         // Act
         await userEvent.click(screen.getByRole('button', { name: 'Remove 100 errors in 5 minutes' }));
@@ -187,7 +337,7 @@ describe('UserNotificationSettingsForm', () => {
         const rules = Array.from({ length: 10 }, (_, index) => ({ ...rule, threshold: index + 1 }));
 
         // Act
-        renderForm(rules);
+        renderFormWithRules(rules);
 
         // Assert
         expect(screen.queryByRole('button', { name: 'Add Rate Notification' })).toBeNull();
