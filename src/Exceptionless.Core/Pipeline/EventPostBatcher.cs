@@ -1,3 +1,4 @@
+using Exceptionless.Core.Models;
 using Exceptionless.Core.Plugins.EventProcessor;
 using Exceptionless.Core.Queues.Models;
 
@@ -72,7 +73,9 @@ internal sealed class EventPostBatcher(Func<ICollection<EventContext>, Task> run
         {
             var project = _projects[projectId];
             int eventCount = 0;
-            while (project.WaitingPosts.TryPeek(out var post) && eventCount + post.Contexts.Count <= MaxEventsPerRun)
+            while (project.WaitingPosts.TryPeek(out var post) && eventCount + post.Contexts.Count <= MaxEventsPerRun
+                // A run uses the project of its first post, so posts that loaded different settings cannot share one.
+                && (posts.Count is 0 || post.Project.UpdatedUtc == posts[0].Project.UpdatedUtc))
             {
                 posts.Add(project.WaitingPosts.Dequeue());
                 eventCount += post.Contexts.Count;
@@ -93,6 +96,7 @@ internal sealed class EventPostBatcher(Func<ICollection<EventContext>, Task> run
 
     private sealed record WaitingPost(ICollection<EventContext> Contexts)
     {
+        public Project Project { get; } = Contexts.First().Project;
         public TaskCompletionSource Completion { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     }
 }

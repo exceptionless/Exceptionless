@@ -89,6 +89,27 @@ public sealed class EventPostBatcherTests : TestWithLoggingBase
         Assert.Equal(waitingPosts.Sum(p => p.Count), sharedRuns.Sum(run => run.Count));
     }
 
+    [Fact]
+    public async Task RunAsync_ProjectChangesWhilePostsWait_PostsWithDifferentSettingsRunSeparately()
+    {
+        // Arrange
+        var busy = StartFirstRuns();
+        var changedUtc = new DateTime(2026, 1, 15, 12, 0, 0, DateTimeKind.Utc);
+        var oldPosts = new[] { CreatePost(1), CreatePost(1) };
+        var newPosts = new[] { CreatePost(1, projectUpdatedUtc: changedUtc), CreatePost(1, projectUpdatedUtc: changedUtc) };
+
+        // Act
+        var waiting = oldPosts.Concat(newPosts).Select(_batcher.RunAsync).ToList();
+        _firstRunsCompleted.SetResult();
+        await Task.WhenAll([.. busy, .. waiting]);
+
+        // Assert
+        var sharedRuns = _runs.Skip(EventPostBatcher.MaxRunsPerProject).ToList();
+        Assert.Equal(2, sharedRuns.Count);
+        Assert.Contains(sharedRuns, run => run.SequenceEqual(oldPosts.SelectMany(p => p)));
+        Assert.Contains(sharedRuns, run => run.SequenceEqual(newPosts.SelectMany(p => p)));
+    }
+
     [Theory]
     [InlineData(1, typeof(ArgumentException))]
     [InlineData(2, typeof(InvalidOperationException))] // The job drops posts for an ArgumentException, but only one of them caused it.
@@ -110,11 +131,11 @@ public sealed class EventPostBatcherTests : TestWithLoggingBase
 
     private List<Task> StartFirstRuns() => Enumerable.Range(0, EventPostBatcher.MaxRunsPerProject).Select(_ => _batcher.RunAsync(CreatePost(1))).ToList();
 
-    private static List<EventContext> CreatePost(int eventCount, string projectId = "project", bool isRetry = false)
+    private static List<EventContext> CreatePost(int eventCount, string projectId = "project", bool isRetry = false, DateTime projectUpdatedUtc = default)
     {
         var post = new EventPost(false) { IsRetry = isRetry };
         var organization = new Organization { Id = "organization" };
-        var project = new Project { Id = projectId };
+        var project = new Project { Id = projectId, UpdatedUtc = projectUpdatedUtc };
         return Enumerable.Range(0, eventCount).Select(_ => new EventContext(new PersistentEvent(), organization, project, post)).ToList();
     }
 }
