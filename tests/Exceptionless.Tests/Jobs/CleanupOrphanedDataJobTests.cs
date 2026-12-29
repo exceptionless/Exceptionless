@@ -985,6 +985,30 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
     }
 
     [Theory]
+    [InlineData(0, 24)]
+    [InlineData(1, 13)]
+    public async Task RunAsync_AsManyNewStacksAsLostStacks_StopsOnlyWithoutOlderStacks(int olderStacks, int expectedEvents)
+    {
+        // Arrange - Elasticsearch sets the creation date of the index, so the lost stacks are older than the real time. An older stack proves that the index was not recreated empty
+        await AddValidEventsAsync(0);
+        await _stackRepository.RemoveAllAsync(o => o.ImmediateConsistency());
+        var beforeIndexUtc = DateTime.UtcNow.AddDays(-1);
+        var stacks = Enumerable.Range(0, 12 + olderStacks)
+            .Select(i => i < olderStacks ? ObjectId.GenerateNewId(beforeIndexUtc) : ObjectId.GenerateNewId())
+            .Select(id => _stackData.GenerateStack(id: id.ToString(), organizationId: TestConstants.OrganizationId, projectId: TestConstants.ProjectId)).ToList();
+        await _stackRepository.AddAsync(stacks, o => o.ImmediateConsistency());
+        var stackIds = stacks.Select(s => s.Id).Concat(Enumerable.Range(0, 12).Select(_ => ObjectId.GenerateNewId(beforeIndexUtc).ToString()));
+        await _eventRepository.AddAsync(stackIds.Select(id => _eventData.GenerateEvent(TestConstants.OrganizationId, TestConstants.ProjectId, id)), o => o.ImmediateConsistency());
+
+        // Act
+        var result = await _job.TryRunAsync(TestCancellationToken);
+
+        // Assert
+        Assert.Equal(expectedEvents, await _eventRepository.CountAsync(o => o.IncludeSoftDeletes().ImmediateConsistency()));
+        Assert.Equal(olderStacks > 0, result.IsSuccess);
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task RunAsync_LargerParentRemoved_DeletesOnlyItsEvents(bool keepOrganization)
