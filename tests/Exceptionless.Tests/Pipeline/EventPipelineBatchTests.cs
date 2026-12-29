@@ -22,8 +22,11 @@ public sealed class EventPipelineBatchTests : TestWithServices
     [Fact]
     public async Task RunAsync_NoEvents_ReturnsEmpty()
     {
+        // Arrange
+        PersistentEvent[] events = [];
+
         // Act
-        var contexts = await _pipeline.RunAsync([], _organization, _project);
+        var contexts = await _pipeline.RunAsync(events, _organization, _project);
 
         // Assert
         Assert.Empty(contexts);
@@ -45,8 +48,11 @@ public sealed class EventPipelineBatchTests : TestWithServices
     [Fact]
     public async Task RunAsync_ProjectWithoutId_ThrowsArgumentException()
     {
+        // Arrange
+        var project = new Project();
+
         // Act
-        var exception = await Record.ExceptionAsync(async () => await _pipeline.RunAsync(new PersistentEvent(), _organization, new Project()));
+        var exception = await Record.ExceptionAsync(async () => await _pipeline.RunAsync(new PersistentEvent(), _organization, project));
 
         // Assert
         Assert.Equal("All Project Ids must be populated.", Assert.IsType<ArgumentException>(exception).Message);
