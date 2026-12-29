@@ -1,6 +1,5 @@
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Repositories;
-using Foundatio.Repositories;
 using Microsoft.Extensions.Logging;
 
 namespace Exceptionless.Core.Services;

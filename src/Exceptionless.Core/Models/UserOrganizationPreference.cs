@@ -1,5 +1,4 @@
 using Exceptionless.Core.Attributes;
-using Foundatio.Repositories.Models;
 
 namespace Exceptionless.Core.Models;
 

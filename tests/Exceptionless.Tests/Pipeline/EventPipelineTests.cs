@@ -494,6 +494,39 @@ public sealed class EventPipelineTests : IntegrationTestsBase
         Assert.Equal(10m, firstSessionStart.Value);
     }
 
+    [Theory]
+    [InlineData(false)] // Only the start event that is missing from the read of all events cannot be read.
+    [InlineData(true)]
+    public async Task EventBatchProcessingAsync_StartEventsCannotBeRead_SavesOthersAndKeepsUnreadable(bool failAll)
+    {
+        // Arrange
+        string[] sessionIds = ["ending", "unreadable"];
+        var startDate = DateTimeOffset.Now.Subtract(TimeSpan.FromMinutes(5));
+        var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
+        var project = _projectData.GenerateSampleProject();
+        await _pipeline.RunAsync(sessionIds.Select(id => GenerateEvent(startDate, sessionId: id)), organization, project);
+        await RefreshDataAsync();
+
+        var cache = new ScopedCacheClient(GetService<ICacheClient>(), "session");
+        string[] cacheKeys = sessionIds.Select(id => $"{project.Id}:start:{id}").ToArray();
+        string endingStartId = (await cache.GetAsync<string>(cacheKeys[0])).Value!;
+        string unreadableStartId = (await cache.GetAsync<string>(cacheKeys[1])).Value!;
+        await _eventRepository.RemoveAsync(unreadableStartId, o => o.ImmediateConsistency());
+        using var handler = Assert.IsType<EventRepository>(_eventRepository).BeforeGet.AddHandler((_, args) =>
+            failAll || args.Ids is [var id] && String.Equals(id.Value, unreadableStartId, StringComparison.Ordinal) ? throw new DocumentException("Elasticsearch is not available") : Task.CompletedTask);
+
+        // Act
+        await CreateSessionPlugin().EventBatchProcessingAsync(sessionIds
+            .Select(id => new EventContext(GenerateEvent(startDate.AddSeconds(10), type: Event.KnownTypes.SessionEnd, sessionId: id), organization, project)).ToList());
+        handler.Dispose();
+
+        // Assert
+        var endingStart = await _eventRepository.GetByIdAsync(endingStartId);
+        Assert.NotNull(endingStart);
+        Assert.Equal((!failAll, failAll ? 0m : 10m), (endingStart.HasSessionEndTime(), endingStart.Value));
+        Assert.Equal([failAll, true], [await cache.ExistsAsync(cacheKeys[0]), await cache.ExistsAsync(cacheKeys[1])]);
+    }
+
     private SessionPlugin CreateSessionPlugin(IEventRepository? eventRepository = null, AssignToStackAction? assignToStack = null)
     {
         return new SessionPlugin(GetService<ICacheClient>(), eventRepository ?? _eventRepository, assignToStack ?? GetService<AssignToStackAction>(), GetService<UpdateStatsAction>(),
@@ -510,10 +543,10 @@ public sealed class EventPipelineTests : IntegrationTestsBase
         protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
         {
             object? result = targetMethod!.Invoke(Inner, args);
-            return String.Equals(targetMethod.Name, nameof(IEventRepository.UpdateSessionStartLastActivityAsync), StringComparison.Ordinal) ? FailAfterAsync((Task<IReadOnlySet<string>>)result!) : result;
+            return String.Equals(targetMethod.Name, nameof(IEventRepository.UpdateSessionStartLastActivityAsync), StringComparison.Ordinal) ? FailAfterAsync((Task<SessionStartUpdateResult>)result!) : result;
         }
 
-        private static async Task<IReadOnlySet<string>> FailAfterAsync(Task<IReadOnlySet<string>> update)
+        private static async Task<SessionStartUpdateResult> FailAfterAsync(Task<SessionStartUpdateResult> update)
         {
             await update;
             throw new DocumentException("Some events could not be saved");
@@ -574,6 +607,25 @@ public sealed class EventPipelineTests : IntegrationTestsBase
         var sessionStart = Assert.Single(results.Documents, e => e.IsSessionStart());
         Assert.Equal(10, sessionStart.Value);
         Assert.False(sessionStart.HasSessionEndTime());
+    }
+
+    [Fact]
+    public async Task EventBatchProcessingAsync_DuplicateManualSessionStarts_KeepsFirstStart()
+    {
+        // Arrange
+        var startDate = DateTimeOffset.Now.Subtract(TimeSpan.FromMinutes(5));
+        var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
+        var project = _projectData.GenerateSampleProject();
+        var contexts = new[] { 0, 10, 20 }
+            .Select(seconds => new EventContext(GenerateEvent(startDate.AddSeconds(seconds), type: Event.KnownTypes.Session, sessionId: "duplicate-start"), organization, project))
+            .ToList();
+
+        // Act
+        await GetService<SessionPlugin>().EventBatchProcessingAsync(contexts);
+
+        // Assert
+        Assert.Equal([false, true, true], contexts.Select(c => c.IsCancelled));
+        Assert.Equal(20, contexts[0].Event.Value);
     }
 
     [Fact]

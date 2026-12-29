@@ -1,6 +1,5 @@
 using Exceptionless.Core.Repositories.Configuration;
 using Foundatio.Parsers.LuceneQueries;
-using Foundatio.Parsers.LuceneQueries.Visitors;
 using Microsoft.Extensions.Logging;
 
 namespace Exceptionless.Core.Queries.Validation;

@@ -1,4 +1,3 @@
-using System.Net;
 using System.Text;
 using Exceptionless.Core.Authorization;
 using Exceptionless.Core.Configuration;

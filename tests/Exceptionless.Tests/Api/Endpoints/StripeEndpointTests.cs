@@ -9,9 +9,7 @@ using Exceptionless.Core.Repositories;
 using Exceptionless.Core.Utility;
 using Exceptionless.Tests.Extensions;
 using Exceptionless.Tests.Utility;
-using FluentRest;
 using Foundatio.Repositories;
-using Microsoft.Extensions.DependencyInjection;
 using Stripe;
 using Xunit;
 

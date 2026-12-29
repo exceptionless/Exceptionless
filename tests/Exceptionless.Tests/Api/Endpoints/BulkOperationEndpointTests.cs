@@ -1,5 +1,4 @@
 using Exceptionless.Core.Configuration;
-using System.Net;
 using Exceptionless.Core.Messaging.Models;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Models.BackgroundTasks;
@@ -11,19 +10,15 @@ using Exceptionless.Core.Services.BackgroundTasks;
 using Exceptionless.Core.Services.BulkOperations;
 using Exceptionless.Core.Utility;
 using Exceptionless.Tests.Extensions;
-using Exceptionless.Tests.Hubs;
 using Exceptionless.Tests.Utility;
-using Exceptionless.Web.Hubs;
 using Exceptionless.Web.Models;
 using Foundatio.Caching;
 using Foundatio.Jobs;
 using Foundatio.Lock;
 using Foundatio.Messaging;
-using Foundatio.Queues;
 using Foundatio.Repositories;
 using Foundatio.Repositories.Utility;
 using Foundatio.Utility;
-using Microsoft.AspNetCore.Mvc;
 using Xunit;
 
 namespace Exceptionless.Tests.Api.Endpoints;

@@ -6,7 +6,6 @@ using Exceptionless.Core.Services;
 using Exceptionless.DateTimeExtensions;
 using Exceptionless.Web.Extensions;
 using Foundatio.Repositories;
-using Foundatio.Repositories.Options;
 
 namespace Exceptionless.Web.Assistant;
 
