@@ -1,4 +1,5 @@
-﻿using Exceptionless.Core.Plugins.EventProcessor;
+﻿using Exceptionless.Core.Models;
+using Exceptionless.Core.Plugins.EventProcessor;
 using Exceptionless.Core.Repositories;
 using Exceptionless.Core.Services;
 using Microsoft.Extensions.Logging;
@@ -48,8 +49,8 @@ public class UpdateStatsAction : EventPipelineActionBase
             var maxDate = stackContexts.Max(s => s.Event.Date.UtcDateTime);
             if (count > 0)
                 await _stackService.IncrementStackUsageAsync(stackContexts[0].Event.OrganizationId, stackContexts[0].Event.ProjectId, stackGroup.Key, minDate, maxDate, count);
-            else // Only the dates change. The result is not needed, because false means that the stack already has them.
-                await _stackRepository.IncrementEventCounterAsync(stackContexts[0].Event.OrganizationId, stackContexts[0].Event.ProjectId, stackGroup.Key, minDate, maxDate, 0);
+            else
+                await UpdateStackDatesAsync(stackContexts[0].Event, minDate, maxDate);
 
             // Contexts with the same stack ID share an instance; update it once for notifications.
             var stack = stackContexts[0].Stack;
@@ -81,6 +82,20 @@ public class UpdateStatsAction : EventPipelineActionBase
                 if (!cont)
                     context.SetError(ex.Message, ex);
             }
+        }
+    }
+
+    private async Task UpdateStackDatesAsync(PersistentEvent ev, DateTime minDateUtc, DateTime maxDateUtc)
+    {
+        try
+        {
+            // The result is not needed, because false means that the stack already has these dates.
+            await _stackRepository.IncrementEventCounterAsync(ev.OrganizationId, ev.ProjectId, ev.StackId, minDateUtc, maxDateUtc, 0);
+        }
+        catch (Exception ex)
+        {
+            // Do not fail the event: it is already saved, so it is not retried, and the stack would never be reported as new.
+            _logger.LogError(ex, "Unable to update the dates of stack {StackId}: {Message}", ev.StackId, ex.Message);
         }
     }
 }
