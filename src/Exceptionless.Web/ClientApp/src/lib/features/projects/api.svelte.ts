@@ -809,6 +809,11 @@ export function postProjectUserNotificationSettings(request: PostProjectUserNoti
                 ...current,
                 ...settings
             }));
+
+            // Read again, because the cancelled read could have had changes from another tab. The save doesn't wait for it.
+            void queryClient.invalidateQueries({
+                queryKey
+            });
         },
         // Each save replaces all of the settings, so they run one at a time, in order.
         scope: {

@@ -198,7 +198,7 @@ function renderFormWithRules(
         ...options
     });
 
-    return { save };
+    return { rerender, save };
 }
 
 describe('UserNotificationSettingsForm rate notifications', () => {
@@ -278,6 +278,25 @@ describe('UserNotificationSettingsForm rate notifications', () => {
         expect(save).toHaveBeenLastCalledWith({ ...switches, ...changed, report_new_errors: false });
         expect(screen.getAllByRole('switch')[1]!.getAttribute('aria-checked')).toBe('false');
         expect(areRuleChangesBlocked()).toBe(false);
+    });
+
+    it('keeps a switch that is being saved when a refresh brings back the old settings', async () => {
+        // Arrange
+        vi.useFakeTimers();
+        const pending = Promise.withResolvers<void>();
+        const { rerender, save } = renderFormWithRules([rule], { save: () => pending.promise });
+        await fireEvent.click(screen.getAllByRole('switch')[0]!);
+        await vi.advanceTimersByTimeAsync(500);
+
+        // Act
+        await rerender({ settings: { ...switches, rate_notifications: [rule] } });
+        await fireEvent.click(screen.getAllByRole('switch')[1]!);
+        pending.resolve();
+        await vi.advanceTimersByTimeAsync(1000);
+
+        // Assert
+        expect(save).toHaveBeenCalledTimes(2);
+        expect(save).toHaveBeenLastCalledWith({ ...switches, report_new_errors: false, send_daily_summary: true });
     });
 
     it('blocks rule changes while a switch change waits to be saved', async () => {

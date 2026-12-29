@@ -147,28 +147,37 @@ describe('project read lifecycle', () => {
         expect(client.getQueryState(listKey('organization-id'))?.isInvalidated).toBe(true);
     });
 
-    it('shows saved notification settings without reading them again', async () => {
+    it('shows a save at once, then reads a rule from another tab whose refresh the save cancelled', async () => {
         // Arrange
         const route = { id: 'project-id', userId: 'user-id' };
-        mocks.getJSON.mockResolvedValue({ data: { report_new_errors: false } });
+        const queryKey = queryKeys.userNotificationSettings(route.id, route.userId);
+        const saved = { rate_notifications: ['added in another tab'], report_new_errors: true };
+        const refresh = Promise.withResolvers<{ data: unknown }>();
+        mocks.getJSON
+            .mockResolvedValueOnce({ data: { rate_notifications: [], report_new_errors: false } })
+            .mockReturnValueOnce(new Promise(() => {}))
+            .mockReturnValueOnce(refresh.promise);
         mocks.post.mockResolvedValue({ ok: true });
         getProjectUserNotificationSettings({ route });
         postProjectUserNotificationSettings({ route: { userId: route.userId } });
         const observer = new QueryObserver(client, mocks.createQuery.mock.calls[0]![0]());
         const stop = observer.subscribe(() => {});
         await vi.waitUntil(() => observer.getCurrentResult().data);
-        const loaded = observer.getCurrentResult().data;
+        void client.invalidateQueries({ queryKey });
         const mutation = new MutationObserver(client, mocks.createMutation.mock.calls[0]![0]());
 
         // Act
         await mutation.mutate({ projectId: route.id, settings: { report_new_errors: true } } as never);
+        const shownAtOnce = observer.getCurrentResult().data;
+        refresh.resolve({ data: saved });
+        await vi.waitUntil(() => !observer.getCurrentResult().isFetching);
 
         // Assert
         const path = 'users/user-id/projects/project-id/notifications';
-        expect(loaded).toEqual({ report_new_errors: false });
-        expect(mocks.getJSON).toHaveBeenCalledExactlyOnceWith(path, { signal: expect.any(AbortSignal) });
+        expect(mocks.getJSON).toHaveBeenLastCalledWith(path, { signal: expect.any(AbortSignal) });
         expect(mocks.post).toHaveBeenCalledExactlyOnceWith(path, { report_new_errors: true });
-        expect(observer.getCurrentResult().data).toEqual({ report_new_errors: true });
+        expect(shownAtOnce).toEqual({ rate_notifications: [], report_new_errors: true });
+        expect(observer.getCurrentResult().data).toEqual(saved);
         stop();
     });
 

@@ -49,9 +49,9 @@
     let reportNewEvents = $state(false);
     let reportCriticalEvents = $state(false);
 
-    // Sync local state when settings prop changes, but keep a switch change that is not saved yet
+    // Sync local state when settings prop changes, but keep a switch change that is not saved yet or is being saved
     $effect(() => {
-        if (settings && !untrack(() => hasUnsavedSwitch)) {
+        if (settings && !untrack(() => hasUnsavedSwitch || isSaving)) {
             sendDailySummary = settings.send_daily_summary ?? false;
             reportNewErrors = settings.report_new_errors ?? false;
             reportCriticalErrors = settings.report_critical_errors ?? false;
