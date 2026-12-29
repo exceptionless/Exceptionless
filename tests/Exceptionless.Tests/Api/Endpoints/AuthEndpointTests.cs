@@ -1,8 +1,6 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Net;
-using System.Net.Http;
 using System.Net.Http.Headers;
-using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using Exceptionless.Core.Authorization;
@@ -26,9 +24,7 @@ using Foundatio.Queues;
 using Foundatio.Repositories;
 using Foundatio.Repositories.Utility;
 using Microsoft.AspNetCore.Authentication;
-using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using User = Exceptionless.Core.Models.User;
 
@@ -762,6 +758,23 @@ public class AuthEndpointTests : IntegrationTestsBase
         var updatedOrganization = await _organizationRepository.GetByIdAsync(organization.Id);
         Assert.NotNull(updatedOrganization);
         Assert.DoesNotContain(updatedOrganization.Invites, candidate => candidate.Token == invite.Token);
+    }
+
+    [Fact]
+    public async Task GitHubAsync_WithInvalidInviteAndAccountCreationEnabled_CreatesUserWithoutOrganization()
+    {
+        // Arrange
+        const string code = "github-invalid-invite-user";
+        string inviteToken = StringExtensions.GetNewToken();
+
+        // Act
+        var result = await SendExternalLoginAsync("github", code, inviteToken);
+
+        // Assert
+        await AssertExternalLoginAsync(result, "github", code);
+        var user = await _userRepository.GetByEmailAddressAsync(TestOAuthProviderClient.GetEmailAddress(code));
+        Assert.NotNull(user);
+        Assert.Empty(user.OrganizationIds);
     }
 
     [Fact]

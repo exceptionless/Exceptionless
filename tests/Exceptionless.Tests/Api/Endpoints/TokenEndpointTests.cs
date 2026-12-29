@@ -1,10 +1,10 @@
+using System.Net;
 using Exceptionless.Core.Authorization;
 using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Repositories;
 using Exceptionless.Core.Utility;
 using Exceptionless.Tests.Extensions;
-using Exceptionless.Tests.Utility;
 using Exceptionless.Web.Models;
 using FluentRest;
 using Foundatio.Repositories;
@@ -16,10 +16,12 @@ namespace Exceptionless.Tests.Api.Endpoints;
 public sealed class TokenEndpointTests : IntegrationTestsBase
 {
     private readonly ITokenRepository _tokenRepository;
+    private readonly IUserRepository _userRepository;
 
     public TokenEndpointTests(ITestOutputHelper output, AppWebHostFactory factory) : base(output, factory)
     {
         _tokenRepository = GetService<ITokenRepository>();
+        _userRepository = GetService<IUserRepository>();
     }
 
     protected override async Task ResetDataAsync()
@@ -726,7 +728,7 @@ public sealed class TokenEndpointTests : IntegrationTestsBase
     public async Task DeleteAsync_WithAnotherUsersToken_ReturnsBadRequestProblemDetails()
     {
         // Arrange
-        var otherUser = await GetService<IUserRepository>().GetByEmailAddressAsync(SampleDataService.TEST_USER_EMAIL);
+        var otherUser = await _userRepository.GetByEmailAddressAsync(SampleDataService.TEST_USER_EMAIL);
         Assert.NotNull(otherUser);
         var utcNow = TimeProvider.GetUtcNow().UtcDateTime;
 
@@ -1072,5 +1074,68 @@ public sealed class TokenEndpointTests : IntegrationTestsBase
         var token = await _tokenRepository.GetByIdAsync(createdToken.Id);
         Assert.NotNull(token);
         Assert.Equal("Should not change", token.Notes);
+    }
+
+    [Fact]
+    public async Task GetProjectConfigAsync_TokenAddedAfterRejection_AcceptsToken()
+    {
+        // Arrange
+        string id = StringExtensions.GetNewToken();
+        await SendRequestAsync(r => r
+            .BearerToken(id)
+            .AppendPaths("projects", "config")
+            .StatusCodeShouldBeUnauthorized());
+        var utcNow = TimeProvider.GetUtcNow().UtcDateTime;
+        await _tokenRepository.AddAsync(new Token
+        {
+            Id = id,
+            OrganizationId = SampleDataService.TEST_ORG_ID,
+            ProjectId = SampleDataService.TEST_PROJECT_ID,
+            Type = TokenType.Access,
+            Scopes = [AuthorizationRoles.Client],
+            CreatedUtc = utcNow,
+            UpdatedUtc = utcNow
+        });
+
+        // Act
+        var configuration = await SendRequestAsAsync<ClientConfiguration>(r => r
+            .BearerToken(id)
+            .AppendPaths("projects", "config")
+            .StatusCodeShouldBeOk());
+
+        // Assert
+        Assert.NotNull(configuration);
+    }
+
+    [Theory]
+    [InlineData(1, true, HttpStatusCode.OK)]
+    [InlineData(-1, true, HttpStatusCode.Unauthorized)] // Expired
+    [InlineData(1, false, HttpStatusCode.Unauthorized)] // The user was deleted
+    public async Task GetCurrentUserAsync_UserToken_NeedsValidDateAndUser(int expiresInMinutes, bool userExists, HttpStatusCode expectedStatus)
+    {
+        // Arrange
+        var user = await _userRepository.GetByEmailAddressAsync(SampleDataService.TEST_USER_EMAIL);
+        Assert.NotNull(user);
+        var utcNow = TimeProvider.GetUtcNow().UtcDateTime;
+        var token = await _tokenRepository.AddAsync(new Token
+        {
+            Id = StringExtensions.GetNewToken(),
+            UserId = userExists ? user.Id : "000000000000000000000000",
+            AuthenticationVersion = user.AuthenticationVersion,
+            Type = TokenType.Authentication,
+            Scopes = [AuthorizationRoles.User],
+            ExpiresUtc = utcNow.AddMinutes(expiresInMinutes),
+            CreatedUtc = utcNow,
+            UpdatedUtc = utcNow
+        });
+
+        // Act
+        using var response = await SendRequestAsync(r => r
+            .BearerToken(token.Id)
+            .AppendPaths("users", "me")
+            .ExpectedStatus(expectedStatus));
+
+        // Assert
+        Assert.Equal(expectedStatus, response.StatusCode);
     }
 }

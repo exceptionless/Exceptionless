@@ -17,7 +17,6 @@ using FluentRest;
 using Foundatio.Repositories;
 using Foundatio.Repositories.Utility;
 using Microsoft.AspNetCore.WebUtilities;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Net.Http.Headers;
 using Stripe;
 using Xunit;
@@ -89,8 +88,10 @@ public sealed class OrganizationEndpointTests : IntegrationTestsBase
         await service.CreateDataAsync();
     }
 
-    [Fact]
-    public async Task DeleteDataAsync_WithExistingKey_RemovesDataKey()
+    [Theory]
+    [InlineData("ApiSurfaceKey")]
+    [InlineData("APISURFACEKEY")]
+    public async Task DeleteDataAsync_WithExistingKey_RemovesDataKey(string key)
     {
         // Arrange
         await SendRequestAsync(r => r
@@ -105,7 +106,7 @@ public sealed class OrganizationEndpointTests : IntegrationTestsBase
         await SendRequestAsync(r => r
             .AsTestOrganizationUser()
             .Delete()
-            .AppendPaths("organizations", SampleDataService.TEST_ORG_ID, "data", "ApiSurfaceKey")
+            .AppendPaths("organizations", SampleDataService.TEST_ORG_ID, "data", key)
             .StatusCodeShouldBeOk()
         );
 
@@ -113,6 +114,31 @@ public sealed class OrganizationEndpointTests : IntegrationTestsBase
         var organization = await _organizationRepository.GetByIdAsync(SampleDataService.TEST_ORG_ID);
         Assert.NotNull(organization);
         Assert.False(organization.Data?.ContainsKey("ApiSurfaceKey") ?? false);
+    }
+
+    [Fact]
+    public async Task DeleteDataAsync_WithMissingKey_DoesNotUpdateOrganization()
+    {
+        // Arrange
+        var original = await _organizationRepository.GetByIdAsync(SampleDataService.TEST_ORG_ID);
+        Assert.NotNull(original);
+        original.Data = new DataDictionary { ["ApiSurfaceKey"] = "ApiSurfaceValue" };
+        original = await _organizationRepository.SaveAsync(original, o => o.Cache());
+        TimeProvider.Advance(TimeSpan.FromMinutes(1));
+
+        // Act
+        await SendRequestAsync(r => r
+            .AsTestOrganizationUser()
+            .Delete()
+            .AppendPaths("organizations", SampleDataService.TEST_ORG_ID, "data", "MissingKey")
+            .StatusCodeShouldBeOk()
+        );
+
+        // Assert
+        var organization = await _organizationRepository.GetByIdAsync(SampleDataService.TEST_ORG_ID, o => o.Cache(false));
+        Assert.NotNull(organization);
+        Assert.Equal(original.UpdatedUtc, organization.UpdatedUtc);
+        Assert.Equal("ApiSurfaceKey", Assert.Single(organization.Data ?? []).Key);
     }
 
     [Fact]
@@ -228,6 +254,89 @@ public sealed class OrganizationEndpointTests : IntegrationTestsBase
 
         // Assert
         Assert.NotNull(stats);
+    }
+
+    [Fact]
+    public async Task PostDataAsync_WithDifferentKeyCasing_ReplacesExistingValue()
+    {
+        // Arrange
+        await SendRequestAsync(r => r
+            .AsTestOrganizationUser()
+            .Post()
+            .AppendPaths("organizations", SampleDataService.TEST_ORG_ID, "data", "ApiSurfaceKey")
+            .Content(new ValueFromBody<string>("Original"))
+            .StatusCodeShouldBeOk()
+        );
+
+        // Act
+        await SendRequestAsync(r => r
+            .AsTestOrganizationUser()
+            .Post()
+            .AppendPaths("organizations", SampleDataService.TEST_ORG_ID, "data", " APISURFACEKEY ")
+            .Content(new ValueFromBody<string>(" Replaced "))
+            .StatusCodeShouldBeOk()
+        );
+
+        // Assert
+        var organization = await _organizationRepository.GetByIdAsync(SampleDataService.TEST_ORG_ID, o => o.Cache(false));
+        var item = Assert.Single(organization?.Data ?? []);
+        Assert.Equal("ApiSurfaceKey", item.Key);
+        Assert.Equal("Replaced", item.Value);
+    }
+
+    [Theory]
+    [InlineData(" ", "ApiSurfaceValue")]
+    [InlineData("-ApiSurfaceKey", "ApiSurfaceValue")]
+    [InlineData("ApiSurfaceKey", " ")]
+    [InlineData("ApiSurfaceKey", null)]
+    public async Task PostDataAsync_WithInvalidKeyOrValue_ReturnsBadRequest(string key, string? value)
+    {
+        // Arrange
+        var content = new ValueFromBody<string?>(value);
+
+        // Act
+        await SendRequestAsync(r => r
+            .AsTestOrganizationUser()
+            .Post()
+            .AppendPaths("organizations", SampleDataService.TEST_ORG_ID, "data", key)
+            .Content(content)
+            .StatusCodeShouldBeBadRequest()
+        );
+
+        // Assert
+        var organization = await _organizationRepository.GetByIdAsync(SampleDataService.TEST_ORG_ID, o => o.Cache(false));
+        Assert.NotNull(organization);
+        Assert.Empty(organization.Data ?? []);
+    }
+
+    [Theory]
+    [InlineData(false, false, HttpStatusCode.NotFound)]
+    [InlineData(false, true, HttpStatusCode.NotFound)]
+    [InlineData(true, false, HttpStatusCode.Forbidden)]
+    [InlineData(true, true, HttpStatusCode.Forbidden)]
+    public async Task SetDataAsync_WithoutOrganizationAccess_DoesNotChangeData(bool useProjectKey, bool isDelete, HttpStatusCode expectedStatus)
+    {
+        // Arrange
+        const string key = "ApiSurfaceKey";
+        await SendRequestAsync(r => r
+            .AsTestOrganizationUser()
+            .Post()
+            .AppendPaths("organizations", SampleDataService.TEST_ORG_ID, "data", key)
+            .Content(new ValueFromBody<string>("Original"))
+            .StatusCodeShouldBeOk()
+        );
+
+        // Act
+        await SendRequestAsync(r =>
+        {
+            r = useProjectKey ? r.AsTestOrganizationClientUser() : r.AsFreeOrganizationUser();
+            r = isDelete ? r.Delete() : r.Post().Content(new ValueFromBody<string>("Other"));
+            r.AppendPaths("organizations", SampleDataService.TEST_ORG_ID, "data", key).ExpectedStatus(expectedStatus);
+        });
+
+        // Assert
+        var organization = await _organizationRepository.GetByIdAsync(SampleDataService.TEST_ORG_ID, o => o.Cache(false));
+        Assert.Equal("Original", organization?.Data?.GetValueOrDefault(key));
     }
 
     [Fact]
@@ -471,6 +580,59 @@ public sealed class OrganizationEndpointTests : IntegrationTestsBase
         Assert.Equal(expectedIds, organizations.Select(organization => organization.Id));
         Assert.DoesNotContain(organizations, organization => String.Equals(organization.Id, unauthorized.Id, StringComparison.Ordinal));
         Assert.Equal(expectedProjectCount, organizations.Single(organization => String.Equals(organization.Id, beta.Id, StringComparison.Ordinal)).ProjectCount);
+    }
+
+    [Fact]
+    public async Task GetAdminOrganizationsAsync_StatsMode_ReturnsCountsOfEachOrganization()
+    {
+        // Arrange
+        var organizations = Enumerable.Range(1, 3).Select(i => new Organization { Name = $"Counting {i}", PlanId = _plans.FreePlan.Id }).ToList();
+        await _organizationRepository.AddAsync(organizations, o => o.ImmediateConsistency());
+        var projectData = GetService<ProjectData>();
+        await _projectRepository.AddAsync([
+            projectData.GenerateProject(generateId: true, organizationId: organizations[0].Id),
+            projectData.GenerateProject(generateId: true, organizationId: organizations[0].Id),
+            projectData.GenerateProject(generateId: true, organizationId: organizations[1].Id)
+        ], o => o.ImmediateConsistency());
+        var eventData = GetService<Exceptionless.Tests.Utility.EventData>();
+        var eventRepository = GetService<IEventRepository>();
+        await eventRepository.AddAsync([
+            eventData.GenerateEvent(organizations[0].Id, TestConstants.ProjectId, TestConstants.StackId, occurrenceDate: TimeProvider.GetUtcNow()),
+            eventData.GenerateEvent(organizations[0].Id, TestConstants.ProjectId, TestConstants.StackId, occurrenceDate: TimeProvider.GetUtcNow()),
+            eventData.GenerateEvent(organizations[0].Id, TestConstants.ProjectId, TestConstants.StackId2, occurrenceDate: TimeProvider.GetUtcNow())
+        ], o => o.ImmediateConsistency());
+
+        // Act
+        var results = await SendRequestAsAsync<List<ViewOrganization>>(r => r
+            .AsGlobalAdminUser()
+            .AppendPaths("admin", "organizations")
+            .QueryString("criteria", "Counting")
+            .QueryString("mode", "stats")
+            .StatusCodeShouldBeOk());
+
+        // Assert
+        Assert.NotNull(results);
+        Assert.Equal([("Counting 1", 2L, 2L, 3L), ("Counting 2", 1L, 0L, 0L), ("Counting 3", 0L, 0L, 0L)],
+            results.Select(o => (o.Name, o.ProjectCount, o.StackCount, o.EventCount)).OrderBy(o => o.Name, StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task GetAdminOrganizationsAsync_StatsModeWithoutMatch_ReturnsEmpty()
+    {
+        // Arrange
+        const string criteria = "does-not-exist";
+
+        // Act
+        var results = await SendRequestAsAsync<List<ViewOrganization>>(r => r
+            .AsGlobalAdminUser()
+            .AppendPaths("admin", "organizations")
+            .QueryString("criteria", criteria)
+            .QueryString("mode", "stats")
+            .StatusCodeShouldBeOk());
+
+        // Assert
+        Assert.NotNull(results);
+        Assert.Empty(results);
     }
 
     [Fact]

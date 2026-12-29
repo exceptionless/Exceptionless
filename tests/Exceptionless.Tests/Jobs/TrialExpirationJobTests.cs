@@ -9,10 +9,8 @@ using Exceptionless.Core.Repositories;
 using Exceptionless.Tests.Mail;
 using Exceptionless.Tests.Utility;
 using Foundatio.Caching;
-using Foundatio.Jobs;
 using Foundatio.Repositories;
 using Foundatio.Repositories.Models;
-using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace Exceptionless.Tests.Jobs;

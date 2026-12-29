@@ -9,8 +9,6 @@ using Exceptionless.Tests.Utility;
 using Exceptionless.Web.Assistant;
 using Exceptionless.Web.Extensions;
 using Foundatio.Repositories;
-using Microsoft.AspNetCore.Http;
-using Microsoft.Extensions.Configuration;
 using Moq;
 using Xunit;
 

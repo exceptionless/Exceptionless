@@ -3,7 +3,6 @@ using Exceptionless.Core.Models;
 using Exceptionless.Core.Models.Data;
 using Exceptionless.Core.Repositories;
 using Exceptionless.DateTimeExtensions;
-using Exceptionless.Helpers;
 using Exceptionless.Tests.Utility;
 using Foundatio.Repositories;
 using Foundatio.Repositories.Utility;
@@ -324,5 +323,37 @@ public sealed class EventRepositoryTests : IntegrationTestsBase
             var ev = await _repository.AddAsync(_eventData.GenerateEvent(projectId: TestConstants.ProjectId, organizationId: TestConstants.OrganizationId, stackId: TestConstants.StackId, occurrenceDate: date), o => o.ImmediateConsistency());
             _ids.Add(Tuple.Create(ev.Id, date));
         }
+    }
+
+    [Theory]
+    [InlineData(Event.KnownTypes.Session, false, true)]
+    [InlineData(Event.KnownTypes.Session, true, true)]
+    [InlineData(Event.KnownTypes.Log, false, false)]
+    public async Task UpdateSessionStartLastActivityAsync_EventType_OnlyUpdatesSessionStart(string type, bool isSessionEnd, bool expected)
+    {
+        // Arrange
+        var ev = _eventData.GenerateEvent(TestConstants.OrganizationId, TestConstants.ProjectId, TestConstants.StackId2, occurrenceDate: DateTimeOffset.UtcNow.AddMinutes(-10), type: type, generateData: false, value: 0);
+        await _repository.AddAsync(ev, o => o.ImmediateConsistency());
+
+        // Act
+        bool isUpdated = await _repository.UpdateSessionStartLastActivityAsync(ev.Id, ev.Date.UtcDateTime.AddMinutes(1), isSessionEnd);
+
+        // Assert
+        Assert.Equal(expected, isUpdated);
+        var actual = await _repository.GetByIdAsync(ev.Id);
+        Assert.Equal((expected ? 60m : 0m, isSessionEnd), (actual!.Value, actual.HasSessionEndTime()));
+    }
+
+    [Fact]
+    public async Task UpdateSessionStartLastActivityAsync_UnknownId_ReturnsFalse()
+    {
+        // Arrange
+        string unknownId = ObjectId.GenerateNewId().ToString();
+
+        // Act
+        bool isUpdated = await _repository.UpdateSessionStartLastActivityAsync(unknownId, DateTime.UtcNow);
+
+        // Assert
+        Assert.False(isUpdated);
     }
 }

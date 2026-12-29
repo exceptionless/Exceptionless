@@ -3,7 +3,6 @@ using Exceptionless.Core.Repositories;
 using Exceptionless.Web.Assistant;
 using Exceptionless.Web.Extensions;
 using Foundatio.Repositories;
-using Foundatio.Repositories.Options;
 
 namespace Exceptionless.Web.Mcp;
 

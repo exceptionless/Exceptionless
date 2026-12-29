@@ -1,7 +1,7 @@
 using Exceptionless.Core.Billing;
 using Exceptionless.Core.Configuration;
 using Exceptionless.Core.Models;
-using Microsoft.Extensions.Configuration;
+using Exceptionless.Tests.Utility;
 using Xunit;
 
 namespace Exceptionless.Tests.Billing;
@@ -15,6 +15,67 @@ public class BillingManagerTests : TestWithServices
     {
         _billingManager = GetService<BillingManager>();
         _plans = GetService<BillingPlans>();
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ApplyBillingPlan_ExistingOrganization_AppliesPlanAndKeepsUsage(bool updateBillingPrice)
+    {
+        // Arrange
+        var utcNow = new DateTime(2026, 6, 15, 0, 0, 0, DateTimeKind.Utc);
+        TimeProvider.SetUtcNow(utcNow);
+        var user = new User { Id = TestConstants.UserId };
+        var plan = _plans.MediumPlan;
+        var organization = new Organization
+        {
+            BillingPrice = 1,
+            MaxEventsPerMonth = 3_000,
+            Usage =
+            [
+                new UsageInfo { Date = new DateTime(2026, 5, 1, 0, 0, 0, DateTimeKind.Utc), Limit = 3_000, Total = 10 },
+                new UsageInfo { Date = new DateTime(2026, 6, 1, 0, 0, 0, DateTimeKind.Utc), Limit = 3_000, Total = 20 }
+            ]
+        };
+
+        // Act
+        _billingManager.ApplyBillingPlan(organization, plan, user, updateBillingPrice);
+
+        // Assert
+        Assert.Equal((plan.Id, plan.Name, plan.Description), (organization.PlanId, organization.PlanName, organization.PlanDescription));
+        Assert.Equal((plan.MaxUsers, plan.MaxProjects, plan.RetentionDays), (organization.MaxUsers, organization.MaxProjects, organization.RetentionDays));
+        Assert.Equal((plan.MaxEventsPerMonth, plan.HasPremiumFeatures), (organization.MaxEventsPerMonth, organization.HasPremiumFeatures));
+        Assert.Equal((user.Id, utcNow), (organization.BillingChangedByUserId, organization.BillingChangeDate));
+        Assert.Equal(updateBillingPrice ? plan.Price : 1, organization.BillingPrice);
+        Assert.Equal([(5, 3_000, 10), (6, plan.MaxEventsPerMonth, 20)], organization.Usage.OrderBy(usage => usage.Date).Select(usage => (usage.Date.Month, usage.Limit, usage.Total)));
+    }
+
+    [Theory]
+    [InlineData(15_000, 16, 20_000)]
+    [InlineData(15_000, 15, 15_000)]
+    [InlineData(15_000, null, 15_000)]
+    [InlineData(-1, 16, -1)]
+    public void ApplyBonus_ExistingOrganization_RecordsCurrentLimitAndKeepsUsage(int maxEventsPerMonth, int? expirationDay, int expectedLimit)
+    {
+        // Arrange
+        TimeProvider.SetUtcNow(new DateTime(2026, 6, 15, 0, 0, 0, DateTimeKind.Utc));
+        DateTime? bonusExpirationUtc = expirationDay.HasValue ? new DateTime(2026, 6, expirationDay.Value, 0, 0, 0, DateTimeKind.Utc) : null;
+        var organization = new Organization
+        {
+            MaxEventsPerMonth = maxEventsPerMonth,
+            Usage =
+            [
+                new UsageInfo { Date = new DateTime(2026, 5, 1, 0, 0, 0, DateTimeKind.Utc), Limit = 3_000, Total = 10 },
+                new UsageInfo { Date = new DateTime(2026, 6, 1, 0, 0, 0, DateTimeKind.Utc), Limit = 3_000, Total = 20 }
+            ]
+        };
+
+        // Act
+        _billingManager.ApplyBonus(organization, 5_000, bonusExpirationUtc);
+
+        // Assert
+        Assert.Equal((5_000, bonusExpirationUtc), (organization.BonusEventsPerMonth, organization.BonusExpiration));
+        Assert.Equal([(5, 3_000, 10), (6, expectedLimit, 20)], organization.Usage.OrderBy(usage => usage.Date).Select(usage => (usage.Date.Month, usage.Limit, usage.Total)));
     }
 
     [Fact]

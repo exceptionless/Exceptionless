@@ -3,11 +3,9 @@ using Exceptionless.Core.Models;
 using Exceptionless.Core.Models.Billing;
 using Exceptionless.Core.Repositories;
 using Exceptionless.Core.Services;
-using Exceptionless.Web.Extensions;
 using Foundatio.Caching;
 using Foundatio.Lock;
 using Foundatio.Repositories;
-using Foundatio.Repositories.Options;
 
 namespace Exceptionless.Web.Assistant;
 
