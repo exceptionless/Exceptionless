@@ -7,7 +7,7 @@ namespace Exceptionless.Core.Repositories;
 public interface ITokenRepository : IRepositoryOwnedByOrganizationAndProject<Token>
 {
     /// <summary>
-    /// Gets a token from the cache, or null when it does not exist. Both answers are cached until the token changes.
+    /// Gets a token from the cache, or null when it does not exist. Changing a token clears its cached answer. A key that is looked up while it is being created can stay unknown until the entry expires.
     /// </summary>
     Task<Token?> GetCachedAsync(string id);
 
