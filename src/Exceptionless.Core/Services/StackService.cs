@@ -18,7 +18,7 @@ public class StackService
     private readonly ICacheClient _cache;
     private readonly TimeProvider _timeProvider;
     private readonly TimeSpan _expireTimeout = TimeSpan.FromHours(12);
-    private readonly IResiliencePolicy _pendingStacksPolicy;
+    private readonly IResiliencePolicy _retryPolicy;
 
     public StackService(IStackRepository stackRepository, ICacheClient cache, TimeProvider timeProvider, ILoggerFactory loggerFactory)
     {
@@ -26,7 +26,7 @@ public class StackService
         _cache = cache;
         _timeProvider = timeProvider;
         _logger = loggerFactory.CreateLogger<UsageService>() ?? NullLogger<UsageService>.Instance;
-        _pendingStacksPolicy = new ResiliencePolicyBuilder(_logger, timeProvider).WithMaxAttempts(3).WithLinearDelay(TimeSpan.FromMilliseconds(100)).Build();
+        _retryPolicy = new ResiliencePolicyBuilder(_logger, timeProvider).WithMaxAttempts(3).WithLinearDelay(TimeSpan.FromMilliseconds(100)).Build();
     }
 
     public async Task IncrementStackUsageAsync(string organizationId, string projectId, string stackId, DateTime minOccurrenceDateUtc, DateTime maxOccurrenceDateUtc, int count)
@@ -58,8 +58,9 @@ public class StackService
 
         return Task.WhenAll(
             _cache.IncrementAsync(GetStackOccurrenceCountCacheKey(stackId), count, _expireTimeout),
-            _cache.SetIfLowerAsync(GetStackOccurrenceMinDateCacheKey(stackId), minOccurrenceDateUtc, _expireTimeout),
-            _cache.SetIfHigherAsync(GetStackOccurrenceMaxDateCacheKey(stackId), maxOccurrenceDateUtc, _expireTimeout)
+            // Writing a date again changes nothing, but the save uses the current time for a date that is missing.
+            _retryPolicy.ExecuteAsync(async _ => await _cache.SetIfLowerAsync(GetStackOccurrenceMinDateCacheKey(stackId), minOccurrenceDateUtc, _expireTimeout)).AsTask(),
+            _retryPolicy.ExecuteAsync(async _ => await _cache.SetIfHigherAsync(GetStackOccurrenceMaxDateCacheKey(stackId), maxOccurrenceDateUtc, _expireTimeout)).AsTask()
         );
     }
 
@@ -69,7 +70,7 @@ public class StackService
     public async Task AddPendingStacksAsync(IReadOnlyCollection<StackUsageKey> stacks)
     {
         // The stacks are already counted. Listing them again changes nothing, but a caller that fails here would count them again.
-        await _pendingStacksPolicy.ExecuteAsync(async _ => await _cache.ListAddAsync(GetStackOccurrenceSetCacheKey(), stacks));
+        await _retryPolicy.ExecuteAsync(async _ => await _cache.ListAddAsync(GetStackOccurrenceSetCacheKey(), stacks));
     }
 
     public async Task SaveStackUsagesAsync(bool sendNotifications = true, CancellationToken cancellationToken = default)
