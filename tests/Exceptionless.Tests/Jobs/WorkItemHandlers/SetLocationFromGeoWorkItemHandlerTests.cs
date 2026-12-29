@@ -43,9 +43,10 @@ public sealed class SetLocationFromGeoWorkItemHandlerTests : IntegrationTestsBas
             e.Data[Event.KnownDataKeys.Error] = new Error { Type = "System.TimeoutException", Message = "Timed out" };
         }));
         await _geoCache.SetAsync(Geo, new Location { Country = "US", Level1 = "WI", Locality = "Green Bay" });
+        var context = await CreateContextAsync(events.Single().Id, Geo);
 
         // Act
-        await HandleItemAsync(events.Single().Id, Geo);
+        await _handler.HandleItemAsync(context);
         await RefreshDataAsync();
 
         // Assert
@@ -66,9 +67,10 @@ public sealed class SetLocationFromGeoWorkItemHandlerTests : IntegrationTestsBas
         // Arrange
         _geocodeService.Result = new GeoResult { Country = "US" };
         var (_, events) = await CreateDataAsync(d => d.Event().TestProject());
+        var context = await CreateContextAsync(events.Single().Id, geo);
 
         // Act
-        await HandleItemAsync(events.Single().Id, geo);
+        await _handler.HandleItemAsync(context);
 
         // Assert
         var ev = await _eventRepository.GetByIdAsync(events.Single().Id);
@@ -83,9 +85,10 @@ public sealed class SetLocationFromGeoWorkItemHandlerTests : IntegrationTestsBas
         // Arrange
         _geocodeService.Result = new GeoResult { Country = "US", Level1 = "WI", Locality = "Green Bay" };
         var (_, events) = await CreateDataAsync(d => d.Event().TestProject().Geo(Geo));
+        var context = await CreateContextAsync(events.Single().Id, Geo);
 
         // Act
-        await HandleItemAsync(events.Single().Id, Geo);
+        await _handler.HandleItemAsync(context);
 
         // Assert
         var ev = await _eventRepository.GetByIdAsync(events.Single().Id);
@@ -105,9 +108,10 @@ public sealed class SetLocationFromGeoWorkItemHandlerTests : IntegrationTestsBas
         if (lookupFails)
             _geocodeService.Exception = new HttpRequestException("Geocoding is unavailable");
         var (_, events) = await CreateDataAsync(d => d.Event().TestProject().Geo(Geo));
+        var context = await CreateContextAsync(events.Single().Id, Geo);
 
         // Act
-        await HandleItemAsync(events.Single().Id, Geo);
+        await _handler.HandleItemAsync(context);
 
         // Assert
         Assert.Equal(1, _geocodeService.CallCount);
@@ -124,9 +128,10 @@ public sealed class SetLocationFromGeoWorkItemHandlerTests : IntegrationTestsBas
         _geocodeService.Result = new GeoResult { Country = "US", Level1 = "WI", Locality = "Green Bay" };
         var (_, events) = await CreateDataAsync(d => d.Event().TestProject().Geo(Geo));
         await _eventRepository.RemoveAsync(events.Single(), o => o.ImmediateConsistency());
+        var context = await CreateContextAsync(events.Single().Id, Geo);
 
         // Act
-        await HandleItemAsync(events.Single().Id, Geo);
+        await _handler.HandleItemAsync(context);
         await RefreshDataAsync();
 
         // Assert
@@ -134,12 +139,13 @@ public sealed class SetLocationFromGeoWorkItemHandlerTests : IntegrationTestsBas
         Assert.True(await _geoCache.ExistsAsync(Geo));
     }
 
-    private async Task HandleItemAsync(string eventId, string? geo)
+    private async Task<WorkItemContext> CreateContextAsync(string eventId, string? geo)
     {
         var workItem = new SetLocationFromGeoWorkItem { EventId = eventId, Geo = geo };
-        await using var workItemLock = await _handler.GetWorkItemLockAsync(workItem, TestCancellationToken);
+        var workItemLock = await _handler.GetWorkItemLockAsync(workItem, TestCancellationToken);
         Assert.NotNull(workItemLock);
-        await _handler.HandleItemAsync(new WorkItemContext(workItem, "test-job", workItemLock, TestCancellationToken, static (_, _) => Task.CompletedTask));
+
+        return new WorkItemContext(workItem, "test-job", workItemLock, TestCancellationToken, static (_, _) => Task.CompletedTask);
     }
 
     private sealed class StubGeocodeService : IGeocodeService
