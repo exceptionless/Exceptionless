@@ -568,7 +568,9 @@ public sealed class UsageServiceTests : IntegrationTestsBase
                 await _usageService.SavePendingUsageAsync();
                 return await _organizationRepository.GetByIdAsync(id, options);
             });
-        var usageService = new UsageService(repository.Object, _projectRepository, GetService<ICacheClient>(), GetService<IMessagePublisher>(), _notificationService, TimeProvider, GetService<ILoggerFactory>());
+        var cache = GetService<ICacheClient>();
+        var publisher = GetService<IMessagePublisher>();
+        var usageService = new UsageService(repository.Object, _projectRepository, cache, publisher, _notificationService, TimeProvider, Log);
 
         // Act
         int eventsLeft = await usageService.GetEventsLeftAsync(organization.Id);
