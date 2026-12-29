@@ -4,7 +4,6 @@ using Exceptionless.Core.Models;
 using Exceptionless.Core.Services;
 using Exceptionless.Web.Assistant;
 using Exceptionless.Web.Models.Admin;
-using Microsoft.Extensions.Configuration;
 using Xunit;
 
 namespace Exceptionless.Tests.Assistant;

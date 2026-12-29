@@ -1,7 +1,6 @@
 using System.Collections.Concurrent;
 using System.ComponentModel.DataAnnotations;
 using Exceptionless.Core.Extensions;
-using Microsoft.Extensions.DependencyInjection;
 using MiniValidation;
 
 namespace Exceptionless.Web.Api.Filters;
