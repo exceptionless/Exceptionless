@@ -21,8 +21,10 @@ using Foundatio.Queues;
 using Foundatio.Repositories;
 using Foundatio.Serializer;
 using Foundatio.Storage;
+using Moq;
 using Xunit;
 using DataDictionary = Exceptionless.Core.Models.DataDictionary;
+using LogLevel = Microsoft.Extensions.Logging.LogLevel;
 
 namespace Exceptionless.Tests.Jobs;
 
@@ -49,6 +51,7 @@ public class EventPostJobTests : IntegrationTestsBase
 
     public EventPostJobTests(ITestOutputHelper output, AppWebHostFactory factory) : base(output, factory)
     {
+        Log.SetLogLevel<EventPostsJob>(LogLevel.Debug);
         _job = GetService<EventPostsJob>();
         _eventQueue = GetService<IQueue<EventPost>>();
         _storage = GetService<IFileStorage>();
@@ -675,6 +678,173 @@ public class EventPostJobTests : IntegrationTestsBase
         Assert.Equal(1, stats.Abandoned);
     }
 
+    [Theory]
+    [InlineData("""[{"type":"log"}]""", TestConstants.OrganizationId, "000000000000000000000000")]
+    [InlineData("""[{"type":"log"}]""", "000000000000000000000000", TestConstants.ProjectId)]
+    [InlineData("\n", TestConstants.OrganizationId, TestConstants.ProjectId)]
+    public async Task RunAsync_PostWithoutProjectOrganizationOrEvents_CompletesPost(string payload, string organizationId, string projectId)
+    {
+        // Arrange
+        await EnqueuePayloadAsync(Encoding.UTF8.GetBytes(payload), contentEncoding: null, organizationId, projectId);
+
+        // Act
+        var result = await _job.RunAsync(TestCancellationToken);
+        await RefreshDataAsync();
+
+        // Assert
+        Assert.True(result.IsSuccess);
+        Assert.Equal(0, await _eventRepository.CountAsync());
+        Assert.Equal(1, (await _eventQueue.GetQueueStatsAsync()).Completed);
+        Assert.Empty(await _storage.GetFileListAsync(cancellationToken: TestCancellationToken));
+    }
+
+    [Theory]
+    [InlineData(1, "000000000000000000000000")] // Over the limit, but the organization that would be charged is gone.
+    [InlineData(1025, TestConstants.OrganizationId)] // Over the limit for the stored file, so the post isn't read at all.
+    public async Task RunAsync_UncompressedPostOverLimit_CompletesWithoutSavingEvent(int bytesOverLimit, string organizationId)
+    {
+        // Arrange
+        byte[] payload = Encoding.UTF8.GetBytes("""{"type":"log"}""".PadRight((int)_options.MaximumEventPostSize + bytesOverLimit));
+        await EnqueuePayloadAsync(payload, contentEncoding: null, organizationId);
+
+        // Act
+        var result = await _job.RunAsync(TestCancellationToken);
+        await RefreshDataAsync();
+
+        // Assert
+        Assert.False(result.IsSuccess);
+        Assert.Equal(0, await _eventRepository.CountAsync());
+        Assert.Equal(1, (await _eventQueue.GetQueueStatsAsync()).Completed);
+    }
+
+    [Fact]
+    public async Task RunAsync_OrganizationOverPlanLimit_BlocksEvents()
+    {
+        // Arrange
+        var organization = await _organizationRepository.GetByIdAsync(TestConstants.OrganizationId);
+        await _usageService.IncrementTotalAsync(TestConstants.OrganizationId, TestConstants.ProjectId, organization!.MaxEventsPerMonth);
+        await EnqueueEventPostAsync([GenerateEvent(type: Event.KnownTypes.Log), GenerateEvent(type: Event.KnownTypes.Log)]);
+
+        // Act
+        var result = await _job.RunAsync(TestCancellationToken);
+        await RefreshDataAsync();
+
+        // Assert
+        Assert.True(result.IsSuccess);
+        Assert.Equal(0, await _eventRepository.CountAsync());
+        Assert.Equal(1, (await _eventQueue.GetQueueStatsAsync()).Completed);
+        var usage = await _usageService.GetUsageAsync(TestConstants.OrganizationId, TestConstants.ProjectId);
+        Assert.Equal(2, usage.CurrentUsage.Blocked);
+    }
+
+    [Fact]
+    public async Task RunAsync_CancelledWhileReadingPost_AbandonsPost()
+    {
+        // Arrange
+        await EnqueueEventPostAsync(GenerateEvent(type: Event.KnownTypes.Log));
+        using var cancellationTokenSource = new CancellationTokenSource();
+        var storage = new Mock<IFileStorage>();
+        storage.Setup(s => s.GetFileStreamAsync(It.IsAny<string>(), It.IsAny<StreamMode>(), It.IsAny<CancellationToken>()))
+            .Returns(async (string path, StreamMode mode, CancellationToken cancellationToken) =>
+            {
+                await cancellationTokenSource.CancelAsync();
+                return await _storage.GetFileStreamAsync(path, mode, cancellationToken);
+            });
+        var services = GetService<IServiceProvider>();
+        var job = ActivatorUtilities.CreateInstance<EventPostsJob>(services, new EventPostService(_eventQueue, storage.Object, TimeProvider, Log));
+
+        // Act
+        var result = await job.RunAsync(cancellationTokenSource.Token);
+        await RefreshDataAsync();
+
+        // Assert
+        Assert.True(result.IsCancelled);
+        Assert.Equal(0, await _eventRepository.CountAsync());
+        Assert.Equal(1, (await _eventQueue.GetQueueStatsAsync()).Abandoned);
+    }
+
+    [Theory]
+    [InlineData(true, 2, 1, 1, 0)] // Invalid events fail again, so they are not retried.
+    [InlineData(false, 2, 3, 1, 0)] // Each event is queued again on its own.
+    [InlineData(false, 1, 1, 0, 1)] // The queue retries the post.
+    public async Task RunAsync_PipelineThrows_RetriesEventsThatCanSucceed(bool isInvalid, int eventCount, int expectedEnqueued, int expectedCompleted, int expectedAbandoned)
+    {
+        // Arrange
+        await EnqueueEventPostAsync(Enumerable.Range(0, eventCount).Select(_ => GenerateEvent(type: Event.KnownTypes.Log)).ToList());
+        var services = GetService<IServiceProvider>();
+        Exception exception = isInvalid ? new ArgumentException("Simulated invalid events") : new InvalidOperationException("Simulated failure");
+        var job = ActivatorUtilities.CreateInstance<EventPostsJob>(services, new ThrowingPipeline(services, _options, Log, exception));
+
+        // Act
+        var result = await job.RunAsync(TestCancellationToken);
+        var stats = await _eventQueue.GetQueueStatsAsync();
+
+        // Assert
+        Assert.True(result.IsSuccess);
+        Assert.Equal((expectedEnqueued, expectedCompleted, expectedAbandoned), (stats.Enqueued, stats.Completed, stats.Abandoned));
+    }
+
+    private sealed class ThrowingPipeline(IServiceProvider services, AppOptions options, ILoggerFactory loggerFactory, Exception exception)
+        : EventPipeline(services, options, loggerFactory)
+    {
+        public override Task<ICollection<EventContext>> RunAsync(ICollection<EventContext> contexts) => throw exception;
+    }
+
+    [Fact]
+    public async Task RunAsync_SavingEventsFails_QueuesEachEventAgain()
+    {
+        // Arrange
+        await EnqueueEventPostAsync([GenerateEvent(type: Event.KnownTypes.Log), GenerateEvent(type: Event.KnownTypes.Log)]);
+        using var handler = _eventRepository.DocumentsAdding.AddSyncHandler((_, _) => throw new InvalidOperationException("Simulated failure"));
+
+        // Act
+        var result = await _job.RunAsync(TestCancellationToken);
+        var stats = await _eventQueue.GetQueueStatsAsync();
+
+        // Assert
+        Assert.True(result.IsSuccess);
+        Assert.Equal((3, 1, 0), (stats.Enqueued, stats.Completed, stats.Abandoned));
+    }
+
+    [Fact]
+    public async Task RunAsync_RetryCannotBeQueued_CompletesPost()
+    {
+        // Arrange
+        await EnqueueEventPostAsync([GenerateEvent(type: Event.KnownTypes.Log), GenerateEvent(type: Event.KnownTypes.Log)]);
+        var services = GetService<IServiceProvider>();
+        var failingJob = ActivatorUtilities.CreateInstance<EventPostsJob>(services, new FailingPipeline(services, _options, Log));
+        using var handler = _eventQueue.Enqueuing.AddSyncHandler((_, _) => throw new InvalidOperationException("Simulated failure"));
+
+        // Act
+        var result = await failingJob.RunAsync(TestCancellationToken);
+        var stats = await _eventQueue.GetQueueStatsAsync();
+
+        // Assert
+        Assert.True(result.IsSuccess);
+        Assert.Equal((1, 1, 0), (stats.Enqueued, stats.Completed, stats.Abandoned));
+    }
+
+    [Fact]
+    public async Task RunAsync_DuplicateReferenceId_SavesFirstEventOnly()
+    {
+        // Arrange
+        var first = GenerateEvent(type: Event.KnownTypes.Log);
+        first.ReferenceId = "duplicate-reference";
+        first.Message = "first";
+        var second = GenerateEvent(type: Event.KnownTypes.Log);
+        second.ReferenceId = first.ReferenceId;
+        second.Message = "second";
+        await EnqueueEventPostAsync(first);
+        await EnqueueEventPostAsync(second);
+
+        // Act
+        await _job.RunUntilEmptyAsync(TestCancellationToken);
+        await RefreshDataAsync();
+
+        // Assert
+        Assert.Equal("first", Assert.Single((await _eventRepository.GetAllAsync()).Documents).Message);
+    }
+
     private async Task CreateDataAsync(BillingPlan? plan = null)
     {
         foreach (var organization in _organizationData.GenerateSampleOrganizations(_billingManager, _plans))
@@ -732,15 +902,15 @@ public class EventPostJobTests : IntegrationTestsBase
         return EnqueuePayloadAsync(_serializer.SerializeToBytes(ev).Compress());
     }
 
-    private Task<string?> EnqueuePayloadAsync(byte[] payload)
+    private Task<string?> EnqueuePayloadAsync(byte[] payload, string? contentEncoding = "gzip", string organizationId = TestConstants.OrganizationId, string projectId = TestConstants.ProjectId)
     {
         var eventPostInfo = new EventPost(_options.EnableArchive)
         {
-            OrganizationId = TestConstants.OrganizationId,
-            ProjectId = TestConstants.ProjectId,
+            OrganizationId = organizationId,
+            ProjectId = projectId,
             ApiVersion = 2,
             CharSet = "utf-8",
-            ContentEncoding = "gzip",
+            ContentEncoding = contentEncoding,
             MediaType = "application/json",
             UserAgent = "exceptionless-test",
         };
