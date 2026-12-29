@@ -186,7 +186,7 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
     }
 
     // An ID holds the time it was created.
-    private static bool IsCreatedBefore(string id, DateTime utc) => ObjectId.TryParse(id, out var objectId) && objectId.CreationTime < utc;
+    private static bool IsCreatedBefore(string id, DateTime cutoffUtc) => ObjectId.TryParse(id, out var objectId) && objectId.CreationTime < cutoffUtc;
 
     private async Task<SearchResponse<T>> SearchAsync<T>(Action<SearchRequestDescriptor<T>> search, string operation) where T : class
     {

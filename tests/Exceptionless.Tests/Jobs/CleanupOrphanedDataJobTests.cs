@@ -12,6 +12,7 @@ using Foundatio.Lock;
 using Foundatio.Messaging;
 using Foundatio.Queues;
 using Foundatio.Repositories;
+using Foundatio.Repositories.Elasticsearch.Extensions;
 using Foundatio.Repositories.Exceptions;
 using Foundatio.Repositories.Utility;
 using Foundatio.Resilience;
@@ -996,6 +997,7 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
         await AddValidEventsAsync(0);
         await _stackRepository.RemoveAllAsync(o => o.ImmediateConsistency());
         var settings = await _elasticConfiguration.Client.Indices.GetSettingsAsync(r => r.Indices(_elasticConfiguration.Stacks.Name), TestCancellationToken);
+        _logger.LogRequest(settings);
         var indexSettings = settings.Settings.Values.Single().Settings!;
         var beforeIndexUtc = (indexSettings.Index ?? indexSettings).CreationDate!.Value.UtcDateTime.AddMinutes(-minutesBeforeIndex);
         var stacks = Enumerable.Range(0, 12 + olderStacks)
