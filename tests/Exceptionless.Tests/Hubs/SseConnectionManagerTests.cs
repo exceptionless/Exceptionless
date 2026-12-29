@@ -12,11 +12,13 @@ public sealed class SseConnectionManagerTests : TestWithServices
     private const string UserId = "user-id";
     private readonly ConnectionMapping _connectionMapping = new();
     private readonly SseConnectionManager _connectionManager;
+    private readonly ITextSerializer _serializer;
     private readonly FakeTimeProvider _time = new();
 
     public SseConnectionManagerTests(ITestOutputHelper output) : base(output)
     {
-        _connectionManager = new SseConnectionManager(_connectionMapping, GetService<ITextSerializer>(), _time);
+        _serializer = GetService<ITextSerializer>();
+        _connectionManager = new SseConnectionManager(_connectionMapping, _serializer, _time);
     }
 
     [Fact]
@@ -66,7 +68,7 @@ public sealed class SseConnectionManagerTests : TestWithServices
     {
         // Arrange
         var connectionMapping = new DelayedConnectionMapping(_connectionMapping);
-        using var connectionManager = new SseConnectionManager(connectionMapping, GetService<ITextSerializer>(), _time);
+        using var connectionManager = new SseConnectionManager(connectionMapping, _serializer, _time);
         await using var stream = connectionManager.StreamAsync(UserId, [], DateTimeOffset.MaxValue, () => Task.FromResult(true), () => { }, TestCancellationToken).GetAsyncEnumerator(TestCancellationToken);
         await stream.MoveNextAsync();
         string connectionId = Assert.Single(await _connectionMapping.GetUserIdConnectionsAsync(UserId));
