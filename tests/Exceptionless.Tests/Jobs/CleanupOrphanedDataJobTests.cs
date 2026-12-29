@@ -899,16 +899,19 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
         Assert.Equal(stopped, result.Message?.Contains("11 of the 12 Stack documents") ?? false);
     }
 
-    [Fact]
-    public async Task RunAsync_LargerOrganizationRemoved_DeletesOnlyItsEvents()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RunAsync_LargerParentRemoved_DeletesOnlyItsEvents(bool keepOrganization)
     {
-        // Arrange - The removed organization had most of the stacks and projects of this small install
+        // Arrange - The removed organization or project had most of the stacks of this small install
         await AddValidEventsAsync(5);
-        string removedOrganizationId = ObjectId.GenerateNewId().ToString();
-        var orphanedEvents = _eventData.GenerateEvents(20, removedOrganizationId).ToList();
+        string organizationId = keepOrganization ? TestConstants.OrganizationId : ObjectId.GenerateNewId().ToString();
+        string removedProjectId = ObjectId.GenerateNewId().ToString();
+        var orphanedEvents = _eventData.GenerateEvents(20, organizationId).ToList();
         orphanedEvents.ForEach(e =>
         {
-            e.ProjectId = ObjectId.GenerateNewId().ToString();
+            e.ProjectId = keepOrganization ? removedProjectId : ObjectId.GenerateNewId().ToString();
             e.StackId = ObjectId.GenerateNewId().ToString();
         });
         await _eventRepository.AddAsync(orphanedEvents, o => o.ImmediateConsistency());
@@ -919,7 +922,7 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
         // Assert
         var remaining = await _eventRepository.GetAllAsync(o => o.IncludeSoftDeletes().ImmediateConsistency().PageLimit(100));
         Assert.Equal(5, remaining.Total);
-        Assert.All(remaining.Documents, e => Assert.Equal(TestConstants.OrganizationId, e.OrganizationId));
+        Assert.All(remaining.Documents, e => Assert.Equal(TestConstants.ProjectId, e.ProjectId));
     }
 
     [Fact]
