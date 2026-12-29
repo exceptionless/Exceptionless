@@ -452,7 +452,11 @@ public sealed class EventPipelineTests : IntegrationTestsBase
 
         var stackRepository = new Mock<IStackRepository>();
         stackRepository.Setup(r => r.GetStackBySignatureHashAsync(project.Id, It.IsAny<string>())).ThrowsAsync(new DocumentException("Elasticsearch is not available"));
-        var assignToStack = new AssignToStackAction(stackRepository.Object, GetService<FormattingPluginManager>(), GetService<IMessagePublisher>(), GetService<AppOptions>(), GetService<ILockProvider>(), Log);
+        var formatting = GetService<FormattingPluginManager>();
+        var publisher = GetService<IMessagePublisher>();
+        var options = GetService<AppOptions>();
+        var lockProvider = GetService<ILockProvider>();
+        var assignToStack = new AssignToStackAction(stackRepository.Object, formatting, publisher, options, lockProvider, Log);
         var plugin = CreateSessionPlugin(assignToStack: assignToStack);
 
         // Act
@@ -507,7 +511,8 @@ public sealed class EventPipelineTests : IntegrationTestsBase
         await _pipeline.RunAsync(sessionIds.Select(id => GenerateEvent(startDate, sessionId: id)), organization, project);
         await RefreshDataAsync();
 
-        var cache = new ScopedCacheClient(GetService<ICacheClient>(), "session");
+        var cacheClient = GetService<ICacheClient>();
+        var cache = new ScopedCacheClient(cacheClient, "session");
         string[] cacheKeys = sessionIds.Select(id => $"{project.Id}:start:{id}").ToArray();
         string endingStartId = (await cache.GetAsync<string>(cacheKeys[0])).Value!;
         string unreadableStartId = (await cache.GetAsync<string>(cacheKeys[1])).Value!;
@@ -529,8 +534,13 @@ public sealed class EventPipelineTests : IntegrationTestsBase
 
     private SessionPlugin CreateSessionPlugin(IEventRepository? eventRepository = null, AssignToStackAction? assignToStack = null)
     {
-        return new SessionPlugin(GetService<ICacheClient>(), eventRepository ?? _eventRepository, assignToStack ?? GetService<AssignToStackAction>(), GetService<UpdateStatsAction>(),
-            GetService<LocationPlugin>(), GetService<ITextSerializer>(), GetService<AppOptions>(), Log);
+        var cacheClient = GetService<ICacheClient>();
+        var updateStats = GetService<UpdateStatsAction>();
+        var locationPlugin = GetService<LocationPlugin>();
+        var options = GetService<AppOptions>();
+        assignToStack ??= GetService<AssignToStackAction>();
+
+        return new SessionPlugin(cacheClient, eventRepository ?? _eventRepository, assignToStack, updateStats, locationPlugin, _serializer, options, Log);
     }
 
     /// <summary>
