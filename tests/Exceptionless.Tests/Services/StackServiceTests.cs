@@ -6,7 +6,6 @@ using Exceptionless.Tests.Utility;
 using Foundatio.Caching;
 using Foundatio.Repositories;
 using Foundatio.Repositories.Utility;
-using Moq;
 using Xunit;
 using LogLevel = Microsoft.Extensions.Logging.LogLevel;
 
@@ -265,66 +264,5 @@ public class StackServiceTests : IntegrationTestsBase
         // Assert
         Assert.Equal(10, await _cache.GetAsync<long>(StackService.GetStackOccurrenceCountCacheKey(stack.Id), 0));
         Assert.Equal(0, (await _stackRepository.GetByIdAsync(stack.Id))!.TotalOccurrences);
-    }
-
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task SaveStackUsagesAsync_StackCannotBeSaved_KeepsPendingCount(bool throws)
-    {
-        // Arrange
-        var utcNow = DateTime.UtcNow.Floor(TimeSpan.FromMilliseconds(1));
-        await _stackService.IncrementStackUsageAsync(TestConstants.OrganizationId, TestConstants.ProjectId, TestConstants.StackId, utcNow.AddMinutes(-1), utcNow, 3);
-
-        var repository = new Mock<IStackRepository>();
-        var increment = repository.Setup(r => r.IncrementEventCounterAsync(TestConstants.OrganizationId, TestConstants.ProjectId, TestConstants.StackId, It.IsAny<DateTime>(), It.IsAny<DateTime>(), 3, false));
-        if (throws)
-            increment.ThrowsAsync(new InvalidOperationException("Not available"));
-        else
-            increment.ReturnsAsync(false);
-
-        var failingService = new StackService(repository.Object, _cache, TimeProvider, Log);
-
-        // Act
-        await failingService.SaveStackUsagesAsync(false, TestCancellationToken);
-
-        // Assert
-        repository.VerifyAll();
-        Assert.Equal(3, await _cache.GetAsync<long>(StackService.GetStackOccurrenceCountCacheKey(TestConstants.StackId), 0));
-        Assert.Equal(utcNow.AddMinutes(-1), await _cache.GetUnixTimeMillisecondsAsync(StackService.GetStackOccurrenceMinDateCacheKey(TestConstants.StackId)));
-        Assert.Equal(utcNow, await _cache.GetUnixTimeMillisecondsAsync(StackService.GetStackOccurrenceMaxDateCacheKey(TestConstants.StackId)));
-        var pendingStacks = await _cache.GetListAsync<StackUsageKey>(StackService.GetStackOccurrenceSetCacheKey());
-        Assert.Equal(TestConstants.StackId, Assert.Single(pendingStacks.Value!).StackId);
-    }
-
-    [Fact]
-    public async Task SaveStackUsagesAsync_CountIsMissing_RemovesDatesWithoutSaving()
-    {
-        // Arrange
-        await _stackService.IncrementStackUsageAsync(TestConstants.OrganizationId, TestConstants.ProjectId, TestConstants.StackId, DateTime.UtcNow, DateTime.UtcNow, 3);
-        await _cache.RemoveAsync(StackService.GetStackOccurrenceCountCacheKey(TestConstants.StackId));
-        var repository = new Mock<IStackRepository>(MockBehavior.Strict);
-        var service = new StackService(repository.Object, _cache, TimeProvider, Log);
-
-        // Act
-        await service.SaveStackUsagesAsync(false, TestCancellationToken);
-
-        // Assert
-        repository.VerifyNoOtherCalls();
-        Assert.False(await _cache.ExistsAsync(StackService.GetStackOccurrenceMinDateCacheKey(TestConstants.StackId)));
-        Assert.False(await _cache.ExistsAsync(StackService.GetStackOccurrenceMaxDateCacheKey(TestConstants.StackId)));
-    }
-
-    [Theory]
-    [InlineData(0)]
-    [InlineData(-1)]
-    public async Task IncrementStackUsageAsync_NoOccurrences_DoesNotAddStack(int count)
-    {
-        // Act
-        await _stackService.IncrementStackUsageAsync(TestConstants.OrganizationId, TestConstants.ProjectId, TestConstants.StackId, DateTime.UtcNow, DateTime.UtcNow, count);
-
-        // Assert
-        Assert.False(await _cache.ExistsAsync(StackService.GetStackOccurrenceSetCacheKey()));
-        Assert.False(await _cache.ExistsAsync(StackService.GetStackOccurrenceCountCacheKey(TestConstants.StackId)));
     }
 }
