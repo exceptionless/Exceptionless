@@ -22,8 +22,12 @@ public sealed class UpdateStatsActionTests : TestWithServices
     {
         _action = GetService<UpdateStatsAction>();
         _cache = GetService<ICacheClient>();
-        _organization = GetService<OrganizationData>().GenerateSampleOrganization(GetService<Core.Billing.BillingManager>(), GetService<Core.Billing.BillingPlans>());
-        _project = GetService<ProjectData>().GenerateSampleProject();
+        var organizationData = GetService<OrganizationData>();
+        var projectData = GetService<ProjectData>();
+        var billingManager = GetService<Core.Billing.BillingManager>();
+        var plans = GetService<Core.Billing.BillingPlans>();
+        _organization = organizationData.GenerateSampleOrganization(billingManager, plans);
+        _project = projectData.GenerateSampleProject();
     }
 
     [Fact]
@@ -89,7 +93,9 @@ public sealed class UpdateStatsActionTests : TestWithServices
         logger.Setup(l => l.BeginScope(It.IsAny<Dictionary<string, object>>())).Throws(new InvalidOperationException("Not available"));
         var loggerFactory = new Mock<ILoggerFactory>();
         loggerFactory.Setup(f => f.CreateLogger(It.IsAny<string>())).Returns(logger.Object);
-        var action = new UpdateStatsAction(GetService<StackService>(), GetService<AppOptions>(), loggerFactory.Object);
+        var stackService = GetService<StackService>();
+        var options = GetService<AppOptions>();
+        var action = new UpdateStatsAction(stackService, options, loggerFactory.Object);
         var context = CreateContext(stack, new DateTimeOffset(2026, 1, 15, 12, 0, 0, TimeSpan.Zero));
 
         // Act
