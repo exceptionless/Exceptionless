@@ -56,8 +56,8 @@ describe('deleting the open saved view', () => {
         client?.clear();
         organization.current = undefined;
         vi.resetAllMocks();
-        // Bits UI defers body-scroll restoration by 24 ms after an overlay unmounts.
-        await new Promise((resolve) => window.setTimeout(resolve, 30));
+        // Bits UI unlocks body scrolling shortly after an overlay unmounts.
+        await vi.waitFor(() => expect(document.body.style.overflow).toBe(''), { interval: 5 });
     });
 
     async function openView(url: string, baseHref?: string): Promise<void> {
