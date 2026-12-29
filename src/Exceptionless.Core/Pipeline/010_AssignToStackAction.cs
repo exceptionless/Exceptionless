@@ -19,6 +19,7 @@ namespace Exceptionless.Core.Pipeline;
 public class AssignToStackAction : EventPipelineActionBase
 {
     private const int MaxConcurrentStackCreations = 10;
+    private static readonly TimeSpan StackLockExpiration = TimeSpan.FromSeconds(5);
     private static readonly string StackTypeName = nameof(Stack);
     private readonly IStackRepository _stackRepository;
     private readonly FormattingPluginManager _formattingPluginManager;
@@ -224,9 +225,17 @@ public class AssignToStackAction : EventPipelineActionBase
     private async Task FindOrCreateStackAsync(EventContext ctx)
     {
         string signatureHash = ctx.SignatureHash!;
+        string lockName = $"new-stack:{ctx.Event.ProjectId}:{signatureHash}";
 
-        // create new stack in distributed lock
-        bool success = await _lockProvider.TryUsingAsync($"new-stack:{ctx.Event.ProjectId}:{signatureHash}", async () =>
+        // Create the new stack in a distributed lock. The lock provider can miss a release when several posts ask for the same lock at once,
+        // and then sleeps for 3 seconds. Creating a stack takes a few milliseconds, so ask again after a short wait.
+        bool success = await _lockProvider.TryUsingAsync(lockName, CreateStackIfMissingAsync, StackLockExpiration, TimeSpan.FromMilliseconds(250))
+            || await _lockProvider.TryUsingAsync(lockName, CreateStackIfMissingAsync, StackLockExpiration, TimeSpan.FromSeconds(10));
+
+        if (!success)
+            ctx.SetError($"Unable to create new stack: project={ctx.Event.ProjectId} signature={signatureHash}");
+
+        async Task CreateStackIfMissingAsync()
         {
             // double check in case another process just created the stack
             var newStack = await _stackRepository.GetStackBySignatureHashAsync(ctx.Event.ProjectId, signatureHash);
@@ -262,10 +271,7 @@ public class AssignToStackAction : EventPipelineActionBase
 
             ctx.Stack = stack;
             await _stackRepository.AddAsync(stack, o => o.Cache());
-        }, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(10));
-
-        if (!success)
-            ctx.SetError($"Unable to create new stack: project={ctx.Event.ProjectId} signature={signatureHash}");
+        }
     }
 
     private sealed class StackInfo

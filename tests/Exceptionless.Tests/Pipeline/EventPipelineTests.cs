@@ -938,7 +938,41 @@ public sealed class EventPipelineTests : IntegrationTestsBase
 
         // Assert
         Assert.All(contexts, c => Assert.StartsWith("Unable to create new stack", c.ErrorMessage, StringComparison.Ordinal));
-        lockProvider.Verify(p => p.TryAcquireAsync(It.IsAny<string>(), It.IsAny<TimeSpan?>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()), Times.Once);
+        lockProvider.Verify(p => p.TryAcquireAsync(It.IsAny<string>(), It.IsAny<TimeSpan?>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()), Times.Exactly(2));
+    }
+
+    [Fact]
+    public async Task ProcessBatchAsync_LockReleaseIsMissed_AsksForLockAgain()
+    {
+        // Arrange
+        var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
+        var project = _projectData.GenerateSampleProject();
+        int attempts = 0;
+        var lockProvider = new Mock<ILockProvider>();
+        lockProvider.Setup(p => p.TryAcquireAsync(It.IsAny<string>(), It.IsAny<TimeSpan?>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
+            .Returns(async (string _, TimeSpan? _, bool _, CancellationToken cancellationToken) =>
+            {
+                if (Interlocked.Increment(ref attempts) > 1)
+                    return Mock.Of<ILock>();
+
+                // The lock is free, but this caller only finds out when it asks again.
+                await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+                return null;
+            });
+        var formatting = GetService<FormattingPluginManager>();
+        var publisher = GetService<IMessagePublisher>();
+        var options = GetService<AppOptions>();
+        var action = new AssignToStackAction(_stackRepository, formatting, publisher, options, lockProvider.Object, Log);
+        var ev = _eventData.GenerateEvent(organizationId: organization.Id, projectId: project.Id, occurrenceDate: TimeProvider.GetUtcNow(), generateTags: false, generateData: false, type: Event.KnownTypes.Log, source: "missed-release");
+        var context = new EventContext(ev, organization, project);
+
+        // Act
+        await action.ProcessBatchAsync([context]);
+
+        // Assert
+        Assert.False(context.HasError, context.ErrorMessage);
+        Assert.True(context.IsNew);
+        Assert.Equal(2, attempts);
     }
 
     [Fact]
