@@ -531,6 +531,30 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
     }
 
     [Fact]
+    public async Task FixDuplicateStacks_MoveTakesMinutes_RenewsTheLockUntilItCompletes()
+    {
+        // Arrange - Elasticsearch moves one event per second, while the clock of the job runs much faster
+        var (target, duplicate) = await AddDuplicateStacksAsync(duplicateEvents: 3, targetEvents: 4);
+        var lockProvider = GetService<ILockProvider>();
+        var job = await CreateJobAsync(_ => Task.FromResult(false), slowMove: true);
+        await using var jobLock = await lockProvider.TryAcquireAsync(nameof(FixDuplicateStacks_MoveTakesMinutes_RenewsTheLockUntilItCompletes), TimeSpan.FromHours(2), TestCancellationToken);
+        TimeProvider.Advance(TimeSpan.Zero);
+
+        // Act
+        var fixTask = job.FixDuplicateStacks(new JobContext(TestCancellationToken, jobLock));
+        while (await Task.WhenAny(fixTask, Task.Delay(20, TestCancellationToken)) != fixTask)
+            TimeProvider.Advance(TimeSpan.FromSeconds(5));
+
+        await fixTask;
+
+        // Assert - The first renewal is not part of the wait
+        Assert.NotNull(jobLock);
+        Assert.True(jobLock.RenewalCount > 1, $"Renewed {jobLock.RenewalCount} times");
+        Assert.Null(await _stackRepository.GetByIdAsync(duplicate.Id));
+        Assert.Equal(7, await _eventRepository.CountAsync(q => q.Stack(target.Id), o => o.ImmediateConsistency()));
+    }
+
+    [Fact]
     public async Task FixDuplicateStacks_EventsKeepArriving_MovesThemAll()
     {
         // Arrange - One event arrives while the others are moved, one just before the duplicate is deleted
@@ -1097,8 +1121,11 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
         Assert.Equal(0, await _eventRepository.CountAsync(o => o.IncludeSoftDeletes().ImmediateConsistency()));
     }
 
-    /// <summary>Creates a job that calls <paramref name="shouldRejectAsync"/> with the path of each request before Elasticsearch gets it.</summary>
-    private async Task<CleanupOrphanedDataJob> CreateJobAsync(Func<string, Task<bool>> shouldRejectAsync)
+    /// <summary>
+    /// Creates a job that calls <paramref name="shouldRejectAsync"/> with the path of each request before Elasticsearch gets it.
+    /// With <paramref name="slowMove"/>, Elasticsearch moves one event per second.
+    /// </summary>
+    private async Task<CleanupOrphanedDataJob> CreateJobAsync(Func<string, Task<bool>> shouldRejectAsync, bool slowMove = false)
     {
         var client = new HttpClient { BaseAddress = _elasticConfiguration.Client.ElasticsearchClientSettings.NodePool.Nodes.First().Uri };
         _disposables.Add(client);
@@ -1112,7 +1139,11 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
                 return;
             }
 
-            using var request = new HttpRequestMessage(new HttpMethod(context.Request.Method), $"{context.Request.Path}{context.Request.QueryString}") { Content = new StreamContent(context.Request.Body) };
+            var query = context.Request.QueryString;
+            if (slowMove && context.Request.Path.Value!.EndsWith("/_update_by_query", StringComparison.Ordinal))
+                query = query.Add("scroll_size", "1").Add("requests_per_second", "1");
+
+            using var request = new HttpRequestMessage(new HttpMethod(context.Request.Method), $"{context.Request.Path}{query}") { Content = new StreamContent(context.Request.Body) };
             foreach (var header in context.Request.Headers.Where(h => h.Key.StartsWith("Content-", StringComparison.OrdinalIgnoreCase)))
                 request.Content.Headers.TryAddWithoutValidation(header.Key, header.Value.ToArray());
             request.Headers.TryAddWithoutValidation("Accept", context.Request.Headers.Accept.ToArray());
