@@ -427,6 +427,27 @@ describe('Stream page', () => {
         expect(rows()).toEqual(['event-1', 'event-2']);
     });
 
+    it('keeps a dismissed upgrade dialog closed while events keep arriving', async () => {
+        // Arrange
+        nextError = { status: 426, title: 'Upgrade your plan' };
+        await renderPage();
+        upgradeRequiredDialog.reset();
+        requests = [];
+
+        // Act
+        for (const id of [3, 4, 5, 6]) {
+            nextError = { status: 426, title: 'Upgrade your plan' };
+            await notify(ChangeType.Added, id);
+            await settle(2000);
+        }
+
+        await settle(NOTIFICATION_DELAY);
+
+        // Assert
+        expect(upgradeRequiredDialog.open).toBe(false);
+        expect(requests).toEqual([]);
+    });
+
     it('requests nothing until the saved view is applied', async () => {
         // Arrange
         shallowRouting.reset('/stream?saved=view-1');

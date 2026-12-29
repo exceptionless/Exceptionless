@@ -325,6 +325,15 @@
 
     const LOAD_DELAY = 5000;
     let steadyLoadInterval: ReturnType<typeof setInterval> | undefined;
+    function loadAfterNotification() {
+        // Another load would get the same answer and open a dismissed upgrade dialog again.
+        if (clientResponse?.status === 426) {
+            return;
+        }
+
+        void loadData();
+    }
+
     const debouncedLoadData = debounce(LOAD_DELAY, () => {
         clearInterval(steadyLoadInterval);
         steadyLoadInterval = undefined;
@@ -335,7 +344,7 @@
             return;
         }
 
-        void loadData();
+        loadAfterNotification();
     });
 
     /** Loads events 5 seconds after the last notification, and every 5 seconds while notifications keep arriving. */
@@ -344,7 +353,7 @@
         debouncedLoadData();
         steadyLoadInterval ??= setInterval(() => {
             if (!client.isLoading) {
-                void loadData();
+                loadAfterNotification();
             }
         }, LOAD_DELAY);
     }
