@@ -9,6 +9,8 @@ using Xunit;
 
 namespace Exceptionless.Tests.Jobs;
 
+[Collection(nameof(JobRegistrationTests))]
+[CollectionDefinition(nameof(JobRegistrationTests), DisableParallelization = true)]
 public sealed class JobRegistrationTests(ITestOutputHelper output) : TestWithLoggingBase(output)
 {
     private static readonly Dictionary<string, string> _schedules = new()
@@ -25,12 +27,6 @@ public sealed class JobRegistrationTests(ITestOutputHelper output) : TestWithLog
         nameof(CloseInactiveSessionsJob), nameof(DailySummaryJob), nameof(EventNotificationsJob), nameof(EventPostsJob), nameof(EventUserDescriptionsJob), nameof(MailMessageJob),
         nameof(MigrationJob), nameof(StackEventCountJob), nameof(StackStatusJob), nameof(WebHooksJob), nameof(WorkItemJob)
     ];
-
-    static JobRegistrationTests()
-    {
-        // The job host reads its settings from the working directory and the environment. Use the same URL as appsettings.yml.
-        Environment.SetEnvironmentVariable("EX_BaseURL", "http://localhost:7110");
-    }
 
     [Fact]
     public void RegisterServices_JobsInProcess_RegistersJobsAndSchedules()
@@ -55,7 +51,7 @@ public sealed class JobRegistrationTests(ITestOutputHelper output) : TestWithLog
     {
         // Arrange
         IServiceCollection? services = null;
-        var builder = Exceptionless.Job.Program.CreateHostBuilder([]).ConfigureServices(s => services = s);
+        var builder = CreateJobHostBuilder().ConfigureServices(s => services = s);
 
         // Act
         using var host = builder.Build();
@@ -79,7 +75,7 @@ public sealed class JobRegistrationTests(ITestOutputHelper output) : TestWithLog
     {
         // Arrange
         IServiceCollection? services = null;
-        var builder = Exceptionless.Job.Program.CreateHostBuilder(arguments.Split(' ')).ConfigureServices(s => services = s);
+        var builder = CreateJobHostBuilder(arguments.Split(' ')).ConfigureServices(s => services = s);
 
         // Act
         using var host = builder.Build();
@@ -88,6 +84,25 @@ public sealed class JobRegistrationTests(ITestOutputHelper output) : TestWithLog
         Assert.NotNull(services);
         Assert.Equal([expectedJob], GetHostedJobs(services));
         Assert.Empty(GetSchedules(services));
+    }
+
+    /// <summary>
+    /// The job host requires a URL and only reads settings from the working directory and the environment, so the variable is set while the builder is created.
+    /// Tests that run in parallel would see it too, so this collection runs on its own.
+    /// </summary>
+    private static IHostBuilder CreateJobHostBuilder(params string[] arguments)
+    {
+        const string variable = "EX_BaseURL";
+        string? previousValue = Environment.GetEnvironmentVariable(variable);
+        Environment.SetEnvironmentVariable(variable, "http://localhost:7110");
+        try
+        {
+            return Exceptionless.Job.Program.CreateHostBuilder(arguments);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(variable, previousValue);
+        }
     }
 
     private static IEnumerable<string> GetHostedJobs(IServiceCollection services)
