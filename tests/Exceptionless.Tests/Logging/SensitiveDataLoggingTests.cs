@@ -154,6 +154,52 @@ public class SensitiveDataLoggingTests
         Assert.DoesNotContain(EnumerateScalarValues(structure), value => ReferenceEquals(value, options));
     }
 
+    [Theory]
+    [InlineData(null, null, "null")]
+    [InlineData("rabbitmq", "amqp://user:secret-canary@rabbit.example.test/vhost", "rabbit.example.test")]
+    [InlineData("redis", "server=redis.example.test:6379,password=secret-canary", "[REDACTED]")]
+    public void ApplySensitiveDataLogging_MessageBusConnectionString_RedactsPassword(string? provider, string? connectionString, string expected)
+    {
+        // Arrange
+        var sink = new CollectingSink();
+        using var logger = new LoggerConfiguration()
+            .ApplySensitiveDataLogging()
+            .WriteTo.Sink(sink)
+            .CreateLogger();
+        var options = new MessageBusOptions { Provider = provider, ConnectionString = connectionString };
+
+        // Act
+        logger.Information("Loaded configuration {@Options}", options);
+
+        // Assert
+        string rendered = sink.Events.Single().Properties["Options"].ToString();
+        Assert.Contains(expected, rendered, StringComparison.Ordinal);
+        Assert.DoesNotContain("secret-canary", rendered, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("https://elastic.example.test:9200/path?pretty=true&password=secret-canary&flag", "https://elastic.example.test:9200/path?pretty=true&password=%5BREDACTED%5D&flag")]
+    [InlineData("https://user:secret-canary@elastic.example.test:9200/?pretty=true", "https://user:[REDACTED]@elastic.example.test:9200/?pretty=true")]
+    [InlineData("https://elastic.example.test:9200/?pretty=true", "https://elastic.example.test:9200/?pretty=true")]
+    public void ApplySensitiveDataLogging_UriWithQueryString_RedactsOnlySecrets(string serverUrl, string expected)
+    {
+        // Arrange
+        var sink = new CollectingSink();
+        using var logger = new LoggerConfiguration()
+            .ApplySensitiveDataLogging()
+            .WriteTo.Sink(sink)
+            .CreateLogger();
+        var options = new ElasticsearchOptions { ServerUrl = serverUrl };
+
+        // Act
+        logger.Information("Loaded configuration {@Options}", options);
+
+        // Assert
+        string rendered = sink.Events.Single().Properties["Options"].ToString();
+        Assert.Contains($"ServerUrl: \"{expected}\"", rendered, StringComparison.Ordinal);
+        Assert.DoesNotContain("secret-canary", rendered, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void ApplySensitiveDataLogging_RedisConnectionStringDriverCannotRead_RedactsWholeValue()
     {
