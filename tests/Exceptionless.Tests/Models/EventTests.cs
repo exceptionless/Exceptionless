@@ -6,8 +6,10 @@ namespace Exceptionless.Tests.Models;
 
 public sealed class EventTests(ITestOutputHelper output) : TestWithLoggingBase(output)
 {
-    [Fact]
-    public void GetHashCode_EqualEvents_ReturnsSameHashCode()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void GetHashCode_EqualEvents_ReturnsSameHashCode(bool hasCollections)
     {
         // Arrange
         var data = new DataDictionary { ["key"] = "value" };
@@ -20,8 +22,8 @@ public sealed class EventTests(ITestOutputHelper output) : TestWithLoggingBase(o
             Geo = "1,2",
             Value = 3,
             Environment = "production",
-            Tags = ["a", "b"],
-            Data = data
+            Tags = hasCollections ? ["a", "b"] : null,
+            Data = hasCollections ? data : null
         };
         var ev = CreateEvent("1");
         var equalEvent = CreateEvent("2");

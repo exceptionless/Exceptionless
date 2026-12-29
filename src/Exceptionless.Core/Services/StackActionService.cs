@@ -2,7 +2,6 @@ using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Repositories;
 using Exceptionless.Core.Utility;
-using Foundatio.Repositories;
 using McSherry.SemanticVersioning;
 
 namespace Exceptionless.Core.Services;

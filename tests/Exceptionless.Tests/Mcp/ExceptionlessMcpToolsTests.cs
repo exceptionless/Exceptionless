@@ -10,14 +10,11 @@ using Exceptionless.Core.Repositories;
 using Exceptionless.Core.Services;
 using Exceptionless.Core.Utility;
 using Exceptionless.Tests.Utility;
-using Exceptionless.Web.Assistant;
 using Exceptionless.Web.Api.Infrastructure;
+using Exceptionless.Web.Assistant;
 using Exceptionless.Web.Mcp;
 using Foundatio.Repositories;
-using Foundatio.Repositories.Extensions;
 using Foundatio.Serializer;
-using Microsoft.AspNetCore.Http;
-using Microsoft.Extensions.Logging;
 using ModelContextProtocol.Server;
 using Xunit;
 

@@ -6,8 +6,6 @@ using Exceptionless.Web.Api.Handlers;
 using Exceptionless.Web.Api.Messages;
 using Exceptionless.Web.Models;
 using Foundatio.Caching;
-using Microsoft.AspNetCore.Http;
-using Microsoft.Extensions.Configuration;
 using Xunit;
 
 namespace Exceptionless.Tests.Api.Handlers;

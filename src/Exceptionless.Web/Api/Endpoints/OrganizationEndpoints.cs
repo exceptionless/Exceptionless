@@ -8,15 +8,15 @@ using Exceptionless.Web.Api.Infrastructure;
 using Exceptionless.Web.Api.Results;
 using Exceptionless.Web.Models;
 using Exceptionless.Web.Utility;
-using Foundatio.Storage;
+using Exceptionless.Web.Utility.OpenApi;
 using Foundatio.Mediator;
+using Foundatio.Storage;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
-using OrganizationMessages = Exceptionless.Web.Api.Messages;
-using Invoice = Exceptionless.Web.Models.Invoice;
-using Exceptionless.Web.Utility.OpenApi;
 using HttpIResult = Microsoft.AspNetCore.Http.IResult;
 using HttpResults = Microsoft.AspNetCore.Http.Results;
+using Invoice = Exceptionless.Web.Models.Invoice;
+using OrganizationMessages = Exceptionless.Web.Api.Messages;
 
 namespace Exceptionless.Web.Api.Endpoints;
 
@@ -33,8 +33,10 @@ public static class OrganizationEndpoints
             => (await mediator.InvokeAsync<Result<IReadOnlyCollection<ViewOrganization>>>(new OrganizationMessages.GetOrganizations(filter, mode, httpContext))).ToHttpResult(resultMapper))
         .Produces<IReadOnlyCollection<ViewOrganization>>()
         .WithSummary("Get all")
-        .WithMetadata(new EndpointDocumentation {
-            ParameterDescriptions = new() {
+        .WithMetadata(new EndpointDocumentation
+        {
+            ParameterDescriptions = new()
+            {
                 ["filter"] = "A filter that controls what data is returned from the server.",
                 ["mode"] = "If no mode is set then a lightweight organization object will be returned. If the mode is set to stats than the fully populated object will be returned.",
             }
@@ -58,12 +60,15 @@ public static class OrganizationEndpoints
         .Produces<ViewOrganization>()
         .ProducesProblem(StatusCodes.Status404NotFound)
         .WithSummary("Get by id")
-        .WithMetadata(new EndpointDocumentation {
-            ParameterDescriptions = new() {
+        .WithMetadata(new EndpointDocumentation
+        {
+            ParameterDescriptions = new()
+            {
                 ["id"] = "The identifier of the organization.",
                 ["mode"] = "If no mode is set then the a lightweight organization object will be returned. If the mode is set to stats than the fully populated object will be returned.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["404"] = "The organization could not be found.",
             }
         });
@@ -77,9 +82,11 @@ public static class OrganizationEndpoints
         .ProducesProblem(StatusCodes.Status400BadRequest)
         .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
         .WithSummary("Create")
-        .WithMetadata(new EndpointDocumentation {
+        .WithMetadata(new EndpointDocumentation
+        {
             RequestBodyDescription = "The organization.",
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["201"] = "Created",
                 ["400"] = "An error occurred while creating the organization.",
             }
@@ -98,13 +105,16 @@ public static class OrganizationEndpoints
         .ProducesProblem(StatusCodes.Status404NotFound)
         .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
         .WithSummary("Update")
-        .WithMetadata(new EndpointDocumentation {
+        .WithMetadata(new EndpointDocumentation
+        {
             RequestBodyRequired = true,
             RequestBodyDescription = "The changes",
-            ParameterDescriptions = new() {
+            ParameterDescriptions = new()
+            {
                 ["id"] = "The identifier of the organization.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["400"] = "An error occurred while updating the organization.",
                 ["404"] = "The organization could not be found.",
             }
@@ -123,13 +133,16 @@ public static class OrganizationEndpoints
         .ProducesProblem(StatusCodes.Status404NotFound)
         .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
         .WithSummary("Update")
-        .WithMetadata(new EndpointDocumentation {
+        .WithMetadata(new EndpointDocumentation
+        {
             RequestBodyRequired = true,
             RequestBodyDescription = "The changes",
-            ParameterDescriptions = new() {
+            ParameterDescriptions = new()
+            {
                 ["id"] = "The identifier of the organization.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["400"] = "An error occurred while updating the organization.",
                 ["404"] = "The organization could not be found.",
             }
@@ -145,11 +158,14 @@ public static class OrganizationEndpoints
             new RequestSizeLimitAttribute(ProfileImageStorage.MaxRequestBodySize),
             new RequestFormLimitsAttribute { MultipartBodyLengthLimit = ProfileImageStorage.MaxRequestBodySize })
         .WithSummary("Upload icon")
-        .WithMetadata(new EndpointDocumentation {
-            ParameterDescriptions = new() {
+        .WithMetadata(new EndpointDocumentation
+        {
+            ParameterDescriptions = new()
+            {
                 ["id"] = "The identifier of the organization.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["404"] = "The organization could not be found.",
                 ["422"] = "The image file is invalid.",
             }
@@ -160,11 +176,14 @@ public static class OrganizationEndpoints
         .Produces<ViewOrganization>()
         .ProducesProblem(StatusCodes.Status404NotFound)
         .WithSummary("Remove icon")
-        .WithMetadata(new EndpointDocumentation {
-            ParameterDescriptions = new() {
+        .WithMetadata(new EndpointDocumentation
+        {
+            ParameterDescriptions = new()
+            {
                 ["id"] = "The identifier of the organization.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["404"] = "The organization could not be found.",
             }
         });
@@ -175,12 +194,15 @@ public static class OrganizationEndpoints
         .Produces(StatusCodes.Status200OK)
         .ProducesProblem(StatusCodes.Status404NotFound)
         .WithSummary("Get icon")
-        .WithMetadata(new EndpointDocumentation {
-            ParameterDescriptions = new() {
+        .WithMetadata(new EndpointDocumentation
+        {
+            ParameterDescriptions = new()
+            {
                 ["id"] = "The identifier of the organization.",
                 ["fileName"] = "The icon file name.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["404"] = "The icon could not be found.",
             }
         });
@@ -192,11 +214,14 @@ public static class OrganizationEndpoints
         .ProducesProblem(StatusCodes.Status404NotFound)
         .ProducesProblem(StatusCodes.Status500InternalServerError)
         .WithSummary("Remove")
-        .WithMetadata(new EndpointDocumentation {
-            ParameterDescriptions = new() {
+        .WithMetadata(new EndpointDocumentation
+        {
+            ParameterDescriptions = new()
+            {
                 ["ids"] = "A comma-delimited list of organization identifiers.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["202"] = "Accepted",
                 ["400"] = "One or more validation errors occurred.",
                 ["404"] = "One or more organizations were not found.",
@@ -209,11 +234,14 @@ public static class OrganizationEndpoints
         .Produces<Invoice>()
         .ProducesProblem(StatusCodes.Status404NotFound)
         .WithSummary("Get invoice")
-        .WithMetadata(new EndpointDocumentation {
-            ParameterDescriptions = new() {
+        .WithMetadata(new EndpointDocumentation
+        {
+            ParameterDescriptions = new()
+            {
                 ["id"] = "The identifier of the invoice.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["404"] = "The invoice was not found.",
             }
         });
@@ -223,14 +251,17 @@ public static class OrganizationEndpoints
         .Produces<IReadOnlyCollection<InvoiceGridModel>>()
         .ProducesProblem(StatusCodes.Status404NotFound)
         .WithSummary("Get invoices")
-        .WithMetadata(new EndpointDocumentation {
-            ParameterDescriptions = new() {
+        .WithMetadata(new EndpointDocumentation
+        {
+            ParameterDescriptions = new()
+            {
                 ["id"] = "The identifier of the organization.",
                 ["before"] = "A cursor for use in pagination. before is an object ID that defines your place in the list. For instance, if you make a list request and receive 100 objects, starting with obj_bar, your subsequent call can include before=obj_bar in order to fetch the previous page of the list.",
                 ["after"] = "A cursor for use in pagination. after is an object ID that defines your place in the list. For instance, if you make a list request and receive 100 objects, ending with obj_foo, your subsequent call can include after=obj_foo in order to fetch the next page of the list.",
                 ["limit"] = "A limit on the number of objects to be returned. Limit can range between 1 and 100 items.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["404"] = "The organization was not found.",
             }
         });
@@ -241,11 +272,14 @@ public static class OrganizationEndpoints
         .ProducesProblem(StatusCodes.Status404NotFound)
         .WithSummary("Get plans")
         .WithDescription("Gets available plans for a specific organization.")
-        .WithMetadata(new EndpointDocumentation {
-            ParameterDescriptions = new() {
+        .WithMetadata(new EndpointDocumentation
+        {
+            ParameterDescriptions = new()
+            {
                 ["id"] = "The identifier of the organization.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["404"] = "The organization was not found.",
             }
         });
@@ -263,16 +297,19 @@ public static class OrganizationEndpoints
         .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
         .WithSummary("Change plan")
         .WithDescription("Upgrades or downgrades the organization's plan. Accepts parameters via JSON body (preferred) or query string (legacy).")
-        .WithMetadata(new EndpointDocumentation {
+        .WithMetadata(new EndpointDocumentation
+        {
             RequestBodyDescription = "The plan change request (JSON body).",
-            ParameterDescriptions = new() {
+            ParameterDescriptions = new()
+            {
                 ["id"] = "The identifier of the organization.",
                 ["planId"] = "Legacy query parameter: the plan identifier.",
                 ["stripeToken"] = "Legacy query parameter: the Stripe token.",
                 ["last4"] = "Legacy query parameter: last four digits of the card.",
                 ["couponId"] = "Legacy query parameter: the coupon identifier.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["404"] = "The organization was not found.",
             }
         });
@@ -285,12 +322,15 @@ public static class OrganizationEndpoints
         .ProducesProblem(StatusCodes.Status426UpgradeRequired)
         .ProducesProblem(StatusCodes.Status429TooManyRequests)
         .WithSummary("Add user")
-        .WithMetadata(new EndpointDocumentation {
-            ParameterDescriptions = new() {
+        .WithMetadata(new EndpointDocumentation
+        {
+            ParameterDescriptions = new()
+            {
                 ["id"] = "The identifier of the organization.",
                 ["email"] = "The email address of the user you wish to add to your organization.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["403"] = "Please verify your email address before inviting users.",
                 ["404"] = "The organization was not found.",
                 ["426"] = "Please upgrade your plan to add an additional user.",
@@ -304,12 +344,15 @@ public static class OrganizationEndpoints
         .ProducesProblem(StatusCodes.Status400BadRequest)
         .ProducesProblem(StatusCodes.Status404NotFound)
         .WithSummary("Remove user")
-        .WithMetadata(new EndpointDocumentation {
-            ParameterDescriptions = new() {
+        .WithMetadata(new EndpointDocumentation
+        {
+            ParameterDescriptions = new()
+            {
                 ["id"] = "The identifier of the organization.",
                 ["email"] = "The email address of the user you wish to remove from your organization.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["400"] = "The error occurred while removing the user from your organization",
                 ["404"] = "The organization was not found.",
             }
@@ -342,13 +385,16 @@ public static class OrganizationEndpoints
         .ProducesProblem(StatusCodes.Status400BadRequest)
         .ProducesProblem(StatusCodes.Status404NotFound)
         .WithSummary("Add custom data")
-        .WithMetadata(new EndpointDocumentation {
+        .WithMetadata(new EndpointDocumentation
+        {
             RequestBodyDescription = "Any string value.",
-            ParameterDescriptions = new() {
+            ParameterDescriptions = new()
+            {
                 ["id"] = "The identifier of the organization.",
                 ["key"] = "The key name of the data object.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["404"] = "The organization was not found.",
             }
         });
@@ -358,12 +404,15 @@ public static class OrganizationEndpoints
         .Produces(StatusCodes.Status200OK)
         .ProducesProblem(StatusCodes.Status404NotFound)
         .WithSummary("Remove custom data")
-        .WithMetadata(new EndpointDocumentation {
-            ParameterDescriptions = new() {
+        .WithMetadata(new EndpointDocumentation
+        {
+            ParameterDescriptions = new()
+            {
                 ["id"] = "The identifier of the organization.",
                 ["key"] = "The key name of the data object.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["404"] = "The organization was not found.",
             }
         });

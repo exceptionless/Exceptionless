@@ -13,7 +13,6 @@ using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using OpenTelemetry;
 using Serilog;
 using Serilog.Events;
-using Serilog.Sinks.Exceptionless;
 
 namespace Exceptionless.Job;
 
