@@ -65,7 +65,9 @@ A few things follow from this:
   in one stack; filter by [environment](/docs/environments/) to tell them apart.
 - The signature is set when the event is processed. Changing a stacking setting affects new events only; existing events
   stay in the stacks they joined, and a change can start new stacks for errors you already have.
-  With platform-aware stacking, those keep the status of the old stack for 30 days after the change.
+  With platform-aware stacking, a new stack takes over the status of the old one if the error happens again within 30
+  days of the change. Exceptionless remembers a project's last five settings for this, so after more changes than that an
+  older stack may not be found. A status that was taken over doesn't expire.
 - The stack title comes from the event that created the stack.
 
 ## Signatures by event type
