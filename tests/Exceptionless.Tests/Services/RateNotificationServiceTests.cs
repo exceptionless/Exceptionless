@@ -120,8 +120,10 @@ public sealed class RateNotificationServiceTests : TestWithServices
         Assert.Equal(expectedUserIds, (await DequeueAllAsync()).Select(workItem => workItem.UserId));
     }
 
-    [Fact]
-    public async Task ProcessEventsAsync_WorkItemLost_QueuesAgainWhileStillDue()
+    [Theory]
+    [InlineData(5, 12)]
+    [InlineData(7)]
+    public async Task ProcessEventsAsync_WorkItemLost_QueuesAgainOnlyWhileTheBurstIsInTheWindow(int minutesSinceBurst, params int[] expectedEventCounts)
     {
         // Arrange
         AddRules(UserId, _rule);
@@ -129,14 +131,14 @@ public sealed class RateNotificationServiceTests : TestWithServices
         await SendAsync(errors: 10);
         await SendAsync(errors: 1);
         var lostWorkItems = await DequeueAllAsync();
-        TimeProvider.Advance(TimeSpan.FromMinutes(5));
+        TimeProvider.Advance(TimeSpan.FromMinutes(minutesSinceBurst));
 
         // Act
         await SendAsync(errors: 1);
 
         // Assert
         Assert.Equal(10, Assert.Single(lostWorkItems).EventCount);
-        Assert.Equal(12, Assert.Single(await DequeueAllAsync()).EventCount);
+        Assert.Equal(expectedEventCounts, (await DequeueAllAsync()).Select(workItem => (int)workItem.EventCount));
     }
 
     [Fact]
