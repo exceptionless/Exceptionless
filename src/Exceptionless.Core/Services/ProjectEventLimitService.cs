@@ -15,6 +15,7 @@ namespace Exceptionless.Core.Services;
 /// together. A worker therefore reserves events before it saves them. The month's accepted events and open reservations
 /// are one cache value that is only replaced when it has not changed, so every worker sees every other reservation.
 /// The value is rebuilt from usage when it is missing. Projects without a limit never touch the cache.
+/// Events count in the month they are saved in, so a new month starts with the reservations that are still open.
 /// </remarks>
 public class ProjectEventLimitService(UsageService usageService, ICacheClient cacheClient, ITextSerializer serializer, TimeProvider timeProvider)
 {
@@ -70,7 +71,7 @@ public class ProjectEventLimitService(UsageService usageService, ICacheClient ca
     }
 
     /// <summary>
-    /// Forgets the current month's state. Call this when a limit is added, because events are not tracked without one.
+    /// Forgets the project's state. Call this when a limit is added, because events are not tracked without one.
     /// </summary>
     public Task ResetAsync(Project project)
     {
@@ -85,9 +86,14 @@ public class ProjectEventLimitService(UsageService usageService, ICacheClient ca
         while (true)
         {
             var current = await cacheClient.GetAsync<string>(key);
-            var state = current.HasValue ? serializer.Deserialize<LimitState>(current.Value)! : await CreateStateAsync(project);
+            var state = current.HasValue ? serializer.Deserialize<LimitState>(current.Value) : null;
 
+            // A worker whose clock is behind keeps using a month that another worker already started.
             var utcNow = timeProvider.GetUtcNow().UtcDateTime;
+            var monthUtc = utcNow.StartOfMonth();
+            if (state is null || state.MonthUtc < monthUtc)
+                state = await CreateStateAsync(project, monthUtc, state?.Reservations ?? []);
+
             state.Reservations.RemoveAll(r => String.Equals(r.PostId, postId, StringComparison.Ordinal) || r.ExpiresUtc.IsBeforeOrEqual(utcNow));
             update(state);
 
@@ -104,19 +110,20 @@ public class ProjectEventLimitService(UsageService usageService, ICacheClient ca
         }
     }
 
-    private async Task<LimitState> CreateStateAsync(Project project)
+    private async Task<LimitState> CreateStateAsync(Project project, DateTime monthUtc, List<Reservation> reservations)
     {
         var usage = await usageService.GetUsageAsync(project.OrganizationId, project.Id);
-        return new LimitState { Accepted = usage.CurrentUsage.Total };
+        return new LimitState { MonthUtc = monthUtc, Accepted = usage.CurrentUsage.Total, Reservations = reservations };
     }
 
-    private string GetStateKey(Project project)
+    private static string GetStateKey(Project project)
     {
-        return $"usage:project-limit:{timeProvider.GetUtcNow():yyyyMM}:{project.Id}";
+        return $"usage:project-limit:{project.Id}";
     }
 
     private sealed record LimitState
     {
+        public DateTime MonthUtc { get; init; }
         public int Accepted { get; set; }
         public List<Reservation> Reservations { get; init; } = [];
     }

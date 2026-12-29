@@ -172,6 +172,27 @@ public sealed class ProjectEventLimitServiceTests : IntegrationTestsBase
         Assert.Equal(8, reserved);
     }
 
+    [Fact]
+    public async Task ReserveAsync_PostFromLastMonthIsStillInProgress_KeepsItsReservation()
+    {
+        // Arrange
+        TimeProvider.SetUtcNow(new DateTime(2015, 2, 28, 23, 58, 0, DateTimeKind.Utc));
+        var project = await CreateProjectAsync(maxEventsPerMonth: 10);
+        await SaveEventsAsync(project, "february", 8);
+        await _projectEventLimitService.ReserveAsync(project, "midnight", 2);
+
+        // Act
+        TimeProvider.Advance(TimeSpan.FromMinutes(3));
+        int whileInProgress = await _projectEventLimitService.ReserveAsync(project, "march", 10);
+        await _projectEventLimitService.CompleteAsync(project, "march", whileInProgress);
+        await _projectEventLimitService.CompleteAsync(project, "midnight", 2);
+        int afterCompletion = await _projectEventLimitService.ReserveAsync(project, "next", 10);
+
+        // Assert
+        Assert.Equal(8, whileInProgress);
+        Assert.Equal(0, afterCompletion);
+    }
+
     [Theory]
     [InlineData(13)]
     [InlineData(28)] // The month is over when its usage is saved.
