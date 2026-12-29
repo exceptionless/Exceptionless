@@ -232,7 +232,8 @@ public class EventPostJobTests : IntegrationTestsBase
         // Arrange
         await SetProjectEventLimitAsync(2);
         await EnqueueEventPostAsync(Enumerable.Range(0, 3).Select(_ => GenerateEvent(type: Event.KnownTypes.Log)).ToList());
-        var failingJob = CreateJob(new FailingPipeline(GetService<IServiceProvider>(), _options, Log) { ThrowException = throwException });
+        var serviceProvider = GetService<IServiceProvider>();
+        var failingJob = CreateJob(new FailingPipeline(serviceProvider, _options, Log) { ThrowException = throwException });
 
         // Act
         await failingJob.RunAsync(TestCancellationToken);
@@ -256,8 +257,9 @@ public class EventPostJobTests : IntegrationTestsBase
         await EnqueueEventPostAsync(Enumerable.Range(0, 3).Select(_ => GenerateEvent(type: Event.KnownTypes.Log)).ToList());
         await EnqueueEventPostAsync(GenerateEvent(type: Event.KnownTypes.Log));
         var cacheClient = GetService<ICacheClient>();
-        string limitStateKey = $"usage:project-limit:{TimeProvider.GetUtcNow():yyyyMM}:{TestConstants.ProjectId}";
-        var job = CreateJob(new UnavailableLimitStatePipeline(GetService<IServiceProvider>(), _options, Log, cacheClient, limitStateKey, throwException));
+        var serviceProvider = GetService<IServiceProvider>();
+        string limitStateKey = $"usage:project-limit:{TestConstants.ProjectId}";
+        var job = CreateJob(new UnavailableLimitStatePipeline(serviceProvider, _options, Log, cacheClient, limitStateKey, throwException));
 
         // Act
         await job.RunAsync(TestCancellationToken);
@@ -329,8 +331,12 @@ public class EventPostJobTests : IntegrationTestsBase
 
     private EventPostsJob CreateJob(EventPipeline pipeline)
     {
-        return new EventPostsJob(_eventQueue, _eventPostService, GetService<EventParserPluginManager>(), pipeline, _usageService, GetService<ProjectEventLimitService>(),
-            _organizationRepository, _projectRepository, _serializer, _options, TimeProvider, GetService<IResiliencePolicyProvider>(), Log);
+        var eventParserPluginManager = GetService<EventParserPluginManager>();
+        var projectEventLimitService = GetService<ProjectEventLimitService>();
+        var resiliencePolicyProvider = GetService<IResiliencePolicyProvider>();
+
+        return new EventPostsJob(_eventQueue, _eventPostService, eventParserPluginManager, pipeline, _usageService, projectEventLimitService,
+            _organizationRepository, _projectRepository, _serializer, _options, TimeProvider, resiliencePolicyProvider, Log);
     }
 
     private async Task SetProjectEventLimitAsync(int maxEventsPerMonth)
