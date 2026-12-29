@@ -2298,6 +2298,7 @@ public sealed class SavedViewEndpointTests : IntegrationTestsBase
                 UpdatedUtc = DateTime.UtcNow
             });
         }
+
         await _savedViewRepository.AddAsync(filters, o => o.ImmediateConsistency());
 
         // Act - try to add one more

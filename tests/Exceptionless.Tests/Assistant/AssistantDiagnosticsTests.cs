@@ -232,6 +232,7 @@ public sealed class AssistantDiagnosticsTests
             {
                 deadline.Cancel();
             }
+
             provider.RecordException(new OperationCanceledException("private cancellation detail"));
         }
 

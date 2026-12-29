@@ -38,6 +38,7 @@ public class RawRequestBodyFormatter : InputFormatter
                 return await InputFormatterResult.SuccessAsync(content);
             }
         }
+
         if (contentType == "application/octet-stream")
         {
             using (var ms = new MemoryStream(2048))

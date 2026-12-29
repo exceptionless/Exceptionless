@@ -347,6 +347,7 @@ public sealed class AssistantUsageServiceTests : TestWithLoggingBase
         {
             providerRequest.MarkAccepted();
         }
+
         var usage = await service.GetMonthlyUsageAsync("organization-id");
 
         Assert.Equal(1_000, usage.PromptTokens);
@@ -386,6 +387,7 @@ public sealed class AssistantUsageServiceTests : TestWithLoggingBase
         await using (await service.StartProviderRequestAsync("organization-id", providerInputCharacters: 1_000))
         {
         }
+
         var usage = await service.GetMonthlyUsageAsync("organization-id");
 
         Assert.Equal(0, usage.PromptTokens);
