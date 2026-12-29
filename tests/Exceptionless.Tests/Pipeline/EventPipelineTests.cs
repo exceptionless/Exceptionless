@@ -22,6 +22,7 @@ using Exceptionless.Core.Validation;
 using Exceptionless.DateTimeExtensions;
 using Exceptionless.Tests.Utility;
 using Foundatio.Caching;
+using Foundatio.Jobs;
 using Foundatio.Lock;
 using Foundatio.Messaging;
 using Foundatio.Queues;
@@ -378,15 +379,19 @@ public sealed class EventPipelineTests : IntegrationTestsBase
         Assert.Equal("valid-session", Assert.Single(results.Documents, e => e.IsSessionStart()).GetSessionId());
     }
 
-    [Fact]
-    public async Task EventBatchProcessingAsync_OnlySomeStartEventsAreSavedTogether_CreatesOneStartEventPerSession()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task EventBatchProcessingAsync_OnlySomeStartEventsAreSavedTogether_CreatesOneStartEventPerSession(bool canReadSavedEvents)
     {
         // Arrange
         var startDate = DateTimeOffset.Now.Subtract(TimeSpan.FromMinutes(5));
         var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
         var project = _projectData.GenerateSampleProject();
         var repository = DispatchProxy.Create<IEventRepository, PartialAddProxy>();
-        ((PartialAddProxy)(object)repository).Inner = _eventRepository;
+        var proxy = (PartialAddProxy)(object)repository;
+        proxy.Inner = _eventRepository;
+        proxy.CanReadSavedEvents = canReadSavedEvents;
         var plugin = CreateSessionPlugin(repository);
         List<EventContext> CreateContexts(DateTimeOffset date) =>
         [
@@ -440,8 +445,10 @@ public sealed class EventPipelineTests : IntegrationTestsBase
         Assert.Equal((sessionIds[^1], 10m), (sessionStart.GetSessionId(), sessionStart.Value));
     }
 
-    [Fact]
-    public async Task EventBatchProcessingAsync_StackOfNewSessionCannotBeLoaded_UpdatesExistingSession()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task EventBatchProcessingAsync_StackOfNewSessionCannotBeAssigned_UpdatesExistingSession(bool isLocked)
     {
         // Arrange
         var startDate = DateTimeOffset.Now.Subtract(TimeSpan.FromMinutes(5));
@@ -450,14 +457,7 @@ public sealed class EventPipelineTests : IntegrationTestsBase
         await _pipeline.RunAsync(GenerateEvent(startDate, sessionId: "existing-session"), organization, project);
         await RefreshDataAsync();
 
-        var stackRepository = new Mock<IStackRepository>();
-        stackRepository.Setup(r => r.GetStackBySignatureHashAsync(project.Id, It.IsAny<string>())).ThrowsAsync(new DocumentException("Elasticsearch is not available"));
-        var formatting = GetService<FormattingPluginManager>();
-        var publisher = GetService<IMessagePublisher>();
-        var options = GetService<AppOptions>();
-        var lockProvider = GetService<ILockProvider>();
-        var assignToStack = new AssignToStackAction(stackRepository.Object, formatting, publisher, options, lockProvider, Log);
-        var plugin = CreateSessionPlugin(assignToStack: assignToStack);
+        var plugin = CreateSessionPlugin(assignToStack: CreateFailingAssignToStackAction(isLocked));
 
         // Act
         await plugin.EventBatchProcessingAsync([
@@ -470,6 +470,57 @@ public sealed class EventPipelineTests : IntegrationTestsBase
         var results = await _eventRepository.GetAllAsync(o => o.PageLimit(10));
         var sessionStart = Assert.Single(results.Documents, e => e.IsSessionStart());
         Assert.Equal(("existing-session", 10m), (sessionStart.GetSessionId(), sessionStart.Value));
+    }
+
+    [Fact]
+    public async Task EventBatchProcessingAsync_AutomaticSessionCannotBeStarted_NextEventStartsSession()
+    {
+        // Arrange
+        var startDate = DateTimeOffset.Now.Subtract(TimeSpan.FromMinutes(5));
+        var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
+        var project = _projectData.GenerateSampleProject();
+        var firstContext = new EventContext(GenerateEvent(startDate, "user@example.com"), organization, project);
+        var nextContext = new EventContext(GenerateEvent(startDate.AddSeconds(10), "user@example.com"), organization, project);
+
+        // Act
+        await CreateSessionPlugin(assignToStack: CreateFailingAssignToStackAction(isLocked: false)).EventBatchProcessingAsync([firstContext]);
+        await CreateSessionPlugin().EventBatchProcessingAsync([nextContext]);
+        await RefreshDataAsync();
+
+        // Assert
+        Assert.NotEqual(firstContext.Event.GetSessionId(), nextContext.Event.GetSessionId());
+        var results = await _eventRepository.GetAllAsync();
+        Assert.Equal(nextContext.Event.GetSessionId(), Assert.Single(results.Documents).GetSessionId());
+    }
+
+    [Fact]
+    public async Task EventBatchProcessingAsync_LocationCannotBeQueued_CreatesOneStartEvent()
+    {
+        // Arrange
+        var startDate = DateTimeOffset.Now.Subtract(TimeSpan.FromMinutes(5));
+        var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
+        organization.HasPremiumFeatures = true;
+        var project = _projectData.GenerateSampleProject();
+        var firstEvent = GenerateEvent(startDate, sessionId: "located-session");
+        firstEvent.Geo = "12.34,-56.78";
+        var workItemQueue = GetService<IQueue<WorkItemData>>();
+        int attempts = 0;
+        using var handler = workItemQueue.Enqueuing.AddSyncHandler((_, _) =>
+        {
+            attempts++;
+            throw new InvalidOperationException("The queue is not available");
+        });
+        var plugin = CreateSessionPlugin();
+
+        // Act
+        await plugin.EventBatchProcessingAsync([new EventContext(firstEvent, organization, project)]);
+        await plugin.EventBatchProcessingAsync([new EventContext(GenerateEvent(startDate.AddSeconds(10), sessionId: "located-session"), organization, project)]);
+        await RefreshDataAsync();
+
+        // Assert
+        Assert.Equal(1, attempts);
+        var results = await _eventRepository.GetAllAsync();
+        Assert.Equal(10m, Assert.Single(results.Documents).Value);
     }
 
     [Fact]
@@ -544,6 +595,29 @@ public sealed class EventPipelineTests : IntegrationTestsBase
     }
 
     /// <summary>
+    /// Fails to assign a stack, either for all events because Elasticsearch is not available or for each event because its stack is locked.
+    /// </summary>
+    private AssignToStackAction CreateFailingAssignToStackAction(bool isLocked)
+    {
+        var stackRepository = new Mock<IStackRepository>();
+        if (!isLocked)
+            stackRepository.Setup(r => r.GetStackBySignatureHashAsync(It.IsAny<string>(), It.IsAny<string>())).ThrowsAsync(new DocumentException("Elasticsearch is not available"));
+
+        var formatting = GetService<FormattingPluginManager>();
+        var publisher = GetService<IMessagePublisher>();
+        var options = GetService<AppOptions>();
+        var lockProvider = GetService<ILockProvider>();
+        if (isLocked)
+        {
+            var busyLockProvider = new Mock<ILockProvider>();
+            busyLockProvider.Setup(p => p.AcquireAsync(It.IsAny<string>(), It.IsAny<TimeSpan?>(), It.IsAny<bool>(), It.IsAny<CancellationToken>())).ThrowsAsync(new LockAcquisitionTimeoutException("new-stack"));
+            lockProvider = busyLockProvider.Object;
+        }
+
+        return new AssignToStackAction(stackRepository.Object, formatting, publisher, options, lockProvider, Log);
+    }
+
+    /// <summary>
     /// Saves session activity and then fails, like a bulk request that fails for another item.
     /// </summary>
     private class FailAfterUpdateProxy : DispatchProxy
@@ -572,6 +646,7 @@ public sealed class EventPipelineTests : IntegrationTestsBase
         public Func<IEnumerable<PersistentEvent>, IEnumerable<PersistentEvent>> SelectSavedTogether { get; set; } = events => events.Take(1);
         public Func<PersistentEvent, bool> IsSaved { get; set; } = _ => true;
         public Exception SaveError { get; set; } = null!;
+        public bool CanReadSavedEvents { get; set; } = true;
 
         protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
         {
@@ -580,6 +655,9 @@ public sealed class EventPipelineTests : IntegrationTestsBase
 
             if (String.Equals(targetMethod.Name, nameof(IEventRepository.AddAsync), StringComparison.Ordinal) && args![0] is PersistentEvent ev && !IsSaved(ev))
                 return Task.FromException<PersistentEvent>(SaveError);
+
+            if (!CanReadSavedEvents && String.Equals(targetMethod.Name, nameof(IEventRepository.GetByIdsAsync), StringComparison.Ordinal))
+                throw new DocumentException("Elasticsearch is not available");
 
             return targetMethod.Invoke(Inner, args);
         }

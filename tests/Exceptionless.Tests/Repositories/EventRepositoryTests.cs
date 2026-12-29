@@ -357,4 +357,26 @@ public sealed class EventRepositoryTests : IntegrationTestsBase
         Assert.Empty(result.UpdatedIds);
         Assert.Empty(result.UnreadableIds);
     }
+
+    [Fact]
+    public async Task UpdateSessionStartLastActivityAsync_EventIsMissingFromFirstRead_UpdatesEvent()
+    {
+        // Arrange
+        var events = Enumerable.Range(0, 2).Select(_ => _eventData.GenerateEvent(TestConstants.OrganizationId, TestConstants.ProjectId, TestConstants.StackId2, occurrenceDate: DateTimeOffset.UtcNow.AddMinutes(-10), type: Event.KnownTypes.Session, generateData: false, value: 0)).ToList();
+        events[1].Id = ObjectId.GenerateNewId(events[1].Date.UtcDateTime).ToString();
+        await _repository.AddAsync(events[0], o => o.ImmediateConsistency());
+        using var handler = Assert.IsType<EventRepository>(_repository).BeforeGet.AddHandler(async (_, args) =>
+        {
+            // The second event only exists once it is read on its own.
+            if (args.Ids.Count is 1)
+                await _repository.AddAsync(events[1], o => o.ImmediateConsistency());
+        });
+
+        // Act
+        var result = await _repository.UpdateSessionStartLastActivityAsync(events.Select(ev => new SessionStartActivity(ev.Id, ev.Date.UtcDateTime.AddMinutes(1), false)).ToList());
+
+        // Assert
+        Assert.Equal(events.Select(ev => ev.Id).Order(StringComparer.Ordinal), result.UpdatedIds.Order(StringComparer.Ordinal));
+        Assert.Empty(result.UnreadableIds);
+    }
 }
