@@ -87,6 +87,30 @@ public sealed class SseConnectionManagerTests : TestWithServices
     }
 
     [Fact]
+    public async Task Close_ClientStopsReading_AbortsOnlyThatStream()
+    {
+        // Arrange
+        int stalledAborts = 0;
+        int healthyAborts = 0;
+        await using var stalled = _connectionManager.StreamAsync(UserId, [OrganizationId], DateTimeOffset.MaxValue, () => Task.FromResult(true), () => stalledAborts++, TestCancellationToken).GetAsyncEnumerator(TestCancellationToken);
+        await using var healthy = _connectionManager.StreamAsync(UserId, [OrganizationId], DateTimeOffset.MaxValue, () => Task.FromResult(true), () => healthyAborts++, TestCancellationToken).GetAsyncEnumerator(TestCancellationToken);
+        await stalled.MoveNextAsync();
+        await healthy.MoveNextAsync();
+
+        // Act
+        foreach (string connectionId in await _connectionMapping.GetUserIdConnectionsAsync(UserId))
+            _connectionManager.Close(connectionId);
+
+        bool healthyHasMore = await healthy.MoveNextAsync();
+        _time.Advance(SseConnectionManager.CloseTimeout);
+
+        // Assert
+        Assert.False(healthyHasMore);
+        Assert.Equal(1, stalledAborts);
+        Assert.Equal(0, healthyAborts);
+    }
+
+    [Fact]
     public async Task Send_ClientStopsReading_AbortsAndEndsOnlyThatStream()
     {
         // Arrange

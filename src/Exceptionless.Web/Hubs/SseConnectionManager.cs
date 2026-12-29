@@ -14,6 +14,7 @@ public sealed class SseConnectionManager : IDisposable
 {
     internal const string KeepAliveMessage = "{}";
     internal const int MaxPendingMessages = 1000;
+    internal static readonly TimeSpan CloseTimeout = TimeSpan.FromSeconds(1);
     internal static readonly TimeSpan KeepAliveInterval = TimeSpan.FromSeconds(15);
 
     private readonly ConcurrentDictionary<string, Connection> _connections = new();
@@ -51,7 +52,12 @@ public sealed class SseConnectionManager : IDisposable
         string connectionId = Guid.NewGuid().ToString("N");
         var messages = Channel.CreateBounded<string>(new BoundedChannelOptions(MaxPendingMessages) { SingleReader = true });
 
-        var connection = new Connection(messages.Writer, expiresUtc, abort, new ConcurrentBag<string>(organizationIds));
+        // Not disposed, because a close on another thread may still start the timeout.
+        var closeTimeout = new CancellationTokenSource(Timeout.InfiniteTimeSpan, _timeProvider);
+        // Unregistered when the stream ends, so a finished stream is never aborted.
+        await using var abortOnTimeout = closeTimeout.Token.Register(abort);
+
+        var connection = new Connection(messages.Writer, expiresUtc, abort, closeTimeout, new ConcurrentBag<string>(organizationIds));
         _connections[connectionId] = connection;
         // Closing completes the channel, so the response ends normally instead of failing with a cancellation error.
         await using var closeOnCancel = cancellationToken.Register(() => Close(connectionId));
@@ -134,8 +140,12 @@ public sealed class SseConnectionManager : IDisposable
     {
         ArgumentException.ThrowIfNullOrEmpty(connectionId);
 
-        if (_connections.TryRemove(connectionId, out var connection))
-            connection.Messages.TryComplete();
+        if (!_connections.TryRemove(connectionId, out var connection))
+            return;
+
+        // A client that stopped reading blocks the response, which would otherwise never see that the channel completed.
+        connection.CloseTimeout.CancelAfter(CloseTimeout);
+        connection.Messages.TryComplete();
     }
 
     public void Dispose()
@@ -165,5 +175,5 @@ public sealed class SseConnectionManager : IDisposable
         }
     }
 
-    private sealed record Connection(ChannelWriter<string> Messages, DateTimeOffset ExpiresUtc, Action Abort, ConcurrentBag<string> OrganizationIds);
+    private sealed record Connection(ChannelWriter<string> Messages, DateTimeOffset ExpiresUtc, Action Abort, CancellationTokenSource CloseTimeout, ConcurrentBag<string> OrganizationIds);
 }
