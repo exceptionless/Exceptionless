@@ -121,6 +121,31 @@ public class BootstrapperTests
         Assert.Equal(expected, options.EventPostConcurrency);
     }
 
+    [Theory]
+    [InlineData("redis.example.test:6380", "redis.example.test:6380")]
+    [InlineData("redis.example.test:6380,password=secret-canary,abortConnect=false", "redis.example.test:6380")]
+    [InlineData("redis.example.test,password=secret-canary", "redis.example.test")]
+    public void LogConfiguration_SharedRedisConnectionString_LogsEndpointWithoutPassword(string connectionString, string expectedEndpoint)
+    {
+        // Arrange
+        var options = CreateOptions(
+        [
+            new("BaseURL", "http://localhost:5000"),
+            new("ConnectionStrings:Queue", "provider=sqs"),
+            new("ConnectionStrings:Redis", connectionString)
+        ]);
+        var logger = new CollectingLogger(LogLevel.Information);
+        using var serviceProvider = CreateServiceProvider("Production");
+
+        // Act
+        Bootstrapper.LogConfiguration(serviceProvider, options, logger);
+
+        // Assert
+        string output = String.Join(Environment.NewLine, logger.Entries.Select(entry => entry.Message));
+        Assert.Contains($"cache redis at {expectedEndpoint}; message bus redis at {expectedEndpoint};", output, StringComparison.Ordinal);
+        Assert.DoesNotContain("secret-canary", output, StringComparison.Ordinal);
+    }
+
     private static AppOptions CreateConfiguredOptions()
     {
         var options = CreateOptions(
