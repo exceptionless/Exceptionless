@@ -305,6 +305,34 @@ public class EventPostJobTests : IntegrationTestsBase
     }
 
     [Fact]
+    public async Task RunAsync_LockCannotBeRenewed_CompletesPost()
+    {
+        // Arrange
+        TimeProvider.SetUtcNow(TimeProvider.GetUtcNow());
+        await EnqueueEventPostAsync(GenerateEvent(type: Event.KnownTypes.Log));
+        using var savingHandler = _eventRepository.DocumentsAdding.AddHandler(async (_, _) =>
+        {
+            var failed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            using var renewedHandler = _eventQueue.LockRenewed.AddSyncHandler((_, _) =>
+            {
+                failed.TrySetResult();
+                throw new InvalidOperationException("Simulated failure");
+            });
+            TimeProvider.Advance(TimeSpan.FromMinutes(1));
+            await failed.Task.WaitAsync(TimeSpan.FromSeconds(5), TestCancellationToken);
+        });
+
+        // Act
+        await _job.RunAsync(TestCancellationToken);
+        await RefreshDataAsync();
+
+        // Assert
+        var stats = await _eventQueue.GetQueueStatsAsync();
+        Assert.Equal((1, 0), (stats.Completed, stats.Abandoned));
+        Assert.Equal(1, await _eventRepository.CountAsync());
+    }
+
+    [Fact]
     public async Task RunAsync_RecordingUsageFails_DoesNotSaveEventsTwice()
     {
         // Arrange
