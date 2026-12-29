@@ -5,6 +5,7 @@ using Exceptionless.Core.Repositories;
 using Exceptionless.Tests.Utility;
 using Foundatio.Caching;
 using Foundatio.Repositories;
+using Foundatio.Repositories.Models;
 using Xunit;
 using Token = Exceptionless.Core.Models.Token;
 
@@ -37,6 +38,22 @@ public sealed class TokenRepositoryTests : IntegrationTestsBase
         Assert.Null(token);
         Assert.Null(cachedToken);
         Assert.Equal(0, writesWhenCached);
+    }
+
+    [Fact]
+    public async Task GetCachedAsync_CacheEntryHoldsOtherToken_ReturnsNull()
+    {
+        // Arrange
+        var otherToken = await AddTokenAsync();
+        string id = StringExtensions.GetNewToken();
+        var cacheClient = GetService<ICacheClient>();
+        await cacheClient.SetAsync<ICollection<FindHit<Token>>>($"{nameof(Token)}:{id}", [new FindHit<Token>(otherToken.Id, otherToken, 0)]);
+
+        // Act
+        var token = await _repository.GetCachedAsync(id);
+
+        // Assert
+        Assert.Null(token);
     }
 
     [Theory]

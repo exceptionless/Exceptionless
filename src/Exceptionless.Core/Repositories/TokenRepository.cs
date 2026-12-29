@@ -23,8 +23,9 @@ public class TokenRepository : RepositoryOwnedByOrganizationAndProject<Token>, I
 
         // GetByIdAsync caches that a token does not exist but ignores that entry, so it would ask Elasticsearch every time.
         var cachedHits = await GetCachedFindHit(new CommandOptions().CacheKey(id));
-        if (cachedHits is not null)
-            return cachedHits.FirstOrDefault()?.Document;
+        var cachedHit = cachedHits?.FirstOrDefault(h => String.Equals(h.Id, id, StringComparison.Ordinal));
+        if (cachedHit is not null)
+            return cachedHit.Document;
 
         return await GetByIdAsync(id, o => o.Cache());
     }
