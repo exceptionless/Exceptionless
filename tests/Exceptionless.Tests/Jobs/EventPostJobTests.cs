@@ -377,7 +377,7 @@ public class EventPostJobTests : IntegrationTestsBase
         // Arrange
         var configuration = GetService<ExceptionlessElasticConfiguration>();
         var validator = GetService<MiniValidationValidator>();
-        var repository = new FailingLookupEventRepository(configuration, _options, validator);
+        var repository = new InterceptedLookupEventRepository(configuration, _options, validator, () => throw new InvalidOperationException("Simulated lookup failure"));
         using var handler = repository.DocumentsAdding.AddSyncHandler((_, _) => throw new InvalidOperationException("Simulated save failure"));
         var action = new SaveEventAction(repository, _options, Log);
         var organization = await _organizationRepository.GetByIdAsync(TestConstants.OrganizationId);
@@ -412,7 +412,7 @@ public class EventPostJobTests : IntegrationTestsBase
         var repository = new Mock<IEventRepository>();
         repository.Setup(r => r.AddAsync(It.IsAny<IEnumerable<PersistentEvent>>(), It.IsAny<ICommandOptions>())).ThrowsAsync(new InvalidOperationException("Simulated save failure"));
         repository.Setup(r => r.GetByIdsAsync(It.IsAny<Ids>(), It.IsAny<CommandOptionsDescriptor<PersistentEvent>>())).ReturnsAsync([saved.Event]);
-        repository.Setup(r => r.SaveAsync(saved.Event, It.IsAny<ICommandOptions>())).ThrowsAsync(new InvalidOperationException("Simulated save failure"));
+        repository.Setup(r => r.MarkAsFirstOccurrenceAsync(saved.Event.Id)).ThrowsAsync(new InvalidOperationException("Simulated update failure"));
         var action = new SaveEventAction(repository.Object, _options, Log);
 
         // Act
@@ -424,6 +424,56 @@ public class EventPostJobTests : IntegrationTestsBase
         Assert.False(rejected.IsNew);
         Assert.False(saved.HasError);
         Assert.True(saved.IsNew);
+    }
+
+    [Fact]
+    public async Task ProcessBatchAsync_SavedEventChangesBeforeItBecomesFirstOccurrence_KeepsTheChange()
+    {
+        // Arrange
+        var configuration = GetService<ExceptionlessElasticConfiguration>();
+        var validator = GetService<MiniValidationValidator>();
+        var stackData = GetService<StackData>();
+        var organization = await _organizationRepository.GetByIdAsync(TestConstants.OrganizationId);
+        var project = await _projectRepository.GetByIdAsync(TestConstants.ProjectId);
+        Assert.NotNull(organization);
+        Assert.NotNull(project);
+        var stack = stackData.GenerateStack(generateId: true, projectId: project.Id, organizationId: organization.Id);
+        var events = new[] { GenerateLogEvent("reference-1"), GenerateLogEvent("reference-2") };
+        foreach (var ev in events)
+        {
+            ev.OrganizationId = organization.Id;
+            ev.ProjectId = project.Id;
+            ev.StackId = stack.Id;
+        }
+
+        // The version is mapped as text, so Elasticsearch rejects an object.
+        events[0].Data = new DataDictionary { [Event.KnownDataKeys.Version] = new Dictionary<string, object> { ["major"] = 1 } };
+        events[1].Data = new DataDictionary { [Event.KnownDataKeys.Error] = new Error { Type = "TestException", Message = "Test" } };
+        var rejected = new EventContext(events[0], organization, project) { IsNew = true, Stack = stack };
+        var saved = new EventContext(events[1], organization, project) { Stack = stack };
+        // A user description arrives after the event was saved, but before it becomes the first occurrence.
+        var repository = new InterceptedLookupEventRepository(configuration, _options, validator, async () =>
+        {
+            var savedEvent = await _eventRepository.GetByIdAsync(saved.Event.Id);
+            Assert.NotNull(savedEvent);
+            savedEvent.SetUserDescription("user@example.com", "It broke");
+            await _eventRepository.SaveAsync(savedEvent);
+        });
+        var action = new SaveEventAction(repository, _options, Log);
+
+        // Act
+        await action.ProcessBatchAsync([rejected, saved]);
+        await RefreshDataAsync();
+        var results = await _eventRepository.FindAsync(q => q.FilterExpression("error.type:TestException"));
+
+        // Assert
+        Assert.True(rejected.HasError);
+        Assert.True(saved.IsNew);
+        var found = Assert.Single(results.Documents);
+        Assert.True(found.IsFirstOccurrence);
+        Assert.Equal("It broke", found.GetUserDescription(_serializer, _logger)?.Description);
+        Assert.NotNull(found.Data);
+        Assert.DoesNotContain("error", found.Data.Keys);
     }
 
     [Fact]
@@ -750,15 +800,16 @@ public class EventPostJobTests : IntegrationTestsBase
         Assert.Equal(savedEvent.Id, Assert.Single(newNotifications).EventId);
     }
 
-    private sealed class FailingLookupEventRepository(ExceptionlessElasticConfiguration configuration, AppOptions options, MiniValidationValidator validator)
+    private sealed class InterceptedLookupEventRepository(ExceptionlessElasticConfiguration configuration, AppOptions options, MiniValidationValidator validator, Func<Task> beforeLookup)
         : EventRepository(configuration, options, validator)
     {
         public bool IsLookupAttempted { get; private set; }
 
-        public override Task<IReadOnlyCollection<PersistentEvent>> GetByIdsAsync(Ids ids, ICommandOptions? options)
+        public override async Task<IReadOnlyCollection<PersistentEvent>> GetByIdsAsync(Ids ids, ICommandOptions? options)
         {
             IsLookupAttempted = true;
-            throw new InvalidOperationException("Simulated lookup failure");
+            await beforeLookup();
+            return await base.GetByIdsAsync(ids, options);
         }
     }
 

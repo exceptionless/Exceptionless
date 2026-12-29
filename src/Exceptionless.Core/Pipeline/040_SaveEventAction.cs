@@ -85,8 +85,7 @@ public class SaveEventAction : EventPipelineActionBase
 
         try
         {
-            // A patch would copy the root error field, which Elasticsearch adds for searches, into the data of the event.
-            await _eventRepository.SaveAsync(next.Event);
+            await _eventRepository.MarkAsFirstOccurrenceAsync(next.Event.Id);
         }
         catch (Exception ex)
         {

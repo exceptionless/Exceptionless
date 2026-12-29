@@ -214,6 +214,19 @@ public class EventRepository : RepositoryOwnedByOrganizationAndProject<Persisten
         return FindAsync(q => q.Project(projectId).SortDescending(e => e.Date).SortDescending(e => e.Id), options);
     }
 
+    public async Task MarkAsFirstOccurrenceAsync(string id)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(id);
+
+        // This repository has a pipeline, so PatchAsync either writes the whole event again or cannot find an event that was just saved.
+        var response = await _client.UpdateAsync<PersistentEvent, object>(ElasticIndex.GetIndex(id), id, u => u
+            .Doc(new { is_first_occurrence = true })
+            .RetryOnConflict(3));
+        _logger.LogRequest(response);
+        if (!response.IsValidResponse)
+            throw new DocumentException($"Error while marking event {id} as the first occurrence: {response.ElasticsearchServerError?.Error?.Reason ?? response.DebugInformation}", response.ApiCallDetails.OriginalException);
+    }
+
     public async Task<IdPage> GetStackIdPageAsync(IRepositoryQuery query, string? afterStackId, int size)
     {
         ArgumentNullException.ThrowIfNull(query);
