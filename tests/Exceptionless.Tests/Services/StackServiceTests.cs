@@ -229,6 +229,32 @@ public class StackServiceTests : IntegrationTestsBase
         Assert.Equal(0, (await _stackRepository.GetByIdAsync(stack.Id))!.TotalOccurrences);
     }
 
+    [Fact]
+    public async Task SaveStackUsagesAsync_CountCannotBeRestored_RestoresOtherStacks()
+    {
+        // Arrange
+        var utcNow = DateTime.UtcNow.Floor(TimeSpan.FromMilliseconds(1));
+        var stacks = Enumerable.Range(0, 3).Select(_ => _stackData.GenerateStack(generateId: true, projectId: TestConstants.ProjectId, organizationId: TestConstants.OrganizationId)).ToList();
+        await _stackRepository.AddAsync(stacks);
+        foreach (var stack in stacks)
+            await _stackService.IncrementStackUsageAsync(TestConstants.OrganizationId, TestConstants.ProjectId, stack.Id, utcNow, utcNow, 3);
+
+        string failingCountCacheKey = StackService.GetStackOccurrenceCountCacheKey(stacks[0].Id);
+        var cache = DispatchProxy.Create<ICacheClient, FailingProxy>();
+        ((FailingProxy)(object)cache).Configure(_cache, args => args is [string key, long and > 0, ..] && String.Equals(key, failingCountCacheKey, StringComparison.Ordinal));
+        var repository = DispatchProxy.Create<IStackRepository, FailingProxy>();
+        ((FailingProxy)(object)repository).Configure(_stackRepository, _ => true);
+        var failingService = new StackService(repository, cache, TimeProvider, Log);
+
+        // Act
+        await failingService.SaveStackUsagesAsync(false, TestCancellationToken);
+
+        // Assert
+        Assert.Equal(0, await _cache.GetAsync<long>(failingCountCacheKey, 0));
+        Assert.Equal(3, await _cache.GetAsync<long>(StackService.GetStackOccurrenceCountCacheKey(stacks[1].Id), 0));
+        Assert.Equal(3, await _cache.GetAsync<long>(StackService.GetStackOccurrenceCountCacheKey(stacks[2].Id), 0));
+    }
+
     private class FailingProxy : DispatchProxy
     {
         private object _inner = null!;
