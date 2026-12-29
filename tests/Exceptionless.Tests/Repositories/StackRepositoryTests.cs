@@ -94,6 +94,35 @@ public sealed class StackRepositoryTests : IntegrationTestsBase
     }
 
     [Fact]
+    public async Task GetStackBySignatureHashAsync_SignatureOfAnotherProject_ReturnsNull()
+    {
+        // Arrange
+        var stack = await _repository.AddAsync(_stackData.GenerateStack(projectId: TestConstants.ProjectIdWithNoRoles, organizationId: TestConstants.OrganizationId), o => o.ImmediateConsistency());
+
+        // Act
+        var result = await _repository.GetStackBySignatureHashAsync(TestConstants.ProjectId, stack.SignatureHash);
+
+        // Assert
+        Assert.Null(result);
+    }
+
+    [Fact]
+    public async Task GetStackBySignatureHashAsync_StackAddedAfterItWasMissing_ReturnsNewStack()
+    {
+        // Arrange
+        var stack = _stackData.GenerateStack(generateId: true, projectId: TestConstants.ProjectId, organizationId: TestConstants.OrganizationId);
+        var stackBeforeAdd = await _repository.GetStackBySignatureHashAsync(stack.ProjectId, stack.SignatureHash);
+        await _repository.AddAsync(stack, o => o.Cache());
+
+        // Act
+        var result = await _repository.GetStackBySignatureHashAsync(stack.ProjectId, stack.SignatureHash);
+
+        // Assert
+        Assert.Null(stackBeforeAdd);
+        Assert.Equal(stack.Id, result?.Id);
+    }
+
+    [Fact]
     public async Task CanGetByFixedAsync()
     {
         var stack = await _repository.AddAsync(_stackData.GenerateStack(projectId: TestConstants.ProjectId, organizationId: TestConstants.OrganizationId), o => o.ImmediateConsistency());
