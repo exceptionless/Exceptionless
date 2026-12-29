@@ -1,6 +1,7 @@
 import { cleanup, render, screen, waitFor } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { toast } from 'svelte-sonner';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { ViewProject } from '#features/projects/models.ts';
 
@@ -8,12 +9,21 @@ import ProjectEventLimitCard from './project-event-limit-card.svelte';
 
 const { mutateAsync } = vi.hoisted(() => ({ mutateAsync: vi.fn() }));
 vi.mock('#features/projects/api.svelte.ts', () => ({ updateProject: () => ({ mutateAsync }) }));
+vi.mock('svelte-sonner', () => ({ toast: { dismiss: vi.fn(), error: vi.fn(), success: vi.fn() } }));
+
+/** The API leaves out a limit that is not set. */
+function withoutNulls(changes: object) {
+    return Object.fromEntries(Object.entries(changes).filter(([, setting]) => setting !== null));
+}
 
 describe('ProjectEventLimitCard', () => {
-    afterEach(() => {
-        cleanup();
+    beforeEach(() => {
+        vi.clearAllMocks();
         mutateAsync.mockReset();
+        mutateAsync.mockImplementation(async (changes) => ({ id: 'project-id', ...withoutNulls(changes) }));
     });
+
+    afterEach(cleanup);
 
     it.each([
         { current: undefined, entered: '2500', expected: 2500, label: 'Maximum events per month', property: 'max_events_per_month' },
@@ -35,7 +45,8 @@ describe('ProjectEventLimitCard', () => {
         await user.click(screen.getByRole('button', { name: 'Save event limit' }));
 
         // Assert
-        await waitFor(() => expect(mutateAsync).toHaveBeenCalledWith({ [property]: expected }));
+        await waitFor(() => expect(toast.success).toHaveBeenCalledOnce());
+        expect(mutateAsync).toHaveBeenCalledWith({ [property]: expected });
     });
 
     it('leaves out a limit that someone else changed during the edit', async () => {
@@ -50,6 +61,22 @@ describe('ProjectEventLimitCard', () => {
 
         // Assert
         await waitFor(() => expect(mutateAsync).toHaveBeenCalledWith({ max_events_per_month: 200 }));
+    });
+
+    it('keeps the edits and reports an error when an older API ignores the percentage', async () => {
+        // Arrange
+        const user = userEvent.setup();
+        mutateAsync.mockResolvedValue({ id: 'project-id', max_events_per_month: 200 });
+        render(ProjectEventLimitCard, { project: { id: 'project-id', max_events_per_month: 200 } as ViewProject });
+        const input = screen.getByLabelText<HTMLInputElement>("Maximum percentage of the organization's events");
+        await user.type(input, '10');
+
+        // Act
+        await user.click(screen.getByRole('button', { name: 'Save event limit' }));
+
+        // Assert
+        expect(await screen.findByText(/did not save these changes/)).toBeTruthy();
+        expect(input.value).toBe('10');
     });
 
     it('follows changes made elsewhere after a save', async () => {

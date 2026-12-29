@@ -38,10 +38,19 @@
             onSubmit: BudgetAlertSchema,
             onSubmitAsync: async ({ value }) => {
                 toast.dismiss(toastId);
+                const thresholds = parseBudgetAlertThresholds(value.thresholds);
                 try {
-                    await update.mutateAsync({
-                        budget_alert_thresholds: parseBudgetAlertThresholds(value.thresholds)
+                    const saved = await update.mutateAsync({
+                        budget_alert_thresholds: thresholds
                     });
+                    // An older API instance ignores the field but still reports success. Keep the edits so they can be saved again.
+                    if (saved.budget_alert_thresholds?.join() !== thresholds.join()) {
+                        toastId = toast.error('Budget alerts were not saved. Please try again.');
+                        return {
+                            form: 'The server did not save these thresholds. It may still be updating, so try again in a few minutes.'
+                        };
+                    }
+
                     // An edited form ignores new values, so reset it to keep showing changes made elsewhere.
                     form.reset();
                     toastId = toast.success('Successfully updated budget alerts.');

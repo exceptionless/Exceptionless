@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { toast } from 'svelte-sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { ViewOrganization } from '#generated/api.ts';
@@ -16,8 +17,9 @@ function organizationWith(budget_alert_thresholds: number[]) {
 
 describe('OrganizationBudgetAlertCard', () => {
     beforeEach(() => {
+        vi.clearAllMocks();
         mutateAsync.mockReset();
-        mutateAsync.mockResolvedValue(undefined);
+        mutateAsync.mockImplementation(async (changes) => ({ ...changes, id: 'organization-id' }));
     });
 
     afterEach(cleanup);
@@ -46,6 +48,25 @@ describe('OrganizationBudgetAlertCard', () => {
 
         // Assert
         expect(input.value).toBe('90, 10');
+    });
+
+    it.each([
+        { current: [], entered: '50, 80', name: 'turning alerts on' },
+        { current: [50], entered: '', name: 'turning alerts off' }
+    ])('keeps the edits and reports an error when an older API ignores $name', async ({ current, entered }) => {
+        // Arrange
+        mutateAsync.mockResolvedValue({ id: 'organization-id' });
+        render(OrganizationBudgetAlertCard, { organization: organizationWith(current) });
+        const input = screen.getByLabelText<HTMLInputElement>('Threshold percentages');
+        await fireEvent.input(input, { target: { value: entered } });
+
+        // Act
+        await fireEvent.click(screen.getByRole('button', { name: 'Save budget alerts' }));
+
+        // Assert
+        expect(await screen.findByText(/did not save these thresholds/)).toBeTruthy();
+        expect(input.value).toBe(entered);
+        expect(toast.success).not.toHaveBeenCalled();
     });
 
     it('shows changes made elsewhere after a save', async () => {
