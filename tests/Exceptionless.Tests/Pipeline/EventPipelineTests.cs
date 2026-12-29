@@ -832,6 +832,47 @@ public sealed class EventPipelineTests : IntegrationTestsBase
     }
 
     [Fact]
+    public async Task RunAsync_StackOfAnotherProject_OnlyFailsThatEvent()
+    {
+        // Arrange
+        var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
+        var project = _projectData.GenerateSampleProject();
+        var stackData = GetService<StackData>();
+        var otherStack = stackData.GenerateStack(generateId: true, organizationId: organization.Id, projectId: TestConstants.ProjectIdWithNoRoles, type: Event.KnownTypes.Log);
+        await _stackRepository.AddAsync(otherStack, o => o.ImmediateConsistency());
+        PersistentEvent CreateEvent(string? stackId = null) => _eventData.GenerateEvent(organizationId: organization.Id, projectId: project.Id, stackId: stackId, occurrenceDate: TimeProvider.GetUtcNow(), generateTags: false, generateData: false, type: Event.KnownTypes.Log);
+
+        // Act
+        var contexts = await _pipeline.RunAsync([CreateEvent(otherStack.Id), CreateEvent()], organization, project);
+        await RefreshDataAsync();
+
+        // Assert
+        Assert.Equal(["Invalid StackId.", null], contexts.Select(c => c.ErrorMessage));
+        var savedEvents = await _eventRepository.GetAllAsync();
+        Assert.Equal(contexts.Last().Event.Id, Assert.Single(savedEvents.Documents).Id);
+    }
+
+    [Fact]
+    public async Task ProcessBatchAsync_EventWithoutTypeAndTags_CreatesLogStack()
+    {
+        // Arrange
+        var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
+        var project = _projectData.GenerateSampleProject();
+        var action = GetService<AssignToStackAction>();
+        var context = new EventContext(new PersistentEvent { Source = "source", Date = TimeProvider.GetUtcNow() }, organization, project);
+
+        // Act
+        await action.ProcessBatchAsync([context]);
+
+        // Assert
+        Assert.False(context.HasError, context.ErrorMessage);
+        var stack = await _stackRepository.GetByIdAsync(context.Event.StackId);
+        Assert.NotNull(stack);
+        Assert.Equal(Event.KnownTypes.Log, stack.Type);
+        Assert.Empty(stack.Tags);
+    }
+
+    [Fact]
     public async Task RunAsync_OneStackCannotBeCreated_OnlyFailsThatEvent()
     {
         // Arrange
@@ -852,6 +893,28 @@ public sealed class EventPipelineTests : IntegrationTestsBase
         Assert.Equal([true, false, true], contexts.Select(c => c.IsProcessed && c.IsNew));
         Assert.Equal(2, (await _stackRepository.CountAsync()).Total);
         Assert.Equal(2, (await _eventRepository.CountAsync()).Total);
+    }
+
+    [Fact]
+    public async Task ProcessBatchAsync_FirstEventOfSignatureIsInvalid_CreatesStackForNextEvent()
+    {
+        // Arrange
+        var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
+        var project = _projectData.GenerateSampleProject();
+        var action = GetService<AssignToStackAction>();
+        var contexts = new[] { new string('a', 101), Event.KnownTypes.Log }
+            .Select(type => new EventContext(new PersistentEvent { Type = type, Source = "source", Date = TimeProvider.GetUtcNow() }, organization, project))
+            .ToList();
+        foreach (var context in contexts)
+            context.StackSignatureData.Add("ManualStackingKey", "shared");
+
+        // Act
+        await action.ProcessBatchAsync(contexts);
+
+        // Assert
+        Assert.Equal([true, false], contexts.Select(c => c.HasError));
+        Assert.True(contexts[1].IsNew);
+        Assert.False(String.IsNullOrEmpty(contexts[1].Event.StackId));
     }
 
     [Fact]
