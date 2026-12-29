@@ -19,4 +19,6 @@ public interface IOrganizationRepository : ISearchableRepository<Organization>
     /// The passed organization is not updated. Hold the organization lock so overlapping writes can't cache an older version.
     /// </summary>
     Task SetDataAsync(Organization organization, string key, string? value);
+    Task<bool> SetDefaultSavedViewAsync(Organization organization, string? savedViewId);
+    Task<bool> ClearDefaultSavedViewAsync(Organization organization, IReadOnlyCollection<string> savedViewIds);
 }

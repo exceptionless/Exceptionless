@@ -11,6 +11,7 @@ using Exceptionless.Web.Api.Results;
 using Exceptionless.Web.Models;
 using Foundatio.Jobs;
 using Foundatio.Repositories;
+using Foundatio.Repositories.Elasticsearch;
 using Foundatio.Repositories.Models;
 using Xunit;
 
@@ -1665,6 +1666,34 @@ public sealed class SavedViewEndpointTests : IntegrationTestsBase
     }
 
     [Fact]
+    public async Task PutSavedViewDefaults_ConcurrentOrganizationRename_PreservesTheRename()
+    {
+        // Arrange
+        var sharedView = await CreateSavedViewAsync("Concurrent Home", "status:open", "events");
+        Assert.NotNull(sharedView);
+
+        // The saved view is read after the organization is loaded, so this renames the organization in the middle of the request.
+        var savedViewRepository = Assert.IsAssignableFrom<ElasticRepositoryBase<SavedView>>(_savedViewRepository);
+        using var handler = savedViewRepository.BeforeGet.AddHandler(async (_, _) =>
+            await _organizationRepository.PatchAsync(SampleDataService.TEST_ORG_ID, new PartialPatch(new { name = "Renamed" }), o => o.ImmediateConsistency()));
+
+        // Act
+        await SendRequestAsync(r => r
+            .Put()
+            .AsGlobalAdminUser()
+            .AppendPaths("organizations", SampleDataService.TEST_ORG_ID, "saved-view-defaults", "organization")
+            .Content(new UpdateSavedViewDefault { SavedViewId = sharedView.Id })
+            .StatusCodeShouldBeOk()
+        );
+
+        // Assert
+        var organization = await _organizationRepository.GetByIdAsync(SampleDataService.TEST_ORG_ID, o => o.Cache());
+        Assert.NotNull(organization);
+        Assert.Equal("Renamed", organization.Name);
+        Assert.Equal(sharedView.Id, organization.DefaultSavedViewId);
+    }
+
+    [Fact]
     public async Task PutSavedViewOrder_SharedAndPrivateViews_ImmediatelyPersistsAccessiblePersonalOrder()
     {
         var sharedView = await CreateSavedViewAsync("Shared Ordered View", "status:open", "events");
@@ -1837,6 +1866,97 @@ public sealed class SavedViewEndpointTests : IntegrationTestsBase
     }
 
     [Fact]
+    public async Task PutOrganizationSavedViewDefault_MissingView_ReturnsUnprocessableEntity()
+    {
+        // Arrange
+        const string missingViewId = "000000000000000000000000";
+
+        // Act
+        await SendRequestAsync(r => r
+            .Put()
+            .AsGlobalAdminUser()
+            .AppendPaths("organizations", SampleDataService.TEST_ORG_ID, "saved-view-defaults", "organization")
+            .Content(new UpdateSavedViewDefault { SavedViewId = missingViewId })
+            .StatusCodeShouldBeUnprocessableEntity()
+        );
+
+        // Assert
+        var organization = await _organizationRepository.GetByIdAsync(SampleDataService.TEST_ORG_ID);
+        Assert.NotNull(organization);
+        Assert.Null(organization.DefaultSavedViewId);
+    }
+
+    [Fact]
+    public async Task PutOrganizationSavedViewDefault_ViewFromAnotherOrganization_ReturnsUnprocessableEntity()
+    {
+        // Arrange
+        var otherView = await _savedViewRepository.AddAsync(new SavedView
+        {
+            OrganizationId = SampleDataService.FREE_ORG_ID,
+            CreatedByUserId = "000000000000000000000001",
+            Name = "Other Organization Home",
+            Slug = "other-organization-home",
+            Filter = "status:open",
+            ViewType = "events"
+        }, o => o.ImmediateConsistency());
+
+        // Act
+        await SendRequestAsync(r => r
+            .Put()
+            .AsGlobalAdminUser()
+            .AppendPaths("organizations", SampleDataService.TEST_ORG_ID, "saved-view-defaults", "organization")
+            .Content(new UpdateSavedViewDefault { SavedViewId = otherView.Id })
+            .StatusCodeShouldBeUnprocessableEntity()
+        );
+
+        // Assert
+        var organization = await _organizationRepository.GetByIdAsync(SampleDataService.TEST_ORG_ID);
+        Assert.NotNull(organization);
+        Assert.Null(organization.DefaultSavedViewId);
+    }
+
+    [Fact]
+    public async Task PutOrganizationSavedViewDefault_UserOutsideOrganization_ReturnsNotFound()
+    {
+        // Arrange
+        var sharedView = await CreateSavedViewAsync("Outsider Home", "status:open", "events");
+        Assert.NotNull(sharedView);
+
+        // Act
+        await SendRequestAsync(r => r
+            .Put()
+            .AsFreeOrganizationUser()
+            .AppendPaths("organizations", SampleDataService.TEST_ORG_ID, "saved-view-defaults", "organization")
+            .Content(new UpdateSavedViewDefault { SavedViewId = sharedView.Id })
+            .StatusCodeShouldBeNotFound()
+        );
+
+        // Assert
+        var organization = await _organizationRepository.GetByIdAsync(SampleDataService.TEST_ORG_ID);
+        Assert.NotNull(organization);
+        Assert.Null(organization.DefaultSavedViewId);
+    }
+
+    [Fact]
+    public async Task PutOrganizationSavedViewDefault_MissingOrganization_ReturnsNotFound()
+    {
+        // Arrange
+        const string missingOrganizationId = "000000000000000000000000";
+
+        // Act
+        await SendRequestAsync(r => r
+            .Put()
+            .AsGlobalAdminUser()
+            .AppendPaths("organizations", missingOrganizationId, "saved-view-defaults", "organization")
+            .Content(new UpdateSavedViewDefault { SavedViewId = null })
+            .StatusCodeShouldBeNotFound()
+        );
+
+        // Assert
+        Assert.Null(await _organizationRepository.GetByIdAsync(missingOrganizationId));
+    }
+
+    [Fact]
     public async Task GetStartupResponses_MissingSavedViews_ReturnsStoredReferences()
     {
         var user = await _userRepository.GetByEmailAddressAsync(SampleDataService.TEST_USER_EMAIL);
@@ -1989,6 +2109,63 @@ public sealed class SavedViewEndpointTests : IntegrationTestsBase
         Assert.Contains(user.OrganizationPreferences, preference => preference.DefaultSavedViewId == sharedView.Id);
         Assert.NotNull(organization);
         Assert.Null(organization.DefaultSavedViewId);
+    }
+
+    [Fact]
+    public async Task DeleteAsync_ViewThatIsNotTheDefault_KeepsOrganizationDefault()
+    {
+        // Arrange
+        var defaultView = await CreateSavedViewAsync("Kept Default Home", "status:open", "events");
+        var otherView = await CreateSavedViewAsync("Deleted Other View", "status:regressed", "events");
+        Assert.NotNull(defaultView);
+        Assert.NotNull(otherView);
+        await SendRequestAsync(r => r
+            .Put()
+            .AsGlobalAdminUser()
+            .AppendPaths("organizations", SampleDataService.TEST_ORG_ID, "saved-view-defaults", "organization")
+            .Content(new UpdateSavedViewDefault { SavedViewId = defaultView.Id })
+            .StatusCodeShouldBeOk()
+        );
+
+        // Act
+        await SendRequestAsync(r => r
+            .Delete()
+            .AsGlobalAdminUser()
+            .AppendPaths("saved-views", otherView.Id)
+            .StatusCodeShouldBeAccepted()
+        );
+
+        // Assert
+        Assert.Null(await _savedViewRepository.GetByIdAsync(otherView.Id));
+        var organization = await _organizationRepository.GetByIdAsync(SampleDataService.TEST_ORG_ID);
+        Assert.NotNull(organization);
+        Assert.Equal(defaultView.Id, organization.DefaultSavedViewId);
+    }
+
+    [Fact]
+    public async Task DeleteAsync_MissingOrganization_DeletesView()
+    {
+        // Arrange
+        var savedView = await _savedViewRepository.AddAsync(new SavedView
+        {
+            OrganizationId = "000000000000000000000001",
+            CreatedByUserId = "000000000000000000000001",
+            Name = "Orphaned View",
+            Slug = "orphaned-view",
+            Filter = "status:open",
+            ViewType = "events"
+        }, o => o.ImmediateConsistency());
+
+        // Act
+        await SendRequestAsync(r => r
+            .Delete()
+            .AsGlobalAdminUser()
+            .AppendPaths("saved-views", savedView.Id)
+            .StatusCodeShouldBeAccepted()
+        );
+
+        // Assert
+        Assert.Null(await _savedViewRepository.GetByIdAsync(savedView.Id));
     }
 
     [Fact]
