@@ -50,6 +50,8 @@ public class StackRepository : RepositoryOwnedByOrganizationAndProject<Stack>, I
 
     public async Task<string[]> GetMergedDuplicateIdsAsync(string[] stackIds)
     {
+        ArgumentNullException.ThrowIfNull(stackIds);
+
         // Includes live stacks, because another job can restore one after the caller read it as deleted.
         var stacks = await SearchCompleteAsync(new RepositoryQuery<Stack>().Id(stackIds).Include(s => s.DuplicateSignature), SoftDeleteQueryMode.All);
         if (stacks.Length is 0)
