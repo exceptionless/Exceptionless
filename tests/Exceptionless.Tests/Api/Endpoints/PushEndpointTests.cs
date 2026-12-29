@@ -116,11 +116,12 @@ public sealed class PushEndpointTests : IntegrationTestsBase
     public async Task GetAsync_TokenExpires_EndsStream()
     {
         // Arrange
+        var connectionManager = GetService<SseConnectionManager>();
         await using var stream = await ConnectAsync(await LoginAsync());
 
         // Act
         TimeProvider.Advance(TimeSpan.FromDays(100));
-        GetService<SseConnectionManager>().KeepAlive();
+        connectionManager.KeepAlive();
         string? next = await stream.ReadAsync();
 
         // Assert
@@ -134,10 +135,11 @@ public sealed class PushEndpointTests : IntegrationTestsBase
         string token = await LoginAsync();
         await using var factory = _factory.WithWebHostBuilder(_ => { });
         await factory.Server.WaitForReadyAsync();
+        var lifetime = factory.Services.GetRequiredService<IHostApplicationLifetime>();
         await using var stream = await ConnectAsync(token, factory.CreateClient());
 
         // Act
-        factory.Services.GetRequiredService<IHostApplicationLifetime>().StopApplication();
+        lifetime.StopApplication();
         string? next = await stream.ReadAsync();
 
         // Assert
@@ -239,6 +241,7 @@ public sealed class PushEndpointTests : IntegrationTestsBase
     public async Task GetAsync_StreamEndsAfterUserJoinsOrganization_UnregistersFromIt()
     {
         // Arrange
+        var connectionMapping = GetService<IConnectionMapping>();
         string token = await LoginAsync();
         await using var stream = await ConnectAsync(token);
         await PublishMembershipChangedAsync(ChangeType.Added, SampleDataService.FREE_ORG_ID, (await GetUserAsync()).Id);
@@ -250,7 +253,7 @@ public sealed class PushEndpointTests : IntegrationTestsBase
 
         // Assert
         Assert.Null(next);
-        Assert.Equal(0, await GetService<IConnectionMapping>().GetGroupConnectionCountAsync(SampleDataService.FREE_ORG_ID));
+        Assert.Equal(0, await connectionMapping.GetGroupConnectionCountAsync(SampleDataService.FREE_ORG_ID));
     }
 
     private async Task<string> LoginAsync()
