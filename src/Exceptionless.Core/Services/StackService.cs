@@ -1,5 +1,6 @@
 using Exceptionless.Core.Repositories;
 using Foundatio.Caching;
+using Foundatio.Resilience;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -17,6 +18,7 @@ public class StackService
     private readonly ICacheClient _cache;
     private readonly TimeProvider _timeProvider;
     private readonly TimeSpan _expireTimeout = TimeSpan.FromHours(12);
+    private readonly IResiliencePolicy _pendingStacksPolicy;
 
     public StackService(IStackRepository stackRepository, ICacheClient cache, TimeProvider timeProvider, ILoggerFactory loggerFactory)
     {
@@ -24,6 +26,7 @@ public class StackService
         _cache = cache;
         _timeProvider = timeProvider;
         _logger = loggerFactory.CreateLogger<UsageService>() ?? NullLogger<UsageService>.Instance;
+        _pendingStacksPolicy = new ResiliencePolicyBuilder(_logger, timeProvider).WithMaxAttempts(3).WithLinearDelay(TimeSpan.FromMilliseconds(100)).Build();
     }
 
     public async Task IncrementStackUsageAsync(string organizationId, string projectId, string stackId, DateTime minOccurrenceDateUtc, DateTime maxOccurrenceDateUtc, int count)
@@ -55,9 +58,10 @@ public class StackService
     /// <summary>
     /// Lists stacks for the next save. Call this after their counters are incremented, because the save takes a stack off the list before it reads the counters.
     /// </summary>
-    public Task AddPendingStacksAsync(IEnumerable<StackUsageKey> stacks)
+    public async Task AddPendingStacksAsync(IReadOnlyCollection<StackUsageKey> stacks)
     {
-        return _cache.ListAddAsync(GetStackOccurrenceSetCacheKey(), stacks);
+        // The stacks are already counted. Listing them again changes nothing, but a caller that fails here would count them again.
+        await _pendingStacksPolicy.ExecuteAsync(async _ => await _cache.ListAddAsync(GetStackOccurrenceSetCacheKey(), stacks));
     }
 
     public async Task SaveStackUsagesAsync(bool sendNotifications = true, CancellationToken cancellationToken = default)

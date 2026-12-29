@@ -39,7 +39,7 @@ public class UpdateStatsAction : EventPipelineActionBase
 
         try
         {
-            await _stackService.AddPendingStacksAsync(countedStacks.Select(s => new StackUsageKey(s[0].Event.OrganizationId, s[0].Event.ProjectId, s[0].Event.StackId)));
+            await _stackService.AddPendingStacksAsync(countedStacks.Select(s => new StackUsageKey(s[0].Event.OrganizationId, s[0].Event.ProjectId, s[0].Event.StackId)).ToList());
         }
         catch (Exception ex)
         {
