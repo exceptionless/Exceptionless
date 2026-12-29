@@ -412,9 +412,10 @@ public sealed class EventPipelineTests : IntegrationTestsBase
         var contexts = new[] { 0, 10, 20 }
             .Select(seconds => new EventContext(GenerateEvent(startDate.AddSeconds(seconds), type: Event.KnownTypes.Session, sessionId: "duplicate-start"), organization, project))
             .ToList();
+        var sessionPlugin = GetService<SessionPlugin>();
 
         // Act
-        await GetService<SessionPlugin>().EventBatchProcessingAsync(contexts);
+        await sessionPlugin.EventBatchProcessingAsync(contexts);
 
         // Assert
         Assert.Equal([false, true, true], contexts.Select(c => c.IsCancelled));
