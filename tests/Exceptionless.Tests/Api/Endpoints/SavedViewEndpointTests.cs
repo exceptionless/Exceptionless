@@ -9,7 +9,6 @@ using Exceptionless.Tests.Extensions;
 using Exceptionless.Tests.Utility;
 using Exceptionless.Web.Api.Results;
 using Exceptionless.Web.Models;
-using FluentRest;
 using Foundatio.Jobs;
 using Foundatio.Repositories;
 using Foundatio.Repositories.Models;
@@ -306,6 +305,72 @@ public sealed class SavedViewEndpointTests : IntegrationTestsBase
 
         var savedViews = await _savedViewRepository.GetByOrganizationForUserAsync(PredefinedSavedViewsDataSeed.SystemOrganizationId, PredefinedSavedViewsDataSeed.SystemUserId);
         Assert.Contains(savedViews.Documents, view => String.Equals(view.Name, "API Surface Import", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task GetPredefinedAsync_ManyViewTypes_ReturnsSharedDefinitionsByViewTypeAndName()
+    {
+        // Arrange
+        PredefinedSavedViewDefinition CreateDefinition(string viewType, string name) => new() { Key = $"{viewType}:{name}", Name = name, Slug = name, ViewType = viewType };
+        await SendRequestAsync(r => r
+            .Put()
+            .AsGlobalAdminUser()
+            .AppendPaths("saved-views", "predefined")
+            .Content(new[] { CreateDefinition("stream", "alpha"), CreateDefinition("stacks", "beta"), CreateDefinition("events", "delta"), CreateDefinition("sessions", "gamma"), CreateDefinition("events", "charlie") })
+            .StatusCodeShouldBeOk()
+        );
+        await _savedViewRepository.AddAsync(new SavedView
+        {
+            OrganizationId = PredefinedSavedViewsDataSeed.SystemOrganizationId,
+            CreatedByUserId = PredefinedSavedViewsDataSeed.SystemUserId,
+            UserId = PredefinedSavedViewsDataSeed.SystemUserId,
+            Name = "private",
+            Slug = "private",
+            ViewType = "events",
+            Version = 1
+        }, o => o.ImmediateConsistency());
+
+        // Act
+        var definitions = await SendRequestAsAsync<List<PredefinedSavedViewDefinition>>(r => r
+            .AsGlobalAdminUser()
+            .AppendPaths("saved-views", "predefined")
+            .StatusCodeShouldBeOk()
+        );
+
+        // Assert
+        Assert.NotNull(definitions);
+        Assert.Equal(["events:charlie", "events:delta", "sessions:gamma", "stacks:beta", "stream:alpha"], definitions.Select(d => d.Key));
+    }
+
+    [Fact]
+    public async Task PutPredefinedAsync_MoreDefinitionsThanOnePage_ReplacesAllDefinitions()
+    {
+        // Arrange
+        static PredefinedSavedViewDefinition CreateDefinition(string slug) => new() { Key = $"events:{slug}", Name = "Same Name", Slug = slug, ViewType = "events" };
+        await _savedViewRepository.AddAsync(Enumerable.Range(0, 101).Select(i => new SavedView
+        {
+            OrganizationId = PredefinedSavedViewsDataSeed.SystemOrganizationId,
+            CreatedByUserId = PredefinedSavedViewsDataSeed.SystemUserId,
+            PredefinedKey = $"events:old-{i}",
+            Name = "Same Name",
+            Slug = $"old-{i}",
+            ViewType = "events",
+            Version = 1
+        }).ToList(), o => o.ImmediateConsistency());
+        var newDefinitions = Enumerable.Range(0, 101).Select(i => CreateDefinition($"new-{i}")).ToList();
+
+        // Act
+        var definitions = await SendRequestAsAsync<List<PredefinedSavedViewDefinition>>(r => r
+            .Put()
+            .AsGlobalAdminUser()
+            .AppendPaths("saved-views", "predefined")
+            .Content(newDefinitions)
+            .StatusCodeShouldBeOk()
+        );
+
+        // Assert
+        Assert.NotNull(definitions);
+        Assert.Equal(newDefinitions.Select(d => d.Key).Order(StringComparer.Ordinal), definitions.Select(d => d.Key).Order(StringComparer.Ordinal));
     }
 
     [Fact]
@@ -1287,6 +1352,65 @@ public sealed class SavedViewEndpointTests : IntegrationTestsBase
         Assert.Equal(2, filterDefinitions.GetArrayLength());
         Assert.True(filterDefinitions[0].GetProperty("hidden").GetBoolean());
         Assert.Equal("level", filterDefinitions[1].GetProperty("type").GetString());
+    }
+
+    [Fact]
+    public async Task PostPredefinedSavedViewAsync_NewView_AddsPredefinedDefinition()
+    {
+        // Arrange
+        var created = await CreateSavedViewAsync("Checkout Errors", "type:error", "events");
+        Assert.NotNull(created);
+
+        // Act
+        await SendRequestAsync(r => r
+            .Post()
+            .AsGlobalAdminUser()
+            .AppendPaths("saved-views", created.Id, "predefined")
+            .StatusCodeShouldBeOk()
+        );
+        var definitions = await SendRequestAsAsync<List<PredefinedSavedViewDefinition>>(r => r
+            .AsGlobalAdminUser()
+            .AppendPaths("saved-views", "predefined")
+            .StatusCodeShouldBeOk()
+        );
+
+        // Assert
+        Assert.NotNull(definitions);
+        Assert.Equal(await GetDefaultPredefinedSavedViewCountAsync() + 1, definitions.Count);
+        var definition = Assert.Single(definitions, d => String.Equals(d.Key, "events:checkout-errors", StringComparison.Ordinal));
+        Assert.Equal(("Checkout Errors", "checkout-errors", "type:error"), (definition.Name, definition.Slug, definition.Filter));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PredefinedSavedViewAsync_DefinitionWithoutKey_IsMatchedBySlug(bool isDelete)
+    {
+        // Arrange
+        var systemViews = await _savedViewRepository.GetByViewAsync(PredefinedSavedViewsDataSeed.SystemOrganizationId, "events", o => o.PageLimit(100));
+        var definition = systemViews.Documents.Single(view => String.Equals(view.PredefinedKey, "events:logs", StringComparison.Ordinal));
+        definition.PredefinedKey = null;
+        await _savedViewRepository.SaveAsync(definition, o => o.ImmediateConsistency());
+
+        var source = await CreateSavedViewAsync("Changed Logs", "type:log level:error", "events", slug: definition.Slug);
+        Assert.NotNull(source);
+
+        // Act
+        await SendRequestAsync(r =>
+        {
+            if (isDelete)
+                r.Delete().ExpectedStatus(HttpStatusCode.NoContent);
+            else
+                r.Post().StatusCodeShouldBeOk();
+
+            r.AsGlobalAdminUser().AppendPaths("saved-views", source.Id, "predefined");
+        });
+
+        // Assert
+        var updated = await _savedViewRepository.GetByIdAsync(definition.Id);
+        Assert.Equal(isDelete ? null : "Changed Logs", updated?.Name);
+        int expectedCount = await GetDefaultPredefinedSavedViewCountAsync() - (isDelete ? 1 : 0);
+        Assert.Equal(expectedCount, await _savedViewRepository.CountByOrganizationIdAsync(PredefinedSavedViewsDataSeed.SystemOrganizationId));
     }
 
     [Fact]

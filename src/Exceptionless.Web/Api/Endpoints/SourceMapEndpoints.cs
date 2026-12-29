@@ -28,11 +28,14 @@ public static class SourceMapEndpoints
             .Produces<IReadOnlyCollection<SourceMapArtifact>>()
             .ProducesProblem(StatusCodes.Status404NotFound)
             .WithSummary("Get source maps for a project")
-            .WithMetadata(new EndpointDocumentation {
-                ParameterDescriptions = new() {
+            .WithMetadata(new EndpointDocumentation
+            {
+                ParameterDescriptions = new()
+                {
                     ["projectId"] = "The identifier of the project.",
                 },
-                ResponseDescriptions = new() {
+                ResponseDescriptions = new()
+                {
                     ["404"] = "The project could not be found.",
                 }
             });
@@ -48,11 +51,14 @@ public static class SourceMapEndpoints
                 new RequestSizeLimitAttribute(maximumUploadRequestSize),
                 new RequestFormLimitsAttribute { MultipartBodyLengthLimit = maximumUploadRequestSize })
             .WithSummary("Upload a source map for a generated JavaScript file")
-            .WithMetadata(new EndpointDocumentation {
-                ParameterDescriptions = new() {
+            .WithMetadata(new EndpointDocumentation
+            {
+                ParameterDescriptions = new()
+                {
                     ["projectId"] = "The identifier of the project.",
                 },
-                ResponseDescriptions = new() {
+                ResponseDescriptions = new()
+                {
                     ["201"] = "Created",
                     ["404"] = "The project could not be found.",
                     ["422"] = "The source map file or generated file URL is invalid.",
@@ -65,12 +71,15 @@ public static class SourceMapEndpoints
             .Produces(StatusCodes.Status204NoContent)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .WithSummary("Delete a source map from a project")
-            .WithMetadata(new EndpointDocumentation {
-                ParameterDescriptions = new() {
+            .WithMetadata(new EndpointDocumentation
+            {
+                ParameterDescriptions = new()
+                {
                     ["projectId"] = "The identifier of the project.",
                     ["sourceMapId"] = "The identifier of the source map.",
                 },
-                ResponseDescriptions = new() {
+                ResponseDescriptions = new()
+                {
                     ["404"] = "The project or source map could not be found.",
                 }
             });

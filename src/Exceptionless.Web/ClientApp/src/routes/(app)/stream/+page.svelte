@@ -4,7 +4,6 @@
     import { createTable } from '@tanstack/svelte-table';
     import { useEventListener, watch } from 'runed';
     import { onDestroy } from 'svelte';
-    import { SvelteSet } from 'svelte/reactivity';
     import { debounce } from 'throttle-debounce';
 
     import type { GetEventsParams } from '#features/events/api.svelte.ts';
@@ -27,6 +26,7 @@
         hasSingleTypeFilter,
         serializeFilters,
         shouldRefreshPersistentEventChanged,
+        shouldRefreshPersistentEventRemoval,
         toFilter,
         updateFilterCache
     } from '#features/events/components/filters/helpers.svelte.ts';
@@ -232,8 +232,9 @@
     const clientStatus = useFetchClientStatus(client);
     let clientResponse = $state<FetchClientResponse<EventSummaryModel<SummaryTemplateKeys>[]>>();
     let queryData = $state<EventSummaryModel<SummaryTemplateKeys>[]>([]);
-    /** The API can still return a deleted event for a moment after its notification. */
-    const deletedEventIds = new SvelteSet<string>();
+    /** The API can still return a deleted event for a moment after its notification. This is longer than that takes. */
+    const DELETED_EVENT_RETENTION = 10_000;
+    let deletedEvents: { deletedAt: number; id: string }[] = [];
 
     const table = createTable(
         getSharedTableOptions<EventSummaryModel<SummaryTemplateKeys>>({
@@ -289,6 +290,9 @@
         }
 
         const requestId = ++loadDataRequestId;
+        // Responses to earlier requests are ignored from here on, so only recent deletes can still come back.
+        const oldestDeletedAt = Date.now() - DELETED_EVENT_RETENTION;
+        deletedEvents = deletedEvents.filter((event) => event.deletedAt > oldestDeletedAt);
         if (paused) {
             return;
         }
@@ -315,7 +319,7 @@
 
         if (clientResponse.ok) {
             // Replace the rows instead of appending newer events, so deleted or filtered out events don't stay in the Stream.
-            queryData = clientResponse.data?.filter((event) => !deletedEventIds.has(event.id)).reverse() ?? [];
+            queryData = clientResponse.data?.filter((event) => !deletedEvents.some((deleted) => deleted.id === event.id)).reverse() ?? [];
         }
     }
 
@@ -352,13 +356,28 @@
     });
     function onPersistentEventChanged(message: WebSocketMessageValue<'PersistentEventChanged'>) {
         if (message.id && message.change_type === ChangeType.Removed) {
-            deletedEventIds.add(message.id);
-            if (removeTableData(table, (doc) => doc.id === message.id)) {
-                // If the grid data is empty from all events being removed, we should refresh the data.
-                if (isTableEmpty(table) && !paused) {
-                    debouncedLoadData();
-                    return;
-                }
+            const removedFromTable = removeTableData(table, (doc) => doc.id === message.id);
+            if (
+                shouldRefreshPersistentEventRemoval(
+                    removedFromTable,
+                    filters,
+                    queryParams.filter,
+                    message.organization_id,
+                    message.project_id,
+                    message.stack_id,
+                    message.id
+                )
+            ) {
+                deletedEvents.push({
+                    deletedAt: Date.now(),
+                    id: message.id
+                });
+            }
+
+            // If the grid data is empty from all events being removed, we should refresh the data.
+            if (removedFromTable && isTableEmpty(table) && !paused) {
+                debouncedLoadData();
+                return;
             }
         }
 

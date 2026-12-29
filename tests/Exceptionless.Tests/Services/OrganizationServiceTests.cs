@@ -4,7 +4,6 @@ using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Services;
 using Exceptionless.Tests.Utility;
-using Microsoft.Extensions.DependencyInjection;
 using Stripe;
 using Xunit;
 

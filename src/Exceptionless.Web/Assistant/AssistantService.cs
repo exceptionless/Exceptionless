@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Net.Http.Json;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
@@ -141,7 +140,8 @@ public sealed partial class AssistantService(
             if (providerInputCharacters > AssistantLimits.MaximumProviderInputCharacters)
             {
                 throw new AssistantProviderException(
-                    "This conversation contains too much context for one response. Clear the conversation or narrow the question.") { FailureCode = "context_limit" };
+                    "This conversation contains too much context for one response. Clear the conversation or narrow the question.")
+                { FailureCode = "context_limit" };
             }
 
             if (diagnostics is not null)

@@ -9,12 +9,8 @@ using Exceptionless.Insulation.Configuration;
 using Foundatio.Resilience;
 using Foundatio.Serializer;
 using Foundatio.Storage;
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 using Xunit;
 
 namespace Exceptionless.Tests;
