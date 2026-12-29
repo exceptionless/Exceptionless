@@ -36,6 +36,7 @@ public class CloseInactiveSessionsJobTests : IntegrationTestsBase
     public CloseInactiveSessionsJobTests(ITestOutputHelper output, AppWebHostFactory factory) : base(output, factory)
     {
         _job = GetService<CloseInactiveSessionsJob>();
+        _job.DefaultInactivePeriod = TimeSpan.FromMinutes(5); // The job is shared, so another test may have changed it.
         _cache = GetService<ICacheClient>();
         _organizationData = GetService<OrganizationData>();
         _organizationRepository = GetService<IOrganizationRepository>();
