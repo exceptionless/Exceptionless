@@ -7,8 +7,19 @@ using Xunit;
 
 namespace Exceptionless.Tests.Plugins;
 
-public sealed class ErrorPluginTests(ITestOutputHelper output) : TestWithServices(output)
+public sealed class ErrorPluginTests : TestWithServices
 {
+    private readonly ErrorPlugin _errorPlugin;
+    private readonly AngularPlugin _angularPlugin;
+    private readonly ITextSerializer _serializer;
+
+    public ErrorPluginTests(ITestOutputHelper output) : base(output)
+    {
+        _errorPlugin = GetService<ErrorPlugin>();
+        _angularPlugin = GetService<AngularPlugin>();
+        _serializer = GetService<ITextSerializer>();
+    }
+
     [Theory]
     [InlineData(null, null, "Shop.Data.Repository.Save()")]
     [InlineData("Repository.Save, Repository.Load", null, "Shop.Web.Checkout.Submit()")]
@@ -33,12 +44,12 @@ public sealed class ErrorPluginTests(ITestOutputHelper output) : TestWithService
             context.SetProperty("UserNamespaces", userNamespaces);
 
         // Act
-        await GetService<ErrorPlugin>().EventProcessingAsync(context);
+        await _errorPlugin.EventProcessingAsync(context);
 
         // Assert
         Assert.Equal("Order failed", context.Event.Message);
         Assert.Equal(expectedMethod, context.StackSignatureData["Method"]);
-        var target = context.Event.GetError(GetService<ITextSerializer>(), _logger)?.Data?.GetValue<SettingsDictionary>(Error.KnownDataKeys.TargetInfo, GetService<ITextSerializer>());
+        var target = context.Event.GetError(_serializer, _logger)?.Data?.GetValue<SettingsDictionary>(Error.KnownDataKeys.TargetInfo, _serializer);
         Assert.Equal(expectedMethod, target?["Method"]);
         Assert.Equal("Order failed", target?["Message"]);
     }
@@ -55,12 +66,12 @@ public sealed class ErrorPluginTests(ITestOutputHelper output) : TestWithService
         context.StackSignatureData.Add("NoStackingInformation", "1");
 
         // Act
-        await GetService<AngularPlugin>().EventProcessingAsync(context);
+        await _angularPlugin.EventProcessingAsync(context);
 
         // Assert
         var expected = new Dictionary<string, string> { ["ExceptionType"] = expectedType, ["Source"] = "unhandledRejection" };
         Assert.Equal(expected, context.StackSignatureData);
-        var target = context.Event.GetError(GetService<ITextSerializer>(), _logger)?.Data?.GetValue<SettingsDictionary>(Error.KnownDataKeys.TargetInfo, GetService<ITextSerializer>());
+        var target = context.Event.GetError(_serializer, _logger)?.Data?.GetValue<SettingsDictionary>(Error.KnownDataKeys.TargetInfo, _serializer);
         Assert.Equal("unhandledRejection", target?["Source"]);
     }
 
@@ -78,7 +89,7 @@ public sealed class ErrorPluginTests(ITestOutputHelper output) : TestWithService
         context.StackSignatureData.Add(signatureKey, "1");
 
         // Act
-        await GetService<AngularPlugin>().EventProcessingAsync(context);
+        await _angularPlugin.EventProcessingAsync(context);
 
         // Assert
         Assert.Equal(new Dictionary<string, string> { [signatureKey] = "1" }, context.StackSignatureData);
