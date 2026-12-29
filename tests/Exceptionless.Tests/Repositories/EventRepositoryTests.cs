@@ -386,15 +386,20 @@ public sealed class EventRepositoryTests : IntegrationTestsBase
     }
 
     [Fact]
-    public async Task MarkAsFirstOccurrenceAsync_UnknownId_Throws()
+    public async Task MarkAsFirstOccurrenceAsync_UnknownId_ThrowsWithoutCreatingAnIndex()
     {
         // Arrange
-        string unknownId = ObjectId.GenerateNewId().ToString();
+        // Use a day that has no index yet.
+        var date = DateTimeOffset.UtcNow.AddDays(-3);
+        string unknownId = ObjectId.GenerateNewId(date.UtcDateTime).ToString();
 
         // Act
         var exception = await Record.ExceptionAsync(() => _repository.MarkAsFirstOccurrenceAsync(unknownId));
 
         // Assert
         Assert.IsType<DocumentException>(exception);
+        // An index with the name of the alias would prevent the real index of that day from being created.
+        var ev = await _repository.AddAsync(_eventData.GenerateEvent(TestConstants.OrganizationId, TestConstants.ProjectId, TestConstants.StackId, occurrenceDate: date, generateData: false));
+        Assert.NotNull(await _repository.GetByIdAsync(ev.Id));
     }
 }
