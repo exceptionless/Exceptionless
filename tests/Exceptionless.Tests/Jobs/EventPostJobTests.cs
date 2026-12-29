@@ -20,7 +20,6 @@ using Foundatio.Caching;
 using Foundatio.Jobs;
 using Foundatio.Queues;
 using Foundatio.Repositories;
-using Foundatio.Repositories.Models;
 using Foundatio.Repositories.Utility;
 using Foundatio.Serializer;
 using Foundatio.Storage;
