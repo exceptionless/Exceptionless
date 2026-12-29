@@ -1106,8 +1106,10 @@ public sealed partial class ProjectEndpointTests : IntegrationTestsBase
         Assert.Null(project?.MaxEventsPercent);
     }
 
-    [Fact]
-    public async Task UpdateProject_OverlappingLimitChanges_KeepsBothLimits()
+    [Theory]
+    [InlineData(null)]
+    [InlineData("Renamed Project")]
+    public async Task UpdateProject_OverlappingLimitChanges_KeepsEveryChange(string? newName)
     {
         // Arrange
         var repository = DispatchProxy.Create<IProjectRepository, OverlappingReadsProxy>();
@@ -1119,6 +1121,9 @@ public sealed partial class ProjectEndpointTests : IntegrationTestsBase
         var context = new DefaultHttpContext { RequestServices = serviceProvider, User = new ClaimsPrincipal(user.ToIdentity()) };
         var fixedLimit = new Delta<UpdateProject>();
         fixedLimit.TrySetPropertyValue(nameof(UpdateProject.MaxEventsPerMonth), 100);
+        if (newName is not null)
+            fixedLimit.TrySetPropertyValue(nameof(UpdateProject.Name), newName);
+        string originalName = (await _projectRepository.GetByIdAsync(SampleDataService.TEST_PROJECT_ID))!.Name;
         var percentLimit = new Delta<UpdateProject>();
         percentLimit.TrySetPropertyValue(nameof(UpdateProject.MaxEventsPercent), 25);
 
@@ -1130,7 +1135,7 @@ public sealed partial class ProjectEndpointTests : IntegrationTestsBase
         // Assert
         Assert.All(results, result => Assert.True(result.IsSuccess));
         var project = await _projectRepository.GetByIdAsync(SampleDataService.TEST_PROJECT_ID);
-        Assert.Equal((100, 25), (project!.MaxEventsPerMonth, project.MaxEventsPercent));
+        Assert.Equal((newName ?? originalName, 100, 25), (project!.Name, project.MaxEventsPerMonth, project.MaxEventsPercent));
     }
 
     /// <summary>

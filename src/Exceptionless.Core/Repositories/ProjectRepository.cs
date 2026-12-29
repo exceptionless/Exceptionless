@@ -232,27 +232,35 @@ if (ctx._source.environments != null && ctx._source.environments.removeIf(enviro
         return PatchAndPublishAsync(project, new PartialPatch(changes));
     }
 
-    public async Task<bool> SetEventLimitsAsync(Project project, bool setMaxEventsPerMonth, bool setMaxEventsPercent)
+    public async Task<bool> SaveSettingsAsync(Project project, IReadOnlyCollection<string> propertyNames)
     {
         ArgumentNullException.ThrowIfNull(project);
-        if (!setMaxEventsPerMonth && !setMaxEventsPercent)
+        ArgumentNullException.ThrowIfNull(propertyNames);
+        if (propertyNames.Count is 0)
             return false;
 
         // A patch skips the validation that runs when a whole project is saved.
         await _validator.ValidateAndThrowAsync(project);
 
-        // A script can set a limit to null. A partial document leaves null values out.
-        string script = "ctx._source.updated_utc = params.updatedUtc;";
-        if (setMaxEventsPerMonth)
-            script += " ctx._source.max_events_per_month = params.maxEventsPerMonth;";
-        if (setMaxEventsPercent)
-            script += " ctx._source.max_events_percent = params.maxEventsPercent;";
+        // A script can set a field to null, which is how a limit is removed. A partial document leaves null values out.
+        string script = "ctx._source.updated_utc = params.updated_utc;";
+        var parameters = new Dictionary<string, object> { { "updated_utc", _timeProvider.GetUtcNow().UtcDateTime } };
+        foreach (string propertyName in propertyNames)
+        {
+            (string field, object? value) = propertyName switch
+            {
+                nameof(Project.Name) => ("name", (object?)project.Name),
+                nameof(Project.DeleteBotDataEnabled) => ("delete_bot_data_enabled", project.DeleteBotDataEnabled),
+                nameof(Project.PromotedTabs) => ("promoted_tabs", project.PromotedTabs),
+                nameof(Project.MaxEventsPerMonth) => ("max_events_per_month", project.MaxEventsPerMonth),
+                nameof(Project.MaxEventsPercent) => ("max_events_percent", project.MaxEventsPercent),
+                _ => throw new ArgumentException($"{propertyName} is not a project setting.", nameof(propertyNames))
+            };
 
-        var parameters = new Dictionary<string, object>(3) { { "updatedUtc", _timeProvider.GetUtcNow().UtcDateTime } };
-        if (project.MaxEventsPerMonth is { } maxEventsPerMonth)
-            parameters.Add("maxEventsPerMonth", maxEventsPerMonth);
-        if (project.MaxEventsPercent is { } maxEventsPercent)
-            parameters.Add("maxEventsPercent", maxEventsPercent);
+            script += $" ctx._source.{field} = params.{field};";
+            if (value is not null)
+                parameters.Add(field, value);
+        }
 
         return await PatchAndPublishAsync(project, new ScriptPatch(script) { Params = parameters });
     }
