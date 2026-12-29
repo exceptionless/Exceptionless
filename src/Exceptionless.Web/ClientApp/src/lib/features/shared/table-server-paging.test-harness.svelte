@@ -11,9 +11,11 @@
 
     let { paginationStrategy, parameters }: Props = $props();
 
-    const queryParameters = $state(untrack(() => ({
- ...parameters 
-})));
+    const queryParameters = $state(
+        untrack(() => ({
+            ...parameters
+        }))
+    );
 
     const table = createTable(
         getSharedTableOptions<{ id: string }>({
@@ -25,19 +27,47 @@
                 }
             ],
             paginationStrategy: untrack(() => paginationStrategy),
-            queryData: [{
- id: 'row-1' 
-}, {
- id: 'row-2' 
-}],
+            queryData: [
+                {
+                    id: 'row-1'
+                },
+                {
+                    id: 'row-2'
+                }
+            ],
+            queryMeta: {
+                links: {
+                    next: {
+                        after: 'next-cursor',
+                        rel: 'next',
+                        url: '/rows?after=next-cursor'
+                    },
+                    previous: {
+                        before: 'previous-cursor',
+                        rel: 'previous',
+                        url: '/rows?before=previous-cursor'
+                    }
+                }
+            },
             queryParameters
         })
     );
 </script>
 
-<button onclick={() => table.setSorting([{
- desc: true, id: 'id' 
-}])}>Sort descending</button>
+<button
+    onclick={() =>
+        table.setSorting([
+            {
+                desc: true,
+                id: 'id'
+            }
+        ])}
+>
+    Sort descending
+</button>
+<button onclick={() => table.nextPage()}>Next page</button>
+<button onclick={() => table.previousPage()}>Previous page</button>
+<button onclick={() => table.setPageSize(10)}>Show 10 rows</button>
 <button onclick={() => removeTableData(table, (row) => row.id === 'row-1')}>Remove first row</button>
 <output aria-label="Query parameters">{JSON.stringify(queryParameters)}</output>
 <output aria-label="Visible rows">
