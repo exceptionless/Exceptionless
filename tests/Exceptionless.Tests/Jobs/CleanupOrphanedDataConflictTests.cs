@@ -138,7 +138,10 @@ public sealed class CleanupOrphanedDataConflictTests(ITestOutputHelper output, A
 
         var eventData = GetService<EventData>();
         var eventRepository = GetService<IEventRepository>();
-        var events = eventData.GenerateEvents(count, ObjectId.GenerateNewId().ToString(), ObjectId.GenerateNewId().ToString(), ObjectId.GenerateNewId().ToString()).ToArray();
+
+        // An ID holds whole seconds, so one created in the same second as the index would count as older than it
+        string missingOrganizationId = ObjectId.GenerateNewId(DateTime.UtcNow.AddHours(1)).ToString();
+        var events = eventData.GenerateEvents(count, missingOrganizationId, ObjectId.GenerateNewId().ToString(), ObjectId.GenerateNewId().ToString()).ToArray();
         await eventRepository.AddAsync(events, o => o.ImmediateConsistency());
 
         return events;

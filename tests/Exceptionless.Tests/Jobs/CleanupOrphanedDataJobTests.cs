@@ -138,8 +138,9 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
         await _eventRepository.AddAsync(stacks.Select(s => _eventData.GenerateEvent(organization.Id, project.Id, s.Id)), o => o.ImmediateConsistency());
 
         // Each orphan has a distinct missing stack ID.
+        // An ID holds whole seconds, so one created in the same second as the index would count as older than it
         var orphanedEvents = _eventData.GenerateEvents(501, organization.Id, project.Id).ToList();
-        orphanedEvents.ForEach(e => e.StackId = ObjectId.GenerateNewId().ToString());
+        orphanedEvents.ForEach(e => e.StackId = ObjectId.GenerateNewId(DateTime.UtcNow.AddHours(1)).ToString());
         await _eventRepository.AddAsync(orphanedEvents, o => o.ImmediateConsistency());
 
         var totalBefore = await _eventRepository.CountAsync(o => o.IncludeSoftDeletes().ImmediateConsistency());
@@ -1145,7 +1146,9 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
     {
         // Arrange - A reindex stores a record of each document it could not copy, under the ID of that document
         await AddValidEventsAsync(0);
-        string organizationId = ObjectId.GenerateNewId().ToString();
+
+        // An ID holds whole seconds, so one created in the same second as the index would count as older than it
+        string organizationId = ObjectId.GenerateNewId(DateTime.UtcNow.AddHours(1)).ToString();
         await _eventRepository.AddAsync(_eventData.GenerateEvents(3, organizationId, TestConstants.ProjectId, TestConstants.StackId), o => o.ImmediateConsistency());
         var client = _elasticConfiguration.Client;
         string errorIndex = $"{_elasticConfiguration.Organizations.VersionedName}-error";
