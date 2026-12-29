@@ -1277,6 +1277,21 @@ public sealed class UsageServiceTests : IntegrationTestsBase
     }
 
     [Fact]
+    public async Task IncrementAsync_WithoutProject_CountsOrganizationOnce()
+    {
+        // Arrange
+        var (organization, _) = await AddOrganizationAndProjectAsync();
+
+        // Act
+        await _usageService.IncrementBlockedAsync(organization.Id, null, 2);
+        await _usageService.IncrementTooBigAsync(organization.Id, null);
+
+        // Assert
+        var usage = await _usageService.GetUsageAsync(organization.Id);
+        Assert.Equal((2, 1), (usage.CurrentUsage.Blocked, usage.CurrentUsage.TooBig));
+    }
+
+    [Fact]
     public async Task SavePendingUsageAsync_AlreadySavedUsage_AddsToCurrentMonthOnly()
     {
         // Arrange
