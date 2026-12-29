@@ -69,7 +69,6 @@
     const form = createForm(() => ({
         defaultValues: savedValues,
         validators: {
-            onSubmit: OrganizationBillingInformationSchema,
             onSubmitAsync: async ({ value }) => {
                 // Send only the fields edited here so this form never overwrites a value someone else just saved.
                 const changes = Object.fromEntries(fields.filter(({ name }) => form.getFieldMeta(name)?.isDirty).map(({ name }) => [name, value[name].trim()]));
@@ -120,7 +119,14 @@
     </form.Subscribe>
     <Field.Group class="grid gap-5 md:grid-cols-2">
         {#each fields as { label, name, placeholder } (name)}
-            <form.Field {name}>
+            <!-- The API has no length limits, so a stored value can be too long. Check a field only when it was edited here. -->
+            <form.Field
+                {name}
+                validators={{
+                    onSubmit: ({ fieldApi }) =>
+                        fieldApi.state.meta.isDirty ? fieldApi.parseValueWithSchema(OrganizationBillingInformationSchema.shape[name]) : undefined
+                }}
+            >
                 {#snippet children(field)}
                     {@const Control = name === 'billing_address' ? Textarea : Input}
                     <Field.Field data-invalid={ariaInvalid(field)}>

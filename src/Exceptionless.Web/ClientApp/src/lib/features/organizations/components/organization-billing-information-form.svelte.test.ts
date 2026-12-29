@@ -97,6 +97,18 @@ describe('OrganizationBillingInformationForm', () => {
         expect(shownVatId).toBe('DE123');
     });
 
+    it('saves an edit when another stored value is over the limit', async () => {
+        // Arrange
+        render(OrganizationBillingInformationForm, { organization: getOrganization({ billing_name: 'x'.repeat(201) }) });
+        await fireEvent.input(getField('VAT ID'), { target: { value: 'DE123' } });
+
+        // Act
+        await fireEvent.click(getSaveButton());
+
+        // Assert
+        await waitFor(() => expect(state.save).toHaveBeenCalledExactlyOnceWith({ billing_vat_id: 'DE123' }));
+    });
+
     it('does not send a field whose edit was undone', async () => {
         // Arrange
         const { rerender } = render(OrganizationBillingInformationForm, { organization: getOrganization({ billing_name: 'Acme' }) });
