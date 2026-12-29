@@ -1,8 +1,6 @@
 using Exceptionless.Core.Billing;
 using Exceptionless.Core.Configuration;
-using Exceptionless.Core.Extensions;
 using Exceptionless.Web.Api.Messages;
-using Exceptionless.Web.Extensions;
 using Foundatio.Mediator;
 using Stripe;
 

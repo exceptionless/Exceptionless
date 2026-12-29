@@ -1,3 +1,5 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Models.Data;
@@ -977,5 +979,86 @@ public class DataDictionaryTests : TestWithServices
         Assert.Equal("Mixed/1.0", result?.UserAgent);
         Assert.Equal(42, Assert.Single(frames ?? []).LineNumber);
         Assert.Equal(sourceJson, _serializer.SerializeToString(data));
+    }
+
+    [Theory]
+    [InlineData("\"text\"", "text")]
+    [InlineData("12.50", "12.50")]
+    [InlineData("true", "true")]
+    [InlineData("false", "false")]
+    [InlineData("null", null)]
+    [InlineData("{\"id\":1}", "{\"id\":1}")]
+    public void GetValue_JsonDocumentAsString_ReturnsText(string json, string? expected)
+    {
+        // Arrange
+        using var document = JsonDocument.Parse(json);
+        var data = new DataDictionary { { "value", document } };
+
+        // Act
+        string? result = data.GetValue<string>("value", _serializer);
+
+        // Assert
+        Assert.Equal(expected, result);
+    }
+
+    [Theory]
+    [InlineData("""{"identity":"test@example.com","name":"Test User"}""", "test@example.com")]
+    [InlineData("""{"identity":{"unexpected":true}}""", null)]
+    public void GetValue_JsonElementOrNode_ReturnsValueOrDefault(string json, string? expectedIdentity)
+    {
+        // Arrange
+        using var document = JsonDocument.Parse(json);
+        var data = new DataDictionary { { "element", document.RootElement }, { "node", JsonNode.Parse(json) } };
+
+        // Act
+        var elementResult = data.GetValue<UserInfo>("element", _serializer);
+        var nodeResult = data.GetValue<UserInfo>("node", _serializer);
+
+        // Assert
+        Assert.Equal(expectedIdentity, elementResult?.Identity);
+        Assert.Equal(expectedIdentity, nodeResult?.Identity);
+    }
+
+    [Fact]
+    public void GetValue_ValuesOfWrongType_ReturnDefault()
+    {
+        // Arrange
+        var data = new DataDictionary
+        {
+            { "dictionary", new Dictionary<string, object?> { ["line_number"] = "not a number" } },
+            { "list", new List<object?> { new Dictionary<string, object?> { ["line_number"] = "not a number" } } },
+            { "json", """{"line_number":"not a number"}""" }
+        };
+
+        // Act
+        var dictionaryResult = data.GetValue<StackFrame>("dictionary", _serializer);
+        var listResult = data.GetValue<List<StackFrame>>("list", _serializer);
+        var jsonResult = data.GetValue<StackFrame>("json", _serializer);
+
+        // Assert
+        Assert.Null(dictionaryResult);
+        Assert.Null(listResult);
+        Assert.Null(jsonResult);
+    }
+
+    [Fact]
+    public void GetValue_TargetWithoutKnownProperties_KeepsNamesAsSubmitted()
+    {
+        // Arrange
+        var data = new DataDictionary
+        {
+            { "untyped", new List<object?> { "first", "second" } },
+            { "empty", new Dictionary<string, object?> { ["CustomName"] = "value" } }
+        };
+
+        // Act
+        var untyped = data.GetValue<IEnumerable<object>>("untyped", _serializer);
+        object[]? untypedArray = data.GetValue<object[]>("untyped", _serializer);
+        var element = data.GetValue<JsonElement>("empty", _serializer);
+
+        // Assert
+        Assert.Equal(["first", "second"], untyped);
+        Assert.Equal(2, untypedArray?.Length);
+        Assert.Equal("value", element.GetProperty("CustomName").GetString());
     }
 }

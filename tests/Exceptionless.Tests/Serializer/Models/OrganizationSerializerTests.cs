@@ -1,4 +1,3 @@
-using Exceptionless.Core.Billing;
 using Exceptionless.Core.Models;
 using Foundatio.Serializer;
 using Xunit;
