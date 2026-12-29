@@ -39,6 +39,28 @@ public sealed class TokenRepositoryTests : IntegrationTestsBase
         Assert.Equal(0, writesWhenCached);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task GetCachedAsync_CachedTokenIsRemoved_ReturnsNull(bool removeProjectTokens)
+    {
+        // Arrange
+        var token = await AddTokenAsync();
+        await _repository.GetCachedAsync(token.Id);
+        var cachedToken = await _repository.GetCachedAsync(token.Id);
+
+        // Act
+        if (removeProjectTokens)
+            await _repository.RemoveAllByProjectIdAsync(token.OrganizationId, token.ProjectId);
+        else
+            await _repository.RemoveAsync(token.Id);
+        var removedToken = await _repository.GetCachedAsync(token.Id);
+
+        // Assert
+        Assert.NotNull(cachedToken);
+        Assert.Null(removedToken);
+    }
+
     [Fact]
     public async Task GetAndRemoveByProjectIdOrDefaultProjectIdAsync()
     {
@@ -181,5 +203,19 @@ public sealed class TokenRepositoryTests : IntegrationTestsBase
 
         var token = Assert.Single(results.Documents);
         Assert.Empty(token.Scopes);
+    }
+
+    private Task<Token> AddTokenAsync()
+    {
+        var utcNow = DateTime.UtcNow;
+        return _repository.AddAsync(new Token
+        {
+            Id = StringExtensions.GetNewToken(),
+            OrganizationId = TestConstants.OrganizationId,
+            ProjectId = TestConstants.ProjectId,
+            Type = TokenType.Access,
+            CreatedUtc = utcNow,
+            UpdatedUtc = utcNow
+        }, o => o.ImmediateConsistency());
     }
 }
