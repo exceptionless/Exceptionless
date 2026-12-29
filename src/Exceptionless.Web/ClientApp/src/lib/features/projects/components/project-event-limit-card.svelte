@@ -39,7 +39,11 @@
             onSubmitAsync: async ({ value }) => {
                 toast.dismiss(toastId);
                 try {
-                    await update.mutateAsync(value as UpdateProject);
+                    // Only send edited limits, so that saving one cannot undo a change someone else made to the other.
+                    const changes: Partial<ProjectEventLimitFormData> = Object.fromEntries(
+                        Object.entries(value).filter(([name]) => form.getFieldMeta(name as keyof ProjectEventLimitFormData)?.isDirty)
+                    );
+                    await update.mutateAsync(changes as UpdateProject);
                     // An edited form ignores new values, so reset it to keep showing changes made elsewhere.
                     form.reset();
                     toastId = toast.success('Successfully updated the project event limit.');

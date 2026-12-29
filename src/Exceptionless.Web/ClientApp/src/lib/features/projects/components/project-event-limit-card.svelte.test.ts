@@ -35,7 +35,21 @@ describe('ProjectEventLimitCard', () => {
         await user.click(screen.getByRole('button', { name: 'Save event limit' }));
 
         // Assert
-        await waitFor(() => expect(mutateAsync).toHaveBeenCalledWith({ max_events_per_month: null, max_events_percent: null, [property]: expected }));
+        await waitFor(() => expect(mutateAsync).toHaveBeenCalledWith({ [property]: expected }));
+    });
+
+    it('leaves out a limit that someone else changed during the edit', async () => {
+        // Arrange
+        const user = userEvent.setup();
+        const { rerender } = render(ProjectEventLimitCard, { project: { id: 'project-id' } as ViewProject });
+        await user.type(screen.getByLabelText('Maximum events per month'), '200');
+        await rerender({ project: { id: 'project-id', max_events_percent: 10 } as ViewProject });
+
+        // Act
+        await user.click(screen.getByRole('button', { name: 'Save event limit' }));
+
+        // Assert
+        await waitFor(() => expect(mutateAsync).toHaveBeenCalledWith({ max_events_per_month: 200 }));
     });
 
     it('follows changes made elsewhere after a save', async () => {
