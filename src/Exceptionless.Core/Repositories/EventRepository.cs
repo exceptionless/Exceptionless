@@ -220,7 +220,7 @@ public class EventRepository : RepositoryOwnedByOrganizationAndProject<Persisten
 
         // This repository has a pipeline, so PatchAsync either writes the whole event again or cannot find an event that was just saved.
         var response = await _client.UpdateAsync<PersistentEvent, object>(ElasticIndex.GetIndex(id), id, u => u
-            .Doc(new { is_first_occurrence = true })
+            .Doc(new Dictionary<string, object> { [InferField(e => e.IsFirstOccurrence)] = true })
             .RetryOnConflict(3));
         _logger.LogRequest(response);
         if (!response.IsValidResponse)
