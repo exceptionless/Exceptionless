@@ -20,7 +20,7 @@ internal sealed class TestWebSocket : WebSocket
     public WebSocketCloseStatus? RequestedCloseStatus { get; private set; }
     public string? RequestedCloseStatusDescription { get; private set; }
     public List<string> SentMessages { get; } = [];
-    public Task<WebSocketReceiveResult>? PendingReceive { get; init; }
+    public Queue<Task<WebSocketReceiveResult>> Receives { get; init; } = [];
     public override WebSocketCloseStatus? CloseStatus { get; } = WebSocketCloseStatus.NormalClosure;
     public override string? CloseStatusDescription { get; } = "Closed";
     public override string? SubProtocol { get; } = null;
@@ -53,7 +53,7 @@ internal sealed class TestWebSocket : WebSocket
 
     public override Task<WebSocketReceiveResult> ReceiveAsync(ArraySegment<byte> buffer, CancellationToken cancellationToken)
     {
-        return PendingReceive ?? Task.FromResult(new WebSocketReceiveResult(0, WebSocketMessageType.Text, true));
+        return Receives.TryDequeue(out var receive) ? receive : Task.FromResult(new WebSocketReceiveResult(0, WebSocketMessageType.Text, true));
     }
 
     public override Task SendAsync(ArraySegment<byte> buffer, WebSocketMessageType messageType, bool endOfMessage, CancellationToken cancellationToken)
