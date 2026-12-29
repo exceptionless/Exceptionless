@@ -1,4 +1,5 @@
 ﻿using Exceptionless.Core.Models;
+using Exceptionless.Core.Repositories.Configuration;
 using Exceptionless.Core.Repositories.Queries;
 using Foundatio.Repositories;
 using Foundatio.Repositories.Models;
@@ -47,6 +48,18 @@ public sealed record SessionStartUpdateResult(IReadOnlySet<string> UpdatedIds, I
 
 public static class EventRepositoryExtensions
 {
+    /// <summary>
+    /// Loads the search fields (<see cref="PersistentEvent.Idx"/>) that reads leave out by default. Use it to read an event that will be
+    /// saved again, because saving an event without them erases them.
+    /// </summary>
+    public static ICommandOptions<PersistentEvent> IncludeSearchFields(this ICommandOptions<PersistentEvent> options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+
+        // An explicit exclude replaces the default ones. The error field is derived on every save and would be read as custom data.
+        return options.Exclude(EventIndex.Alias.Error);
+    }
+
     public static async Task<PreviousAndNextEventIdResult?> GetPreviousAndNextEventIdsAsync(this IEventRepository repository, string id, AppFilter? systemFilter = null, DateTime? utcStart = null, DateTime? utcEnd = null)
     {
         var ev = await repository.GetByIdAsync(id, o => o.Cache());

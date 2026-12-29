@@ -58,7 +58,7 @@ public class SetLocationFromGeoWorkItemHandler : WorkItemHandlerBase
 
         await _cache.SetAsync(geo, location, TimeSpan.FromDays(3));
 
-        var ev = await _eventRepository.GetByIdAsync(workItem.EventId);
+        var ev = await _eventRepository.GetByIdAsync(workItem.EventId, o => o.IncludeSearchFields());
         if (ev is null)
             return;
 

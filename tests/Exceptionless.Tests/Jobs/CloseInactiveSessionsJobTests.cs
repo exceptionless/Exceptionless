@@ -10,6 +10,9 @@ using Exceptionless.Tests.Utility;
 using Foundatio.Caching;
 using Foundatio.Jobs;
 using Foundatio.Repositories;
+using Foundatio.Resilience;
+using Foundatio.Serializer;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Xunit;
 
 namespace Exceptionless.Tests.Jobs;
@@ -33,6 +36,7 @@ public class CloseInactiveSessionsJobTests : IntegrationTestsBase
     public CloseInactiveSessionsJobTests(ITestOutputHelper output, AppWebHostFactory factory) : base(output, factory)
     {
         _job = GetService<CloseInactiveSessionsJob>();
+        _job.DefaultInactivePeriod = TimeSpan.FromMinutes(5); // The job is shared, so another test may have changed it.
         _cache = GetService<ICacheClient>();
         _organizationData = GetService<OrganizationData>();
         _organizationRepository = GetService<IOrganizationRepository>();
@@ -86,6 +90,90 @@ public class CloseInactiveSessionsJobTests : IntegrationTestsBase
         Assert.Equal(2, sessionStarts.Count);
         Assert.Equal(1, sessionStarts.Count(e => !e.HasSessionEndTime()));
         Assert.Equal(1, sessionStarts.Count(e => e.HasSessionEndTime()));
+    }
+
+    [Fact]
+    public async Task RunAsync_WithSearchFields_KeepsClosedSessionSearchable()
+    {
+        // Arrange
+        const string parentId = "parent-event";
+        await CreateDataAsync(d => d.Event().TestProject().Type(Event.KnownTypes.Session).SessionId("inactive-session").Date(DateTimeOffset.UtcNow.SubtractMinutes(10))
+            .Reference("parent", parentId).Mutate(e => e.Data!["plan"] = "enterprise"));
+
+        // Act
+        var result = await _job.RunAsync(TestCancellationToken);
+        await RefreshDataAsync();
+
+        // Assert
+        Assert.Equal(JobResult.Success, result);
+        var results = await _eventRepository.FindAsync(q => q.FilterExpression($"ref.parent:{parentId} data.plan:enterprise"));
+        var sessionStart = Assert.Single(results.Documents);
+        Assert.True(sessionStart.HasSessionEndTime());
+    }
+
+    [Fact]
+    public async Task RunAsync_WithoutOpenSessions_DoesNotSaveEvents()
+    {
+        // Arrange
+        await CreateDataAsync(d => d.Event().TestProject().Type(Event.KnownTypes.Log).Date(DateTimeOffset.UtcNow.SubtractMinutes(10)));
+        int savedEvents = 0;
+        using var handler = _eventRepository.DocumentsSaved.AddHandler((_, args) =>
+        {
+            savedEvents += args.Documents.Count;
+            return Task.CompletedTask;
+        });
+
+        // Act
+        var result = await _job.RunAsync(TestCancellationToken);
+
+        // Assert
+        Assert.Equal(JobResult.Success, result);
+        Assert.Equal(0, savedEvents);
+    }
+
+    [Theory]
+    [InlineData("inactive-session", null)]
+    [InlineData(null, "blake@exceptionless.io")]
+    [InlineData(null, null)]
+    public async Task RunAsync_InactiveSessionWithoutHeartbeat_ClosesSessionAtLastActivity(string? sessionId, string? userIdentity)
+    {
+        // Arrange
+        var sessionStart = _eventData.GenerateEvent(TestConstants.OrganizationId, TestConstants.ProjectId, TestConstants.StackId2, occurrenceDate: DateTimeOffset.UtcNow.SubtractMinutes(10), type: Event.KnownTypes.Session, sessionId: sessionId, userIdentity: userIdentity, generateTags: false, generateData: false);
+        sessionStart.UpdateSessionStart(sessionStart.Date.UtcDateTime.AddMinutes(1));
+        await _eventRepository.AddAsync(sessionStart, o => o.ImmediateConsistency());
+
+        // Act
+        var result = await _job.RunAsync(TestCancellationToken);
+
+        // Assert
+        Assert.Equal(JobResult.Success, result);
+        var closedSession = await _eventRepository.GetByIdAsync(sessionStart.Id);
+        Assert.NotNull(closedSession);
+        Assert.Equal(60, closedSession.Value);
+        Assert.Equal(sessionStart.Date.UtcDateTime.AddMinutes(1), closedSession.GetSessionEndTime());
+    }
+
+    [Theory]
+    [InlineData(null, HealthStatus.Healthy)]
+    [InlineData(4, HealthStatus.Healthy)]
+    [InlineData(6, HealthStatus.Unhealthy)]
+    public async Task CheckHealthAsync_ByTimeSinceLastRun_ReturnsStatus(int? minutesSinceLastRun, HealthStatus expectedStatus)
+    {
+        // Arrange: the registered job is shared, so it may have run in another test.
+        var serializer = GetService<ITextSerializer>();
+        var resiliencePolicyProvider = GetService<IResiliencePolicyProvider>();
+        var job = new CloseInactiveSessionsJob(_eventRepository, _cache, serializer, TimeProvider, resiliencePolicyProvider, Log);
+        if (minutesSinceLastRun.HasValue)
+        {
+            await job.RunAsync(TestCancellationToken);
+            TimeProvider.Advance(TimeSpan.FromMinutes(minutesSinceLastRun.Value));
+        }
+
+        // Act
+        var result = await job.CheckHealthAsync(new HealthCheckContext(), TestCancellationToken);
+
+        // Assert
+        Assert.Equal(expectedStatus, result.Status);
     }
 
     [Fact]

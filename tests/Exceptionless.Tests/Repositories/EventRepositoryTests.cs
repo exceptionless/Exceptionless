@@ -220,6 +220,70 @@ public sealed class EventRepositoryTests : IntegrationTestsBase
     }
 
     [Fact]
+    public async Task GetOpenSessionsAsync_WithSearchFields_ReturnsSearchFields()
+    {
+        // Arrange
+        var sessionStart = await AddSearchableEventAsync(Event.KnownTypes.Session);
+
+        // Act
+        var results = await _repository.GetOpenSessionsAsync(DateTime.UtcNow);
+
+        // Assert
+        var openSession = Assert.Single(results.Documents);
+        Assert.Equal(sessionStart.Id, openSession.Id);
+        Assert.Equal("enterprise", openSession.Idx?["plan-s"]?.ToString());
+        Assert.False(openSession.Data!.ContainsKey("error"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task UpdateSessionStartLastActivityAsync_WithSessionStart_UpdatesSessionAndKeepsSearchFields(bool isSessionEnd)
+    {
+        // Arrange
+        var sessionStart = await AddSearchableEventAsync(Event.KnownTypes.Session);
+
+        // Act
+        var result = await _repository.UpdateSessionStartLastActivityAsync([new SessionStartActivity(sessionStart.Id, sessionStart.Date.UtcDateTime.AddMinutes(1), isSessionEnd)]);
+
+        // Assert
+        Assert.Contains(sessionStart.Id, result.UpdatedIds);
+        var updated = await _repository.GetByIdAsync(sessionStart.Id, o => o.IncludeSearchFields());
+        Assert.NotNull(updated);
+        Assert.Equal(60, updated.Value);
+        Assert.Equal(isSessionEnd, updated.HasSessionEndTime());
+        Assert.Equal("enterprise", updated.Idx?["plan-s"]?.ToString());
+        Assert.Equal(isSessionEnd, updated.Idx?.ContainsKey($"{Event.KnownDataKeys.SessionEnd}-d"));
+    }
+
+    [Fact]
+    public async Task GetByIdAsync_IncludeSearchFields_LoadsSearchFieldsWithoutDerivedError()
+    {
+        // Arrange
+        var ev = await AddSearchableEventAsync(Event.KnownTypes.Error);
+
+        // Act
+        var actual = await _repository.GetByIdAsync(ev.Id, o => o.IncludeSearchFields());
+
+        // Assert
+        Assert.NotNull(actual);
+        Assert.Equal("enterprise", actual.Idx?["plan-s"]?.ToString());
+        Assert.True(actual.Data!.ContainsKey(Event.KnownDataKeys.Error));
+        Assert.False(actual.Data.ContainsKey("error"));
+    }
+
+    private Task<PersistentEvent> AddSearchableEventAsync(string type)
+    {
+        var ev = _eventData.GenerateEvent(TestConstants.OrganizationId, TestConstants.ProjectId, TestConstants.StackId2, occurrenceDate: DateTimeOffset.UtcNow.AddMinutes(-10), type: type, generateData: false);
+        ev.Value = 0;
+        ev.Data![Event.KnownDataKeys.Error] = new Error { Type = "System.TimeoutException", Message = "Timed out" };
+        ev.Data["plan"] = "enterprise";
+        ev.CopyDataToIndex();
+
+        return _repository.AddAsync(ev, o => o.ImmediateConsistency());
+    }
+
+    [Fact]
     public async Task RemoveAllByOrganizationAndClientIpAsync_WithDateRange_RemovesMatchingEvents()
     {
         // Arrange
@@ -359,11 +423,13 @@ public sealed class EventRepositoryTests : IntegrationTestsBase
     }
 
     [Fact]
-    public async Task UpdateSessionStartLastActivityAsync_EventIsMissingFromFirstRead_UpdatesEvent()
+    public async Task UpdateSessionStartLastActivityAsync_EventIsMissingFromFirstRead_UpdatesEventAndKeepsSearchFields()
     {
         // Arrange
         var events = Enumerable.Range(0, 2).Select(_ => _eventData.GenerateEvent(TestConstants.OrganizationId, TestConstants.ProjectId, TestConstants.StackId2, occurrenceDate: DateTimeOffset.UtcNow.AddMinutes(-10), type: Event.KnownTypes.Session, generateData: false, value: 0)).ToList();
         events[1].Id = ObjectId.GenerateNewId(events[1].Date.UtcDateTime).ToString();
+        events[1].Data!["plan"] = "enterprise";
+        events[1].CopyDataToIndex();
         await _repository.AddAsync(events[0], o => o.ImmediateConsistency());
         using var handler = Assert.IsType<EventRepository>(_repository).BeforeGet.AddHandler(async (_, args) =>
         {
@@ -378,5 +444,7 @@ public sealed class EventRepositoryTests : IntegrationTestsBase
         // Assert
         Assert.Equal(events.Select(ev => ev.Id).Order(StringComparer.Ordinal), result.UpdatedIds.Order(StringComparer.Ordinal));
         Assert.Empty(result.UnreadableIds);
+        var updated = await _repository.GetByIdAsync(events[1].Id, o => o.IncludeSearchFields());
+        Assert.Equal("enterprise", updated?.Idx?["plan-s"]?.ToString());
     }
 }
