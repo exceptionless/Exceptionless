@@ -86,16 +86,19 @@ public class StackService
             occurrenceMinDate = minDateTask.Result;
             occurrenceMaxDate = maxDateTask.Result;
 
+            // A new event is counted before its date is compared. Remove the dates before taking the count, so that an event that found its date already covered is still in the remaining count.
             int occurrenceCount = (int)countTask.Result;
-            if (occurrenceCount > 0)
-            {
-                await _cache.DecrementAsync(countCacheKey, occurrenceCount, _expireTimeout);
-                takenCount = occurrenceCount;
-            }
-
-            await _cache.RemoveAllAsync([minDateCacheKey, maxDateCacheKey]);
+            await Task.WhenAll(
+                _cache.RemoveIfEqualAsync(minDateCacheKey, new DateTimeOffset(occurrenceMinDate).ToUnixTimeMilliseconds()),
+                _cache.RemoveIfEqualAsync(maxDateCacheKey, new DateTimeOffset(occurrenceMaxDate).ToUnixTimeMilliseconds())
+            );
             if (occurrenceCount <= 0)
                 return null;
+
+            long remainingCount = await _cache.DecrementAsync(countCacheKey, occurrenceCount, _expireTimeout);
+            takenCount = occurrenceCount;
+            if (remainingCount > 0)
+                await SetOccurrenceDatesAsync(stackId, occurrenceMinDate, occurrenceMaxDate);
 
             if (!await _stackRepository.IncrementEventCounterAsync(organizationId, projectId, stackId, occurrenceMinDate, occurrenceMaxDate, occurrenceCount, sendNotifications))
                 return new PendingStackUsage(usage, occurrenceMinDate, occurrenceMaxDate, takenCount);
@@ -116,16 +119,30 @@ public class StackService
 
         try
         {
-            // Without a count the cache still holds the occurrences, and only the list entry is missing.
             if (count > 0)
+            {
                 await IncrementStackUsageAsync(usage.OrganizationId, usage.ProjectId, usage.StackId, minOccurrenceDateUtc, maxOccurrenceDateUtc, count);
-            else
-                await _cache.ListAddAsync(GetStackOccurrenceSetCacheKey(), usage);
+                return;
+            }
+
+            // The cache still holds the count, but the dates may have been removed.
+            if (minOccurrenceDateUtc > DateTime.MinValue)
+                await SetOccurrenceDatesAsync(usage.StackId, minOccurrenceDateUtc, maxOccurrenceDateUtc);
+
+            await _cache.ListAddAsync(GetStackOccurrenceSetCacheKey(), usage);
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error restoring event count {OccurrenceCount} for organization: {OrganizationId} project:{ProjectId} stack:{StackId}: {Message}", count, usage.OrganizationId, usage.ProjectId, usage.StackId, ex.Message);
         }
+    }
+
+    private Task SetOccurrenceDatesAsync(string stackId, DateTime minOccurrenceDateUtc, DateTime maxOccurrenceDateUtc)
+    {
+        return Task.WhenAll(
+            _cache.SetIfLowerAsync(GetStackOccurrenceMinDateCacheKey(stackId), minOccurrenceDateUtc, _expireTimeout),
+            _cache.SetIfHigherAsync(GetStackOccurrenceMaxDateCacheKey(stackId), maxOccurrenceDateUtc, _expireTimeout)
+        );
     }
 
     private sealed record PendingStackUsage(StackUsageKey Usage, DateTime MinOccurrenceDateUtc, DateTime MaxOccurrenceDateUtc, int Count);
