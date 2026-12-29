@@ -124,7 +124,8 @@ public sealed class SampleEventsActionTests : TestWithServices
 
     private int GetWindowEventLimit()
     {
-        var bucket = GetService<UsageService>().GetThrottledBucket(_organization);
+        var usageService = GetService<UsageService>();
+        var bucket = usageService.GetThrottledBucket(_organization);
         Assert.NotNull(bucket);
         return bucket.Value.EventLimit;
     }

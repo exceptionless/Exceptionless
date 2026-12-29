@@ -368,7 +368,8 @@ public class EventPostJobTests : IntegrationTestsBase
         await EnqueueEventPostAsync(GenerateLogEvents(1));
         await _job.RunAsync(TestCancellationToken);
         await EnqueueEventPostAsync(GenerateLogEvents(5));
-        var failingJob = CreateJob(new FailingPipeline(GetService<IServiceProvider>(), _options, Log, typeof(SampleEventsAction)));
+        var serviceProvider = GetService<IServiceProvider>();
+        var failingJob = CreateJob(new FailingPipeline(serviceProvider, _options, Log, typeof(SampleEventsAction)));
 
         // Act
         await failingJob.RunAsync(TestCancellationToken);
@@ -411,7 +412,8 @@ public class EventPostJobTests : IntegrationTestsBase
         var events = GenerateLogEvents(5);
         events[0].Source = "new";
         await EnqueueEventPostAsync(events);
-        var failingJob = CreateJob(new FailingPipeline(GetService<IServiceProvider>(), _options, Log, typeof(AssignToStackAction)) { ThrowException = true });
+        var serviceProvider = GetService<IServiceProvider>();
+        var failingJob = CreateJob(new FailingPipeline(serviceProvider, _options, Log, typeof(AssignToStackAction)) { ThrowException = true });
 
         // Act
         await failingJob.RunAsync(TestCancellationToken);
@@ -488,7 +490,9 @@ public class EventPostJobTests : IntegrationTestsBase
         var project = await _projectRepository.GetByIdAsync(TestConstants.ProjectId);
         Assert.NotNull(organization);
         Assert.NotNull(project);
-        await GetService<SampleEventsAction>().ProcessBatchAsync(GenerateLogEvents(5000).Select(ev => new EventContext(ev, organization, project, new EventPost(false))).ToList());
+
+        var sampleEventsAction = GetService<SampleEventsAction>();
+        await sampleEventsAction.ProcessBatchAsync(GenerateLogEvents(5000).Select(ev => new EventContext(ev, organization, project, new EventPost(false))).ToList());
     }
 
     private async Task UpdateProjectAsync(Action<Project> update)

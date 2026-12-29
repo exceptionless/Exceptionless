@@ -420,7 +420,8 @@ public sealed class EnvironmentManagementPipelineTests : IntegrationTestsBase
         organization.MaxEventsPerMonth = 15_000;
         await _organizationRepository.SaveAsync(organization, o => o.ImmediateConsistency().Cache());
         project = await ConfigureProjectAsync(p => p.EventSamplingEnabled = true);
-        await GetService<SampleEventsAction>().ProcessBatchAsync(Enumerable.Range(0, 5000)
+        var sampleEventsAction = GetService<SampleEventsAction>();
+        await sampleEventsAction.ProcessBatchAsync(Enumerable.Range(0, 5000)
             .Select(_ => new EventContext(new PersistentEvent { Type = Event.KnownTypes.Log }, organization, project, new EventPost(false))).ToList());
 
         // Act
