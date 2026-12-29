@@ -328,7 +328,7 @@ public class BillingManager
 
     public void ApplyBillingPlan(Organization organization, BillingPlan plan, User? user = null, bool updateBillingPrice = true)
     {
-        RecordMonthsWithoutUsage(organization);
+        organization.RecordMonthsWithoutUsage(_timeProvider);
 
         organization.PlanId = plan.Id;
         organization.PlanName = plan.Name;
@@ -352,33 +352,11 @@ public class BillingManager
 
     public void ApplyBonus(Organization organization, int bonusEvents, DateTime? expires = null)
     {
-        RecordMonthsWithoutUsage(organization);
+        organization.RecordMonthsWithoutUsage(_timeProvider);
 
         organization.BonusEventsPerMonth = bonusEvents;
         organization.BonusExpiration = expires;
         organization.GetCurrentUsage(_timeProvider).Limit = organization.GetMaxEventsPerMonthWithBonus(_timeProvider);
-    }
-
-    /// <summary>
-    /// Months without events have no usage record. Every plan or bonus change records its own month, so since the newest
-    /// record only the end of a bonus can have changed the limit.
-    /// </summary>
-    private void RecordMonthsWithoutUsage(Organization organization)
-    {
-        // A new organization has no limit yet.
-        if (organization.MaxEventsPerMonth is 0)
-            return;
-
-        organization.RemoveEndedBonusFromNewestUsage(_timeProvider);
-
-        var currentMonthUtc = _timeProvider.GetUtcNow().UtcDateTime.StartOfMonth();
-        var monthUtc = organization.Usage.Count > 0 ? organization.Usage.Max(u => u.Date).StartOfMonth().AddMonths(1) : currentMonthUtc.AddMonths(-1);
-        for (; monthUtc.IsBefore(currentMonthUtc); monthUtc = monthUtc.AddMonths(1))
-        {
-            bool hasBonus = organization.MaxEventsPerMonth > 0 && organization.BonusExpiration is { } bonusExpirationUtc && bonusExpirationUtc.IsAfterOrEqual(monthUtc.AddMonths(1));
-            int bonusEvents = hasBonus ? organization.BonusEventsPerMonth : 0;
-            organization.Usage.Add(new UsageInfo { Date = monthUtc, Limit = organization.MaxEventsPerMonth + bonusEvents });
-        }
     }
 
     internal void SetStripeSubscriptionId(Organization organization, string? subscriptionId)

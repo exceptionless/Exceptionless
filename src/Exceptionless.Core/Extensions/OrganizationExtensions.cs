@@ -161,10 +161,34 @@ public static class OrganizationExtensions
     }
 
     /// <summary>
-    /// A bonus can end after its month's limit was last recorded. Only the newest record is updated, because every plan or
-    /// bonus change records its own month, so older records can belong to a previous plan.
+    /// Months without events have no usage record. Every plan or bonus change records its own month, so since the newest
+    /// record only the end of a bonus can have changed the limit. Call this before the plan or bonus changes.
     /// </summary>
-    public static void RemoveEndedBonusFromNewestUsage(this Organization organization, TimeProvider timeProvider)
+    public static void RecordMonthsWithoutUsage(this Organization organization, TimeProvider timeProvider)
+    {
+        // A new organization has no limit yet.
+        if (organization.MaxEventsPerMonth is 0)
+            return;
+
+        organization.RemoveEndedBonusFromNewestUsage(timeProvider);
+
+        var currentMonthUtc = timeProvider.GetUtcNow().UtcDateTime.StartOfMonth();
+        var monthUtc = organization.Usage.Count > 0 ? organization.Usage.Max(u => u.Date).StartOfMonth().AddMonths(1) : currentMonthUtc.AddMonths(-1);
+        for (; monthUtc.IsBefore(currentMonthUtc); monthUtc = monthUtc.AddMonths(1))
+        {
+            bool hasBonus = organization.MaxEventsPerMonth > 0 && organization.BonusExpiration is { } bonusExpirationUtc && bonusExpirationUtc.IsAfterOrEqual(monthUtc.AddMonths(1));
+            int bonusEvents = hasBonus ? organization.BonusEventsPerMonth : 0;
+            organization.Usage.Add(new UsageInfo { Date = monthUtc, Limit = organization.MaxEventsPerMonth + bonusEvents });
+        }
+
+        organization.RecordFirstMonthWithoutBonus(currentMonthUtc);
+    }
+
+    /// <summary>
+    /// A bonus can end after its month's limit was last recorded. Only the newest record is updated, because older records
+    /// can belong to a previous plan.
+    /// </summary>
+    private static void RemoveEndedBonusFromNewestUsage(this Organization organization, TimeProvider timeProvider)
     {
         var newestUsage = organization.Usage.MaxBy(u => u.Date);
         if (newestUsage is null || organization.BonusExpiration is not { } bonusExpirationUtc || bonusExpirationUtc.IsAfter(timeProvider.GetUtcNow().UtcDateTime))
@@ -174,5 +198,30 @@ public static class OrganizationExtensions
         bool hasBonusEndedDuringMonth = bonusExpirationUtc.IsAfter(monthUtc) && bonusExpirationUtc.IsBefore(monthUtc.AddMonths(1));
         if (hasBonusEndedDuringMonth && newestUsage.Limit == organization.MaxEventsPerMonth + organization.BonusEventsPerMonth)
             newestUsage.Limit = organization.MaxEventsPerMonth;
+    }
+
+    /// <summary>
+    /// A month without a record is shown with the limit of the record before it. When that limit includes a bonus that has
+    /// ended, record the first month without the bonus, because a plan or bonus change hides that it ended.
+    /// </summary>
+    private static void RecordFirstMonthWithoutBonus(this Organization organization, DateTime currentMonthUtc)
+    {
+        if (organization.BonusExpiration is not { } bonusExpirationUtc)
+            return;
+
+        // The month in which the bonus ended can have a record from before it ended.
+        var monthUtc = bonusExpirationUtc.StartOfMonth();
+        if (organization.Usage.Any(u => u.Date.StartOfMonth() == monthUtc))
+            monthUtc = monthUtc.AddMonths(1);
+
+        if (!monthUtc.IsBefore(currentMonthUtc) || organization.Usage.Any(u => u.Date.StartOfMonth() == monthUtc))
+            return;
+
+        var previousUsage = organization.Usage.Where(u => u.Date.IsBefore(monthUtc)).MaxBy(u => u.Date);
+        if (previousUsage is null || !bonusExpirationUtc.IsAfter(previousUsage.Date))
+            return;
+
+        if (previousUsage.Limit == organization.MaxEventsPerMonth + organization.BonusEventsPerMonth)
+            organization.Usage.Add(new UsageInfo { Date = monthUtc, Limit = organization.MaxEventsPerMonth });
     }
 }
