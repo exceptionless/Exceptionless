@@ -6,16 +6,22 @@ using Exceptionless.Core.Repositories;
 using Exceptionless.Core.Utility;
 using Foundatio.Queues;
 using Foundatio.Repositories;
+using Foundatio.Repositories.Exceptions;
+using Foundatio.Repositories.Models;
+using Foundatio.Resilience;
 using Foundatio.Serializer;
+using Moq;
 using Xunit;
 
 namespace Exceptionless.Tests.Jobs;
 
 public sealed class EventUserDescriptionsJobTests : IntegrationTestsBase
 {
+    private const string ReferenceId = "described-event";
     private readonly IEventRepository _eventRepository;
     private readonly EventUserDescriptionsJob _job;
     private readonly IQueue<EventUserDescription> _queue;
+    private readonly IResiliencePolicyProvider _resiliencePolicyProvider;
     private readonly ITextSerializer _serializer;
 
     public EventUserDescriptionsJobTests(ITestOutputHelper output, AppWebHostFactory factory) : base(output, factory)
@@ -23,6 +29,7 @@ public sealed class EventUserDescriptionsJobTests : IntegrationTestsBase
         _eventRepository = GetService<IEventRepository>();
         _job = GetService<EventUserDescriptionsJob>();
         _queue = GetService<IQueue<EventUserDescription>>();
+        _resiliencePolicyProvider = GetService<IResiliencePolicyProvider>();
         _serializer = GetService<ITextSerializer>();
     }
 
@@ -32,14 +39,66 @@ public sealed class EventUserDescriptionsJobTests : IntegrationTestsBase
         await _queue.DeleteQueueAsync();
     }
 
+    [Theory]
+    [InlineData("T-100")]
+    [InlineData(null)]
+    public async Task RunAsync_WithDescription_SavesDescriptionAndNewData(string? ticket)
+    {
+        // Arrange
+        var (_, createdEvents) = await CreateDataAsync(d => d.Event().TestProject().ReferenceId(ReferenceId).Mutate(e => e.Data!["plan"] = "enterprise"));
+        await _queue.EnqueueAsync(new EventUserDescription
+        {
+            Data = ticket is null ? null : new DataDictionary { ["ticket"] = ticket },
+            Description = "It broke",
+            ProjectId = SampleDataService.TEST_PROJECT_ID,
+            ReferenceId = ReferenceId
+        });
+
+        // Act
+        var result = await _job.RunAsync(TestCancellationToken);
+
+        // Assert
+        Assert.True(result.IsSuccess, result.Message);
+        var ev = await _eventRepository.GetByIdAsync(createdEvents.Single().Id);
+        Assert.NotNull(ev?.Data);
+        Assert.Equal("It broke", ev.GetUserDescription(_serializer, _logger)?.Description);
+        Assert.Equal("enterprise", ev.Data.GetString("plan"));
+        Assert.Equal(ticket, ev.Data.GetString("ticket"));
+    }
+
+    [Fact]
+    public async Task RunAsync_WhenRepositoryFails_AbandonsQueueEntry()
+    {
+        // Arrange
+        var exception = new InvalidOperationException("Repository unavailable");
+        var eventRepository = new Mock<IEventRepository>(MockBehavior.Strict);
+        eventRepository.Setup(r => r.GetByReferenceIdAsync(SampleDataService.TEST_PROJECT_ID, ReferenceId)).ThrowsAsync(exception);
+        var job = new EventUserDescriptionsJob(_queue, eventRepository.Object, TimeProvider, _resiliencePolicyProvider, Log);
+        await _queue.EnqueueAsync(new EventUserDescription
+        {
+            Description = "It broke",
+            ProjectId = SampleDataService.TEST_PROJECT_ID,
+            ReferenceId = ReferenceId
+        });
+
+        // Act
+        var result = await job.RunAsync(TestCancellationToken);
+
+        // Assert
+        Assert.False(result.IsSuccess);
+        Assert.Same(exception, result.Error);
+        var stats = await _queue.GetQueueStatsAsync();
+        Assert.Equal(1, stats.Abandoned);
+        Assert.Equal(0, stats.Completed);
+    }
+
     [Fact]
     public async Task RunAsync_WithSearchFields_KeepsEventSearchable()
     {
         // Arrange
-        const string referenceId = "described-event";
         const string parentId = "parent-event";
         const string sessionId = "session-event";
-        await CreateDataAsync(d => d.Event().TestProject().ReferenceId(referenceId).Reference("parent", parentId).Reference("session", sessionId)
+        await CreateDataAsync(d => d.Event().TestProject().ReferenceId(ReferenceId).Reference("parent", parentId).Reference("session", sessionId)
             .RequestInfo(new RequestInfo
             {
                 ClientIpAddress = "10.0.0.208",
@@ -55,7 +114,7 @@ public sealed class EventUserDescriptionsJobTests : IntegrationTestsBase
             Data = new DataDictionary { ["ticket"] = "T-100" },
             Description = "It broke",
             ProjectId = SampleDataService.TEST_PROJECT_ID,
-            ReferenceId = referenceId
+            ReferenceId = ReferenceId
         });
 
         // Act
@@ -77,8 +136,7 @@ public sealed class EventUserDescriptionsJobTests : IntegrationTestsBase
     public async Task RunAsync_WithExistingDataKey_KeepsEventValueAndReplacesDescription()
     {
         // Arrange
-        const string referenceId = "described-event";
-        var (_, createdEvents) = await CreateDataAsync(d => d.Event().TestProject().ReferenceId(referenceId)
+        var (_, createdEvents) = await CreateDataAsync(d => d.Event().TestProject().ReferenceId(ReferenceId)
             .UserDescription("first@localhost.com", "First description")
             .Mutate(e => e.Data!["plan"] = "enterprise"));
         await _queue.EnqueueAsync(new EventUserDescription
@@ -87,7 +145,7 @@ public sealed class EventUserDescriptionsJobTests : IntegrationTestsBase
             Description = "Second description",
             EmailAddress = "second@localhost.com",
             ProjectId = SampleDataService.TEST_PROJECT_ID,
-            ReferenceId = referenceId
+            ReferenceId = ReferenceId
         });
 
         // Act
@@ -104,5 +162,32 @@ public sealed class EventUserDescriptionsJobTests : IntegrationTestsBase
         var userDescription = ev.GetUserDescription(_serializer, _logger);
         Assert.Equal("Second description", userDescription?.Description);
         Assert.Equal("second@localhost.com", userDescription?.EmailAddress);
+    }
+
+    [Fact]
+    public async Task RunAsync_WhenEventIsDeletedAfterLookup_AbandonsQueueEntry()
+    {
+        // Arrange
+        var ev = new PersistentEvent { Id = "675a1f0000000000000000aa" };
+        var eventRepository = new Mock<IEventRepository>(MockBehavior.Strict);
+        eventRepository.Setup(r => r.GetByReferenceIdAsync(SampleDataService.TEST_PROJECT_ID, ReferenceId))
+            .ReturnsAsync(new FindResults<PersistentEvent>([new FindHit<PersistentEvent>(ev.Id, ev, 0)], 1));
+        eventRepository.Setup(r => r.GetByIdAsync(It.IsAny<Id>(), It.IsAny<CommandOptionsDescriptor<PersistentEvent>>())).ReturnsAsync((PersistentEvent?)null);
+        var job = new EventUserDescriptionsJob(_queue, eventRepository.Object, TimeProvider, _resiliencePolicyProvider, Log);
+        await _queue.EnqueueAsync(new EventUserDescription
+        {
+            Description = "It broke",
+            ProjectId = SampleDataService.TEST_PROJECT_ID,
+            ReferenceId = ReferenceId
+        });
+
+        // Act
+        var result = await job.RunAsync(TestCancellationToken);
+
+        // Assert
+        Assert.IsType<DocumentNotFoundException>(result.Error);
+        var stats = await _queue.GetQueueStatsAsync();
+        Assert.Equal(1, stats.Abandoned);
+        Assert.Equal(0, stats.Completed);
     }
 }
