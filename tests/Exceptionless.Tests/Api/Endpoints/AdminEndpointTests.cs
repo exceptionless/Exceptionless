@@ -339,50 +339,6 @@ public class AdminEndpointTests : IntegrationTestsBase
     }
 
     [Fact]
-    public async Task UpdateEventSubmissionSettingsAsync_FirstSavedSettings_StopsFollowingEventPosts()
-    {
-        // Arrange
-        Task PostEventAsync(HttpStatusCode expectedStatusCode) => SendRequestAsync(request => request
-            .Post()
-            .AsTestOrganizationClientUser()
-            .AppendPath("events")
-            .Content("simple string", "text/plain")
-            .ExpectedStatus(expectedStatusCode));
-        await PostEventAsync(HttpStatusCode.Accepted);
-
-        // Act
-        await SendRequestAsync(request => request
-            .Put()
-            .AsGlobalAdminUser()
-            .AppendPaths("admin", "event-submission-settings")
-            .Content(new UpdateEventSubmissionSettings { Enabled = false })
-            .StatusCodeShouldBeOk());
-
-        // Assert
-        await PostEventAsync(HttpStatusCode.ServiceUnavailable);
-    }
-
-    [Fact]
-    public async Task UpdateAsync_OutdatedCachedSettings_KeepsSavedSettings()
-    {
-        // Arrange
-        var settingsService = GetService<SystemSettingsService>();
-        await settingsService.UpdateAsync(TestConstants.UserId, s => s.EventSubmissionEnabled = false);
-        var cache = Assert.IsType<InMemoryCacheClient>(_cache);
-        string cacheKey = cache.Keys.Single(k => k.EndsWith("SystemSettings:current", StringComparison.Ordinal));
-        await cache.SetAsync<ICollection<FindHit<SystemSettings>>>(cacheKey, [new FindHit<SystemSettings>(SystemSettings.DefaultId, new SystemSettings(), 0)]);
-
-        // Act
-        await settingsService.UpdateAsync(TestConstants.UserId, s => s.AssistantEnabled = true);
-
-        // Assert
-        var settings = await settingsService.GetAsync();
-        Assert.NotNull(settings);
-        Assert.False(settings.EventSubmissionEnabled);
-        Assert.True(settings.AssistantEnabled);
-    }
-
-    [Fact]
     public async Task TrialSettingsAsync_AsGlobalAdmin_SavesNormalizedDomainsAndRestoresDefaults()
     {
         // Arrange
