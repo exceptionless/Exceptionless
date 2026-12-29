@@ -1,11 +1,14 @@
 using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Models.Data;
+using Foundatio.Xunit;
 using Xunit;
 
 namespace Exceptionless.Tests.Extensions;
 
-public sealed class ErrorExtensionsTests
+public sealed class ErrorExtensionsTests : TestWithLoggingBase
 {
+    public ErrorExtensionsTests(ITestOutputHelper output) : base(output) { }
+
     [Fact]
     public void GetStackingTarget_FlaggedFrame_ReturnsTheFrameAndItsError()
     {
