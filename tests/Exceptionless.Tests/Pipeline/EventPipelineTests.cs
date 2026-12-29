@@ -1325,6 +1325,55 @@ public sealed class EventPipelineTests : IntegrationTestsBase
     }
 
     [Fact]
+    public async Task ProcessBatchAsync_StackIsLocked_OnlyFailsThatEvent()
+    {
+        // Arrange
+        var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
+        var project = _projectData.GenerateSampleProject();
+        var innerLockProvider = GetService<ILockProvider>();
+        string lockedStack = $"new-stack:{project.Id}:{new[] { Event.KnownTypes.Log, "locked" }.ToSHA1()}";
+        var lockProvider = new Mock<ILockProvider>();
+        lockProvider.Setup(p => p.TryAcquireAsync(It.IsAny<string>(), It.IsAny<TimeSpan?>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
+            .Returns<string, TimeSpan?, bool, CancellationToken>((resource, expires, releaseOnDispose, cancellationToken) => String.Equals(resource, lockedStack, StringComparison.Ordinal)
+                ? Task.FromResult<ILock?>(null)
+                : innerLockProvider.TryAcquireAsync(resource, expires, releaseOnDispose, cancellationToken));
+        var formatting = GetService<FormattingPluginManager>();
+        var publisher = GetService<IMessagePublisher>();
+        var options = GetService<AppOptions>();
+        var action = new AssignToStackAction(_stackRepository, formatting, publisher, options, lockProvider.Object, Log);
+        var contexts = new[] { "locked", "valid" }
+            .Select(source => _eventData.GenerateEvent(organizationId: organization.Id, projectId: project.Id, occurrenceDate: TimeProvider.GetUtcNow(), generateTags: false, generateData: false, type: Event.KnownTypes.Log, source: source))
+            .Select(ev => new EventContext(ev, organization, project))
+            .ToList();
+
+        // Act
+        await action.ProcessBatchAsync(contexts);
+
+        // Assert
+        Assert.Equal([true, false], contexts.Select(c => c.HasError));
+        Assert.Equal([false, true], contexts.Select(c => !String.IsNullOrEmpty(c.Event.StackId)));
+    }
+
+    [Fact]
+    public async Task RunAsync_UnknownStackIdInBatch_OnlyFailsThatEvent()
+    {
+        // Arrange
+        var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
+        var project = _projectData.GenerateSampleProject();
+        var utcNow = TimeProvider.GetUtcNow();
+        PersistentEvent CreateEvent(string? stackId = null) => _eventData.GenerateEvent(organizationId: organization.Id, projectId: project.Id, stackId: stackId, occurrenceDate: utcNow, generateTags: false, generateData: false, type: Event.KnownTypes.Log, source: "valid");
+
+        // Act
+        var contexts = await _pipeline.RunAsync([CreateEvent(), CreateEvent(TestConstants.StackId), CreateEvent()], organization, project);
+        await RefreshDataAsync();
+
+        // Assert
+        Assert.Equal([false, true, false], contexts.Select(c => c.HasError));
+        Assert.Equal("Invalid StackId.", contexts.ElementAt(1).ErrorMessage);
+        Assert.Equal(2, (await _eventRepository.CountAsync()).Total);
+    }
+
+    [Fact]
     public async Task EnsureSingleRegressionAsync()
     {
         var utcNow = DateTime.UtcNow;
