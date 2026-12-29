@@ -84,6 +84,50 @@ public sealed class StackServiceCacheTests : TestWithServices
         Assert.False(await _cache.ExistsAsync(StackService.GetStackOccurrenceCountCacheKey(TestConstants.StackId)));
     }
 
+    [Fact]
+    public async Task IncrementStackUsageAsync_SaveRunsBeforeCountIsWritten_NextSaveCountsEvent()
+    {
+        // Arrange
+        var utcNow = DateTime.UtcNow;
+        var repository = new Mock<IStackRepository>();
+        repository.Setup(r => r.IncrementEventCounterAsync(TestConstants.OrganizationId, TestConstants.ProjectId, TestConstants.StackId, It.IsAny<DateTime>(), It.IsAny<DateTime>(), 1, false)).ReturnsAsync(true);
+        var saver = new StackService(repository.Object, _cache, TimeProvider, Log);
+        var cache = CreateForwardingCache();
+        cache.Setup(c => c.IncrementAsync(It.IsAny<string>(), It.IsAny<long>(), It.IsAny<TimeSpan?>()))
+            .Returns(async (string key, long amount, TimeSpan? expiresIn) =>
+            {
+                await saver.SaveStackUsagesAsync(false, TestCancellationToken);
+                return await _cache.IncrementAsync(key, amount, expiresIn);
+            });
+        var service = new StackService(repository.Object, cache.Object, TimeProvider, Log);
+
+        // Act
+        await service.IncrementStackUsageAsync(TestConstants.OrganizationId, TestConstants.ProjectId, TestConstants.StackId, utcNow, utcNow, 1);
+        await saver.SaveStackUsagesAsync(false, TestCancellationToken);
+
+        // Assert
+        repository.Verify(r => r.IncrementEventCounterAsync(TestConstants.OrganizationId, TestConstants.ProjectId, TestConstants.StackId, It.IsAny<DateTime>(), It.IsAny<DateTime>(), 1, false), Times.Once);
+    }
+
+    [Fact]
+    public async Task IncrementStackUsageAsync_DateCannotBeWritten_StillListsStack()
+    {
+        // Arrange
+        var utcNow = DateTime.UtcNow;
+        var cache = CreateForwardingCache();
+        cache.Setup(c => c.SetIfLowerAsync(It.IsAny<string>(), It.IsAny<long>(), It.IsAny<TimeSpan?>())).ThrowsAsync(new InvalidOperationException("Not available"));
+        var repository = new Mock<IStackRepository>();
+        var service = new StackService(repository.Object, cache.Object, TimeProvider, Log);
+
+        // Act
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.IncrementStackUsageAsync(TestConstants.OrganizationId, TestConstants.ProjectId, TestConstants.StackId, utcNow, utcNow, 1));
+
+        // Assert
+        Assert.Equal(1, await _cache.GetAsync<long>(StackService.GetStackOccurrenceCountCacheKey(TestConstants.StackId), 0));
+        var pendingStacks = await _cache.GetListAsync<StackUsageKey>(StackService.GetStackOccurrenceSetCacheKey());
+        Assert.Equal(TestConstants.StackId, Assert.Single(pendingStacks.Value!).StackId);
+    }
+
     [Theory]
     [InlineData(-90, true)] // Older than the pending events.
     [InlineData(-90, false)]
@@ -115,6 +159,20 @@ public sealed class StackServiceCacheTests : TestWithServices
         Assert.Equal((firstUtc, lastUtc), (saves[0].FirstUtc, saves[0].LastUtc));
         Assert.InRange(saves[1].FirstUtc, lateUtc < firstUtc ? lateUtc : firstUtc, lateUtc);
         Assert.InRange(saves[1].LastUtc, lateUtc, lastUtc);
+    }
+
+    /// <summary>
+    /// Writes counts and the list of pending stacks to the real cache, so that a test can change one of the calls.
+    /// </summary>
+    private Mock<ICacheClient> CreateForwardingCache()
+    {
+        var cache = new Mock<ICacheClient>();
+        cache.Setup(c => c.IncrementAsync(It.IsAny<string>(), It.IsAny<long>(), It.IsAny<TimeSpan?>()))
+            .Returns((string key, long amount, TimeSpan? expiresIn) => _cache.IncrementAsync(key, amount, expiresIn));
+        cache.Setup(c => c.ListAddAsync(It.IsAny<string>(), It.IsAny<IEnumerable<StackUsageKey>>(), It.IsAny<TimeSpan?>()))
+            .Returns((string key, IEnumerable<StackUsageKey> values, TimeSpan? expiresIn) => _cache.ListAddAsync(key, values, expiresIn));
+
+        return cache;
     }
 
     /// <summary>
