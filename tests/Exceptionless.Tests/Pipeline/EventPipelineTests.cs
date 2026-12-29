@@ -524,29 +524,31 @@ public sealed class EventPipelineTests : IntegrationTestsBase
     }
 
     [Fact]
-    public async Task EventBatchProcessingAsync_UpdateFailsAfterSavingSessionEnd_DoesNotReopenSession()
+    public async Task EventBatchProcessingAsync_OnlyOneSessionEndIsSaved_KeepsOtherSession()
     {
         // Arrange
+        string[] sessionIds = ["saved-session", "rejected-session"];
         var startDate = DateTimeOffset.Now.Subtract(TimeSpan.FromMinutes(5));
         var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
         var project = _projectData.GenerateSampleProject();
-        await _pipeline.RunAsync(GenerateEvent(startDate, sessionId: "ended-session"), organization, project);
+        await _pipeline.RunAsync(sessionIds.Select(id => GenerateEvent(startDate, sessionId: id)), organization, project);
         await RefreshDataAsync();
 
-        var repository = DispatchProxy.Create<IEventRepository, FailAfterUpdateProxy>();
-        ((FailAfterUpdateProxy)(object)repository).Inner = _eventRepository;
+        var repository = DispatchProxy.Create<IEventRepository, FailAfterFirstUpdateProxy>();
+        ((FailAfterFirstUpdateProxy)(object)repository).Inner = _eventRepository;
         var failingPlugin = CreateSessionPlugin(repository);
 
         // Act
-        await failingPlugin.EventBatchProcessingAsync([new EventContext(GenerateEvent(startDate.AddSeconds(10), type: Event.KnownTypes.SessionEnd, sessionId: "ended-session"), organization, project)]);
-        await _pipeline.RunAsync(GenerateEvent(startDate.AddSeconds(20), sessionId: "ended-session"), organization, project);
+        await failingPlugin.EventBatchProcessingAsync(sessionIds.Select(id => new EventContext(GenerateEvent(startDate.AddSeconds(10), type: Event.KnownTypes.SessionEnd, sessionId: id), organization, project)).ToList());
+        await _pipeline.RunAsync(sessionIds.Select(id => GenerateEvent(startDate.AddSeconds(20), sessionId: id)), organization, project);
         await RefreshDataAsync();
 
         // Assert
         var results = await _eventRepository.GetAllAsync(o => o.PageLimit(10));
-        var firstSessionStart = results.Documents.Where(e => e.IsSessionStart()).OrderBy(e => e.Date).First();
-        Assert.True(firstSessionStart.HasSessionEndTime());
-        Assert.Equal(10m, firstSessionStart.Value);
+        var savedStart = results.Documents.Where(e => e.IsSessionStart() && String.Equals(e.GetSessionId(), sessionIds[0], StringComparison.Ordinal)).OrderBy(e => e.Date).First();
+        Assert.Equal((true, 10m), (savedStart.HasSessionEndTime(), savedStart.Value));
+        var rejectedStart = Assert.Single(results.Documents, e => e.IsSessionStart() && String.Equals(e.GetSessionId(), sessionIds[1], StringComparison.Ordinal));
+        Assert.Equal((false, 20m), (rejectedStart.HasSessionEndTime(), rejectedStart.Value));
     }
 
     [Theory]
@@ -618,21 +620,20 @@ public sealed class EventPipelineTests : IntegrationTestsBase
     }
 
     /// <summary>
-    /// Saves session activity and then fails, like a bulk request that fails for another item.
+    /// Saves the activity of the first session and then fails, like a bulk request that fails for another item.
     /// </summary>
-    private class FailAfterUpdateProxy : DispatchProxy
+    private class FailAfterFirstUpdateProxy : DispatchProxy
     {
         public IEventRepository Inner { get; set; } = null!;
 
         protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
         {
-            object? result = targetMethod!.Invoke(Inner, args);
-            return String.Equals(targetMethod.Name, nameof(IEventRepository.UpdateSessionStartLastActivityAsync), StringComparison.Ordinal) ? FailAfterAsync((Task<SessionStartUpdateResult>)result!) : result;
+            return String.Equals(targetMethod!.Name, nameof(IEventRepository.UpdateSessionStartLastActivityAsync), StringComparison.Ordinal) ? UpdateFirstAsync((IReadOnlyCollection<SessionStartActivity>)args![0]!) : targetMethod.Invoke(Inner, args);
         }
 
-        private static async Task<SessionStartUpdateResult> FailAfterAsync(Task<SessionStartUpdateResult> update)
+        private async Task<SessionStartUpdateResult> UpdateFirstAsync(IReadOnlyCollection<SessionStartActivity> activities)
         {
-            await update;
+            await Inner.UpdateSessionStartLastActivityAsync(activities.Take(1).ToList());
             throw new DocumentException("Some events could not be saved");
         }
     }

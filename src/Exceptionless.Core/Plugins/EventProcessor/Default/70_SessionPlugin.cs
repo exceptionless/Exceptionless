@@ -386,7 +386,8 @@ public sealed class SessionPlugin : EventProcessorPluginBase
         }
 
         int failures = 0;
-        var savedEventIds = await GetSavedEventIdsAsync(startEvents);
+        var savedEvents = await GetSavedEventsAsync(startEvents.Select(e => e.Id));
+        var savedEventIds = savedEvents.Select(e => e.Id).ToHashSet(StringComparer.Ordinal);
         foreach (var startEvent in startEvents.Where(e => !savedEventIds.Contains(e.Id)).ToList())
         {
             try
@@ -415,19 +416,18 @@ public sealed class SessionPlugin : EventProcessorPluginBase
     }
 
     /// <summary>
-    /// Gets the ids of the events that a failed request for all events has saved.
+    /// Reads the events again after a request for all of them failed, because it can have saved some of them.
     /// </summary>
-    private async Task<HashSet<string>> GetSavedEventIdsAsync(IReadOnlyCollection<PersistentEvent> events)
+    private async Task<IReadOnlyCollection<PersistentEvent>> GetSavedEventsAsync(IEnumerable<string> eventIds)
     {
         try
         {
-            var savedEvents = await _eventRepository.GetByIdsAsync(events.Select(e => e.Id).ToArray());
-            return savedEvents.Select(e => e.Id).ToHashSet(StringComparer.Ordinal);
+            return await _eventRepository.GetByIdsAsync(eventIds.ToArray());
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Unable to read saved session start events: {Message}", ex.Message);
-            return new HashSet<string>(StringComparer.Ordinal);
+            return [];
         }
     }
 
@@ -461,12 +461,15 @@ public sealed class SessionPlugin : EventProcessorPluginBase
         }
         catch (Exception ex)
         {
-            // The start events still exist, so keep them for the next activity. Ended sessions are forgotten below as usual, because the next activity would undo an end that was saved.
             _logger.LogError(ex, "Unable to update every session start event: {Message}", ex.Message);
-            result = new SessionStartUpdateResult(activities.Select(a => a.EventId).ToHashSet(StringComparer.Ordinal), new HashSet<string>());
+
+            // Only forget a session when its end was saved, because the next activity would undo that. Any other start event is still needed.
+            var savedEvents = await GetSavedEventsAsync(activities.Select(a => a.EventId));
+            var eventIds = activities.Select(a => a.EventId).ToHashSet(StringComparer.Ordinal);
+            result = new SessionStartUpdateResult(eventIds, eventIds.Except(savedEvents.Where(e => e.HasSessionEndTime()).Select(e => e.Id), StringComparer.Ordinal).ToHashSet(StringComparer.Ordinal));
         }
 
-        // Keep a start event that could not be read, even for an ended session, because nothing was saved for it.
+        // Keep a start event that could not be read or saved, even for an ended session.
         var keysToRemove = sessions
             .Where(s => sessionStartEventIds.TryGetValue((s.ProjectId, s.SessionId), out string? eventId) && !result.UnreadableIds.Contains(eventId) && (s.HasEnded || !result.UpdatedIds.Contains(eventId)))
             .Select(s => GetSessionStartEventIdCacheKey(s.ProjectId, s.SessionId))
