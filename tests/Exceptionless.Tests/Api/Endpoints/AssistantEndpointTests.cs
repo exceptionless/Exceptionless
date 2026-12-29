@@ -6,7 +6,6 @@ using Exceptionless.Core.Utility;
 using Exceptionless.Tests.Extensions;
 using Exceptionless.Web.Assistant;
 using FluentRest;
-using Microsoft.AspNetCore.Http;
 using Xunit;
 
 namespace Exceptionless.Tests.Api.Endpoints;

@@ -5,12 +5,12 @@ using Exceptionless.Web.Api.Infrastructure;
 using Exceptionless.Web.Api.Results;
 using Exceptionless.Web.Models;
 using Exceptionless.Web.Utility;
+using Exceptionless.Web.Utility.OpenApi;
 using Foundatio.Mediator;
-using HttpIResult = Microsoft.AspNetCore.Http.IResult;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
+using HttpIResult = Microsoft.AspNetCore.Http.IResult;
 using TokenMessages = Exceptionless.Web.Api.Messages;
-using Exceptionless.Web.Utility.OpenApi;
 
 namespace Exceptionless.Web.Api.Endpoints;
 
@@ -28,13 +28,16 @@ public static class TokenEndpoints
         .Produces<IReadOnlyCollection<ViewToken>>()
         .ProducesProblem(StatusCodes.Status404NotFound)
         .WithSummary("Get by organization")
-        .WithMetadata(new EndpointDocumentation {
-            ParameterDescriptions = new() {
+        .WithMetadata(new EndpointDocumentation
+        {
+            ParameterDescriptions = new()
+            {
                 ["organizationId"] = "The identifier of the organization.",
                 ["page"] = "The page parameter is used for pagination. This value must be greater than 0.",
                 ["limit"] = "A limit on the number of objects to be returned. Limit can range between 1 and 100 items.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["404"] = "The organization could not be found.",
             }
         });
@@ -44,13 +47,16 @@ public static class TokenEndpoints
         .Produces<IReadOnlyCollection<ViewToken>>()
         .ProducesProblem(StatusCodes.Status404NotFound)
         .WithSummary("Get by project")
-        .WithMetadata(new EndpointDocumentation {
-            ParameterDescriptions = new() {
+        .WithMetadata(new EndpointDocumentation
+        {
+            ParameterDescriptions = new()
+            {
                 ["projectId"] = "The identifier of the project.",
                 ["page"] = "The page parameter is used for pagination. This value must be greater than 0.",
                 ["limit"] = "A limit on the number of objects to be returned. Limit can range between 1 and 100 items.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["404"] = "The project could not be found.",
             }
         });
@@ -60,11 +66,14 @@ public static class TokenEndpoints
         .Produces<ViewToken>()
         .ProducesProblem(StatusCodes.Status404NotFound)
         .WithSummary("Get a projects default token")
-        .WithMetadata(new EndpointDocumentation {
-            ParameterDescriptions = new() {
+        .WithMetadata(new EndpointDocumentation
+        {
+            ParameterDescriptions = new()
+            {
                 ["projectId"] = "The identifier of the project.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["404"] = "The project could not be found.",
             }
         });
@@ -75,11 +84,14 @@ public static class TokenEndpoints
         .Produces<ViewToken>()
         .ProducesProblem(StatusCodes.Status404NotFound)
         .WithSummary("Get by id")
-        .WithMetadata(new EndpointDocumentation {
-            ParameterDescriptions = new() {
+        .WithMetadata(new EndpointDocumentation
+        {
+            ParameterDescriptions = new()
+            {
                 ["id"] = "The identifier of the token.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["404"] = "The token could not be found.",
             }
         });
@@ -99,9 +111,11 @@ public static class TokenEndpoints
         .ProducesProblem(StatusCodes.Status409Conflict)
         .WithSummary("Create")
         .WithDescription("To create a new token, you must specify an organization_id and project_id. Valid scopes are client, user, global (global administrators only), and source-maps:write. The source-maps:write scope requires a project-scoped token.")
-        .WithMetadata(new EndpointDocumentation {
+        .WithMetadata(new EndpointDocumentation
+        {
             RequestBodyDescription = "The token.",
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["201"] = "Created",
                 ["400"] = "An error occurred while creating the token.",
                 ["409"] = "The token already exists.",
@@ -120,12 +134,15 @@ public static class TokenEndpoints
         .ProducesProblem(StatusCodes.Status409Conflict)
         .WithSummary("Create for project")
         .WithDescription("This is a helper action that makes it easier to create a token for a specific project. Valid scopes are client, user, global (global administrators only), and source-maps:write.")
-        .WithMetadata(new EndpointDocumentation {
+        .WithMetadata(new EndpointDocumentation
+        {
             RequestBodyDescription = "The token.",
-            ParameterDescriptions = new() {
+            ParameterDescriptions = new()
+            {
                 ["projectId"] = "The identifier of the project.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["201"] = "Created",
                 ["400"] = "An error occurred while creating the token.",
                 ["404"] = "The project could not be found.",
@@ -144,12 +161,15 @@ public static class TokenEndpoints
         .ProducesProblem(StatusCodes.Status409Conflict)
         .WithSummary("Create for organization")
         .WithDescription("This is a helper action that makes it easier to create a token for a specific organization. You may also specify a scope when creating a token. Valid scopes are client, user and global (global administrators only).")
-        .WithMetadata(new EndpointDocumentation {
+        .WithMetadata(new EndpointDocumentation
+        {
             RequestBodyDescription = "The token.",
-            ParameterDescriptions = new() {
+            ParameterDescriptions = new()
+            {
                 ["organizationId"] = "The identifier of the organization.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["201"] = "Created",
                 ["400"] = "An error occurred while creating the token.",
                 ["409"] = "The token already exists.",
@@ -163,13 +183,16 @@ public static class TokenEndpoints
         .ProducesProblem(StatusCodes.Status400BadRequest)
         .ProducesProblem(StatusCodes.Status404NotFound)
         .WithSummary("Update")
-        .WithMetadata(new EndpointDocumentation {
+        .WithMetadata(new EndpointDocumentation
+        {
             RequestBodyDescription = "The changes",
             RequestBodyRequired = true,
-            ParameterDescriptions = new() {
+            ParameterDescriptions = new()
+            {
                 ["id"] = "The identifier of the token.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["400"] = "An error occurred while updating the token.",
                 ["404"] = "The token could not be found.",
             }
@@ -182,13 +205,16 @@ public static class TokenEndpoints
         .ProducesProblem(StatusCodes.Status400BadRequest)
         .ProducesProblem(StatusCodes.Status404NotFound)
         .WithSummary("Update")
-        .WithMetadata(new EndpointDocumentation {
+        .WithMetadata(new EndpointDocumentation
+        {
             RequestBodyDescription = "The changes",
             RequestBodyRequired = true,
-            ParameterDescriptions = new() {
+            ParameterDescriptions = new()
+            {
                 ["id"] = "The identifier of the token.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["400"] = "An error occurred while updating the token.",
                 ["404"] = "The token could not be found.",
             }
@@ -201,11 +227,14 @@ public static class TokenEndpoints
         .ProducesProblem(StatusCodes.Status404NotFound)
         .ProducesProblem(StatusCodes.Status500InternalServerError)
         .WithSummary("Remove")
-        .WithMetadata(new EndpointDocumentation {
-            ParameterDescriptions = new() {
+        .WithMetadata(new EndpointDocumentation
+        {
+            ParameterDescriptions = new()
+            {
                 ["ids"] = "A comma-delimited list of token identifiers.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["202"] = "Accepted",
                 ["400"] = "One or more validation errors occurred.",
                 ["404"] = "One or more tokens were not found.",

@@ -13,7 +13,6 @@ using Foundatio.Lock;
 using Foundatio.Repositories;
 using Foundatio.Repositories.Elasticsearch;
 using Foundatio.Repositories.Models;
-using Foundatio.Repositories.Options;
 using Xunit;
 
 namespace Exceptionless.Tests.Jobs.WorkItemHandlers;

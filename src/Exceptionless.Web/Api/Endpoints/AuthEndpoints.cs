@@ -3,11 +3,11 @@ using Exceptionless.Web.Api.Filters;
 using Exceptionless.Web.Api.Infrastructure;
 using Exceptionless.Web.Api.Results;
 using Exceptionless.Web.Models;
+using Exceptionless.Web.Utility.OpenApi;
 using Foundatio.Mediator;
-using HttpIResult = Microsoft.AspNetCore.Http.IResult;
 using Microsoft.AspNetCore.Mvc;
 using AuthMessages = Exceptionless.Web.Api.Messages;
-using Exceptionless.Web.Utility.OpenApi;
+using HttpIResult = Microsoft.AspNetCore.Http.IResult;
 
 namespace Exceptionless.Web.Api.Endpoints;
 
@@ -41,8 +41,10 @@ public static class AuthEndpoints
             Please note that you can also use this token on the documentation site by placing it in the
             headers api_key input box.
             """)
-        .WithMetadata(new EndpointDocumentation {
-            ResponseDescriptions = new() {
+        .WithMetadata(new EndpointDocumentation
+        {
+            ResponseDescriptions = new()
+            {
                 ["200"] = "User Authentication Token",
                 ["401"] = "Login failed",
                 ["422"] = "Validation error",
@@ -55,8 +57,10 @@ public static class AuthEndpoints
         .ProducesProblem(StatusCodes.Status401Unauthorized)
         .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
         .WithSummary("Get the current user's Intercom messenger token.")
-        .WithMetadata(new EndpointDocumentation {
-            ResponseDescriptions = new() {
+        .WithMetadata(new EndpointDocumentation
+        {
+            ResponseDescriptions = new()
+            {
                 ["200"] = "Intercom messenger token",
                 ["401"] = "User not logged in",
                 ["422"] = "Intercom is not enabled.",
@@ -69,8 +73,10 @@ public static class AuthEndpoints
         .ProducesProblem(StatusCodes.Status401Unauthorized)
         .ProducesProblem(StatusCodes.Status403Forbidden)
         .WithSummary("Logout the current user and remove the current access token")
-        .WithMetadata(new EndpointDocumentation {
-            ResponseDescriptions = new() {
+        .WithMetadata(new EndpointDocumentation
+        {
+            ResponseDescriptions = new()
+            {
                 ["200"] = "User successfully logged-out",
                 ["401"] = "User not logged in",
                 ["403"] = "Current action is not supported with user access token",
@@ -88,8 +94,10 @@ public static class AuthEndpoints
         .ProducesProblem(StatusCodes.Status403Forbidden)
         .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
         .WithSummary("Sign up")
-        .WithMetadata(new EndpointDocumentation {
-            ResponseDescriptions = new() {
+        .WithMetadata(new EndpointDocumentation
+        {
+            ResponseDescriptions = new()
+            {
                 ["200"] = "User Authentication Token",
                 ["401"] = "Sign-up failed",
                 ["403"] = "Account Creation is currently disabled",
@@ -108,8 +116,10 @@ public static class AuthEndpoints
         .ProducesProblem(StatusCodes.Status409Conflict)
         .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
         .WithSummary("Sign in with GitHub")
-        .WithMetadata(new EndpointDocumentation {
-            ResponseDescriptions = new() {
+        .WithMetadata(new EndpointDocumentation
+        {
+            ResponseDescriptions = new()
+            {
                 ["200"] = "User Authentication Token",
                 ["403"] = "Account Creation is currently disabled",
                 ["409"] = "The external account is the only sign-in method for another user",
@@ -128,8 +138,10 @@ public static class AuthEndpoints
         .ProducesProblem(StatusCodes.Status409Conflict)
         .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
         .WithSummary("Sign in with Google")
-        .WithMetadata(new EndpointDocumentation {
-            ResponseDescriptions = new() {
+        .WithMetadata(new EndpointDocumentation
+        {
+            ResponseDescriptions = new()
+            {
                 ["200"] = "User Authentication Token",
                 ["403"] = "Account Creation is currently disabled",
                 ["409"] = "The external account is the only sign-in method for another user",
@@ -148,8 +160,10 @@ public static class AuthEndpoints
         .ProducesProblem(StatusCodes.Status409Conflict)
         .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
         .WithSummary("Sign in with Microsoft")
-        .WithMetadata(new EndpointDocumentation {
-            ResponseDescriptions = new() {
+        .WithMetadata(new EndpointDocumentation
+        {
+            ResponseDescriptions = new()
+            {
                 ["200"] = "User Authentication Token",
                 ["403"] = "Account Creation is currently disabled, or the email belongs to an existing account that must sign in and link Microsoft first",
                 ["409"] = "The external account is the only sign-in method for another user",
@@ -163,12 +177,15 @@ public static class AuthEndpoints
         .Produces<TokenResult>()
         .ProducesProblem(StatusCodes.Status400BadRequest)
         .WithSummary("Removes an external login provider from the account")
-        .WithMetadata(new EndpointDocumentation {
+        .WithMetadata(new EndpointDocumentation
+        {
             RequestBodyDescription = "The provider user id.",
-            ParameterDescriptions = new() {
+            ParameterDescriptions = new()
+            {
                 ["providerName"] = "The provider name.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["200"] = "User Authentication Token",
                 ["400"] = "Invalid provider name.",
             }
@@ -182,8 +199,10 @@ public static class AuthEndpoints
         .Produces<TokenResult>()
         .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
         .WithSummary("Change password")
-        .WithMetadata(new EndpointDocumentation {
-            ResponseDescriptions = new() {
+        .WithMetadata(new EndpointDocumentation
+        {
+            ResponseDescriptions = new()
+            {
                 ["200"] = "User Authentication Token",
                 ["422"] = "Validation error",
             }
@@ -200,11 +219,14 @@ public static class AuthEndpoints
         .Produces(StatusCodes.Status200OK)
         .ProducesProblem(StatusCodes.Status400BadRequest)
         .WithSummary("Forgot password")
-        .WithMetadata(new EndpointDocumentation {
-            ParameterDescriptions = new() {
+        .WithMetadata(new EndpointDocumentation
+        {
+            ParameterDescriptions = new()
+            {
                 ["email"] = "The email address.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["200"] = "Forgot password email was sent.",
                 ["400"] = "Invalid email address.",
             }
@@ -219,8 +241,10 @@ public static class AuthEndpoints
         .Produces(StatusCodes.Status200OK)
         .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
         .WithSummary("Reset password")
-        .WithMetadata(new EndpointDocumentation {
-            ResponseDescriptions = new() {
+        .WithMetadata(new EndpointDocumentation
+        {
+            ResponseDescriptions = new()
+            {
                 ["200"] = "Password reset email was sent.",
                 ["422"] = "Invalid reset password model.",
             }
@@ -238,11 +262,14 @@ public static class AuthEndpoints
         .Produces(StatusCodes.Status200OK)
         .ProducesProblem(StatusCodes.Status400BadRequest)
         .WithSummary("Cancel reset password")
-        .WithMetadata(new EndpointDocumentation {
-            ParameterDescriptions = new() {
+        .WithMetadata(new EndpointDocumentation
+        {
+            ParameterDescriptions = new()
+            {
                 ["token"] = "The password reset token.",
             },
-            ResponseDescriptions = new() {
+            ResponseDescriptions = new()
+            {
                 ["200"] = "Password reset email was cancelled.",
                 ["400"] = "Invalid password reset token.",
             }

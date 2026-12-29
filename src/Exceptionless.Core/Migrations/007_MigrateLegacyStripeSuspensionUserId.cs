@@ -1,6 +1,4 @@
-using Elastic.Clients.Elasticsearch;
 using Exceptionless.Core.Billing;
-using Exceptionless.Core.Models;
 using Exceptionless.Core.Repositories;
 using Exceptionless.Core.Repositories.Configuration;
 using Foundatio.Repositories;
