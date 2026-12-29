@@ -2,12 +2,14 @@ using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Messaging.Models;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Repositories;
+using Exceptionless.Core.Repositories.Configuration;
 using Exceptionless.Core.Repositories.Queries;
 using Exceptionless.Core.Utility;
 using Exceptionless.DateTimeExtensions;
 using Exceptionless.Tests.Utility;
 using Foundatio.Caching;
 using Foundatio.Repositories;
+using Foundatio.Repositories.Exceptions;
 using Foundatio.Repositories.Models;
 using Foundatio.Repositories.Options;
 using Foundatio.Serializer;
@@ -35,6 +37,35 @@ public sealed class StackRepositoryTests : IntegrationTestsBase
         await base.ResetDataAsync();
         var service = GetService<SampleDataService>();
         await service.CreateDataAsync();
+    }
+
+    [Fact]
+    public async Task GetMergedDuplicateIdsAsync_SearchIncomplete_Throws()
+    {
+        // Arrange - An index that cannot be searched by signature fails its shard while the others answer
+        var stack = _stackData.GenerateStack(generateId: true, projectId: TestConstants.ProjectId);
+        stack.IsDeleted = true;
+        await _repository.AddAsync(stack, o => o.ImmediateConsistency());
+        var configuration = GetService<ExceptionlessElasticConfiguration>();
+        string brokenIndex = $"{configuration.Stacks.Name}-broken";
+        await configuration.Client.Indices.CreateAsync(brokenIndex, c => c
+            .Mappings(m => m.Properties<Stack>(p => p.Date(s => s.DuplicateSignature).Boolean(s => s.IsDeleted)))
+            .Aliases(a => a.Add(configuration.Stacks.Name, _ => { })), TestCancellationToken);
+
+        // Act
+        Exception? exception;
+        try
+        {
+            exception = await Record.ExceptionAsync(async () => await _repository.GetMergedDuplicateIdsAsync([stack.Id]));
+        }
+        finally
+        {
+            await configuration.Client.Indices.DeleteAsync(brokenIndex, TestCancellationToken);
+        }
+
+        // Assert
+        Assert.IsType<DocumentException>(exception);
+        Assert.Contains("shards failed", exception.Message);
     }
 
     [Fact]
