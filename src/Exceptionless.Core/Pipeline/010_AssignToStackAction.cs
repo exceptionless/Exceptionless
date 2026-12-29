@@ -85,9 +85,10 @@ public class AssignToStackAction : EventPipelineActionBase
             }
 
             ctx.Stack = stackInfo.Stack;
+            ctx.Event.StackId = ctx.Stack.Id;
             stacksBySignatureHash[ctx.SignatureHash!] = stackInfo;
 
-            if (ctx.Stack!.Status == StackStatus.Discarded)
+            if (ctx.Stack.Status == StackStatus.Discarded)
             {
                 ctx.IsDiscarded = true;
                 ctx.IsCancelled = true;
@@ -127,10 +128,6 @@ public class AssignToStackAction : EventPipelineActionBase
 
         // Only the tags changed, so update just those. Saving the whole stack could overwrite a notification another batch just claimed.
         await Task.WhenAll(stacksById.Values.Where(s => s.ShouldSave).Select(s => _stackRepository.UpdateTagsAsync(s.Stack)));
-
-        // Set stack ids after they have been saved and created. An event that could not be assigned has an error and no stack.
-        foreach (var ctx in contexts.Where(c => c.Stack is not null))
-            ctx.Event.StackId = ctx.Stack!.Id;
     }
 
     public override Task ProcessAsync(EventContext ctx)
