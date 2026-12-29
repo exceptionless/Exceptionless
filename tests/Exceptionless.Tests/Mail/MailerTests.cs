@@ -781,7 +781,8 @@ public sealed class MailerTests : TestWithServices
         string body = await RunMailJobAsync();
 
         // Assert
-        var sender = Assert.IsType<InMemoryMailSender>(GetService<IMailSender>());
+        var mailSender = GetService<IMailSender>();
+        var sender = Assert.IsType<InMemoryMailSender>(mailSender);
         Assert.EndsWith($"[<Storefront>] {expectedCount}", sender.LastMessage?.Subject);
         Assert.Contains($"&lt;Storefront&gt;&quot; project received {expectedCount}.", body, StringComparison.Ordinal);
         Assert.Contains(expectedThreshold, body, StringComparison.Ordinal);
