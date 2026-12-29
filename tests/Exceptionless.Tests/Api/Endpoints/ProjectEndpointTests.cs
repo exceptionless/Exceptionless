@@ -1028,10 +1028,11 @@ public sealed partial class ProjectEndpointTests : IntegrationTestsBase
     {
         // Arrange
         var projectEventLimitService = GetService<ProjectEventLimitService>();
+        var usageService = GetService<UsageService>();
         await PatchProjectAsync(SampleDataService.TEST_PROJECT_ID, """{"max_events_per_month":5}""");
         await projectEventLimitService.CompleteAsync((await _projectRepository.GetByIdAsync(SampleDataService.TEST_PROJECT_ID))!, "post", 0);
         await PatchProjectAsync(SampleDataService.TEST_PROJECT_ID, """{"max_events_per_month":null}""");
-        await GetService<UsageService>().IncrementTotalAsync(SampleDataService.TEST_ORG_ID, SampleDataService.TEST_PROJECT_ID, 3);
+        await usageService.IncrementTotalAsync(SampleDataService.TEST_ORG_ID, SampleDataService.TEST_PROJECT_ID, 3);
 
         // Act
         await PatchProjectAsync(SampleDataService.TEST_PROJECT_ID, """{"max_events_per_month":5}""");
