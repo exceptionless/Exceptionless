@@ -1,7 +1,9 @@
+using System.Reflection;
 using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Messaging.Models;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Repositories;
+using Exceptionless.Core.Repositories.Configuration;
 using Exceptionless.Core.Repositories.Queries;
 using Exceptionless.Core.Utility;
 using Exceptionless.DateTimeExtensions;
@@ -541,6 +543,41 @@ public sealed class StackRepositoryTests : IntegrationTestsBase
 
         // Assert
         Assert.False(claimed);
+    }
+
+    [Fact]
+    public async Task TryClaimFirstOccurrenceAsync_CacheIsUnavailable_ReturnsFalseWithoutThrowing()
+    {
+        // Arrange
+        var serviceProvider = GetService<IServiceProvider>();
+        var cache = DispatchProxy.Create<ICacheClient, UnavailableCacheProxy>();
+        using var configuration = ActivatorUtilities.CreateInstance<ExceptionlessElasticConfiguration>(serviceProvider, cache);
+        var repository = ActivatorUtilities.CreateInstance<StackRepository>(serviceProvider, configuration);
+        var stack = _stackData.GenerateStack(generateId: true, projectId: TestConstants.ProjectId, organizationId: TestConstants.OrganizationId);
+        stack.CreatedUtc = TimeProvider.GetUtcNow().UtcDateTime;
+
+        // Act
+        // A failing cache must not stop events from being saved or retried.
+        await repository.ReleaseFirstOccurrenceAsync([stack]);
+        bool claimed = await repository.TryClaimFirstOccurrenceAsync(stack);
+
+        // Assert
+        Assert.False(claimed);
+        Assert.Equal([nameof(ICacheClient.SetAllAsync), nameof(ICacheClient.RemoveAsync)], ((UnavailableCacheProxy)(object)cache).FailedCalls);
+    }
+
+    private class UnavailableCacheProxy : DispatchProxy
+    {
+        public List<string> FailedCalls { get; } = [];
+
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
+        {
+            if (String.Equals(targetMethod!.Name, nameof(IDisposable.Dispose), StringComparison.Ordinal))
+                return null;
+
+            FailedCalls.Add(targetMethod.Name);
+            throw new InvalidOperationException("The cache is unavailable.");
+        }
     }
 
     private Task<Stack> AddNewStackAsync()
