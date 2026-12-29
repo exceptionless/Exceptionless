@@ -440,6 +440,7 @@ public sealed class EventRepositoryTests : IntegrationTestsBase
 
         // Act
         var result = await _repository.UpdateSessionStartLastActivityAsync(events.Select(ev => new SessionStartActivity(ev.Id, ev.Date.UtcDateTime.AddMinutes(1), false)).ToList());
+        handler.Dispose();
 
         // Assert
         Assert.Equal(events.Select(ev => ev.Id).Order(StringComparer.Ordinal), result.UpdatedIds.Order(StringComparer.Ordinal));
