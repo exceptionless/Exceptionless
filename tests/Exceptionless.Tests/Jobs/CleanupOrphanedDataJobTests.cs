@@ -667,6 +667,74 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
     }
 
     [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task RunAsync_LastMoveFailedInEarlierRuns_KeepsTheEventsAndCompletesTheMerge(int failedRuns)
+    {
+        // Arrange - In each failed run, an event arrives just before the duplicate is deleted, and Elasticsearch rejects the move that follows
+        var (target, duplicate) = await AddDuplicateStacksAsync();
+        await SetOccurrencesAsync(target, 10);
+        await SetOccurrencesAsync(duplicate, 3);
+        int moves = 0;
+        var failingJob = await CreateJobAsync(path => Task.FromResult(path.EndsWith("/_update_by_query", StringComparison.Ordinal) && ++moves % 2 is 0));
+        using (_stackRepository.DocumentsSaving.AddHandler(async (_, args) =>
+        {
+            if (args.Documents.Any(d => String.Equals(d.Value.Id, duplicate.Id, StringComparison.Ordinal)))
+                await _eventRepository.AddAsync(_eventData.GenerateEvent(duplicate.OrganizationId, duplicate.ProjectId, duplicate.Id));
+        }))
+        {
+            for (int run = 0; run < failedRuns; run++)
+                await failingJob.FixDuplicateStacks(new JobContext(TestCancellationToken));
+        }
+
+        // Act
+        await RunJobAsync();
+
+        // Assert
+        Assert.Equal(failedRuns * 2, moves);
+        Assert.Equal(3 + failedRuns, await _eventRepository.CountAsync(o => o.IncludeSoftDeletes().ImmediateConsistency()));
+        Assert.Equal(3 + failedRuns, await _eventRepository.CountAsync(q => q.Stack(target.Id), o => o.ImmediateConsistency()));
+        Assert.Equal(13, (await _stackRepository.GetByIdAsync(target.Id))!.TotalOccurrences);
+        Assert.Null(await _stackRepository.GetByIdAsync(duplicate.Id));
+    }
+
+    [Fact]
+    public async Task FixDuplicateStacks_LastMoveAndRestoreFail_LogsTheStackToRestore()
+    {
+        // Arrange - From the last move on, Elasticsearch also rejects changes to stacks
+        var (_, duplicate) = await AddDuplicateStacksAsync();
+        string stackIndex = _elasticConfiguration.Stacks.VersionedName;
+        Task SetWriteBlockAsync(bool isBlocked) => _elasticConfiguration.Client.Indices.PutSettingsAsync<Stack>(stackIndex, s => s.Settings(i => i.Blocks(b => b.Write(isBlocked))), TestCancellationToken);
+        int moves = 0;
+        var job = await CreateJobAsync(async path =>
+        {
+            if (!path.EndsWith("/_update_by_query", StringComparison.Ordinal) || ++moves < 2)
+                return false;
+
+            await SetWriteBlockAsync(true);
+            return true;
+        });
+        using var _ = _stackRepository.DocumentsSaving.AddHandler(async (_, args) =>
+        {
+            if (args.Documents.Any(d => String.Equals(d.Value.Id, duplicate.Id, StringComparison.Ordinal)))
+                await _eventRepository.AddAsync(_eventData.GenerateEvent(duplicate.OrganizationId, duplicate.ProjectId, duplicate.Id));
+        });
+
+        // Act
+        try
+        {
+            await job.FixDuplicateStacks(new JobContext(TestCancellationToken));
+        }
+        finally
+        {
+            await SetWriteBlockAsync(false);
+        }
+
+        // Assert
+        Assert.Single(Log.LogEntries, e => e.LogLevel is LogLevel.Critical && e.Message.Contains(duplicate.Id));
+    }
+
+    [Theory]
     [InlineData(false, 0, 13)]
     [InlineData(false, 2, 15)]
     [InlineData(true, 0, 13)]

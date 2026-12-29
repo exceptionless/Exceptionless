@@ -277,6 +277,7 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
 
                     // The target now has the events of every stack, so it stays unless all of them were deleted.
                     targetStack.IsDeleted = stacks.All(s => s.IsDeleted);
+                    string[] liveDuplicateStackIds = duplicateStacks.Where(s => !s.IsDeleted).Select(s => s.Id).ToArray();
                     duplicateStacks.ForEach(s => s.IsDeleted = true);
 
                     // The target is saved first, so that no duplicate is deleted before its data is on the target. Refreshed, because clearing
@@ -285,14 +286,22 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
                     {
                         await _stackRepository.SaveAsync(targetStack, o => o.ImmediateConsistency());
                         await _stackRepository.SaveAsync(duplicateStacks, o => o.ImmediateConsistency());
-                        processed++;
                     }
                     finally
                     {
                         // Events could still arrive on the duplicates until they were deleted. The save can also fail after that, such as when the cache is unavailable.
-                        await MoveEventsAsync(context, duplicateStackIds, targetStackId);
+                        try
+                        {
+                            await MoveEventsAsync(context, duplicateStackIds, targetStackId);
+                        }
+                        catch
+                        {
+                            await RestoreStacksAsync(liveDuplicateStackIds, targetStackId);
+                            throw;
+                        }
                     }
 
+                    processed++;
                     _logger.LogInformation("De-duped stack: Target={TargetId} Dupes={DuplicateIds}", targetStackId, duplicateStackIds);
 
                     if (_timeProvider.GetUtcNow().UtcDateTime.Subtract(lastStatus) > TimeSpan.FromSeconds(5))
@@ -321,6 +330,19 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
             buckets = await GetDuplicateSignaturesAsync();
             total += buckets.Count;
             batch++;
+        }
+    }
+
+    // The cleanup jobs delete every event of a deleted stack. Restored duplicates keep the events that could not be moved, and the next run merges them again.
+    private async Task RestoreStacksAsync(string[] stackIds, string targetStackId)
+    {
+        try
+        {
+            await _stackRepository.PatchAsync(stackIds, new PartialPatch(new { is_deleted = false }), o => o.ImmediateConsistency());
+        }
+        catch (Exception ex)
+        {
+            _logger.LogCritical(ex, "Restore stacks {DuplicateIds} or move their events to stack {TargetId} before the next cleanup deletes those events: {Message}", stackIds, targetStackId, ex.Message);
         }
     }
 
