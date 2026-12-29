@@ -608,13 +608,8 @@ public sealed class EventPipelineTests : IntegrationTestsBase
         var formatting = GetService<FormattingPluginManager>();
         var publisher = GetService<IMessagePublisher>();
         var options = GetService<AppOptions>();
-        var lockProvider = GetService<ILockProvider>();
-        if (isLocked)
-        {
-            var busyLockProvider = new Mock<ILockProvider>();
-            busyLockProvider.Setup(p => p.AcquireAsync(It.IsAny<string>(), It.IsAny<TimeSpan?>(), It.IsAny<bool>(), It.IsAny<CancellationToken>())).ThrowsAsync(new LockAcquisitionTimeoutException("new-stack"));
-            lockProvider = busyLockProvider.Object;
-        }
+        // A mock without a setup never returns a lock.
+        var lockProvider = isLocked ? new Mock<ILockProvider>().Object : GetService<ILockProvider>();
 
         return new AssignToStackAction(stackRepository.Object, formatting, publisher, options, lockProvider, Log);
     }

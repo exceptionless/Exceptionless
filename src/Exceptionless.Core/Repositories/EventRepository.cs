@@ -1,4 +1,5 @@
-﻿using Elastic.Clients.Elasticsearch;
+﻿using System.Collections.ObjectModel;
+using Elastic.Clients.Elasticsearch;
 using Elastic.Clients.Elasticsearch.Aggregations;
 using Elastic.Clients.Elasticsearch.QueryDsl;
 using Exceptionless.Core.Models;
@@ -58,6 +59,8 @@ public class EventRepository : RepositoryOwnedByOrganizationAndProject<Persisten
     /// </summary>
     public async Task<SessionStartUpdateResult> UpdateSessionStartLastActivityAsync(IReadOnlyCollection<SessionStartActivity> activities, bool sendNotifications = true)
     {
+        ArgumentNullException.ThrowIfNull(activities);
+
         var activitiesById = activities.ToDictionary(a => a.EventId, StringComparer.Ordinal);
         var unreadableIds = new HashSet<string>(StringComparer.Ordinal);
         List<PersistentEvent> events;
@@ -69,7 +72,7 @@ public class EventRepository : RepositoryOwnedByOrganizationAndProject<Persisten
         {
             _logger.LogError(ex, "Unable to read session start events: {Message}", ex.Message);
             unreadableIds.UnionWith(activitiesById.Keys);
-            return new SessionStartUpdateResult(new HashSet<string>(), unreadableIds);
+            return new SessionStartUpdateResult(ReadOnlySet<string>.Empty, unreadableIds);
         }
 
         // Reading many events leaves out the ones that failed to load. Reading one throws, so an event counts as missing only when it really is.
