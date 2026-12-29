@@ -174,12 +174,15 @@ describe('SseClient', () => {
         expect(options.onUnsupported).not.toHaveBeenCalled();
     });
 
-    it('stops when the token is rejected', async () => {
+    it('stops when the token is rejected, even after the page was hidden', async () => {
         // Arrange
         fetchMock.mockImplementation(async () => new Response(null, { status: 401 }));
 
         // Act
         await start();
+        await vi.advanceTimersByTimeAsync(60_000);
+        setHidden(true);
+        setHidden(false);
         await vi.advanceTimersByTimeAsync(60_000);
 
         // Assert

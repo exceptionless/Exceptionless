@@ -22,6 +22,7 @@ export class SseClient {
     private failedAttempts = 0;
     private hasConnectedBefore = false;
     private mayHaveMissedMessages = false;
+    private terminalAuthFailure = false;
 
     constructor(
         private readonly accessToken: string,
@@ -35,6 +36,10 @@ export class SseClient {
                 return;
             }
 
+            if (this.terminalAuthFailure) {
+                return;
+            }
+
             const abortController = new AbortController();
             void this.connect(abortController.signal);
             return () => abortController.abort();
@@ -44,8 +49,13 @@ export class SseClient {
     private async connect(signal: AbortSignal): Promise<void> {
         while (!signal.aborted) {
             const result = await this.readStream(signal);
-            if (signal.aborted || result === 'unauthorized') {
+            if (result === 'unauthorized') {
+                this.terminalAuthFailure = true; // A new token creates a new client
                 return; // Let the auth system handle redirect to login
+            }
+
+            if (signal.aborted) {
+                return;
             }
 
             if (result === 'unsupported') {
