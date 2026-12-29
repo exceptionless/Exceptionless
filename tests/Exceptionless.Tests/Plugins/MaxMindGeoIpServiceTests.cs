@@ -121,6 +121,51 @@ public sealed class MaxMindGeoIpServiceTests : TestWithServices
         Assert.Equal(expectedReadCount, _storage.ReadCount);
     }
 
+    [Fact]
+    public async Task ResolveIpAsync_DatabaseIsIncomplete_ReturnsNothing()
+    {
+        // Arrange
+        await SaveIncompleteDatabaseAsync("US");
+
+        // Act
+        var result = await _service.ResolveIpAsync("8.8.8.8", TestCancellationToken);
+
+        // Assert
+        Assert.Null(result);
+        Assert.Equal(1, _storage.ReadCount);
+    }
+
+    [Fact]
+    public async Task ResolveIpAsync_DatabaseWasIncomplete_LoadsDatabaseAfterThirtySeconds()
+    {
+        // Arrange
+        await SaveIncompleteDatabaseAsync("US");
+        await _service.ResolveIpAsync("8.8.8.8", TestCancellationToken);
+        await SaveDatabaseAsync("US");
+        TimeProvider.Advance(TimeSpan.FromSeconds(31));
+
+        // Act
+        var result = await _service.ResolveIpAsync("8.8.8.8", TestCancellationToken);
+
+        // Assert
+        Assert.Equal("US", result?.Country);
+    }
+
+    [Fact]
+    public async Task ResolveIpAsync_StorageReturnsNoStream_ReturnsNothing()
+    {
+        // Arrange
+        await SaveDatabaseAsync("US");
+        _storage.ReturnsNoStream = true;
+
+        // Act
+        var result = await _service.ResolveIpAsync("8.8.8.8", TestCancellationToken);
+
+        // Assert
+        Assert.Null(result);
+        Assert.Equal(1, _storage.ReadCount);
+    }
+
     [Theory]
     [InlineData(29, null)]
     [InlineData(31, "US")]
@@ -200,9 +245,7 @@ public sealed class MaxMindGeoIpServiceTests : TestWithServices
         // Arrange
         await SaveDatabaseAsync("US");
         await _service.ResolveIpAsync("8.8.8.8", TestCancellationToken);
-        byte[] database = CreateDatabase("CA");
-        using var partialDatabase = new MemoryStream(database, 0, database.Length / 2);
-        await _storage.SaveFileAsync(DownloadGeoIPDatabaseJob.GEO_IP_DATABASE_PATH, partialDatabase, TestCancellationToken);
+        await SaveIncompleteDatabaseAsync("CA");
         TimeProvider.Advance(TimeSpan.FromDays(2));
 
         // Act
@@ -261,6 +304,13 @@ public sealed class MaxMindGeoIpServiceTests : TestWithServices
     private async Task SaveDatabaseAsync(string country, string databaseType = "GeoLite2-City")
     {
         using var stream = new MemoryStream(CreateDatabase(country, databaseType));
+        await _storage.SaveFileAsync(DownloadGeoIPDatabaseJob.GEO_IP_DATABASE_PATH, stream, TestCancellationToken);
+    }
+
+    private async Task SaveIncompleteDatabaseAsync(string country)
+    {
+        byte[] database = CreateDatabase(country);
+        using var stream = new MemoryStream(database, 0, database.Length / 2);
         await _storage.SaveFileAsync(DownloadGeoIPDatabaseJob.GEO_IP_DATABASE_PATH, stream, TestCancellationToken);
     }
 
@@ -323,6 +373,8 @@ public sealed class MaxMindGeoIpServiceTests : TestWithServices
 
         public int ReadCount { get; private set; }
 
+        public bool ReturnsNoStream { get; set; }
+
         public Task ReadStarted => _readStarted.Task;
 
         public void PauseReads() => _isPaused = true;
@@ -338,7 +390,7 @@ public sealed class MaxMindGeoIpServiceTests : TestWithServices
                 await _resumed.Task.WaitAsync(cancellationToken);
             }
 
-            return await GetFileStreamAsync(path, streamMode, cancellationToken);
+            return ReturnsNoStream ? null : await GetFileStreamAsync(path, streamMode, cancellationToken);
         }
     }
 }
