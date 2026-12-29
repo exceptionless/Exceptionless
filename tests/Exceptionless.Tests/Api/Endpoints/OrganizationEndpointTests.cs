@@ -55,7 +55,11 @@ public sealed class OrganizationEndpointTests : IntegrationTestsBase
     {
         base.RegisterServices(services);
         services.ReplaceSingleton<IStripeBillingClient, FakeStripeBillingClient>();
-        services.ReplaceSingleton<ILockProvider>(s => new ImmediateDeadlineLockProvider(s.GetRequiredService<CacheLockProvider>()));
+        services.ReplaceSingleton<ILockProvider>(s =>
+        {
+            var lockProvider = s.GetRequiredService<CacheLockProvider>();
+            return new ImmediateDeadlineLockProvider(lockProvider);
+        });
     }
 
     private async Task WithBillingEnabledAsync(Func<Task> action)
@@ -285,7 +289,8 @@ public sealed class OrganizationEndpointTests : IntegrationTestsBase
         Assert.Equal(value, savedValue);
 
         // The write must cache the new version. If it only cleared the cache, a page that reloads during the next write could cache an old one.
-        var cached = await GetService<ICacheClient>().GetAsync<ICollection<FindHit<Organization>>>($"{nameof(Organization)}:{SampleDataService.TEST_ORG_ID}");
+        var cache = GetService<ICacheClient>();
+        var cached = await cache.GetAsync<ICollection<FindHit<Organization>>>($"{nameof(Organization)}:{SampleDataService.TEST_ORG_ID}");
         Assert.True(cached.HasValue);
         Assert.Equal(value, Assert.Single(cached.Value).Document?.Data?.GetValueOrDefault(key));
     }
@@ -296,7 +301,8 @@ public sealed class OrganizationEndpointTests : IntegrationTestsBase
         // Arrange
         await using var organizationLock = await _billingManager.TryAcquireOrganizationLockAsync(SampleDataService.TEST_ORG_ID);
         Assert.NotNull(organizationLock);
-        var lockProvider = Assert.IsType<ImmediateDeadlineLockProvider>(GetService<ILockProvider>());
+        var registeredLockProvider = GetService<ILockProvider>();
+        var lockProvider = Assert.IsType<ImmediateDeadlineLockProvider>(registeredLockProvider);
         lockProvider.IsEnabled = true;
 
         // Tests in this class share the host, so the next test would keep the immediate deadline.
