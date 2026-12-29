@@ -38,7 +38,16 @@
             onSubmitAsync: async ({ value }) => {
                 toast.dismiss(toastId);
                 try {
-                    await update.mutateAsync(value as UpdateProject);
+                    const saved = await update.mutateAsync(value as UpdateProject);
+                    // An older API instance ignores the field but still reports success. Keep the edits so they can be saved again.
+                    // The API leaves out a limit that is not set.
+                    if ((saved.max_events_per_month ?? null) !== value.max_events_per_month) {
+                        toastId = toast.error('The project event limit was not saved. Please try again.');
+                        return {
+                            form: 'The server did not save this limit. It may still be updating, so try again in a few minutes.'
+                        };
+                    }
+
                     // An edited form ignores new values, so reset it to keep showing changes made elsewhere.
                     form.reset();
                     toastId = toast.success('Successfully updated the project event limit.');
