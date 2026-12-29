@@ -235,6 +235,13 @@ if (ctx._source.{field} == true) {{
     {
         string key = GetStackSignatureCacheKey(projectId, signatureHash);
         var hit = await FindOneAsync(q => q.Project(projectId).FieldEquals(s => s.SignatureHash, signatureHash), o => o.Cache(key));
+        if (hit?.Document is { IsDeleted: true })
+        {
+            // Older versions could cache a deleted stack here. Search again, because another stack may have replaced it.
+            await Cache.RemoveAsync(key);
+            hit = await FindOneAsync(q => q.Project(projectId).FieldEquals(s => s.SignatureHash, signatureHash), o => o.Cache(key));
+        }
+
         if (hit?.Document is not null)
             return hit.Document;
 
