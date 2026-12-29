@@ -454,20 +454,21 @@ public sealed class SessionPlugin : EventProcessorPluginBase
         if (activities.Count is 0)
             return sessionStartEventIds;
 
-        IReadOnlySet<string> updatedEventIds;
+        SessionStartUpdateResult result;
         try
         {
-            updatedEventIds = await _eventRepository.UpdateSessionStartLastActivityAsync(activities);
+            result = await _eventRepository.UpdateSessionStartLastActivityAsync(activities);
         }
         catch (Exception ex)
         {
             // The start events still exist, so keep them for the next activity. Ended sessions are forgotten below as usual, because the next activity would undo an end that was saved.
             _logger.LogError(ex, "Unable to update every session start event: {Message}", ex.Message);
-            updatedEventIds = activities.Select(a => a.EventId).ToHashSet(StringComparer.Ordinal);
+            result = new SessionStartUpdateResult(activities.Select(a => a.EventId).ToHashSet(StringComparer.Ordinal), new HashSet<string>());
         }
 
+        // Keep a start event that could not be read, even for an ended session, because nothing was saved for it.
         var keysToRemove = sessions
-            .Where(s => sessionStartEventIds.TryGetValue((s.ProjectId, s.SessionId), out string? eventId) && (s.HasEnded || !updatedEventIds.Contains(eventId)))
+            .Where(s => sessionStartEventIds.TryGetValue((s.ProjectId, s.SessionId), out string? eventId) && !result.UnreadableIds.Contains(eventId) && (s.HasEnded || !result.UpdatedIds.Contains(eventId)))
             .Select(s => GetSessionStartEventIdCacheKey(s.ProjectId, s.SessionId))
             .ToList();
         if (keysToRemove.Count > 0)
