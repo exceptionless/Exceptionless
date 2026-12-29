@@ -159,6 +159,14 @@ public class ProjectHandler(
         if (isEventPercentChanged)
             original.MaxEventsPercent = message.Changes.GetEntity().MaxEventsPercent;
 
+        // Two people can each change one limit at the same time. Saving the whole project would undo the change that finished first.
+        if (message.Changes.GetChangedPropertyNames().All(name => name is nameof(UpdateProject.MaxEventsPerMonth) or nameof(UpdateProject.MaxEventsPercent)))
+        {
+            await repository.SetEventLimitsAsync(original, isEventLimitChanged, isEventPercentChanged);
+            var updated = await GetModelAsync(message.Id, message.Context, useCache: false);
+            return updated is null ? Result.NotFound("Project not found.") : await MapToViewAsync(updated);
+        }
+
         // Clients list the organization's projects right after a rename, so the change must be searchable before we respond.
         await repository.SaveAsync(original, o => o.Cache().ImmediateConsistency());
         return await MapToViewAsync(original);

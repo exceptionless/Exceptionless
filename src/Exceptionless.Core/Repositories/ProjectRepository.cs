@@ -148,7 +148,7 @@ if (ctx._source.environments.size() >= params.maximumCount) {
 ctx._source.environments.add(params.environment);
 ctx._source.updated_utc = params.updatedUtc;";
 
-        return PatchEnvironmentsAsync(project, new ScriptPatch(script.TrimScript())
+        return PatchAndPublishAsync(project, new ScriptPatch(script.TrimScript())
         {
             Params = new Dictionary<string, object>(4)
             {
@@ -181,7 +181,7 @@ if (changed) {
   ctx.op = 'noop';
 }";
 
-        return PatchEnvironmentsAsync(project, new ScriptPatch(script.TrimScript())
+        return PatchAndPublishAsync(project, new ScriptPatch(script.TrimScript())
         {
             Params = new Dictionary<string, object>(3)
             {
@@ -203,7 +203,7 @@ if (ctx._source.environments != null && ctx._source.environments.removeIf(enviro
   ctx.op = 'noop';
 }";
 
-        return PatchEnvironmentsAsync(project, new ScriptPatch(script.TrimScript())
+        return PatchAndPublishAsync(project, new ScriptPatch(script.TrimScript())
         {
             Params = new Dictionary<string, object>(2)
             {
@@ -229,10 +229,35 @@ if (ctx._source.environments != null && ctx._source.environments.removeIf(enviro
             return Task.FromResult(false);
 
         changes["updated_utc"] = _timeProvider.GetUtcNow().UtcDateTime;
-        return PatchEnvironmentsAsync(project, new PartialPatch(changes));
+        return PatchAndPublishAsync(project, new PartialPatch(changes));
     }
 
-    private async Task<bool> PatchEnvironmentsAsync(Project project, IPatchOperation operation)
+    public async Task<bool> SetEventLimitsAsync(Project project, bool setMaxEventsPerMonth, bool setMaxEventsPercent)
+    {
+        ArgumentNullException.ThrowIfNull(project);
+        if (!setMaxEventsPerMonth && !setMaxEventsPercent)
+            return false;
+
+        // A patch skips the validation that runs when a whole project is saved.
+        await _validator.ValidateAndThrowAsync(project);
+
+        // A script can set a limit to null. A partial document leaves null values out.
+        string script = "ctx._source.updated_utc = params.updatedUtc;";
+        if (setMaxEventsPerMonth)
+            script += " ctx._source.max_events_per_month = params.maxEventsPerMonth;";
+        if (setMaxEventsPercent)
+            script += " ctx._source.max_events_percent = params.maxEventsPercent;";
+
+        var parameters = new Dictionary<string, object>(3) { { "updatedUtc", _timeProvider.GetUtcNow().UtcDateTime } };
+        if (project.MaxEventsPerMonth is { } maxEventsPerMonth)
+            parameters.Add("maxEventsPerMonth", maxEventsPerMonth);
+        if (project.MaxEventsPercent is { } maxEventsPercent)
+            parameters.Add("maxEventsPercent", maxEventsPercent);
+
+        return await PatchAndPublishAsync(project, new ScriptPatch(script) { Params = parameters });
+    }
+
+    private async Task<bool> PatchAndPublishAsync(Project project, IPatchOperation operation)
     {
         // Like SetIsConfiguredAsync: an id-only patch notification has no organization id, so publish with the project's ownership.
         bool modified = await PatchAsync(project.Id, operation, o => o.ImmediateConsistency().Notifications(false));

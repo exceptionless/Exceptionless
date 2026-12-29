@@ -24,4 +24,9 @@ public interface IProjectRepository : IRepositoryOwnedByOrganization<Project>
     Task<bool> SetEnvironmentNotifyAsync(Project project, string name, bool notify);
     Task<bool> RemoveEnvironmentAsync(Project project, string name);
     Task<bool> SetEnvironmentSettingsAsync(Project project, bool? discardUnlistedEnvironments, bool? discardEventsWithoutEnvironment, bool? notifyOtherEnvironments);
+
+    /// <summary>
+    /// Saves only the chosen event limits of the project, so an overlapping save can't restore the old value of the other one.
+    /// </summary>
+    Task<bool> SetEventLimitsAsync(Project project, bool setMaxEventsPerMonth, bool setMaxEventsPercent);
 }
