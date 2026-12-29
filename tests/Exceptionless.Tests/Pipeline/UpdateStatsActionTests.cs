@@ -94,7 +94,7 @@ public sealed class UpdateStatsActionTests : TestWithServices
         // Another event took over as the first occurrence, so the dates of the stack are not the dates of this event.
         var context = CreateContext(stack, startUtc.AddMinutes(1), isNew: true);
         var stackRepository = new Mock<IStackRepository>();
-        stackRepository.Setup(r => r.IncrementEventCounterAsync(It.IsAny<string>(), It.IsAny<string>(), stack.Id, It.IsAny<DateTime>(), It.IsAny<DateTime>(), 0, It.IsAny<bool>())).ThrowsAsync(new InvalidOperationException("Not available"));
+        stackRepository.Setup(r => r.UpdateFirstOccurrenceDateAsync(stack, startUtc.AddMinutes(1).UtcDateTime)).ThrowsAsync(new InvalidOperationException("Not available"));
         var stackService = GetService<StackService>();
         var options = GetService<AppOptions>();
         var action = new UpdateStatsAction(stackService, stackRepository.Object, options, Log);

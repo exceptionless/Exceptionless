@@ -27,15 +27,13 @@ public class UpdateStatsAction : EventPipelineActionBase
 
     public override async Task ProcessBatchAsync(ICollection<EventContext> contexts)
     {
-        // A new stack already counts its first occurrence. Its dates are wrong when that is not the event that created the stack.
-        var stacks = contexts.Where(c => !c.IsNew || IsOutsideStackDates(c)).GroupBy(c => c.Event.StackId);
+        // A new stack has the date of the event that created it. That date is wrong when another event took over as its first occurrence.
+        foreach (var context in contexts.Where(c => c is { IsNew: true, Stack: not null } && (c.Stack.FirstOccurrence != c.Event.Date.UtcDateTime || c.Stack.LastOccurrence != c.Event.Date.UtcDateTime)))
+            await UpdateFirstOccurrenceDateAsync(context.Stack!, context.Event.Date.UtcDateTime);
+
+        var stacks = contexts.Where(c => !c.IsNew).GroupBy(c => c.Event.StackId);
         foreach (var stackGroup in stacks)
             await IncrementEventCountersAsync(stackGroup);
-    }
-
-    private static bool IsOutsideStackDates(EventContext ctx)
-    {
-        return ctx.Stack is not null && (ctx.Event.Date.UtcDateTime < ctx.Stack.FirstOccurrence || ctx.Event.Date.UtcDateTime > ctx.Stack.LastOccurrence);
     }
 
     private async Task IncrementEventCountersAsync(IGrouping<string, EventContext> stackGroup)
@@ -44,13 +42,10 @@ public class UpdateStatsAction : EventPipelineActionBase
 
         try
         {
-            int count = stackContexts.Count(c => !c.IsNew);
+            int count = stackContexts.Count;
             var minDate = stackContexts.Min(s => s.Event.Date.UtcDateTime);
             var maxDate = stackContexts.Max(s => s.Event.Date.UtcDateTime);
-            if (count > 0)
-                await _stackService.IncrementStackUsageAsync(stackContexts[0].Event.OrganizationId, stackContexts[0].Event.ProjectId, stackGroup.Key, minDate, maxDate, count);
-            else
-                await UpdateStackDatesAsync(stackContexts[0].Event, minDate, maxDate);
+            await _stackService.IncrementStackUsageAsync(stackContexts[0].Event.OrganizationId, stackContexts[0].Event.ProjectId, stackGroup.Key, minDate, maxDate, count);
 
             // Contexts with the same stack ID share an instance; update it once for notifications.
             var stack = stackContexts[0].Stack;
@@ -85,17 +80,16 @@ public class UpdateStatsAction : EventPipelineActionBase
         }
     }
 
-    private async Task UpdateStackDatesAsync(PersistentEvent ev, DateTime minDateUtc, DateTime maxDateUtc)
+    private async Task UpdateFirstOccurrenceDateAsync(Stack stack, DateTime occurrenceDateUtc)
     {
         try
         {
-            // The result is not needed, because false means that the stack already has these dates.
-            await _stackRepository.IncrementEventCounterAsync(ev.OrganizationId, ev.ProjectId, ev.StackId, minDateUtc, maxDateUtc, 0);
+            await _stackRepository.UpdateFirstOccurrenceDateAsync(stack, occurrenceDateUtc);
         }
         catch (Exception ex)
         {
             // Do not fail the event: it is already saved, so it is not retried, and the stack would never be reported as new.
-            _logger.LogError(ex, "Unable to update the dates of stack {StackId}: {Message}", ev.StackId, ex.Message);
+            _logger.LogError(ex, "Unable to update the first occurrence date of stack {StackId}: {Message}", stack.Id, ex.Message);
         }
     }
 }

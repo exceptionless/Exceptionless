@@ -733,6 +733,43 @@ public sealed class StackRepositoryTests : IntegrationTestsBase
         cache.VerifyAll();
     }
 
+    [Theory]
+    [InlineData(1, 5, 5, 5)]
+    [InlineData(2, 5, 0, 10)]
+    [InlineData(2, -5, -5, 10)]
+    [InlineData(2, 15, 0, 15)]
+    public async Task UpdateFirstOccurrenceDateAsync_StackHasOccurrences_KeepsDatesOfOtherCountedEvents(int totalOccurrences, int occurrenceMinutes, int expectedFirstMinutes, int expectedLastMinutes)
+    {
+        // Arrange
+        var startUtc = new DateTime(2026, 1, 15, 12, 0, 0, DateTimeKind.Utc);
+        var stack = _stackData.GenerateStack(projectId: TestConstants.ProjectId, organizationId: TestConstants.OrganizationId, totalOccurrences: totalOccurrences, utcFirstOccurrence: startUtc, utcLastOccurrence: startUtc.AddMinutes(10));
+        await _repository.AddAsync(stack, o => o.ImmediateConsistency());
+
+        // Act
+        await _repository.UpdateFirstOccurrenceDateAsync(stack, startUtc.AddMinutes(occurrenceMinutes));
+        var saved = await _repository.GetByIdAsync(stack.Id);
+
+        // Assert
+        Assert.NotNull(saved);
+        Assert.Equal((startUtc.AddMinutes(expectedFirstMinutes), startUtc.AddMinutes(expectedLastMinutes)), (saved.FirstOccurrence, saved.LastOccurrence));
+        Assert.Equal((saved.FirstOccurrence, saved.LastOccurrence), (stack.FirstOccurrence, stack.LastOccurrence));
+        Assert.Equal(totalOccurrences, saved.TotalOccurrences);
+    }
+
+    [Fact]
+    public async Task UpdateFirstOccurrenceDateAsync_StackWasDeleted_DoesNotThrow()
+    {
+        // Arrange
+        var stack = await AddNewStackAsync();
+        await _repository.RemoveAsync(stack, o => o.ImmediateConsistency());
+
+        // Act
+        await _repository.UpdateFirstOccurrenceDateAsync(stack, stack.FirstOccurrence.AddMinutes(1));
+
+        // Assert
+        Assert.Null(await _repository.GetByIdAsync(stack.Id));
+    }
+
     private Task<Stack> AddNewStackAsync()
     {
         return _repository.AddAsync(_stackData.GenerateStack(projectId: TestConstants.ProjectId, organizationId: TestConstants.OrganizationId));

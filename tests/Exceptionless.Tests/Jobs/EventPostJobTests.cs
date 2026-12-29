@@ -670,9 +670,10 @@ public class EventPostJobTests : IntegrationTestsBase
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task RunAsync_FirstEventOfNewStackIsInvalid_ReportsStackAsNewWithNextEvent(bool isRejectedByElasticsearch)
+    [InlineData(false, 5)]
+    [InlineData(true, 5)]
+    [InlineData(true, 1)]
+    public async Task RunAsync_FirstEventOfNewStackIsInvalid_ReportsStackAsNewWithNextEvent(bool isRejectedByElasticsearch, int invalidMinutesAgo)
     {
         // Arrange
         // The queue redelivers a rejected event after a delay. Freeze time so that does not happen during another test.
@@ -690,7 +691,10 @@ public class EventPostJobTests : IntegrationTestsBase
                     ev.Type = new string('a', 101);
             }
         });
-        await EnqueueEventPostAsync([GenerateLogEvent(null, "invalid"), GenerateLogEvent(null, "second"), GenerateLogEvent(null, "third")]);
+        var utcNow = TimeProvider.GetUtcNow();
+        var second = GenerateLogEvent(null, "second", utcNow.AddMinutes(-3));
+        var third = GenerateLogEvent(null, "third", utcNow.AddMinutes(-2));
+        await EnqueueEventPostAsync([GenerateLogEvent(null, "invalid", utcNow.AddMinutes(-invalidMinutesAgo)), second, third]);
 
         // Act
         await _job.RunUntilEmptyAsync(TestCancellationToken);
@@ -702,7 +706,10 @@ public class EventPostJobTests : IntegrationTestsBase
 
         // Assert
         Assert.Equal(2, savedEvents.Count);
-        Assert.Equal(2, Assert.Single(stacks).TotalOccurrences);
+        var stack = Assert.Single(stacks);
+        Assert.Equal(2, stack.TotalOccurrences);
+        Assert.Equal(second.Date.UtcDateTime, stack.FirstOccurrence, TimeSpan.FromMilliseconds(1));
+        Assert.Equal(third.Date.UtcDateTime, stack.LastOccurrence, TimeSpan.FromMilliseconds(1));
         var firstOccurrence = Assert.Single(savedEvents, ev => ev.IsFirstOccurrence);
         Assert.Equal("second", firstOccurrence.Message);
         Assert.Equal(firstOccurrence.Id, Assert.Single(newNotifications).EventId);

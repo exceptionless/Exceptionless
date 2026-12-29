@@ -253,6 +253,54 @@ if (ctx._source.{field} == true) {{
         }
     }
 
+    public async Task UpdateFirstOccurrenceDateAsync(Stack stack, DateTime occurrenceDateUtc)
+    {
+        ArgumentNullException.ThrowIfNull(stack);
+
+        // Events that other workers have not counted yet extend the dates again when they are counted.
+        const string script = @"
+Instant occurrence = Instant.parse(params.occurrenceDateUtc);
+boolean isOnlyOccurrence = ctx._source.total_occurrences == 1;
+Instant first = Instant.parse(ctx._source.first_occurrence);
+Instant last = Instant.parse(ctx._source.last_occurrence);
+boolean updateFirst = occurrence.isBefore(first) || (isOnlyOccurrence && occurrence.isAfter(first));
+boolean updateLast = occurrence.isAfter(last) || (isOnlyOccurrence && occurrence.isBefore(last));
+if (!updateFirst && !updateLast) {
+  ctx.op = 'noop';
+  return;
+}
+
+if (updateFirst) {
+  ctx._source.first_occurrence = params.occurrenceDateUtc;
+}
+
+if (updateLast) {
+  ctx._source.last_occurrence = params.occurrenceDateUtc;
+}";
+
+        var operation = new ScriptPatch(script.TrimScript())
+        {
+            Params = new Dictionary<string, object>(1) { { "occurrenceDateUtc", occurrenceDateUtc } }
+        };
+
+        bool isOnlyOccurrence = stack.TotalOccurrences is 1;
+        if (isOnlyOccurrence || occurrenceDateUtc < stack.FirstOccurrence)
+            stack.FirstOccurrence = occurrenceDateUtc;
+
+        if (isOnlyOccurrence || occurrenceDateUtc > stack.LastOccurrence)
+            stack.LastOccurrence = occurrenceDateUtc;
+
+        try
+        {
+            // Keep the cached signature: a retry can run before a search finds the new stack, and would then create a second one.
+            await PatchAsync(stack.Id, operation, o => o.Notifications(false));
+        }
+        catch (DocumentNotFoundException)
+        {
+            // The stack was deleted, so there are no dates to update.
+        }
+    }
+
     public async Task UpdateTagsAsync(Stack stack)
     {
         // Only the tags change, so patch them instead of saving the whole document. A stale copy must not overwrite fields that other
