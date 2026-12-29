@@ -10,7 +10,9 @@ using Exceptionless.Core.Pipeline;
 using Exceptionless.Core.Plugins.EventProcessor;
 using Exceptionless.Core.Queues.Models;
 using Exceptionless.Core.Repositories;
+using Exceptionless.Core.Repositories.Configuration;
 using Exceptionless.Core.Services;
+using Exceptionless.Core.Validation;
 using Exceptionless.DateTimeExtensions;
 using Exceptionless.Tests.Utility;
 using Foundatio.Caching;
@@ -340,6 +342,55 @@ public class EventPostJobTests : IntegrationTestsBase
     }
 
     [Fact]
+    public async Task RunAsync_PipelineThrowsForSingleEvent_ReleasesReferenceId()
+    {
+        // Arrange
+        // The queue redelivers the failing event after a delay. Freeze time so that does not happen during another test.
+        TimeProvider.SetUtcNow(TimeProvider.GetUtcNow());
+        var failing = GenerateLogEvent("reference-1", "failing");
+        // The stack for this event fails validation, which makes the pipeline throw.
+        failing.Type = new string('a', 101);
+        await EnqueueEventPostAsync(failing);
+        await EnqueueEventPostAsync(GenerateLogEvent("reference-1", "valid"));
+
+        // Act
+        await _job.RunAsync(TestCancellationToken);
+        var failedStats = await _eventQueue.GetQueueStatsAsync();
+        await _job.RunAsync(TestCancellationToken);
+        await RefreshDataAsync();
+        var savedEvents = (await _eventRepository.GetAllAsync()).Documents;
+
+        // Assert
+        Assert.Equal(1, failedStats.Abandoned);
+        Assert.Equal(2, failedStats.Enqueued);
+        Assert.Equal("valid", Assert.Single(savedEvents).Message);
+    }
+
+    [Fact]
+    public async Task ProcessBatchAsync_SavedEventsCannotBeChecked_FailsEventsSoTheyAreRetried()
+    {
+        // Arrange
+        var configuration = GetService<ExceptionlessElasticConfiguration>();
+        var validator = GetService<MiniValidationValidator>();
+        var repository = new FailingLookupEventRepository(configuration, _options, validator);
+        using var handler = repository.DocumentsAdding.AddSyncHandler((_, _) => throw new InvalidOperationException("Simulated save failure"));
+        var action = new SaveEventAction(repository, _options, Log);
+        var organization = await _organizationRepository.GetByIdAsync(TestConstants.OrganizationId);
+        var project = await _projectRepository.GetByIdAsync(TestConstants.ProjectId);
+        Assert.NotNull(organization);
+        Assert.NotNull(project);
+        var context = new EventContext(GenerateLogEvent("reference-1"), organization, project);
+
+        // Act
+        await action.ProcessBatchAsync([context]);
+
+        // Assert
+        Assert.True(repository.IsLookupAttempted);
+        Assert.False(context.IsSaved);
+        Assert.Equal("Simulated save failure", context.ErrorMessage);
+    }
+
+    [Fact]
     public async Task RunAsync_ElasticsearchRejectsOneEvent_SavesOtherEventsOnce()
     {
         // Arrange
@@ -637,6 +688,18 @@ public class EventPostJobTests : IntegrationTestsBase
         Assert.True(savedEvent.IsFirstOccurrence);
         Assert.Equal(1, Assert.Single(stacks).TotalOccurrences);
         Assert.Equal(savedEvent.Id, Assert.Single(newNotifications).EventId);
+    }
+
+    private sealed class FailingLookupEventRepository(ExceptionlessElasticConfiguration configuration, AppOptions options, MiniValidationValidator validator)
+        : EventRepository(configuration, options, validator)
+    {
+        public bool IsLookupAttempted { get; private set; }
+
+        public override Task<IReadOnlyCollection<PersistentEvent>> GetByIdsAsync(Ids ids, ICommandOptions? options)
+        {
+            IsLookupAttempted = true;
+            throw new InvalidOperationException("Simulated lookup failure");
+        }
     }
 
     private sealed class FailingPipeline(IServiceProvider services, AppOptions options, ILoggerFactory loggerFactory)
