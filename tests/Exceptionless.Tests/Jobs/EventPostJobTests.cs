@@ -6,6 +6,7 @@ using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Jobs;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Models.Billing;
+using Exceptionless.Core.Models.Data;
 using Exceptionless.Core.Pipeline;
 using Exceptionless.Core.Plugins.EventProcessor;
 using Exceptionless.Core.Queues.Models;
@@ -412,7 +413,7 @@ public class EventPostJobTests : IntegrationTestsBase
         var repository = new Mock<IEventRepository>();
         repository.Setup(r => r.AddAsync(It.IsAny<IEnumerable<PersistentEvent>>(), It.IsAny<ICommandOptions>())).ThrowsAsync(new InvalidOperationException("Simulated save failure"));
         repository.Setup(r => r.GetByIdsAsync(It.IsAny<Ids>(), It.IsAny<CommandOptionsDescriptor<PersistentEvent>>())).ReturnsAsync([saved.Event]);
-        repository.Setup(r => r.PatchAsync(It.IsAny<Id>(), It.IsAny<IPatchOperation>(), It.IsAny<ICommandOptions>())).ThrowsAsync(new InvalidOperationException("Simulated patch failure"));
+        repository.Setup(r => r.SaveAsync(saved.Event, It.IsAny<ICommandOptions>())).ThrowsAsync(new InvalidOperationException("Simulated save failure"));
         var action = new SaveEventAction(repository.Object, _options, Log);
 
         // Act
@@ -693,6 +694,7 @@ public class EventPostJobTests : IntegrationTestsBase
         });
         var utcNow = TimeProvider.GetUtcNow();
         var second = GenerateLogEvent(null, "second", utcNow.AddMinutes(-3));
+        second.Data = new DataDictionary { [Event.KnownDataKeys.Error] = new Error { Type = "TestException", Message = "Test" }, ["plan"] = "gold" };
         var third = GenerateLogEvent(null, "third", utcNow.AddMinutes(-2));
         await EnqueueEventPostAsync([GenerateLogEvent(null, "invalid", utcNow.AddMinutes(-invalidMinutesAgo)), second, third]);
 
@@ -702,6 +704,7 @@ public class EventPostJobTests : IntegrationTestsBase
         await RefreshDataAsync();
         var savedEvents = (await _eventRepository.GetAllAsync()).Documents;
         var stacks = (await _stackRepository.GetAllAsync()).Documents;
+        var searchResults = await _eventRepository.FindAsync(q => q.FilterExpression("error.type:TestException data.plan:gold"));
         var newNotifications = (await DequeueNotificationsAsync()).Where(n => n.IsNew).ToList();
 
         // Assert
@@ -712,6 +715,11 @@ public class EventPostJobTests : IntegrationTestsBase
         Assert.Equal(third.Date.UtcDateTime, stack.LastOccurrence, TimeSpan.FromMilliseconds(1));
         var firstOccurrence = Assert.Single(savedEvents, ev => ev.IsFirstOccurrence);
         Assert.Equal("second", firstOccurrence.Message);
+        // Elasticsearch adds a root error field for searches. It must not end up in the data of the event.
+        Assert.NotNull(firstOccurrence.Data);
+        Assert.Contains(Event.KnownDataKeys.Error, firstOccurrence.Data.Keys);
+        Assert.DoesNotContain("error", firstOccurrence.Data.Keys);
+        Assert.Equal(firstOccurrence.Id, Assert.Single(searchResults.Documents).Id);
         Assert.Equal(firstOccurrence.Id, Assert.Single(newNotifications).EventId);
     }
 
