@@ -59,6 +59,17 @@ describe('shared table memory paging', () => {
         expect(getVisibleRows()).toBe('6,7,8,9,10');
     });
 
+    it('sorts the rows', async () => {
+        // Arrange
+        render(TableMemoryPagingTestHarness, { rows: createRows(4) });
+
+        // Act
+        await fireEvent.click(screen.getByRole('button', { name: 'Sort descending' }));
+
+        // Assert
+        expect(getVisibleRows()).toBe('4,3,2,1');
+    });
+
     it('sorts every row and returns to the first page', async () => {
         // Arrange
         render(TableMemoryPagingTestHarness, { rows: createRows(12) });
@@ -70,6 +81,19 @@ describe('shared table memory paging', () => {
         // Assert
         expect(screen.getByLabelText('Page 1 of 3')).toBeTruthy();
         expect(getVisibleRows()).toBe('12,11,10,9,8');
+    });
+
+    it('returns to the first page with more rows when the page size grows', async () => {
+        // Arrange
+        render(TableMemoryPagingTestHarness, { rows: createRows(12) });
+        await goTo('next');
+
+        // Act
+        await fireEvent.click(screen.getByRole('button', { name: 'Show 10 rows' }));
+
+        // Assert
+        expect(screen.getByLabelText('Page 1 of 2')).toBeTruthy();
+        expect(getVisibleRows()).toBe('1,2,3,4,5,6,7,8,9,10');
     });
 });
 

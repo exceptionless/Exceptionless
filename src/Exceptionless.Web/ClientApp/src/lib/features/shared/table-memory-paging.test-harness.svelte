@@ -41,6 +41,7 @@
 </script>
 
 <button onclick={() => table.getColumn('id')?.toggleSorting(true)}>Sort descending</button>
+<button onclick={() => table.setPageSize(10)}>Show 10 rows</button>
 <DataTablePager bind:value={queryParameters.limit!} {table} />
 <output aria-label="Visible rows">
     {table
