@@ -19,18 +19,22 @@ namespace Exceptionless.Tests.Repositories;
 
 public sealed class SystemSettingsRepositoryTests : IntegrationTestsBase
 {
+    private readonly ICacheClient _cache;
     private readonly ISystemSettingsRepository _repository;
+    private readonly SystemSettingsService _settingsService;
 
     public SystemSettingsRepositoryTests(ITestOutputHelper output, AppWebHostFactory factory) : base(output, factory)
     {
+        _cache = GetService<ICacheClient>();
         _repository = GetService<ISystemSettingsRepository>();
+        _settingsService = GetService<SystemSettingsService>();
     }
 
     [Fact]
     public async Task GetCurrentAsync_NoSavedSettings_LoadsOnce()
     {
         // Arrange
-        var cache = Assert.IsType<InMemoryCacheClient>(GetService<ICacheClient>());
+        var cache = Assert.IsType<InMemoryCacheClient>(_cache);
 
         // Act
         var settings = await _repository.GetCurrentAsync();
@@ -48,11 +52,11 @@ public sealed class SystemSettingsRepositoryTests : IntegrationTestsBase
     public async Task GetCurrentAsync_SettingsSaved_ReturnsNewSettingsFromCache()
     {
         // Arrange
-        var cache = Assert.IsType<InMemoryCacheClient>(GetService<ICacheClient>());
+        var cache = Assert.IsType<InMemoryCacheClient>(_cache);
         await _repository.GetCurrentAsync();
 
         // Act
-        await GetService<SystemSettingsService>().UpdateAsync(TestConstants.UserId, s => s.EventSubmissionEnabled = false);
+        await _settingsService.UpdateAsync(TestConstants.UserId, s => s.EventSubmissionEnabled = false);
         long writes = cache.Writes;
         var settings = await _repository.GetCurrentAsync();
         long writesWhenCached = cache.Writes - writes;
@@ -67,7 +71,7 @@ public sealed class SystemSettingsRepositoryTests : IntegrationTestsBase
     public async Task GetCurrentAsync_SettingsRemoved_ReturnsNull()
     {
         // Arrange
-        await GetService<SystemSettingsService>().UpdateAsync(TestConstants.UserId, s => s.EventSubmissionEnabled = false);
+        await _settingsService.UpdateAsync(TestConstants.UserId, s => s.EventSubmissionEnabled = false);
 
         // Act
         await _repository.RemoveAsync(SystemSettings.DefaultId);
@@ -80,15 +84,20 @@ public sealed class SystemSettingsRepositoryTests : IntegrationTestsBase
     public async Task GetCurrentAsync_CacheUnavailable_ReturnsSavedSettings()
     {
         // Arrange
-        await GetService<SystemSettingsService>().UpdateAsync(TestConstants.UserId, s => s.EventSubmissionEnabled = false);
+        await _settingsService.UpdateAsync(TestConstants.UserId, s => s.EventSubmissionEnabled = false);
         var unavailable = new InvalidOperationException("Cache unavailable");
         var cache = new Mock<ICacheClient>(MockBehavior.Strict);
         cache.Setup(c => c.GetAsync<ICollection<FindHit<SystemSettings>>>(It.IsAny<string>())).ThrowsAsync(unavailable);
         cache.Setup(c => c.AddAsync(It.IsAny<string>(), It.IsAny<ICollection<FindHit<SystemSettings>>>(), It.IsAny<TimeSpan?>())).ThrowsAsync(unavailable);
         var options = GetService<AppOptions>();
-        using var configuration = new ExceptionlessElasticConfiguration(options, GetService<IQueue<WorkItemData>>(), cache.Object, GetService<IMessageBus>(), GetService<IServiceProvider>(),
-            GetService<ITextSerializer>(), TimeProvider, GetService<IResiliencePolicyProvider>(), Log);
-        var repository = new SystemSettingsRepository(configuration, GetService<MiniValidationValidator>(), options);
+        var workItemQueue = GetService<IQueue<WorkItemData>>();
+        var messageBus = GetService<IMessageBus>();
+        var services = GetService<IServiceProvider>();
+        var serializer = GetService<ITextSerializer>();
+        var resiliencePolicyProvider = GetService<IResiliencePolicyProvider>();
+        var validator = GetService<MiniValidationValidator>();
+        using var configuration = new ExceptionlessElasticConfiguration(options, workItemQueue, cache.Object, messageBus, services, serializer, TimeProvider, resiliencePolicyProvider, Log);
+        var repository = new SystemSettingsRepository(configuration, validator, options);
 
         // Act
         var settings = await repository.GetCurrentAsync();
