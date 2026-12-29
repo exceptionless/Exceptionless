@@ -95,6 +95,23 @@ public sealed class ErrorPluginTests : TestWithServices
         Assert.Equal(new Dictionary<string, string> { [signatureKey] = "1" }, context.StackSignatureData);
     }
 
+    [Fact]
+    public async Task EventProcessingAsync_AngularErrorWithoutErrorData_KeepsSignature()
+    {
+        // Arrange
+        var context = CreateContext(new Error());
+        context.Event.Message = "Possibly unhandled rejection: Order failed";
+        context.Event.Data!.Remove(Event.KnownDataKeys.Error);
+        context.Event.Data[Event.KnownDataKeys.SubmissionMethod] = "$exceptionHandler";
+        context.StackSignatureData.Add("NoStackingInformation", "1");
+
+        // Act
+        await _angularPlugin.EventProcessingAsync(context);
+
+        // Assert
+        Assert.Equal(new Dictionary<string, string> { ["NoStackingInformation"] = "1" }, context.StackSignatureData);
+    }
+
     private static EventContext CreateContext(Error error)
     {
         var ev = new PersistentEvent { Type = Event.KnownTypes.Error, Data = new DataDictionary { [Event.KnownDataKeys.Error] = error } };
