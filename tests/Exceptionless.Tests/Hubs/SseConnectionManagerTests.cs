@@ -24,7 +24,7 @@ public sealed class SseConnectionManagerTests : TestWithServices
     {
         // Arrange
         using var disconnected = CancellationTokenSource.CreateLinkedTokenSource(TestCancellationToken);
-        await using var stream = _connectionManager.StreamAsync(UserId, [OrganizationId], DateTimeOffset.MaxValue, () => { }, disconnected.Token).GetAsyncEnumerator(TestCancellationToken);
+        await using var stream = _connectionManager.StreamAsync(UserId, [OrganizationId], DateTimeOffset.MaxValue, () => Task.FromResult(true), () => { }, disconnected.Token).GetAsyncEnumerator(TestCancellationToken);
 
         // Act
         await stream.MoveNextAsync();
@@ -45,7 +45,7 @@ public sealed class SseConnectionManagerTests : TestWithServices
     {
         // Arrange
         var expiresUtc = _time.GetUtcNow() + SseConnectionManager.KeepAliveInterval * 2;
-        await using var stream = _connectionManager.StreamAsync(UserId, [OrganizationId], expiresUtc, () => { }, TestCancellationToken).GetAsyncEnumerator(TestCancellationToken);
+        await using var stream = _connectionManager.StreamAsync(UserId, [OrganizationId], expiresUtc, () => Task.FromResult(true), () => { }, TestCancellationToken).GetAsyncEnumerator(TestCancellationToken);
         await stream.MoveNextAsync();
 
         // Act
@@ -67,7 +67,7 @@ public sealed class SseConnectionManagerTests : TestWithServices
         // Arrange
         var connectionMapping = new DelayedConnectionMapping(_connectionMapping);
         using var connectionManager = new SseConnectionManager(connectionMapping, GetService<ITextSerializer>(), _time);
-        await using var stream = connectionManager.StreamAsync(UserId, [], DateTimeOffset.MaxValue, () => { }, TestCancellationToken).GetAsyncEnumerator(TestCancellationToken);
+        await using var stream = connectionManager.StreamAsync(UserId, [], DateTimeOffset.MaxValue, () => Task.FromResult(true), () => { }, TestCancellationToken).GetAsyncEnumerator(TestCancellationToken);
         await stream.MoveNextAsync();
         string connectionId = Assert.Single(await _connectionMapping.GetUserIdConnectionsAsync(UserId));
         var canAdd = new TaskCompletionSource();
@@ -92,8 +92,8 @@ public sealed class SseConnectionManagerTests : TestWithServices
         // Arrange
         int stalledAborts = 0;
         int healthyAborts = 0;
-        await using var stalled = _connectionManager.StreamAsync(UserId, [OrganizationId], DateTimeOffset.MaxValue, () => stalledAborts++, TestCancellationToken).GetAsyncEnumerator(TestCancellationToken);
-        await using var healthy = _connectionManager.StreamAsync(UserId, [OrganizationId], DateTimeOffset.MaxValue, () => healthyAborts++, TestCancellationToken).GetAsyncEnumerator(TestCancellationToken);
+        await using var stalled = _connectionManager.StreamAsync(UserId, [OrganizationId], DateTimeOffset.MaxValue, () => Task.FromResult(true), () => stalledAborts++, TestCancellationToken).GetAsyncEnumerator(TestCancellationToken);
+        await using var healthy = _connectionManager.StreamAsync(UserId, [OrganizationId], DateTimeOffset.MaxValue, () => Task.FromResult(true), () => healthyAborts++, TestCancellationToken).GetAsyncEnumerator(TestCancellationToken);
         await stalled.MoveNextAsync();
         await healthy.MoveNextAsync();
         var connectionIds = await _connectionMapping.GetGroupConnectionsAsync(OrganizationId);
@@ -113,20 +113,5 @@ public sealed class SseConnectionManagerTests : TestWithServices
         Assert.Equal(SseConnectionManager.MaxPendingMessages, drained);
         Assert.Equal(1, stalledAborts);
         Assert.Equal(0, healthyAborts);
-    }
-
-    private sealed class DelayedConnectionMapping(IConnectionMapping inner) : IConnectionMapping
-    {
-        public Task CanAdd { get; set; } = Task.CompletedTask;
-
-        public async Task AddAsync(string key, string connectionId)
-        {
-            await CanAdd;
-            await inner.AddAsync(key, connectionId);
-        }
-
-        public Task<ICollection<string>> GetConnectionsAsync(string key) => inner.GetConnectionsAsync(key);
-        public Task<int> GetConnectionCountAsync(string key) => inner.GetConnectionCountAsync(key);
-        public Task RemoveAsync(string key, string connectionId) => inner.RemoveAsync(key, connectionId);
     }
 }

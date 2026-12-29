@@ -3,16 +3,20 @@ using System.Net.Http.Headers;
 using System.Net.ServerSentEvents;
 using System.Net.WebSockets;
 using System.Text;
+using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Messaging.Models;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Repositories;
 using Exceptionless.Core.Utility;
 using Exceptionless.Tests.Extensions;
+using Exceptionless.Tests.Hubs;
 using Exceptionless.Web.Hubs;
 using Exceptionless.Web.Models;
 using FluentRest;
 using Foundatio.Messaging;
+using Foundatio.Repositories;
 using Foundatio.Repositories.Models;
+using Microsoft.AspNetCore.TestHost;
 using Xunit;
 
 namespace Exceptionless.Tests.Api.Endpoints;
@@ -138,6 +142,45 @@ public sealed class PushEndpointTests : IntegrationTestsBase
 
         // Assert
         Assert.Null(next);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task GetAsync_AccessChangesDuringRegistration_EndsStreamBeforeFirstMessage(bool logsOut)
+    {
+        // Arrange
+        string token = await LoginAsync();
+        var user = await GetUserAsync();
+        var canAdd = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var innerMapping = new ConnectionMapping();
+        var connectionMapping = new DelayedConnectionMapping(innerMapping) { CanAdd = canAdd.Task };
+        // This server has its own message bus, so like a stream that isn't registered yet, it misses the change message.
+        await using var factory = _factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services => services.ReplaceSingleton<IConnectionMapping>(connectionMapping)));
+        await factory.Server.WaitForReadyAsync();
+        using var timeout = CreateTimeout();
+
+        // Act
+        var request = SendPushRequestAsync(token, factory.CreateClient());
+        await connectionMapping.AddStarted.WaitAsync(timeout.Token);
+        if (logsOut)
+        {
+            await SendRequestAsync(r => r.BearerToken(token).AppendPath("auth/logout").StatusCodeShouldBeOk());
+        }
+        else
+        {
+            user.OrganizationIds.Remove(SampleDataService.TEST_ORG_ID);
+            await _userRepository.SaveAsync(user, o => o.ImmediateConsistency());
+        }
+
+        canAdd.SetResult();
+        using var response = await request.WaitAsync(timeout.Token);
+        string body = await response.Content.ReadAsStringAsync(timeout.Token);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Empty(body);
+        Assert.Equal(0, innerMapping.TrackedKeyCount);
     }
 
     [Fact]
