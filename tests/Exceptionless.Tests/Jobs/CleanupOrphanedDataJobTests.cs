@@ -16,7 +16,9 @@ using Foundatio.Repositories.Exceptions;
 using Foundatio.Repositories.Utility;
 using Foundatio.Resilience;
 using Foundatio.Serializer;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Xunit;
+using HealthStatus = Microsoft.Extensions.Diagnostics.HealthChecks.HealthStatus;
 
 namespace Exceptionless.Tests.Jobs;
 
@@ -555,6 +557,58 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
     }
 
     [Fact]
+    public async Task FixDuplicateStacks_MergeFails_MergesTheOthersAndRetries()
+    {
+        // Arrange
+        var (_, duplicate) = await AddDuplicateStacksAsync();
+        var otherStacks = await AddStacksAsync(signatureHash: "other");
+        bool hasFailed = false;
+        using var _ = _stackRepository.DocumentsSaving.AddHandler((_, args) =>
+        {
+            if (hasFailed || !args.Documents.Any(d => String.Equals(d.Value.SignatureHash, duplicate.SignatureHash, StringComparison.Ordinal)))
+                return Task.CompletedTask;
+
+            hasFailed = true;
+            throw new InvalidOperationException("The stack cannot be saved");
+        });
+
+        // Act
+        await FixDuplicateStacksAsync();
+
+        // Assert
+        Assert.True(hasFailed);
+        Assert.Null(await _stackRepository.GetByIdAsync(duplicate.Id));
+        Assert.Single(await _stackRepository.GetByIdsAsync(otherStacks.Select(s => s.Id).ToArray()));
+    }
+
+    [Theory]
+    [InlineData("invalid")]
+    [InlineData(TestConstants.ProjectId + ":unknown")]
+    public async Task FixDuplicateStacks_SignatureMatchesNoStacks_KeepsThemAndMergesTheOthers(string duplicateSignature)
+    {
+        // Arrange - The signatures are repaired during the first pass, because the job looks for duplicates until there are none
+        var stacks = await AddStacksAsync(signatureHash: null, duplicateSignature);
+        var (_, duplicate) = await AddDuplicateStacksAsync();
+        using var _ = _stackRepository.DocumentsSaved.AddHandler(async (_, args) =>
+        {
+            if (!args.Documents.Any(d => String.Equals(d.Value.SignatureHash, duplicate.SignatureHash, StringComparison.Ordinal)))
+                return;
+
+            foreach (var stack in stacks)
+                stack.DuplicateSignature = $"{stack.ProjectId}:{stack.SignatureHash}";
+
+            await _stackRepository.SaveAsync(stacks, o => o.ImmediateConsistency());
+        });
+
+        // Act
+        await FixDuplicateStacksAsync();
+
+        // Assert
+        Assert.Null(await _stackRepository.GetByIdAsync(duplicate.Id));
+        Assert.Equal(2, (await _stackRepository.GetByIdsAsync(stacks.Select(s => s.Id).ToArray())).Count);
+    }
+
+    [Fact]
     public async Task FixDuplicateStacks_EventsKeepArriving_MovesThemAll()
     {
         // Arrange - One event arrives while the others are moved, one just before the duplicate is deleted
@@ -1038,6 +1092,62 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
         Assert.Equal(0, await _eventRepository.CountAsync(o => o.IncludeSoftDeletes().ImmediateConsistency()));
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(5)]
+    [InlineData(6)]
+    [InlineData(7)]
+    public async Task RunAsync_SearchRejected_KeepsValidEvents(int rejectedSearch)
+    {
+        // Arrange - Each type of parent takes two searches, and the last one is for duplicate stacks
+        await AddValidEventsAsync(3);
+        int searches = 0;
+        var job = await CreateJobAsync(path => Task.FromResult(path.EndsWith("/_search", StringComparison.Ordinal) && ++searches == rejectedSearch));
+
+        // Act
+        var exception = await Record.ExceptionAsync(async () => await job.RunAsync(TestCancellationToken));
+
+        // Assert
+        Assert.IsType<DocumentException>(exception);
+        Assert.True(searches >= rejectedSearch, $"The job sent {searches} searches");
+        Assert.Equal(3, await _eventRepository.CountAsync(o => o.IncludeSoftDeletes().ImmediateConsistency()));
+    }
+
+    [Fact]
+    public async Task CheckHealthAsync_NeverRun_ReturnsHealthy()
+    {
+        // Arrange - The registered job is shared with the other tests, which run it
+        var serviceProvider = GetService<IServiceProvider>();
+        var job = ActivatorUtilities.CreateInstance<CleanupOrphanedDataJob>(serviceProvider);
+
+        // Act
+        var result = await job.CheckHealthAsync(new HealthCheckContext(), TestCancellationToken);
+
+        // Assert
+        Assert.Equal(HealthStatus.Healthy, result.Status);
+    }
+
+    [Theory]
+    [InlineData(65, HealthStatus.Healthy)]
+    [InlineData(66, HealthStatus.Unhealthy)]
+    public async Task CheckHealthAsync_AfterRun_DependsOnTheTimeSinceTheRun(int minutesSinceRun, HealthStatus expectedStatus)
+    {
+        // Arrange
+        await AddValidEventsAsync(1);
+        TimeProvider.Advance(TimeSpan.Zero);
+        await _job.DeleteOrphanedEventsByStackAsync(new JobContext(TestCancellationToken));
+        TimeProvider.Advance(TimeSpan.FromMinutes(minutesSinceRun));
+
+        // Act
+        var result = await _job.CheckHealthAsync(new HealthCheckContext(), TestCancellationToken);
+
+        // Assert
+        Assert.Equal(expectedStatus, result.Status);
+    }
+
     /// <summary>
     /// Creates a job that calls <paramref name="shouldRejectAsync"/> with the path of each request before Elasticsearch gets it.
     /// With <paramref name="slowMove"/>, Elasticsearch moves one event per second.
@@ -1131,6 +1241,20 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
         await _eventRepository.AddAsync(_eventData.GenerateEvents(targetEvents, target.OrganizationId, target.ProjectId, target.Id), o => o.ImmediateConsistency());
 
         return (target, duplicate);
+    }
+
+    private async Task<Stack[]> AddStacksAsync(string? signatureHash, string? duplicateSignature = null)
+    {
+        Stack[] stacks =
+        [
+            _stackData.GenerateStack(generateId: true, projectId: TestConstants.ProjectId, signatureHash: signatureHash),
+            _stackData.GenerateStack(generateId: true, projectId: TestConstants.ProjectId, signatureHash: signatureHash)
+        ];
+        foreach (var stack in stacks)
+            stack.DuplicateSignature = duplicateSignature ?? stack.DuplicateSignature;
+
+        await _stackRepository.AddAsync(stacks, o => o.ImmediateConsistency());
+        return stacks;
     }
 
     private Task SetOccurrencesAsync(Stack stack, int count)
