@@ -3,6 +3,7 @@ using Exceptionless.Core.Plugins.EventProcessor;
 using Exceptionless.Core.Repositories;
 using Exceptionless.Core.Validation;
 using Foundatio.Repositories;
+using Foundatio.Repositories.Models;
 using Microsoft.Extensions.Logging;
 
 namespace Exceptionless.Core.Pipeline;
@@ -65,14 +66,14 @@ public class SaveEventAction : EventPipelineActionBase
             }
 
             foreach (var context in contexts.Where(c => c is { IsNew: true, HasError: true }))
-                HandOverFirstOccurrence(context, batch);
+                await HandOverFirstOccurrenceAsync(context, batch);
         }
     }
 
     /// <summary>
     /// The event that created the stack may never be saved, so report the stack as new with another event of the batch.
     /// </summary>
-    private static void HandOverFirstOccurrence(EventContext failedContext, ICollection<EventContext> batch)
+    private async Task HandOverFirstOccurrenceAsync(EventContext failedContext, ICollection<EventContext> batch)
     {
         var next = batch.FirstOrDefault(c => c.CanBecomeFirstOccurrence && String.Equals(c.Stack!.Id, failedContext.Stack?.Id, StringComparison.Ordinal));
         if (next is null)
@@ -80,6 +81,17 @@ public class SaveEventAction : EventPipelineActionBase
 
         failedContext.IsNew = false;
         next.IsNew = next.Event.IsFirstOccurrence = true;
+        if (!next.IsSaved)
+            return;
+
+        try
+        {
+            await _eventRepository.PatchAsync(next.Event.Id, new PartialPatch(new { is_first_occurrence = true }));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Unable to mark saved event {EventId} as the first occurrence of stack {StackId}: {Message}", next.Event.Id, next.Stack!.Id, ex.Message);
+        }
     }
 
     private async Task<IReadOnlySet<string>> GetSavedEventIdsAsync(ICollection<EventContext> contexts)

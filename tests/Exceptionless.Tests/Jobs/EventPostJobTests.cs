@@ -633,16 +633,26 @@ public class EventPostJobTests : IntegrationTestsBase
         Assert.Equal(expectedNewMessage, Assert.Single(savedEvents, ev => String.Equals(ev.Id, newEventId, StringComparison.Ordinal)).Message);
     }
 
-    [Fact]
-    public async Task RunAsync_FirstEventOfNewStackIsInvalid_ReportsStackAsNewWithNextEvent()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RunAsync_FirstEventOfNewStackIsInvalid_ReportsStackAsNewWithNextEvent(bool isRejectedByElasticsearch)
     {
         // Arrange
+        // The queue redelivers a rejected event after a delay. Freeze time so that does not happen during another test.
+        TimeProvider.SetUtcNow(TimeProvider.GetUtcNow());
         await ReportNewEventsAsync();
         // Make the event invalid after its stack was created.
         using var handler = _eventRepository.DocumentsAdding.AddSyncHandler((_, args) =>
         {
             foreach (var ev in args.Documents.Where(ev => String.Equals(ev.Message, "invalid", StringComparison.Ordinal)))
-                ev.Type = new string('a', 101);
+            {
+                // The version is mapped as text, so Elasticsearch rejects an object but saves the other events.
+                if (isRejectedByElasticsearch)
+                    ev.Data = new DataDictionary { [Event.KnownDataKeys.Version] = new Dictionary<string, object> { ["major"] = 1 } };
+                else
+                    ev.Type = new string('a', 101);
+            }
         });
         await EnqueueEventPostAsync([GenerateLogEvent(null, "invalid"), GenerateLogEvent(null, "second"), GenerateLogEvent(null, "third")]);
 
