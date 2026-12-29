@@ -26,21 +26,6 @@ public sealed class PreviousStackingSettingsTests : TestWithLoggingBase
     }
 
     [Fact]
-    public void KeepPreviousStackingSettings_SavedWhileTyping_KeepsOnlyTheSettingsInUseBefore()
-    {
-        // Arrange
-        var project = CreateProject();
-        project.StackingRules = "original";
-
-        // Act
-        for (int change = 1; change <= 10; change++)
-            ChangeRules(project, $"draft {change}", _changedUtc.AddSeconds(change));
-
-        // Assert
-        Assert.Equal("original", Assert.Single(project.PreviousStackingSettings!).Rules);
-    }
-
-    [Fact]
     public void KeepPreviousStackingSettings_SwitchingBetweenTwoRules_KeepsEachOnce()
     {
         // Arrange

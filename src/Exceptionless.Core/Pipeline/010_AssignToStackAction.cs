@@ -227,11 +227,12 @@ public class AssignToStackAction : EventPipelineActionBase
     /// </summary>
     private async Task<Stack?> GetPreviousStackAsync(EventContext ctx)
     {
-        if (await FindStackAsync(ctx, GetReplacedSignatureHashes(ctx)) is { } replaced)
-            return replaced;
+        var replacedHashes = GetReplacedSignatureHashes(ctx);
+        var (stack, _) = await FindPreviousStackAsync(ctx, [.. replacedHashes, .. ctx.PreviousSignatureHashes]);
+        if (stack is null || ctx.Event.IsError() || replacedHashes.Contains(stack.SignatureHash))
+            return stack;
 
-        var stack = await FindStackAsync(ctx, ctx.PreviousSignatureHashes);
-        return ctx.Event.IsError() || stack?.Status is StackStatus.Ignored or StackStatus.Discarded or StackStatus.Snoozed ? stack : null;
+        return stack.Status is StackStatus.Ignored or StackStatus.Discarded or StackStatus.Snoozed ? stack : null;
     }
 
     /// <summary>
@@ -256,15 +257,31 @@ public class AssignToStackAction : EventPipelineActionBase
         }
     }
 
-    private async Task<Stack?> FindStackAsync(EventContext ctx, IReadOnlyList<string> signatureHashes)
+    /// <summary>
+    /// The stack that holds what people decided about the event, and whether that differs from a status a newer stack took
+    /// over from another error. A newer stack can combine errors, so its status only counts for this one when someone chose
+    /// it there. Otherwise the search goes on to the stacks from before.
+    /// </summary>
+    /// <param name="ctx">The event.</param>
+    /// <param name="signatureHashes">The signatures the event had before, newest first.</param>
+    /// <param name="stack">The stack the event is in now, if there is one.</param>
+    private async Task<(Stack? Stack, bool HasOtherStatus)> FindPreviousStackAsync(EventContext ctx, IReadOnlyList<string> signatureHashes, Stack? stack = null)
     {
         foreach (string hash in signatureHashes)
         {
-            if (await _stackRepository.GetStackBySignatureHashAsync(ctx.Event.ProjectId, hash) is { } stack)
-                return stack;
+            if (stack is not null && (stack.PreviousStackId is null || IsActive(stack.Status)))
+                break;
+
+            if (await _stackRepository.GetStackBySignatureHashAsync(ctx.Event.ProjectId, hash) is not { } previous)
+                continue;
+
+            if (stack is not null && previous.Status != stack.Status && !String.Equals(previous.Id, stack.PreviousStackId, StringComparison.Ordinal))
+                return (previous, true);
+
+            stack = previous;
         }
 
-        return null;
+        return (stack, false);
     }
 
     /// <summary>
@@ -286,8 +303,8 @@ public class AssignToStackAction : EventPipelineActionBase
         if (await _cache.ExistsAsync(key))
             return;
 
-        var previous = await FindStackAsync(ctx, hashes);
-        if (previous is null || String.Equals(previous.Id, stack.PreviousStackId, StringComparison.Ordinal) || previous.Status == stack.Status)
+        var (previous, hasOtherStatus) = await FindPreviousStackAsync(ctx, hashes, stack);
+        if (!hasOtherStatus)
         {
             await _cache.SetAsync(key, true, _continuedStackExpiration);
             return;
@@ -303,7 +320,7 @@ public class AssignToStackAction : EventPipelineActionBase
             return;
         }
 
-        _logger.LogInformation("Reopened stack {StackId}: it combines stacks {PreviousStackId} and {OtherStackId}, which had different statuses", stack.Id, stack.PreviousStackId, previous.Id);
+        _logger.LogInformation("Reopened stack {StackId}: it combines stacks {PreviousStackId} and {OtherStackId}, which had different statuses", stack.Id, stack.PreviousStackId, previous?.Id);
         stack.MarkOpen();
     }
 

@@ -1,12 +1,20 @@
+using Exceptionless.Core;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Models.Data;
 using Exceptionless.Core.Pipeline;
+using Exceptionless.Core.Plugins.EventProcessor;
+using Exceptionless.Core.Plugins.Formatting;
 using Exceptionless.Core.Queues.Models;
 using Exceptionless.Core.Stacking;
+using Exceptionless.Core.Stacking.Platforms.Generic;
+using Exceptionless.Tests.Plugins;
 using Exceptionless.Tests.Utility;
 using Foundatio.Caching;
+using Foundatio.Lock;
+using Foundatio.Messaging;
 using Foundatio.Queues;
 using Foundatio.Repositories;
+using Foundatio.Serializer;
 using Xunit;
 using DataDictionary = Exceptionless.Core.Models.DataDictionary;
 
@@ -139,7 +147,6 @@ public sealed partial class EventPipelineTests
         var project = CreateProject(StackingVersions.Platform);
         var old = await CreateStackAsync(organization, project, PlaceOrderBuild1, StackStatus.Discarded);
         ChangeRules(project, SplitRule);
-        TimeProvider.Advance(TimeSpan.FromHours(1));
         ChangeRules(project, GroupRule);
 
         // Act
@@ -148,6 +155,81 @@ public sealed partial class EventPipelineTests
         // Assert
         Assert.True(context.IsDiscarded);
         Assert.Equal(old.Id, context.PreviousStack?.Id);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task RunAsync_CombinedByTwoRuleChanges_KeepsTheOpenOnesErrors(bool discardedRecursFirst)
+    {
+        // Arrange
+        var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
+        var project = CreateProject(StackingVersions.Platform);
+        await CreateStackAsync(organization, project, PlaceOrderBuild1, StackStatus.Discarded);
+        await CreateStackAsync(organization, project, CancelOrder, StackStatus.Open);
+        ChangeRules(project, GroupRule);
+        var combined = await _pipeline.RunAsync(CreateRawError("System.NullReferenceException", NullReference, PlaceOrderBuild1), organization, project);
+        await RefreshDataAsync();
+        ChangeRules(project, "type:System.NullReferenceException -> group renamed");
+        string[] traces = discardedRecursFirst ? [PlaceOrderBuild1, CancelOrder] : [CancelOrder, PlaceOrderBuild1];
+
+        // Act
+        var first = await _pipeline.RunAsync(CreateRawError("System.NullReferenceException", NullReference, traces[0]), organization, project);
+        await RefreshDataAsync();
+        var second = await _pipeline.RunAsync(CreateRawError("System.NullReferenceException", NullReference, traces[1]), organization, project);
+        await RefreshDataAsync();
+
+        // Assert
+        Assert.True(combined.IsDiscarded);
+        Assert.Equal(discardedRecursFirst, first.IsDiscarded);
+        Assert.False(second.IsDiscarded);
+        Assert.Equal(first.Stack!.Id, second.Stack!.Id);
+        Assert.Equal(StackStatus.Open, (await _stackRepository.GetByIdAsync(second.Stack.Id))?.Status);
+    }
+
+    [Fact]
+    public async Task RunAsync_CombinedStackDiscardedBeforeTheNextRuleChange_StaysDiscarded()
+    {
+        // Arrange
+        var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
+        var project = CreateProject(StackingVersions.Platform);
+        await CreateStackAsync(organization, project, CancelOrder, StackStatus.Open);
+        ChangeRules(project, GroupRule);
+        await CreateStackAsync(organization, project, PlaceOrderBuild1, StackStatus.Discarded);
+        ChangeRules(project, "type:System.NullReferenceException -> group renamed");
+
+        // Act
+        var context = await _pipeline.RunAsync(CreateRawError("System.NullReferenceException", NullReference, CancelOrder), organization, project);
+
+        // Assert
+        Assert.True(context.IsDiscarded);
+    }
+
+    [Theory]
+    [InlineData(StackStatus.Ignored, true)]
+    [InlineData(StackStatus.Open, false)]
+    public async Task RunAsync_LogSourceWasAtTheLimitBeforeARuleChange_StaysIgnored(StackStatus status, bool expectCarriedOver)
+    {
+        // Arrange
+        var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
+        var project = CreateProject(StackingVersions.Platform);
+        var cache = GetService<ICacheClient>();
+        await cache.SetAsync(AssignToStackAction.GetLogMessageStacksKey(project, "Acme.Orders"), (long)AssignToStackAction.MaximumLogMessageStacks);
+        var first = CreateLog("Acme.Orders", "Error", "Order 1 failed to sync");
+        await _pipeline.RunAsync(first, organization, project);
+        await RefreshDataAsync();
+        var sourceStack = await _stackRepository.GetByIdAsync(first.StackId);
+        sourceStack!.Status = status;
+        await _stackRepository.SaveAsync(sourceStack, o => o.ImmediateConsistency());
+        ChangeRules(project, SplitRule);
+
+        // Act
+        var context = await _pipeline.RunAsync(CreateLog("Acme.Orders", "Error", "Payment declined"), organization, project);
+
+        // Assert
+        Assert.True(context.IsNew);
+        Assert.Equal(expectCarriedOver ? sourceStack.Id : null, context.PreviousStack?.Id);
+        Assert.Equal(status, context.Stack?.Status);
     }
 
     [Fact]
@@ -230,6 +312,36 @@ public sealed partial class EventPipelineTests
         Assert.True(context.IsNew);
         Assert.False(context.IsDiscarded);
         Assert.Null(context.PreviousStack);
+    }
+
+    [Fact]
+    public async Task ProcessBatchAsync_PreviousSignatureFails_StillAssignsTheEvent()
+    {
+        // Arrange
+        var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
+        var project = CreateProject(StackingVersions.Platform);
+        ChangeRules(project, SplitRule);
+        var serializer = GetService<ITextSerializer>();
+        var engine = new StackingEngine(serializer, [new StackingPluginTests.ThrowingPlatform(), new GenericPlatform()], []);
+        var signatureCalculator = new StackSignatureCalculator(engine, serializer, TimeProvider, Log.CreateLogger<StackSignatureCalculator>());
+        var formatting = GetService<FormattingPluginManager>();
+        var publisher = GetService<IMessagePublisher>();
+        var options = GetService<AppOptions>();
+        var lockProvider = GetService<ILockProvider>();
+        var cache = GetService<ICacheClient>();
+        var action = new AssignToStackAction(_stackRepository, formatting, publisher, options, lockProvider, cache, signatureCalculator, Log);
+        var ev = CreateRawError("Acme.OrderException", "The order failed", PlaceOrderBuild1);
+        ev.Data![Event.KnownDataKeys.Error] = new Error { Type = "Acme.OrderException", Message = "The order failed", Platform = StackingPluginTests.ThrowingPlatform.PlatformName, RawStackTrace = PlaceOrderBuild1 };
+        var context = new EventContext(ev, organization, project) { SignatureHash = "current" };
+
+        // Act
+        await action.ProcessBatchAsync([context]);
+
+        // Assert
+        Assert.False(context.HasError, context.ErrorMessage);
+        Assert.True(context.IsNew);
+        Assert.Null(context.PreviousStack);
+        Assert.Equal(context.Stack!.Id, context.Event.StackId);
     }
 
     private async Task<Stack> CreateStackAsync(Organization organization, Project project, string stackTrace, StackStatus status)

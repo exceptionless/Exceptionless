@@ -55,7 +55,7 @@ public sealed class StackingPluginTests : TestWithServices
             new Project { Id = "507f1f77bcf86cd799439011", OrganizationId = organizationId, StackingVersion = StackingVersions.Platform });
     }
 
-    private sealed class ThrowingPlatform : StackingPlatform
+    internal sealed class ThrowingPlatform : StackingPlatform
     {
         public const string PlatformName = "throwing";
 

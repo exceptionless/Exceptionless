@@ -25,7 +25,9 @@ public sealed class PreviousStackSignaturePlugin : EventProcessorPluginBase
 
     public override Task EventProcessingAsync(EventContext context)
     {
-        if (context.Project.StackingVersionChangedUtc is null || context.StackSignatureData.Count > 0)
+        // A rule change starts a new count of a log source's stacks, so messages from a source that reached the limit leave its stack.
+        bool isLogAfterRuleChange = context.Event.IsLog() && context.Project.PreviousStackingSettings is { Count: > 0 };
+        if ((context.Project.StackingVersionChangedUtc is null && !isLogAfterRuleChange) || context.StackSignatureData.Count > 0)
             return Task.CompletedTask;
 
         // Logs and 404s stacked by type and source before platform-aware stacking.

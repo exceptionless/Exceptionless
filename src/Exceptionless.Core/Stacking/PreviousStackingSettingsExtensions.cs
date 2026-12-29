@@ -11,12 +11,6 @@ public static class PreviousStackingSettingsExtensions
     /// <summary>The most replaced settings a project keeps. Each one is another signature to compute for an error that starts a stack.</summary>
     public const int MaximumCount = 5;
 
-    /// <summary>
-    /// Settings that were in use for less than this aren't kept: the settings page saves while someone types, and those
-    /// drafts would push out the settings the project's stacks were made with.
-    /// </summary>
-    public static readonly TimeSpan MinimumUse = TimeSpan.FromMinutes(1);
-
     /// <summary>The project's stacking settings, to pass to <see cref="KeepPreviousStackingSettings"/> after a change.</summary>
     public static PreviousStackingSettings GetStackingSettings(this Project project, DateTime utcNow)
     {
@@ -34,8 +28,8 @@ public static class PreviousStackingSettingsExtensions
     }
 
     /// <summary>
-    /// Keeps the settings the project had before a change. Returns false when they didn't change or don't matter: rules
-    /// only apply to platform-aware stacking, and a version change has its own way to find an error's previous stack.
+    /// Keeps the settings the project had before a change. Returns false when they didn't change, or when the project uses
+    /// legacy stacking: that has no rules, and a change to its User Namespaces starts new stacks like it always did.
     /// </summary>
     public static bool KeepPreviousStackingSettings(this Project project, PreviousStackingSettings previous)
     {
@@ -46,9 +40,6 @@ public static class PreviousStackingSettingsExtensions
             return false;
 
         var kept = project.GetPreviousStackingSettings(previous.ReplacedUtc).ToList();
-        if (kept.Count > 0 && previous.ReplacedUtc - kept[0].ReplacedUtc < MinimumUse)
-            return false;
-
         kept.RemoveAll(settings => HasSameSettings(settings, previous));
         kept.Insert(0, previous);
         project.PreviousStackingSettings = kept.Take(MaximumCount).ToList();
