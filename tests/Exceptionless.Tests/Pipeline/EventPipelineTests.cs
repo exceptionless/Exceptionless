@@ -500,7 +500,7 @@ public sealed class EventPipelineTests : IntegrationTestsBase
     public async Task EventBatchProcessingAsync_StartEventsCannotBeRead_SavesOthersAndKeepsUnreadable(bool failAll)
     {
         // Arrange
-        string[] sessionIds = ["ending", "unreadable"];
+        string[] sessionIds = ["ending-session", "unreadable-session"];
         var startDate = DateTimeOffset.Now.Subtract(TimeSpan.FromMinutes(5));
         var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
         var project = _projectData.GenerateSampleProject();
