@@ -508,11 +508,14 @@ public sealed class OrganizationEndpointTests : IntegrationTestsBase
     [Fact]
     public async Task GetAdminOrganizationsAsync_StatsModeWithoutMatch_ReturnsEmpty()
     {
+        // Arrange
+        const string criteria = "does-not-exist";
+
         // Act
         var results = await SendRequestAsAsync<List<ViewOrganization>>(r => r
             .AsGlobalAdminUser()
             .AppendPaths("admin", "organizations")
-            .QueryString("criteria", "does-not-exist")
+            .QueryString("criteria", criteria)
             .QueryString("mode", "stats")
             .StatusCodeShouldBeOk());
 
