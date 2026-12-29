@@ -43,6 +43,8 @@ public static class EventRepositoryExtensions
     /// </summary>
     public static ICommandOptions<PersistentEvent> IncludeSearchFields(this ICommandOptions<PersistentEvent> options)
     {
+        ArgumentNullException.ThrowIfNull(options);
+
         // An explicit exclude replaces the default ones. The error field is derived on every save and would be read as custom data.
         return options.Exclude(EventIndex.Alias.Error);
     }
