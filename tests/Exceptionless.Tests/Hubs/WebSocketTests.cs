@@ -69,7 +69,8 @@ public sealed class WebSocketTests : TestWithServices
         var context = new DefaultHttpContext { User = new ClaimsPrincipal(user.ToIdentity()) };
         context.Request.Path = "/api/v2/push";
         context.Features.Set<IHttpWebSocketFeature>(new TestWebSocketFeature(new TestWebSocket { PendingReceive = receive.Task }));
-        var middleware = new MessageBusBrokerMiddleware(_ => Task.CompletedTask, _connectionManager, _connectionMapping, GetService<ILogger<MessageBusBrokerMiddleware>>());
+        var logger = GetService<ILogger<MessageBusBrokerMiddleware>>();
+        var middleware = new MessageBusBrokerMiddleware(_ => Task.CompletedTask, _connectionManager, _connectionMapping, logger);
 
         // Act
         var request = middleware.Invoke(context);
