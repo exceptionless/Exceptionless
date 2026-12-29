@@ -130,6 +130,7 @@ public class AssignToStackAction : EventPipelineActionBase
             }
 
             ctx.Stack = stackInfo.Stack;
+            ctx.Event.StackId = ctx.Stack.Id;
             stacksBySignatureHash[ctx.SignatureHash!] = stackInfo;
 
             if (ctx.Stack!.Status == StackStatus.Discarded)
@@ -172,10 +173,6 @@ public class AssignToStackAction : EventPipelineActionBase
 
         // Only the tags changed, so update just those. Saving the whole stack could overwrite a notification another batch just claimed.
         await Task.WhenAll(stacksById.Values.Where(s => s.ShouldSave).Select(s => _stackRepository.UpdateTagsAsync(s.Stack)));
-
-        // Set stack ids after they have been saved and created
-        foreach (var ctx in contexts.Where(c => !c.HasError))
-            ctx.Event.StackId = ctx.Stack!.Id;
     }
 
     public override Task ProcessAsync(EventContext ctx)
