@@ -98,10 +98,13 @@ public sealed class CleanupOrphanedDataConflictTests(ITestOutputHelper output, A
 
     private CleanupOrphanedDataJob CreateLoggedJob()
     {
+        var organizationRepository = GetService<IOrganizationRepository>();
+        var projectRepository = GetService<IProjectRepository>();
+
         return new CleanupOrphanedDataJob(
             GetService<ExceptionlessElasticConfiguration>(),
-            GetService<IOrganizationRepository>(),
-            GetService<IProjectRepository>(),
+            organizationRepository,
+            projectRepository,
             GetService<IStackRepository>(),
             GetService<IEventRepository>(),
             GetService<ICacheClient>(),
