@@ -43,7 +43,16 @@
                 // Only send what was edited, because the other setting may have been changed elsewhere.
                 const changes = Object.fromEntries(Object.entries(value).filter(([name]) => form.getFieldMeta(name as keyof typeof value)?.isDirty));
                 try {
-                    await update.mutateAsync(changes as unknown as UpdateProject);
+                    const saved = await update.mutateAsync(changes as unknown as UpdateProject);
+                    // An older API instance ignores a new field but still reports success. Keep the edits so they can be saved again.
+                    // The API leaves out a limit that is not set.
+                    if (Object.entries(changes).some(([name, setting]) => (saved[name as keyof ViewProject] ?? null) !== setting)) {
+                        toastId = toast.error('The project event limits were not saved. Please try again.');
+                        return {
+                            form: 'The server did not save these changes. It may still be updating, so try again in a few minutes.'
+                        };
+                    }
+
                     // An edited form ignores new values, so reset it to keep showing changes made elsewhere.
                     form.reset();
                     toastId = toast.success('Successfully updated the project event limits.');
