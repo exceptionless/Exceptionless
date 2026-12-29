@@ -86,6 +86,47 @@ public sealed class RedisConnectionMappingTests : TestWithLoggingBase, IClassFix
         Assert.Empty(await server.GetGroupConnectionsAsync(OrganizationId));
     }
 
+    [Fact]
+    public async Task GetConnectionsAsync_ConnectionsOnTwoServers_ReturnsBothUntilRemoved()
+    {
+        // Arrange
+        using var firstServer = CreateServer();
+        using var secondServer = CreateServer();
+        await firstServer.AddAsync(UserId, "first");
+        await secondServer.AddAsync(UserId, "second");
+
+        // Act
+        var connections = await firstServer.GetConnectionsAsync(UserId);
+        int count = await firstServer.GetConnectionCountAsync(UserId);
+        await firstServer.RemoveAsync(UserId, "first");
+        var remainingConnections = await firstServer.GetConnectionsAsync(UserId);
+        int remainingCount = await firstServer.GetConnectionCountAsync(UserId);
+
+        // Assert
+        Assert.Equal(["first", "second"], connections.Order());
+        Assert.Equal(2, count);
+        Assert.Equal(["second"], remainingConnections);
+        Assert.Equal(1, remainingCount);
+    }
+
+    [Fact]
+    public async Task AddAsync_NullKey_DoesNotRegisterConnection()
+    {
+        // Arrange
+        using var server = CreateServer();
+
+        // Act
+        await server.AddAsync(null!, "connection");
+        await server.RemoveAsync(null!, "connection");
+        var connections = await server.GetConnectionsAsync(null!);
+        int count = await server.GetConnectionCountAsync(null!);
+
+        // Assert
+        Assert.Empty(connections);
+        Assert.Equal(0, count);
+        Assert.False(await _redis.Database.KeyExistsAsync("Hub:"));
+    }
+
     private RedisConnectionMapping CreateServer()
     {
         return new RedisConnectionMapping(_redis.Connection, _time, Log.CreateLogger<RedisConnectionMapping>());
