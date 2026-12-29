@@ -16,10 +16,12 @@ namespace Exceptionless.Tests.Api.Endpoints;
 public sealed class TokenEndpointTests : IntegrationTestsBase
 {
     private readonly ITokenRepository _tokenRepository;
+    private readonly IUserRepository _userRepository;
 
     public TokenEndpointTests(ITestOutputHelper output, AppWebHostFactory factory) : base(output, factory)
     {
         _tokenRepository = GetService<ITokenRepository>();
+        _userRepository = GetService<IUserRepository>();
     }
 
     protected override async Task ResetDataAsync()
@@ -726,7 +728,7 @@ public sealed class TokenEndpointTests : IntegrationTestsBase
     public async Task DeleteAsync_WithAnotherUsersToken_ReturnsBadRequestProblemDetails()
     {
         // Arrange
-        var otherUser = await GetService<IUserRepository>().GetByEmailAddressAsync(SampleDataService.TEST_USER_EMAIL);
+        var otherUser = await _userRepository.GetByEmailAddressAsync(SampleDataService.TEST_USER_EMAIL);
         Assert.NotNull(otherUser);
         var utcNow = TimeProvider.GetUtcNow().UtcDateTime;
 
@@ -1112,7 +1114,7 @@ public sealed class TokenEndpointTests : IntegrationTestsBase
     public async Task GetCurrentUserAsync_UserToken_NeedsValidDateAndUser(int expiresInMinutes, bool userExists, HttpStatusCode expectedStatus)
     {
         // Arrange
-        var user = await GetService<IUserRepository>().GetByEmailAddressAsync(SampleDataService.TEST_USER_EMAIL);
+        var user = await _userRepository.GetByEmailAddressAsync(SampleDataService.TEST_USER_EMAIL);
         Assert.NotNull(user);
         var utcNow = TimeProvider.GetUtcNow().UtcDateTime;
         var token = await _tokenRepository.AddAsync(new Token
