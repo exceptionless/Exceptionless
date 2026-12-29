@@ -43,6 +43,21 @@ describe('shared table server paging', () => {
         expect(getVisibleRows()).toBe('row-1,row-2');
     });
 
+    it.each([
+        { action: 'Next page', expected: { after: 'next-cursor', limit: 2, page: 4 }, reason: 'uses the next cursor when going forward' },
+        { action: 'Previous page', expected: { before: 'previous-cursor', limit: 2, page: 2 }, reason: 'uses the previous cursor when going back' },
+        { action: 'Show 10 rows', expected: { limit: 10 }, reason: 'drops the cursor when the page size changes' }
+    ])('$reason', async ({ action, expected }) => {
+        // Arrange
+        render(TableServerPagingTestHarness, { paginationStrategy: 'cursor', parameters: { after: 'cursor-1', limit: 2, page: 3 } });
+
+        // Act
+        await fireEvent.click(screen.getByRole('button', { name: action }));
+
+        // Assert
+        expect(JSON.parse(screen.getByLabelText('Query parameters').textContent ?? '')).toEqual(expected);
+    });
+
     it('removes a row from the current page', async () => {
         // Arrange
         render(TableServerPagingTestHarness, { paginationStrategy: 'offset', parameters: { limit: 2, page: 1 } });
