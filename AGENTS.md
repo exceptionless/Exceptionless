@@ -70,6 +70,7 @@ tests/                         # C# tests and HTTP samples
 - For bug reports, work on reproducing the reported behavior locally before attempting a fix. If reproduction is blocked, document the exact blocker and get confirmation before moving from diagnosis to implementation.
 - Use `npm ci` (not `npm install`)
 - Never commit secrets — use environment variables
+- **Customer data:** Never put customer data or anything copied from production in code, tests, fixtures, documentation, commits, pull requests, issues, or comments. This includes names of customers, organizations, projects, and users, email and IP addresses, IDs, API keys, URLs, event content, and links to production traces or logs. Use synthetic examples instead, such as `Acme` and `user@example.com`. Report production measurements only as anonymous totals, percentages, and timings. Treat a violation as a BLOCKER in reviews.
 - NuGet feeds are in `NuGet.Config` — don't add sources
 - Prefer additive documentation updates — don't replace strategic docs wholesale, extend them
 - **Backwards compatibility:** Never break existing public APIs, WebSocket message formats, config keys, or exported library interfaces without explicit user approval. Call out any breaking change as a BLOCKER in reviews.
