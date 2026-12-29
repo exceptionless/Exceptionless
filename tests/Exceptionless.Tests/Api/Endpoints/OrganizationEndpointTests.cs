@@ -476,6 +476,58 @@ public sealed class OrganizationEndpointTests : IntegrationTestsBase
     }
 
     [Fact]
+    public async Task GetAdminOrganizationsAsync_StatsMode_ReturnsCountsOfEachOrganization()
+    {
+        // Arrange
+        var organizations = Enumerable.Range(1, 3).Select(i => new Organization { Name = $"Counting {i}", PlanId = _plans.FreePlan.Id }).ToList();
+        await _organizationRepository.AddAsync(organizations, o => o.ImmediateConsistency());
+        var projectData = GetService<ProjectData>();
+        await _projectRepository.AddAsync([
+            projectData.GenerateProject(generateId: true, organizationId: organizations[0].Id),
+            projectData.GenerateProject(generateId: true, organizationId: organizations[0].Id),
+            projectData.GenerateProject(generateId: true, organizationId: organizations[1].Id)
+        ], o => o.ImmediateConsistency());
+        var eventData = GetService<Exceptionless.Tests.Utility.EventData>();
+        await GetService<IEventRepository>().AddAsync([
+            eventData.GenerateEvent(organizations[0].Id, TestConstants.ProjectId, TestConstants.StackId, occurrenceDate: TimeProvider.GetUtcNow()),
+            eventData.GenerateEvent(organizations[0].Id, TestConstants.ProjectId, TestConstants.StackId, occurrenceDate: TimeProvider.GetUtcNow()),
+            eventData.GenerateEvent(organizations[0].Id, TestConstants.ProjectId, TestConstants.StackId2, occurrenceDate: TimeProvider.GetUtcNow())
+        ], o => o.ImmediateConsistency());
+
+        // Act
+        var results = await SendRequestAsAsync<List<ViewOrganization>>(r => r
+            .AsGlobalAdminUser()
+            .AppendPaths("admin", "organizations")
+            .QueryString("criteria", "Counting")
+            .QueryString("mode", "stats")
+            .StatusCodeShouldBeOk());
+
+        // Assert
+        Assert.NotNull(results);
+        Assert.Equal([("Counting 1", 2L, 2L, 3L), ("Counting 2", 1L, 0L, 0L), ("Counting 3", 0L, 0L, 0L)],
+            results.Select(o => (o.Name, o.ProjectCount, o.StackCount, o.EventCount)).OrderBy(o => o.Name, StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task GetAdminOrganizationsAsync_StatsModeWithoutMatch_ReturnsEmpty()
+    {
+        // Arrange
+        const string criteria = "does-not-exist";
+
+        // Act
+        var results = await SendRequestAsAsync<List<ViewOrganization>>(r => r
+            .AsGlobalAdminUser()
+            .AppendPaths("admin", "organizations")
+            .QueryString("criteria", criteria)
+            .QueryString("mode", "stats")
+            .StatusCodeShouldBeOk());
+
+        // Assert
+        Assert.NotNull(results);
+        Assert.Empty(results);
+    }
+
+    [Fact]
     public async Task GetAsync_ExistingOrganization_MapsToViewOrganization()
     {
         // Act

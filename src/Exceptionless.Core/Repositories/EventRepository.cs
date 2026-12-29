@@ -12,6 +12,7 @@ using Foundatio.Repositories.Exceptions;
 using Foundatio.Repositories.Extensions;
 using Foundatio.Repositories.Models;
 using Foundatio.Repositories.Options;
+using Microsoft.Extensions.Logging;
 
 namespace Exceptionless.Core.Repositories;
 
@@ -55,23 +56,42 @@ public class EventRepository : RepositoryOwnedByOrganizationAndProject<Persisten
     /// <summary>
     /// Updates the session start last activity time if the id is a valid session start event.
     /// </summary>
-    public async Task<IReadOnlySet<string>> UpdateSessionStartLastActivityAsync(IReadOnlyCollection<SessionStartActivity> activities, bool sendNotifications = true)
+    public async Task<SessionStartUpdateResult> UpdateSessionStartLastActivityAsync(IReadOnlyCollection<SessionStartActivity> activities, bool sendNotifications = true)
     {
         var activitiesById = activities.ToDictionary(a => a.EventId, StringComparer.Ordinal);
-        var events = (await GetByIdsAsync(activitiesById.Keys.ToArray())).ToList();
+        var unreadableIds = new HashSet<string>(StringComparer.Ordinal);
+        List<PersistentEvent> events;
+        try
+        {
+            events = (await GetByIdsAsync(activitiesById.Keys.ToArray())).ToList();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Unable to read session start events: {Message}", ex.Message);
+            unreadableIds.UnionWith(activitiesById.Keys);
+            return new SessionStartUpdateResult(new HashSet<string>(), unreadableIds);
+        }
 
         // Reading many events leaves out the ones that failed to load. Reading one throws, so an event counts as missing only when it really is.
         foreach (string id in activitiesById.Keys.Except(events.Select(ev => ev.Id), StringComparer.Ordinal).ToList())
         {
-            if (await GetByIdAsync(id) is { } ev)
-                events.Add(ev);
+            try
+            {
+                if (await GetByIdAsync(id) is { } ev)
+                    events.Add(ev);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Unable to read session start event {EventId}: {Message}", id, ex.Message);
+                unreadableIds.Add(id);
+            }
         }
 
         var updatedEvents = events.Where(ev => ev.UpdateSessionStart(activitiesById[ev.Id].LastActivityUtc, activitiesById[ev.Id].IsSessionEnd)).ToList();
         if (updatedEvents.Count > 0)
             await SaveAsync(updatedEvents, o => o.Notifications(sendNotifications));
 
-        return updatedEvents.Select(ev => ev.Id).ToHashSet(StringComparer.Ordinal);
+        return new SessionStartUpdateResult(updatedEvents.Select(ev => ev.Id).ToHashSet(StringComparer.Ordinal), unreadableIds);
     }
 
     public Task<long> RemoveAllByOrganizationAndClientIpAsync(string organizationId, string? clientIpAddress, DateTime? startUtc, DateTime? endUtc, CommandOptionsDescriptor<PersistentEvent>? options = null)

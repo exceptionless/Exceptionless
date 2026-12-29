@@ -5,7 +5,7 @@ using Exceptionless.Tests.Utility;
 using Exceptionless.Web.Utility;
 using Foundatio.Queues;
 using Foundatio.Storage;
-using Microsoft.AspNetCore.Http;
+using Moq;
 using Xunit;
 
 namespace Exceptionless.Tests.Services;
@@ -65,5 +65,34 @@ public sealed class EventPostServiceTests : IntegrationTestsBase
 
         // Assert
         Assert.Equal(payload, result);
+    }
+
+    [Fact]
+    public async Task GetEventPostPayloadAsync_PathIsMissing_ReturnsNull()
+    {
+        // Arrange
+        string path = String.Empty;
+
+        // Act
+        byte[]? result = await _eventPostService.GetEventPostPayloadAsync(path);
+
+        // Assert
+        Assert.Null(result);
+    }
+
+    [Fact]
+    public async Task GetEventPostPayloadAsync_StorageFails_ReturnsNull()
+    {
+        // Arrange
+        var storage = new Mock<IFileStorage>();
+        storage.Setup(s => s.GetFileStreamAsync("broken.payload", It.IsAny<StreamMode>(), It.IsAny<CancellationToken>())).ThrowsAsync(new IOException("Not available"));
+        var service = new EventPostService(_eventQueue, storage.Object, TimeProvider, Log);
+
+        // Act
+        byte[]? result = await service.GetEventPostPayloadAsync("broken.payload");
+
+        // Assert
+        Assert.Null(result);
+        storage.VerifyAll();
     }
 }

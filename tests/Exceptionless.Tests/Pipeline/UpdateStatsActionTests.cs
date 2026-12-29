@@ -1,10 +1,14 @@
+using System.Reflection;
+using Exceptionless.Core;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Pipeline;
 using Exceptionless.Core.Plugins.EventProcessor;
+using Exceptionless.Core.Repositories;
 using Exceptionless.Core.Services;
 using Exceptionless.Tests.Utility;
 using Foundatio.Caching;
 using Foundatio.Repositories.Utility;
+using Moq;
 using Xunit;
 
 namespace Exceptionless.Tests.Pipeline;
@@ -33,20 +37,23 @@ public sealed class UpdateStatsActionTests : TestWithServices
         var secondStack = new Stack { Id = ObjectId.GenerateNewId().ToString(), FirstOccurrence = startUtc.UtcDateTime, LastOccurrence = startUtc.UtcDateTime, TotalOccurrences = 1 };
         var newStack = new Stack { Id = ObjectId.GenerateNewId().ToString(), FirstOccurrence = startUtc.UtcDateTime, LastOccurrence = startUtc.UtcDateTime, TotalOccurrences = 1 };
         var invalidStack = new Stack { Id = String.Empty };
+        var unloadedContext = CreateContext(new Stack { Id = ObjectId.GenerateNewId().ToString() }, startUtc);
+        unloadedContext.Stack = null;
         var contexts = new List<EventContext>
         {
             CreateContext(firstStack, startUtc.AddMinutes(-2)),
             CreateContext(secondStack, startUtc.AddMinutes(1)),
             CreateContext(invalidStack, startUtc),
             CreateContext(firstStack, startUtc.AddMinutes(3)),
-            CreateContext(newStack, startUtc, isNew: true)
+            CreateContext(newStack, startUtc, isNew: true),
+            unloadedContext
         };
 
         // Act
         await _action.ProcessBatchAsync(contexts);
 
         // Assert
-        Assert.Equal([false, false, true, false, false], contexts.Select(c => c.HasError));
+        Assert.Equal([false, false, true, false, false, false], contexts.Select(c => c.HasError));
         Assert.Equal((7, startUtc.AddMinutes(-2).UtcDateTime, startUtc.AddMinutes(3).UtcDateTime), (firstStack.TotalOccurrences, firstStack.FirstOccurrence, firstStack.LastOccurrence));
         Assert.Equal((2, startUtc.UtcDateTime, startUtc.AddMinutes(1).UtcDateTime), (secondStack.TotalOccurrences, secondStack.FirstOccurrence, secondStack.LastOccurrence));
         Assert.Equal(1, newStack.TotalOccurrences);
@@ -54,7 +61,7 @@ public sealed class UpdateStatsActionTests : TestWithServices
         Assert.Equal((2, startUtc.AddMinutes(-2).UtcDateTime, startUtc.AddMinutes(3).UtcDateTime), await GetPendingUsageAsync(firstStack.Id));
         Assert.Equal((1, startUtc.AddMinutes(1).UtcDateTime, startUtc.AddMinutes(1).UtcDateTime), await GetPendingUsageAsync(secondStack.Id));
         var pendingStacks = await _cache.GetListAsync<StackUsageKey>(StackService.GetStackOccurrenceSetCacheKey());
-        Assert.Equal([firstStack.Id, secondStack.Id], pendingStacks.Value!.Select(s => s.StackId).Order(StringComparer.Ordinal));
+        Assert.Equal([firstStack.Id, secondStack.Id, unloadedContext.Event.StackId], pendingStacks.Value!.Select(s => s.StackId).Order(StringComparer.Ordinal));
     }
 
     [Fact]
@@ -73,6 +80,74 @@ public sealed class UpdateStatsActionTests : TestWithServices
         // Assert
         Assert.Equal([true, false], contexts.Select(c => c.HasError));
         Assert.Equal(5, stack.TotalOccurrences);
+    }
+
+    [Fact]
+    public async Task ProcessBatchAsync_ListingStacksFailsOnce_CountsEachEventOnce()
+    {
+        // Arrange
+        var startUtc = new DateTimeOffset(2026, 1, 15, 12, 0, 0, TimeSpan.Zero);
+        var firstStack = new Stack { Id = ObjectId.GenerateNewId().ToString(), TotalOccurrences = 5 };
+        var secondStack = new Stack { Id = ObjectId.GenerateNewId().ToString(), TotalOccurrences = 1 };
+        var contexts = new List<EventContext> { CreateContext(firstStack, startUtc), CreateContext(firstStack, startUtc), CreateContext(secondStack, startUtc) };
+        var cache = DispatchProxy.Create<ICacheClient, FailOnceProxy>();
+        ((FailOnceProxy)(object)cache).Configure(_cache, nameof(ICacheClient.ListAddAsync));
+        var action = new UpdateStatsAction(new StackService(GetService<IStackRepository>(), cache, TimeProvider, Log), GetService<AppOptions>(), Log);
+
+        // Act
+        await action.ProcessBatchAsync(contexts);
+
+        // Assert
+        Assert.All(contexts, c => Assert.False(c.HasError)); // An event with an error is saved and counted again.
+        Assert.Equal((7, 2), (firstStack.TotalOccurrences, secondStack.TotalOccurrences));
+        Assert.Equal((2, startUtc.UtcDateTime, startUtc.UtcDateTime), await GetPendingUsageAsync(firstStack.Id));
+        Assert.Equal((1, startUtc.UtcDateTime, startUtc.UtcDateTime), await GetPendingUsageAsync(secondStack.Id));
+        var pendingStacks = await _cache.GetListAsync<StackUsageKey>(StackService.GetStackOccurrenceSetCacheKey());
+        Assert.Equal([firstStack.Id, secondStack.Id], pendingStacks.Value!.Select(s => s.StackId).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task ProcessBatchAsync_ErrorHandlerFails_StillFailsTheirEvents()
+    {
+        // Arrange
+        var stack = new Stack { Id = String.Empty, TotalOccurrences = 5 };
+        var logger = new Mock<ILogger>();
+        logger.Setup(l => l.BeginScope(It.IsAny<Dictionary<string, object>>())).Throws(new InvalidOperationException("Not available"));
+        var loggerFactory = new Mock<ILoggerFactory>();
+        loggerFactory.Setup(f => f.CreateLogger(It.IsAny<string>())).Returns(logger.Object);
+        var action = new UpdateStatsAction(GetService<StackService>(), GetService<AppOptions>(), loggerFactory.Object);
+        var context = CreateContext(stack, new DateTimeOffset(2026, 1, 15, 12, 0, 0, TimeSpan.Zero));
+
+        // Act
+        await action.ProcessBatchAsync([context]);
+
+        // Assert
+        logger.VerifyAll();
+        Assert.IsType<ArgumentException>(context.Exception);
+        Assert.Equal(5, stack.TotalOccurrences);
+    }
+
+    private class FailOnceProxy : DispatchProxy
+    {
+        private object _inner = null!;
+        private string? _methodName;
+
+        public void Configure(object inner, string methodName)
+        {
+            _inner = inner;
+            _methodName = methodName;
+        }
+
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
+        {
+            if (String.Equals(targetMethod!.Name, _methodName, StringComparison.Ordinal))
+            {
+                _methodName = null;
+                throw new InvalidOperationException("Not available");
+            }
+
+            return targetMethod.Invoke(_inner, args);
+        }
     }
 
     private EventContext CreateContext(Stack stack, DateTimeOffset date, bool isNew = false)

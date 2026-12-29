@@ -244,6 +244,30 @@ public sealed class GeoTests : TestWithServices
     }
 
     [Fact]
+    public async Task EventBatchProcessingAsync_EqualPostsWithDifferentUsers_UsesIpAddressOfEachUser()
+    {
+        // Arrange
+        var resolver = new Mock<IGeoIpService>();
+        resolver.Setup(r => r.ResolveIpAsync(GREEN_BAY_IP, It.IsAny<CancellationToken>())).ReturnsAsync(new GeoResult { Latitude = 44.5, Longitude = -88.1, Locality = "Green Bay" });
+        resolver.Setup(r => r.ResolveIpAsync(IRVING_IP, It.IsAny<CancellationToken>())).ReturnsAsync(new GeoResult { Latitude = 32.8, Longitude = -96.9, Locality = "Irving" });
+        var plugin = new GeoPlugin(resolver.Object, _serializer, _options, Log);
+        var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
+        var project = _projectData.GenerateSampleProject();
+        var contexts = new[] { GREEN_BAY_IP, IRVING_IP }.Select(ip =>
+        {
+            var ev = new PersistentEvent { Geo = "unknown" };
+            ev.AddRequestInfo(new RequestInfo { ClientIpAddress = ip });
+            return new EventContext(ev, organization, project, new EventPostInfo { IpAddress = "10.0.0.1" });
+        }).ToList();
+
+        // Act
+        await plugin.EventBatchProcessingAsync(contexts);
+
+        // Assert
+        Assert.Equal(["Green Bay", "Irving"], contexts.Select(c => c.Event.GetLocation(_serializer, _logger)?.Locality));
+    }
+
+    [Fact]
     public async Task ReverseGeocodeLookup()
     {
         var service = GetService<IGeocodeService>();
@@ -356,4 +380,23 @@ public sealed class GeoTests : TestWithServices
             new object?[] { "8.8.4.4", true },
             new object?[] { "2001:4860:4860::8844", true }
         }.ToArray();
+
+    [Fact]
+    public async Task EventBatchProcessingAsync_EventsWithSameUnknownGeo_UseIpAddressOfPost()
+    {
+        // Arrange
+        var resolver = new Mock<IGeoIpService>();
+        resolver.Setup(r => r.ResolveIpAsync(GREEN_BAY_IP, It.IsAny<CancellationToken>())).ReturnsAsync(new GeoResult { Latitude = 44.5, Longitude = -88.1, Locality = "Green Bay" });
+        var plugin = new GeoPlugin(resolver.Object, _serializer, _options, Log);
+        var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
+        var project = _projectData.GenerateSampleProject();
+        var post = new EventPostInfo { IpAddress = GREEN_BAY_IP };
+        List<EventContext> contexts = [new(new PersistentEvent { Geo = "unknown" }, organization, project, post), new(new PersistentEvent { Geo = "unknown" }, organization, project, post)];
+
+        // Act
+        await plugin.EventBatchProcessingAsync(contexts);
+
+        // Assert
+        Assert.All(contexts, c => Assert.Equal("Green Bay", c.Event.GetLocation(_serializer, _logger)?.Locality));
+    }
 }

@@ -14,7 +14,6 @@ using Foundatio.Lock;
 using Foundatio.Repositories;
 using Foundatio.Repositories.Options;
 using Microsoft.AspNetCore.Authentication;
-using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Options;
 using Moq;
 using Xunit;
@@ -44,9 +43,14 @@ public sealed class ApiKeyAuthenticationHandlerTests(ITestOutputHelper output) :
         string origin = (String.IsNullOrWhiteSpace(appOptions.ApiUrl) ? appOptions.BaseURL : appOptions.ApiUrl).GetOrigin();
         var token = new OAuthToken
         {
-            Id = tokenId, UserId = user.Id, ClientId = clientId, AuthenticationVersion = "current",
-            AccessTokenHash = OAuthService.CreateTokenHash(accessToken), RefreshTokenHash = refreshHash,
-            Resource = OAuthService.CreateResourceUri(origin, OAuthService.McpResource), OrganizationIds = ["organization"]
+            Id = tokenId,
+            UserId = user.Id,
+            ClientId = clientId,
+            AuthenticationVersion = "current",
+            AccessTokenHash = OAuthService.CreateTokenHash(accessToken),
+            RefreshTokenHash = refreshHash,
+            Resource = OAuthService.CreateResourceUri(origin, OAuthService.McpResource),
+            OrganizationIds = ["organization"]
         };
         var cache = GetService<ICacheClient>();
         await cache.SetAsync($"oauth:access:{token.AccessTokenHash}", tokenId);
@@ -153,6 +157,29 @@ public sealed class ApiKeyAuthenticationHandlerTests(ITestOutputHelper output) :
         users.VerifyNoOtherCalls();
         tokens.VerifyNoOtherCalls();
         oauthTokens.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task AuthenticateAsync_InvalidAuthorizationHeader_FailsWithoutLoadingToken()
+    {
+        // Arrange
+        var tokens = new Mock<ITokenRepository>(MockBehavior.Strict);
+        var users = new Mock<IUserRepository>(MockBehavior.Strict);
+        var options = new Mock<IOptionsMonitor<ApiKeyAuthenticationOptions>>(MockBehavior.Strict);
+        options.Setup(monitor => monitor.Get(It.IsAny<string>())).Returns(new ApiKeyAuthenticationOptions());
+        var handler = new ApiKeyAuthenticationHandler(tokens.Object, new Mock<IOAuthTokenRepository>(MockBehavior.Strict).Object, GetService<ICacheClient>(), GetService<AuthService>(), users.Object,
+            GetService<OAuthService>(), GetService<AppOptions>(), options.Object, TimeProvider, Log, UrlEncoder.Default);
+        var context = new DefaultHttpContext { RequestServices = GetService<IServiceProvider>() };
+        context.Request.Headers.Authorization = "not@valid token";
+        await handler.InitializeAsync(new AuthenticationScheme(ApiKeyAuthenticationOptions.ApiKeySchema, null, typeof(ApiKeyAuthenticationHandler)), context);
+
+        // Act
+        var result = await handler.AuthenticateAsync();
+
+        // Assert
+        Assert.Equal("Unable to parse header", result.Failure?.Message);
+        tokens.VerifyNoOtherCalls();
+        users.VerifyNoOtherCalls();
     }
 
     [Theory]

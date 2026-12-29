@@ -12,10 +12,9 @@ public interface IEventRepository : IRepositoryOwnedByOrganizationAndProject<Per
     Task<FindResults<PersistentEvent>> GetOpenSessionsAsync(DateTime createdBeforeUtc, CommandOptionsDescriptor<PersistentEvent>? options = null);
 
     /// <summary>
-    /// Records the last activity of many session start events with one read and one write. Returns the ids of the events that were updated;
-    /// an id that is missing from the result does not exist or is not a session start.
+    /// Records the last activity of many session start events with one read and one write. An event that cannot be read does not affect the others.
     /// </summary>
-    Task<IReadOnlySet<string>> UpdateSessionStartLastActivityAsync(IReadOnlyCollection<SessionStartActivity> activities, bool sendNotifications = true);
+    Task<SessionStartUpdateResult> UpdateSessionStartLastActivityAsync(IReadOnlyCollection<SessionStartActivity> activities, bool sendNotifications = true);
 
     Task<long> RemoveAllByOrganizationAndClientIpAsync(string organizationId, string? clientIpAddress, DateTime? startUtc, DateTime? endUtc, CommandOptionsDescriptor<PersistentEvent>? options = null);
     Task<long> RemoveAllByProjectAndClientIpAsync(string organizationId, string projectId, string clientIpAddress, DateTime? startUtc, DateTime? endUtc, CommandOptionsDescriptor<PersistentEvent>? options = null);
@@ -42,6 +41,9 @@ public record IdPage(IReadOnlyList<string> Ids, string? NextCursor);
 
 /// <summary>The last activity of the session that the start event belongs to.</summary>
 public sealed record SessionStartActivity(string EventId, DateTime LastActivityUtc, bool IsSessionEnd);
+
+/// <summary>The ids of the updated session start events and of the events that could not be read. An id in neither of them does not exist or is not a session start.</summary>
+public sealed record SessionStartUpdateResult(IReadOnlySet<string> UpdatedIds, IReadOnlySet<string> UnreadableIds);
 
 public static class EventRepositoryExtensions
 {
