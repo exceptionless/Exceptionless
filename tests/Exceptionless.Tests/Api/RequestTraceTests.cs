@@ -2,7 +2,6 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using Exceptionless.Core.Extensions;
 using Exceptionless.Tests.Extensions;
-using FluentRest;
 using OpenTelemetry;
 using OpenTelemetry.Trace;
 using Xunit;

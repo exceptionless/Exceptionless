@@ -7,7 +7,6 @@ using Foundatio.Lock;
 using Foundatio.Messaging;
 using Foundatio.Queues;
 using Foundatio.Resilience;
-using Microsoft.Extensions.Logging;
 
 namespace Exceptionless.Tests.Utility;
 

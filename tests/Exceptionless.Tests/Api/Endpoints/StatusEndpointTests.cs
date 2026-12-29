@@ -6,9 +6,9 @@ using Exceptionless.Core.Utility;
 using Exceptionless.DateTimeExtensions;
 using Exceptionless.Tests.Extensions;
 using Exceptionless.Web.Models;
+using FluentRest;
 using Foundatio.Caching;
 using Foundatio.Repositories;
-using FluentRest;
 using Xunit;
 
 namespace Exceptionless.Tests.Api.Endpoints;
