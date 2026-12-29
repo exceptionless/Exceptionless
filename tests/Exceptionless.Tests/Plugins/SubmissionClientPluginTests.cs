@@ -10,15 +10,22 @@ using Xunit;
 
 namespace Exceptionless.Tests.Plugins;
 
-public sealed class SubmissionClientPluginTests(ITestOutputHelper output) : TestWithServices(output)
+public sealed class SubmissionClientPluginTests : TestWithServices
 {
+    private readonly AppOptions _options;
+    private readonly ITextSerializer _serializer;
+
+    public SubmissionClientPluginTests(ITestOutputHelper output) : base(output)
+    {
+        _options = GetService<AppOptions>();
+        _serializer = GetService<ITextSerializer>();
+    }
+
     [Fact]
     public async Task EventBatchProcessingAsync_PostsFromDifferentClients_KeepsClientOfEachPost()
     {
         // Arrange
-        var options = GetService<AppOptions>();
-        var serializer = GetService<ITextSerializer>();
-        var plugin = new SubmissionClientPlugin(options, Log);
+        var plugin = new SubmissionClientPlugin(_options, Log);
         EventContext CreateContext(EventPostInfo? post) => new(new PersistentEvent(), new Organization(), new Project(), post);
         EventContext[] contexts =
         [
@@ -31,7 +38,7 @@ public sealed class SubmissionClientPluginTests(ITestOutputHelper output) : Test
         await plugin.EventBatchProcessingAsync(contexts);
 
         // Assert
-        var clients = contexts.Select(c => c.Event.GetSubmissionClient(serializer, _logger)).Select(c => (c?.IpAddress, c?.UserAgent, c?.Version));
+        var clients = contexts.Select(c => c.Event.GetSubmissionClient(_serializer, _logger)).Select(c => (c?.IpAddress, c?.UserAgent, c?.Version));
         Assert.Equal([("8.8.8.8", "exceptionless", "1.0.0"), ("8.8.4.4", "browser", null), (null, null, null)], clients);
     }
 
@@ -44,7 +51,7 @@ public sealed class SubmissionClientPluginTests(ITestOutputHelper output) : Test
     public async Task EventBatchProcessingAsync_PostInfo_ReplacesSubmittedClient(string? ipAddress, string? userAgent, bool includePrivateInformation, string? expectedIpAddress, string? expectedUserAgent, string? expectedVersion)
     {
         // Arrange
-        var plugin = new SubmissionClientPlugin(GetService<AppOptions>(), Log);
+        var plugin = new SubmissionClientPlugin(_options, Log);
         var context = CreateContext(new EventPostInfo { IpAddress = ipAddress, UserAgent = userAgent });
         context.IncludePrivateInformation = includePrivateInformation;
 
@@ -52,7 +59,7 @@ public sealed class SubmissionClientPluginTests(ITestOutputHelper output) : Test
         await plugin.EventBatchProcessingAsync([context]);
 
         // Assert
-        var client = context.Event.GetSubmissionClient(GetService<ITextSerializer>(), _logger);
+        var client = context.Event.GetSubmissionClient(_serializer, _logger);
         Assert.Equal((expectedIpAddress, expectedUserAgent, expectedVersion), (client?.IpAddress, client?.UserAgent, client?.Version));
     }
 
@@ -60,7 +67,7 @@ public sealed class SubmissionClientPluginTests(ITestOutputHelper output) : Test
     public async Task EventBatchProcessingAsync_WithoutPostInfo_RemovesSubmittedClient()
     {
         // Arrange
-        var plugin = new SubmissionClientPlugin(GetService<AppOptions>(), Log);
+        var plugin = new SubmissionClientPlugin(_options, Log);
         var context = CreateContext(null);
 
         // Act
@@ -68,7 +75,7 @@ public sealed class SubmissionClientPluginTests(ITestOutputHelper output) : Test
         await plugin.EventBatchProcessingAsync([]);
 
         // Assert
-        Assert.Null(context.Event.GetSubmissionClient(GetService<ITextSerializer>(), _logger));
+        Assert.Null(context.Event.GetSubmissionClient(_serializer, _logger));
     }
 
     private static EventContext CreateContext(EventPostInfo? post)

@@ -488,7 +488,8 @@ public sealed class OrganizationEndpointTests : IntegrationTestsBase
             projectData.GenerateProject(generateId: true, organizationId: organizations[1].Id)
         ], o => o.ImmediateConsistency());
         var eventData = GetService<Exceptionless.Tests.Utility.EventData>();
-        await GetService<IEventRepository>().AddAsync([
+        var eventRepository = GetService<IEventRepository>();
+        await eventRepository.AddAsync([
             eventData.GenerateEvent(organizations[0].Id, TestConstants.ProjectId, TestConstants.StackId, occurrenceDate: TimeProvider.GetUtcNow()),
             eventData.GenerateEvent(organizations[0].Id, TestConstants.ProjectId, TestConstants.StackId, occurrenceDate: TimeProvider.GetUtcNow()),
             eventData.GenerateEvent(organizations[0].Id, TestConstants.ProjectId, TestConstants.StackId2, occurrenceDate: TimeProvider.GetUtcNow())

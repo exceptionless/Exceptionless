@@ -167,9 +167,15 @@ public sealed class ApiKeyAuthenticationHandlerTests(ITestOutputHelper output) :
         var users = new Mock<IUserRepository>(MockBehavior.Strict);
         var options = new Mock<IOptionsMonitor<ApiKeyAuthenticationOptions>>(MockBehavior.Strict);
         options.Setup(monitor => monitor.Get(It.IsAny<string>())).Returns(new ApiKeyAuthenticationOptions());
-        var handler = new ApiKeyAuthenticationHandler(tokens.Object, new Mock<IOAuthTokenRepository>(MockBehavior.Strict).Object, GetService<ICacheClient>(), GetService<AuthService>(), users.Object,
-            GetService<OAuthService>(), GetService<AppOptions>(), options.Object, TimeProvider, Log, UrlEncoder.Default);
-        var context = new DefaultHttpContext { RequestServices = GetService<IServiceProvider>() };
+        var oauthTokens = new Mock<IOAuthTokenRepository>(MockBehavior.Strict);
+        var cache = GetService<ICacheClient>();
+        var authService = GetService<AuthService>();
+        var oauthService = GetService<OAuthService>();
+        var appOptions = GetService<AppOptions>();
+        var services = GetService<IServiceProvider>();
+        var handler = new ApiKeyAuthenticationHandler(tokens.Object, oauthTokens.Object, cache, authService, users.Object,
+            oauthService, appOptions, options.Object, TimeProvider, Log, UrlEncoder.Default);
+        var context = new DefaultHttpContext { RequestServices = services };
         context.Request.Headers.Authorization = "not@valid token";
         await handler.InitializeAsync(new AuthenticationScheme(ApiKeyAuthenticationOptions.ApiKeySchema, null, typeof(ApiKeyAuthenticationHandler)), context);
 
