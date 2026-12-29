@@ -390,8 +390,8 @@ public sealed class EventRepositoryTests : IntegrationTestsBase
     {
         // Arrange
         // Use a day that has no index yet.
-        var date = DateTimeOffset.UtcNow.AddDays(-3);
-        string unknownId = ObjectId.GenerateNewId(date.UtcDateTime).ToString();
+        var dateUtc = DateTimeOffset.UtcNow.AddDays(-3);
+        string unknownId = ObjectId.GenerateNewId(dateUtc.UtcDateTime).ToString();
 
         // Act
         var exception = await Record.ExceptionAsync(() => _repository.MarkAsFirstOccurrenceAsync(unknownId));
@@ -399,7 +399,7 @@ public sealed class EventRepositoryTests : IntegrationTestsBase
         // Assert
         Assert.IsType<DocumentException>(exception);
         // An index with the name of the alias would prevent the real index of that day from being created.
-        var ev = await _repository.AddAsync(_eventData.GenerateEvent(TestConstants.OrganizationId, TestConstants.ProjectId, TestConstants.StackId, occurrenceDate: date, generateData: false));
+        var ev = await _repository.AddAsync(_eventData.GenerateEvent(TestConstants.OrganizationId, TestConstants.ProjectId, TestConstants.StackId, occurrenceDate: dateUtc, generateData: false));
         Assert.NotNull(await _repository.GetByIdAsync(ev.Id));
     }
 }

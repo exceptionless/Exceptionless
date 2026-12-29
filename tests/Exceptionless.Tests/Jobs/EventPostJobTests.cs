@@ -452,10 +452,13 @@ public class EventPostJobTests : IntegrationTestsBase
         var rejected = new EventContext(events[0], organization, project) { IsNew = true, Stack = stack };
         var saved = new EventContext(events[1], organization, project) { Stack = stack };
         // A user description arrives after the event was saved, but before it becomes the first occurrence.
+        PersistentEvent? savedEvent = null;
         var repository = new InterceptedLookupEventRepository(configuration, _options, validator, async () =>
         {
-            var savedEvent = await _eventRepository.GetByIdAsync(saved.Event.Id);
-            Assert.NotNull(savedEvent);
+            savedEvent = await _eventRepository.GetByIdAsync(saved.Event.Id);
+            if (savedEvent is null)
+                return;
+
             savedEvent.SetUserDescription("user@example.com", "It broke");
             await _eventRepository.SaveAsync(savedEvent);
         });
@@ -467,6 +470,7 @@ public class EventPostJobTests : IntegrationTestsBase
         var results = await _eventRepository.FindAsync(q => q.FilterExpression("error.type:TestException"));
 
         // Assert
+        Assert.NotNull(savedEvent);
         Assert.True(rejected.HasError);
         Assert.True(saved.IsNew);
         var found = Assert.Single(results.Documents);
