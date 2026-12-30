@@ -119,7 +119,9 @@ public class OAuthService(OAuthServerOptions options, ICacheClient cacheClient, 
         string[] blockedHosts = redirectUris.Select(uri => new Uri(uri)).Where(uri => !options.IsRedirectHostAllowed(uri)).Select(uri => uri.IdnHost).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         if (blockedHosts.Length > 0)
         {
-            LogBlockedRedirectHost(String.Join(", ", blockedHosts), request.ClientName, "(registration)");
+            foreach (string blockedHost in blockedHosts)
+                LogBlockedRedirectHost(blockedHost, request.ClientName, "(registration)");
+
             return OAuthClientRegistrationResult.Invalid("invalid_redirect_uri", RedirectHostNotAllowedDescription);
         }
 
@@ -341,6 +343,7 @@ public class OAuthService(OAuthServerOptions options, ICacheClient cacheClient, 
     {
         // The client chooses its name, so remove line breaks that could forge log entries.
         string name = String.Concat(NormalizeClientName(clientName, clientId).Where(c => !Char.IsControl(c)));
+        using var _ = logger.BeginScope(new ExceptionlessState().ManualStackingKey($"Blocked OAuth redirect host {redirectHost}", $"oauth-redirect-host:{redirectHost}"));
         logger.LogWarning("Blocked OAuth redirect host {RedirectHost} for client {ClientName} ({ClientId}). If this is a tool you trust, add the host to OAuthServer:AllowedRedirectHosts", redirectHost, name, clientId);
     }
 

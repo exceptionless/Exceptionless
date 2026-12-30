@@ -355,14 +355,14 @@ public sealed class OAuthEndpointTests : IntegrationTestsBase
     }
 
     [Fact]
-    public async Task RegisterAsync_UntrustedRedirectHost_LogsHostAndClientName()
+    public async Task RegisterAsync_UntrustedRedirectHosts_LogsEachHostToItsOwnStack()
     {
         // Arrange
         using var client = CreateHttpClient();
         var registration = new OAuthClientRegistrationRequest
         {
             ClientName = "Example\r\nAgent",
-            RedirectUris = [RedirectUri, UntrustedRedirectUri]
+            RedirectUris = [RedirectUri, UntrustedRedirectUri, "https://attacker.example/other", "https://agent.example.com/callback"]
         };
         // The shared test host keeps the logger of the first test in this class.
         var hostLog = Assert.IsType<TestLogger>(GetService<ILoggerFactory>());
@@ -373,8 +373,17 @@ public sealed class OAuthEndpointTests : IntegrationTestsBase
 
         // Assert
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        var entry = Assert.Single(hostLog.LogEntries.Except(previousLogs), entry => entry.LogLevel is LogLevel.Warning && entry.Message.Contains("Blocked OAuth redirect host", StringComparison.Ordinal));
-        Assert.Contains("attacker.example for client ExampleAgent", entry.Message);
+        var entries = hostLog.LogEntries.Except(previousLogs).Where(entry => entry.LogLevel is LogLevel.Warning && entry.Message.Contains("Blocked OAuth redirect host", StringComparison.Ordinal)).ToList();
+        Assert.Collection(entries,
+            entry => AssertBlockedHost(entry, "attacker.example"),
+            entry => AssertBlockedHost(entry, "agent.example.com"));
+
+        static void AssertBlockedHost(LogEntry entry, string host)
+        {
+            Assert.Contains($"{host} for client ExampleAgent", entry.Message);
+            var state = Assert.Single(entry.Scopes.OfType<ExceptionlessState>(), scope => scope.ContainsKey("@@stack"));
+            Assert.Contains($"oauth-redirect-host:{host}", state["@@stack"]?.ToString());
+        }
     }
 
     [Fact]
