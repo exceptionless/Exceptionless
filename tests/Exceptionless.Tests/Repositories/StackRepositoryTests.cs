@@ -18,6 +18,7 @@ namespace Exceptionless.Tests.Repositories;
 public sealed class StackRepositoryTests : IntegrationTestsBase
 {
     private readonly InMemoryCacheClient _cache;
+    private readonly ScopedCacheClient _stackCache;
     private readonly ITextSerializer _serializer;
     private readonly StackData _stackData;
     private readonly IStackRepository _repository;
@@ -25,6 +26,7 @@ public sealed class StackRepositoryTests : IntegrationTestsBase
     public StackRepositoryTests(ITestOutputHelper output, AppWebHostFactory factory) : base(output, factory)
     {
         _cache = GetService<ICacheClient>() as InMemoryCacheClient ?? throw new InvalidOperationException();
+        _stackCache = new ScopedCacheClient(_cache, nameof(Stack));
         _serializer = GetService<ITextSerializer>();
         _stackData = GetService<StackData>();
         _repository = GetService<IStackRepository>();
@@ -98,7 +100,7 @@ public sealed class StackRepositoryTests : IntegrationTestsBase
     {
         // Arrange
         var stack = await _repository.AddAsync(_stackData.GenerateStack(projectId: TestConstants.ProjectId, organizationId: TestConstants.OrganizationId), o => o.Cache());
-        bool replaced = await _cache.ReplaceAsync<ICollection<FindHit<Stack>>>($"{nameof(Stack)}:{stack.ProjectId}:{stack.SignatureHash}:v2", []);
+        bool replaced = await _stackCache.ReplaceAsync<ICollection<FindHit<Stack>>>(StackRepository.GetStackSignatureCacheKey(stack), []);
 
         // Act
         var result = await _repository.GetStackBySignatureHashAsync(stack.ProjectId, stack.SignatureHash);
@@ -136,7 +138,7 @@ public sealed class StackRepositoryTests : IntegrationTestsBase
         var stack = await _repository.AddAsync(_stackData.GenerateStack(projectId: TestConstants.ProjectId, organizationId: TestConstants.OrganizationId), o => o.Cache());
         await _repository.SoftDeleteAsync([stack]);
         var deletedStack = await _repository.GetByIdAsync(stack.Id, o => o.IncludeSoftDeletes());
-        await _cache.SetAsync<ICollection<FindHit<Stack>>>($"{nameof(Stack)}:{stack.ProjectId}:{stack.SignatureHash}:v2", [new FindHit<Stack>(stack.Id, deletedStack, 0)]);
+        await _stackCache.SetAsync<ICollection<FindHit<Stack>>>(StackRepository.GetStackSignatureCacheKey(stack), [new FindHit<Stack>(stack.Id, deletedStack, 0)]);
 
         // Act
         var result = await _repository.GetStackBySignatureHashAsync(stack.ProjectId, stack.SignatureHash);

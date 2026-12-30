@@ -446,6 +446,6 @@ ctx._source.is_regression_notification_pending = params.isRegressionNotification
         : String.Concat("notification-claim:", stack.Id, ":", GetPendingField(kind));
 
     private static string GetNewStackIdCacheKey(string projectId, string signatureHash) => String.Concat("new-stack-id:", projectId, ":", signatureHash);
-    private static string GetStackSignatureCacheKey(Stack stack) => GetStackSignatureCacheKey(stack.ProjectId, stack.SignatureHash);
+    internal static string GetStackSignatureCacheKey(Stack stack) => GetStackSignatureCacheKey(stack.ProjectId, stack.SignatureHash);
     private static string GetStackSignatureCacheKey(string projectId, string signatureHash) => String.Concat(projectId, ":", signatureHash, ":", STACKING_VERSION);
 }
