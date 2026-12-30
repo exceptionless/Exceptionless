@@ -8,6 +8,11 @@ namespace Exceptionless.Core.Pipeline;
 [Priority(6)]
 public class TruncateFieldsAction : EventPipelineActionBase
 {
+    /// <summary>
+    /// Replaces every reference id that is not valid, so events that share it are not duplicates of each other.
+    /// </summary>
+    internal const string InvalidReferenceId = "invalid-reference-id";
+
     public TruncateFieldsAction(AppOptions options, ILoggerFactory loggerFactory) : base(options, loggerFactory) { }
 
     protected override bool IsCritical => true;
@@ -30,7 +35,7 @@ public class TruncateFieldsAction : EventPipelineActionBase
         {
             ctx.Event.Data ??= new DataDictionary();
             ctx.Event.Data["InvalidReferenceId"] = ctx.Event.ReferenceId;
-            ctx.Event.ReferenceId = "invalid-reference-id";
+            ctx.Event.ReferenceId = InvalidReferenceId;
         }
 
         return Task.CompletedTask;

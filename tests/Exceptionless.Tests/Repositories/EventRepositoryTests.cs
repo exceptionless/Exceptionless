@@ -354,6 +354,7 @@ public sealed class EventRepositoryTests : IntegrationTestsBase
         {
             Assert.NotNull(await _repository.GetByIdAsync(preserved.Id));
         }
+
         Assert.Equal(hasStart, await _repository.GetByIdAsync(before.Id) is not null);
         Assert.Equal(hasEnd, await _repository.GetByIdAsync(after.Id) is not null);
     }
