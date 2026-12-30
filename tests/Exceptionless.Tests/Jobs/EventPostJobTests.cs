@@ -753,6 +753,39 @@ public class EventPostJobTests : IntegrationTestsBase
         Assert.Equal(8, usage.CurrentUsage.Blocked);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RunAsync_StackCounterFailsAfterSavingLastEventInLimit_BlocksTheNextPost(bool throwException)
+    {
+        // Arrange
+        await EnqueueEventPostAsync(GenerateLogEvent("reference-0"));
+        await _job.RunAsync(TestCancellationToken);
+        await SetProjectEventLimitAsync(2);
+        await EnqueueEventPostAsync(GenerateLogEvent("reference-1"));
+        await EnqueueEventPostAsync(GenerateLogEvent("reference-2"));
+        var failingJob = await CreateJobWithFailingStackCounterAsync(throwException);
+
+        // Act
+        await failingJob.RunAsync(TestCancellationToken);
+        await _job.RunAsync(TestCancellationToken);
+        await RefreshDataAsync();
+
+        // Assert
+        Assert.Equal(2, await _eventRepository.CountAsync());
+        var usage = await _usageService.GetUsageAsync(TestConstants.OrganizationId, TestConstants.ProjectId);
+        Assert.Equal((2, 1), (usage.CurrentUsage.Total, usage.CurrentUsage.Blocked));
+    }
+
+    private async Task<EventPostsJob> CreateJobWithFailingStackCounterAsync(bool throwException)
+    {
+        // Updating the stack counters adds the stack to this list, which fails while the key holds text.
+        var cache = GetService<ICacheClient>();
+        await cache.SetAsync("usage:occurrences", "not a list");
+        var serviceProvider = GetService<IServiceProvider>();
+        return CreateJob(new RethrowingPipeline(serviceProvider, _options, Log, throwException));
+    }
+
     private EventPostsJob CreateJob(EventPipeline pipeline)
     {
         var eventParserPluginManager = GetService<EventParserPluginManager>();
@@ -835,6 +868,19 @@ public class EventPostJobTests : IntegrationTestsBase
 
             foreach (var context in contexts)
                 context.SetError("Simulated transient batch failure", new InvalidOperationException("Retry this event"));
+
+            return contexts;
+        }
+    }
+
+    private sealed class RethrowingPipeline(IServiceProvider services, AppOptions options, ILoggerFactory loggerFactory, bool throwException)
+        : EventPipeline(services, options, loggerFactory)
+    {
+        public override async Task<ICollection<EventContext>> RunAsync(ICollection<EventContext> contexts)
+        {
+            await base.RunAsync(contexts);
+            if (throwException)
+                throw contexts.First(c => c.HasError).Exception!;
 
             return contexts;
         }

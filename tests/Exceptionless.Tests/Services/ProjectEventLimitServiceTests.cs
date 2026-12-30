@@ -1,9 +1,11 @@
 using Exceptionless.Core.Billing;
+using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Repositories;
 using Exceptionless.Core.Services;
 using Foundatio.Caching;
 using Foundatio.Repositories;
+using Microsoft.Extensions.Time.Testing;
 using Xunit;
 
 namespace Exceptionless.Tests.Services;
@@ -191,6 +193,35 @@ public sealed class ProjectEventLimitServiceTests : IntegrationTestsBase
         // Assert
         Assert.Equal(8, whileInProgress);
         Assert.Equal(0, afterCompletion);
+    }
+
+    [Fact]
+    public async Task ReserveAsync_WorkerClockIsBehindInNewMonth_DoesNotCountLastMonthsEvents()
+    {
+        // Arrange
+        var newMonthUtc = new DateTime(2015, 3, 1, 0, 0, 0, DateTimeKind.Utc);
+        TimeProvider.SetUtcNow(newMonthUtc.AddMinutes(-10));
+        var project = await CreateProjectAsync(maxEventsPerMonth: 10);
+        await SaveEventsAsync(project, "february", 8);
+        TimeProvider.Advance(TimeSpan.FromMinutes(5));
+        await _usageService.SavePendingUsageAsync();
+        project = (await _projectRepository.GetByIdAsync(project.Id))!;
+        TimeProvider.SetUtcNow(newMonthUtc.AddMilliseconds(-5));
+        var serviceProvider = GetService<IServiceProvider>();
+        var aheadTimeProvider = new FakeTimeProvider(newMonthUtc);
+        var aheadUsageService = ActivatorUtilities.CreateInstance<UsageService>(serviceProvider, aheadTimeProvider);
+        var aheadProjectEventLimitService = ActivatorUtilities.CreateInstance<ProjectEventLimitService>(serviceProvider, aheadUsageService, aheadTimeProvider);
+        await aheadProjectEventLimitService.ReserveAsync(project, "march", 1);
+
+        // Act
+        int behind = await _projectEventLimitService.ReserveAsync(project, "behind", 1);
+        TimeProvider.SetUtcNow(newMonthUtc.AddSeconds(1));
+        int reserved = await _projectEventLimitService.ReserveAsync(project, "next", 10);
+
+        // Assert
+        Assert.Equal(8, project.GetUsage(newMonthUtc.AddMonths(-1)).Total);
+        Assert.Equal(1, behind);
+        Assert.Equal(8, reserved);
     }
 
     [Theory]
