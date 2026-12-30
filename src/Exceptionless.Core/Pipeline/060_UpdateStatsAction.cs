@@ -25,7 +25,7 @@ public class UpdateStatsAction : EventPipelineActionBase
     public override async Task ProcessBatchAsync(ICollection<EventContext> contexts)
     {
         var stacks = contexts.Where(c => !c.IsNew).GroupBy(c => c.Event.StackId).Select(g => g.ToList()).ToList();
-        var countedStacks = new List<List<EventContext>>();
+        var countedStacks = new List<IReadOnlyList<EventContext>>();
 
         // Each stack has its own counters and handles its own errors, so there is no need to wait for one before starting the next.
         foreach (var stacksToCount in stacks.Chunk(MaxConcurrentStacks))
@@ -53,7 +53,7 @@ public class UpdateStatsAction : EventPipelineActionBase
             UpdateStack(stackContexts);
     }
 
-    private async Task<bool> IncrementCountersAsync(List<EventContext> stackContexts)
+    private async Task<bool> IncrementCountersAsync(IReadOnlyList<EventContext> stackContexts)
     {
         try
         {
@@ -69,7 +69,7 @@ public class UpdateStatsAction : EventPipelineActionBase
         }
     }
 
-    private static void UpdateStack(List<EventContext> stackContexts)
+    private static void UpdateStack(IReadOnlyList<EventContext> stackContexts)
     {
         // Contexts with the same stack ID share an instance; update it once for notifications.
         var stack = stackContexts[0].Stack;
