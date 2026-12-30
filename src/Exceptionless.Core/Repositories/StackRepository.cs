@@ -402,7 +402,7 @@ ctx._source.is_regression_notification_pending = params.isRegressionNotification
         await base.AddDocumentsToCacheAsync(findHits, options, isDirtyRead);
 
         var cacheEntries = new Dictionary<string, FindHit<Stack>>(findHits.Count);
-        var newStackIds = new Dictionary<string, string>();
+        var newStackIds = new Dictionary<string, string>(findHits.Count);
         var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
 
         // Reading a deleted stack by its id also gets here. Its signature must not find it again.
