@@ -225,6 +225,23 @@ public sealed class ProjectRepositoryTests : IntegrationTestsBase
     }
 
     [Fact]
+    public async Task GetConfigAsync_DeletedProjectWasReadById_ReturnsNull()
+    {
+        // Arrange
+        var project = await _repository.AddAsync(_projectData.GenerateSampleProject(), o => o.ImmediateConsistency());
+        project.IsDeleted = true;
+        await _repository.SaveAsync(project, o => o.ImmediateConsistency());
+        var deletedProject = await _repository.GetByIdAsync(project.Id, o => o.Cache());
+
+        // Act
+        var config = await _repository.GetConfigAsync(project.Id);
+
+        // Assert
+        Assert.Null(deletedProject);
+        Assert.Null(config);
+    }
+
+    [Fact]
     public async Task GetByNextSummaryNotificationOffset_FilterExpression_FiltersCorrectly()
     {
         // Arrange
