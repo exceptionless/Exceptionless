@@ -30,9 +30,7 @@ public class SaveEventAction : EventPipelineActionBase
         catch (Exception ex)
         {
             // Some or all events can be saved when this throws, so only fail the ones that are missing. Validation runs before anything is saved.
-            var savedEventIds = ex is MiniValidatorException
-                ? ReadOnlySet<string>.Empty
-                : await GetSavedEventIdsAsync(contexts.Select(c => c.Event.Id).Where(id => !String.IsNullOrEmpty(id)).ToList());
+            var savedEventIds = ex is MiniValidatorException ? ReadOnlySet<string>.Empty : await GetSavedEventIdsAsync(contexts);
             if (savedEventIds.Count > 0)
                 _logger.LogError(ex, "Error adding events, but {SavedCount} of {EventCount} were saved: {Message}", savedEventIds.Count, contexts.Count, ex.Message);
 
@@ -57,10 +55,11 @@ public class SaveEventAction : EventPipelineActionBase
         }
     }
 
-    private async Task<IReadOnlySet<string>> GetSavedEventIdsAsync(IReadOnlyCollection<string> eventIds)
+    private async Task<IReadOnlySet<string>> GetSavedEventIdsAsync(IEnumerable<EventContext> contexts)
     {
         try
         {
+            var eventIds = contexts.Select(c => c.Event.Id).Where(id => !String.IsNullOrEmpty(id));
             var savedEvents = await _eventRepository.GetByIdsAsync(new Ids(eventIds), o => o.Include(e => e.Id));
             return savedEvents.Select(e => e.Id).ToHashSet();
         }
