@@ -73,7 +73,7 @@ public sealed class CheckForDuplicateReferenceIdPlugin : EventProcessorPluginBas
     private static bool HasUniqueReferenceId(EventContext context)
     {
         // A retried event keeps the value that replaced its invalid reference id, and other events can have it too.
-        return !String.IsNullOrEmpty(context.Event.ReferenceId) && !String.Equals(context.Event.ReferenceId, TruncateFieldsAction.InvalidReferenceId, StringComparison.Ordinal);
+        return !String.IsNullOrWhiteSpace(context.Event.ReferenceId) && !String.Equals(context.Event.ReferenceId, TruncateFieldsAction.InvalidReferenceId, StringComparison.Ordinal);
     }
 
     private static string GetCacheKey(Project project, string? referenceId)

@@ -1,5 +1,6 @@
 using Exceptionless.Core;
 using Exceptionless.Core.Models;
+using Exceptionless.Core.Pipeline;
 using Exceptionless.Core.Plugins.EventProcessor;
 using Foundatio.Caching;
 using Foundatio.Repositories.Utility;
@@ -44,6 +45,33 @@ public sealed class CheckForDuplicateReferenceIdPluginTests : TestWithServices
         Assert.False(context.IsCancelled);
         Assert.True(redelivered.IsCancelled);
         cache.VerifyAll();
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(" ")]
+    [InlineData(TruncateFieldsAction.InvalidReferenceId)]
+    public async Task EventProcessingAsync_ReferenceIdIsNotUnique_KeepsBothEvents(string? referenceId)
+    {
+        // Arrange
+        using var cache = new InMemoryCacheClient(o => o.TimeProvider(TimeProvider).LoggerFactory(Log));
+        var plugin = new CheckForDuplicateReferenceIdPlugin(cache, _options, Log);
+        var organization = new Organization { Id = ObjectId.GenerateNewId().ToString() };
+        var project = new Project { Id = ObjectId.GenerateNewId().ToString() };
+        EventContext[] contexts =
+        [
+            new(new PersistentEvent { ReferenceId = referenceId }, organization, project),
+            new(new PersistentEvent { ReferenceId = referenceId }, organization, project)
+        ];
+
+        // Act
+        foreach (var context in contexts)
+            await plugin.EventProcessingAsync(context);
+        await plugin.EventBatchProcessedAsync(contexts);
+
+        // Assert
+        Assert.All(contexts, c => Assert.False(c.IsCancelled));
+        Assert.Equal(0, cache.Count);
     }
 
     [Theory]
