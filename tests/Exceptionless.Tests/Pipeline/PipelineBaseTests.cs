@@ -1,8 +1,6 @@
 using Exceptionless.Core;
 using Exceptionless.Core.Pipeline;
 using Foundatio.Xunit;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 using Xunit;
 
 namespace Exceptionless.Tests.Pipeline;
