@@ -31,15 +31,13 @@ public class SaveEventAction : EventPipelineActionBase
         {
             // Some or all events can be saved when this throws, so only fail the ones that are missing. Validation runs before anything is saved.
             var savedEventIds = ex is MiniValidatorException ? ReadOnlySet<string>.Empty : await GetSavedEventIdsAsync(contexts);
-            if (savedEventIds.Count > 0)
-                _logger.LogWarning(ex, "Error adding events, but {SavedCount} of {EventCount} were saved and will continue. Work after the save, such as change notifications, may not have run: {Message}", savedEventIds.Count, contexts.Count, ex.Message);
-
             foreach (var context in contexts)
             {
                 if (savedEventIds.Contains(context.Event.Id))
                 {
                     // The event is stored, so the error came from another event or from work after the save, such as caching or change notifications.
                     // Continue, so the event is still counted on its stack and can send notifications.
+                    _logger.LogWarning(ex, "Event {EventId} was saved and will continue, but work after the save, such as change notifications, may not have run: {Message}", context.Event.Id, ex.Message);
                     context.IsSaved = true;
                     continue;
                 }
