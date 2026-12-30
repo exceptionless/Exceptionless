@@ -297,6 +297,7 @@ public sealed class AssistantUsageService(
             usageDate = timeProvider.GetUtcNow();
             month = GetMonthWindow(usageDate);
         }
+
         await UpdateProviderUsageCacheWithInitializationAsync(
             organizationId,
             usageDate,

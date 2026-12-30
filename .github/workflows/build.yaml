@@ -190,7 +190,7 @@ jobs:
   # Preserve the required check name and fail closed if any shard fails or is skipped.
   test-api:
     needs: [test-api-shard]
-    if: ${{ always() }}
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -471,7 +471,7 @@ jobs:
 
   test-e2e:
     needs: [test-e2e-shard]
-    if: ${{ always() }}
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     defaults:

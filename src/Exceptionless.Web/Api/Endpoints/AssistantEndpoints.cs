@@ -179,6 +179,7 @@ public static class AssistantEndpoints
                 await JsonSerializer.SerializeAsync(httpContext.Response.Body, partialResponse, s_jsonOptions, httpContext.RequestAborted);
                 await httpContext.Response.WriteAsync("\n", httpContext.RequestAborted);
             }
+
             var error = AssistantStreamEvent.Error("Exie took too long to complete this response. Try narrowing the question.");
             await JsonSerializer.SerializeAsync(httpContext.Response.Body, error, s_jsonOptions, httpContext.RequestAborted);
             await httpContext.Response.WriteAsync("\n", httpContext.RequestAborted);
