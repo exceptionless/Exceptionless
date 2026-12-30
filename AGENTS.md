@@ -25,6 +25,8 @@ Meet the scope, approach, and proof points before you mark a PR ready for review
 
 **Proof**
 
+- Prove what you claim. Do not assume how a library, cache, index, or existing method behaves, and do not repeat a claim from a comment, a doc, or another agent as fact. Trace it in the source of the version we use, and confirm it with a real run. State what you did not check.
+- When you say that code is needed, remove it and show what breaks. If nothing breaks, leave it out.
 - For a bug fix, add a test that fails on the PR's base branch and passes with the fix.
 - Before you change behavior that has no tests, cover it with tests on `main` in a separate PR. The change then shows which results differ.
 - For a performance change, give the numbers from before and after. For a visible change, use it in the running app and add a screenshot.
@@ -32,8 +34,10 @@ Meet the scope, approach, and proof points before you mark a PR ready for review
 
 **Review**
 
+- Before each push, check every added line against this file and the skills for the changed code. Most repeated review comments are about rules that are already written here.
 - Ask a reviewer or a fresh agent session that did not write the code to check the diff against this list.
 - Apply each review comment to the whole PR and to related PRs. Then answer it in a sentence.
+- When a review comment could apply to other code, find out why it was missed. Add or fix the rule in this file, the skill, or the agent that should have caught it, unless an open PR already does.
 
 **Working with people**
 
@@ -118,10 +122,13 @@ tests/                         # C# tests and HTTP samples
 - **HTTP examples:** `.http` files are curated requests for trying things manually or showing users how to use the API. Add or change an example only when it serves one of those purposes. API changes do not require `.http` updates. Keep these files concise; automated tests own regression coverage, assertions, and edge cases.
 - **Elasticsearch requests:** Call `_logger.LogRequest(response)` after every direct Elasticsearch client request.
 - **UTC names:** End the names of UTC dates with `Utc`, such as `CreatedUtc`, `snoozeUntilUtc`, or `oldestUtc`, including in tests. The current time is the exception: name it `utcNow`. Do not rename existing names that start with `Utc`, such as `UtcStart` and `UtcEnd`.
+- **Dates:** In C#, use `Exceptionless.DateTimeExtensions` for date comparisons and date math, such as `IsAfter`, `IsBeforeOrEqual`, `StartOfMonth`, `Floor`, or `SubtractDays`, instead of operators or your own calculation. Keep inclusive limits inclusive. Check the lines you added before committing, and treat a new one that skips the helpers as a BLOCKER in reviews.
+- **Cache keys:** Build each cache key in one method of the class that owns the entry, and name the local variable `cacheKey`. Put the owner first and go from the widest to the narrowest part, such as `Organization:{id}:Project:{id}:{kind}:{value}` or `Project:{id}:{kind}:{value}`, so `RemoveByPrefixAsync` can remove everything below one level. Tests get the key from that method (make it `internal`) instead of building it.
 - **Abbreviations:** Never abbreviate `Organization` as `org` in code (variable names, parameters, method names, or comments). Always spell out `organization`.
 - **Resolved services:** In C#, always store the result of `GetService<T>()` or `GetRequiredService<T>()` in a named variable or a readonly field before using it, including in tests. Never call a method or read a property directly on the call, such as `await GetService<IEventRepository>().AddAsync(...)`, and never pass the call inline as an argument. Check the lines you added before committing, and treat a new one as a BLOCKER in reviews.
 - **String comparisons:** In C#, never compare strings with `==` or `!=`, including in tests and LINQ lambdas. Use `String.Equals(a, b, StringComparison.Ordinal)`, or `OrdinalIgnoreCase` when case should not matter, and negate it for inequality. Use `is null`, `String.IsNullOrEmpty`, or a constant pattern where they fit. Check the lines you added before committing, and treat a new `==` string comparison as a BLOCKER in reviews.
 - **Immutability:** In C#, always prefer immutable or read-only types in new code. Take and return `IReadOnlyCollection<T>`, `IReadOnlyList<T>`, or `IReadOnlyDictionary<TKey, TValue>` unless the code must change the collection. Pass a plain `.ToList()` to these types, because `.AsReadOnly()` only adds an allocation. Prefer `readonly` fields and `init` properties. Do not rewrite existing signatures only for this.
+- **Performance:** The best work is work you do not do. First ask if the query, cache call, loop, or allocation is needed at all, and remove it if not. Then keep what is left cheap: when you know with high confidence how many items a collection will hold, give it that capacity so it does not resize. Do not guess a size. Keep the code simple, and measure before you make it more complex for speed.
 - **No ignore comments:** Never add a comment that silences a compiler, type checker, linter, or analyzer, such as `svelte-ignore`, `@ts-ignore`, `@ts-expect-error`, `eslint-disable`, or `#pragma warning disable`. This includes tests. Fix the code the warning points to. Treat a new one as a BLOCKER in reviews.
 - **Fix what you cause or block:** Fix regressions caused by the change and failures that block its verification. Report unrelated pre-existing issues with evidence; do not expand scope without approval.
 
