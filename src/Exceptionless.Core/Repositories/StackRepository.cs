@@ -2,6 +2,7 @@ using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Repositories.Configuration;
 using Exceptionless.Core.Validation;
+using Exceptionless.DateTimeExtensions;
 using Foundatio.Caching;
 using Foundatio.Repositories;
 using Foundatio.Repositories.Exceptions;
@@ -16,7 +17,8 @@ public class StackRepository : RepositoryOwnedByOrganizationAndProject<Stack>, I
     private readonly TimeProvider _timeProvider;
     private const string STACKING_VERSION = "v2";
     private static readonly TimeSpan _claimGuardExpiration = TimeSpan.FromDays(7);
-    private static readonly TimeSpan _newStackIdExpiration = TimeSpan.FromMinutes(5);
+    // Longer than the 5 minutes that a search result stays cached, so a cached "no stack" never outlives the id of the new stack.
+    private static readonly TimeSpan _newStackIdExpiration = TimeSpan.FromMinutes(10);
 
     public StackRepository(ExceptionlessElasticConfiguration configuration, MiniValidationValidator validator, AppOptions options)
         : base(configuration.Stacks, validator, options)
@@ -244,7 +246,7 @@ if (ctx._source.{field} == true) {{
         if (String.IsNullOrEmpty(newStackId))
             return null;
 
-        // The search result above is cached and says that there is no stack.
+        // The lookup above cached that there is no stack. Reading the stack by its id only replaces that entry when the id is not cached.
         await Cache.RemoveAsync(cacheKey);
         return await GetByIdAsync(newStackId, o => o.Cache());
     }
@@ -397,10 +399,8 @@ ctx._source.is_regression_notification_pending = params.isRegressionNotification
         );
     }
 
-    protected override async Task AddDocumentsToCacheAsync(ICollection<FindHit<Stack>> findHits, ICommandOptions options, bool isDirtyRead)
+    protected override Task AddDocumentsToCacheAsync(ICollection<FindHit<Stack>> findHits, ICommandOptions options, bool isDirtyRead)
     {
-        await base.AddDocumentsToCacheAsync(findHits, options, isDirtyRead);
-
         var cacheEntries = new Dictionary<string, FindHit<Stack>>(findHits.Count);
         var newStackIds = new Dictionary<string, string>(findHits.Count);
         var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
@@ -412,16 +412,19 @@ ctx._source.is_regression_notification_pending = params.isRegressionNotification
             cacheEntries[GetStackSignatureCacheKey(stack)] = hit;
 
             // A stack that was found by a search does not need this.
-            if (!isDirtyRead && utcNow - stack.CreatedUtc < _newStackIdExpiration)
+            if (!isDirtyRead && stack.CreatedUtc.IsAfter(utcNow.Subtract(_newStackIdExpiration)))
                 newStackIds[GetNewStackIdCacheKey(stack.ProjectId, stack.SignatureHash)] = stack.Id;
         }
 
+        var tasks = new List<Task>(3) { base.AddDocumentsToCacheAsync(findHits, options, isDirtyRead) };
         if (cacheEntries.Count > 0)
-            await AddDocumentsToCacheWithKeyAsync(cacheEntries, options.GetExpiresIn());
+            tasks.Add(AddDocumentsToCacheWithKeyAsync(cacheEntries, options.GetExpiresIn()));
 
         // InvalidateCacheAsync keeps these entries on purpose: a new stack that changes still cannot be found by a search.
         if (newStackIds.Count > 0)
-            await Cache.SetAllAsync(newStackIds, _newStackIdExpiration);
+            tasks.Add(Cache.SetAllAsync(newStackIds, _newStackIdExpiration));
+
+        return Task.WhenAll(tasks);
     }
 
     protected override async Task InvalidateCacheAsync(IReadOnlyCollection<ModifiedDocument<Stack>> documents, ChangeType? changeType = null)
@@ -446,7 +449,7 @@ ctx._source.is_regression_notification_pending = params.isRegressionNotification
         ? String.Concat("notification-claim:", stack.Id, ":", GetPendingField(kind), ":", stack.DateFixed?.Ticks ?? 0)
         : String.Concat("notification-claim:", stack.Id, ":", GetPendingField(kind));
 
-    private static string GetNewStackIdCacheKey(string projectId, string signatureHash) => String.Concat("Project:", projectId, ":new-stack-id:", signatureHash);
+    private static string GetNewStackIdCacheKey(string projectId, string signatureHash) => String.Concat(GetStackSignatureCacheKey(projectId, signatureHash), ":new-stack-id");
     internal static string GetStackSignatureCacheKey(Stack stack) => GetStackSignatureCacheKey(stack.ProjectId, stack.SignatureHash);
     private static string GetStackSignatureCacheKey(string projectId, string signatureHash) => String.Concat(projectId, ":", signatureHash, ":", STACKING_VERSION);
 }

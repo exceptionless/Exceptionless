@@ -110,6 +110,48 @@ public sealed class StackRepositoryTests : IntegrationTestsBase
         Assert.Equal(stack.Id, result?.Id);
     }
 
+    [Fact]
+    public async Task GetStackBySignatureHashAsync_TagsChangedBeforeStackIsSearchable_ReturnsNewStack()
+    {
+        // Arrange
+        var stack = await _repository.AddAsync(_stackData.GenerateStack(projectId: TestConstants.ProjectId, organizationId: TestConstants.OrganizationId), o => o.Cache());
+        string cacheKey = StackRepository.GetStackSignatureCacheKey(stack);
+        stack.Tags.Add("new-tag");
+        await _repository.UpdateTagsAsync(stack);
+        bool isStackCached = await _stackCache.ExistsAsync(cacheKey);
+
+        // Same as a search that does not find the stack yet.
+        await _stackCache.SetAsync<ICollection<FindHit<Stack>>>(cacheKey, []);
+
+        // Act
+        var result = await _repository.GetStackBySignatureHashAsync(stack.ProjectId, stack.SignatureHash);
+
+        // Assert
+        Assert.False(isStackCached);
+        Assert.Equal(stack.Id, result?.Id);
+        Assert.Contains("new-tag", result!.Tags);
+    }
+
+    [Fact]
+    public async Task GetStackBySignatureHashAsync_CachedMissOutlivesSignatureEntry_ReturnsNewStack()
+    {
+        // Arrange
+        var stack = await _repository.AddAsync(_stackData.GenerateStack(projectId: TestConstants.ProjectId, organizationId: TestConstants.OrganizationId), o => o.Cache());
+        string cacheKey = StackRepository.GetStackSignatureCacheKey(stack);
+        var expiresIn = await _stackCache.GetExpirationAsync(cacheKey);
+        TimeProvider.Advance(TimeSpan.FromSeconds(2));
+        await _stackCache.SetAsync<ICollection<FindHit<Stack>>>(cacheKey, [], expiresIn);
+        TimeProvider.Advance(expiresIn!.Value - TimeSpan.FromSeconds(1));
+        bool isMissCached = await _stackCache.ExistsAsync(cacheKey);
+
+        // Act
+        var result = await _repository.GetStackBySignatureHashAsync(stack.ProjectId, stack.SignatureHash);
+
+        // Assert
+        Assert.True(isMissCached);
+        Assert.Equal(stack.Id, result?.Id);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
