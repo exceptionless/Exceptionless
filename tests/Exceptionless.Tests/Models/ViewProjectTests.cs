@@ -18,9 +18,10 @@ public sealed class ViewProjectTests(ITestOutputHelper output) : TestWithLogging
         {
             Usage = [new UsageInfo { Date = GetMonthUtc(4), Limit = 3_000, Total = 10 }]
         };
+        var organization = new ViewOrganization { MaxEventsPerMonth = 15_000 };
 
         // Act
-        project.EnsureUsage(15_000, _timeProvider);
+        project.EnsureUsage(organization, _timeProvider);
         project.TrimUsage(_timeProvider);
         project.GetCurrentUsage(15_000, _timeProvider);
 
