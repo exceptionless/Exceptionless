@@ -22,8 +22,8 @@ public interface IPipelineAction<TContext> where TContext : IPipelineContext
     /// <summary>
     /// Called after the pipeline ends, even if it throws, with the contexts that failed or were cancelled. Use it to undo work done by this action.
     /// </summary>
-    /// <param name="unprocessedContexts">The contexts that were not processed. Check <see cref="IPipelineContext.IsCancelled"/> to tell cancelled contexts from failed ones.</param>
-    Task ProcessFailedBatchAsync(IReadOnlyCollection<TContext> unprocessedContexts);
+    /// <param name="failedContexts">The contexts that failed or were cancelled. Check <see cref="IPipelineContext.IsCancelled"/> to tell cancelled contexts from failed ones.</param>
+    Task ProcessFailedBatchAsync(IReadOnlyCollection<TContext> failedContexts);
 
     /// <summary>
     /// Handle exceptions thrown by this action.
@@ -94,7 +94,7 @@ public abstract class PipelineActionBase<TContext> : IPipelineAction<TContext> w
         }
     }
 
-    public virtual Task ProcessFailedBatchAsync(IReadOnlyCollection<TContext> unprocessedContexts)
+    public virtual Task ProcessFailedBatchAsync(IReadOnlyCollection<TContext> failedContexts)
     {
         return Task.CompletedTask;
     }

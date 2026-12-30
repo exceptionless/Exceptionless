@@ -80,14 +80,14 @@ public class EventPluginManager : PluginManagerBase<IEventProcessorPlugin>
     /// <summary>
     /// Runs all the event plugins event failed method.
     /// </summary>
-    public async Task EventBatchFailedAsync(IReadOnlyCollection<EventContext> unprocessedContexts)
+    public async Task EventBatchFailedAsync(IReadOnlyCollection<EventContext> failedContexts)
     {
         foreach (var plugin in Plugins.Values)
         {
             string metricName = String.Concat(_metricPrefix, plugin.Name.ToLower());
             try
             {
-                await AppDiagnostics.TimeAsync(() => plugin.EventBatchFailedAsync(unprocessedContexts), metricName);
+                await AppDiagnostics.TimeAsync(() => plugin.EventBatchFailedAsync(failedContexts), metricName);
             }
             catch (Exception ex)
             {

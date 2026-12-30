@@ -19,8 +19,8 @@ public class RunEventProcessingPluginsAction : EventPipelineActionBase
         return _pluginManager.EventBatchProcessingAsync(contexts);
     }
 
-    public override Task ProcessFailedBatchAsync(IReadOnlyCollection<EventContext> unprocessedContexts)
+    public override Task ProcessFailedBatchAsync(IReadOnlyCollection<EventContext> failedContexts)
     {
-        return _pluginManager.EventBatchFailedAsync(unprocessedContexts);
+        return _pluginManager.EventBatchFailedAsync(failedContexts);
     }
 }
