@@ -77,6 +77,31 @@ public sealed class StackActionServiceTests : IntegrationTestsBase
         Assert.Equal(actedUtc, actual.UpdatedUtc);
     }
 
+    [Theory]
+    [InlineData(TestConstants.StackId2, true)]
+    [InlineData(null, false)]
+    public async Task ChangeStatusAsync_WithTheCurrentStatus_ClearsOnlyThePreviousStackId(string? previousStackId, bool expectedSave)
+    {
+        // Arrange
+        var dateFixed = TimeProvider.GetUtcNow().UtcDateTime;
+        var stack = _stackData.GenerateStack(id: TestConstants.StackId, status: StackStatus.Fixed, dateFixed: dateFixed);
+        stack.PreviousStackId = previousStackId;
+        await _repository.AddAsync(stack, o => o.ImmediateConsistency());
+        TimeProvider.Advance(TimeSpan.FromHours(1));
+        var actedUtc = TimeProvider.GetUtcNow().UtcDateTime;
+
+        // Act
+        await _service.ChangeStatusAsync([stack], StackStatus.Fixed);
+
+        // Assert
+        var actual = await _repository.GetByIdAsync(stack.Id, o => o.Cache(false));
+        Assert.NotNull(actual);
+        Assert.Equal(StackStatus.Fixed, actual.Status);
+        Assert.Equal(dateFixed, actual.DateFixed);
+        Assert.Null(actual.PreviousStackId);
+        Assert.Equal(expectedSave, actual.UpdatedUtc == actedUtc);
+    }
+
     [Fact]
     public async Task DeleteAsync_WhenOccurrenceIsCountedAfterTheStackWasRead_KeepsTheCounter()
     {
