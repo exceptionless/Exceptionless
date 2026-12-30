@@ -9,5 +9,8 @@ public interface IEventProcessorPlugin : IPlugin
     /// <summary>
     /// Called after the pipeline ends, even if it throws, with the events that failed and were not saved. Use it to undo work, because these events can be retried.
     /// </summary>
+    /// <remarks>
+    /// Known gap: cancelled events are not included. For example, a discarded event keeps its reference id, so sending it again within a day is a duplicate.
+    /// </remarks>
     Task EventBatchFailedAsync(ICollection<EventContext> contexts);
 }

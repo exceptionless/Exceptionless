@@ -22,7 +22,10 @@ public interface IPipelineAction<TContext> where TContext : IPipelineContext
     /// <summary>
     /// Called after the pipeline ends, even if it throws, with the contexts that failed. Use it to undo work done by this action.
     /// </summary>
-    /// <param name="contexts">The contexts that failed. Cancelled contexts are not included.</param>
+    /// <remarks>
+    /// Known gap: cancelled contexts are not included, so work done for a context before it was cancelled is not undone.
+    /// </remarks>
+    /// <param name="contexts">The contexts that failed.</param>
     Task ProcessFailedBatchAsync(ICollection<TContext> contexts);
 
     /// <summary>
