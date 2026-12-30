@@ -265,11 +265,14 @@ public class OAuthService(OAuthServerOptions options, ICacheClient cacheClient, 
         if (!SupportsPublicClientAuthentication(metadata))
             return false;
 
-        if (metadata.RedirectUris is not { Length: > 0 and <= 20 }
-            || metadata.RedirectUris.Any(uri => !OAuthApplication.IsValidRedirectUri(uri) || !options.IsRedirectHostAllowed(new Uri(uri))))
+        if (metadata.RedirectUris is not { Length: > 0 and <= 20 })
             return false;
 
-        string[] redirectUris = metadata.RedirectUris.Distinct(StringComparer.Ordinal).ToArray();
+        // A document covers every surface of a client, so one unsupported callback must not block the others.
+        // Authorization checks the host of the callback a request uses.
+        string[] redirectUris = metadata.RedirectUris.Where(OAuthApplication.IsValidRedirectUri).Distinct(StringComparer.Ordinal).ToArray();
+        if (redirectUris.Length == 0)
+            return false;
 
         var metadataScopes = NormalizeScopes(metadata.Scope);
         string[] scopes = metadataScopes.Count > 0
@@ -316,7 +319,10 @@ public class OAuthService(OAuthServerOptions options, ICacheClient cacheClient, 
             // A self-registered client chose its own scopes, and could register again with all of them, so that list
             // restricts nothing. The signed-in user's consent limits its grant. Scopes an administrator saved stay enforced.
             Scopes = IsSelfRegistered(application) ? SupportedScopes : application.Scopes,
-            IsDisabled = application.IsDisabled
+            IsDisabled = application.IsDisabled,
+            // An administrator edit does not count, because saving a note on a self-registered client must not trust its redirects.
+            IsAdministratorCreated = !String.IsNullOrEmpty(application.CreatedByUserId)
+                && !String.Equals(application.CreatedByUserId, OAuthApplication.SystemUserId, StringComparison.Ordinal)
         }.Normalize();
     }
 
@@ -381,7 +387,7 @@ public class OAuthService(OAuthServerOptions options, ICacheClient cacheClient, 
         if (!IsRedirectUriAllowed(request.RedirectUri, client.RedirectUris))
             return OAuthValidationResult.Invalid("invalid_request", "Invalid redirect_uri.");
 
-        if (!options.IsRedirectHostAllowed(new Uri(request.RedirectUri)))
+        if (!client.IsAdministratorCreated && !options.IsRedirectHostAllowed(new Uri(request.RedirectUri)))
             return OAuthValidationResult.Invalid("invalid_request", RedirectHostNotAllowedDescription);
 
         if (!IsValidCodeChallenge(request.CodeChallenge) || !String.Equals(request.CodeChallengeMethod, CodeChallengeMethod, StringComparison.Ordinal))

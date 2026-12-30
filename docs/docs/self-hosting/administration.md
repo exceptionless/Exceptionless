@@ -125,8 +125,9 @@ Clients usually register themselves when someone connects an agent. To create on
 1. Select **New OAuth App**.
 2. Enter a **Name** and a **Client ID**.
 3. Enter the **Redirect URIs**, one per line. Each must match exactly, with no wildcards, and use HTTPS or HTTP on a
-   loopback address such as `localhost`. For an HTTPS host that isn't built in, also set
-   [`EX_OAuthServer__AllowedRedirectHosts__0`](/docs/self-hosting/configuration/#oauth-server-and-mcp).
+   loopback address such as `localhost`. Apps you create here can use any HTTPS host, so check that you trust it.
+   Self-registered clients are limited to [trusted hosts](/docs/self-hosting/configuration/#oauth-server-and-mcp), even
+   after you edit them.
 4. Choose the **Scopes**: **MCP**, **Projects**, **Stacks**, **Stacks Write**, **Events**, **Saved Views**, **Saved
    Views Write**, and **Offline Access**.
 5. Optionally add **Notes**, then select **Create App**.

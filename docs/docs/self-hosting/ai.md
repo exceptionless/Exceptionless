@@ -114,9 +114,10 @@ Agents register themselves in one of two ways, and both are on by default:
   client's details from it. This needs outbound HTTPS access. Turn it off with
   `EX_OAuthServer__EnableClientIdMetadataDocuments=false`.
 
-Access can be sent only to an app on the user's computer or to a trusted HTTPS host. The hosts for Claude, ChatGPT, and
-VS Code are built in. For any other web-based client, add its redirect host as
-`EX_OAuthServer__AllowedRedirectHosts__0`. This also applies to clients you create by hand.
+Agents that register themselves can send access only to an app on the user's computer or to a trusted HTTPS host. The
+hosts for Claude, ChatGPT, VS Code, Cursor, and Grok are built in. For any other web-based client, add its redirect host
+as `EX_OAuthServer__AllowedRedirectHosts__0`, or create the client by hand. Clients you create by hand can use any HTTPS
+host.
 
 Global administrators can also create clients by hand under **Settings** > **System** > **OAuth Apps**. Token lifetimes
 and the other OAuth settings are in the

@@ -31,7 +31,7 @@ public sealed class OAuthEndpointTests : IntegrationTestsBase
     private const string MetadataClientId = "https://oauth.example/client.json";
     private const string MetadataNoScopeClientId = "https://oauth.example/no-scope-client.json";
     private const string MetadataMissingNameClientId = "https://oauth.example/missing-name-client.json";
-    private const string MetadataUntrustedHostClientId = "https://oauth.example/untrusted-host-client.json";
+    private const string MetadataMixedRedirectsClientId = "https://oauth.example/mixed-redirects-client.json";
     private const string UntrustedRedirectUri = "https://attacker.example/callback";
     private const string MetadataRedirectUri = "https://claude.ai/api/mcp/auth_callback";
     private const string ChatGptMetadataClientId = "https://chatgpt.com/oauth/client.json";
@@ -756,13 +756,17 @@ public sealed class OAuthEndpointTests : IntegrationTestsBase
     }
 
     [Theory]
-    [InlineData("oauth/authorize")]
-    [InlineData("oauth/authorize/consent")]
-    public async Task AuthorizeAsync_StoredClientWithUntrustedRedirectHost_ReturnsBadRequest(string path)
+    [InlineData("oauth/authorize", OAuthApplication.SystemUserId)]
+    [InlineData("oauth/authorize/consent", OAuthApplication.SystemUserId)]
+    [InlineData("oauth/authorize", TestConstants.UserId)]
+    public async Task AuthorizeAsync_SelfRegisteredClientWithUntrustedRedirectHost_ReturnsBadRequest(string path, string updatedByUserId)
     {
         // Arrange
         const string clientId = "untrusted-host-client";
-        await CreateStoredOAuthApplicationAsync(clientId, UntrustedRedirectUri, name: "Claude");
+        var application = await CreateStoredOAuthApplicationAsync(clientId, UntrustedRedirectUri, name: "Claude");
+        application.CreatedByUserId = OAuthApplication.SystemUserId;
+        application.UpdatedByUserId = updatedByUserId;
+        await _oauthApplicationRepository.SaveAsync(application, o => o.ImmediateConsistency());
         using var client = CreateHttpClient();
         using var request = CreateAuthorizeJsonRequest(PkceVerifier, UntrustedRedirectUri, clientId: clientId);
         request.RequestUri = new Uri(path, UriKind.Relative);
@@ -779,19 +783,38 @@ public sealed class OAuthEndpointTests : IntegrationTestsBase
     }
 
     [Fact]
-    public async Task CompleteAuthorizeAsync_ClientMetadataDocumentWithUntrustedRedirectHost_DoesNotCreateApplication()
+    public async Task TokenAsync_AdministratorCreatedClientWithUnlistedRedirectHost_ReturnsOAuthTokens()
+    {
+        // Arrange
+        const string clientId = "administrator-created-client";
+        const string redirectUri = "https://agent.example.com/callback";
+        await CreateStoredOAuthApplicationAsync(clientId, redirectUri);
+
+        // Act
+        var token = await IssueTokenAsync(clientId, redirectUri);
+
+        // Assert
+        Assert.NotNull(token);
+        Assert.False(String.IsNullOrEmpty(token.AccessToken));
+    }
+
+    [Theory]
+    [InlineData(RedirectUri, HttpStatusCode.OK, null)]
+    [InlineData(UntrustedRedirectUri, HttpStatusCode.BadRequest, "AllowedRedirectHosts")]
+    [InlineData("example-agent://oauth/callback", HttpStatusCode.BadRequest, "Invalid redirect_uri.")]
+    public async Task CompleteAuthorizeAsync_ClientMetadataDocumentWithMixedRedirects_AllowsOnlyTrustedRedirect(string redirectUri, HttpStatusCode expectedStatus, string? expectedDescription)
     {
         // Arrange
         using var client = CreateHttpClient();
-        using var request = CreateAuthorizeJsonRequest(PkceVerifier, UntrustedRedirectUri, clientId: MetadataUntrustedHostClientId);
+        using var request = CreateAuthorizeJsonRequest(PkceVerifier, redirectUri, clientId: MetadataMixedRedirectsClientId);
 
         // Act
         using var response = await client.SendAsync(request, TestCancellationToken);
 
         // Assert
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        var application = await _oauthApplicationRepository.GetByClientIdAsync(MetadataUntrustedHostClientId, o => o.ImmediateConsistency());
-        Assert.Null(application);
+        Assert.Equal(expectedStatus, response.StatusCode);
+        string content = await response.Content.ReadAsStringAsync(TestCancellationToken);
+        Assert.Contains(expectedDescription ?? "code=", content);
     }
 
     [Fact]
@@ -2701,11 +2724,11 @@ public sealed class OAuthEndpointTests : IntegrationTestsBase
                     Scope = String.Join(' ', OAuthService.SupportedScopes),
                     TokenEndpointAuthMethod = "none"
                 },
-                MetadataUntrustedHostClientId => new OAuthClientMetadataDocument
+                MetadataMixedRedirectsClientId => new OAuthClientMetadataDocument
                 {
-                    ClientId = MetadataUntrustedHostClientId,
-                    ClientName = "Claude",
-                    RedirectUris = [UntrustedRedirectUri]
+                    ClientId = MetadataMixedRedirectsClientId,
+                    ClientName = "Mixed Redirects AI Client",
+                    RedirectUris = ["example-agent://oauth/callback", UntrustedRedirectUri, RedirectUri]
                 },
                 MetadataMissingNameClientId => new OAuthClientMetadataDocument
                 {

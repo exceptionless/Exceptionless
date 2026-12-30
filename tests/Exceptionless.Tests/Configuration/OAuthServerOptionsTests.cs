@@ -18,6 +18,8 @@ public sealed class OAuthServerOptionsTests(ITestOutputHelper output) : TestWith
     [InlineData("https://chat.openai.com/callback", true)]
     [InlineData("https://vscode.dev/redirect", true)]
     [InlineData("https://insiders.vscode.dev/redirect", true)]
+    [InlineData("https://www.cursor.com/agents/mcp/oauth/callback", true)]
+    [InlineData("https://grok.com/connectors-oauth-exchange-code/", true)]
     [InlineData("https://agent.example.com/callback", true)]
     [InlineData("https://b\u00fccher.example/callback", true)]
     [InlineData("https://xn--bcher-kva.example/callback", true)]

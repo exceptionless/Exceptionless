@@ -11,7 +11,10 @@ public class OAuthServerOptions
         "chatgpt.com",
         "chat.openai.com",
         "vscode.dev",
-        "insiders.vscode.dev"
+        "insiders.vscode.dev",
+        "cursor.com",
+        "www.cursor.com",
+        "grok.com"
     ];
 
     public TimeSpan AuthorizationCodeLifetime { get; internal set; } = TimeSpan.FromMinutes(5);
@@ -75,6 +78,7 @@ public record OAuthClientOptions
     public IReadOnlyCollection<string> RedirectUris { get; init; } = [];
     public IReadOnlyCollection<string> Scopes { get; init; } = [];
     public bool IsDisabled { get; init; }
+    public bool IsAdministratorCreated { get; init; }
 
     internal OAuthClientOptions Normalize()
     {
