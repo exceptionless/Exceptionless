@@ -1250,6 +1250,14 @@ export interface WebHook {
   created_utc: string;
 }
 
+export interface WebHookTestResult {
+  /**
+   * The HTTP status code the endpoint responded with, or null if it could not be reached or did not respond in time.
+   * @format int32
+   */
+  status_code?: null | number;
+}
+
 export interface WorkInProgressResult {
   workers: string[];
 }

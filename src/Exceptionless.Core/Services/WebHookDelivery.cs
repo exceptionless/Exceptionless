@@ -1,4 +1,7 @@
 using System.Diagnostics;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Exceptionless.Core.Plugins.WebHook;
 
 namespace Exceptionless.Core.Services;
 
@@ -7,6 +10,19 @@ public static class WebHookDelivery
     public const string HttpClientName = "WebHooks";
     public static readonly HttpRequestOptionsKey<bool> DeliveryRequest = new("Exceptionless.WebHookDelivery");
     public static DistributedContextPropagator ContextPropagator { get; } = new WebHookContextPropagator();
+
+    public static HttpRequestMessage CreateRequest(string url, object? data, JsonSerializerOptions jsonOptions, JsonSerializerOptions versionOneJsonOptions)
+    {
+        var options = data is VersionOnePlugin.VersionOneWebHookEvent or VersionOnePlugin.VersionOneWebHookStack ? versionOneJsonOptions : jsonOptions;
+        var request = new HttpRequestMessage(HttpMethod.Post, url)
+        {
+            Content = JsonContent.Create(data, options: options)
+        };
+
+        // Mark this request so shared HTTP instrumentation redacts webhook URLs only.
+        request.Options.Set(DeliveryRequest, true);
+        return request;
+    }
 
     public static void EnrichActivity(Activity activity, HttpRequestMessage request)
     {

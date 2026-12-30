@@ -3042,6 +3042,68 @@
         }
       }
     },
+    "/api/v2/webhooks/{id}/test": {
+      "post": {
+        "tags": [
+          "WebHook"
+        ],
+        "summary": "Send test",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The identifier of the web hook.",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-zA-Z\\d]{24,36}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The test was sent. The status code is null if the endpoint did not respond.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebHookTestResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The web hook never sends a payload for its URL and event types.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The web hook could not be found.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "426": {
+            "description": "The organization\u0027s plan does not include web hooks.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v2/webhooks/{ids}": {
       "delete": {
         "tags": [
@@ -16438,6 +16500,19 @@
           "created_utc": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "WebHookTestResult": {
+        "type": "object",
+        "properties": {
+          "status_code": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "The HTTP status code the endpoint responded with, or null if it could not be reached or did not respond in time.",
+            "format": "int32"
           }
         }
       },

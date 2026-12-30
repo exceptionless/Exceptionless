@@ -3257,6 +3257,21 @@
     "authenticationSchemes": []
   },
   {
+    "method": "POST",
+    "route": "/api/v2/webhooks/{id:objectid}/test",
+    "displayName": "HTTP: POST api/v2/webhooks/{id:objectid}/test",
+    "tags": [
+      "WebHook"
+    ],
+    "allowAnonymous": false,
+    "authorizationPolicies": [
+      "ClientPolicy",
+      "UserPolicy"
+    ],
+    "authorizationRoles": [],
+    "authenticationSchemes": []
+  },
+  {
     "method": "DELETE",
     "route": "/api/v2/webhooks/{ids:objectids}",
     "displayName": "HTTP: DELETE api/v2/webhooks/{ids:objectids}",
