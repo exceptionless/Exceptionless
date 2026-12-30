@@ -101,10 +101,12 @@ public static class RequestInfoExtensions
                 sb.Append(Uri.EscapeDataString(p.Key));
                 sb.Append('=');
             }
+
             if (p.Value is not null)
                 sb.Append(p.Value);
             sb.Append('&');
         }
+
         sb.Length--; // remove trailing &
 
         return sb.ToString();

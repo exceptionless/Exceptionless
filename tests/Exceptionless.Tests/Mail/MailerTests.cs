@@ -222,6 +222,20 @@ public sealed class MailerTests : TestWithServices
     }
 
     [Fact]
+    public async Task RenderAsync_WithUnregisteredTemplate_ThrowsWithTheTemplateName()
+    {
+        // Arrange
+        var renderer = GetService<IEmailTemplateRenderer>();
+
+        // Act
+        var exception = await Record.ExceptionAsync(async () => await renderer.RenderAsync(new UnregisteredEmail(), TestCancellationToken));
+
+        // Assert
+        Assert.IsType<NotSupportedException>(exception);
+        Assert.Contains(nameof(UnregisteredEmail), exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task SendEventNoticeAsync_WithSimpleError_RendersEventNotice()
     {
         // Arrange
@@ -1045,4 +1059,6 @@ public sealed class MailerTests : TestWithServices
             return ex;
         }
     }
+
+    private sealed record UnregisteredEmail() : EmailTemplate("Subject");
 }

@@ -159,6 +159,35 @@ public sealed class ApiKeyAuthenticationHandlerTests(ITestOutputHelper output) :
         oauthTokens.VerifyNoOtherCalls();
     }
 
+    [Fact]
+    public async Task AuthenticateAsync_InvalidAuthorizationHeader_FailsWithoutLoadingToken()
+    {
+        // Arrange
+        var tokens = new Mock<ITokenRepository>(MockBehavior.Strict);
+        var users = new Mock<IUserRepository>(MockBehavior.Strict);
+        var options = new Mock<IOptionsMonitor<ApiKeyAuthenticationOptions>>(MockBehavior.Strict);
+        options.Setup(monitor => monitor.Get(It.IsAny<string>())).Returns(new ApiKeyAuthenticationOptions());
+        var oauthTokens = new Mock<IOAuthTokenRepository>(MockBehavior.Strict);
+        var cache = GetService<ICacheClient>();
+        var authService = GetService<AuthService>();
+        var oauthService = GetService<OAuthService>();
+        var appOptions = GetService<AppOptions>();
+        var services = GetService<IServiceProvider>();
+        var handler = new ApiKeyAuthenticationHandler(tokens.Object, oauthTokens.Object, cache, authService, users.Object,
+            oauthService, appOptions, options.Object, TimeProvider, Log, UrlEncoder.Default);
+        var context = new DefaultHttpContext { RequestServices = services };
+        context.Request.Headers.Authorization = "not@valid token";
+        await handler.InitializeAsync(new AuthenticationScheme(ApiKeyAuthenticationOptions.ApiKeySchema, null, typeof(ApiKeyAuthenticationHandler)), context);
+
+        // Act
+        var result = await handler.AuthenticateAsync();
+
+        // Assert
+        Assert.Equal("Unable to parse header", result.Failure?.Message);
+        tokens.VerifyNoOtherCalls();
+        users.VerifyNoOtherCalls();
+    }
+
     [Theory]
     [InlineData(false, true, 5)]
     [InlineData(true, true, 15)]

@@ -202,11 +202,12 @@ public class EventPostsJob : QueueJobBase<EventPost>
         // A redelivered post does not say whether its events were already chosen, so store them.
         ep.SkipSampling |= entry.Attempts > 1;
 
-        int errorCount = 0;
+        var contexts = events.Select(ev => new EventContext(ev, organization, project, ep)).ToList();
         var eventsToRetry = new List<PersistentEvent>();
         try
         {
-            var contexts = await _eventPipeline.RunAsync(events, organization, project, ep);
+            // The pipeline records each result on its context, so the results are still available when it throws.
+            await _eventPipeline.RunAsync(contexts);
             if (!isInternalProject && isDebugLogLevelEnabled)
             {
                 using (_logger.BeginScope(new ExceptionlessState().Value(contexts.Count)))
@@ -229,12 +230,9 @@ public class EventPostsJob : QueueJobBase<EventPost>
                 if (ctx.Exception is MiniValidatorException)
                     continue;
 
-                errorCount++;
-                if (!isSingleEvent)
-                {
-                    // Put this single event back into the queue so we can retry it separately.
+                // Retrying a saved event would save it twice.
+                if (!ctx.IsSaved)
                     eventsToRetry.Add(ctx.Event);
-                }
             }
         }
         catch (Exception ex)
@@ -242,8 +240,8 @@ public class EventPostsJob : QueueJobBase<EventPost>
             if (!isInternalProject)
                 _logger.LogError(ex, "Error processing EventPost {QueueEntryId} {FilePath}: {Message}", entry.Id, payloadPath, ex.Message);
 
-            // Retries are new posts, so give them back the events that this post reserved.
-            await TryCompleteReservationAsync(project, entry.Id, 0, isInternalProject);
+            // Cancelled events are not retried, so discarded events must be counted here. Retrying a duplicate could save it instead of the original.
+            await TryRecordUsageAsync(organization, project, contexts, entry.Id, isInternalProject);
 
             if (ex is ArgumentException || ex is DocumentNotFoundException)
             {
@@ -251,15 +249,14 @@ public class EventPostsJob : QueueJobBase<EventPost>
                 return JobResult.Success;
             }
 
-            errorCount++;
-            if (!isSingleEvent)
-                eventsToRetry.AddRange(events);
+            eventsToRetry.AddRange(contexts.Where(c => !c.IsSaved && !c.IsCancelled).Select(c => c.Event));
         }
 
-        if (eventsToRetry.Count > 0)
+        // The queue retries a post with a single event. Other events are put back into the queue so each one is retried separately.
+        if (!isSingleEvent && eventsToRetry.Count > 0)
             await AppDiagnostics.PostsRetryTime.TimeAsync(() => RetryEventsAsync(eventsToRetry, ep, entry, project, isInternalProject));
 
-        if (isSingleEvent && errorCount > 0)
+        if (isSingleEvent && eventsToRetry.Count > 0)
             await AbandonEntryAsync(entry);
         else
             await CompleteEntryAsync(entry, ep, createdUtc);
@@ -316,7 +313,8 @@ public class EventPostsJob : QueueJobBase<EventPost>
     {
         try
         {
-            int processedEvents = contexts.Count(c => c.IsProcessed);
+            // A saved event is not retried when a later step fails, so it must be counted here.
+            int processedEvents = contexts.Count(c => c.IsProcessed || c.IsSaved);
             await TryCompleteReservationAsync(project, queueEntryId, processedEvents, isInternalProject);
 
             // increment the plan usage counters (note: OverageHandler already incremented usage by 1)

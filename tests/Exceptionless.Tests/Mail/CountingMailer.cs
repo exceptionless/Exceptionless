@@ -71,6 +71,7 @@ public class CountingMailer : IMailer
         {
             OrganizationNoticeCalls.Add(new OrganizationNoticeCall(user.Id, organization.Id, isOverMonthlyLimit, isOverHourlyLimit));
         }
+
         return Task.CompletedTask;
     }
 
