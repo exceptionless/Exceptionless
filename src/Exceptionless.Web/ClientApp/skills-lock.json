@@ -1,11 +1,12 @@
 {
-    "version": 1,
-    "skills": {
-        "emil-design-eng": {
-            "source": "emilkowalski/skill",
-            "sourceType": "github",
-            "skillPath": "skills/emil-design-eng/SKILL.md",
-            "computedHash": "41b0a4dc1a27164fe297845a6c6850a39e9242c42c9be999967fcee9df2c5974"
-        }
+  "skills": {
+    "emil-design-eng": {
+      "commit": "3ee2f065beba5b627beba0217d79d17b9c2a8423",
+      "computedHash": "cfc88d582afa9fc5bce16699a4f7c1cee1728e278cd433e6852f8164650e57ba",
+      "skillPath": "skills/emil-design-eng/SKILL.md",
+      "source": "emilkowalski/skill",
+      "sourceType": "github"
     }
+  },
+  "version": 2
 }

@@ -157,8 +157,10 @@ tests/                         # C# tests and HTTP samples
 
 ## Skill Maintenance
 
-- Update installer-managed skills by name through `npx skills`; preserve the selected names and installation scope instead of installing whole catalogs.
-- The root `dogfood` and `releasenotes` skills contain repository-specific policies despite their installer lock entries. Preserve those customizations; do not overwrite them with upstream versions. Release-note review and publication gates remain mandatory.
+- A skill listed in a `skills-lock.json` is third-party. Never edit its files, because the next update overwrites them. Put our rules in a first-party skill or an `AGENTS.md`, and say there where we differ. Treat a hand edit as a BLOCKER in reviews.
+- Before you add a rule to a skill, check both lock files (the root and `src/Exceptionless.Web/ClientApp`). For example, repository rules go in `backend-repositories`, not in `foundatio-repositories`.
+- Update third-party skills by name through `npx skills`; preserve the selected names and installation scope instead of installing whole catalogs. Read the diff, and check it against our rules and the package version we use. `npx skills check` reports local edits and available updates.
+- A skill that is not in a lock file is ours. Do not give it the name of an upstream skill. `dogfood` and `releasenotes` started as upstream skills but are now ours; do not install the upstream versions over them. Release-note review and publication gates remain mandatory.
 
 ## Serialization Architecture
 

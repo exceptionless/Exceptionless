@@ -42,6 +42,7 @@ Use focused verification while iterating. Do not run broad Svelte validation aft
 ## Applying Installed Skills
 
 - Repository conventions govern application changes when an upstream skill uses generic examples. Keep the existing operational UI, theme, and typography; an ordinary component change does not require a redesign.
+- Do not run the shadcn-svelte "Design Systems from DESIGN.md" workflow on this app. It rewrites the theme from `DESIGN.md`, but here `src/app.css` is the source and the root `DESIGN.md` describes it.
 - Run component CLI commands from this directory with `npx shadcn-svelte@latest`. Resolve imports through `components.json`; this app uses `#comp/ui/*`. The CLI writes `.js` specifiers, so rename them to the `.ts` files they import after adding a component. Use `@lucide/svelte` unless the app's configured icon library changes.
 - Import only installed components. Use existing `RadioGroup` or `Select` for options and `Card`, `Alert`, or other installed primitives for empty states; add `ToggleGroup`, `Empty`, or other registry components only when the requested design needs them.
 
