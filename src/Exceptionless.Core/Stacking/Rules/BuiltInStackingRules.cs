@@ -35,20 +35,31 @@ public sealed record StackingRuleSet
 /// text changes; its revision (a hash of the text) changes instead. A project saves <c>id@revision</c>, so it keeps its
 /// choice and can be told the rule changed. When a rule moves, is renamed or is removed, <c>renamed.txt</c> maps its old
 /// id to the new one (or to <c>removed</c>). A test fails when an id disappears without an entry.
+/// <para>
+/// A change to a released rule can move errors to new stacks. To let those take over the status of the old ones, copy the
+/// released version of each changed file to the same path under <c>Stacking/Rules/BuiltInPrevious</c>, and remove the copies
+/// from the release before. For a new rule set, add a file with only its title. The copies have no expiry, because
+/// self-hosted servers can update long after a release.
+/// </para>
 /// </remarks>
 public static class BuiltInStackingRules
 {
     private const string ResourcePrefix = "stacking-rules/";
+    private const string PreviousResourcePrefix = "stacking-rules-previous/";
     private const string RenamedResource = ResourcePrefix + "renamed.txt";
 
     /// <summary>The target in <c>renamed.txt</c> for a rule that no longer exists.</summary>
     public const string Removed = "removed";
 
-    private static readonly Lazy<IReadOnlyList<StackingRuleSet>> _all = new(Load);
+    private static readonly Lazy<IReadOnlyList<StackingRuleSet>> _all = new(() => Sort(Load(ResourcePrefix)));
+    private static readonly Lazy<IReadOnlyList<StackingRuleSet>> _previous = new(() => ApplyPrevious(All, Load(PreviousResourcePrefix)));
     private static readonly Lazy<IReadOnlyDictionary<string, string?>> _renamed = new(LoadRenamed);
 
     /// <summary>Every built-in rule set: each platform's framework sets by name, then its base set.</summary>
     public static IReadOnlyList<StackingRuleSet> All => _all.Value;
+
+    /// <summary>Every built-in rule set as it was before its last released change. Empty when no rule set changed.</summary>
+    public static IReadOnlyList<StackingRuleSet> Previous => _previous.Value;
 
     /// <summary>
     /// Ids of built-in rules and rule sets that changed, mapped to their current id, or to null for one that was removed.
@@ -142,17 +153,33 @@ public static class BuiltInStackingRules
         };
     }
 
-    private static IReadOnlyList<StackingRuleSet> Load()
+    /// <summary>The current rule sets, with the ones that changed replaced by their previous version. Empty when none changed.</summary>
+    internal static IReadOnlyList<StackingRuleSet> ApplyPrevious(IReadOnlyList<StackingRuleSet> current, IReadOnlyList<StackingRuleSet> previous)
+    {
+        if (previous.Count == 0)
+            return [];
+
+        var changedIds = previous.Select(s => s.Id).ToHashSet(StringComparer.Ordinal);
+        return Sort(current.Where(s => !changedIds.Contains(s.Id)).Concat(previous));
+    }
+
+    private static IReadOnlyList<StackingRuleSet> Sort(IEnumerable<StackingRuleSet> sets) => sets
+        .OrderBy(s => s.Platform, StringComparer.Ordinal)
+        .ThenBy(s => String.Equals(s.Name, StackingRuleSet.BaseName, StringComparison.Ordinal) ? 1 : 0)
+        .ThenBy(s => s.Name, StringComparer.Ordinal)
+        .ToList();
+
+    private static IReadOnlyList<StackingRuleSet> Load(string prefix)
     {
         var assembly = typeof(BuiltInStackingRules).Assembly;
         var sets = new List<StackingRuleSet>();
         foreach (string resource in assembly.GetManifestResourceNames())
         {
             string path = resource.Replace('\\', '/');
-            if (!path.StartsWith(ResourcePrefix, StringComparison.Ordinal) || !path.EndsWith(".rules", StringComparison.Ordinal))
+            if (!path.StartsWith(prefix, StringComparison.Ordinal) || !path.EndsWith(".rules", StringComparison.Ordinal))
                 continue;
 
-            var (platform, name) = ParseResourcePath(path);
+            var (platform, name) = ParseResourcePath(path, prefix);
             using var stream = assembly.GetManifestResourceStream(resource)!;
             using var reader = new StreamReader(stream);
             var errors = new List<string>();
@@ -163,20 +190,16 @@ public static class BuiltInStackingRules
             sets.Add(set);
         }
 
-        return sets
-            .OrderBy(s => s.Platform, StringComparer.Ordinal)
-            .ThenBy(s => String.Equals(s.Name, StackingRuleSet.BaseName, StringComparison.Ordinal) ? 1 : 0)
-            .ThenBy(s => s.Name, StringComparer.Ordinal)
-            .ToList();
+        return sets;
     }
 
     /// <summary>
     /// The platform and set name of a rule set file, <c>stacking-rules/platform/name.rules</c>. Throws for any other
     /// path, so a misplaced file fails at startup instead of its rules silently not applying.
     /// </summary>
-    internal static (string Platform, string Name) ParseResourcePath(string path)
+    internal static (string Platform, string Name) ParseResourcePath(string path, string prefix = ResourcePrefix)
     {
-        string[] parts = path[ResourcePrefix.Length..^".rules".Length].Split('/');
+        string[] parts = path[prefix.Length..^".rules".Length].Split('/');
         if (parts.Length != 2 || !parts.All(StackingRuleParser.IsValidName))
             throw new InvalidOperationException($"The built-in stacking rules in {path} must be at Stacking/Rules/BuiltIn/<platform>/<name>.rules, named with lowercase letters, digits and dashes.");
 

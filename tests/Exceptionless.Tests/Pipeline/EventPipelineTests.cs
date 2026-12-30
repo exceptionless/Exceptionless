@@ -16,6 +16,7 @@ using Exceptionless.Core.Queues.Models;
 using Exceptionless.Core.Repositories;
 using Exceptionless.Core.Repositories.Configuration;
 using Exceptionless.Core.Services;
+using Exceptionless.Core.Stacking;
 using Exceptionless.Core.Utility;
 using Exceptionless.DateTimeExtensions;
 using Exceptionless.Tests.Utility;
@@ -1127,7 +1128,8 @@ public sealed partial class EventPipelineTests : IntegrationTestsBase
         var options = GetService<AppOptions>();
         var lockProvider = GetService<ILockProvider>();
         var cache = GetService<ICacheClient>();
-        var action = new AssignToStackAction(repository.Object, formatting, publisher, options, lockProvider, cache, Log);
+        var signatureCalculator = GetService<StackSignatureCalculator>();
+        var action = new AssignToStackAction(repository.Object, formatting, publisher, options, lockProvider, cache, signatureCalculator, Log);
         var utcNow = TimeProvider.GetUtcNow();
         var firstEvent = _eventData.GenerateEvent(organizationId: organization.Id, projectId: project.Id, occurrenceDate: utcNow, generateTags: false, generateData: false, type: Event.KnownTypes.Log, source: source);
         var secondEvent = _eventData.GenerateEvent(organizationId: organization.Id, projectId: project.Id, occurrenceDate: utcNow, generateTags: false, generateData: false, type: Event.KnownTypes.Log, source: source);

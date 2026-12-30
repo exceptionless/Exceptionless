@@ -23,7 +23,7 @@ public static class StackExtensions
 
     /// <summary>
     /// Changes the status. A status change settles any notification that was waiting for a notifying environment, and replaces a status
-    /// taken over from a stack of an earlier stacking version, so every place that
+    /// taken over from a stack of an earlier stacking version or rule, so every place that
     /// changes a stack's status must use this instead of assigning <see cref="Stack.Status"/>.
     /// </summary>
     public static void SetStatus(this Stack stack, StackStatus status)

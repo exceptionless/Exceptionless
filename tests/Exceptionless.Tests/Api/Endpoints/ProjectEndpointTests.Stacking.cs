@@ -380,6 +380,59 @@ public sealed partial class ProjectEndpointTests
         Assert.Equal("Acme.Orders", project!.Data![StackSignatureCalculator.UserNamespacesKey]);
     }
 
+    [Theory]
+    [InlineData(StackSignatureCalculator.UserNamespacesKey, true)]
+    [InlineData("SomethingElse", false)]
+    public async Task SetProjectDataAsync_StackingSetting_KeepsThePreviousSettings(string key, bool expectKept)
+    {
+        // Arrange
+        var project = await _projectRepository.GetByIdAsync(SampleDataService.TEST_PROJECT_ID);
+        Assert.NotNull(project);
+        project.StackingVersion = StackingVersions.Platform;
+        project.Data ??= new DataDictionary();
+        project.Data[key] = "Acme.Orders";
+        await _projectRepository.SaveAsync(project, o => o.ImmediateConsistency());
+
+        // Act
+        await SendRequestAsync(r => r
+            .AsTestOrganizationUser()
+            .Post()
+            .AppendPaths("projects", SampleDataService.TEST_PROJECT_ID, "data")
+            .QueryString("key", key)
+            .Content(new ValueFromBody<string>("Acme.Web"))
+            .StatusCodeShouldBeOk());
+
+        // Assert
+        project = await _projectRepository.GetByIdAsync(SampleDataService.TEST_PROJECT_ID, o => o.Cache(false));
+        Assert.Equal("Acme.Web", project!.Data![key]);
+        Assert.Equal(expectKept ? ["Acme.Orders"] : [], (project.PreviousStackingSettings ?? []).Select(s => s.UserNamespaces));
+    }
+
+    [Fact]
+    public async Task DeleteProjectDataAsync_UserNamespaces_KeepsThePreviousSettings()
+    {
+        // Arrange
+        var project = await _projectRepository.GetByIdAsync(SampleDataService.TEST_PROJECT_ID);
+        Assert.NotNull(project);
+        project.StackingVersion = StackingVersions.Platform;
+        project.Data ??= new DataDictionary();
+        project.Data[StackSignatureCalculator.UserNamespacesKey] = "Acme.Orders";
+        await _projectRepository.SaveAsync(project, o => o.ImmediateConsistency());
+
+        // Act
+        await SendRequestAsync(r => r
+            .AsTestOrganizationUser()
+            .Delete()
+            .AppendPaths("projects", SampleDataService.TEST_PROJECT_ID, "data")
+            .QueryString("key", StackSignatureCalculator.UserNamespacesKey)
+            .StatusCodeShouldBeOk());
+
+        // Assert
+        project = await _projectRepository.GetByIdAsync(SampleDataService.TEST_PROJECT_ID, o => o.Cache(false));
+        Assert.False(project!.Data!.ContainsKey(StackSignatureCalculator.UserNamespacesKey));
+        Assert.Equal("Acme.Orders", Assert.Single(project.PreviousStackingSettings!).UserNamespaces);
+    }
+
     [Fact]
     public async Task TestStackingRulesAsync_DraftRules_ReportsStacksAndRuleHitsWithoutSaving()
     {

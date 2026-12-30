@@ -249,6 +249,8 @@ if (ctx._source.environments != null && ctx._source.environments.removeIf(enviro
         ArgumentNullException.ThrowIfNull(project);
 
         var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
+        var previousSettings = project.GetStackingSettings(utcNow);
+        bool isVersionChange = false;
         var changes = new Dictionary<string, object?>();
         if (version is { } newVersion && newVersion != project.GetStackingVersion())
         {
@@ -256,6 +258,7 @@ if (ctx._source.environments != null && ctx._source.environments.removeIf(enviro
             project.StackingVersionChangedUtc = utcNow;
             changes["stacking_version"] = newVersion;
             changes["stacking_version_changed_utc"] = utcNow;
+            isVersionChange = true;
         }
 
         if (rules is not null)
@@ -281,6 +284,9 @@ if (ctx._source.environments != null && ctx._source.environments.removeIf(enviro
 
         if (changes.Count is 0)
             return Task.FromResult(false);
+
+        if (!isVersionChange && project.KeepPreviousStackingSettings(previousSettings))
+            changes[InferField(p => p.PreviousStackingSettings)] = project.PreviousStackingSettings;
 
         changes["updated_utc"] = utcNow;
         return PatchSettingsAsync(project, new PartialPatch(changes));

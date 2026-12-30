@@ -407,8 +407,10 @@ public class ProjectHandler(
         if (project is null)
             return Result.NotFound("Project not found.");
 
+        var previousSettings = project.GetStackingSettings(timeProvider.GetUtcNow().UtcDateTime);
         project.Data ??= new DataDictionary();
         project.Data[message.Key.Trim()] = message.Value.Value.Trim();
+        project.KeepPreviousStackingSettings(previousSettings);
         await repository.SaveAsync(project, o => o.Cache());
 
         return Result.Success();
@@ -423,8 +425,12 @@ public class ProjectHandler(
         if (project is null)
             return Result.NotFound("Project not found.");
 
+        var previousSettings = project.GetStackingSettings(timeProvider.GetUtcNow().UtcDateTime);
         if (project.Data is not null && project.Data.Remove(message.Key.Trim()))
+        {
+            project.KeepPreviousStackingSettings(previousSettings);
             await repository.SaveAsync(project, o => o.Cache());
+        }
 
         return Result.Success();
     }

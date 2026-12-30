@@ -107,6 +107,12 @@ public class Project : IOwnedByOrganizationWithIdentity, IData, IHaveDates, ISup
     public List<string>? DisabledStackingRules { get; set; }
 
     /// <summary>
+    /// The stacking settings the project used before its latest changes, newest first, so an error that starts a new stack
+    /// because of a change keeps the status of its old one.
+    /// </summary>
+    public List<PreviousStackingSettings>? PreviousStackingSettings { get; set; }
+
+    /// <summary>
     /// The tick count that represents the next time the daily summary job should run. This time is set to midnight of the
     /// projects local time.
     /// </summary>

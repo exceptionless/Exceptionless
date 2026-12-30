@@ -18,12 +18,14 @@ public sealed class StackSignatureCalculator
 
     private readonly StackingEngine _engine;
     private readonly ITextSerializer _serializer;
+    private readonly TimeProvider _timeProvider;
     private readonly ILogger _logger;
 
-    public StackSignatureCalculator(StackingEngine engine, ITextSerializer serializer, ILogger<StackSignatureCalculator> logger)
+    public StackSignatureCalculator(StackingEngine engine, ITextSerializer serializer, TimeProvider timeProvider, ILogger<StackSignatureCalculator> logger)
     {
         _engine = engine;
         _serializer = serializer;
+        _timeProvider = timeProvider;
         _logger = logger;
     }
 
@@ -35,6 +37,9 @@ public sealed class StackSignatureCalculator
     /// <param name="settings">The project's stacking settings.</param>
     /// <param name="matchedRules">When set, collects the ids of the stacking rules that matched.</param>
     public string? GetErrorSignatureHash(PersistentEvent ev, int version, StackingSettings settings, ICollection<string>? matchedRules = null)
+        => GetErrorSignatureHash(_engine, ev, version, settings, matchedRules);
+
+    private string? GetErrorSignatureHash(StackingEngine engine, PersistentEvent ev, int version, StackingSettings settings, ICollection<string>? matchedRules)
     {
         var simpleError = ev.GetSimpleError(_serializer, _logger);
         var error = Copy(ev.GetError(_serializer, _logger));
@@ -44,7 +49,7 @@ public sealed class StackSignatureCalculator
         {
             // Like ingestion with this version: raw traces on an @error are parsed, @simple_error is used as it is.
             if (error is not null)
-                _engine.ParseRawStackTraces(error, _engine.DetectPlatform(error, version, userAgent), version);
+                engine.ParseRawStackTraces(error, engine.DetectPlatform(error, version, userAgent), version);
 
             var signature = error is not null
                 ? LegacyStackSignature.GetErrorSignature(error, _serializer, settings.UserNamespaces, settings.CommonMethods, flagSignatureTarget: false)
@@ -65,10 +70,10 @@ public sealed class StackSignatureCalculator
         if (error is null)
             return null;
 
-        var platform = _engine.DetectPlatform(error, version, userAgent);
-        _engine.ParseRawStackTraces(error, platform, version);
+        var platform = engine.DetectPlatform(error, version, userAgent);
+        engine.ParseRawStackTraces(error, platform, version);
         var options = settings.ToOptions(version, platform.Name, ev.GetSubmissionMethod(), ev.Message, flagSignatureTarget: false) with { MatchedRules = matchedRules };
-        return _engine.GetSignature(error, options)?.Hash;
+        return engine.GetSignature(error, options)?.Hash;
     }
 
     /// <summary>The distinct hashes the event's error had with each stacking version before the project's, newest first.</summary>
@@ -84,6 +89,62 @@ public sealed class StackSignatureCalculator
         }
 
         return hashes;
+    }
+
+    /// <summary>
+    /// The distinct hashes an error or log message had with the same stacking version, before the project's stacking settings
+    /// or the built-in rules last changed, newest first. Leaves out <paramref name="currentHash"/>, so it's empty when the
+    /// changes didn't affect the event. Reads the event as it's stored, so it can run after the event plugins.
+    /// </summary>
+    public IReadOnlyList<string> GetReplacedSignatureHashes(PersistentEvent ev, Organization? organization, Project project, string currentHash)
+    {
+        ArgumentNullException.ThrowIfNull(ev);
+        ArgumentNullException.ThrowIfNull(project);
+        ArgumentException.ThrowIfNullOrEmpty(currentHash);
+
+        int version = project.GetStackingVersion();
+        if (version < StackingVersions.Platform || !(ev.IsError() || ev.IsLog()) || ev.Data?.ContainsKey(Event.KnownDataKeys.ManualStackingInfo) == true)
+            return [];
+
+        var current = GetSettings(organization, project);
+        var previous = project.GetPreviousStackingSettings(_timeProvider.GetUtcNow().UtcDateTime)
+            .Select(p => current with
+            {
+                Rules = p.Rules,
+                DisabledRules = p.DisabledRules,
+                UserNamespaces = p.UserNamespaces ?? GetString(organization?.Data, UserNamespacesKey)
+            })
+            .ToList();
+        if (previous.Count == 0 && _engine.Previous is null)
+            return [];
+
+        var hashes = new List<string>();
+        if (_engine.Previous is not null)
+            AddHash(_engine.Previous, current);
+
+        foreach (var settings in previous)
+        {
+            AddHash(_engine, settings);
+            if (_engine.Previous is not null)
+                AddHash(_engine.Previous, settings);
+        }
+
+        return hashes;
+
+        void AddHash(StackingEngine engine, StackingSettings settings)
+        {
+            string? hash = ev.IsLog() ? GetLogSignatureHash(engine, ev, version, settings) : GetErrorSignatureHash(engine, ev, version, settings, matchedRules: null);
+            if (hash is not null && !String.Equals(hash, currentHash, StringComparison.Ordinal) && !hashes.Contains(hash))
+                hashes.Add(hash);
+        }
+    }
+
+    private static string GetLogSignatureHash(StackingEngine engine, PersistentEvent ev, int version, StackingSettings settings)
+    {
+        // Like ingestion, which doesn't use User Namespaces for logs and hashes the values alone when there is only a type and source.
+        var options = (settings with { UserNamespaces = null }).ToOptions(version, null, ev.GetSubmissionMethod(), ev.Message, flagSignatureTarget: false);
+        var data = engine.GetLogSignature(ev.Source, ev.GetLevel(), ev.Message, options);
+        return data.Any(d => d.Key is not ("Type" or "Source")) ? StackingResult.ComputeHash(data) : data.Select(d => d.Value).ToSHA1();
     }
 
     /// <summary>The platform the event's error stacks with, or null when it has no error.</summary>
@@ -106,16 +167,13 @@ public sealed class StackSignatureCalculator
     /// </summary>
     public static StackingSettings GetSettings(Organization? organization, Project project)
     {
-        return new StackingSettings(GetString(UserNamespacesKey), GetString(CommonMethodsKey), project.StackingRules, project.DisabledStackingRules);
+        return new StackingSettings(GetSetting(UserNamespacesKey), GetSetting(CommonMethodsKey), project.StackingRules, project.DisabledStackingRules);
 
-        string? GetString(string key)
-        {
-            if (project.Data is not null && project.Data.TryGetValue(key, out object? value))
-                return value?.ToString();
-
-            return organization?.Data is not null && organization.Data.TryGetValue(key, out value) ? value?.ToString() : null;
-        }
+        string? GetSetting(string key) => project.Data?.ContainsKey(key) == true ? GetString(project.Data, key) : GetString(organization?.Data, key);
     }
+
+    private static string? GetString(DataDictionary? data, string key)
+        => data is not null && data.TryGetValue(key, out object? value) ? value?.ToString() : null;
 }
 
 /// <summary>
