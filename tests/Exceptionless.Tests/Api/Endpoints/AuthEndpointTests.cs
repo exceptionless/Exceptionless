@@ -761,6 +761,23 @@ public class AuthEndpointTests : IntegrationTestsBase
     }
 
     [Fact]
+    public async Task GitHubAsync_WithInvalidInviteAndAccountCreationEnabled_CreatesUserWithoutOrganization()
+    {
+        // Arrange
+        const string code = "github-invalid-invite-user";
+        string inviteToken = StringExtensions.GetNewToken();
+
+        // Act
+        var result = await SendExternalLoginAsync("github", code, inviteToken);
+
+        // Assert
+        await AssertExternalLoginAsync(result, "github", code);
+        var user = await _userRepository.GetByEmailAddressAsync(TestOAuthProviderClient.GetEmailAddress(code));
+        Assert.NotNull(user);
+        Assert.Empty(user.OrganizationIds);
+    }
+
+    [Fact]
     public async Task GitHubAsync_WithInvalidInviteAndAccountCreationDisabled_IsForbidden()
     {
         // Arrange
@@ -1380,6 +1397,7 @@ public class AuthEndpointTests : IntegrationTestsBase
                 TestCancellationToken);
             Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
         }
+
         var credentials = new Login { Email = SampleDataService.TEST_USER_EMAIL, Password = SampleDataService.TEST_USER_PASSWORD };
 
         // Act
@@ -1728,6 +1746,7 @@ public class AuthEndpointTests : IntegrationTestsBase
             Assert.NotNull(loginAttempt);
             await authService.RecordLoginFailureAsync(loginAttempt);
         }
+
         using var client = _server.CreateClient();
 
         // Act

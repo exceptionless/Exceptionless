@@ -185,6 +185,7 @@ public class OrganizationRepository : RepositoryBase<Organization>, IOrganizatio
                     yearlyTotalPaid += activePrice;
                 }
             }
+
             hasNextPage = await page.NextPageAsync();
         } while (hasNextPage);
 

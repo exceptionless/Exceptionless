@@ -78,6 +78,7 @@ public sealed partial class AssistantService(
                 cancellationToken);
             conversationState = await RemoveToolResultsFromMissingProjectsAsync(conversationState, request.OrganizationId);
         }
+
         var pendingConfirmations = conversationState?.PendingConfirmations.ToList() ?? [];
 
         // Visible conversation text comes from the browser. Tool results are loaded only from the
@@ -169,6 +170,7 @@ public sealed partial class AssistantService(
                         receivedDone = true;
                         continue;
                     }
+
                     if (payload.Length == 0)
                         continue;
 
@@ -539,6 +541,7 @@ public sealed partial class AssistantService(
                 // Proxy/HTML errors still retain their HTTP status and correlation IDs.
             }
         }
+
         throw new AssistantProviderException($"The AI provider returned status {(int)response.StatusCode}.") { FailureCode = "provider_http_error" };
     }
 
