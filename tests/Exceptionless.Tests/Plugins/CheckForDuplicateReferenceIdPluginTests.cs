@@ -1,6 +1,5 @@
 using Exceptionless.Core;
 using Exceptionless.Core.Models;
-using Exceptionless.Core.Pipeline;
 using Exceptionless.Core.Plugins.EventProcessor;
 using Foundatio.Caching;
 using Foundatio.Repositories.Utility;
@@ -46,23 +45,24 @@ public sealed class CheckForDuplicateReferenceIdPluginTests : TestWithServices
     }
 
     [Theory]
-    [InlineData(null)]
-    [InlineData("")]
-    [InlineData(" ")]
-    [InlineData(TruncateFieldsAction.InvalidReferenceId)]
-    public async Task EventProcessingAsync_ReferenceIdIsNotUnique_KeepsBothEvents(string? referenceId)
+    [InlineData(null, false)]
+    [InlineData("", false)]
+    [InlineData(" ", false)]
+    [InlineData("invalid-reference-id", false)]
+    public async Task EventProcessingAsync_ReferenceIdDoesNotIdentifyEvent_ChecksForDuplicate(string? referenceId, bool expectedDuplicate)
     {
         // Arrange
-        EventContext[] contexts = [CreateContext(referenceId), CreateContext(referenceId)];
+        var first = CreateContext(referenceId);
+        var repeated = CreateContext(referenceId);
 
         // Act
-        foreach (var context in contexts)
-            await _plugin.EventProcessingAsync(context);
-        await _plugin.EventBatchProcessedAsync(contexts);
+        await _plugin.EventProcessingAsync(first);
+        await _plugin.EventBatchProcessedAsync([first]);
+        await _plugin.EventProcessingAsync(repeated);
 
         // Assert
-        Assert.All(contexts, c => Assert.False(c.IsCancelled));
-        Assert.Equal(0, _cache.Count);
+        Assert.False(first.IsCancelled);
+        Assert.Equal(expectedDuplicate, repeated.IsCancelled);
     }
 
     [Theory]
