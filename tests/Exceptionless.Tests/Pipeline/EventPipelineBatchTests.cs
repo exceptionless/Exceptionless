@@ -18,8 +18,7 @@ public sealed class EventPipelineBatchTests : TestWithServices
     {
         var services = GetService<IServiceProvider>();
         var options = GetService<AppOptions>();
-        var pluginManager = GetService<EventPluginManager>();
-        _pipeline = new PipelineWithoutActions(pluginManager, services, options, Log);
+        _pipeline = new PipelineWithoutActions(services, options, Log);
     }
 
     [Fact]
@@ -90,8 +89,8 @@ public sealed class EventPipelineBatchTests : TestWithServices
         Assert.All(contexts, c => Assert.Equal(("Organization.Save", "Project"), (c.GetProperty<string>("CommonMethods"), c.GetProperty<string>("UserNamespaces"))));
     }
 
-    private sealed class PipelineWithoutActions(EventPluginManager pluginManager, IServiceProvider services, AppOptions options, ILoggerFactory loggerFactory)
-        : EventPipeline(pluginManager, services, options, loggerFactory)
+    private sealed class PipelineWithoutActions(IServiceProvider services, AppOptions options, ILoggerFactory loggerFactory)
+        : EventPipeline(services, options, loggerFactory)
     {
         protected override IList<Type> GetActionTypes() => [];
     }

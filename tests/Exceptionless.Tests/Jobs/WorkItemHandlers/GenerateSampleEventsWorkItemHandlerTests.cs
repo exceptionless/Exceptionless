@@ -88,7 +88,7 @@ public class GenerateSampleEventsWorkItemHandlerTests(ITestOutputHelper output) 
     }
 
     private sealed class RecordingEventPipeline(IServiceProvider services, ILoggerFactory loggerFactory, Action afterBatch)
-        : EventPipeline(null!, services, new AppOptions(), loggerFactory)
+        : EventPipeline(services, new AppOptions(), loggerFactory)
     {
         public int Processed { get; private set; }
 

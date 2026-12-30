@@ -56,19 +56,46 @@ public abstract class PipelineBase<TContext, TAction> where TAction : class, IPi
     {
         PipelineRunning(contexts);
 
-        foreach (var action in _actions)
+        try
         {
-            string metricName = String.Concat(_metricPrefix, action.Name.ToLower());
-            var contextsToProcess = contexts.Where(c => c.IsCancelled == false && !c.HasError).ToList();
-            await AppDiagnostics.TimeAsync(() => action.ProcessBatchAsync(contextsToProcess), metricName);
-            if (contextsToProcess.All(c => c.IsCancelled || c.HasError))
-                break;
+            foreach (var action in _actions)
+            {
+                string metricName = String.Concat(_metricPrefix, action.Name.ToLower());
+                var contextsToProcess = contexts.Where(c => c.IsCancelled == false && !c.HasError).ToList();
+                await AppDiagnostics.TimeAsync(() => action.ProcessBatchAsync(contextsToProcess), metricName);
+                if (contextsToProcess.All(c => c.IsCancelled || c.HasError))
+                    break;
+            }
+
+            contexts.ForEach(c => c.IsProcessed = c.IsCancelled == false && c.HasError == false);
+        }
+        finally
+        {
+            await ProcessFailedAsync(contexts.Where(c => !c.IsProcessed && !c.IsCancelled).ToList());
         }
 
-        contexts.ForEach(c => c.IsProcessed = c.IsCancelled == false && c.HasError == false);
         PipelineCompleted(contexts);
 
         return contexts;
+    }
+
+    private async Task ProcessFailedAsync(ICollection<TContext> failedContexts)
+    {
+        if (failedContexts.Count is 0)
+            return;
+
+        foreach (var action in _actions)
+        {
+            try
+            {
+                await action.ProcessFailedBatchAsync(failedContexts);
+            }
+            catch (Exception ex)
+            {
+                // Do not hide the original error of the pipeline.
+                _logger.LogError(ex, "Error processing failed batch in action {ActionName}: {Message}", action.Name, ex.Message);
+            }
+        }
     }
 
     /// <summary>

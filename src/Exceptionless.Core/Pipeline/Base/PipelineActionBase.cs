@@ -20,6 +20,12 @@ public interface IPipelineAction<TContext> where TContext : IPipelineContext
     Task ProcessBatchAsync(ICollection<TContext> contexts);
 
     /// <summary>
+    /// Called after the pipeline ends, even if it throws, with the contexts that failed. Use it to undo work done by this action.
+    /// </summary>
+    /// <param name="contexts">The contexts that failed. Cancelled contexts are not included.</param>
+    Task ProcessFailedBatchAsync(ICollection<TContext> contexts);
+
+    /// <summary>
     /// Handle exceptions thrown by this action.
     /// </summary>
     /// <param name="exception">The exception that occurred while processing the action.</param>
@@ -86,6 +92,11 @@ public abstract class PipelineActionBase<TContext> : IPipelineAction<TContext> w
                     ctx.SetError(ex.Message, ex);
             }
         }
+    }
+
+    public virtual Task ProcessFailedBatchAsync(ICollection<TContext> contexts)
+    {
+        return Task.CompletedTask;
     }
 
     /// <summary>
