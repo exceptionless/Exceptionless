@@ -11,6 +11,7 @@ The normal build targets a roughly **10-minute critical path**. Track elapsed wo
 - Frontend CI runs `build/update-config.test.mjs` against the real configuration writer and container entrypoints. Process stubs check configuration failures, argument preservation, and app process replacement without starting containers. CSP input cases use fast unit tests, with a representative HTTP response-header test covering integration.
 - Browser: six isolated Aspire applications run Playwright's native `--shard=N/6` with `fullyParallel` enabled for sharding. Each runner uses **one worker** because scenarios can change the shared administrator's preferences. This splits large spec files without introducing concurrent mutations of that user. Shard IDs are included in generated data names.
 - Frontend unit/component tests actually execute in `test-client`, with two Vitest workers to bound memory. Previously the workflow only echoed the command.
+- Pull requests skip jobs that their files can't affect. `changed-jobs.js` holds the rules, and a file without a rule runs every job. Pushes to `main`, tags, and previews always run every job. When a test starts to read a file outside its own project, add a rule for that file.
 - `test-api` and `test-e2e` remain the required checks. They depend on every shard, reject missing/duplicate/inconsistent results, and fail if any shard fails, is cancelled, or is skipped. `fail-fast: false` retains diagnostics from the other shards.
 - .NET coverage is merged as a union with ReportGenerator before publishing the existing coverage summary. Browser blob reports are merged into one HTML/JSON/JUnit report. Per-shard TRX, CTRF JSON, JUnit, failure traces/screenshots, and Aspire logs remain downloadable for 14 days.
 - E2E startup lets Aspire build its referenced applications once. The former Release solution build was unused by Aspire's Debug startup and also built the unused .NET test assembly.
@@ -47,7 +48,7 @@ Example local commands from the repository root (PowerShell):
 ```powershell
 dotnet build Exceptionless.slnx --configuration Release
 node tests/ci/backend-shards.js run --index 1 --count 4 --output "$env:TEMP/api-shard-1" --coverage
-node --test tests/ci/shards.test.js
+node --test tests/ci/changed-jobs.test.js tests/ci/shards.test.js
 ```
 
 Run local .NET shards **sequentially**: separate test processes on one host reuse test index scopes. Hosted shards are isolated machines. To validate or rebalance from downloaded artifacts:
