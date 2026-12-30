@@ -35,7 +35,7 @@ Keep domain behavior in Core: Web and Job consume Core, while Insulation supplie
 - Follow the cache key rule in the root `AGENTS.md`. A repository's `Cache` already adds the entity name, so `Project:{id}:{kind}` in `StackRepository` is stored as `Stack:Project:{id}:{kind}`. Do not rename an existing key only to match the rule: during a deploy, old and new processes would use different entries, which matters for counters, throttles, and claims.
 - Do not add code only to handle what an older version left in a short-lived cache entry. The entry expires on its own.
 - Start independent I/O as early as possible and finish with one `Task.WhenAll`. Work that only builds the next request can run while the first one is in flight.
-- Validate arguments first with `ArgumentException.ThrowIf...` helpers, followed by a blank line. Put every other `throw` on its own line in an `if`, not inside an expression.
+- Validate arguments first with `ArgumentException.ThrowIf...` helpers, followed by a blank line. Do not `throw` inside a ternary (`a ? b : throw ...`); use an `if` with the `throw` on its own line. `?? throw` and a `throw` in a switch expression are fine.
 - Pass the domain object a method needs, such as the `Project`, instead of a wider object like a queue entry. Do not expose types of a third-party SDK from our interfaces; return a small record of our own.
 - Return `ReadOnlyDictionary<TKey, TValue>.Empty` or `[]` for an empty result instead of a new collection.
 - Queue consumers commonly derive from `QueueJobBase<T>`; scheduled jobs use bases such as `JobWithLockBase` and `[Job]` scheduling attributes. Preserve lock, completion, abandonment, and cancellation behavior when modifying a job. Invalid input should not enter an endless retry cycle.
