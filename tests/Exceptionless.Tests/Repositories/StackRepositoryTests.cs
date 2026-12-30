@@ -178,6 +178,41 @@ public sealed class StackRepositoryTests : IntegrationTestsBase
         Assert.Null(secondResult);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task GetStackBySignatureHashAsync_DeletedStackWasCachedAgain_ReturnsNullAfterCacheExpires(bool softDelete)
+    {
+        // Arrange
+        var stack = await _repository.AddAsync(_stackData.GenerateStack(projectId: TestConstants.ProjectId, organizationId: TestConstants.OrganizationId), o => o.Cache());
+        string cacheKey = StackRepository.GetStackSignatureCacheKey(stack);
+        var cachedBySignature = await _stackCache.GetAsync<ICollection<FindHit<Stack>>>(cacheKey);
+        var cachedById = await _stackCache.GetAsync<ICollection<FindHit<Stack>>>(stack.Id);
+        var expiresIn = await _stackCache.GetExpirationAsync(cacheKey);
+        if (softDelete)
+            await _repository.SoftDeleteAsync([stack]);
+        else
+            await _repository.RemoveAsync(stack);
+
+        // Same as another worker that read the stack before it was deleted and caches its result last.
+        TimeProvider.Advance(TimeSpan.FromSeconds(30));
+        await _stackCache.SetAsync(cacheKey, cachedBySignature.Value, expiresIn);
+        await _stackCache.SetAsync(stack.Id, cachedById.Value, expiresIn);
+
+        // The entry with the id of the new stack still exists at this time.
+        TimeProvider.Advance(expiresIn!.Value + TimeSpan.FromSeconds(1));
+        bool isNewStackIdCached = await _stackCache.ExistsAsync($"{cacheKey}:new-stack-id");
+
+        // Act
+        var result = await _repository.GetStackBySignatureHashAsync(stack.ProjectId, stack.SignatureHash);
+
+        // Assert
+        Assert.True(cachedBySignature.HasValue);
+        Assert.True(cachedById.HasValue);
+        Assert.True(isNewStackIdCached);
+        Assert.Null(result);
+    }
+
     [Fact]
     public async Task GetStackBySignatureHashAsync_SignatureOfAnotherProject_ReturnsNull()
     {
