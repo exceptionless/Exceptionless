@@ -1,5 +1,6 @@
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Repositories.Configuration;
+using Exceptionless.Core.Seed;
 using Exceptionless.Core.Validation;
 using Foundatio.Repositories;
 using Foundatio.Repositories.Models;
@@ -40,6 +41,38 @@ public class SavedViewRepository : RepositoryOwnedByOrganization<SavedView>, ISa
             .FieldOr(g => g
                 .FieldEmpty(e => e.UserId!)
                 .FieldEquals(e => e.UserId!, userId)), options);
+    }
+
+    public Task<IReadOnlyCollection<SavedView>> GetSystemPredefinedAsync()
+    {
+        return FindAllAsync(q => q
+            .Organization(PredefinedSavedViewsDataSeed.SystemOrganizationId)
+            .FieldEmpty(e => e.UserId!)
+            .SortAscending(e => e.ViewType)
+            .SortAscending(e => e.Name));
+    }
+
+    public Task<IReadOnlyCollection<SavedView>> GetSystemPredefinedAsync(string viewType)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(viewType);
+
+        return FindAllAsync(q => q
+            .Organization(PredefinedSavedViewsDataSeed.SystemOrganizationId)
+            .FieldEquals(e => e.ViewType, viewType)
+            .FieldEmpty(e => e.UserId!)
+            .SortAscending(e => e.Name));
+    }
+
+    private async Task<IReadOnlyCollection<SavedView>> FindAllAsync(RepositoryQueryDescriptor<SavedView> query)
+    {
+        var savedViews = new List<SavedView>();
+        var results = await FindAsync(query, o => o.SearchAfterPaging().PageLimit(100));
+        do
+        {
+            savedViews.AddRange(results.Documents);
+        } while (await results.NextPageAsync());
+
+        return savedViews;
     }
 
     public Task<FindResults<SavedView>> GetPredefinedForForceUpdateAsync(

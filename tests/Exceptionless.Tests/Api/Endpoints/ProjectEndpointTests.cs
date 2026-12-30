@@ -363,6 +363,25 @@ public sealed partial class ProjectEndpointTests : IntegrationTestsBase
     }
 
     [Fact]
+    public async Task GetByOrganizationAsync_FilterWithoutMatch_ReturnsEmpty()
+    {
+        // Arrange
+        const string filter = "name:does-not-exist";
+
+        // Act
+        var projects = await SendRequestAsAsync<List<ViewProject>>(r => r
+            .AsTestOrganizationUser()
+            .AppendPaths("organizations", SampleDataService.TEST_ORG_ID, "projects")
+            .QueryString("filter", filter)
+            .StatusCodeShouldBeOk()
+        );
+
+        // Assert
+        Assert.NotNull(projects);
+        Assert.Empty(projects);
+    }
+
+    [Fact]
     public Task GetByOrganizationAsync_InvalidOrganization_ReturnsNotFound()
     {
         return SendRequestAsync(r => r
@@ -1810,6 +1829,60 @@ public sealed partial class ProjectEndpointTests : IntegrationTestsBase
         Assert.False(projectAfter.NotificationSettings.ContainsKey(TestConstants.UserId));
     }
 
+    [Theory]
+    [InlineData("PUT")]
+    [InlineData("POST")]
+    public async Task SetNotificationSettingsAsync_EmptyBody_RemovesSettings(string method)
+    {
+        // Arrange
+        var project = await _projectRepository.GetByIdAsync(SampleDataService.TEST_PROJECT_ID);
+        project!.NotificationSettings[TestConstants.UserId] = new NotificationSettings { ReportNewErrors = true };
+        await _projectRepository.SaveAsync(project, o => o.ImmediateConsistency().Cache());
+
+        // Act
+        await SendRequestAsync(r => r
+            .AsGlobalAdminUser()
+            .Method(new HttpMethod(method))
+            .AppendPaths("users", TestConstants.UserId, "projects", SampleDataService.TEST_PROJECT_ID, "notifications")
+            .StatusCodeShouldBeOk());
+
+        // Assert
+        project = await _projectRepository.GetByIdAsync(SampleDataService.TEST_PROJECT_ID);
+        Assert.False(project!.NotificationSettings.ContainsKey(TestConstants.UserId));
+    }
+
+    [Theory]
+    [InlineData("GET", true)]
+    [InlineData("PUT", true)]
+    [InlineData("POST", true)]
+    [InlineData("DELETE", true)]
+    [InlineData("GET", false)]
+    [InlineData("PUT", false)]
+    [InlineData("POST", false)]
+    [InlineData("DELETE", false)]
+    public async Task NotificationSettingsAsync_AsAnotherUser_ReturnsNotFoundAndKeepsTheSettings(string method, bool isSameOrganization)
+    {
+        // Arrange
+        var project = await _projectRepository.GetByIdAsync(SampleDataService.TEST_PROJECT_ID);
+        project!.NotificationSettings[TestConstants.UserId] = new NotificationSettings { ReportNewErrors = true };
+        await _projectRepository.SaveAsync(project, o => o.ImmediateConsistency().Cache());
+
+        // Act
+        await SendRequestAsync(r =>
+        {
+            (isSameOrganization ? r.AsTestOrganizationUser() : r.AsFreeOrganizationUser())
+                .Method(new HttpMethod(method))
+                .AppendPaths("users", TestConstants.UserId, "projects", SampleDataService.TEST_PROJECT_ID, "notifications")
+                .StatusCodeShouldBeNotFound();
+            if (method is "PUT" or "POST")
+                r.Content(new NotificationSettings());
+        });
+
+        // Assert
+        project = await _projectRepository.GetByIdAsync(SampleDataService.TEST_PROJECT_ID);
+        Assert.True(project!.NotificationSettings[TestConstants.UserId].ReportNewErrors);
+    }
+
     [Fact]
     public async Task SetIntegrationNotificationSettingsAsync_WithSlackIntegration_PersistsSettings()
     {
@@ -1835,6 +1908,85 @@ public sealed partial class ProjectEndpointTests : IntegrationTestsBase
         Assert.True(project.NotificationSettings.TryGetValue(Project.NotificationIntegrations.Slack, out var savedSettings));
         Assert.True(savedSettings.ReportNewErrors);
         Assert.True(savedSettings.ReportCriticalErrors);
+    }
+
+    [Fact]
+    public async Task SetIntegrationNotificationSettingsAsync_EmptyBody_RemovesSettings()
+    {
+        // Arrange
+        var project = await _projectRepository.GetByIdAsync(SampleDataService.TEST_PROJECT_ID);
+        project!.NotificationSettings[Project.NotificationIntegrations.Slack] = new NotificationSettings { ReportNewErrors = true };
+        await _projectRepository.SaveAsync(project, o => o.ImmediateConsistency().Cache());
+
+        // Act
+        await SendRequestAsync(r => r
+            .AsTestOrganizationUser()
+            .Post()
+            .AppendPaths("projects", SampleDataService.TEST_PROJECT_ID, Project.NotificationIntegrations.Slack, "notifications")
+            .StatusCodeShouldBeOk());
+
+        // Assert
+        project = await _projectRepository.GetByIdAsync(SampleDataService.TEST_PROJECT_ID);
+        Assert.False(project!.NotificationSettings.ContainsKey(Project.NotificationIntegrations.Slack));
+    }
+
+    [Theory]
+    [InlineData(TestConstants.InvalidProjectId, Project.NotificationIntegrations.Slack)]
+    [InlineData(SampleDataService.TEST_PROJECT_ID, "unknown")]
+    public async Task SetIntegrationNotificationSettingsAsync_UnknownProjectOrIntegration_ReturnsNotFound(string projectId, string integration)
+    {
+        // Arrange
+        var settings = new NotificationSettings { ReportNewErrors = true };
+
+        // Act
+        await SendRequestAsync(r => r
+            .AsTestOrganizationUser()
+            .Post()
+            .AppendPaths("projects", projectId, integration, "notifications")
+            .Content(settings)
+            .StatusCodeShouldBeNotFound());
+
+        // Assert
+        var project = await _projectRepository.GetByIdAsync(SampleDataService.TEST_PROJECT_ID);
+        Assert.False(project!.NotificationSettings.ContainsKey(integration));
+    }
+
+    [Fact]
+    public async Task SetIntegrationNotificationSettingsAsync_MissingOrganization_ReturnsNotFound()
+    {
+        // Arrange
+        await _organizationRepository.RemoveAsync(SampleDataService.TEST_ORG_ID, o => o.ImmediateConsistency());
+
+        // Act
+        await SendRequestAsync(r => r
+            .AsGlobalAdminUser()
+            .Post()
+            .AppendPaths("projects", SampleDataService.TEST_PROJECT_ID, Project.NotificationIntegrations.Slack, "notifications")
+            .Content(new NotificationSettings { ReportNewErrors = true })
+            .StatusCodeShouldBeNotFound());
+
+        // Assert
+        var project = await _projectRepository.GetByIdAsync(SampleDataService.TEST_PROJECT_ID);
+        Assert.False(project!.NotificationSettings.ContainsKey(Project.NotificationIntegrations.Slack));
+    }
+
+    [Fact]
+    public async Task SetIntegrationNotificationSettingsAsync_FreeOrganization_ReturnsUpgradeRequired()
+    {
+        // Arrange
+        var settings = new NotificationSettings { ReportNewErrors = true };
+
+        // Act
+        await SendRequestAsync(r => r
+            .AsFreeOrganizationUser()
+            .Post()
+            .AppendPaths("projects", SampleDataService.FREE_PROJECT_ID, Project.NotificationIntegrations.Slack, "notifications")
+            .Content(settings)
+            .StatusCodeShouldBeUpgradeRequired());
+
+        // Assert
+        var project = await _projectRepository.GetByIdAsync(SampleDataService.FREE_PROJECT_ID);
+        Assert.False(project!.NotificationSettings.ContainsKey(Project.NotificationIntegrations.Slack));
     }
 
     [Fact]
