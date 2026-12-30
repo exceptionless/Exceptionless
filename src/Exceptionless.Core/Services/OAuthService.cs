@@ -81,6 +81,7 @@ public class OAuthService(OAuthServerOptions options, ICacheClient cacheClient, 
     private const int OAuthGrantFamilyPageLimit = 1000;
     private static readonly TimeSpan AccessTokenClientValidityCacheLifetime = TimeSpan.FromSeconds(30);
     private const string ClientMetadataNotes = "Discovered from OAuth client metadata document.";
+    private const string RedirectHostNotAllowedDescription = "The redirect_uri host is not trusted by this server. An administrator can allow it with the OAuthServer:AllowedRedirectHosts setting.";
     private const string DynamicClientRegistrationNotes = "Registered through OAuth dynamic client registration.";
     private static readonly Regex CodeChallengeRegex = new("^[A-Za-z0-9_-]{43}$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
     private static readonly Regex CodeVerifierRegex = new("^[A-Za-z0-9._~-]{43,128}$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
@@ -113,6 +114,9 @@ public class OAuthService(OAuthServerOptions options, ICacheClient cacheClient, 
 
         if (redirectUris.Length == 0 || redirectUris.Length > 20 || redirectUris.Any(uri => !OAuthApplication.IsValidRedirectUri(uri)))
             return OAuthClientRegistrationResult.Invalid("invalid_redirect_uri", "Redirect URIs must be absolute HTTPS URIs or loopback HTTP URIs without fragments.");
+
+        if (redirectUris.Any(uri => !options.IsRedirectHostAllowed(new Uri(uri))))
+            return OAuthClientRegistrationResult.Invalid("invalid_redirect_uri", RedirectHostNotAllowedDescription);
 
         var scopes = NormalizeScopes(request.Scope);
         if (scopes.Count == 0)
@@ -262,7 +266,7 @@ public class OAuthService(OAuthServerOptions options, ICacheClient cacheClient, 
             return false;
 
         if (metadata.RedirectUris is not { Length: > 0 and <= 20 }
-            || metadata.RedirectUris.Any(uri => !OAuthApplication.IsValidRedirectUri(uri)))
+            || metadata.RedirectUris.Any(uri => !OAuthApplication.IsValidRedirectUri(uri) || !options.IsRedirectHostAllowed(new Uri(uri))))
             return false;
 
         string[] redirectUris = metadata.RedirectUris.Distinct(StringComparer.Ordinal).ToArray();
@@ -376,6 +380,9 @@ public class OAuthService(OAuthServerOptions options, ICacheClient cacheClient, 
 
         if (!IsRedirectUriAllowed(request.RedirectUri, client.RedirectUris))
             return OAuthValidationResult.Invalid("invalid_request", "Invalid redirect_uri.");
+
+        if (!options.IsRedirectHostAllowed(new Uri(request.RedirectUri)))
+            return OAuthValidationResult.Invalid("invalid_request", RedirectHostNotAllowedDescription);
 
         if (!IsValidCodeChallenge(request.CodeChallenge) || !String.Equals(request.CodeChallengeMethod, CodeChallengeMethod, StringComparison.Ordinal))
             return OAuthValidationResult.Invalid("invalid_request", "PKCE S256 is required.");

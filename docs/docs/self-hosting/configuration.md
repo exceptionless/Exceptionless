@@ -220,6 +220,7 @@ tokens. See [AI features](/docs/self-hosting/ai/) for how these fit together.
 | `EX_OAuthServer__ClientMetadataDocumentCacheLifetimeMinutes`  | `60`    | How long a downloaded client metadata document is cached.                                                                                                                                |
 | `EX_OAuthServer__ClientMetadataDocumentRequestTimeoutSeconds` | `5`     | The timeout for downloading a client metadata document.                                                                                                                                  |
 | `EX_OAuthServer__ClientMetadataDocumentMaxBytes`              | `32768` | The largest client metadata document accepted.                                                                                                                                           |
+| `EX_OAuthServer__AllowedRedirectHosts__0`                     | None    | Extra HTTPS hosts that OAuth clients can redirect to, one per numbered key, such as `agent.example.com`. Loopback, Claude, ChatGPT, and VS Code hosts are always allowed.                |
 | `EX_Mcp__AllowedOrigins__0`                                   | None    | Extra browser origins allowed to call `/mcp`, one per numbered key. The origins of `EX_BaseURL` and `EX_ApiUrl` are always allowed. Requests without an `Origin` header aren't affected. |
 
 ## AI

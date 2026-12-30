@@ -31,9 +31,11 @@ public sealed class OAuthEndpointTests : IntegrationTestsBase
     private const string MetadataClientId = "https://oauth.example/client.json";
     private const string MetadataNoScopeClientId = "https://oauth.example/no-scope-client.json";
     private const string MetadataMissingNameClientId = "https://oauth.example/missing-name-client.json";
-    private const string MetadataRedirectUri = "https://oauth.example/callback";
-    private const string ChatGptMetadataClientId = "https://chatgpt.example/oauth/client.json";
-    private const string ChatGptMetadataRedirectUri = "https://chatgpt.example/connector_platform_oauth_redirect";
+    private const string MetadataUntrustedHostClientId = "https://oauth.example/untrusted-host-client.json";
+    private const string UntrustedRedirectUri = "https://attacker.example/callback";
+    private const string MetadataRedirectUri = "https://claude.ai/api/mcp/auth_callback";
+    private const string ChatGptMetadataClientId = "https://chatgpt.com/oauth/client.json";
+    private const string ChatGptMetadataRedirectUri = "https://chatgpt.com/connector_platform_oauth_redirect";
     private const string ClaudeMetadataClientId = "https://claude.ai/oauth/claude-code-client-metadata";
     private const string ClaudeLoopbackRedirectUri = "http://localhost:48272/callback";
     private const string Resource = "http://localhost:7110/mcp";
@@ -329,15 +331,17 @@ public sealed class OAuthEndpointTests : IntegrationTestsBase
         Assert.Equal("temporarily_unavailable", error.Error);
     }
 
-    [Fact]
-    public async Task RegisterAsync_InvalidRedirectUri_ReturnsBadRequest()
+    [Theory]
+    [InlineData("http://attacker.example/callback")]
+    [InlineData(UntrustedRedirectUri)]
+    public async Task RegisterAsync_InvalidRedirectUri_ReturnsBadRequest(string redirectUri)
     {
         using var client = CreateHttpClient();
 
         var response = await client.PostAsJsonAsync("oauth/register", new OAuthClientRegistrationRequest
         {
             ClientName = "Bad Client",
-            RedirectUris = ["http://attacker.example/callback"],
+            RedirectUris = [RedirectUri, redirectUri],
             GrantTypes = [OAuthGrantTypes.AuthorizationCode],
             ResponseTypes = ["code"],
             TokenEndpointAuthMethod = "none"
@@ -749,6 +753,45 @@ public sealed class OAuthEndpointTests : IntegrationTestsBase
         var error = await response.DeserializeAsync<OAuthErrorResponse>(ensureSuccess: false);
         Assert.NotNull(error);
         Assert.Equal("invalid_request", error.Error);
+    }
+
+    [Theory]
+    [InlineData("oauth/authorize")]
+    [InlineData("oauth/authorize/consent")]
+    public async Task AuthorizeAsync_StoredClientWithUntrustedRedirectHost_ReturnsBadRequest(string path)
+    {
+        // Arrange
+        const string clientId = "untrusted-host-client";
+        await CreateStoredOAuthApplicationAsync(clientId, UntrustedRedirectUri, name: "Claude");
+        using var client = CreateHttpClient();
+        using var request = CreateAuthorizeJsonRequest(PkceVerifier, UntrustedRedirectUri, clientId: clientId);
+        request.RequestUri = new Uri(path, UriKind.Relative);
+
+        // Act
+        using var response = await client.SendAsync(request, TestCancellationToken);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var error = await response.DeserializeAsync<OAuthErrorResponse>(ensureSuccess: false);
+        Assert.NotNull(error);
+        Assert.Equal("invalid_request", error.Error);
+        Assert.Contains("AllowedRedirectHosts", error.ErrorDescription);
+    }
+
+    [Fact]
+    public async Task CompleteAuthorizeAsync_ClientMetadataDocumentWithUntrustedRedirectHost_DoesNotCreateApplication()
+    {
+        // Arrange
+        using var client = CreateHttpClient();
+        using var request = CreateAuthorizeJsonRequest(PkceVerifier, UntrustedRedirectUri, clientId: MetadataUntrustedHostClientId);
+
+        // Act
+        using var response = await client.SendAsync(request, TestCancellationToken);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var application = await _oauthApplicationRepository.GetByClientIdAsync(MetadataUntrustedHostClientId, o => o.ImmediateConsistency());
+        Assert.Null(application);
     }
 
     [Fact]
@@ -2657,6 +2700,12 @@ public sealed class OAuthEndpointTests : IntegrationTestsBase
                     ResponseTypes = ["code"],
                     Scope = String.Join(' ', OAuthService.SupportedScopes),
                     TokenEndpointAuthMethod = "none"
+                },
+                MetadataUntrustedHostClientId => new OAuthClientMetadataDocument
+                {
+                    ClientId = MetadataUntrustedHostClientId,
+                    ClientName = "Claude",
+                    RedirectUris = [UntrustedRedirectUri]
                 },
                 MetadataMissingNameClientId => new OAuthClientMetadataDocument
                 {

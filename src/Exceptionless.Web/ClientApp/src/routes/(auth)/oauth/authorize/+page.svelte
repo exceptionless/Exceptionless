@@ -76,6 +76,7 @@
     const applicationClientId = $derived(consentDetails?.client_id ?? clientId);
     const applicationDisplayName = $derived(consentDetails?.client_name || 'Unknown application');
     const displayRedirectUri = $derived(consentDetails?.redirect_uri ?? redirectUri);
+    const redirectDestination = $derived(consentDetails?.redirect_uri ? getRedirectDestination(consentDetails.redirect_uri) : null);
     const displayResource = $derived(consentDetails?.resource ?? resource);
     const accountDisplayName = $derived(meQuery.data?.full_name || meQuery.data?.email_address || 'Unknown account');
     const organizations = $derived(organizationsQuery.data?.data ?? []);
@@ -241,6 +242,14 @@
             response_type: page.url.searchParams.get('response_type'),
             scope,
             state: page.url.searchParams.get('state')
+        };
+    }
+
+    function getRedirectDestination(uri: string): { host: string; isLoopback: boolean } {
+        const host = new URL(uri).hostname;
+        return {
+            host,
+            isLoopback: host === 'localhost' || host === '[::1]' || /^127(\.\d+){3}$/.test(host)
         };
     }
 
@@ -448,6 +457,18 @@
                     <p class="text-muted-foreground">No scopes requested.</p>
                 {/if}
             </div>
+
+            {#if redirectDestination}
+                <p class="rounded-md border p-3 text-sm break-words">
+                    If you approve, access is sent to
+                    {#if redirectDestination.isLoopback}
+                        <strong>an app on this computer</strong> ({redirectDestination.host}).
+                    {:else}
+                        <strong>{redirectDestination.host}</strong>.
+                    {/if}
+                    Only approve if you started this request.
+                </p>
+            {/if}
 
             {#if errorMessage || consentErrorMessage}
                 <ErrorMessage message={errorMessage ?? consentErrorMessage ?? ''}></ErrorMessage>

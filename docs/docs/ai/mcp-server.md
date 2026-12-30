@@ -168,7 +168,9 @@ supports:
 
 - OAuth 2.1 authorization code flow with PKCE (`S256`).
 - Client ID Metadata Documents and dynamic client registration for public clients. No client secret is needed.
-- Redirect URIs that use HTTPS, or HTTP on a loopback address.
+- Redirect URIs on a loopback address (`127.0.0.1`, `::1`, or `localhost`), or HTTPS redirect URIs on `claude.ai`,
+  `claude.com`, `chatgpt.com`, `chat.openai.com`, `vscode.dev`, or `insiders.vscode.dev`. Self-hosted instances can
+  [allow more hosts](/docs/self-hosting/configuration/#oauth-server-and-mcp).
 - Discovery metadata at `/.well-known/oauth-protected-resource/mcp` and `/.well-known/oauth-authorization-server`.
 
 Requests from a browser must come from the Exceptionless app's own origin, so the server rejects browser-based clients
@@ -186,6 +188,9 @@ sign in first. The screen shows:
   agent you're connecting.
 - **Scopes:** the permissions the agent requested that the application is allowed to use. **MCP** is marked **Required**
   and can't be cleared. Every other requested scope starts selected; clear any you don't want.
+
+Above the buttons, the screen says where access is sent: a host such as **claude.ai**, or an app on this computer.
+Anyone can choose an application's name, so check the destination too, and approve only a request you started.
 
 Select **Approve** to finish, or **Cancel** to deny access.
 
