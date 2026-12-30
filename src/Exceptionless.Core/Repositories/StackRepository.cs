@@ -246,8 +246,6 @@ if (ctx._source.{field} == true) {{
         if (String.IsNullOrEmpty(newStackId))
             return null;
 
-        // The lookup above cached that there is no stack. Reading the stack by its id only replaces that entry when the id is not cached.
-        await Cache.RemoveAsync(cacheKey);
         return await GetByIdAsync(newStackId, o => o.Cache());
     }
 
