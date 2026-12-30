@@ -780,6 +780,12 @@ public sealed class ExceptionlessMcpTools
                 stack.FixedInVersion = null;
                 stack.SnoozeUntilUtc = null;
             }
+            else if (stack.PreviousStackId is not null)
+            {
+                // Choosing the current status again makes it the user's own choice instead of one taken over from an earlier stack.
+                stack.PreviousStackId = null;
+                changed = true;
+            }
 
             if (changed)
                 await _stackRepository.SaveAsync(stack, o => o.ImmediateConsistency());
@@ -827,7 +833,8 @@ public sealed class ExceptionlessMcpTools
             bool changed = stack.Status != StackStatus.Snoozed
                 || stack.SnoozeUntilUtc != untilUtc
                 || stack.FixedInVersion is not null
-                || stack.DateFixed is not null;
+                || stack.DateFixed is not null
+                || stack.PreviousStackId is not null;
             if (changed)
             {
                 stack.SetStatus(StackStatus.Snoozed);

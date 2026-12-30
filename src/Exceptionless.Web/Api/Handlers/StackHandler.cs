@@ -222,11 +222,18 @@ public class StackHandler(
         if (stacks.Count is 0)
             return Result.NotFound("Stacks not found.");
 
-        stacks = stacks.Where(s => s.Status != message.Status).ToList();
+        stacks = stacks.Where(s => s.Status != message.Status || s.PreviousStackId is not null).ToList();
         if (stacks.Count > 0)
         {
             foreach (var stack in stacks)
             {
+                if (stack.Status == message.Status)
+                {
+                    // Choosing the current status again makes it the user's own choice instead of one taken over from an earlier stack.
+                    stack.PreviousStackId = null;
+                    continue;
+                }
+
                 stack.SetStatus(message.Status);
                 if (message.Status == StackStatus.Fixed)
                 {

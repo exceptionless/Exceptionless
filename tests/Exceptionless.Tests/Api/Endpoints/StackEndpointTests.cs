@@ -887,6 +887,31 @@ public class StackEndpointTests : IntegrationTestsBase
     }
 
     [Fact]
+    public async Task ChangeStatusAsync_WithTheCurrentStatus_ClearsOnlyThePreviousStackId()
+    {
+        // Arrange
+        var dateFixed = new DateTime(2026, 6, 24, 12, 0, 0, DateTimeKind.Utc);
+        var stack = GetService<StackData>().GenerateStack(generateId: true, projectId: TestConstants.ProjectId, organizationId: TestConstants.OrganizationId, dateFixed: dateFixed, status: StackStatus.Fixed);
+        stack.PreviousStackId = TestConstants.StackId2;
+        await _stackRepository.AddAsync(stack, o => o.ImmediateConsistency());
+
+        // Act
+        await SendRequestAsync(r => r
+            .Post()
+            .AsGlobalAdminUser()
+            .AppendPath($"stacks/{stack.Id}/change-status")
+            .QueryString("status", "Fixed")
+            .StatusCodeShouldBeOk());
+
+        // Assert
+        var saved = await _stackRepository.GetByIdAsync(stack.Id, o => o.Cache(false));
+        Assert.NotNull(saved);
+        Assert.Equal(StackStatus.Fixed, saved.Status);
+        Assert.Equal(dateFixed, saved.DateFixed);
+        Assert.Null(saved.PreviousStackId);
+    }
+
+    [Fact]
     public async Task MarkCriticalAsync_WhenStatusCameFromAnEarlierStack_KeepsThePreviousStackId()
     {
         // Arrange
