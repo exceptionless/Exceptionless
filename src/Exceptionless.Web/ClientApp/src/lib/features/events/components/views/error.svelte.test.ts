@@ -80,6 +80,8 @@ describe('Error view', () => {
 
     it.each([
         ['has an empty entry', [null, { name: 'Example.App' }]],
+        ['has an invalid name', [{ name: { toString: null }, version: '2.0.0' }, { name: 'Example.App' }]],
+        ['has an invalid version', [{ name: 'Example.Tools', version: { toString: null } }, { name: 'Example.App' }]],
         ['is an object', { 0: { name: 'Example.App' }, length: 1 }]
     ])('shows the error when the module list %s', (_case, modules) => {
         // Arrange
@@ -92,5 +94,8 @@ describe('Error view', () => {
 
         // Assert
         expect(screen.getByRole('cell', { name: 'InvalidOperationException' })).toBeVisible();
+        if (Array.isArray(modules)) {
+            expect(screen.getByRole('cell', { name: 'Example.App' })).toBeVisible();
+        }
     });
 });

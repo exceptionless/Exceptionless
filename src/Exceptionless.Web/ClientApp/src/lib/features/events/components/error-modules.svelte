@@ -30,8 +30,10 @@
     let sortDirection = $state<'ascending' | 'descending'>('ascending');
 
     const rows = $derived(
-        Object.entries(Object.groupBy(modules, (module) => module.name ?? '')).map(([name, entries = []]) => {
-            const versions = [...new Set(entries.map((entry) => entry.version ?? ''))].sort((left, right) => collator.compare(right, left));
+        Object.entries(Object.groupBy(modules, (module) => (typeof module.name === 'string' ? module.name : ''))).map(([name, entries = []]) => {
+            const versions = [...new Set(entries.map((entry) => (typeof entry.version === 'string' ? entry.version : '')))].sort((left, right) =>
+                collator.compare(right, left)
+            );
             return {
                 name,
                 searchText: [name, ...versions].join('\n').toLowerCase(),
