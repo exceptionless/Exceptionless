@@ -1,4 +1,5 @@
-﻿using Exceptionless.Core.Pipeline;
+﻿using Exceptionless.Core.Models;
+using Exceptionless.Core.Pipeline;
 using Foundatio.Caching;
 using Microsoft.Extensions.Logging;
 
@@ -17,10 +18,10 @@ public sealed class CheckForDuplicateReferenceIdPlugin : EventProcessorPluginBas
 
     public override async Task EventProcessingAsync(EventContext context)
     {
-        if (String.IsNullOrEmpty(context.Event.ReferenceId))
+        if (!HasUniqueReferenceId(context))
             return;
 
-        if (await _cacheClient.AddAsync(GetCacheKey(context), true, TimeSpan.FromDays(1)))
+        if (await _cacheClient.AddAsync(GetCacheKey(context.Project, context.Event.ReferenceId), true, TimeSpan.FromDays(1)))
         {
             context.SetProperty(AddedReferenceIdKey, context.Event.ReferenceId);
             return;
@@ -32,7 +33,7 @@ public sealed class CheckForDuplicateReferenceIdPlugin : EventProcessorPluginBas
 
     public override Task EventBatchProcessedAsync(ICollection<EventContext> contexts)
     {
-        var values = contexts.Where(c => !String.IsNullOrEmpty(c.Event.ReferenceId) && !c.HasProperty(AddedReferenceIdKey)).ToDictionary(GetCacheKey, v => true);
+        var values = contexts.Where(c => HasUniqueReferenceId(c) && !c.HasProperty(AddedReferenceIdKey)).ToDictionary(c => GetCacheKey(c.Project, c.Event.ReferenceId), v => true);
         if (values.Count == 0)
             return Task.CompletedTask;
 
@@ -52,9 +53,8 @@ public sealed class CheckForDuplicateReferenceIdPlugin : EventProcessorPluginBas
             if (context.GetProperty(AddedReferenceIdKey) is not string referenceId)
                 continue;
 
-            // The pipeline replaces invalid reference ids with a shared value, so retries would be duplicates of each other.
-            context.Event.ReferenceId = referenceId;
-            cacheKeys.Add(GetCacheKey(context));
+            // The pipeline can replace the reference id of the event, so release the one that was added.
+            cacheKeys.Add(GetCacheKey(context.Project, referenceId));
         }
 
         if (cacheKeys.Count is 0)
@@ -70,8 +70,14 @@ public sealed class CheckForDuplicateReferenceIdPlugin : EventProcessorPluginBas
         }
     }
 
-    private static string GetCacheKey(EventContext context)
+    private static bool HasUniqueReferenceId(EventContext context)
     {
-        return String.Concat("Project:", context.Project.Id, ":", context.Event.ReferenceId);
+        // A retried event keeps the value that replaced its invalid reference id, and other events can have it too.
+        return !String.IsNullOrEmpty(context.Event.ReferenceId) && !String.Equals(context.Event.ReferenceId, TruncateFieldsAction.InvalidReferenceId, StringComparison.Ordinal);
+    }
+
+    private static string GetCacheKey(Project project, string? referenceId)
+    {
+        return String.Concat("Project:", project.Id, ":", referenceId);
     }
 }

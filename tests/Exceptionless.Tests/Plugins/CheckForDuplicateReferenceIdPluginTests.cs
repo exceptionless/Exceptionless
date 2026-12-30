@@ -40,7 +40,7 @@ public sealed class CheckForDuplicateReferenceIdPluginTests : TestWithServices
         await plugin.EventProcessingAsync(redelivered);
 
         // Assert
-        Assert.Equal("original", context.Event.ReferenceId);
+        Assert.Equal("replaced", context.Event.ReferenceId);
         Assert.False(context.IsCancelled);
         Assert.True(redelivered.IsCancelled);
         cache.VerifyAll();
