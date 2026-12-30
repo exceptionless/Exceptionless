@@ -376,7 +376,7 @@
                                         onValueChange={(value) => setColumnDateFormat(column.id, value)}
                                     >
                                         <Select.Trigger
-                                            aria-label={`${getColumnLabel(column)} date format`}
+                                            aria-label={`${getColumnLabel(column)} format`}
                                             class="w-28 self-center text-xs max-sm:order-last max-sm:mx-2 max-sm:mb-2 max-sm:w-[calc(100%-1rem)]"
                                             size="sm"
                                         >

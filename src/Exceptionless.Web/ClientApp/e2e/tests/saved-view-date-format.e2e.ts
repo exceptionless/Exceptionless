@@ -23,7 +23,7 @@ test('a saved view keeps the date format chosen for a column', async ({ e2eApi, 
     await page.getByRole('button', { name: /^View/ }).filter({ visible: true }).first().click();
     await page.getByRole('menuitem', { name: 'Manage Columns...' }).click();
     const columnDialog = page.getByRole('dialog', { name: 'Column Picker' });
-    await columnDialog.getByLabel('Date date format').click();
+    await columnDialog.getByLabel('Date format').click();
     await page.getByRole('option', { name: 'Full' }).click();
     await columnDialog.getByRole('button', { name: 'Done' }).click();
     await page.getByRole('button', { name: /^View/ }).filter({ visible: true }).first().click();
