@@ -249,7 +249,7 @@ public class AssignToStackAction : EventPipelineActionBase
             return;
 
         // Ignored and discarded stacks can get many events, so an old signature is only looked up once in a while.
-        string cacheKey = String.Concat("Stack:", stack.Id, ":continued:", ctx.PreviousSignatureHashes[0]);
+        string cacheKey = GetContinuedStackCacheKey(stack.Id, ctx.PreviousSignatureHashes[0]);
         if (await _cache.ExistsAsync(cacheKey))
             return;
 
@@ -305,6 +305,8 @@ public class AssignToStackAction : EventPipelineActionBase
 
         return String.Concat(GetLogMessageStacksKeyPrefix(project.Id), String.IsNullOrWhiteSpace(source) ? String.Empty : source.Trim().ToSHA1(), ":", rules);
     }
+
+    private static string GetContinuedStackCacheKey(string stackId, string previousSignatureHash) => String.Concat("Stack:", stackId, ":continued:", previousSignatureHash);
 
     internal static string GetLogMessageStacksKeyPrefix(string projectId) => String.Concat("Project:", projectId, ":log-message-stacks:");
 
