@@ -82,7 +82,6 @@ public class OAuthService(OAuthServerOptions options, ICacheClient cacheClient, 
     private const int OAuthGrantFamilyPageLimit = 1000;
     private static readonly TimeSpan AccessTokenClientValidityCacheLifetime = TimeSpan.FromSeconds(30);
     private const string ClientMetadataNotes = "Discovered from OAuth client metadata document.";
-    private const string RedirectHostNotAllowedDescription = "The redirect_uri host is not trusted by this server. An administrator can allow it with the OAuthServer:AllowedRedirectHosts setting.";
     private const string DynamicClientRegistrationNotes = "Registered through OAuth dynamic client registration.";
     private static readonly Regex CodeChallengeRegex = new("^[A-Za-z0-9_-]{43}$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
     private static readonly Regex CodeVerifierRegex = new("^[A-Za-z0-9._~-]{43,128}$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
@@ -122,7 +121,7 @@ public class OAuthService(OAuthServerOptions options, ICacheClient cacheClient, 
             foreach (string blockedHost in blockedHosts)
                 LogBlockedRedirectHost(blockedHost, request.ClientName, "(registration)");
 
-            return OAuthClientRegistrationResult.Invalid("invalid_redirect_uri", RedirectHostNotAllowedDescription);
+            return OAuthClientRegistrationResult.Invalid("invalid_redirect_uri", GetBlockedRedirectHostMessage(String.Join(", ", blockedHosts)));
         }
 
         var scopes = NormalizeScopes(request.Scope);
@@ -339,6 +338,11 @@ public class OAuthService(OAuthServerOptions options, ICacheClient cacheClient, 
             && String.Equals(application.UpdatedByUserId, OAuthApplication.SystemUserId, StringComparison.Ordinal);
     }
 
+    private static string GetBlockedRedirectHostMessage(string redirectHost)
+    {
+        return $"This app wants to send access to {redirectHost}, which is not allowed. Ask an administrator to allow it.";
+    }
+
     private void LogBlockedRedirectHost(string redirectHost, string? clientName, string clientId)
     {
         // The client chooses its name, so remove line breaks that could forge log entries.
@@ -407,7 +411,7 @@ public class OAuthService(OAuthServerOptions options, ICacheClient cacheClient, 
         if (!client.IsAdministratorCreated && !options.IsRedirectHostAllowed(redirectUri))
         {
             LogBlockedRedirectHost(redirectUri.IdnHost, client.Name, client.ClientId);
-            return OAuthValidationResult.Invalid("invalid_request", RedirectHostNotAllowedDescription);
+            return OAuthValidationResult.Invalid("invalid_request", GetBlockedRedirectHostMessage(redirectUri.IdnHost));
         }
 
         if (!IsValidCodeChallenge(request.CodeChallenge) || !String.Equals(request.CodeChallengeMethod, CodeChallengeMethod, StringComparison.Ordinal))

@@ -814,7 +814,7 @@ public sealed class OAuthEndpointTests : IntegrationTestsBase
         var error = await response.DeserializeAsync<OAuthErrorResponse>(ensureSuccess: false);
         Assert.NotNull(error);
         Assert.Equal("invalid_request", error.Error);
-        Assert.Contains("AllowedRedirectHosts", error.ErrorDescription);
+        Assert.Equal("This app wants to send access to attacker.example, which is not allowed. Ask an administrator to allow it.", error.ErrorDescription);
         Assert.Single(hostLog.LogEntries.Except(previousLogs), entry => entry.LogLevel is LogLevel.Warning && entry.Message.Contains("attacker.example for client Claude (untrusted-host-client)", StringComparison.Ordinal));
     }
 
@@ -836,7 +836,7 @@ public sealed class OAuthEndpointTests : IntegrationTestsBase
 
     [Theory]
     [InlineData(RedirectUri, HttpStatusCode.OK, null)]
-    [InlineData(UntrustedRedirectUri, HttpStatusCode.BadRequest, "AllowedRedirectHosts")]
+    [InlineData(UntrustedRedirectUri, HttpStatusCode.BadRequest, "Ask an administrator to allow it.")]
     [InlineData("example-agent://oauth/callback", HttpStatusCode.BadRequest, "Invalid redirect_uri.")]
     public async Task CompleteAuthorizeAsync_ClientMetadataDocumentWithMixedRedirects_AllowsOnlyTrustedRedirect(string redirectUri, HttpStatusCode expectedStatus, string? expectedDescription)
     {
