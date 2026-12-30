@@ -16,6 +16,7 @@ using FluentRest;
 using Foundatio.Caching;
 using Foundatio.Repositories;
 using Foundatio.Repositories.Utility;
+using Foundatio.Xunit;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.WebUtilities;
 using ModelContextProtocol.Client;
@@ -351,6 +352,29 @@ public sealed class OAuthEndpointTests : IntegrationTestsBase
         var error = await response.DeserializeAsync<OAuthErrorResponse>(ensureSuccess: false);
         Assert.NotNull(error);
         Assert.Equal("invalid_redirect_uri", error.Error);
+    }
+
+    [Fact]
+    public async Task RegisterAsync_UntrustedRedirectHost_LogsHostAndClientName()
+    {
+        // Arrange
+        using var client = CreateHttpClient();
+        var registration = new OAuthClientRegistrationRequest
+        {
+            ClientName = "Example\r\nAgent",
+            RedirectUris = [RedirectUri, UntrustedRedirectUri]
+        };
+        // The shared test host keeps the logger of the first test in this class.
+        var hostLog = Assert.IsType<TestLogger>(GetService<ILoggerFactory>());
+        var previousLogs = hostLog.LogEntries;
+
+        // Act
+        using var response = await client.PostAsJsonAsync("oauth/register", registration, TestCancellationToken);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var entry = Assert.Single(hostLog.LogEntries.Except(previousLogs), entry => entry.LogLevel is LogLevel.Warning && entry.Message.Contains("Blocked OAuth redirect host", StringComparison.Ordinal));
+        Assert.Contains("attacker.example for client ExampleAgent", entry.Message);
     }
 
     [Fact]
@@ -770,6 +794,9 @@ public sealed class OAuthEndpointTests : IntegrationTestsBase
         using var client = CreateHttpClient();
         using var request = CreateAuthorizeJsonRequest(PkceVerifier, UntrustedRedirectUri, clientId: clientId);
         request.RequestUri = new Uri(path, UriKind.Relative);
+        // The shared test host keeps the logger of the first test in this class.
+        var hostLog = Assert.IsType<TestLogger>(GetService<ILoggerFactory>());
+        var previousLogs = hostLog.LogEntries;
 
         // Act
         using var response = await client.SendAsync(request, TestCancellationToken);
@@ -780,6 +807,7 @@ public sealed class OAuthEndpointTests : IntegrationTestsBase
         Assert.NotNull(error);
         Assert.Equal("invalid_request", error.Error);
         Assert.Contains("AllowedRedirectHosts", error.ErrorDescription);
+        Assert.Single(hostLog.LogEntries.Except(previousLogs), entry => entry.LogLevel is LogLevel.Warning && entry.Message.Contains("attacker.example for client Claude (untrusted-host-client)", StringComparison.Ordinal));
     }
 
     [Fact]

@@ -11,10 +11,11 @@ using Foundatio.Caching;
 using Foundatio.Lock;
 using Foundatio.Repositories;
 using Foundatio.Repositories.Utility;
+using Microsoft.Extensions.Logging;
 
 namespace Exceptionless.Core.Services;
 
-public class OAuthService(OAuthServerOptions options, ICacheClient cacheClient, ILockProvider lockProvider, IOAuthApplicationRepository oauthApplicationRepository, IOAuthClientMetadataService oauthClientMetadataService, IOAuthTokenRepository oauthTokenRepository, IUserRepository userRepository, TimeProvider timeProvider)
+public class OAuthService(OAuthServerOptions options, ICacheClient cacheClient, ILockProvider lockProvider, IOAuthApplicationRepository oauthApplicationRepository, IOAuthClientMetadataService oauthClientMetadataService, IOAuthTokenRepository oauthTokenRepository, IUserRepository userRepository, TimeProvider timeProvider, ILogger<OAuthService> logger)
 {
     public const string CodeChallengeMethod = "S256";
     public const int ClientIdLength = 32;
@@ -115,8 +116,12 @@ public class OAuthService(OAuthServerOptions options, ICacheClient cacheClient, 
         if (redirectUris.Length == 0 || redirectUris.Length > 20 || redirectUris.Any(uri => !OAuthApplication.IsValidRedirectUri(uri)))
             return OAuthClientRegistrationResult.Invalid("invalid_redirect_uri", "Redirect URIs must be absolute HTTPS URIs or loopback HTTP URIs without fragments.");
 
-        if (redirectUris.Any(uri => !options.IsRedirectHostAllowed(new Uri(uri))))
+        string[] blockedHosts = redirectUris.Select(uri => new Uri(uri)).Where(uri => !options.IsRedirectHostAllowed(uri)).Select(uri => uri.IdnHost).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        if (blockedHosts.Length > 0)
+        {
+            LogBlockedRedirectHost(String.Join(", ", blockedHosts), request.ClientName, "(registration)");
             return OAuthClientRegistrationResult.Invalid("invalid_redirect_uri", RedirectHostNotAllowedDescription);
+        }
 
         var scopes = NormalizeScopes(request.Scope);
         if (scopes.Count == 0)
@@ -332,6 +337,13 @@ public class OAuthService(OAuthServerOptions options, ICacheClient cacheClient, 
             && String.Equals(application.UpdatedByUserId, OAuthApplication.SystemUserId, StringComparison.Ordinal);
     }
 
+    private void LogBlockedRedirectHost(string redirectHost, string? clientName, string clientId)
+    {
+        // The client chooses its name, so remove line breaks that could forge log entries.
+        string name = String.Concat(NormalizeClientName(clientName, clientId).Where(c => !Char.IsControl(c)));
+        logger.LogWarning("Blocked OAuth redirect host {RedirectHost} for client {ClientName} ({ClientId}). If this is a tool you trust, add the host to OAuthServer:AllowedRedirectHosts", redirectHost, name, clientId);
+    }
+
     private static string NormalizeClientName(string? clientName, string clientId)
     {
         string name = String.IsNullOrWhiteSpace(clientName) ? "OAuth Application" : clientName.Trim();
@@ -387,8 +399,12 @@ public class OAuthService(OAuthServerOptions options, ICacheClient cacheClient, 
         if (!IsRedirectUriAllowed(request.RedirectUri, client.RedirectUris))
             return OAuthValidationResult.Invalid("invalid_request", "Invalid redirect_uri.");
 
-        if (!client.IsAdministratorCreated && !options.IsRedirectHostAllowed(new Uri(request.RedirectUri)))
+        var redirectUri = new Uri(request.RedirectUri);
+        if (!client.IsAdministratorCreated && !options.IsRedirectHostAllowed(redirectUri))
+        {
+            LogBlockedRedirectHost(redirectUri.IdnHost, client.Name, client.ClientId);
             return OAuthValidationResult.Invalid("invalid_request", RedirectHostNotAllowedDescription);
+        }
 
         if (!IsValidCodeChallenge(request.CodeChallenge) || !String.Equals(request.CodeChallengeMethod, CodeChallengeMethod, StringComparison.Ordinal))
             return OAuthValidationResult.Invalid("invalid_request", "PKCE S256 is required.");

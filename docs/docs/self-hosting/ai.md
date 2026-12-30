@@ -117,7 +117,8 @@ Agents register themselves in one of two ways, and both are on by default:
 Agents that register themselves can send access only to an app on the user's computer or to a trusted HTTPS host. The
 hosts for Claude, ChatGPT, VS Code, Cursor, and Grok are built in. For any other web-based client, add its redirect host
 as `EX_OAuthServer__AllowedRedirectHosts__0`, or create the client by hand. Clients you create by hand can use any HTTPS
-host.
+host. Each blocked attempt writes a `Blocked OAuth redirect host` warning to the server log with the host and client
+name, so you can spot a tool worth allowing.
 
 Global administrators can also create clients by hand under **Settings** > **System** > **OAuth Apps**. Token lifetimes
 and the other OAuth settings are in the
