@@ -120,6 +120,7 @@ tests/                         # C# tests and HTTP samples
 - **Abbreviations:** Never abbreviate `Organization` as `org` in code (variable names, parameters, method names, or comments). Always spell out `organization`.
 - **Resolved services:** In C#, always store the result of `GetService<T>()` or `GetRequiredService<T>()` in a named variable or a readonly field before using it, including in tests. Never call a method or read a property directly on the call, such as `await GetService<IEventRepository>().AddAsync(...)`, and never pass the call inline as an argument. Check the lines you added before committing, and treat a new one as a BLOCKER in reviews.
 - **String comparisons:** In C#, never compare strings with `==` or `!=`, including in tests and LINQ lambdas. Use `String.Equals(a, b, StringComparison.Ordinal)`, or `OrdinalIgnoreCase` when case should not matter, and negate it for inequality. Use `is null`, `String.IsNullOrEmpty`, or a constant pattern where they fit. Check the lines you added before committing, and treat a new `==` string comparison as a BLOCKER in reviews.
+- **Immutability:** In C#, always prefer immutable or read-only types in new code. Take and return `IReadOnlyCollection<T>`, `IReadOnlyList<T>`, or `IReadOnlyDictionary<TKey, TValue>` unless the code must change the collection. Pass a plain `.ToList()` to these types, because `.AsReadOnly()` only adds an allocation. Prefer `readonly` fields and `init` properties. Do not rewrite existing signatures only for this.
 - **No ignore comments:** Never add a comment that silences a compiler, type checker, linter, or analyzer, such as `svelte-ignore`, `@ts-ignore`, `@ts-expect-error`, `eslint-disable`, or `#pragma warning disable`. This includes tests. Fix the code the warning points to. Treat a new one as a BLOCKER in reviews.
 - **Fix what you cause or block:** Fix regressions caused by the change and failures that block its verification. Report unrelated pre-existing issues with evidence; do not expand scope without approval.
 
@@ -131,6 +132,7 @@ tests/                         # C# tests and HTTP samples
 ## Pull Requests
 
 - Fill out `.github/pull_request_template.md` when creating a PR.
+- Add labels when you create a PR, such as `bug`, `enhancement`, `performance`, `coverage`, `documentation`, or `dependencies`. Use the labels the repository already has. Only add `dev-preview` when asked, because it deploys the PR.
 - Write descriptions for a human skimming them. Aim for 150–400 words. Open with one sentence on what the PR does. Use tables for settings or options, a mermaid diagram for flows or decision logic, short bullets instead of paragraphs, and a code sample when the PR adds API surface.
 - Use short sentences, common words, and one idea per sentence, in the spirit of ASD-STE100 (Simplified Technical English). Put deep technical detail in a collapsed `<details>` block.
 - Leave out file lists, implementation narration, test inventories, and per-review-round history. After review rounds, rewrite the description to match the current state instead of appending to it.
