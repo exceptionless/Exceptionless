@@ -146,9 +146,9 @@ public sealed class ExceptionlessElasticConfiguration : ElasticConfiguration, IS
             settings.EnableDebugMode();
 
         settings.ServerCertificateValidationCallback((_, _, _, _) => true);
+        // PERF: This copies every request and response body into memory so it can be logged. Large bodies cause full garbage collections.
+        // RecyclableMemoryStreamFactory.Default would reuse those buffers, but it keeps more memory in use and affects every request.
         settings.DisableDirectStreaming();
-        // Every request and response body is buffered, so reuse the buffers. Allocating them causes most full garbage collections while saving events.
-        settings.MemoryStreamFactory(RecyclableMemoryStreamFactory.Default);
         settings.EnableTcpKeepAlive(TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(2));
         settings.DefaultFieldNameInferrer(p => p.ToLowerUnderscoredWords());
         settings.MaximumRetries(5);
