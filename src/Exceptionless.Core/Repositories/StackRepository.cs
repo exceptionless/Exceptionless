@@ -17,13 +17,15 @@ public class StackRepository : RepositoryOwnedByOrganizationAndProject<Stack>, I
     private readonly TimeProvider _timeProvider;
     private const string STACKING_VERSION = "v2";
     private static readonly TimeSpan _claimGuardExpiration = TimeSpan.FromDays(7);
-    // Longer than the 5 minutes that a search result stays cached, so a cached "no stack" never outlives the id of the new stack.
-    private static readonly TimeSpan _newStackIdExpiration = TimeSpan.FromMinutes(10);
+    private readonly TimeSpan _newStackIdExpiration;
 
     public StackRepository(ExceptionlessElasticConfiguration configuration, MiniValidationValidator validator, AppOptions options)
         : base(configuration.Stacks, validator, options)
     {
         _timeProvider = configuration.TimeProvider;
+
+        // FindOneAsync caches its result for DefaultCacheExpiration, also when it finds nothing. The id of a new stack must outlive that empty result.
+        _newStackIdExpiration = DefaultCacheExpiration.Add(TimeSpan.FromMinutes(1));
         AddRequiredField(s => s.SignatureHash);
     }
 
@@ -399,6 +401,7 @@ ctx._source.is_regression_notification_pending = params.isRegressionNotification
 
     protected override Task AddDocumentsToCacheAsync(ICollection<FindHit<Stack>> findHits, ICommandOptions options, bool isDirtyRead)
     {
+        var tasks = new List<Task>(3) { base.AddDocumentsToCacheAsync(findHits, options, isDirtyRead) };
         var cacheEntries = new Dictionary<string, FindHit<Stack>>(findHits.Count);
         var newStackIds = new Dictionary<string, string>(findHits.Count);
         var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
@@ -414,7 +417,6 @@ ctx._source.is_regression_notification_pending = params.isRegressionNotification
                 newStackIds[GetNewStackIdCacheKey(stack.ProjectId, stack.SignatureHash)] = stack.Id;
         }
 
-        var tasks = new List<Task>(3) { base.AddDocumentsToCacheAsync(findHits, options, isDirtyRead) };
         if (cacheEntries.Count > 0)
             tasks.Add(AddDocumentsToCacheWithKeyAsync(cacheEntries, options.GetExpiresIn()));
 

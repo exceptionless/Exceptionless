@@ -136,11 +136,16 @@ public sealed class StackRepositoryTests : IntegrationTestsBase
     public async Task GetStackBySignatureHashAsync_CachedMissOutlivesSignatureEntry_ReturnsNewStack()
     {
         // Arrange
-        var stack = await _repository.AddAsync(_stackData.GenerateStack(projectId: TestConstants.ProjectId, organizationId: TestConstants.OrganizationId), o => o.Cache());
+        var stack = _stackData.GenerateStack(projectId: TestConstants.ProjectId, organizationId: TestConstants.OrganizationId);
         string cacheKey = StackRepository.GetStackSignatureCacheKey(stack);
+        await _repository.GetStackBySignatureHashAsync(stack.ProjectId, stack.SignatureHash);
+        var cachedMiss = await _stackCache.GetAsync<ICollection<FindHit<Stack>>>(cacheKey);
         var expiresIn = await _stackCache.GetExpirationAsync(cacheKey);
+        await _repository.AddAsync(stack, o => o.Cache());
+
+        // Same as another worker that searched before the stack existed and caches its result last.
         TimeProvider.Advance(TimeSpan.FromSeconds(2));
-        await _stackCache.SetAsync<ICollection<FindHit<Stack>>>(cacheKey, [], expiresIn);
+        await _stackCache.SetAsync(cacheKey, cachedMiss.Value, expiresIn);
         TimeProvider.Advance(expiresIn!.Value - TimeSpan.FromSeconds(1));
         bool isMissCached = await _stackCache.ExistsAsync(cacheKey);
 
