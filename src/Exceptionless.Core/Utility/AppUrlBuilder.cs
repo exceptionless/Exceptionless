@@ -42,6 +42,8 @@ internal sealed class AppUrlBuilder
 
     public string OrganizationBilling(string organizationId) => Build($"organization/{organizationId}/billing");
 
+    public string ProjectDashboard(string projectId) => Build($"project/{projectId}/dashboard");
+
     public string ProjectTimeline(string projectId) => Build($"project/{projectId}/dashboard?type=error");
 
     public string ProjectConfigure(string projectId) => Build($"project/{projectId}/configure");

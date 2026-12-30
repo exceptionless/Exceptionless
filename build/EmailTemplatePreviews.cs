@@ -206,6 +206,16 @@ static IReadOnlyCollection<EmailPreview> GetPreviews()
             "Engineering",
             "Friday, October 30, 2026",
             $"{appUrl}/organization/organization-1/upgrade")),
+        new("rate-notification", "Rate notification", new RateNotificationEmail(
+            "[Storefront API] 1,284 errors in 5 minutes",
+            "Storefront API",
+            "1,284 errors",
+            5,
+            "1,000 errors",
+            "August 24, 2026 2:05 PM",
+            "1 hour",
+            [new("Change your notification settings for this project", $"{appUrl}/account/notifications?project=project-1")],
+            new EmailAction("View Errors", $"{appUrl}/project/project-1/dashboard?type=error"))),
         new("project-daily-summary", "Daily summary", new ProjectDailySummaryEmail(
             "[Storefront API] Summary for August 24, 2026",
             "Storefront API",
