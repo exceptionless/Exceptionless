@@ -310,6 +310,7 @@ public class CleanupDataJobTests : IntegrationTestsBase
             Assert.NotNull(updatedToken);
             Assert.True(updatedToken.IsSuspended);
         }
+
         var updatedToken2 = await _tokenRepository.GetByIdAsync(token2.Id);
         Assert.NotNull(updatedToken2);
         Assert.False(updatedToken2.IsSuspended);
