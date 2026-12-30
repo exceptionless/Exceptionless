@@ -982,6 +982,9 @@ public sealed class EventPipelineTests : IntegrationTestsBase
         else
             await _stackRepository.RemoveAsync(deletedStack, o => o.ImmediateConsistency());
 
+        // Reading a soft deleted stack by its id caches it again.
+        await _stackRepository.GetByIdAsync(deletedStack.Id, o => o.Cache());
+
         // Act
         var firstContext = await _pipeline.RunAsync(CreateEvent(), organization, project);
         var secondContext = await _pipeline.RunAsync(CreateEvent(), organization, project);
@@ -1138,6 +1141,27 @@ public sealed class EventPipelineTests : IntegrationTestsBase
         Assert.False(context.HasError, context.ErrorMessage);
         Assert.True(context.IsNew);
         Assert.Equal(2, attempts);
+    }
+
+    [Fact]
+    public async Task EventBatchProcessingAsync_SessionStackCannotBeSaved_ThrowsStorageError()
+    {
+        // Arrange
+        var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
+        var project = _projectData.GenerateSampleProject();
+        var context = new EventContext(GenerateEvent(TimeProvider.GetUtcNow(), sessionId: "stack-cannot-be-saved"), organization, project);
+        var sessionPlugin = GetService<SessionPlugin>();
+        var storageError = new DocumentException("Elasticsearch is not available");
+        using var handler = _stackRepository.DocumentsAdding.AddSyncHandler((_, _) => throw storageError);
+
+        // Act
+        var exception = await Record.ExceptionAsync(() => sessionPlugin.EventBatchProcessingAsync([context]));
+        await RefreshDataAsync();
+
+        // Assert
+        Assert.NotNull(exception);
+        Assert.Same(storageError, exception.InnerException);
+        Assert.Equal(0, (await _eventRepository.CountAsync()).Total);
     }
 
     [Fact]

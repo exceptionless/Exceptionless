@@ -346,10 +346,8 @@ public class EventPostJobTests : IntegrationTestsBase
         // Arrange
         // The queue redelivers the failing event after a delay. Freeze time so that does not happen during another test.
         TimeProvider.SetUtcNow(TimeProvider.GetUtcNow());
-        var failing = GenerateLogEvent("reference-1", "failing");
-        // The stack for this event fails validation, which makes the pipeline throw.
-        failing.Type = new string('a', 101);
-        await EnqueueEventPostAsync(failing);
+        using var handler = FailNextStackSearch();
+        await EnqueueEventPostAsync(GenerateLogEvent("reference-1", "failing"));
         await EnqueueEventPostAsync(GenerateLogEvent("reference-1", "valid"));
 
         // Act
@@ -487,18 +485,17 @@ public class EventPostJobTests : IntegrationTestsBase
     }
 
     [Theory]
-    [InlineData(20, 2)]
-    [InlineData(101, 4)]
-    public async Task RunAsync_DuplicateReferenceIds_SavesOnlyTheFirstEvent(int lastEventTypeLength, int expectedPosts)
+    [InlineData(false, 2)]
+    [InlineData(true, 4)]
+    public async Task RunAsync_DuplicateReferenceIds_SavesOnlyTheFirstEvent(bool pipelineThrows, int expectedPosts)
     {
         // Arrange
-        // The queue redelivers the failing event after a delay. Freeze time so that does not happen during another test.
-        TimeProvider.SetUtcNow(TimeProvider.GetUtcNow());
         await EnqueueEventPostAsync(GenerateLogEvent("already-saved"));
         await _job.RunAsync(TestCancellationToken);
         var last = GenerateLogEvent("last-event");
-        // A type longer than 100 characters fails the whole batch, so every event that is not a duplicate is retried.
-        last.Type = new string('a', lastEventTypeLength);
+        last.Type = "not-cached";
+        // When the pipeline throws, every event that is not a duplicate is retried.
+        using var handler = pipelineThrows ? FailNextStackSearch() : null;
         await EnqueueEventPostAsync([GenerateLogEvent("already-saved", "duplicate"), GenerateLogEvent("same-post"), GenerateLogEvent("same-post", "duplicate"), last]);
 
         // Act
@@ -518,14 +515,10 @@ public class EventPostJobTests : IntegrationTestsBase
     public async Task RunAsync_BatchThrowsWithDiscardedEvent_CountsDiscardedEventOnce()
     {
         // Arrange
-        // The queue redelivers the failing event after a delay. Freeze time so that does not happen during another test.
-        TimeProvider.SetUtcNow(TimeProvider.GetUtcNow());
+        using var handler = FailNextStackSearch();
         var discarded = GenerateLogEvent("discarded");
         discarded.Date = TimeProvider.GetUtcNow().AddYears(-20);
-        var invalid = GenerateLogEvent("invalid");
-        // A type longer than 100 characters fails the whole batch.
-        invalid.Type = new string('a', 101);
-        await EnqueueEventPostAsync([discarded, GenerateLogEvent("valid"), invalid]);
+        await EnqueueEventPostAsync([discarded, GenerateLogEvent("first"), GenerateLogEvent("second")]);
 
         // Act
         await _job.RunUntilEmptyAsync(TestCancellationToken);
@@ -536,7 +529,7 @@ public class EventPostJobTests : IntegrationTestsBase
         // Assert
         Assert.Equal(3, queueStats.Enqueued);
         Assert.Equal(1, usage.CurrentUsage.Discarded);
-        Assert.Equal(1, usage.CurrentUsage.Total);
+        Assert.Equal(2, usage.CurrentUsage.Total);
     }
 
     [Fact]
@@ -997,6 +990,22 @@ public class EventPostJobTests : IntegrationTestsBase
             TimeProvider.Advance(TimeSpan.FromMinutes(1));
             await Task.Delay(TimeSpan.FromMilliseconds(25), timeout.Token);
         }
+    }
+
+    /// <summary>
+    /// Fails the next search for a stack, which makes the pipeline throw. Stacks that are cached are not searched.
+    /// </summary>
+    private IDisposable FailNextStackSearch()
+    {
+        bool hasFailed = false;
+        return _stackRepository.BeforeQuery.AddSyncHandler((_, _) =>
+        {
+            if (hasFailed)
+                return;
+
+            hasFailed = true;
+            throw new InvalidOperationException("Simulated search failure");
+        });
     }
 
     private PersistentEvent GenerateLogEvent(string? referenceId, string? message = null)

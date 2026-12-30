@@ -1,7 +1,9 @@
+using Exceptionless.Core.Models;
 using Exceptionless.Core.Models.WorkItems;
 using Exceptionless.Core.Pipeline;
 using Exceptionless.Core.Repositories;
 using Exceptionless.Core.Utility;
+using Exceptionless.Core.Validation;
 using Foundatio.Jobs;
 using Foundatio.Lock;
 using Microsoft.Extensions.Logging;
@@ -104,7 +106,7 @@ public class GenerateSampleEventsWorkItemHandler : WorkItemHandlerBase
                     return;
                 }
 
-                await _eventPipeline.RunAsync(batch, organization, project, allowExtendedEventDateRange: true);
+                await SaveEventsAsync(batch, organization, project);
                 totalProcessed += batch.Length;
 
                 int percentage = (int)Math.Min(99, totalProcessed * 100.0 / eventCount);
@@ -150,7 +152,7 @@ public class GenerateSampleEventsWorkItemHandler : WorkItemHandlerBase
                 return;
             }
 
-            await _eventPipeline.RunAsync(batch, organization, project, allowExtendedEventDateRange: true);
+            await SaveEventsAsync(batch, organization, project);
             totalProcessed += batch.Length;
 
             int percentage = (int)Math.Min(99, totalProcessed * 100.0 / eventCount);
@@ -159,6 +161,16 @@ public class GenerateSampleEventsWorkItemHandler : WorkItemHandlerBase
 
         await context.ReportProgressAsync(100, $"Generated {totalProcessed} sample events for project {project.Id}");
         Log.LogInformation("Generated {TotalEvents} sample events for project {ProjectId}", totalProcessed, project.Id);
+    }
+
+    private async Task SaveEventsAsync(IReadOnlyCollection<PersistentEvent> events, Organization organization, Project project)
+    {
+        var contexts = await _eventPipeline.RunAsync(events, organization, project, allowExtendedEventDateRange: true);
+
+        // The pipeline stores errors on the contexts. An invalid event is skipped, but a storage error must fail the job.
+        var failedContext = contexts.FirstOrDefault(c => c is { IsSaved: false, Exception: not null and not MiniValidatorException });
+        if (failedContext is not null)
+            throw new InvalidOperationException($"Unable to save sample events: {failedContext.ErrorMessage}", failedContext.Exception);
     }
 
     private static bool IsProjectScoped(GenerateSampleEventsWorkItem workItem)

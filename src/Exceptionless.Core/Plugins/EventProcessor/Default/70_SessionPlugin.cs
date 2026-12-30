@@ -298,6 +298,12 @@ public sealed class SessionPlugin : EventProcessorPluginBase
 
         if (_assignToStack.Enabled)
             await _assignToStack.ProcessBatchAsync(startEventContexts);
+
+        // The action stores the error on the context. Without a stack, the next steps would fail with an error that hides it.
+        var stackContext = startEventContexts.Single();
+        if (stackContext.HasError)
+            throw new InvalidOperationException($"Unable to assign a stack to the session start event: {stackContext.ErrorMessage}", stackContext.Exception);
+
         if (_updateStats.Enabled)
             await _updateStats.ProcessBatchAsync(startEventContexts);
         await _eventRepository.AddAsync(startEvent);
