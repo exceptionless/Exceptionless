@@ -786,6 +786,7 @@ export const SavedViewColumnSettingsSchema = object({
   visible: boolean().nullable().optional(),
   auto_fill: boolean().nullable().optional(),
   wrap: boolean().nullable().optional(),
+  format: string().min(1, "Format is required").nullable().optional(),
   position: int32()
     .min(0, "Position must be at least 0")
     .max(49, "Position must be at most 49")

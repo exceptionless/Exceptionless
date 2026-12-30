@@ -310,9 +310,10 @@ public sealed class EnvironmentManagementPipelineTests : IntegrationTestsBase
     {
         protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
         {
-            return String.Equals(targetMethod!.Name, nameof(IQueue<EventNotification>.EnqueueAsync), StringComparison.Ordinal)
-                ? Task.FromException<string>(new InvalidOperationException("The queue is unavailable."))
-                : throw new NotSupportedException(targetMethod.Name);
+            if (!String.Equals(targetMethod!.Name, nameof(IQueue<EventNotification>.EnqueueAsync), StringComparison.Ordinal))
+                throw new NotSupportedException(targetMethod.Name);
+
+            return Task.FromException<string>(new InvalidOperationException("The queue is unavailable."));
         }
     }
 

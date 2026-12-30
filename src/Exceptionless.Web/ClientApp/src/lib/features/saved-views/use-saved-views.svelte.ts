@@ -23,7 +23,7 @@ import { organization } from '#features/organizations/context.svelte.ts';
 import { updateShallowHistory } from '#features/shared/history-state.ts';
 import { getMeQuery } from '#features/users/api.svelte.ts';
 
-import type { AutoFillColumnSelection, WrappedColumnIds } from './column-settings';
+import type { AutoFillColumnSelection, ColumnFormats, WrappedColumnIds } from './column-settings';
 import type { SavedView } from './models';
 
 import { getSavedViewsByViewQuery, isSavedViewDeleted, isSavedViewRemoved } from './api.svelte';
@@ -32,6 +32,7 @@ import {
     filterAvailableColumnIds,
     filterAvailableColumnRecord,
     getSavedAutoFillColumnSelection,
+    getSavedColumnFormats,
     getSavedColumnOrder,
     getSavedColumnSizing,
     getSavedColumnVisibility,
@@ -108,6 +109,7 @@ export interface UseSavedViewsReturn {
     activeSavedView: SavedView | undefined;
     autoFillColumnId: AutoFillColumnSelection;
     canModifySavedView: boolean;
+    columnFormats: ColumnFormats;
     handleClearSavedView: () => Promise<void>;
     handleLoadView: (view: SavedView) => void;
     handleResetToSaved: () => void;
@@ -120,6 +122,7 @@ export interface UseSavedViewsReturn {
     isModified: boolean;
     savedViews: SavedView[];
     setAutoFillColumnId: (columnId: AutoFillColumnSelection) => void;
+    setColumnFormats: (columnFormats: ColumnFormats) => void;
     setWrappedColumnIds: (columnIds: WrappedColumnIds) => void;
     wrappedColumnIds: WrappedColumnIds;
 }
@@ -314,6 +317,7 @@ export function getSavedViewStateSignature(
         .map(([columnId, settings]) => [
             columnId,
             settings.auto_fill ?? null,
+            settings.format ?? null,
             settings.position ?? null,
             settings.visible ?? null,
             settings.width ?? null,
@@ -499,6 +503,7 @@ export function trackChangedFilterKeys(touchedKeys: Set<string>, previousDefinit
 export function useSavedViews(options: UseSavedViewsOptions): UseSavedViewsReturn {
     const isEnabled = $derived(!!organization.current);
     let autoFillColumnId = $state<AutoFillColumnSelection>(options.defaultAutoFillColumnId ?? null);
+    let columnFormats = $state<ColumnFormats>({});
     let wrappedColumnIds = $state<WrappedColumnIds>([]);
     const currentUserQuery = getMeQuery();
 
@@ -561,6 +566,7 @@ export function useSavedViews(options: UseSavedViewsOptions): UseSavedViewsRetur
             availableColumnIds,
             options.defaultAutoFillColumnId
         );
+        columnFormats = filterAvailableColumnRecord(getSavedColumnFormats(view), availableColumnIds);
         wrappedColumnIds = filterAvailableColumnIds(getSavedWrappedColumnIds(view), availableColumnIds);
     }
 
@@ -728,6 +734,7 @@ export function useSavedViews(options: UseSavedViewsOptions): UseSavedViewsRetur
             availableColumnIds,
             options.defaultAutoFillColumnId
         );
+        columnFormats = filterAvailableColumnRecord(applyRecordChanges(getSavedColumnFormats(view), draft?.columnFormatChanges), availableColumnIds);
         wrappedColumnIds = filterAvailableColumnIds(applyWrappedColumnChanges(getSavedWrappedColumnIds(view), draft?.wrappedColumnChanges), availableColumnIds);
 
         options.setShowStats?.(draft && 'showStats' in draft ? draft.showStats! : (view.show_stats ?? true));
@@ -806,6 +813,11 @@ export function useSavedViews(options: UseSavedViewsOptions): UseSavedViewsRetur
             draft.autoFillColumnId = autoFillColumnId;
         }
 
+        draft.columnFormatChanges = buildRecordChanges(
+            filterAvailableColumnRecord(getSavedColumnFormats(view), availableColumnIds),
+            filterAvailableColumnRecord(columnFormats, availableColumnIds)
+        );
+
         draft.wrappedColumnChanges = buildWrappedColumnChanges(
             filterAvailableColumnIds(getSavedWrappedColumnIds(view), availableColumnIds),
             filterAvailableColumnIds(wrappedColumnIds, availableColumnIds)
@@ -873,6 +885,7 @@ export function useSavedViews(options: UseSavedViewsOptions): UseSavedViewsRetur
             touchedFields: new SvelteSet(),
             touchedFilterKeys: new SvelteSet(),
             touchedRecordKeys: {
+                columnFormatChanges: new SvelteSet(),
                 columnSizingChanges: new SvelteSet(),
                 columnVisibilityChanges: new SvelteSet(),
                 wrappedColumnChanges: new SvelteSet()
@@ -1137,6 +1150,15 @@ export function useSavedViews(options: UseSavedViewsOptions): UseSavedViewsRetur
         }
 
         if (hasSavedViewAutoFillChange(autoFillColumnId, view, options.defaultAutoFillColumnId, availableColumnIds)) {
+            return true;
+        }
+
+        if (
+            buildRecordChanges(
+                filterAvailableColumnRecord(getSavedColumnFormats(view), availableColumnIds),
+                filterAvailableColumnRecord(columnFormats, availableColumnIds)
+            )
+        ) {
             return true;
         }
 
@@ -1431,6 +1453,9 @@ export function useSavedViews(options: UseSavedViewsOptions): UseSavedViewsRetur
         get canModifySavedView() {
             return !!currentUserQuery.data?.id;
         },
+        get columnFormats() {
+            return columnFormats;
+        },
         handleClearSavedView,
         handleLoadView,
         handleResetToSaved,
@@ -1458,6 +1483,9 @@ export function useSavedViews(options: UseSavedViewsOptions): UseSavedViewsRetur
         },
         setAutoFillColumnId(columnId: AutoFillColumnSelection) {
             autoFillColumnId = columnId;
+        },
+        setColumnFormats(formats: ColumnFormats) {
+            columnFormats = formats;
         },
         setWrappedColumnIds(columnIds: WrappedColumnIds) {
             wrappedColumnIds = columnIds.filter((columnId, index) => columnIds.indexOf(columnId) === index);
@@ -1531,7 +1559,7 @@ function trackPendingDraftChanges(tracker: PendingDraftTracker, currentDraft: Sa
         }
     }
 
-    for (const field of ['columnSizingChanges', 'columnVisibilityChanges', 'wrappedColumnChanges'] as const) {
+    for (const field of ['columnFormatChanges', 'columnSizingChanges', 'columnVisibilityChanges', 'wrappedColumnChanges'] as const) {
         const previous = (tracker.previousDraft?.[field] ?? {}) as Record<string, unknown>;
         const current = (currentDraft?.[field] ?? {}) as Record<string, unknown>;
         for (const key of new SvelteSet([...Object.keys(previous), ...Object.keys(current)])) {
