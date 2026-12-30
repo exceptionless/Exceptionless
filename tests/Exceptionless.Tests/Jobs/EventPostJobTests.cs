@@ -826,14 +826,15 @@ public class EventPostJobTests : IntegrationTestsBase
         public override async Task<ICollection<EventContext>> RunAsync(ICollection<EventContext> contexts)
         {
             await base.RunAsync(contexts);
+            // The base run ends without an error and marks the events as processed, but this batch fails.
+            foreach (var context in contexts)
+                context.IsProcessed = false;
+
             if (ThrowException)
                 throw new InvalidOperationException("Simulated pipeline failure");
 
             foreach (var context in contexts)
-            {
                 context.SetError("Simulated transient batch failure", new InvalidOperationException("Retry this event"));
-                context.IsProcessed = false;
-            }
 
             return contexts;
         }
