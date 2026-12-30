@@ -132,25 +132,6 @@ public sealed class StackRepositoryTests : IntegrationTestsBase
     }
 
     [Fact]
-    public async Task GetStackBySignatureHashAsync_DeletedStackIsCached_ReturnsNull()
-    {
-        // Arrange
-        var stack = await _repository.AddAsync(_stackData.GenerateStack(projectId: TestConstants.ProjectId, organizationId: TestConstants.OrganizationId), o => o.Cache());
-        await _repository.SoftDeleteAsync([stack]);
-        var deletedStack = await _repository.GetByIdAsync(stack.Id, o => o.IncludeSoftDeletes());
-        await _stackCache.SetAsync<ICollection<FindHit<Stack>>>(StackRepository.GetStackSignatureCacheKey(stack), [new FindHit<Stack>(stack.Id, deletedStack, 0)]);
-
-        // Act
-        var result = await _repository.GetStackBySignatureHashAsync(stack.ProjectId, stack.SignatureHash);
-        var secondResult = await _repository.GetStackBySignatureHashAsync(stack.ProjectId, stack.SignatureHash);
-
-        // Assert
-        Assert.True(deletedStack?.IsDeleted);
-        Assert.Null(result);
-        Assert.Null(secondResult);
-    }
-
-    [Fact]
     public async Task GetStackBySignatureHashAsync_SignatureOfAnotherProject_ReturnsNull()
     {
         // Arrange

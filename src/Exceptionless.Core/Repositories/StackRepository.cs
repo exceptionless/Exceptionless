@@ -233,16 +233,9 @@ if (ctx._source.{field} == true) {{
 
     public async Task<Stack?> GetStackBySignatureHashAsync(string projectId, string signatureHash)
     {
-        string key = GetStackSignatureCacheKey(projectId, signatureHash);
-        var hit = await FindOneAsync(q => q.Project(projectId).FieldEquals(s => s.SignatureHash, signatureHash), o => o.Cache(key));
-        if (hit?.Document is { IsDeleted: true })
-        {
-            // Older versions could cache a deleted stack here. Search again, because another stack may have replaced it.
-            await Cache.RemoveAsync(key);
-            hit = await FindOneAsync(q => q.Project(projectId).FieldEquals(s => s.SignatureHash, signatureHash), o => o.Cache(key));
-        }
-
-        if (hit?.Document is { IsDeleted: false })
+        string cacheKey = GetStackSignatureCacheKey(projectId, signatureHash);
+        var hit = await FindOneAsync(q => q.Project(projectId).FieldEquals(s => s.SignatureHash, signatureHash), o => o.Cache(cacheKey));
+        if (hit?.Document is not null)
             return hit.Document;
 
         // Elasticsearch finds a new stack only after a short delay. Until then it can be read by its id.
@@ -251,7 +244,7 @@ if (ctx._source.{field} == true) {{
             return null;
 
         // The search result above is cached and says that there is no stack.
-        await Cache.RemoveAsync(key);
+        await Cache.RemoveAsync(cacheKey);
         return await GetByIdAsync(newStackId, o => o.Cache());
     }
 
@@ -403,24 +396,31 @@ ctx._source.is_regression_notification_pending = params.isRegressionNotification
         );
     }
 
-    protected override Task AddDocumentsToCacheAsync(ICollection<FindHit<Stack>> findHits, ICommandOptions options, bool isDirtyRead)
+    protected override async Task AddDocumentsToCacheAsync(ICollection<FindHit<Stack>> findHits, ICommandOptions options, bool isDirtyRead)
     {
-        // Reading a deleted stack by its id also gets here. Its signature must not find it again.
-        var cacheEntries = new Dictionary<string, FindHit<Stack>>();
-        foreach (var hit in findHits.Where(d => d.Document is { IsDeleted: false } && !String.IsNullOrEmpty(d.Document.SignatureHash)))
-            cacheEntries[GetStackSignatureCacheKey(hit.Document!)] = hit;
+        await base.AddDocumentsToCacheAsync(findHits, options, isDirtyRead);
 
-        // A stack that was found by a search does not need this. InvalidateCacheAsync keeps these entries on purpose: a new stack that changes
-        // still cannot be found by a search.
+        var cacheEntries = new Dictionary<string, FindHit<Stack>>();
         var newStackIds = new Dictionary<string, string>();
         var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
-        foreach (var stack in cacheEntries.Values.Select(h => h.Document!).Where(s => !isDirtyRead && utcNow - s.CreatedUtc < _newStackIdExpiration))
-            newStackIds[GetNewStackIdCacheKey(stack.ProjectId, stack.SignatureHash)] = stack.Id;
 
-        return Task.WhenAll(
-            base.AddDocumentsToCacheAsync(findHits, options, isDirtyRead),
-            cacheEntries.Count > 0 ? AddDocumentsToCacheWithKeyAsync(cacheEntries, options.GetExpiresIn()) : Task.CompletedTask,
-            newStackIds.Count > 0 ? Cache.SetAllAsync(newStackIds, _newStackIdExpiration) : Task.CompletedTask);
+        // Reading a deleted stack by its id also gets here. Its signature must not find it again.
+        foreach (var hit in findHits.Where(d => d.Document is { IsDeleted: false } && !String.IsNullOrEmpty(d.Document.SignatureHash)))
+        {
+            var stack = hit.Document!;
+            cacheEntries[GetStackSignatureCacheKey(stack)] = hit;
+
+            // A stack that was found by a search does not need this.
+            if (!isDirtyRead && utcNow - stack.CreatedUtc < _newStackIdExpiration)
+                newStackIds[GetNewStackIdCacheKey(stack.ProjectId, stack.SignatureHash)] = stack.Id;
+        }
+
+        if (cacheEntries.Count > 0)
+            await AddDocumentsToCacheWithKeyAsync(cacheEntries, options.GetExpiresIn());
+
+        // InvalidateCacheAsync keeps these entries on purpose: a new stack that changes still cannot be found by a search.
+        if (newStackIds.Count > 0)
+            await Cache.SetAllAsync(newStackIds, _newStackIdExpiration);
     }
 
     protected override async Task InvalidateCacheAsync(IReadOnlyCollection<ModifiedDocument<Stack>> documents, ChangeType? changeType = null)
@@ -445,7 +445,7 @@ ctx._source.is_regression_notification_pending = params.isRegressionNotification
         ? String.Concat("notification-claim:", stack.Id, ":", GetPendingField(kind), ":", stack.DateFixed?.Ticks ?? 0)
         : String.Concat("notification-claim:", stack.Id, ":", GetPendingField(kind));
 
-    private static string GetNewStackIdCacheKey(string projectId, string signatureHash) => String.Concat("new-stack-id:", projectId, ":", signatureHash);
+    private static string GetNewStackIdCacheKey(string projectId, string signatureHash) => String.Concat("Project:", projectId, ":new-stack-id:", signatureHash);
     internal static string GetStackSignatureCacheKey(Stack stack) => GetStackSignatureCacheKey(stack.ProjectId, stack.SignatureHash);
     private static string GetStackSignatureCacheKey(string projectId, string signatureHash) => String.Concat(projectId, ":", signatureHash, ":", STACKING_VERSION);
 }
