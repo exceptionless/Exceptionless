@@ -21,13 +21,14 @@ concurrency:
 
 env:
   DOTNET_NOLOGO: true
-  DOCKER_USERNAME: ${{ secrets.DOCKER_USERNAME }}
 
 jobs:
-  # Pull requests skip the jobs that their files can't affect. Other events, previews, and a failure of this job run everything.
+  # Pull requests skip the jobs that their files can't affect. Other events, previews, and a missing or failed selector run everything.
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
     outputs:
       api: ${{ steps.jobs.outputs.api }}
       client: ${{ steps.jobs.outputs.client }}
@@ -40,6 +41,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           fetch-depth: 0
+          persist-credentials: false
           ref: ${{ github.event.pull_request.head.sha }}
 
       - name: Select jobs
@@ -47,9 +49,16 @@ jobs:
         id: jobs
         shell: bash
         env:
-          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
         # A renamed file counts as both its old and its new path.
-        run: git diff --name-only --no-renames -z "origin/$BASE_REF...HEAD" | node tests/ci/changed-jobs.js
+        run: |
+          set -o pipefail
+          if ! git cat-file -e "$BASE_SHA:tests/ci/changed-jobs.js" 2>/dev/null; then
+            echo "The base commit has no job selector; run every job."
+            exit 0
+          fi
+          git show "$BASE_SHA:tests/ci/changed-jobs.js" > "$RUNNER_TEMP/changed-jobs.mjs"
+          git diff --name-only --no-renames -z "$BASE_SHA...HEAD" | node "$(realpath "$RUNNER_TEMP/changed-jobs.mjs")"
 
   preview-context:
     if: ${{ (github.event_name == 'repository_dispatch' && github.event.action == 'preview') || (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'dev-preview')) }}
@@ -641,6 +650,7 @@ jobs:
     needs: [version, docker-build, test-api, test-client, test-e2e]
     timeout-minutes: 30
     env:
+      DOCKER_USERNAME: ${{ secrets.DOCKER_USERNAME }}
       VERSION: ${{ needs.version.outputs.version }}
       STAGING_TAG: build-${{ github.run_id }}-${{ github.run_attempt }}
 
