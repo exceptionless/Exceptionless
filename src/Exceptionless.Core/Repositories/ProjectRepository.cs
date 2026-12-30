@@ -37,8 +37,7 @@ public class ProjectRepository : RepositoryOwnedByOrganization<Project>, IProjec
         if (configCacheValue.HasValue)
             return configCacheValue.Value;
 
-        // GetByIdAsync can only filter out a deleted project when IsDeleted is loaded.
-        var project = await GetByIdAsync(projectId, o => o.ReadCache().Include(p => p.Configuration, p => p.OrganizationId, p => p.IsDeleted));
+        var project = await GetByIdAsync(projectId, o => o.ReadCache().Include(p => p.Configuration, p => p.OrganizationId));
         if (project is null)
             return null;
 
