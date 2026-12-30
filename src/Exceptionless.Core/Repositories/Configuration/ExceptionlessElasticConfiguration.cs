@@ -146,8 +146,10 @@ public sealed class ExceptionlessElasticConfiguration : ElasticConfiguration, IS
             settings.EnableDebugMode();
 
         settings.ServerCertificateValidationCallback((_, _, _, _) => true);
-        // PERF: This copies every request and response body into memory so it can be logged. Large bodies cause full garbage collections.
-        // RecyclableMemoryStreamFactory.Default would reuse those buffers, but it keeps more memory in use and affects every request.
+        // PERF: This keeps a copy of every request and response body in memory for trace logs, error details, and the Foundatio.Repositories reindexer.
+        // Saving and reading 35 documents of 30 KB allocates 12 MB. Possible wins:
+        // - Make no copies: 2.3 MB. First the reindexer must ask for the body on its own request, or it misses errors. Keep the copies when trace logging is on.
+        // - Reuse the buffers with MemoryStreamFactory(RecyclableMemoryStreamFactory.Default): 4.5 MB. Works today, but the pool keeps its buffers in memory.
         settings.DisableDirectStreaming();
         settings.EnableTcpKeepAlive(TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(2));
         settings.DefaultFieldNameInferrer(p => p.ToLowerUnderscoredWords());
