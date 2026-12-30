@@ -1135,6 +1135,47 @@ public sealed class StackingEngineTests : TestWithLoggingBase
         Assert.Contains("com.acme.Cause80", json);
     }
 
+    [Theory]
+    [InlineData("type:System.TimeoutException -> group timeouts", "System.TimeoutException", "System.TimeoutException", "group")]
+    [InlineData("type:System.TimeoutException -> group timeouts", "System.TimeoutException", "System.InvalidOperationException", "none")]
+    [InlineData("type:System.TimeoutException -> group timeouts", "System.InvalidOperationException", "System.InvalidOperationException", "none")]
+    [InlineData("type:System.AggregateException -> group aggregates", "System.TimeoutException", "System.InvalidOperationException", "group")]
+    [InlineData("type:System.TimeoutException -> split timeouts", "System.TimeoutException", "System.InvalidOperationException", "split")]
+    [InlineData("type:System.TimeoutException -> split timeouts", "System.InvalidOperationException", "System.InvalidOperationException", "none")]
+    public void GetSignature_GroupingRuleOnAggregateChildren_GroupsWhenAllMatchAndSplitsWhenAnyDoes(string rule, string firstType, string secondType, string expected)
+    {
+        // Arrange
+        var error = CreateAggregate(
+            new InnerError { Type = firstType, Message = "First", StackTrace = [new StackFrame { DeclaringNamespace = "Acme", DeclaringType = "Orders", Name = "Save" }] },
+            CreateAggregate(
+                new InnerError { Type = firstType, Message = "Second", StackTrace = [new StackFrame { DeclaringNamespace = "Acme", DeclaringType = "Orders", Name = "Load" }] },
+                new InnerError { Type = secondType, Message = "Third", StackTrace = [new StackFrame { DeclaringNamespace = "Acme", DeclaringType = "Orders", Name = "Delete" }] }));
+        var options = new StackingOptions { Platform = DotNetPlatform.PlatformName, ProjectRules = ProjectStackingRules.Parse(rule, out _) };
+        var withoutRules = _engine.GetSignature(error, new StackingOptions { Platform = DotNetPlatform.PlatformName });
+
+        // Act
+        var result = _engine.GetSignature(error, options);
+
+        // Assert
+        Assert.NotNull(withoutRules);
+        Assert.NotNull(result);
+        string key = rule.Split(' ')[^1];
+        KeyValuePair<string, string>[] expectedData = expected switch
+        {
+            "group" => [new("Rule", key)],
+            "split" => [.. withoutRules.SignatureData, new("Rule", key)],
+            _ => [.. withoutRules.SignatureData]
+        };
+        Assert.Equal(expectedData, result.SignatureData);
+
+        static Error CreateAggregate(params InnerError[] children) => new()
+        {
+            Type = "System.AggregateException",
+            Message = "One or more errors occurred.",
+            InnerErrors = [.. children]
+        };
+    }
+
     [Fact]
     public void GetStackingTarget_AggregateChild_IsTheErrorTheSignatureUsed()
     {
