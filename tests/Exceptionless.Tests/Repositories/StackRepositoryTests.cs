@@ -577,6 +577,27 @@ public sealed class StackRepositoryTests : IntegrationTestsBase
     }
 
     [Fact]
+    public async Task UpdateStateAsync_WhenStatusCameFromAnEarlierStack_ClearsThePreviousStackId()
+    {
+        // Arrange
+        var stack = _stackData.GenerateStack(projectId: TestConstants.ProjectId, organizationId: TestConstants.OrganizationId, status: StackStatus.Ignored);
+        stack.PreviousStackId = TestConstants.StackId2;
+        await _repository.AddAsync(stack, o => o.ImmediateConsistency());
+        var added = await _repository.GetByIdAsync(stack.Id, o => o.Cache(false));
+
+        // Act
+        stack.SetStatus(StackStatus.Discarded);
+        await _repository.UpdateStateAsync([stack]);
+
+        // Assert
+        Assert.Equal(TestConstants.StackId2, added?.PreviousStackId);
+        var saved = await _repository.GetByIdAsync(stack.Id, o => o.Cache(false));
+        Assert.NotNull(saved);
+        Assert.Equal(StackStatus.Discarded, saved.Status);
+        Assert.Null(saved.PreviousStackId);
+    }
+
+    [Fact]
     public async Task UpdateCriticalAsync_WhenStacksChange_PublishesTheChangeForTheirProject()
     {
         // Arrange
