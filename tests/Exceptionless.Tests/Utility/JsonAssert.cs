@@ -40,6 +40,7 @@ public static class JsonAssert
                         $"{path}: missing property \"{expectedProperty.Name}\".\nExpected: {expected.GetRawText()}\nActual: {actual.GetRawText()}");
                     AssertJsonElementEquals(expectedProperty.Value, actualProperty, $"{path}.{expectedProperty.Name}");
                 }
+
                 break;
             case JsonValueKind.Array:
                 var expectedItems = expected.EnumerateArray().ToList();

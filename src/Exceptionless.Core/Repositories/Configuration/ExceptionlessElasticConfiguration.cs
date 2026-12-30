@@ -116,6 +116,7 @@ public sealed class ExceptionlessElasticConfiguration : ElasticConfiguration, IS
                             or Foundatio.Repositories.Serialization.ObjectToInferredTypesConverter)
                             options.Converters.RemoveAt(i);
                     }
+
                     options.Converters.Insert(0, new Exceptionless.Core.Serialization.ObjectToInferredTypesConverter(preferInt64: true));
                 })));
     }

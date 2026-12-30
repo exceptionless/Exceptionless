@@ -9,6 +9,7 @@ import {
     filterAvailableColumnRecord,
     getSavedAutoFillColumnId,
     getSavedAutoFillColumnSelection,
+    getSavedColumnFormats,
     getSavedColumnOrder,
     getSavedColumnSizing,
     getSavedColumnVisibility,
@@ -36,6 +37,19 @@ describe('saved view column settings', () => {
             project: { position: 0, visible: true, width: 360 },
             summary: { auto_fill: true, position: 1, visible: true, wrap: true }
         });
+    });
+
+    it('round-trips column formats and leaves columns without one unset', () => {
+        // Arrange
+        const formats = { date: 'date_time' };
+
+        // Act
+        const columns = buildColumnSettings(['summary', 'date'], [], {}, {}, undefined, undefined, [], formats);
+
+        // Assert
+        expect(columns.date).toMatchObject({ format: 'date_time' });
+        expect(columns.summary).not.toHaveProperty('format');
+        expect(getSavedColumnFormats({ columns })).toEqual(formats);
     });
 
     it('persists an explicit choice to keep every column fixed width', () => {

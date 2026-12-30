@@ -19,6 +19,7 @@ using Exceptionless.Core.Services;
 using Exceptionless.Core.Utility;
 using Exceptionless.DateTimeExtensions;
 using Exceptionless.Tests.Utility;
+using Foundatio.Caching;
 using Foundatio.Lock;
 using Foundatio.Messaging;
 using Foundatio.Queues;
@@ -904,6 +905,135 @@ public sealed class EventPipelineTests : IntegrationTestsBase
             Assert.Same(stackContexts.First().Stack, stackContexts.Last().Stack);
             Assert.Equal(2, stackContexts.First().Stack!.TotalOccurrences);
         }
+    }
+
+    [Fact]
+    public async Task RunAsync_KnownAndNewStacksInOneBatch_AssignsEveryEventToItsStack()
+    {
+        // Arrange
+        var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
+        var project = _projectData.GenerateSampleProject();
+        var utcNow = TimeProvider.GetUtcNow();
+        PersistentEvent CreateEvent(string source, string? stackId = null) => _eventData.GenerateEvent(organizationId: organization.Id, projectId: project.Id, stackId: stackId, occurrenceDate: utcNow, generateTags: false, generateData: false, type: Event.KnownTypes.Log, source: source);
+
+        var known = await _pipeline.RunAsync(Enumerable.Range(0, 12).Select(i => CreateEvent($"known-{i}")).ToList(), organization, project);
+        var knownStackIds = known.ToDictionary(c => c.Event.Source!, c => c.Event.StackId);
+        await RefreshDataAsync();
+        var cache = GetService<ICacheClient>();
+        await cache.RemoveAllAsync();
+        await _pipeline.RunAsync([CreateEvent("known-0"), CreateEvent("known-1")], organization, project);
+
+        var events = new List<PersistentEvent> { CreateEvent("unrelated", knownStackIds["known-2"]) };
+        events.AddRange(Enumerable.Range(0, 24).SelectMany(i => new[] { CreateEvent($"known-{i % 12}"), CreateEvent($"new-{i}"), CreateEvent($"new-{i}") }));
+
+        // Act
+        var contexts = await _pipeline.RunAsync(events, organization, project);
+        await RefreshDataAsync();
+
+        // Assert
+        Assert.All(contexts, c => Assert.False(c.HasError, c.ErrorMessage));
+        Assert.Equal(knownStackIds["known-2"], contexts.First().Event.StackId);
+        Assert.All(contexts.Skip(1).Where(c => c.Event.Source!.StartsWith("known-", StringComparison.Ordinal)), c => Assert.Equal((knownStackIds[c.Event.Source!], false), (c.Event.StackId, c.IsNew)));
+
+        var newStacks = contexts.Where(c => c.Event.Source!.StartsWith("new-", StringComparison.Ordinal)).GroupBy(c => c.Event.Source).ToList();
+        Assert.Equal(24, newStacks.Count);
+        Assert.All(newStacks, g => Assert.Same(g.First().Stack, g.Last().Stack));
+        Assert.All(newStacks, g => Assert.Equal([true, false], g.Select(c => c.IsNew)));
+        Assert.Equal(36, (await _stackRepository.CountAsync()).Total);
+    }
+
+    [Fact]
+    public async Task RunAsync_UnreadableCachedStack_FindsStackInElasticsearch()
+    {
+        // Arrange
+        var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
+        var project = _projectData.GenerateSampleProject();
+        PersistentEvent CreateEvent(string source) => _eventData.GenerateEvent(organizationId: organization.Id, projectId: project.Id, occurrenceDate: TimeProvider.GetUtcNow(), generateTags: false, generateData: false, type: Event.KnownTypes.Log, source: source);
+        var knownContexts = await _pipeline.RunAsync([CreateEvent("unreadable"), CreateEvent("readable")], organization, project);
+        await RefreshDataAsync();
+
+        var cache = GetService<ICacheClient>();
+        string[] stackCacheKeys = ((InMemoryCacheClient)cache).Keys.Where(k => k.Contains(knownContexts.First().Stack!.SignatureHash, StringComparison.Ordinal)).ToArray();
+        foreach (string cacheKey in stackCacheKeys)
+            await cache.SetAsync(cacheKey, "not a stack");
+
+        // Act
+        var contexts = await _pipeline.RunAsync([CreateEvent("unreadable"), CreateEvent("readable")], organization, project);
+
+        // Assert
+        Assert.NotEmpty(stackCacheKeys);
+        Assert.All(contexts, c => Assert.False(c.HasError, c.ErrorMessage));
+        Assert.Equal(knownContexts.Select(c => c.Event.StackId), contexts.Select(c => c.Event.StackId));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task RunAsync_SameEventAfterStackWasDeleted_CreatesOneNewStack(bool softDelete)
+    {
+        // Arrange
+        var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
+        var project = _projectData.GenerateSampleProject();
+        PersistentEvent CreateEvent() => _eventData.GenerateEvent(organizationId: organization.Id, projectId: project.Id, occurrenceDate: TimeProvider.GetUtcNow(), generateTags: false, generateData: false, type: Event.KnownTypes.Log, source: "deleted-stack");
+        var deletedStack = (await _pipeline.RunAsync(CreateEvent(), organization, project)).Stack!;
+        if (softDelete)
+            await _stackRepository.SoftDeleteAsync([deletedStack]);
+        else
+            await _stackRepository.RemoveAsync(deletedStack, o => o.ImmediateConsistency());
+
+        // Act
+        var firstContext = await _pipeline.RunAsync(CreateEvent(), organization, project);
+        var secondContext = await _pipeline.RunAsync(CreateEvent(), organization, project);
+
+        // Assert
+        Assert.False(firstContext.HasError, firstContext.ErrorMessage);
+        Assert.False(secondContext.HasError, secondContext.ErrorMessage);
+        Assert.Equal(deletedStack.SignatureHash, firstContext.Stack!.SignatureHash);
+        Assert.NotEqual(deletedStack.Id, firstContext.Stack.Id);
+        Assert.True(firstContext.IsNew);
+        Assert.False(secondContext.IsNew);
+        Assert.Equal(firstContext.Stack.Id, secondContext.Stack!.Id);
+    }
+
+    [Fact]
+    public async Task RunAsync_StackOfAnotherProject_OnlyFailsThatEvent()
+    {
+        // Arrange
+        var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
+        var project = _projectData.GenerateSampleProject();
+        var stackData = GetService<StackData>();
+        var otherStack = stackData.GenerateStack(generateId: true, organizationId: organization.Id, projectId: TestConstants.ProjectIdWithNoRoles, type: Event.KnownTypes.Log);
+        await _stackRepository.AddAsync(otherStack, o => o.ImmediateConsistency());
+        PersistentEvent CreateEvent(string? stackId = null) => _eventData.GenerateEvent(organizationId: organization.Id, projectId: project.Id, stackId: stackId, occurrenceDate: TimeProvider.GetUtcNow(), generateTags: false, generateData: false, type: Event.KnownTypes.Log);
+
+        // Act
+        var contexts = await _pipeline.RunAsync([CreateEvent(otherStack.Id), CreateEvent()], organization, project);
+        await RefreshDataAsync();
+
+        // Assert
+        Assert.Equal(["Invalid StackId.", null], contexts.Select(c => c.ErrorMessage));
+        var savedEvents = await _eventRepository.GetAllAsync();
+        Assert.Equal(contexts.Last().Event.Id, Assert.Single(savedEvents.Documents).Id);
+    }
+
+    [Fact]
+    public async Task ProcessBatchAsync_EventWithoutTypeAndTags_CreatesLogStack()
+    {
+        // Arrange
+        var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
+        var project = _projectData.GenerateSampleProject();
+        var action = GetService<AssignToStackAction>();
+        var context = new EventContext(new PersistentEvent { Source = "source", Date = TimeProvider.GetUtcNow() }, organization, project);
+
+        // Act
+        await action.ProcessBatchAsync([context]);
+
+        // Assert
+        Assert.False(context.HasError, context.ErrorMessage);
+        var stack = await _stackRepository.GetByIdAsync(context.Event.StackId);
+        Assert.NotNull(stack);
+        Assert.Equal(Event.KnownTypes.Log, stack.Type);
+        Assert.Empty(stack.Tags);
     }
 
     [Fact]
@@ -1846,6 +1976,59 @@ public sealed class EventPipelineTests : IntegrationTestsBase
         Assert.NotNull(error?.StackTrace);
         Assert.Equal(expectedTargetFrame is 0, error.StackTrace[0].IsSignatureTarget);
         Assert.Equal(expectedTargetFrame is 1, error.StackTrace[1].IsSignatureTarget);
+    }
+
+    [Fact]
+    public async Task RunAsync_LegacyStacking_KeepsTheSignatureHashOfEachKindOfEvent()
+    {
+        // Arrange - these hashes find the stacks of every existing project, so they must never change.
+        var error = GenerateEvent(type: Event.KnownTypes.Error);
+        error.Data = new DataDictionary
+        {
+            [Event.KnownDataKeys.Error] = new Error
+            {
+                Type = "System.InvalidOperationException",
+                Message = "The order failed",
+                StackTrace = [new Exceptionless.Core.Models.Data.StackFrame { DeclaringNamespace = "Acme.Orders", DeclaringType = "OrderService", Name = "PlaceOrder" }]
+            }
+        };
+        var simpleError = GenerateEvent(type: Event.KnownTypes.Error);
+        simpleError.Data = new DataDictionary
+        {
+            [Event.KnownDataKeys.SimpleError] = new SimpleError { Type = "TypeError", Message = "x is undefined", StackTrace = "at run (https://app.example.com/app.js:1:2)" }
+        };
+        var log = GenerateEvent(type: Event.KnownTypes.Log);
+        log.Source = "Acme.Orders";
+        log.Message = "Order 1 failed";
+        var otherLog = GenerateEvent(type: Event.KnownTypes.Log);
+        otherLog.Source = "Acme.Orders";
+        otherLog.Message = "The cart is empty";
+        var notFound = GenerateEvent(type: Event.KnownTypes.NotFound);
+        notFound.Source = "/orders/1";
+        var usage = GenerateEvent(type: Event.KnownTypes.FeatureUsage);
+        usage.Source = "Checkout";
+        var manual = GenerateEvent(type: Event.KnownTypes.Log);
+        manual.Source = "Acme.Orders";
+        manual.SetManualStackingInfo(new Dictionary<string, string> { ["Feature"] = "Checkout" });
+        PersistentEvent[] events = [error, simpleError, log, otherLog, notFound, usage, manual];
+
+        // Act
+        var contexts = await _pipeline.RunAsync(events, _organizationData.GenerateSampleOrganization(_billingManager, _plans), _projectData.GenerateSampleProject());
+
+        // Assert
+        Assert.All(contexts, c => Assert.False(c.HasError, c.ErrorMessage));
+        string[] expected =
+        [
+            "5f0992c113ad969da3bd19453779b6cda481894b",
+            "5e7e2e9c56724f580d176341568858998e3b605c",
+            "31761c182353b168f9a6f4173c95c7e16b564a6f",
+            "31761c182353b168f9a6f4173c95c7e16b564a6f",
+            "38d19a2109d59085075eb7d63ea969ef61508db4",
+            "d87534de89fad0b296bc4f68dc4d6c95f659533c",
+            "c70f6750cb02f0d39d76a6d00c754cd2edcb5c9e"
+        ];
+        Assert.Equal(expected, contexts.Select(c => c.Stack!.SignatureHash));
+        Assert.Equal(log.StackId, otherLog.StackId);
     }
 
     private PersistentEvent GenerateEvent(DateTimeOffset? occurrenceDate = null, string? userIdentity = null, string? type = null, string? sessionId = null)
