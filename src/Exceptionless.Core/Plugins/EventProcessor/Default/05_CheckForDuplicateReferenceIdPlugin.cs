@@ -20,7 +20,7 @@ public sealed class CheckForDuplicateReferenceIdPlugin : EventProcessorPluginBas
         if (String.IsNullOrEmpty(context.Event.ReferenceId))
             return;
 
-        if (await _cacheClient.AddAsync(GetCacheKey(context.Project.Id, context.Event.ReferenceId), true, TimeSpan.FromDays(1)))
+        if (await _cacheClient.AddAsync(GetCacheKey(context), true, TimeSpan.FromDays(1)))
         {
             context.SetProperty(AddedReferenceIdKey, context.Event.ReferenceId);
             return;
@@ -32,7 +32,7 @@ public sealed class CheckForDuplicateReferenceIdPlugin : EventProcessorPluginBas
 
     public override Task EventBatchProcessedAsync(ICollection<EventContext> contexts)
     {
-        var values = contexts.Where(c => !String.IsNullOrEmpty(c.Event.ReferenceId) && c.GetProperty(AddedReferenceIdKey) is null).ToDictionary(c => GetCacheKey(c.Project.Id, c.Event.ReferenceId!), v => true);
+        var values = contexts.Where(c => !String.IsNullOrEmpty(c.Event.ReferenceId) && c.GetProperty(AddedReferenceIdKey) is null).ToDictionary(GetCacheKey, v => true);
         if (values.Count == 0)
             return Task.CompletedTask;
 
@@ -54,7 +54,7 @@ public sealed class CheckForDuplicateReferenceIdPlugin : EventProcessorPluginBas
 
             // The pipeline replaces invalid reference ids with a shared value, so retries would be duplicates of each other.
             context.Event.ReferenceId = referenceId;
-            cacheKeys.Add(GetCacheKey(context.Project.Id, referenceId));
+            cacheKeys.Add(GetCacheKey(context));
         }
 
         if (cacheKeys.Count is 0)
@@ -70,8 +70,8 @@ public sealed class CheckForDuplicateReferenceIdPlugin : EventProcessorPluginBas
         }
     }
 
-    private static string GetCacheKey(string projectId, string referenceId)
+    private static string GetCacheKey(EventContext context)
     {
-        return String.Concat("Project:", projectId, ":", referenceId);
+        return String.Concat("Project:", context.Project.Id, ":", context.Event.ReferenceId);
     }
 }
