@@ -373,7 +373,8 @@ public sealed partial class EventPipelineTests
         var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
         var project = CreateProject(StackingVersions.Platform);
         var last = CreateLog("Acme.Search", "Info", "Search for apples");
-        await GetService<ICacheClient>().SetAsync(AssignToStackAction.GetLogMessageStacksKey(project, last.Source), AssignToStackAction.MaximumLogMessageStacks - 1L);
+        var cache = GetService<ICacheClient>();
+        await cache.SetAsync(AssignToStackAction.GetLogMessageStacksKey(project, last.Source), AssignToStackAction.MaximumLogMessageStacks - 1L);
         var events = new List<PersistentEvent>
         {
             last,
@@ -403,7 +404,8 @@ public sealed partial class EventPipelineTests
         // Arrange
         var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
         var project = CreateProject(StackingVersions.Platform);
-        await GetService<ICacheClient>().SetAsync(AssignToStackAction.GetLogMessageStacksKey(project, "Acme.Search"), (long)AssignToStackAction.MaximumLogMessageStacks);
+        var cache = GetService<ICacheClient>();
+        await cache.SetAsync(AssignToStackAction.GetLogMessageStacksKey(project, "Acme.Search"), (long)AssignToStackAction.MaximumLogMessageStacks);
         var before = CreateLog("Acme.Search", "Info", "Search for apples");
         await _pipeline.RunAsync(before, organization, project);
         project.StackingRules = "-> parameterize \"Search for *\"";
