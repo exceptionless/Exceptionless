@@ -15,6 +15,7 @@
     import Search from '@lucide/svelte/icons/search';
     import X from '@lucide/svelte/icons/x';
 
+    import { Muted } from '#comp/typography/index.ts';
     import { Badge } from '#comp/ui/badge/index.ts';
     import { Button } from '#comp/ui/button/index.ts';
     import { Checkbox } from '#comp/ui/checkbox/index.ts';
@@ -385,10 +386,10 @@
                                         <Select.Content align="end">
                                             {#each DATE_FORMATS as option (option)}
                                                 <Select.Item value={option} label={dateFormatOptions[option].label}>
-                                                    <span class="flex flex-col">
+                                                    <div>
                                                         {dateFormatOptions[option].label}
-                                                        <span class="text-muted-foreground text-xs">{dateFormatOptions[option].example}</span>
-                                                    </span>
+                                                        <Muted class="text-xs">{dateFormatOptions[option].example}</Muted>
+                                                    </div>
                                                 </Select.Item>
                                             {/each}
                                         </Select.Content>

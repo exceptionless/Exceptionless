@@ -3084,25 +3084,32 @@ public sealed class SavedViewEndpointTests : IntegrationTestsBase
     }
 
     [Fact]
-    public Task PostAsync_UnknownColumnFormat_ReturnsUnprocessableEntity()
+    public async Task PostAsync_UnknownColumnFormat_ReturnsUnprocessableEntity()
     {
-        // Arrange & Act & Assert
-        return SendRequestAsync(r => r
+        // Arrange
+        var newView = new NewSavedView
+        {
+            OrganizationId = SampleDataService.TEST_ORG_ID,
+            Name = "Unknown Column Format",
+            ViewType = "events",
+            Columns = new Dictionary<string, SavedViewColumnSettings>
+            {
+                ["date"] = new() { Format = "MM/dd/yyyy" }
+            }
+        };
+
+        // Act
+        var response = await SendRequestAsync(r => r
             .Post()
             .AsGlobalAdminUser()
             .AppendPaths("organizations", SampleDataService.TEST_ORG_ID, "saved-views")
-            .Content(new NewSavedView
-            {
-                OrganizationId = SampleDataService.TEST_ORG_ID,
-                Name = "Unknown Column Format",
-                ViewType = "events",
-                Columns = new Dictionary<string, SavedViewColumnSettings>
-                {
-                    ["date"] = new() { Format = "MM/dd/yyyy" }
-                }
-            })
+            .Content(newView)
             .StatusCodeShouldBeUnprocessableEntity()
         );
+
+        // Assert
+        string content = await response.Content.ReadAsStringAsync(TestCancellationToken);
+        Assert.Contains("must be one of: auto, date_time, full", content);
     }
 
     [Fact]

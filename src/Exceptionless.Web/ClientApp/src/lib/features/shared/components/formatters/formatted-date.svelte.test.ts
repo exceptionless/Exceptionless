@@ -10,10 +10,9 @@ const NOW = new Date(2026, 7, 11, 12, 0, 0);
 const MINUTE = 60 * 1000;
 const YEAR = 365 * 24 * 60 * MINUTE;
 
-function renderDate(age: number, format?: DateFormat) {
-    const { container } = render(FormattedDate, { format, value: new Date(NOW.getTime() - age).toISOString() });
-    // Read only the visible text: the element also ends with the full date for screen readers.
-    return () => container.querySelector('time')?.firstChild?.textContent?.trim();
+// Read only the visible text: the element also ends with the full date for screen readers.
+function getVisibleText(container: HTMLElement): string | undefined {
+    return container.querySelector('time')?.firstChild?.textContent?.trim();
 }
 
 describe('FormattedDate', () => {
@@ -36,11 +35,14 @@ describe('FormattedDate', () => {
         { age: YEAR, expected: 'Aug 11, 2025, 12:00 PM', format: 'date_time', name: 'date and time with an earlier year' },
         { age: MINUTE, expected: 'Aug 11, 2026, 11:59:00 AM', format: 'full', name: 'full' }
     ])('formats $name', ({ age, expected, format }) => {
-        // Arrange & Act
-        const text = renderDate(age, format);
+        // Arrange
+        const value = new Date(NOW.getTime() - age).toISOString();
+
+        // Act
+        const { container } = render(FormattedDate, { format, value });
 
         // Assert
-        expect(text()?.replace(/\s/g, ' ')).toBe(expected);
+        expect(getVisibleText(container)?.replace(/\s/g, ' ')).toBe(expected);
     });
 
     it('keeps the full timestamp in the title and screen reader text', () => {
@@ -58,13 +60,13 @@ describe('FormattedDate', () => {
 
     it('switches auto to the date and time once the date leaves the window', () => {
         // Arrange
-        const text = renderDate(29 * MINUTE, 'auto');
+        const { container } = render(FormattedDate, { format: 'auto', value: new Date(NOW.getTime() - 29 * MINUTE).toISOString() });
 
         // Act
         vi.advanceTimersByTime(MINUTE);
         flushSync();
 
         // Assert
-        expect(text()).toMatch(/^Aug 11, 11:31/);
+        expect(getVisibleText(container)).toMatch(/^Aug 11, 11:31/);
     });
 });
