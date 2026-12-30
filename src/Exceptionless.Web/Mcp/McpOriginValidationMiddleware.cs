@@ -50,9 +50,10 @@ public sealed class McpOriginValidationMiddleware
 
     private static string NormalizeOrigin(string origin)
     {
-        return TryNormalizeOrigin(origin, out string? normalizedOrigin)
-            ? normalizedOrigin
-            : throw new ArgumentException("Origin must be an absolute URI authority.", nameof(origin));
+        if (!TryNormalizeOrigin(origin, out string? normalizedOrigin))
+            throw new ArgumentException("Origin must be an absolute URI authority.", nameof(origin));
+
+        return normalizedOrigin;
     }
 
     private static bool TryNormalizeOrigin(string? origin, out string normalizedOrigin)
