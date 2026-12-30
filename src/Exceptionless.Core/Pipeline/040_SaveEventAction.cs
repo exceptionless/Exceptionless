@@ -1,7 +1,6 @@
 ﻿using System.Collections.ObjectModel;
 using Exceptionless.Core.Plugins.EventProcessor;
 using Exceptionless.Core.Repositories;
-using Exceptionless.Core.Validation;
 using Foundatio.Repositories;
 using Microsoft.Extensions.Logging;
 
@@ -26,12 +25,6 @@ public class SaveEventAction : EventPipelineActionBase
             await _eventRepository.AddAsync(contexts.Select(c => c.Event).ToList());
             foreach (var context in contexts)
                 context.IsSaved = true;
-        }
-        catch (MiniValidatorException) when (contexts.Count > 1)
-        {
-            // One invalid event stops the whole batch from being saved. Save each half separately until only invalid events are left.
-            foreach (var half in contexts.Chunk((contexts.Count + 1) / 2))
-                await ProcessBatchAsync(half);
         }
         catch (Exception ex)
         {

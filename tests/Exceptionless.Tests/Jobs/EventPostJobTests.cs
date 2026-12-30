@@ -409,27 +409,6 @@ public class EventPostJobTests : IntegrationTestsBase
         Assert.Equal(["no reference", "reference-1"], savedEvents.Select(ev => ev.Message).Order(StringComparer.Ordinal));
     }
 
-    [Fact]
-    public async Task RunAsync_ExistingStackReceivesInvalidEvent_SavesOtherEvents()
-    {
-        // Arrange
-        var events = Enumerable.Range(1, 5).Select(number => GenerateLogEvent($"reference-{number}")).ToList();
-        events.ForEach(ev => ev.SetManualStackingKey("manual"));
-        await EnqueueEventPostAsync(events[0]);
-        await _job.RunAsync(TestCancellationToken);
-        // The stack exists, so this event is first validated when the events are saved.
-        events[2].Type = new string('a', 101);
-        await EnqueueEventPostAsync(events[1..]);
-
-        // Act
-        await _job.RunUntilEmptyAsync(TestCancellationToken);
-        await RefreshDataAsync();
-        var savedEvents = (await _eventRepository.GetAllAsync()).Documents;
-
-        // Assert
-        Assert.Equal(["reference-1", "reference-2", "reference-4", "reference-5"], savedEvents.Select(ev => ev.ReferenceId).Order(StringComparer.Ordinal));
-    }
-
     [Theory]
     [InlineData(1)]
     [InlineData(2)]
