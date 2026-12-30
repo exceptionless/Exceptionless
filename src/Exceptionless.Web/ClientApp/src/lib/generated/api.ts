@@ -633,6 +633,8 @@ export interface SavedViewColumnSettings {
   auto_fill?: null | boolean;
   /** Whether cell content wraps onto multiple lines. Null or false means keep content on one line. */
   wrap?: null | boolean;
+  /** How a date column shows its dates: auto, date_time, or full. Null means relative time. Other columns ignore it. */
+  format?: null | string;
   /**
    * Zero-based display position. Null means use the table default order.
    * @format int32
