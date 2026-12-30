@@ -27,6 +27,14 @@ Keep domain behavior in Core: Web and Job consume Core, while Insulation supplie
 - WebSocket notifications use `MessageBusBroker` and `WebSocketConnectionManager`, backed by the message bus.
 - Follow root guidance for OpenAPI snapshots and compatibility. See [serialization architecture](../../../docs/serialization-architecture.md) when changing JSON behavior.
 
+## Event pipeline
+
+- Jobs run the pipeline and read the results from each `EventContext`. Do not inject a plugin into a job or an action. Add a step to `IEventProcessorPlugin` and call it through `EventPluginManager`.
+- Pass every context of the batch to the plugins. Each plugin decides which ones it handles.
+- `IsSaved` and `HasError` are independent. When a step after the save fails, set the error, log a warning with the event ID, and do not retry the event, because a retry saves it twice.
+- Do not restore a value on the event after a failure. Keep what a later step needs on the context.
+- Validate a value from a client before you use it in a cache key. Skip the cache when the value is invalid.
+
 ## Implementation details
 
 - Prefer `is` and `is not` for constant and null patterns. Compare string values with `String.Equals` and an explicit `StringComparison`. Use `Exceptionless.DateTimeExtensions` for date ordering, preserving inclusive boundaries.

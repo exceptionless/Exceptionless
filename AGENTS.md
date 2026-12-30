@@ -26,6 +26,7 @@ Meet the scope, approach, and proof points before you mark a PR ready for review
 **Proof**
 
 - For a bug fix, add a test that fails on the PR's base branch and passes with the fix.
+- Before you change behavior that has no tests, cover it with tests on `main` in a separate PR. The change then shows which results differ.
 - For a performance change, give the numbers from before and after. For a visible change, use it in the running app and add a screenshot.
 - All checks pass, and the branch has no conflicts with its base.
 
@@ -136,8 +137,9 @@ tests/                         # C# tests and HTTP samples
 - Write descriptions for a human skimming them. Aim for 150–400 words. Open with one sentence on what the PR does. Use tables for settings or options, a mermaid diagram for flows or decision logic, short bullets instead of paragraphs, and a code sample when the PR adds API surface.
 - Use short sentences, common words, and one idea per sentence, in the spirit of ASD-STE100 (Simplified Technical English). Put deep technical detail in a collapsed `<details>` block.
 - Leave out file lists, implementation narration, test inventories, and per-review-round history. After review rounds, rewrite the description to match the current state instead of appending to it.
-- Use `feature/` for feature branch names and `issue/` for bug fix or issue branch names; keep PR titles neutral and project-facing, and do not add tool or automation branding or session links unless the user explicitly asks for it.
+- Use `feature/` for feature branch names and `issue/` for bug fix or issue branch names; keep PR titles neutral and project-facing, and do not add tool or automation branding, session links, or AI co-author lines to commits or PRs unless the user explicitly asks for it.
 - Follow the branch rule in the [Pull Request Bar](#pull-request-bar), and never branch from a detached or unknown worktree `HEAD`. Before pushing a long-running change, fetch again and rebase if the base branch moved.
+- Each push to a PR starts a build and cancels the one before it. Finish and test your commits locally, then push them together.
 - Keep descriptions concise: what changed, why, affected APIs/behaviors, verification, and breaking changes.
 - In isolated worktrees, Git metadata and GitHub network checks may be unavailable. Retry from an environment with normal repository and network access before declaring credentials or the repository blocked.
 
