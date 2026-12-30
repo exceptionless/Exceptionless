@@ -430,6 +430,31 @@ public class EventPostJobTests : IntegrationTestsBase
     }
 
     [Fact]
+    public async Task RunAsync_BatchWithInvalidEvents_SavesValidEvents()
+    {
+        // Arrange
+        var existing = GenerateEvent(type: Event.KnownTypes.Log);
+        existing.SetManualStackingKey("manual");
+        await EnqueueEventPostAsync(existing);
+        await _job.RunAsync(TestCancellationToken);
+        // The stack exists, so these events are first validated when they are saved.
+        string invalidType = new('a', 101);
+        string[] types = [Event.KnownTypes.Log, invalidType, Event.KnownTypes.Log, invalidType, Event.KnownTypes.Log];
+        var events = types.Select(type => GenerateEvent(type: type)).ToList();
+        events.ForEach(ev => ev.SetManualStackingKey("manual"));
+        await EnqueueEventPostAsync(events);
+
+        // Act
+        await _job.RunAsync(TestCancellationToken);
+        var stats = await _eventQueue.GetQueueStatsAsync();
+        await RefreshDataAsync();
+
+        // Assert
+        Assert.Equal(4, await _eventRepository.CountAsync());
+        Assert.Equal((2, 2, 0), (stats.Enqueued, stats.Completed, stats.Abandoned));
+    }
+
+    [Fact]
     public async Task RunAsync_OrganizationOverPlanLimit_BlocksEvents()
     {
         // Arrange
