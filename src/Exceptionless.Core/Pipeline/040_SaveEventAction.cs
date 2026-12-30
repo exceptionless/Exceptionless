@@ -36,7 +36,7 @@ public class SaveEventAction : EventPipelineActionBase
         catch (Exception ex)
         {
             // Some or all events can be saved when this throws, so only fail the ones that are missing.
-            var savedEventIds = await GetSavedEventIdsAsync(contexts);
+            var savedEventIds = await GetSavedEventIdsAsync(contexts.Select(c => c.Event.Id).Where(id => !String.IsNullOrEmpty(id)).ToList());
             if (savedEventIds.Count > 0)
                 _logger.LogError(ex, "Error adding events, but {SavedCount} of {EventCount} were saved: {Message}", savedEventIds.Count, contexts.Count, ex.Message);
 
@@ -61,12 +61,11 @@ public class SaveEventAction : EventPipelineActionBase
         }
     }
 
-    private async Task<IReadOnlySet<string>> GetSavedEventIdsAsync(ICollection<EventContext> contexts)
+    private async Task<IReadOnlySet<string>> GetSavedEventIdsAsync(IReadOnlyCollection<string> eventIds)
     {
         try
         {
-            var ids = contexts.Select(c => c.Event.Id).Where(id => !String.IsNullOrEmpty(id)).ToArray();
-            var savedEvents = await _eventRepository.GetByIdsAsync(ids, o => o.Include(e => e.Id));
+            var savedEvents = await _eventRepository.GetByIdsAsync(new Ids(eventIds), o => o.Include(e => e.Id));
             return savedEvents.Select(e => e.Id).ToHashSet();
         }
         catch (Exception ex)
