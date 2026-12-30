@@ -633,6 +633,8 @@ export interface SavedViewColumnSettings {
   auto_fill?: null | boolean;
   /** Whether cell content wraps onto multiple lines. Null or false means keep content on one line. */
   wrap?: null | boolean;
+  /** How a date column shows its dates: auto, date_time, or full. Null means relative time. Other columns ignore it. */
+  format?: null | string;
   /**
    * Zero-based display position. Null means use the table default order.
    * @format int32
@@ -740,6 +742,12 @@ export interface Stack {
    * Changing the stack's status clears it.
    */
   is_regression_notification_pending: boolean;
+  /**
+   * The stack of an earlier stacking version this one took its status from, such as ignored or discarded. When an error that
+   * belonged to a different stack with another status arrives, this stack reopens. Changing the stack's status clears it.
+   * @pattern ^[a-fA-F0-9]{24}$
+   */
+  previous_stack_id?: null | string;
   /** A list of references. */
   references: string[];
   /** A list of tags used to categorize this stack. */

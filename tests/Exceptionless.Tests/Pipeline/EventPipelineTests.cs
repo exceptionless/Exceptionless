@@ -966,6 +966,35 @@ public sealed class EventPipelineTests : IntegrationTestsBase
         Assert.Equal(knownContexts.Select(c => c.Event.StackId), contexts.Select(c => c.Event.StackId));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task RunAsync_SameEventAfterStackWasDeleted_CreatesOneNewStack(bool softDelete)
+    {
+        // Arrange
+        var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
+        var project = _projectData.GenerateSampleProject();
+        PersistentEvent CreateEvent() => _eventData.GenerateEvent(organizationId: organization.Id, projectId: project.Id, occurrenceDate: TimeProvider.GetUtcNow(), generateTags: false, generateData: false, type: Event.KnownTypes.Log, source: "deleted-stack");
+        var deletedStack = (await _pipeline.RunAsync(CreateEvent(), organization, project)).Stack!;
+        if (softDelete)
+            await _stackRepository.SoftDeleteAsync([deletedStack]);
+        else
+            await _stackRepository.RemoveAsync(deletedStack, o => o.ImmediateConsistency());
+
+        // Act
+        var firstContext = await _pipeline.RunAsync(CreateEvent(), organization, project);
+        var secondContext = await _pipeline.RunAsync(CreateEvent(), organization, project);
+
+        // Assert
+        Assert.False(firstContext.HasError, firstContext.ErrorMessage);
+        Assert.False(secondContext.HasError, secondContext.ErrorMessage);
+        Assert.Equal(deletedStack.SignatureHash, firstContext.Stack!.SignatureHash);
+        Assert.NotEqual(deletedStack.Id, firstContext.Stack.Id);
+        Assert.True(firstContext.IsNew);
+        Assert.False(secondContext.IsNew);
+        Assert.Equal(firstContext.Stack.Id, secondContext.Stack!.Id);
+    }
+
     [Fact]
     public async Task RunAsync_StackOfAnotherProject_OnlyFailsThatEvent()
     {
