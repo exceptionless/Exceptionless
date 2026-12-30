@@ -1,6 +1,7 @@
 ﻿using System.Collections.ObjectModel;
 using Exceptionless.Core.Plugins.EventProcessor;
 using Exceptionless.Core.Repositories;
+using Exceptionless.Core.Validation;
 using Foundatio.Repositories;
 using Microsoft.Extensions.Logging;
 
@@ -28,8 +29,10 @@ public class SaveEventAction : EventPipelineActionBase
         }
         catch (Exception ex)
         {
-            // Some or all events can be saved when this throws, so only fail the ones that are missing.
-            var savedEventIds = await GetSavedEventIdsAsync(contexts.Select(c => c.Event.Id).Where(id => !String.IsNullOrEmpty(id)).ToList());
+            // Some or all events can be saved when this throws, so only fail the ones that are missing. Validation runs before anything is saved.
+            var savedEventIds = ex is MiniValidatorException
+                ? ReadOnlySet<string>.Empty
+                : await GetSavedEventIdsAsync(contexts.Select(c => c.Event.Id).Where(id => !String.IsNullOrEmpty(id)).ToList());
             if (savedEventIds.Count > 0)
                 _logger.LogError(ex, "Error adding events, but {SavedCount} of {EventCount} were saved: {Message}", savedEventIds.Count, contexts.Count, ex.Message);
 
