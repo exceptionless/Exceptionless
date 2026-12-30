@@ -777,6 +777,38 @@ public class EventPostJobTests : IntegrationTestsBase
         Assert.Equal((2, 1), (usage.CurrentUsage.Total, usage.CurrentUsage.Blocked));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RunAsync_StackCounterFailsForPostWithSampledEvent_ReturnsOnlyTheSampledEventsPlace(bool throwException)
+    {
+        // Arrange
+        await EnableEventSamplingAsync();
+        await SetProjectEventLimitAsync(3);
+        await EnqueueEventPostAsync(GenerateLogEvents(1));
+        await _job.RunAsync(TestCancellationToken);
+        await UseUpSampleAsync();
+
+        // Sampling blocks the first event and saves the critical one, which then fails.
+        var events = GenerateLogEvents(2);
+        events[1].MarkAsCritical();
+        await EnqueueEventPostAsync(events);
+        var criticalEvents = GenerateLogEvents(2);
+        criticalEvents.ForEach(ev => ev.MarkAsCritical());
+        await EnqueueEventPostAsync(criticalEvents);
+        var failingJob = await CreateJobWithFailingStackCounterAsync(throwException);
+
+        // Act
+        await failingJob.RunAsync(TestCancellationToken);
+        await _job.RunUntilEmptyAsync(TestCancellationToken);
+        await RefreshDataAsync();
+
+        // Assert
+        Assert.Equal(3, await _eventRepository.CountAsync());
+        var usage = await _usageService.GetUsageAsync(TestConstants.OrganizationId, TestConstants.ProjectId);
+        Assert.Equal((3, 2), (usage.CurrentUsage.Total, usage.CurrentUsage.Blocked));
+    }
+
     private async Task<EventPostsJob> CreateJobWithFailingStackCounterAsync(bool throwException)
     {
         // Updating the stack counters adds the stack to this list, which fails while the key holds text.
