@@ -1040,6 +1040,31 @@ public sealed class ExceptionlessMcpToolsTests : IntegrationTestsBase
         Assert.NotNull(stack.DateFixed);
     }
 
+    [Theory]
+    [InlineData("discarded", StackStatus.Discarded)]
+    [InlineData("snoozed", StackStatus.Snoozed)]
+    public async Task ChangeStatus_WhenStatusCameFromAnEarlierStack_ClearsThePreviousStackId(string status, StackStatus expectedStatus)
+    {
+        // Arrange
+        var (stacks, _) = await CreateDataAsync(d => d.Event().TestProject().Message("MCP previous stack"));
+        var stack = stacks[0];
+        stack.PreviousStackId = TestConstants.StackId2;
+        await _stackRepository.SaveAsync(stack, o => o.ImmediateConsistency());
+        var tools = await CreateToolsAsync(AuthorizationRoles.McpRead, AuthorizationRoles.StacksWrite);
+
+        // Act
+        var result = expectedStatus is StackStatus.Snoozed
+            ? await tools.SnoozeStackAsync(stack.Id, TestConstants.ProjectId, duration: "2h")
+            : await tools.UpdateStackStatusAsync(stack.Id, status, TestConstants.ProjectId);
+
+        // Assert
+        Assert.True(result.Ok);
+        var saved = await _stackRepository.GetByIdAsync(stack.Id, o => o.Cache(false));
+        Assert.NotNull(saved);
+        Assert.Equal(expectedStatus, saved.Status);
+        Assert.Null(saved.PreviousStackId);
+    }
+
     [Fact]
     public async Task UpdateStackStatusAsync_UnchangedFixedStatus_DoesNotSaveAgain()
     {

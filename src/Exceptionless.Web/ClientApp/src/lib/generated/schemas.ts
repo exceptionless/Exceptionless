@@ -725,6 +725,11 @@ export const StackSchema = object({
   last_occurrence: iso.datetime(),
   description: string().min(1, "Description is required").nullable().optional(),
   occurrences_are_critical: boolean(),
+  previous_stack_id: string()
+    .length(24, "Previous stack id must be exactly 24 characters")
+    .regex(/^[a-fA-F0-9]{24}$/, "Previous stack id has invalid format")
+    .nullable()
+    .optional(),
   references: array(string()),
   tags: array(string()),
   duplicate_signature: string().min(1, "Duplicate signature is required"),

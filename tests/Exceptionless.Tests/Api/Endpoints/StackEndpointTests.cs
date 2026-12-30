@@ -862,6 +862,58 @@ public class StackEndpointTests : IntegrationTestsBase
             .StatusCodeShouldBeNotFound());
     }
 
+    [Theory]
+    [InlineData("change-status", "status", "Discarded", StackStatus.Discarded)]
+    [InlineData("mark-fixed", "version", "1.0.0", StackStatus.Fixed)]
+    [InlineData("mark-snoozed", "snoozeUntilUtc", "2100-01-01T00:00:00Z", StackStatus.Snoozed)]
+    public async Task ChangeStatus_WhenStatusCameFromAnEarlierStack_ClearsThePreviousStackId(string action, string parameter, string value, StackStatus expectedStatus)
+    {
+        // Arrange
+        var stack = await CreateStackWithPreviousStackIdAsync();
+
+        // Act
+        await SendRequestAsync(r => r
+            .Post()
+            .AsGlobalAdminUser()
+            .AppendPath($"stacks/{stack.Id}/{action}")
+            .QueryString(parameter, value)
+            .StatusCodeShouldBeOk());
+
+        // Assert
+        var saved = await _stackRepository.GetByIdAsync(stack.Id, o => o.Cache(false));
+        Assert.NotNull(saved);
+        Assert.Equal(expectedStatus, saved.Status);
+        Assert.Null(saved.PreviousStackId);
+    }
+
+    [Fact]
+    public async Task MarkCriticalAsync_WhenStatusCameFromAnEarlierStack_KeepsThePreviousStackId()
+    {
+        // Arrange
+        var stack = await CreateStackWithPreviousStackIdAsync();
+
+        // Act
+        await SendRequestAsync(r => r
+            .Post()
+            .AsGlobalAdminUser()
+            .AppendPath($"stacks/{stack.Id}/mark-critical")
+            .StatusCodeShouldBeOk());
+
+        // Assert
+        var saved = await _stackRepository.GetByIdAsync(stack.Id, o => o.Cache(false));
+        Assert.NotNull(saved);
+        Assert.True(saved.OccurrencesAreCritical);
+        Assert.Equal(TestConstants.StackId2, saved.PreviousStackId);
+    }
+
+    private Task<Stack> CreateStackWithPreviousStackIdAsync()
+    {
+        var stack = GetService<StackData>().GenerateStack(generateId: true, projectId: TestConstants.ProjectId, organizationId: TestConstants.OrganizationId, status: StackStatus.Ignored);
+        stack.PreviousStackId = TestConstants.StackId2;
+
+        return _stackRepository.AddAsync(stack, o => o.ImmediateConsistency());
+    }
+
     [Fact]
     public async Task SnoozeAsync_WithOmittedDate_ReturnsBadRequest()
     {
