@@ -25,14 +25,18 @@ Meet the scope, approach, and proof points before you mark a PR ready for review
 
 **Proof**
 
+- Prove what you claim. Do not assume how a library, cache, index, or existing method behaves, and do not repeat a claim from a comment, a doc, or another agent as fact. Trace it in the source of the version we use, and confirm it with a real run. State what you did not check.
+- When you say that code is needed, remove it and show what breaks. If nothing breaks, leave it out.
 - For a bug fix, add a test that fails on the PR's base branch and passes with the fix.
 - For a performance change, give the numbers from before and after. For a visible change, use it in the running app and add a screenshot.
 - All checks pass, and the branch has no conflicts with its base.
 
 **Review**
 
+- Before each push, check every added line against this file and the skills for the changed code. Most repeated review comments are about rules that are already written here.
 - Ask a reviewer or a fresh agent session that did not write the code to check the diff against this list.
 - Apply each review comment to the whole PR and to related PRs. Then answer it in a sentence.
+- When a review comment could apply to other code, find out why it was missed. Add or fix the rule in this file, the skill, or the agent that should have caught it, unless an open PR already does.
 
 **Working with people**
 

@@ -16,6 +16,10 @@ Focus on authorization and organization isolation, public contracts, persisted l
 
 Lead with supported findings ordered by severity, each with file/line, trigger, and consequence. Separate confirmed blockers from verification gaps and optional improvements. Do not manufacture findings.
 
+First compare every added line with the rules in `AGENTS.md` and the skills for the changed code. Report each violation with the rule, and use BLOCKER where the rule says so. A written rule is never a harmless stylistic alternative.
+
+Do not accept a claim in a comment, description, or reply about how a library, cache, or index behaves. Trace it in the source or run it. For each new guard, retry, or cache call, ask what breaks without it, and report it when nothing does.
+
 Check the relevant concrete boundaries:
 
 - Input validation, query construction, authorization enforcement, and access across organizations; inspect callers and data access rather than relying on route metadata alone.
