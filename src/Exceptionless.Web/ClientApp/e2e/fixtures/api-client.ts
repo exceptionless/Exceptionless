@@ -46,6 +46,16 @@ export class E2EApiClient {
         public readonly environment: E2EEnvironment
     ) {}
 
+    /** Counts the local test mail with this text in the subject. */
+    public async countMail(subject: string): Promise<number> {
+        const response = await this.request.get(`${this.environment.mailUrl}/api/v1/search`, {
+            params: { query: `subject:"${subject}"` }
+        });
+        await expectStatus(response, [200], 'search local mail');
+        const { messages } = toRecord(await readJson(response), 'mail search response');
+        return Array.isArray(messages) ? messages.length : 0;
+    }
+
     public async createOrganization(token: string, name: string): Promise<E2EOrganization> {
         const response = await this.request.post(this.url('organizations'), {
             data: { name },

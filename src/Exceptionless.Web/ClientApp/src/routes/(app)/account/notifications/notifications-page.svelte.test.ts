@@ -27,6 +27,7 @@ const projects = [
     { has_premium_features: false, id: 'other', name: 'Other', organization_id: 'beta-id', organization_name: 'Beta' },
     { has_premium_features: true, id: 'apple', name: 'Apple', organization_id: 'acme-id', organization_name: 'Acme' }
 ];
+const pendingSaves = $state<Record<string, number>>({});
 const queryParams = $state({ project: '' });
 let me = $state<TestUser>();
 let loadedProjects = $state<typeof projects>();
@@ -47,6 +48,11 @@ vi.mock('#features/users/api.svelte.ts', () => ({
     resendVerificationEmail: ({ route }: TestRequest) => ({ mutateAsync: () => mocks.resendVerificationEmail({ ...route }) })
 }));
 vi.mock('#features/projects/api.svelte.ts', () => ({
+    getPendingProjectUserNotificationSettingsSaves: ({ route }: TestRequest) => ({
+        get current() {
+            return pendingSaves[route.id!] ?? 0;
+        }
+    }),
     getProjectsQuery: () => ({
         get data() {
             return loadedProjects && { data: loadedProjects };
@@ -63,6 +69,15 @@ vi.mock('#features/projects/api.svelte.ts', () => ({
 }));
 
 import NotificationsPage from './+page.svelte';
+
+const allOff = {
+    report_critical_errors: false,
+    report_critical_events: false,
+    report_event_regressions: false,
+    report_new_errors: false,
+    report_new_events: false,
+    send_daily_summary: false
+};
 
 /** The first switch turns all emails on or off. The others belong to the selected project. */
 function getSwitches() {
@@ -104,7 +119,7 @@ describe('Notifications page', () => {
             index: 1,
             message: 'Project notification preference saved.',
             name: 'a project switch',
-            request: [{ id: 'apple', userId: 'user-id' }, expect.objectContaining({ report_new_errors: true, send_daily_summary: true })],
+            request: [{ userId: 'user-id' }, { projectId: 'apple', settings: expect.objectContaining({ report_new_errors: true, send_daily_summary: true }) }],
             save: mocks.saveSettings,
             succeeds: true
         },
@@ -112,7 +127,7 @@ describe('Notifications page', () => {
             index: 1,
             message: 'An error occurred while saving your project notification preferences.',
             name: 'a project switch',
-            request: [{ id: 'apple', userId: 'user-id' }, expect.objectContaining({ report_new_errors: true, send_daily_summary: true })],
+            request: [{ userId: 'user-id' }, { projectId: 'apple', settings: expect.objectContaining({ report_new_errors: true, send_daily_summary: true }) }],
             save: mocks.saveSettings,
             succeeds: false
         }
@@ -230,5 +245,60 @@ describe('Notifications page', () => {
 
         // Assert
         expect(mocks.showUpgradeDialog).toHaveBeenCalledExactlyOnceWith('beta-id', 'Please upgrade your plan to enable occurrence level notifications.');
+    });
+
+    it('saves each switch change to its own project when the project changes before the save starts', async () => {
+        // Arrange
+        queryParams.project = 'zebra';
+        render(NotificationsPage);
+
+        // Act
+        await fireEvent.click(getSwitches()[1]!);
+        flushSync(() => (queryParams.project = 'apple'));
+        await fireEvent.click(getSwitches()[1]!);
+        await vi.advanceTimersByTimeAsync(500);
+
+        // Assert
+        expect(mocks.saveSettings.mock.calls).toEqual([
+            [{ userId: 'user-id' }, { projectId: 'zebra', settings: { ...allOff, send_daily_summary: true } }],
+            [{ userId: 'user-id' }, { projectId: 'apple', settings: { ...allOff, report_new_errors: true, send_daily_summary: true } }]
+        ]);
+    });
+
+    it('blocks changes to a project until a save that started before the user switched projects finishes', async () => {
+        // Arrange
+        queryParams.project = 'zebra';
+        const areChangesBlocked = () =>
+            getSwitches()[1]!.hasAttribute('disabled') && screen.getByRole<HTMLButtonElement>('button', { name: 'Add Rate Notification' }).disabled;
+        pendingSaves.zebra = 1;
+        render(NotificationsPage);
+        flushSync(() => (queryParams.project = 'apple'));
+        const isOtherProjectBlocked = areChangesBlocked();
+
+        // Act
+        flushSync(() => (queryParams.project = 'zebra'));
+        const isBlockedWhileSaving = areChangesBlocked();
+        flushSync(() => (pendingSaves.zebra = 0));
+
+        // Assert
+        expect(isOtherProjectBlocked).toBe(false);
+        expect(isBlockedWhileSaving).toBe(true);
+        expect(areChangesBlocked()).toBe(false);
+    });
+
+    it('saves a switch change when the user leaves the page before the save starts', async () => {
+        // Arrange
+        queryParams.project = 'zebra';
+        const { unmount } = render(NotificationsPage);
+
+        // Act
+        await fireEvent.click(getSwitches()[1]!);
+        unmount();
+
+        // Assert
+        expect(mocks.saveSettings).toHaveBeenCalledExactlyOnceWith(
+            { userId: 'user-id' },
+            { projectId: 'zebra', settings: { ...allOff, send_daily_summary: true } }
+        );
     });
 });

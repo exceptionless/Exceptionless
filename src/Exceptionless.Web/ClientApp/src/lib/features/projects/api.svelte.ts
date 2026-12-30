@@ -1,5 +1,5 @@
 import { type FetchClientResponse, type ProblemDetails, useFetchClient } from '@foundatiofx/fetchclient';
-import { createMutation, createQuery, QueryClient, useQueryClient } from '@tanstack/svelte-query';
+import { createMutation, createQuery, QueryClient, useIsMutating, useQueryClient } from '@tanstack/svelte-query';
 
 import type {
     ClientConfiguration,
@@ -81,7 +81,7 @@ export const queryKeys = {
     postProject: () => [...queryKeys.type, 'post-project'] as const,
     postPromotedTab: (id: string | undefined) => [...queryKeys.id(id), 'promote-tab'] as const,
     postSlack: (id: string | undefined) => [...queryKeys.id(id), 'post-slack'] as const,
-    postUserNotificationSettings: (id: string | undefined, userId: string | undefined) => [...queryKeys.id(id), userId, 'post-notification-settings'] as const,
+    postUserNotificationSettings: (userId: string | undefined) => [...queryKeys.type, userId, 'post-notification-settings'] as const,
     projects: () => [...queryKeys.type, 'projects'] as const,
     putIntegrationNotificationSettings: (id: string | undefined, integration: string) =>
         [...queryKeys.id(id), integration, 'put-notification-settings'] as const,
@@ -215,9 +215,13 @@ export interface PostDataParams {
     value: string;
 }
 
+export interface PostProjectUserNotificationSettingsParams {
+    projectId: string;
+    settings: NotificationSettings;
+}
+
 export interface PostProjectUserNotificationSettingsRequest {
     route: {
-        id: string | undefined;
         userId: string | undefined;
     };
 }
@@ -510,6 +514,19 @@ export function getOrganizationProjectsQuery(request: GetOrganizationProjectsReq
     });
 }
 
+/** Counts the saves of a project's notification settings that have not finished, including those started before the user left the page. */
+export function getPendingProjectUserNotificationSettingsSaves(request: GetProjectUserNotificationSettingsRequest) {
+    return useIsMutating(
+        {
+            get mutationKey() {
+                return queryKeys.postUserNotificationSettings(request.route.userId);
+            },
+            predicate: ({ state }) => (state.variables as PostProjectUserNotificationSettingsParams | undefined)?.projectId === request.route.id
+        },
+        useQueryClient()
+    );
+}
+
 export function getProjectConfig(request: GetProjectConfigRequest) {
     return createQuery<ClientConfiguration, ProblemDetails>(() => ({
         enabled: () => !!accessToken.current && !!request.route.id,
@@ -771,16 +788,36 @@ export function postProjectEnvironment(request: EnvironmentRequest) {
 export function postProjectUserNotificationSettings(request: PostProjectUserNotificationSettingsRequest) {
     const queryClient = useQueryClient();
 
-    return createMutation<boolean, ProblemDetails, NotificationSettings>(() => ({
-        enabled: () => !!accessToken.current && !!request.route.id && !!request.route.userId,
-        mutationFn: async (settings: NotificationSettings) => {
+    return createMutation<boolean, ProblemDetails, PostProjectUserNotificationSettingsParams>(() => ({
+        enabled: () => !!accessToken.current && !!request.route.userId,
+        mutationFn: async ({ projectId, settings }: PostProjectUserNotificationSettingsParams) => {
             const client = useFetchClient();
-            const response = await client.post(`users/${request.route.userId}/projects/${request.route.id}/notifications`, settings);
+            const response = await client.post(`users/${request.route.userId}/projects/${projectId}/notifications`, settings);
             return response.ok;
         },
-        mutationKey: queryKeys.postUserNotificationSettings(request.route.id, request.route.userId),
-        onSuccess: (_: boolean, variables: NotificationSettings) => {
-            queryClient.setQueryData(queryKeys.userNotificationSettings(request.route.id, request.route.userId), variables);
+        mutationKey: queryKeys.postUserNotificationSettings(request.route.userId),
+        onSuccess: async (_: boolean, { projectId, settings }: PostProjectUserNotificationSettingsParams) => {
+            const queryKey = queryKeys.userNotificationSettings(projectId, request.route.userId);
+
+            // A read that started before the save would bring back the old settings.
+            await queryClient.cancelQueries({
+                queryKey
+            });
+
+            // The server keeps the rate notifications when they are left out.
+            queryClient.setQueryData<NotificationSettings>(queryKey, (current) => ({
+                ...current,
+                ...settings
+            }));
+
+            // Read again, because the cancelled read could have had changes from another tab. The save doesn't wait for it.
+            void queryClient.invalidateQueries({
+                queryKey
+            });
+        },
+        // Each save replaces all of the settings, so they run one at a time, in order.
+        scope: {
+            id: 'post-user-notification-settings'
         }
     }));
 }
