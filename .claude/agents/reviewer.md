@@ -22,6 +22,7 @@ Check the relevant concrete boundaries:
 - Sensitive information in logs or responses, secrets, and suspicious dependency/build-script changes. Avoid executing a credible malicious change while continuing safe inspection.
 - Whether a bug fix addresses the demonstrated cause rather than suppressing its symptom; whether accepted requirements are implemented or still have evidence gaps.
 - Whether tests exercise the behavior that could regress, including data mutations and failure paths, without mocking away that boundary.
+- For pipeline, plugin, and event job changes, the event pipeline rules in the [backend-architecture skill](../../.agents/skills/backend-architecture/SKILL.md#event-pipeline), including batches where only some events are saved.
 - Unbounded queries, missing pagination, N+1 requests, blocking async calls, and costly work on demonstrated hot paths. Do not demand caching or benchmarks without a concrete reason.
 - Whether the change fits current architecture and shared implementations. Distinguish harmful duplication or inconsistent behavior from harmless stylistic alternatives.
 
