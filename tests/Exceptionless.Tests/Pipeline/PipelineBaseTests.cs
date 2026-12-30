@@ -154,6 +154,43 @@ public sealed class PipelineBaseTests : TestWithLoggingBase
     }
 
     [Fact]
+    public async Task RunAsync_ContextsFailedAndCancelled_PassesOnlyThoseToFailedStep()
+    {
+        // Arrange
+        var first = new FirstAction(_options, Log) { Process = FailOrCancel };
+        using var services = CreateServices(first, new SecondAction(_options, Log));
+        var pipeline = new TestPipeline(services, _options, Log);
+
+        // Act
+        await pipeline.RunAsync([new TestContext("processed"), new TestContext("cancelled"), new TestContext("failed")]);
+
+        // Assert
+        Assert.Equal(["cancelled", "failed"], first.FailedContexts.Select(c => c.Name));
+    }
+
+    [Fact]
+    public async Task RunAsync_ActionAndFailedStepThrow_ThrowsOriginalError()
+    {
+        // Arrange
+        var first = new FirstAction(_options, Log)
+        {
+            ProcessBatch = () => throw new InvalidOperationException("Original error"),
+            ProcessFailed = () => throw new InvalidOperationException("Error in failed step")
+        };
+        var second = new SecondAction(_options, Log);
+        using var services = CreateServices(first, second);
+        var pipeline = new TestPipeline(services, _options, Log);
+
+        // Act
+        var exception = await Record.ExceptionAsync(async () => await pipeline.RunAsync(new TestContext("Acme")));
+
+        // Assert
+        Assert.Equal("Original error", exception?.Message);
+        Assert.Single(first.FailedContexts);
+        Assert.Single(second.FailedContexts);
+    }
+
+    [Fact]
     public void Constructor_ActionCannotBeCreated_Throws()
     {
         // Arrange
@@ -190,6 +227,8 @@ public sealed class PipelineBaseTests : TestWithLoggingBase
     {
         public Action<TestContext>? Process { get; init; } = _ => { };
         public Action? ProcessBatch { get; init; }
+        public Action? ProcessFailed { get; init; }
+        public List<TestContext> FailedContexts { get; } = [];
         public ErrorHandling ErrorHandling { get; init; }
         public int BatchCount { get; private set; }
 
@@ -208,6 +247,13 @@ public sealed class PipelineBaseTests : TestWithLoggingBase
 
             Process(context);
             return Task.CompletedTask;
+        }
+
+        public override Task ProcessFailedBatchAsync(IReadOnlyCollection<TestContext> failedContexts)
+        {
+            FailedContexts.AddRange(failedContexts);
+            ProcessFailed?.Invoke();
+            return base.ProcessFailedBatchAsync(failedContexts);
         }
 
         public override bool HandleError(Exception exception, TestContext context)
