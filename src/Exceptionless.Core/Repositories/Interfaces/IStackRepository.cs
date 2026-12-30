@@ -34,7 +34,7 @@ public interface IStackRepository : IRepositoryOwnedByOrganizationAndProject<Sta
     /// <summary>
     /// Lets the next event of each stack take over as its first occurrence, because the event that created the stack was not saved.
     /// </summary>
-    Task ReleaseFirstOccurrenceAsync(IEnumerable<Stack> stacks);
+    Task ReleaseFirstOccurrenceAsync(IReadOnlyCollection<Stack> stacks);
 
     /// <summary>
     /// Takes over as the first occurrence of a stack that was released. Returns true for only one caller.

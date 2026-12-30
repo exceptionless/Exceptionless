@@ -215,7 +215,7 @@ if (ctx._source.{field} == true) {{
         }
     }
 
-    public async Task ReleaseFirstOccurrenceAsync(IEnumerable<Stack> stacks)
+    public async Task ReleaseFirstOccurrenceAsync(IReadOnlyCollection<Stack> stacks)
     {
         ArgumentNullException.ThrowIfNull(stacks);
 

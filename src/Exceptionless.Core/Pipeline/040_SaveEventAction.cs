@@ -19,12 +19,7 @@ public class SaveEventAction : EventPipelineActionBase
 
     protected override bool IsCritical => true;
 
-    public override Task ProcessBatchAsync(ICollection<EventContext> contexts)
-    {
-        return SaveAsync(contexts, contexts);
-    }
-
-    private async Task SaveAsync(ICollection<EventContext> contexts, ICollection<EventContext> batch)
+    public override async Task ProcessBatchAsync(ICollection<EventContext> contexts)
     {
         try
         {
@@ -32,23 +27,17 @@ public class SaveEventAction : EventPipelineActionBase
             foreach (var context in contexts)
                 context.IsSaved = true;
         }
-        catch (MiniValidatorException) when (contexts.Count > 1)
-        {
-            // One invalid event stops the whole batch from being saved. Save each half separately until only invalid events are left.
-            foreach (var half in contexts.Chunk((contexts.Count + 1) / 2))
-                await SaveAsync(half, batch);
-        }
         catch (Exception ex)
         {
-            // Some or all events can be saved when this throws, so only fail the ones that are missing.
-            var savedEventIds = await GetSavedEventIdsAsync(contexts);
-            if (savedEventIds.Count > 0)
-                _logger.LogError(ex, "Error adding events, but {SavedCount} of {EventCount} were saved: {Message}", savedEventIds.Count, contexts.Count, ex.Message);
-
+            // Some or all events can be saved when this throws, so only fail the ones that are missing. Validation runs before anything is saved.
+            var savedEventIds = ex is MiniValidatorException ? ReadOnlySet<string>.Empty : await GetSavedEventIdsAsync(contexts);
             foreach (var context in contexts)
             {
                 if (savedEventIds.Contains(context.Event.Id))
                 {
+                    // The event is stored, so the error came from another event or from work after the save, such as caching or change notifications.
+                    // Continue, so the event is still counted on its stack and can send notifications.
+                    _logger.LogWarning(ex, "Event {EventId} was saved and will continue, but work after the save, such as change notifications, may not have run: {Message}", context.Event.Id, ex.Message);
                     context.IsSaved = true;
                     continue;
                 }
@@ -64,24 +53,22 @@ public class SaveEventAction : EventPipelineActionBase
                     context.SetError(ex.Message, ex);
             }
 
-            foreach (var context in contexts.Where(c => c is { IsNew: true, HasError: true }))
-                await HandOverFirstOccurrenceAsync(context, batch);
+            foreach (var context in contexts.Where(c => c is { IsNew: true, IsSaved: false }))
+                await HandOverFirstOccurrenceAsync(context, contexts);
         }
     }
 
     /// <summary>
-    /// The event that created the stack may never be saved, so report the stack as new with another event of the batch.
+    /// The event that created the stack may never be saved, so report the stack as new with a saved event of the batch.
     /// </summary>
-    private async Task HandOverFirstOccurrenceAsync(EventContext failedContext, ICollection<EventContext> batch)
+    private async Task HandOverFirstOccurrenceAsync(EventContext failedContext, IEnumerable<EventContext> contexts)
     {
-        var next = batch.FirstOrDefault(c => c.CanBecomeFirstOccurrence && String.Equals(c.Stack!.Id, failedContext.Stack?.Id, StringComparison.Ordinal));
+        var next = contexts.FirstOrDefault(c => c is { IsSaved: true, CanBecomeFirstOccurrence: true } && String.Equals(c.Stack!.Id, failedContext.Stack?.Id, StringComparison.Ordinal));
         if (next is null)
             return;
 
         failedContext.IsNew = false;
         next.IsNew = next.Event.IsFirstOccurrence = true;
-        if (!next.IsSaved)
-            return;
 
         try
         {
@@ -93,12 +80,12 @@ public class SaveEventAction : EventPipelineActionBase
         }
     }
 
-    private async Task<IReadOnlySet<string>> GetSavedEventIdsAsync(ICollection<EventContext> contexts)
+    private async Task<IReadOnlySet<string>> GetSavedEventIdsAsync(IEnumerable<EventContext> contexts)
     {
         try
         {
-            var ids = contexts.Select(c => c.Event.Id).Where(id => !String.IsNullOrEmpty(id)).ToArray();
-            var savedEvents = await _eventRepository.GetByIdsAsync(ids, o => o.Include(e => e.Id));
+            var eventIds = contexts.Select(c => c.Event.Id).Where(id => !String.IsNullOrEmpty(id)).ToArray();
+            var savedEvents = await _eventRepository.GetByIdsAsync(eventIds, o => o.Include(e => e.Id));
             return savedEvents.Select(e => e.Id).ToHashSet();
         }
         catch (Exception ex)

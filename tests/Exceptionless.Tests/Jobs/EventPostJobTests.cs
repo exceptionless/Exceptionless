@@ -396,6 +396,37 @@ public class EventPostJobTests : IntegrationTestsBase
     }
 
     [Fact]
+    public async Task ProcessBatchAsync_ElasticsearchRejectsOneEvent_OnlyFailsRejectedEvent()
+    {
+        // Arrange
+        var action = GetService<SaveEventAction>();
+        var organization = await _organizationRepository.GetByIdAsync(TestConstants.OrganizationId);
+        var project = await _projectRepository.GetByIdAsync(TestConstants.ProjectId);
+        Assert.NotNull(organization);
+        Assert.NotNull(project);
+        var valid = GenerateLogEvent("reference-1");
+        var rejected = GenerateLogEvent("reference-2");
+        // The version is mapped as text, so Elasticsearch rejects an object.
+        rejected.Data = new DataDictionary { [Event.KnownDataKeys.Version] = new Dictionary<string, object> { ["major"] = 1 } };
+        PersistentEvent[] events = [valid, rejected];
+        foreach (var ev in events)
+        {
+            ev.OrganizationId = TestConstants.OrganizationId;
+            ev.ProjectId = TestConstants.ProjectId;
+            ev.StackId = TestConstants.StackId;
+        }
+
+        var contexts = events.Select(ev => new EventContext(ev, organization, project)).ToList();
+
+        // Act
+        await action.ProcessBatchAsync(contexts);
+
+        // Assert
+        Assert.Equal([true, false], contexts.Select(c => c.IsSaved));
+        Assert.Equal([false, true], contexts.Select(c => c.HasError));
+    }
+
+    [Fact]
     public async Task ProcessBatchAsync_MarkingSavedEventAsFirstOccurrenceFails_StillReportsStackAsNew()
     {
         // Arrange
@@ -498,27 +529,6 @@ public class EventPostJobTests : IntegrationTestsBase
 
         // Assert
         Assert.Equal(["no reference", "reference-1"], savedEvents.Select(ev => ev.Message).Order(StringComparer.Ordinal));
-    }
-
-    [Fact]
-    public async Task RunAsync_ExistingStackReceivesInvalidEvent_SavesOtherEvents()
-    {
-        // Arrange
-        var events = Enumerable.Range(1, 5).Select(number => GenerateLogEvent($"reference-{number}")).ToList();
-        events.ForEach(ev => ev.SetManualStackingKey("manual"));
-        await EnqueueEventPostAsync(events[0]);
-        await _job.RunAsync(TestCancellationToken);
-        // The stack exists, so this event is first validated when the events are saved.
-        events[2].Type = new string('a', 101);
-        await EnqueueEventPostAsync(events[1..]);
-
-        // Act
-        await _job.RunUntilEmptyAsync(TestCancellationToken);
-        await RefreshDataAsync();
-        var savedEvents = (await _eventRepository.GetAllAsync()).Documents;
-
-        // Assert
-        Assert.Equal(["reference-1", "reference-2", "reference-4", "reference-5"], savedEvents.Select(ev => ev.ReferenceId).Order(StringComparer.Ordinal));
     }
 
     [Theory]
@@ -724,32 +734,25 @@ public class EventPostJobTests : IntegrationTestsBase
     }
 
     [Theory]
-    [InlineData(false, 5)]
-    [InlineData(true, 5)]
-    [InlineData(true, 1)]
-    public async Task RunAsync_FirstEventOfNewStackIsInvalid_ReportsStackAsNewWithNextEvent(bool isRejectedByElasticsearch, int invalidMinutesAgo)
+    [InlineData(5)]
+    [InlineData(1)]
+    public async Task RunAsync_ElasticsearchRejectsFirstEventOfNewStack_ReportsStackAsNewWithNextEvent(int rejectedMinutesAgo)
     {
         // Arrange
         // The queue redelivers a rejected event after a delay. Freeze time so that does not happen during another test.
         TimeProvider.SetUtcNow(TimeProvider.GetUtcNow());
         await ReportNewEventsAsync();
-        // Make the event invalid after its stack was created.
         using var handler = _eventRepository.DocumentsAdding.AddSyncHandler((_, args) =>
         {
-            foreach (var ev in args.Documents.Where(ev => String.Equals(ev.Message, "invalid", StringComparison.Ordinal)))
-            {
-                // The version is mapped as text, so Elasticsearch rejects an object but saves the other events.
-                if (isRejectedByElasticsearch)
-                    ev.Data = new DataDictionary { [Event.KnownDataKeys.Version] = new Dictionary<string, object> { ["major"] = 1 } };
-                else
-                    ev.Type = new string('a', 101);
-            }
+            // The version is mapped as text, so Elasticsearch rejects an object but saves the other events.
+            foreach (var ev in args.Documents.Where(ev => String.Equals(ev.Message, "rejected", StringComparison.Ordinal)))
+                ev.Data = new DataDictionary { [Event.KnownDataKeys.Version] = new Dictionary<string, object> { ["major"] = 1 } };
         });
         var utcNow = TimeProvider.GetUtcNow();
         var second = GenerateLogEvent(null, "second", utcNow.AddMinutes(-3));
         second.Data = new DataDictionary { [Event.KnownDataKeys.Error] = new Error { Type = "TestException", Message = "Test" }, ["plan"] = "gold" };
         var third = GenerateLogEvent(null, "third", utcNow.AddMinutes(-2));
-        await EnqueueEventPostAsync([GenerateLogEvent(null, "invalid", utcNow.AddMinutes(-invalidMinutesAgo)), second, third]);
+        await EnqueueEventPostAsync([GenerateLogEvent(null, "rejected", utcNow.AddMinutes(-rejectedMinutesAgo)), second, third]);
 
         // Act
         await _job.RunUntilEmptyAsync(TestCancellationToken);

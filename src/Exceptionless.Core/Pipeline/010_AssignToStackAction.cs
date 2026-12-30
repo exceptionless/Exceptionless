@@ -188,6 +188,16 @@ public class AssignToStackAction : EventPipelineActionBase
         });
     }
 
+    /// <summary>
+    /// The stacks of these events exist, but the events that should be their first occurrence were not saved. This includes cancelled
+    /// events, so that a later event can take over from them.
+    /// </summary>
+    public override Task ProcessFailedBatchAsync(IReadOnlyCollection<EventContext> failedContexts)
+    {
+        var stacks = failedContexts.Where(c => c is { IsNew: true, IsSaved: false } && !String.IsNullOrEmpty(c.Stack?.Id)).Select(c => c.Stack!).ToList();
+        return _stackRepository.ReleaseFirstOccurrenceAsync(stacks);
+    }
+
     public override Task ProcessAsync(EventContext ctx)
     {
         return Task.CompletedTask;
