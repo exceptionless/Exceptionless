@@ -238,7 +238,8 @@ if (ctx._source.{field} == true) {{
         if (hit?.Document is not null)
             return hit.Document;
 
-        // Elasticsearch finds a new stack only after a short delay. Until then it can be read by its id.
+        // The lookup above loses a new stack when its cache entry is cleared by a change, or overwritten by another worker that searched before
+        // the stack existed. A search cannot find the stack yet, but this separate entry survives both, and reading by id has no delay.
         string? newStackId = await Cache.GetAsync<string?>(GetNewStackIdCacheKey(projectId, signatureHash), null);
         if (String.IsNullOrEmpty(newStackId))
             return null;
