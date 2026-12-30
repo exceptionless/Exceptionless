@@ -622,6 +622,7 @@ public sealed class SourceMapServiceTests : TestWithServices
     [Fact]
     public async Task SymbolicateAsync_ServerFramesBeyondTheFrameLimit_AreNotTruncated()
     {
+        // Arrange
         var options = GetService<AppOptions>();
         options.SourceMapOptions.MaximumFramesPerError = 1;
         var service = GetService<SourceMapService>();
@@ -633,8 +634,11 @@ public sealed class SourceMapServiceTests : TestWithServices
         for (int line = 1; line <= 3; line++)
             error.StackTrace!.Add(new StackFrame { Name = "doFinishConnect", FileName = "NioSocketChannel.java", LineNumber = line, Column = 1 });
 
-        Assert.False(await service.SymbolicateAsync(ProjectId, error, TestContext.Current.CancellationToken));
+        // Act
+        bool symbolicated = await service.SymbolicateAsync(ProjectId, error, TestContext.Current.CancellationToken);
 
+        // Assert
+        Assert.False(symbolicated);
         Assert.False(error.Data?.ContainsKey(Error.KnownDataKeys.SourceMap) ?? false);
     }
 
@@ -856,8 +860,10 @@ public sealed class SourceMapServiceTests : TestWithServices
         using var service = CreateService(httpClient);
         var serializer = GetService<ITextSerializer>();
         var options = GetService<AppOptions>();
-        var sourceMapPlugin = new SourceMapPlugin(service, serializer, GetService<BillingPlans>(), options, GetService<ILoggerFactory>());
-        var errorPlugin = new StackingPlugin(_stackingEngine, serializer, options, GetService<ILoggerFactory>());
+        var plans = GetService<BillingPlans>();
+        var loggerFactory = GetService<ILoggerFactory>();
+        var sourceMapPlugin = new SourceMapPlugin(service, serializer, plans, options, loggerFactory);
+        var errorPlugin = new StackingPlugin(_stackingEngine, serializer, options, loggerFactory);
         var persistentEvent = new PersistentEvent { Type = Event.KnownTypes.Error };
         persistentEvent.SetError(CreateError());
         var context = new EventContext(
@@ -900,6 +906,7 @@ public sealed class SourceMapServiceTests : TestWithServices
                 Name = "a"
             });
         }
+
         error.StackTrace!.Add(new StackFrame
         {
             FileName = $"https://cdn.example.com/{suffix}/0.js",
@@ -1009,6 +1016,7 @@ public sealed class SourceMapServiceTests : TestWithServices
         {
             await initialService.SaveUploadedAsync(projectId, GeneratedFileUrl, "app.min.js.map", sourceMapStream, TestContext.Current.CancellationToken);
         }
+
         var initialMap = Assert.Single(await storage.GetFileListAsync($"source-maps/{projectId}/*.map", cancellationToken: TestContext.Current.CancellationToken));
 
         using var httpClient = new HttpClient(new DelegateHandler(_ => new HttpResponseMessage(HttpStatusCode.NotFound)));
@@ -1664,6 +1672,7 @@ public sealed class SourceMapServiceTests : TestWithServices
         var serializer = GetService<ITextSerializer>();
         var options = GetService<AppOptions>();
         var loggerFactory = GetService<ILoggerFactory>();
+        var plans = GetService<BillingPlans>();
         var organization = new Organization { Id = "507f1f77bcf86cd799439012" };
         var legacyEvent = new PersistentEvent { Type = Event.KnownTypes.Error };
         legacyEvent.SetError(CreateError());
@@ -1675,7 +1684,7 @@ public sealed class SourceMapServiceTests : TestWithServices
         [
             new PreviousStackSignaturePlugin(_signatureCalculator, options, loggerFactory),
             new ErrorParsingPlugin(_stackingEngine, serializer, options, loggerFactory),
-            new SourceMapPlugin(service, serializer, GetService<BillingPlans>(), options, loggerFactory),
+            new SourceMapPlugin(service, serializer, plans, options, loggerFactory),
             new PreviousErrorStackSignaturePlugin(_signatureCalculator, options, loggerFactory),
             new StackingPlugin(_stackingEngine, serializer, options, loggerFactory)
         ];

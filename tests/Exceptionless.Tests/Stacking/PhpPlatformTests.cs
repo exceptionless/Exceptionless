@@ -75,6 +75,8 @@ public sealed class PhpPlatformTests : TestWithLoggingBase
     [InlineData("#0 /var/www/html/checkout.php(31): format_price('12,50')\n#1 {main}", "/var/www/html/checkout.php")]
     public void Parse_FirstFrameWithoutThrowSite_RunsWhereItsCallerDoesOnlyInTheSamePackage(string trace, string? expectedFile)
     {
+        // Arrange is provided by the theory data.
+
         // Act
         var frames = _platform.Parse(trace, StackingVersions.Latest).Frames;
 
@@ -88,6 +90,8 @@ public sealed class PhpPlatformTests : TestWithLoggingBase
     [InlineData("RuntimeException: Out of stock in /var/www/app/src/Cart.php:44\nStack trace:\n#0 /var/www/app/src/Checkout.php(18): App\\Cart->reserve()\n#1 {main}", false)]
     public void IsRuntimeFrame_FirstFrameThrownOnTheLineThatCalledIt_IsSkipped(string trace, bool expected)
     {
+        // Arrange is provided by the theory data.
+
         // Act
         var frame = _platform.Parse(trace, StackingVersions.Latest).Frames[0];
 
@@ -102,6 +106,8 @@ public sealed class PhpPlatformTests : TestWithLoggingBase
     [InlineData("#0 /var/www/app/src/Pricing/RuleEngine.php(27) : eval()'d code(7): discount_rule_42(Array)\n#1 /var/www/app/src/Pricing/RuleEngine.php(27): eval()", 1, "Pricing/RuleEngine.php")]
     public void GetKey_IncludedFilesAndScripts_AreNamedByTheirFile(string trace, int index, string expected)
     {
+        // Arrange is provided by the theory data.
+
         // Act
         var frames = _platform.Parse(trace, StackingVersions.Latest).Frames;
 
@@ -163,6 +169,8 @@ public sealed class PhpPlatformTests : TestWithLoggingBase
     [InlineData("SQLSTATE[23000]: Integrity constraint violation: 1062 Duplicate entry 'a@example.com' for key 'users_email_unique' (SQL: insert into `users` (`email`) values (a@example.com))")]
     public void NormalizeMessage_QueryException_LeavesOutTheQuery(string message)
     {
+        // Arrange is provided by the theory data.
+
         // Act
         string normalized = _platform.NormalizeMessage(message, "Illuminate\\Database\\QueryException", StackingVersions.Latest);
 
@@ -173,9 +181,12 @@ public sealed class PhpPlatformTests : TestWithLoggingBase
     [Fact]
     public void CountFrameLines_FatalErrorWithOnlyMain_IsPhp()
     {
+        // Arrange
+        const string trace = "#0 {main}";
+
         // Act
-        int count = _platform.CountFrameLines("#0 {main}", StackingVersions.Latest);
-        string? shape = _platform.GetTraceShape("#0 {main}", "Symfony\\Component\\ErrorHandler\\Error\\FatalError", "Allowed memory size of 134217728 bytes exhausted", StackingVersions.Latest);
+        int count = _platform.CountFrameLines(trace, StackingVersions.Latest);
+        string? shape = _platform.GetTraceShape(trace, "Symfony\\Component\\ErrorHandler\\Error\\FatalError", "Allowed memory size of 134217728 bytes exhausted", StackingVersions.Latest);
 
         // Assert
         Assert.Equal(1, count);

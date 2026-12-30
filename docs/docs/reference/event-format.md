@@ -98,7 +98,8 @@ occurrence. The occurrence counts in stack lists add up `count` across events.
 
 A reference ID lets you find an event later, for example from an error page shown to a user. It must be 8 to 100
 characters long and contain only letters, digits, and hyphens. The server replaces an invalid value with
-`invalid-reference-id` and keeps the original in `data.InvalidReferenceId`.
+`invalid-reference-id` and keeps the original in `data.InvalidReferenceId`. It does not check invalid values for
+duplicates.
 
 Within a project, the server discards a second event with the same reference ID that arrives within a day. Clients use
 this to make retries safe. See [Reference IDs](/docs/references-ids/) for the support workflow.

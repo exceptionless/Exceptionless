@@ -28,6 +28,8 @@ public sealed class JavaPlatformTests : TestWithLoggingBase
     [InlineData("com.acme.OrderService$process$1.invokeSuspend", "com.acme.OrderService.process.lambda")]
     public void NormalizeName_GeneratedNames_FoldIntoTheDeveloperName(string qualifiedName, string expected)
     {
+        // Arrange is provided by the theory data.
+
         // Act
         string normalized = JavaPlatform.NormalizeName(qualifiedName);
 
@@ -42,6 +44,8 @@ public sealed class JavaPlatformTests : TestWithLoggingBase
     [InlineData("\tat java.base/java.lang.Thread.run(Thread.java:1583) ~[?:?]")]
     public void CountFrameLines_LogbackAndLog4jPackagingData_ReadsTheFrame(string line)
     {
+        // Arrange is provided by the theory data.
+
         // Act
         int count = _platform.CountFrameLines(line, Version);
 
@@ -75,6 +79,8 @@ public sealed class JavaPlatformTests : TestWithLoggingBase
     [InlineData("\tat app//com.acme.report.Totals$$Lambda$14/0x0000000800c4b440.apply(Unknown Source)")]
     public void Parse_LambdaClassAddress_IsLeftOutOfTheType(string line)
     {
+        // Arrange is provided by the theory data.
+
         // Act
         var parsed = _platform.Parse(line, Version);
 

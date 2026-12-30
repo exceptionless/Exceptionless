@@ -367,13 +367,31 @@ public sealed partial class EventPipelineTests
     }
 
     [Fact]
+    public async Task RunAsync_LogsWhoseLevelAndMessageReadTheSameTogether_StackApart()
+    {
+        // Arrange
+        var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
+        var project = CreateProject(StackingVersions.Platform);
+        var withLevel = CreateLog("Acme.Search", "info", "Service unavailable");
+        var withoutLevel = CreateLog("Acme.Search", null, "infoService unavailable");
+
+        // Act
+        var contexts = await _pipeline.RunAsync([withLevel, withoutLevel], organization, project);
+
+        // Assert
+        Assert.All(contexts, c => Assert.False(c.HasError, c.ErrorMessage));
+        Assert.NotEqual(withLevel.StackId, withoutLevel.StackId);
+    }
+
+    [Fact]
     public async Task RunAsync_LogSourceWithTooManyMessageStacks_StacksNewMessagesBySource()
     {
         // Arrange
         var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
         var project = CreateProject(StackingVersions.Platform);
         var last = CreateLog("Acme.Search", "Info", "Search for apples");
-        await GetService<ICacheClient>().SetAsync(AssignToStackAction.GetLogMessageStacksKey(project, last.Source), AssignToStackAction.MaximumLogMessageStacks - 1L);
+        var cache = GetService<ICacheClient>();
+        await cache.SetAsync(AssignToStackAction.GetLogMessageStacksKey(project, last.Source), AssignToStackAction.MaximumLogMessageStacks - 1L);
         var events = new List<PersistentEvent>
         {
             last,
@@ -403,7 +421,8 @@ public sealed partial class EventPipelineTests
         // Arrange
         var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
         var project = CreateProject(StackingVersions.Platform);
-        await GetService<ICacheClient>().SetAsync(AssignToStackAction.GetLogMessageStacksKey(project, "Acme.Search"), (long)AssignToStackAction.MaximumLogMessageStacks);
+        var cache = GetService<ICacheClient>();
+        await cache.SetAsync(AssignToStackAction.GetLogMessageStacksKey(project, "Acme.Search"), (long)AssignToStackAction.MaximumLogMessageStacks);
         var before = CreateLog("Acme.Search", "Info", "Search for apples");
         await _pipeline.RunAsync(before, organization, project);
         project.StackingRules = "-> parameterize \"Search for *\"";

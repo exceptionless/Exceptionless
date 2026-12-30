@@ -141,9 +141,10 @@ public sealed class StackSignatureCalculator
 
     private static string GetLogSignatureHash(StackingEngine engine, PersistentEvent ev, int version, StackingSettings settings)
     {
-        // Like ingestion, which doesn't use User Namespaces for logs and hashes the values alone.
+        // Like ingestion, which doesn't use User Namespaces for logs and hashes the values alone when there is only a type and source.
         var options = (settings with { UserNamespaces = null }).ToOptions(version, null, ev.GetSubmissionMethod(), ev.Message, flagSignatureTarget: false);
-        return engine.GetLogSignature(ev.Source, ev.GetLevel(), ev.Message, options).Select(s => s.Value).ToSHA1();
+        var data = engine.GetLogSignature(ev.Source, ev.GetLevel(), ev.Message, options);
+        return data.Any(d => d.Key is not ("Type" or "Source")) ? StackingResult.ComputeHash(data) : data.Select(d => d.Value).ToSHA1();
     }
 
     /// <summary>The platform the event's error stacks with, or null when it has no error.</summary>

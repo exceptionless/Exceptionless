@@ -85,6 +85,23 @@ public class StackSerializerTests : TestWithServices
     }
 
     [Fact]
+    public void Deserialize_StackSavedByANewerRelease_KeepsThePreviousStackId()
+    {
+        // Arrange
+        /* language=json */
+        const string json = """{"id":"stack123","organization_id":"org456","project_id":"proj789","status":"discarded","previous_stack_id":"1ecd0826e447a44e78877ab1"}""";
+
+        // Act
+        var stack = _serializer.Deserialize<Stack>(json);
+        var saved = _serializer.Deserialize<Stack>(_serializer.SerializeToString(stack));
+
+        // Assert
+        Assert.NotNull(saved);
+        Assert.Equal(StackStatus.Discarded, saved.Status);
+        Assert.Equal("1ecd0826e447a44e78877ab1", saved.PreviousStackId);
+    }
+
+    [Fact]
     public void Deserialize_StackWithAllStatuses_PreservesStatus()
     {
         // Arrange

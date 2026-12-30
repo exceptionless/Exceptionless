@@ -19,6 +19,8 @@ public sealed partial class ProjectEndpointTests
     [Fact]
     public async Task GetStackingSettingsAsync_NewProject_UsesTheLatestVersion()
     {
+        // Arrange: the sample project is created by ResetDataAsync.
+
         // Act
         var settings = await SendRequestAsAsync<ProjectStackingSettings>(r => r
             .AsTestOrganizationUser()
@@ -65,12 +67,15 @@ public sealed partial class ProjectEndpointTests
     [Fact]
     public async Task ChangeStackingSettingsAsync_ToAnOlderVersion_ReturnsUnprocessableEntityAndKeepsTheVersion()
     {
+        // Arrange
+        var update = new UpdateProjectStackingSettings { Version = StackingVersions.Legacy, Rules = "namespace:Acme.Shared -> library" };
+
         // Act
         var problem = await SendRequestAsAsync<ValidationProblemDetails>(r => r
             .AsTestOrganizationUser()
             .Put()
             .AppendPaths("projects", SampleDataService.TEST_PROJECT_ID, StackingPath)
-            .Content(new UpdateProjectStackingSettings { Version = StackingVersions.Legacy, Rules = "namespace:Acme.Shared -> library" })
+            .Content(update)
             .StatusCodeShouldBeUnprocessableEntity()
         );
 
@@ -86,6 +91,8 @@ public sealed partial class ProjectEndpointTests
     [Fact]
     public async Task PreviewStackingVersionAsync_OlderVersion_ReturnsUnprocessableEntity()
     {
+        // Arrange: the sample project is created by ResetDataAsync.
+
         // Act
         var problem = await SendRequestAsAsync<ValidationProblemDetails>(r => r
             .AsTestOrganizationUser()
@@ -112,6 +119,8 @@ public sealed partial class ProjectEndpointTests
     [InlineData(99)]
     public async Task ChangeStackingSettingsAsync_WithUnknownVersion_ReturnsUnprocessableEntity(int version)
     {
+        // Arrange is provided by the theory data.
+
         // Act
         using var response = await SendRequestAsync(r => r
             .AsTestOrganizationUser()
@@ -182,12 +191,15 @@ public sealed partial class ProjectEndpointTests
     [Fact]
     public async Task ChangeStackingSettingsAsync_WithEmptyBody_ReturnsUnprocessableEntity()
     {
+        // Arrange
+        var update = new UpdateProjectStackingSettings();
+
         // Act
         var problem = await SendRequestAsAsync<ValidationProblemDetails>(r => r
             .AsTestOrganizationUser()
             .Put()
             .AppendPaths("projects", SampleDataService.TEST_PROJECT_ID, StackingPath)
-            .Content(new UpdateProjectStackingSettings())
+            .Content(update)
             .StatusCodeShouldBeUnprocessableEntity()
         );
 
@@ -204,11 +216,13 @@ public sealed partial class ProjectEndpointTests
         // Arrange
         string projectId = SampleDataService.TEST_PROJECT_ID;
 
-        // Act & Assert
+        // Act
         await SendRequestAsync(r => r.AsFreeOrganizationUser().AppendPaths("projects", projectId, StackingPath).StatusCodeShouldBeNotFound());
         await SendRequestAsync(r => r.AsFreeOrganizationUser().Put().AppendPaths("projects", projectId, StackingPath).Content(new UpdateProjectStackingSettings { Rules = "namespace:Acme -> library" }).StatusCodeShouldBeNotFound());
         await SendRequestAsync(r => r.AsFreeOrganizationUser().AppendPaths("projects", projectId, StackingPath, "preview").StatusCodeShouldBeNotFound());
         await SendRequestAsync(r => r.AsFreeOrganizationUser().Post().AppendPaths("projects", projectId, StackingPath, "test").Content(new TestStackingRules()).StatusCodeShouldBeNotFound());
+
+        // Assert
         var project = await _projectRepository.GetByIdAsync(projectId);
         Assert.Null(project!.StackingRules);
     }
@@ -219,12 +233,14 @@ public sealed partial class ProjectEndpointTests
         // Arrange
         string projectId = SampleDataService.TEST_PROJECT_ID;
 
-        // Act & Assert
+        // Act
         await SendRequestAsync(r => r.AsTestOrganizationClientUser().Put().AppendPaths("projects", projectId, StackingPath).Content(new UpdateProjectStackingSettings { Rules = "namespace:Acme -> library" }).StatusCodeShouldBeForbidden());
         await SendRequestAsync(r => r.AsTestOrganizationClientUser().AppendPaths("projects", projectId, StackingPath, "preview").StatusCodeShouldBeForbidden());
         await SendRequestAsync(r => r.AsTestOrganizationClientUser().Post().AppendPaths("projects", projectId, StackingPath, "test").Content(new TestStackingRules()).StatusCodeShouldBeForbidden());
         await SendRequestAsync(r => r.AsAnonymousUser().AppendPaths("projects", projectId, StackingPath).StatusCodeShouldBeUnauthorized());
         await SendRequestAsync(r => r.AsAnonymousUser().Put().AppendPaths("projects", projectId, StackingPath).Content(new UpdateProjectStackingSettings { Rules = "namespace:Acme -> library" }).StatusCodeShouldBeUnauthorized());
+
+        // Assert
         var project = await _projectRepository.GetByIdAsync(projectId);
         Assert.Null(project!.StackingRules);
     }
@@ -280,6 +296,8 @@ public sealed partial class ProjectEndpointTests
     [Fact]
     public async Task GetStackingSettingsAsync_BuiltInRules_AreListedByPlatformAndFramework()
     {
+        // Arrange: the sample project is created by ResetDataAsync.
+
         // Act
         var settings = await SendRequestAsAsync<ProjectStackingSettings>(r => r
             .AsTestOrganizationUser()

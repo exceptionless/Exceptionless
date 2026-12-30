@@ -223,6 +223,7 @@ public sealed class SourceMapService : IDisposable
                             symbolicated = true;
                             hasSymbolicatedFrames = true;
                         }
+
                         if (result.Failure is not null)
                             AddFailure(failures, result.Failure, ref failureDetailsTruncated);
                         if (result.IsDeferred)
@@ -231,6 +232,7 @@ public sealed class SourceMapService : IDisposable
                             if (TryNormalizeGeneratedFileUrl(activeGeneratedFileUrl, requireHttps: false, out var deferredGeneratedFileUri))
                                 deferredGeneratedFileUrls.Add(deferredGeneratedFileUri.AbsoluteUri);
                         }
+
                         activeGeneratedFileUrl = null;
                     }
                 }
@@ -545,6 +547,7 @@ public sealed class SourceMapService : IDisposable
                 {
                     return await CacheExpectedFailureAsync(failureCacheKey, generatedFileUrl, ex, GetFailureReason(ex));
                 }
+
                 if (downloaded is null)
                     return await CacheFailureAsync(failureCacheKey, SourceMapFailureReasons.NotFound);
             }
@@ -572,6 +575,7 @@ public sealed class SourceMapService : IDisposable
             {
                 return await CacheExpectedFailureAsync(failureCacheKey, generatedFileUrl, ex, SourceMapFailureReasons.Invalid);
             }
+
             await using var projectLock = await TryAcquireProjectStorageLockAsync(projectId, timeoutCancellationTokenSource.Token);
             if (projectLock is null)
                 return await CacheFailureAsync(failureCacheKey, SourceMapFailureReasons.Unavailable);

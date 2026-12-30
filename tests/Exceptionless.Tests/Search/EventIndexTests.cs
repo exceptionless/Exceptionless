@@ -386,6 +386,8 @@ public sealed class EventIndexTests : IntegrationTestsBase
     [InlineData("error.message:\"Price feed rejected the token.\"", 1)]
     public async Task GetByAggregateChildErrorAsync(string filter, int count)
     {
+        // Arrange is provided by the theory data.
+
         // Act
         var result = await GetByFilterAsync(filter);
 
