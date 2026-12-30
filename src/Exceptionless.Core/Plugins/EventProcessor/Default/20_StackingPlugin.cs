@@ -131,6 +131,10 @@ public sealed class StackingPlugin : EventProcessorPluginBase
 
         foreach (var (key, value) in data)
             context.StackSignatureData[key] = value;
+
+        // With only a type and source, the event keeps the hash and so the stack it had before platform-aware stacking.
+        if (data.Any(d => d.Key is not ("Type" or "Source")))
+            context.SignatureHash = StackingResult.ComputeHash(data);
     }
 
     private void ApplyLegacyStacking(EventContext context, StackingSettings settings)

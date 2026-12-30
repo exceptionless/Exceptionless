@@ -266,7 +266,10 @@
     <section class="space-y-2" id="error-stacking">
         <H4>Error Stacking</H4>
         <div class="space-y-4">
-            <ProjectStackingSettings {projectId} />
+            <!-- Unsaved rules belong to one project, so switching projects starts over. -->
+            {#key projectId}
+                <ProjectStackingSettings {projectId} />
+            {/key}
 
             {#if stackingQuery.data || stackingQuery.isError}
                 <div class="space-y-2">
