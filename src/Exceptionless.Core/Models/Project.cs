@@ -13,6 +13,7 @@ public class Project : IOwnedByOrganizationWithIdentity, IData, IHaveDates, ISup
         Configuration = new ClientConfiguration();
         NotificationSettings = new Dictionary<string, NotificationSettings>();
         PromotedTabs = [];
+        Environments = [];
         DeleteBotDataEnabled = false;
         Usage = new SortedSet<UsageInfo>(Comparer<UsageInfo>.Create((a, b) => a.Date.CompareTo(b.Date)));
         UsageHours = new SortedSet<UsageHourInfo>(Comparer<UsageHourInfo>.Create((a, b) => a.Date.CompareTo(b.Date)));
@@ -62,6 +63,27 @@ public class Project : IOwnedByOrganizationWithIdentity, IData, IHaveDates, ISup
     public string CustomContent { get; set; } = null!;
 
     public bool DeleteBotDataEnabled { get; set; }
+
+    /// <summary>
+    /// The environments that this project lists. Only 9.0 uses this and the other environment settings. They are here so an instance that is
+    /// still running this release keeps them when it saves a project a newer instance changed.
+    /// </summary>
+    public List<ProjectEnvironment> Environments { get; set; }
+
+    /// <summary>
+    /// If true, events whose environment is not listed are discarded at ingestion.
+    /// </summary>
+    public bool DiscardUnlistedEnvironments { get; set; }
+
+    /// <summary>
+    /// If true, events without an environment are also discarded. Only applies when <see cref="DiscardUnlistedEnvironments"/> is true.
+    /// </summary>
+    public bool DiscardEventsWithoutEnvironment { get; set; }
+
+    /// <summary>
+    /// If true, events from environments that are not listed, and events without an environment, can send notifications.
+    /// </summary>
+    public bool NotifyOtherEnvironments { get; set; } = true;
 
     /// <summary>
     /// The stacking version that groups this project's events into stacks. Missing on projects that use the legacy version.

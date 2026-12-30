@@ -71,6 +71,45 @@ public class ProjectSerializerTests : TestWithServices
     }
 
     [Fact]
+    public void Deserialize_ProjectSavedByANewerRelease_KeepsEnvironmentSettings()
+    {
+        // Arrange
+        /* language=json */
+        const string json = """{"id":"proj1","organization_id":"org1","name":"My Project","environments":[{"name":"Staging","notify":false,"created_utc":"2026-12-01T10:30:00Z"}],"discard_unlisted_environments":true,"discard_events_without_environment":true,"notify_other_environments":false}""";
+
+        // Act
+        var project = _serializer.Deserialize<Project>(json);
+        var saved = _serializer.Deserialize<Project>(_serializer.SerializeToString(project));
+
+        // Assert
+        Assert.NotNull(saved);
+        var environment = Assert.Single(saved.Environments);
+        Assert.Equal("Staging", environment.Name);
+        Assert.False(environment.Notify);
+        Assert.Equal(new DateTime(2026, 12, 1, 10, 30, 0, DateTimeKind.Utc), environment.CreatedUtc);
+        Assert.True(saved.DiscardUnlistedEnvironments);
+        Assert.True(saved.DiscardEventsWithoutEnvironment);
+        Assert.False(saved.NotifyOtherEnvironments);
+    }
+
+    [Fact]
+    public void Deserialize_ProjectWithoutEnvironmentSettings_KeepsNotifying()
+    {
+        // Arrange
+        /* language=json */
+        const string json = """{"id":"proj1","organization_id":"org1","name":"My Project"}""";
+
+        // Act
+        var project = _serializer.Deserialize<Project>(json);
+
+        // Assert
+        Assert.NotNull(project);
+        Assert.Empty(project.Environments);
+        Assert.False(project.DiscardUnlistedEnvironments);
+        Assert.True(project.NotifyOtherEnvironments);
+    }
+
+    [Fact]
     public void Deserialize_ProjectSavedByANewerRelease_KeepsStackingSettings()
     {
         // Arrange
