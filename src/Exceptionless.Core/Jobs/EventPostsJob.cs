@@ -27,20 +27,18 @@ public class EventPostsJob : QueueJobBase<EventPost>
     private readonly EventPostService _eventPostService;
     private readonly EventParserPluginManager _eventParserPluginManager;
     private readonly EventPipeline _eventPipeline;
-    private readonly CheckForDuplicateReferenceIdPlugin _duplicateReferenceIdPlugin;
     private readonly UsageService _usageService;
     private readonly IOrganizationRepository _organizationRepository;
     private readonly IProjectRepository _projectRepository;
     private readonly ITextSerializer _serializer;
     private readonly AppOptions _appOptions;
 
-    public EventPostsJob(IQueue<EventPost> queue, EventPostService eventPostService, EventParserPluginManager eventParserPluginManager, EventPipeline eventPipeline, CheckForDuplicateReferenceIdPlugin duplicateReferenceIdPlugin, UsageService usageService, IOrganizationRepository organizationRepository, IProjectRepository projectRepository, ITextSerializer serializer, AppOptions appOptions, TimeProvider timeProvider,
+    public EventPostsJob(IQueue<EventPost> queue, EventPostService eventPostService, EventParserPluginManager eventParserPluginManager, EventPipeline eventPipeline, UsageService usageService, IOrganizationRepository organizationRepository, IProjectRepository projectRepository, ITextSerializer serializer, AppOptions appOptions, TimeProvider timeProvider,
         IResiliencePolicyProvider resiliencePolicyProvider, ILoggerFactory loggerFactory) : base(queue, timeProvider, resiliencePolicyProvider, loggerFactory)
     {
         _eventPostService = eventPostService;
         _eventParserPluginManager = eventParserPluginManager;
         _eventPipeline = eventPipeline;
-        _duplicateReferenceIdPlugin = duplicateReferenceIdPlugin;
         _usageService = usageService;
         _organizationRepository = organizationRepository;
         _projectRepository = projectRepository;
@@ -209,7 +207,6 @@ public class EventPostsJob : QueueJobBase<EventPost>
             }
 
             await TryRecordUsageAsync(organization, project, contexts, entry.Id, isInternalProject);
-            await _duplicateReferenceIdPlugin.ReleaseReferenceIdsAsync(contexts.Where(c => c.HasError));
 
             foreach (var ctx in contexts)
             {
@@ -237,8 +234,6 @@ public class EventPostsJob : QueueJobBase<EventPost>
 
             // Cancelled events are not retried, so discarded events must be counted here. Retrying a duplicate could save it instead of the original.
             await TryRecordUsageAsync(organization, project, contexts, entry.Id, isInternalProject);
-            var failedContexts = contexts.Where(c => !c.IsSaved && !c.IsCancelled).ToList();
-            await _duplicateReferenceIdPlugin.ReleaseReferenceIdsAsync(failedContexts);
 
             if (ex is ArgumentException || ex is DocumentNotFoundException)
             {
@@ -246,7 +241,7 @@ public class EventPostsJob : QueueJobBase<EventPost>
                 return JobResult.Success;
             }
 
-            eventsToRetry.AddRange(failedContexts.Select(c => c.Event));
+            eventsToRetry.AddRange(contexts.Where(c => !c.IsSaved && !c.IsCancelled).Select(c => c.Event));
         }
 
         // The queue retries a post with a single event. Other events are put back into the queue so each one is retried separately.

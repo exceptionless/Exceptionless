@@ -5,4 +5,9 @@ public interface IEventProcessorPlugin : IPlugin
     Task StartupAsync();
     Task EventBatchProcessingAsync(ICollection<EventContext> contexts);
     Task EventBatchProcessedAsync(ICollection<EventContext> contexts);
+
+    /// <summary>
+    /// Called after the pipeline ends, even if it throws, with the events that failed and were not saved. Use it to undo work, because these events can be retried.
+    /// </summary>
+    Task EventBatchFailedAsync(ICollection<EventContext> contexts);
 }

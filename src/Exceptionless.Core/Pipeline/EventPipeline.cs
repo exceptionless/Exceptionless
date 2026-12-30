@@ -9,7 +9,12 @@ namespace Exceptionless.Core.Pipeline;
 
 public class EventPipeline : PipelineBase<EventContext, EventPipelineActionBase>
 {
-    public EventPipeline(IServiceProvider serviceProvider, AppOptions options, ILoggerFactory loggerFactory) : base(serviceProvider, options, loggerFactory) { }
+    private readonly EventPluginManager _pluginManager;
+
+    public EventPipeline(EventPluginManager pluginManager, IServiceProvider serviceProvider, AppOptions options, ILoggerFactory loggerFactory) : base(serviceProvider, options, loggerFactory)
+    {
+        _pluginManager = pluginManager;
+    }
 
     public Task<EventContext> RunAsync(PersistentEvent ev, Organization organization, Project project, EventPostInfo? epi = null, bool allowExtendedEventDateRange = false)
     {
@@ -76,6 +81,12 @@ public class EventPipeline : PipelineBase<EventContext, EventPipelineActionBase>
         {
             AppDiagnostics.EventsProcessErrors.Add(contexts.Count);
             throw;
+        }
+        finally
+        {
+            var failedContexts = contexts.Where(c => c is { IsProcessed: false, IsSaved: false, IsCancelled: false }).ToList();
+            if (failedContexts.Count > 0)
+                await _pluginManager.EventBatchFailedAsync(failedContexts);
         }
 
         return contexts;

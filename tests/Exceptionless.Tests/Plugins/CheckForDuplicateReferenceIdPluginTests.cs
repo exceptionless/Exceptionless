@@ -18,7 +18,7 @@ public sealed class CheckForDuplicateReferenceIdPluginTests : TestWithServices
     }
 
     [Fact]
-    public async Task ReleaseReferenceIdsAsync_RemovalFails_DiscardsRedeliveredEvent()
+    public async Task EventBatchFailedAsync_RemovalFails_DiscardsRedeliveredEvent()
     {
         // Arrange
         // The key is kept when it cannot be removed, so the retry is a known loss even if the cache is available again.
@@ -36,7 +36,7 @@ public sealed class CheckForDuplicateReferenceIdPluginTests : TestWithServices
         var redelivered = new EventContext(new PersistentEvent { ReferenceId = "original" }, organization, project);
 
         // Act
-        await plugin.ReleaseReferenceIdsAsync([context]);
+        await plugin.EventBatchFailedAsync([context]);
         await plugin.EventProcessingAsync(redelivered);
 
         // Assert

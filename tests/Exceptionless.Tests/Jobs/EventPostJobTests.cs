@@ -31,6 +31,7 @@ namespace Exceptionless.Tests.Jobs;
 public class EventPostJobTests : IntegrationTestsBase
 {
     private readonly EventPostsJob _job;
+    private readonly EventPluginManager _eventPluginManager;
     private readonly IFileStorage _storage;
     private readonly OrganizationData _organizationData;
     private readonly IOrganizationRepository _organizationRepository;
@@ -53,6 +54,7 @@ public class EventPostJobTests : IntegrationTestsBase
     {
         Log.SetLogLevel<EventPostsJob>(LogLevel.Debug);
         _job = GetService<EventPostsJob>();
+        _eventPluginManager = GetService<EventPluginManager>();
         _eventQueue = GetService<IQueue<EventPost>>();
         _storage = GetService<IFileStorage>();
         _eventPostService = new EventPostService(_eventQueue, _storage, TimeProvider, Log);
@@ -206,7 +208,7 @@ public class EventPostJobTests : IntegrationTestsBase
         await EnqueueEventPostAsync([production, staging]);
 
         var services = GetService<IServiceProvider>();
-        var failingPipeline = new FailingPipeline(services, _options, Log);
+        var failingPipeline = new FailingPipeline(_eventPluginManager, services, _options, Log);
         var failingJob = ActivatorUtilities.CreateInstance<EventPostsJob>(services, failingPipeline);
 
         // Act
@@ -248,7 +250,7 @@ public class EventPostJobTests : IntegrationTestsBase
         }, stream, TestCancellationToken);
 
         var services = GetService<IServiceProvider>();
-        var failingPipeline = new FailingPipeline(services, _options, Log);
+        var failingPipeline = new FailingPipeline(_eventPluginManager, services, _options, Log);
         var failingJob = ActivatorUtilities.CreateInstance<EventPostsJob>(services, failingPipeline);
 
         // Act
@@ -569,8 +571,8 @@ public class EventPostJobTests : IntegrationTestsBase
         }
     }
 
-    private sealed class FailingPipeline(IServiceProvider services, AppOptions options, ILoggerFactory loggerFactory)
-        : EventPipeline(services, options, loggerFactory)
+    private sealed class FailingPipeline(EventPluginManager pluginManager, IServiceProvider services, AppOptions options, ILoggerFactory loggerFactory)
+        : EventPipeline(pluginManager, services, options, loggerFactory)
     {
         protected override IList<Type> GetActionTypes() => [];
 
@@ -773,7 +775,7 @@ public class EventPostJobTests : IntegrationTestsBase
         await EnqueueEventPostAsync(Enumerable.Range(0, eventCount).Select(_ => GenerateEvent(type: Event.KnownTypes.Log)).ToList());
         var services = GetService<IServiceProvider>();
         Exception exception = isInvalid ? new ArgumentException("Simulated invalid events") : new InvalidOperationException("Simulated failure");
-        var job = ActivatorUtilities.CreateInstance<EventPostsJob>(services, new ThrowingPipeline(services, _options, Log, exception));
+        var job = ActivatorUtilities.CreateInstance<EventPostsJob>(services, new ThrowingPipeline(_eventPluginManager, services, _options, Log, exception));
 
         // Act
         var result = await job.RunAsync(TestCancellationToken);
@@ -784,8 +786,8 @@ public class EventPostJobTests : IntegrationTestsBase
         Assert.Equal((expectedEnqueued, expectedCompleted, expectedAbandoned), (stats.Enqueued, stats.Completed, stats.Abandoned));
     }
 
-    private sealed class ThrowingPipeline(IServiceProvider services, AppOptions options, ILoggerFactory loggerFactory, Exception exception)
-        : EventPipeline(services, options, loggerFactory)
+    private sealed class ThrowingPipeline(EventPluginManager pluginManager, IServiceProvider services, AppOptions options, ILoggerFactory loggerFactory, Exception exception)
+        : EventPipeline(pluginManager, services, options, loggerFactory)
     {
         public override Task<ICollection<EventContext>> RunAsync(ICollection<EventContext> contexts) => throw exception;
     }
@@ -812,7 +814,7 @@ public class EventPostJobTests : IntegrationTestsBase
         // Arrange
         await EnqueueEventPostAsync([GenerateEvent(type: Event.KnownTypes.Log), GenerateEvent(type: Event.KnownTypes.Log)]);
         var services = GetService<IServiceProvider>();
-        var failingJob = ActivatorUtilities.CreateInstance<EventPostsJob>(services, new FailingPipeline(services, _options, Log));
+        var failingJob = ActivatorUtilities.CreateInstance<EventPostsJob>(services, new FailingPipeline(_eventPluginManager, services, _options, Log));
         using var handler = _eventQueue.Enqueuing.AddSyncHandler((_, _) => throw new InvalidOperationException("Simulated failure"));
 
         // Act

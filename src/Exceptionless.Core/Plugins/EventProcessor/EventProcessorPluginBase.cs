@@ -69,6 +69,27 @@ public abstract class EventProcessorPluginBase : PluginBase, IEventProcessorPlug
         return Task.CompletedTask;
     }
 
+    public virtual async Task EventBatchFailedAsync(ICollection<EventContext> contexts)
+    {
+        foreach (var ctx in contexts)
+        {
+            try
+            {
+                await EventFailedAsync(ctx);
+            }
+            catch (Exception ex)
+            {
+                // Keep the original error on the context, because it decides whether the event is retried.
+                _logger.LogError(ex, "Error calling event failed in plugin {PluginName}: {Message}", Name, ex.Message);
+            }
+        }
+    }
+
+    public virtual Task EventFailedAsync(EventContext context)
+    {
+        return Task.CompletedTask;
+    }
+
     public virtual bool HandleError(Exception exception, EventContext context)
     {
         return ContinueOnError;

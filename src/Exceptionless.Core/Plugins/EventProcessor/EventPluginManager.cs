@@ -76,4 +76,23 @@ public class EventPluginManager : PluginManagerBase<IEventProcessorPlugin>
             }
         }
     }
+
+    /// <summary>
+    /// Runs all the event plugins event failed method.
+    /// </summary>
+    public async Task EventBatchFailedAsync(ICollection<EventContext> contexts)
+    {
+        foreach (var plugin in Plugins.Values)
+        {
+            string metricName = String.Concat(_metricPrefix, plugin.Name.ToLower());
+            try
+            {
+                await AppDiagnostics.TimeAsync(() => plugin.EventBatchFailedAsync(contexts), metricName);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error calling event failed in plugin {PluginName}: {Message}", plugin.Name, ex.Message);
+            }
+        }
+    }
 }
