@@ -132,6 +132,7 @@ tests/                         # C# tests and HTTP samples
 ## Pull Requests
 
 - Fill out `.github/pull_request_template.md` when creating a PR.
+- Add labels when you create a PR, such as `bug`, `enhancement`, `performance`, `coverage`, `documentation`, or `dependencies`. Use the labels the repository already has. Only add `dev-preview` when asked, because it deploys the PR.
 - Write descriptions for a human skimming them. Aim for 150–400 words. Open with one sentence on what the PR does. Use tables for settings or options, a mermaid diagram for flows or decision logic, short bullets instead of paragraphs, and a code sample when the PR adds API surface.
 - Use short sentences, common words, and one idea per sentence, in the spirit of ASD-STE100 (Simplified Technical English). Put deep technical detail in a collapsed `<details>` block.
 - Leave out file lists, implementation narration, test inventories, and per-review-round history. After review rounds, rewrite the description to match the current state instead of appending to it.
