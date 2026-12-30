@@ -21,8 +21,8 @@ public class RunEventProcessingPluginsAction : EventPipelineActionBase
 
     public override Task ProcessFailedBatchAsync(ICollection<EventContext> contexts)
     {
-        // Saved events are not retried, so the plugins must not undo their work.
-        var contextsToUndo = contexts.Where(c => !c.IsSaved).ToList();
-        return contextsToUndo.Count > 0 ? _pluginManager.EventBatchFailedAsync(contextsToUndo) : Task.CompletedTask;
+        // Saved and cancelled events are not retried, so the plugins must not undo their work.
+        var failedContexts = contexts.Where(c => c is { IsSaved: false, IsCancelled: false }).ToList();
+        return failedContexts.Count > 0 ? _pluginManager.EventBatchFailedAsync(failedContexts) : Task.CompletedTask;
     }
 }

@@ -71,7 +71,7 @@ public abstract class PipelineBase<TContext, TAction> where TAction : class, IPi
         }
         finally
         {
-            await ProcessFailedAsync(contexts.Where(c => !c.IsProcessed && !c.IsCancelled).ToList());
+            await ProcessFailedAsync(contexts.Where(c => !c.IsProcessed).ToList());
         }
 
         PipelineCompleted(contexts);
@@ -79,16 +79,16 @@ public abstract class PipelineBase<TContext, TAction> where TAction : class, IPi
         return contexts;
     }
 
-    private async Task ProcessFailedAsync(ICollection<TContext> failedContexts)
+    private async Task ProcessFailedAsync(ICollection<TContext> unprocessedContexts)
     {
-        if (failedContexts.Count is 0)
+        if (unprocessedContexts.Count is 0)
             return;
 
         foreach (var action in _actions)
         {
             try
             {
-                await action.ProcessFailedBatchAsync(failedContexts);
+                await action.ProcessFailedBatchAsync(unprocessedContexts);
             }
             catch (Exception ex)
             {
