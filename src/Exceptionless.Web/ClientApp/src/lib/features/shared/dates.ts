@@ -16,6 +16,24 @@ interface DateLabelFormatOptions {
     timeZone?: string;
 }
 
+/** How a date column can show its dates. The first one is the default. */
+export const DATE_FORMATS = ['relative', 'auto', 'date_time', 'full'] as const;
+
+export type DateFormat = (typeof DATE_FORMATS)[number];
+
+/**
+ * Formats a short local date and time in the browser's locale. The year is left out when it is the current one.
+ */
+export function formatCompactDateTime(value: Date, currentDate: Date = new Date()): string {
+    return value.toLocaleString(undefined, {
+        day: 'numeric',
+        hour: 'numeric',
+        minute: '2-digit',
+        month: 'short',
+        year: value.getFullYear() === currentDate.getFullYear() ? undefined : 'numeric'
+    });
+}
+
 export function formatDate(value: Date): string {
     return value.toLocaleDateString(undefined, {
         day: 'numeric',
@@ -137,6 +155,20 @@ export function formatDateRangeLabel(start: Date, end: Date, currentDate: Date =
     return `${startLabel} to ${endLabel}`;
 }
 
+/**
+ * Formats the local date and time to the second in the browser's locale.
+ */
+export function formatFullDateTime(value: Date): string {
+    return value.toLocaleString(undefined, {
+        day: 'numeric',
+        hour: 'numeric',
+        minute: '2-digit',
+        month: 'short',
+        second: '2-digit',
+        year: 'numeric'
+    });
+}
+
 export function formatLongDate(value: Date): string {
     return value.toLocaleDateString(undefined, {
         day: 'numeric',
@@ -204,6 +236,13 @@ export function getSetIntervalTime(value: Date | string): number {
 
 export function isSameUtcMonth(date: Date, other: Date = new Date()): boolean {
     return date.getUTCFullYear() === other.getUTCFullYear() && date.getUTCMonth() === other.getUTCMonth();
+}
+
+/**
+ * Reads a saved date format. A missing or unknown value means the default.
+ */
+export function parseDateFormat(value: null | string | undefined): DateFormat {
+    return DATE_FORMATS.find((format) => format === value) ?? 'relative';
 }
 
 /**
