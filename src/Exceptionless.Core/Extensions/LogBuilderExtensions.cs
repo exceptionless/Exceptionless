@@ -65,17 +65,6 @@ public class ExceptionlessState : Dictionary<string, object?>
     }
 
     /// <summary>
-    /// Groups the event into its own stack instead of the one shared by all logs from the same source.
-    /// </summary>
-    /// <param name="title">The stack title.</param>
-    /// <param name="key">The key that identifies the stack.</param>
-    public ExceptionlessState ManualStackingKey(string title, string key)
-    {
-        base[ManualStackingInfo] = new { Title = title, SignatureData = new { ManualStackingKey = key } };
-        return this;
-    }
-
-    /// <summary>
     /// Marks the event as being a unhandled occurrence and sets the submission method.
     /// </summary>
     /// <param name="submissionMethod">The submission method.</param>
@@ -106,8 +95,6 @@ public class ExceptionlessState : Dictionary<string, object?>
         return this;
     }
 
-    // Serilog removes the first @, which tells it to keep the object structure.
-    private const string ManualStackingInfo = "@@stack";
     private const string IsUnhandledError = "@@_IsUnhandledError";
     private const string SubmissionMethod = "@@_SubmissionMethod";
     private const string Tags = "Tags";

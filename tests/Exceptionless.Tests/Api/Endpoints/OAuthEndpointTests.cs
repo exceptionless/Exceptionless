@@ -381,8 +381,7 @@ public sealed class OAuthEndpointTests : IntegrationTestsBase
         static void AssertBlockedHost(LogEntry entry, string host)
         {
             Assert.Contains($"{host} for client ExampleAgent", entry.Message);
-            var state = Assert.Single(entry.Scopes.OfType<ExceptionlessState>(), scope => scope.ContainsKey("@@stack"));
-            Assert.Contains($"oauth-redirect-host:{host}", state["@@stack"]?.ToString());
+            Assert.Equal($"Blocked OAuth redirect host {host}", entry.CategoryName);
         }
     }
 

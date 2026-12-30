@@ -69,7 +69,7 @@ public sealed class ApiKeyAuthenticationHandlerTests(ITestOutputHelper output) :
         var applications = new Mock<IOAuthApplicationRepository>(MockBehavior.Strict);
         applications.Setup(repository => repository.GetByClientIdAsync(clientId, null)).ReturnsAsync(new OAuthApplication { ClientId = clientId });
         var oauthService = new OAuthService(new OAuthServerOptions(), cache, GetService<ILockProvider>(), applications.Object,
-            GetService<IOAuthClientMetadataService>(), oauthTokens.Object, users.Object, TimeProvider, Log.CreateLogger<OAuthService>());
+            GetService<IOAuthClientMetadataService>(), oauthTokens.Object, users.Object, TimeProvider, Log);
         var options = new Mock<IOptionsMonitor<ApiKeyAuthenticationOptions>>(MockBehavior.Strict);
         options.Setup(monitor => monitor.Get(It.IsAny<string>())).Returns(new ApiKeyAuthenticationOptions());
         var handler = new ApiKeyAuthenticationHandler(tokens.Object, oauthTokens.Object, cache, GetService<AuthService>(), users.Object,

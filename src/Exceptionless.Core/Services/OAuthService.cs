@@ -15,7 +15,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Exceptionless.Core.Services;
 
-public class OAuthService(OAuthServerOptions options, ICacheClient cacheClient, ILockProvider lockProvider, IOAuthApplicationRepository oauthApplicationRepository, IOAuthClientMetadataService oauthClientMetadataService, IOAuthTokenRepository oauthTokenRepository, IUserRepository userRepository, TimeProvider timeProvider, ILogger<OAuthService> logger)
+public class OAuthService(OAuthServerOptions options, ICacheClient cacheClient, ILockProvider lockProvider, IOAuthApplicationRepository oauthApplicationRepository, IOAuthClientMetadataService oauthClientMetadataService, IOAuthTokenRepository oauthTokenRepository, IUserRepository userRepository, TimeProvider timeProvider, ILoggerFactory loggerFactory)
 {
     public const string CodeChallengeMethod = "S256";
     public const int ClientIdLength = 32;
@@ -343,7 +343,8 @@ public class OAuthService(OAuthServerOptions options, ICacheClient cacheClient, 
     {
         // The client chooses its name, so remove line breaks that could forge log entries.
         string name = String.Concat(NormalizeClientName(clientName, clientId).Where(c => !Char.IsControl(c)));
-        using var _ = logger.BeginScope(new ExceptionlessState().ManualStackingKey($"Blocked OAuth redirect host {redirectHost}", $"oauth-redirect-host:{redirectHost}"));
+        // Exceptionless stacks logs by category, so this gives each host its own stack.
+        var logger = loggerFactory.CreateLogger($"Blocked OAuth redirect host {redirectHost}");
         logger.LogWarning("Blocked OAuth redirect host {RedirectHost} for client {ClientName} ({ClientId}). If this is a tool you trust, add the host to OAuthServer:AllowedRedirectHosts", redirectHost, name, clientId);
     }
 
