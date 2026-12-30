@@ -69,9 +69,9 @@ public abstract class EventProcessorPluginBase : PluginBase, IEventProcessorPlug
         return Task.CompletedTask;
     }
 
-    public virtual async Task EventBatchFailedAsync(ICollection<EventContext> contexts)
+    public virtual async Task EventBatchFailedAsync(IReadOnlyCollection<EventContext> unprocessedContexts)
     {
-        foreach (var ctx in contexts)
+        foreach (var ctx in unprocessedContexts)
         {
             try
             {

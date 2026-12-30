@@ -35,7 +35,7 @@ public sealed class PipelineBaseTests : TestWithServices
         await pipeline.RunAsync([new TestContext("processed"), new TestContext("cancelled"), new TestContext("failed")]);
 
         // Assert
-        Assert.Equal(["cancelled", "failed"], action.FailedContexts.Select(c => c.Name));
+        Assert.Equal(["cancelled", "failed"], action.UnprocessedContexts.Select(c => c.Name));
     }
 
     [Fact]
@@ -55,7 +55,7 @@ public sealed class PipelineBaseTests : TestWithServices
 
         // Assert
         Assert.Equal("Original error", exception?.Message);
-        Assert.Single(action.FailedContexts);
+        Assert.Single(action.UnprocessedContexts);
     }
 
     private sealed class TestContext(string name) : PipelineContextBase
@@ -67,7 +67,7 @@ public sealed class PipelineBaseTests : TestWithServices
     {
         public required Action<TestContext> Process { get; init; }
         public Action? ProcessFailed { get; init; }
-        public List<TestContext> FailedContexts { get; } = [];
+        public List<TestContext> UnprocessedContexts { get; } = [];
 
         public override Task ProcessBatchAsync(ICollection<TestContext> contexts)
         {
@@ -77,9 +77,9 @@ public sealed class PipelineBaseTests : TestWithServices
             return Task.CompletedTask;
         }
 
-        public override Task ProcessFailedBatchAsync(ICollection<TestContext> contexts)
+        public override Task ProcessFailedBatchAsync(IReadOnlyCollection<TestContext> unprocessedContexts)
         {
-            FailedContexts.AddRange(contexts);
+            UnprocessedContexts.AddRange(unprocessedContexts);
             ProcessFailed?.Invoke();
             return Task.CompletedTask;
         }

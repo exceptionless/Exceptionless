@@ -40,12 +40,13 @@ public sealed class CheckForDuplicateReferenceIdPlugin : EventProcessorPluginBas
     }
 
     /// <summary>
-    /// Releases the reference ids of the failed events, so a retry is not discarded as a duplicate.
+    /// Releases the reference ids of events that can be retried, so a retry is not discarded as a duplicate.
     /// </summary>
-    public override async Task EventBatchFailedAsync(ICollection<EventContext> contexts)
+    public override async Task EventBatchFailedAsync(IReadOnlyCollection<EventContext> unprocessedContexts)
     {
         var cacheKeys = new List<string>();
-        foreach (var context in contexts)
+        // Saved and cancelled events are not retried, so they keep their reference ids.
+        foreach (var context in unprocessedContexts.Where(c => c is { IsSaved: false, IsCancelled: false }))
         {
             // Without this property the event is a duplicate, and its reference id belongs to another event.
             if (context.GetProperty(AddedReferenceIdKey) is not string referenceId)

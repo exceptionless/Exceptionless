@@ -79,7 +79,7 @@ public abstract class PipelineBase<TContext, TAction> where TAction : class, IPi
         return contexts;
     }
 
-    private async Task ProcessFailedAsync(ICollection<TContext> unprocessedContexts)
+    private async Task ProcessFailedAsync(IReadOnlyCollection<TContext> unprocessedContexts)
     {
         if (unprocessedContexts.Count is 0)
             return;

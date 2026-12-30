@@ -45,4 +45,29 @@ public sealed class CheckForDuplicateReferenceIdPluginTests : TestWithServices
         Assert.True(redelivered.IsCancelled);
         cache.VerifyAll();
     }
+
+    [Theory]
+    [InlineData(false, false, false)]
+    [InlineData(true, false, true)]
+    [InlineData(false, true, true)]
+    public async Task EventBatchFailedAsync_SavedOrCancelledEvent_KeepsReferenceId(bool isSaved, bool isCancelled, bool expectedDuplicate)
+    {
+        // Arrange
+        using var cache = new InMemoryCacheClient(o => o.TimeProvider(TimeProvider).LoggerFactory(Log));
+        var plugin = new CheckForDuplicateReferenceIdPlugin(cache, _options, Log);
+        var organization = new Organization { Id = ObjectId.GenerateNewId().ToString() };
+        var project = new Project { Id = ObjectId.GenerateNewId().ToString() };
+        var context = new EventContext(new PersistentEvent { ReferenceId = "reference" }, organization, project);
+        await plugin.EventProcessingAsync(context);
+        context.IsSaved = isSaved;
+        context.IsCancelled = isCancelled;
+        var repeated = new EventContext(new PersistentEvent { ReferenceId = "reference" }, organization, project);
+
+        // Act
+        await plugin.EventBatchFailedAsync([context]);
+        await plugin.EventProcessingAsync(repeated);
+
+        // Assert
+        Assert.Equal(expectedDuplicate, repeated.IsCancelled);
+    }
 }
