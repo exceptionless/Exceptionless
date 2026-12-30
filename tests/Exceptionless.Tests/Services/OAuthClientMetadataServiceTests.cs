@@ -3,13 +3,11 @@ using System.Net.Http.Headers;
 using Exceptionless.Core.Configuration;
 using Exceptionless.Core.Services;
 using Foundatio.Caching;
-using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.Extensions.Time.Testing;
 using Xunit;
 
 namespace Exceptionless.Tests.Services;
 
-public sealed class OAuthClientMetadataServiceTests
+public sealed class OAuthClientMetadataServiceTests(ITestOutputHelper output) : TestWithServices(output)
 {
     [Theory]
     [InlineData("https://oauth.example/client.json", true)]
@@ -162,13 +160,13 @@ public sealed class OAuthClientMetadataServiceTests
     public async Task GetClientMetadataAsync_ExpiresResponse_UsesResponseDateAndAge()
     {
         // Arrange
-        var localTime = new FakeTimeProvider(new DateTimeOffset(2026, 8, 15, 10, 0, 0, TimeSpan.Zero));
+        TimeProvider.SetUtcNow(new DateTimeOffset(2026, 8, 15, 10, 0, 0, TimeSpan.Zero));
         var handler = new StubHttpMessageHandler(CreateMetadataResponse);
-        using var service = CreateService(handler, localTime);
+        using var service = CreateService(handler);
 
         // Act
         var firstResult = await service.ClientMetadataService.GetClientMetadataAsync("https://oauth.example/client.json");
-        localTime.Advance(TimeSpan.FromMinutes(4) + TimeSpan.FromSeconds(1));
+        TimeProvider.Advance(TimeSpan.FromMinutes(4) + TimeSpan.FromSeconds(1));
         var secondResult = await service.ClientMetadataService.GetClientMetadataAsync("https://oauth.example/client.json");
 
         // Assert
@@ -186,23 +184,18 @@ public sealed class OAuthClientMetadataServiceTests
         }
     }
 
-    private static OAuthClientMetadataServiceFixture CreateService(HttpMessageHandler handler, TimeProvider? timeProvider = null)
+    private OAuthClientMetadataServiceFixture CreateService(HttpMessageHandler handler)
     {
-        timeProvider ??= TimeProvider.System;
-        var cache = new InMemoryCacheClient(new InMemoryCacheClientOptions
-        {
-            LoggerFactory = NullLoggerFactory.Instance,
-            TimeProvider = timeProvider
-        });
+        var cache = GetService<ICacheClient>();
         var httpClient = new HttpClient(handler);
         var service = new OAuthClientMetadataService(
             httpClient,
             new OAuthServerOptions(),
             cache,
-            NullLogger<OAuthClientMetadataService>.Instance,
-            timeProvider);
+            Log.CreateLogger<OAuthClientMetadataService>(),
+            TimeProvider);
 
-        return new OAuthClientMetadataServiceFixture(service, httpClient, cache);
+        return new OAuthClientMetadataServiceFixture(service, httpClient);
     }
 
     private static HttpResponseMessage CreateSuccessfulMetadataResponse()
@@ -232,13 +225,11 @@ public sealed class OAuthClientMetadataServiceTests
 
     private sealed record OAuthClientMetadataServiceFixture(
         OAuthClientMetadataService ClientMetadataService,
-        HttpClient HttpClient,
-        InMemoryCacheClient Cache) : IDisposable
+        HttpClient HttpClient) : IDisposable
     {
         public void Dispose()
         {
             HttpClient.Dispose();
-            Cache.Dispose();
         }
     }
 }

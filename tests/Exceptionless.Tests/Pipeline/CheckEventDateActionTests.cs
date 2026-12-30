@@ -2,12 +2,12 @@ using Exceptionless.Core;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Pipeline;
 using Exceptionless.Core.Plugins.EventProcessor;
-using Microsoft.Extensions.Logging.Abstractions;
+using Foundatio.Xunit;
 using Xunit;
 
 namespace Exceptionless.Tests.Pipeline;
 
-public class CheckEventDateActionTests
+public class CheckEventDateActionTests(ITestOutputHelper output) : TestWithLoggingBase(output)
 {
     [Fact]
     public async Task ProcessAsync_WithEventOlderThanThreeDays_DiscardsEvent()
@@ -59,9 +59,9 @@ public class CheckEventDateActionTests
         Assert.True(context.IsDiscarded);
     }
 
-    private static CheckEventDateAction CreateAction(DateTimeOffset utcNow)
+    private CheckEventDateAction CreateAction(DateTimeOffset utcNow)
     {
-        return new CheckEventDateAction(new FixedTimeProvider(utcNow), CreateOptions(), NullLoggerFactory.Instance);
+        return new CheckEventDateAction(new FixedTimeProvider(utcNow), CreateOptions(), Log);
     }
 
     private static EventContext CreateContext(DateTimeOffset eventDate, int retentionDays)
