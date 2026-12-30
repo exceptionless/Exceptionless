@@ -78,6 +78,23 @@ public class Organization : IData, IOwnedByOrganizationWithIdentity, IHaveDates,
     public DateTime? SubscribeDate { get; set; }
 
     /// <summary>
+    /// User who created the organization. Only 9.0 uses this and the trial dates. They are here so an instance that is still
+    /// running this release keeps them when it saves an organization a newer instance changed.
+    /// </summary>
+    [ObjectId]
+    public string? CreatedByUserId { get; set; }
+
+    /// <summary>
+    /// Date the organization's no-card trial ends. 9.0 treats a trial organization without it as expired.
+    /// </summary>
+    public DateTime? TrialEndsUtc { get; set; }
+
+    /// <summary>
+    /// Date the trial ending reminder email was sent.
+    /// </summary>
+    public DateTime? TrialReminderSentUtc { get; set; }
+
+    /// <summary>
     /// Date the billing information was last changed.
     /// </summary>
     public DateTime BillingChangeDate { get; set; }

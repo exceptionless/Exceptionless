@@ -615,6 +615,12 @@ export interface Stack {
   description?: null | string;
   /** If true, all future occurrences will be marked as critical. */
   occurrences_are_critical: boolean;
+  /**
+   * The stack of an earlier stacking version this one took its status from, such as ignored or discarded. When an error that
+   * belonged to a different stack with another status arrives, this stack reopens. Changing the stack's status clears it.
+   * @pattern ^[a-fA-F0-9]{24}$
+   */
+  previous_stack_id?: null | string;
   /** A list of references. */
   references: string[];
   /** A list of tags used to categorize this stack. */

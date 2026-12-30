@@ -125,6 +125,24 @@ public class OrganizationSerializerTests : TestWithServices
     }
 
     [Fact]
+    public void Deserialize_OrganizationSavedByANewerRelease_KeepsTheTrial()
+    {
+        // Arrange
+        /* language=json */
+        const string json = """{"id":"550000000000000000000005","name":"Acme","plan_id":"EX_TRIAL","created_by_user_id":"660000000000000000000001","trial_ends_utc":"2026-12-15T10:30:00Z","trial_reminder_sent_utc":"2026-12-12T10:30:00Z"}""";
+
+        // Act
+        var organization = _serializer.Deserialize<Organization>(json);
+        var saved = _serializer.Deserialize<Organization>(_serializer.SerializeToString(organization));
+
+        // Assert
+        Assert.NotNull(saved);
+        Assert.Equal("660000000000000000000001", saved.CreatedByUserId);
+        Assert.Equal(new DateTime(2026, 12, 15, 10, 30, 0, DateTimeKind.Utc), saved.TrialEndsUtc);
+        Assert.Equal(new DateTime(2026, 12, 12, 10, 30, 0, DateTimeKind.Utc), saved.TrialReminderSentUtc);
+    }
+
+    [Fact]
     public void Deserialize_SnakeCaseJson_ParsesCorrectly()
     {
         // Arrange

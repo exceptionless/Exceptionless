@@ -13697,6 +13697,16 @@
             "type": "boolean",
             "description": "If true, all future occurrences will be marked as critical."
           },
+          "previous_stack_id": {
+            "maxLength": 24,
+            "minLength": 24,
+            "pattern": "^[a-fA-F0-9]{24}$",
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The stack of an earlier stacking version this one took its status from, such as ignored or discarded. When an error that\nbelonged to a different stack with another status arrives, this stack reopens. Changing the stack\u0027s status clears it."
+          },
           "references": {
             "type": "array",
             "items": {

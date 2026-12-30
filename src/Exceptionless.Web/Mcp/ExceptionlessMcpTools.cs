@@ -775,10 +775,16 @@ public sealed class ExceptionlessMcpTools
             }
             else if (changed)
             {
-                stack.Status = stackStatus;
+                stack.SetStatus(stackStatus);
                 stack.DateFixed = null;
                 stack.FixedInVersion = null;
                 stack.SnoozeUntilUtc = null;
+            }
+            else if (stack.PreviousStackId is not null)
+            {
+                // Choosing the current status again makes it the user's own choice instead of one taken over from an earlier stack.
+                stack.PreviousStackId = null;
+                changed = true;
             }
 
             if (changed)
@@ -827,10 +833,11 @@ public sealed class ExceptionlessMcpTools
             bool changed = stack.Status != StackStatus.Snoozed
                 || stack.SnoozeUntilUtc != untilUtc
                 || stack.FixedInVersion is not null
-                || stack.DateFixed is not null;
+                || stack.DateFixed is not null
+                || stack.PreviousStackId is not null;
             if (changed)
             {
-                stack.Status = StackStatus.Snoozed;
+                stack.SetStatus(StackStatus.Snoozed);
                 stack.SnoozeUntilUtc = untilUtc;
                 stack.FixedInVersion = null;
                 stack.DateFixed = null;

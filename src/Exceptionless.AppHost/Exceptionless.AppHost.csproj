@@ -17,6 +17,8 @@
     <PackageReference Include="CommunityToolkit.Aspire.Hosting.Deno" Version="13.4.0" />
     <!-- Override Aspire's transitive dependency with a patched MessagePack 2.5 release. -->
     <PackageReference Include="MessagePack" Version="2.5.307" />
+    <!-- Override Aspire's vulnerable transitive YamlDotNet 18.1.0. Remove once Aspire.Hosting requires 18.1.2 or later. -->
+    <PackageReference Include="YamlDotNet" Version="18.1.2" />
   </ItemGroup>
 
   <ItemGroup>

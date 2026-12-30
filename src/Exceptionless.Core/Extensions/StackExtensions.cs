@@ -7,7 +7,7 @@ public static class StackExtensions
 {
     public static void MarkFixed(this Stack stack, SemanticVersion? version, TimeProvider timeProvider)
     {
-        stack.Status = StackStatus.Fixed;
+        stack.SetStatus(StackStatus.Fixed);
         stack.DateFixed = timeProvider.GetUtcNow().UtcDateTime;
         stack.FixedInVersion = version?.ToString();
         stack.SnoozeUntilUtc = null;
@@ -15,10 +15,20 @@ public static class StackExtensions
 
     public static void MarkOpen(this Stack stack)
     {
-        stack.Status = StackStatus.Open;
+        stack.SetStatus(StackStatus.Open);
         stack.DateFixed = null;
         stack.FixedInVersion = null;
         stack.SnoozeUntilUtc = null;
+    }
+
+    /// <summary>
+    /// Changes the status. A status change replaces a status taken over from a stack of an earlier stacking version, so every place that
+    /// changes a stack's status must use this instead of assigning <see cref="Stack.Status"/>.
+    /// </summary>
+    public static void SetStatus(this Stack stack, StackStatus status)
+    {
+        stack.Status = status;
+        stack.PreviousStackId = null;
     }
 
     public static Stack ApplyOffset(this Stack stack, TimeSpan offset)
