@@ -32,7 +32,7 @@ public sealed class CheckForDuplicateReferenceIdPlugin : EventProcessorPluginBas
 
     public override Task EventBatchProcessedAsync(ICollection<EventContext> contexts)
     {
-        var values = contexts.Where(c => !String.IsNullOrEmpty(c.Event.ReferenceId) && c.GetProperty(AddedReferenceIdKey) is null).ToDictionary(GetCacheKey, v => true);
+        var values = contexts.Where(c => !String.IsNullOrEmpty(c.Event.ReferenceId) && !c.HasProperty(AddedReferenceIdKey)).ToDictionary(GetCacheKey, v => true);
         if (values.Count == 0)
             return Task.CompletedTask;
 
