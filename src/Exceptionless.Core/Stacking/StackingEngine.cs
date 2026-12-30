@@ -385,33 +385,69 @@ public sealed class StackingEngine
     }
 
     /// <summary>
-    /// Group and split rules: the first rule matching any error in the chain (innermost first) puts the error in the
-    /// rule's stack (group), or adds the rule's key to the usual signature (split).
+    /// Group and split rules: the first rule matching the error puts it in the rule's stack (group), or adds the rule's
+    /// key to the usual signature (split).
     /// </summary>
     private static StackingResult ApplyGroupingRules(InnerError error, StackingPlatform platform, CompiledStackingRules rules, StackingResult result, StackingOptions options)
     {
         if (rules.GroupingRules.Length == 0)
             return result;
 
-        var chain = GetChain(error);
+        int remainingChildren = ErrorExtensions.MaximumErrors;
+        var tree = GetErrorTree(error, ref remainingChildren);
         foreach (var rule in rules.GroupingRules)
         {
-            for (int index = chain.Count - 1; index >= 0; index--)
-            {
-                var current = chain[index];
-                if (!rule.MatchesType(NormalizeType(platform, current.Type, options.Version)) || rule.MatchMessage(current.Message) is null)
-                    continue;
+            if (!MatchesGroupingRule(tree, rule, platform, options))
+                continue;
 
-                options.MatchedRules?.Add(rule.Id);
-                var data = rule.Action == StackingRuleAction.Split
-                    ? result.SignatureData.Append(new KeyValuePair<string, string>("Rule", rule.Argument!)).ToList()
-                    : [new KeyValuePair<string, string>("Rule", rule.Argument!)];
+            options.MatchedRules?.Add(rule.Id);
+            var data = rule.Action == StackingRuleAction.Split
+                ? result.SignatureData.Append(new KeyValuePair<string, string>("Rule", rule.Argument!)).ToList()
+                : [new KeyValuePair<string, string>("Rule", rule.Argument!)];
 
-                return new StackingResult(data, result.Platform, result.TargetError, result.TargetMethod, result.TypeError) { HasAppFrame = result.HasAppFrame };
-            }
+            return new StackingResult(data, result.Platform, result.TargetError, result.TargetMethod, result.TypeError) { HasAppFrame = result.HasAppFrame };
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// Whether the rule matches any error in the chain. When the chain ends in an aggregate with several children, a
+    /// split rule also matches when any child does, but a group rule only when every child does, so an unrelated child
+    /// isn't hidden in the rule's stack.
+    /// </summary>
+    private static bool MatchesGroupingRule(ErrorTree tree, StackingRule rule, StackingPlatform platform, StackingOptions options)
+    {
+        foreach (var current in tree.Chain)
+        {
+            if (rule.MatchesType(NormalizeType(platform, current.Type, options.Version)) && rule.MatchMessage(current.Message) is not null)
+                return true;
+        }
+
+        if (tree.Children.Count == 0)
+            return false;
+
+        return rule.Action == StackingRuleAction.Split
+            ? tree.Children.Any(c => MatchesGroupingRule(c, rule, platform, options))
+            : tree.Children.All(c => MatchesGroupingRule(c, rule, platform, options));
+    }
+
+    private static ErrorTree GetErrorTree(InnerError error, ref int remainingChildren)
+    {
+        var chain = GetChain(error);
+        if (chain[^1].InnerErrors is not { Count: > 1 } innerErrors)
+            return new ErrorTree(chain, []);
+
+        var children = new List<ErrorTree>(Math.Min(innerErrors.Count, ErrorExtensions.MaximumErrors));
+        foreach (var child in innerErrors)
+        {
+            if (remainingChildren-- <= 0)
+                break;
+
+            children.Add(GetErrorTree(child, ref remainingChildren));
+        }
+
+        return new ErrorTree(chain, children);
     }
 
     private StackingResult? GetSignatureCore(InnerError root, StackingPlatform platform, CompiledStackingRules rules, FrameClassifier classifier, StackingOptions options)
@@ -994,6 +1030,9 @@ public sealed class StackingEngine
         => typeof(StackingEngine).Assembly.GetTypes()
             .Where(t => t is { IsAbstract: false, IsClass: true } && typeof(T).IsAssignableFrom(t) && t.GetConstructor(Type.EmptyTypes) is not null)
             .Select(t => (T)Activator.CreateInstance(t)!);
+
+    /// <summary>A chain of errors, and the children of the aggregate it ends in when that has several.</summary>
+    private sealed record ErrorTree(IReadOnlyList<InnerError> Chain, IReadOnlyList<ErrorTree> Children);
 
     private sealed class FrameClassifier(StackingPlatform platform, CompiledStackingRules rules, StackingOptions options)
     {

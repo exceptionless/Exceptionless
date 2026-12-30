@@ -232,6 +232,10 @@ message:"Quota exceeded for tenant *" -> message "Quota exceeded for tenant"
 | `parameterize "<pattern>"` | optional `type:`                 | Removes a variable part from messages: `*` marks it, so `"tenant *"` turns `tenant acme` into `tenant <param>`. |
 | `component`                | one `data:` key                  | When no frame is your code, stacks by the first component in that component stack.                              |
 
+`group` and `split` rules also look at the errors inside an aggregate error. When it has several, a `group` rule applies
+only when every one of them matches, so an unrelated error isn't hidden in the group, and a `split` rule applies when any
+of them matches. A rule that matches the aggregate itself always applies.
+
 A `*` in a `parameterize` pattern stops at a space or at the character after it in the pattern, so `order-*-failed`
 matches `order-1234-failed`.
 

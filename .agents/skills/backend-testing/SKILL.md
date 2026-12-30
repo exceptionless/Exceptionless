@@ -53,6 +53,15 @@ Use `CreateDataAsync` for synthetic data and `RefreshDataAsync` after database w
 
 Tests use the production serializer. For JSON compatibility, inspect `Serializer/` and the relevant API snapshots.
 
+## Test data and state
+
+- Create events and stacks with `CreateDataAsync` and `EventDataBuilder`, or with `EventData` and `StackData`. Do not build them by hand in a test.
+- Never change index settings in a test, such as the refresh interval. To test the time before a document is searchable, put the cache in the state that a search leaves behind.
+- Take a state that you put in the cache from a real call when you can, including its lifetime. A hand-written state can test something that never happens.
+- Get cache keys from the repository method that builds them. `Cache` is protected, so read entries through a `ScopedCacheClient` with the entity name.
+- Do not use `Activator` or `ActivatorUtilities`. Run the registered service or job.
+- Mark JSON strings with `/* language=json */`.
+
 ## Time
 
 Use the fixture's `TimeProvider`: `Advance`, `SetUtcNow`, and `Restore`. Do not create a separate clock when the fixture provides one. For isolated tests without that fixture, use a `FakeTimeProvider` and its default fixed time unless a particular date matters. Prefer controlled time to real waits.

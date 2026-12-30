@@ -14815,6 +14815,13 @@
             ],
             "description": "Whether cell content wraps onto multiple lines. Null or false means keep content on one line."
           },
+          "format": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "How a date column shows its dates: auto, date_time, or full. Null means relative time. Other columns ignore it."
+          },
           "position": {
             "maximum": 49,
             "minimum": 0,

@@ -8,6 +8,7 @@ using Exceptionless.Core.Queues.Models;
 using Exceptionless.Core.Repositories;
 using Exceptionless.Core.Services;
 using Exceptionless.Core.Utility;
+using Exceptionless.DateTimeExtensions;
 using Exceptionless.Tests.Utility;
 using Foundatio.Queues;
 using Foundatio.Repositories;
@@ -203,7 +204,7 @@ public sealed class EnvironmentManagementPipelineTests : IntegrationTestsBase
                 new ProjectEnvironment { Name = "dev", Notify = false },
                 new ProjectEnvironment { Name = "Production", Notify = true }
             ];
-            p.StackingVersionChangedUtc = TimeProvider.GetUtcNow().UtcDateTime - TimeSpan.FromHours(1);
+            p.StackingVersionChangedUtc = TimeProvider.GetUtcNow().UtcDateTime.SubtractHours(1);
         });
 
         // Act
@@ -310,9 +311,10 @@ public sealed class EnvironmentManagementPipelineTests : IntegrationTestsBase
     {
         protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
         {
-            return String.Equals(targetMethod!.Name, nameof(IQueue<EventNotification>.EnqueueAsync), StringComparison.Ordinal)
-                ? Task.FromException<string>(new InvalidOperationException("The queue is unavailable."))
-                : throw new NotSupportedException(targetMethod.Name);
+            if (!String.Equals(targetMethod!.Name, nameof(IQueue<EventNotification>.EnqueueAsync), StringComparison.Ordinal))
+                throw new NotSupportedException(targetMethod.Name);
+
+            return Task.FromException<string>(new InvalidOperationException("The queue is unavailable."));
         }
     }
 

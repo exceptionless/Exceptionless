@@ -240,7 +240,7 @@ public sealed partial class EventPipelineTests
         var project = CreateProject(StackingVersions.Platform);
         await CreateStackAsync(organization, project, PlaceOrderBuild1, StackStatus.Discarded);
         ChangeRules(project, SplitRule);
-        var expired = Assert.Single(project.PreviousStackingSettings!) with { ReplacedUtc = TimeProvider.GetUtcNow().UtcDateTime - PreviousStackingSettingsExtensions.RetentionPeriod };
+        var expired = Assert.Single(project.PreviousStackingSettings!) with { ReplacedUtc = TimeProvider.GetUtcNow().UtcDateTime.Subtract(PreviousStackingSettingsExtensions.RetentionPeriod) };
         project.PreviousStackingSettings = [expired];
 
         // Act

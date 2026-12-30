@@ -1,4 +1,5 @@
 using Exceptionless.Core.Models;
+using Exceptionless.DateTimeExtensions;
 
 namespace Exceptionless.Core.Stacking;
 
@@ -43,7 +44,7 @@ public static class StackingVersions
     /// Whether the stacking version changed recently enough that new stacks shouldn't send new-error notifications.
     /// </summary>
     public static bool IsInNotificationHold(this Project project, DateTime utcNow)
-        => project.StackingVersionChangedUtc is { } changed && utcNow - changed < NotificationHoldPeriod;
+        => project.StackingVersionChangedUtc is { } changed && changed.Add(NotificationHoldPeriod).IsAfter(utcNow);
 }
 
 public sealed record StackingVersionDescription(int Version, string Name, string Description);

@@ -1,4 +1,5 @@
 using Exceptionless.Core.Models;
+using Exceptionless.DateTimeExtensions;
 
 namespace Exceptionless.Core.Stacking;
 
@@ -51,7 +52,7 @@ public static class PreviousStackingSettingsExtensions
     {
         ArgumentNullException.ThrowIfNull(project);
 
-        return project.PreviousStackingSettings?.Where(settings => utcNow - settings.ReplacedUtc < RetentionPeriod).OrderByDescending(settings => settings.ReplacedUtc) ?? Enumerable.Empty<PreviousStackingSettings>();
+        return project.PreviousStackingSettings?.Where(settings => settings.ReplacedUtc.Add(RetentionPeriod).IsAfter(utcNow)).OrderByDescending(settings => settings.ReplacedUtc) ?? Enumerable.Empty<PreviousStackingSettings>();
     }
 
     private static bool HasSameSettings(PreviousStackingSettings first, PreviousStackingSettings second)
