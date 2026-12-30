@@ -695,7 +695,7 @@ public class ProjectHandler(
             Version = project.GetStackingVersion(),
             LatestVersion = StackingVersions.Latest,
             VersionChangedUtc = project.StackingVersionChangedUtc,
-            NotificationsHeldUntilUtc = isHeld ? project.StackingVersionChangedUtc + StackingVersions.NotificationHoldPeriod : null,
+            NotificationsHeldUntilUtc = isHeld ? project.StackingVersionChangedUtc?.Add(StackingVersions.NotificationHoldPeriod) : null,
             Rules = project.StackingRules,
             DisabledRules = project.DisabledStackingRules?.Where(stackingEngine.IsKnownBuiltInRuleId).ToList() ?? [],
             RuleSets = GetRuleSetInfos(),

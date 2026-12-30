@@ -8,6 +8,7 @@ using Exceptionless.Core.Queues.Models;
 using Exceptionless.Core.Repositories;
 using Exceptionless.Core.Services;
 using Exceptionless.Core.Utility;
+using Exceptionless.DateTimeExtensions;
 using Exceptionless.Tests.Utility;
 using Foundatio.Queues;
 using Foundatio.Repositories;
@@ -203,7 +204,7 @@ public sealed class EnvironmentManagementPipelineTests : IntegrationTestsBase
                 new ProjectEnvironment { Name = "dev", Notify = false },
                 new ProjectEnvironment { Name = "Production", Notify = true }
             ];
-            p.StackingVersionChangedUtc = TimeProvider.GetUtcNow().UtcDateTime - TimeSpan.FromHours(1);
+            p.StackingVersionChangedUtc = TimeProvider.GetUtcNow().UtcDateTime.SubtractHours(1);
         });
 
         // Act

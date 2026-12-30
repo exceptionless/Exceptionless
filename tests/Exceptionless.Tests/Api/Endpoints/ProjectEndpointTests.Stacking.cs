@@ -57,7 +57,7 @@ public sealed partial class ProjectEndpointTests
         Assert.Equal(StackingVersions.Latest, settings.Version);
         var utcNow = TimeProvider.GetUtcNow().UtcDateTime;
         Assert.Equal(utcNow, settings.VersionChangedUtc!.Value, TimeSpan.FromMinutes(1));
-        Assert.Equal(utcNow + StackingVersions.NotificationHoldPeriod, settings.NotificationsHeldUntilUtc!.Value, TimeSpan.FromMinutes(1));
+        Assert.Equal(utcNow.Add(StackingVersions.NotificationHoldPeriod), settings.NotificationsHeldUntilUtc!.Value, TimeSpan.FromMinutes(1));
 
         var project = await _projectRepository.GetByIdAsync(SampleDataService.TEST_PROJECT_ID);
         Assert.Equal(StackingVersions.Latest, project!.StackingVersion);

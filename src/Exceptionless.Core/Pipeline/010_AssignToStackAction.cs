@@ -249,14 +249,14 @@ public class AssignToStackAction : EventPipelineActionBase
             return;
 
         // Ignored and discarded stacks can get many events, so an old signature is only looked up once in a while.
-        string key = String.Concat("stack-continued:", stack.Id, ":", ctx.PreviousSignatureHashes[0]);
-        if (await _cache.ExistsAsync(key))
+        string cacheKey = String.Concat("Stack:", stack.Id, ":continued:", ctx.PreviousSignatureHashes[0]);
+        if (await _cache.ExistsAsync(cacheKey))
             return;
 
         var previous = await FindPreviousStackAsync(ctx);
         if (previous is null || String.Equals(previous.Id, stack.PreviousStackId, StringComparison.Ordinal) || previous.Status == stack.Status)
         {
-            await _cache.SetAsync(key, true, _continuedStackExpiration);
+            await _cache.SetAsync(cacheKey, true, _continuedStackExpiration);
             return;
         }
 
@@ -306,7 +306,7 @@ public class AssignToStackAction : EventPipelineActionBase
         return String.Concat(GetLogMessageStacksKeyPrefix(project.Id), String.IsNullOrWhiteSpace(source) ? String.Empty : source.Trim().ToSHA1(), ":", rules);
     }
 
-    internal static string GetLogMessageStacksKeyPrefix(string projectId) => String.Concat("log-message-stacks:", projectId, ":");
+    internal static string GetLogMessageStacksKeyPrefix(string projectId) => String.Concat("Project:", projectId, ":log-message-stacks:");
 
     /// <summary>
     /// A stack that continues one from an earlier stacking version keeps what people decided about that one: its status,

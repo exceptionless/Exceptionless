@@ -4,6 +4,7 @@ using Exceptionless.Core.Models.Data;
 using Exceptionless.Core.Pipeline;
 using Exceptionless.Core.Queues.Models;
 using Exceptionless.Core.Stacking;
+using Exceptionless.DateTimeExtensions;
 using Exceptionless.Tests.Utility;
 using Foundatio.Caching;
 using Foundatio.Queues;
@@ -212,7 +213,7 @@ public sealed partial class EventPipelineTests
         await _pipeline.RunAsync(legacyEvent, organization, project);
         await RefreshDataAsync();
         project.StackingVersion = StackingVersions.Platform;
-        project.StackingVersionChangedUtc = TimeProvider.GetUtcNow().UtcDateTime - TimeSpan.FromDays(3);
+        project.StackingVersionChangedUtc = TimeProvider.GetUtcNow().UtcDateTime.SubtractDays(3);
         var queue = GetService<IQueue<EventNotification>>();
         long before = (await queue.GetQueueStatsAsync()).Enqueued;
         var first = CreateRawError("System.NullReferenceException", "Object reference not set to an instance of an object.", PlaceOrderBuild1);
@@ -248,7 +249,7 @@ public sealed partial class EventPipelineTests
         await _stackRepository.SaveAsync(legacyStack, o => o.ImmediateConsistency());
 
         project.StackingVersion = StackingVersions.Platform;
-        project.StackingVersionChangedUtc = TimeProvider.GetUtcNow().UtcDateTime - TimeSpan.FromDays(3);
+        project.StackingVersionChangedUtc = TimeProvider.GetUtcNow().UtcDateTime.SubtractDays(3);
         project.NotificationSettings[TestConstants.UserId] = new NotificationSettings { ReportNewErrors = true };
         var queue = GetService<IQueue<EventNotification>>();
         long before = (await queue.GetQueueStatsAsync()).Enqueued;
@@ -448,7 +449,7 @@ public sealed partial class EventPipelineTests
         var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
         Assert.True(organization.HasPremiumFeatures);
         var project = CreateProject(StackingVersions.Platform);
-        project.StackingVersionChangedUtc = TimeProvider.GetUtcNow().UtcDateTime - TimeSpan.FromHours(hoursSinceChange);
+        project.StackingVersionChangedUtc = TimeProvider.GetUtcNow().UtcDateTime.SubtractHours(hoursSinceChange);
         project.NotificationSettings[TestConstants.UserId] = new NotificationSettings { ReportNewErrors = true };
         var queue = GetService<IQueue<EventNotification>>();
         long before = (await queue.GetQueueStatsAsync()).Enqueued;
@@ -469,7 +470,7 @@ public sealed partial class EventPipelineTests
         // Arrange
         var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
         var project = CreateProject(StackingVersions.Platform);
-        project.StackingVersionChangedUtc = TimeProvider.GetUtcNow().UtcDateTime - TimeSpan.FromHours(1);
+        project.StackingVersionChangedUtc = TimeProvider.GetUtcNow().UtcDateTime.SubtractHours(1);
         project.NotificationSettings[TestConstants.UserId] = new NotificationSettings { ReportNewEvents = true };
         var queue = GetService<IQueue<EventNotification>>();
         long before = (await queue.GetQueueStatsAsync()).Enqueued;
@@ -604,7 +605,7 @@ public sealed partial class EventPipelineTests
         await _stackRepository.SaveAsync(noisyStack, o => o.ImmediateConsistency());
 
         project.StackingVersion = StackingVersions.Platform;
-        project.StackingVersionChangedUtc = TimeProvider.GetUtcNow().UtcDateTime - TimeSpan.FromDays(3);
+        project.StackingVersionChangedUtc = TimeProvider.GetUtcNow().UtcDateTime.SubtractDays(3);
         var noisyAfter = CreateLog("Acme.Noisy", "Info", "Tick 2");
         var ordersAfter = CreateLog("Acme.Orders", "Info", "Order 2 placed");
 
