@@ -29,18 +29,14 @@ public class SaveEventAction : EventPipelineActionBase
         }
         catch (Exception ex)
         {
-            // Some or all events can be saved when this throws, so only fail the ones that are missing. Validation runs before anything is saved.
+            // Some or all events can be saved when this throws, so check which ones must not be retried. Validation runs before anything is saved.
             var savedEventIds = ex is MiniValidatorException ? ReadOnlySet<string>.Empty : await GetSavedEventIdsAsync(contexts);
             if (savedEventIds.Count > 0)
                 _logger.LogError(ex, "Error adding events, but {SavedCount} of {EventCount} were saved: {Message}", savedEventIds.Count, contexts.Count, ex.Message);
 
             foreach (var context in contexts)
             {
-                if (savedEventIds.Contains(context.Event.Id))
-                {
-                    context.IsSaved = true;
-                    continue;
-                }
+                context.IsSaved = savedEventIds.Contains(context.Event.Id);
 
                 bool cont = false;
                 try

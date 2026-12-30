@@ -390,6 +390,37 @@ public class EventPostJobTests : IntegrationTestsBase
     }
 
     [Fact]
+    public async Task ProcessBatchAsync_ElasticsearchRejectsOneEvent_SetsErrorOnSavedEvents()
+    {
+        // Arrange
+        var action = GetService<SaveEventAction>();
+        var organization = await _organizationRepository.GetByIdAsync(TestConstants.OrganizationId);
+        var project = await _projectRepository.GetByIdAsync(TestConstants.ProjectId);
+        Assert.NotNull(organization);
+        Assert.NotNull(project);
+        var valid = GenerateLogEvent("reference-1");
+        var rejected = GenerateLogEvent("reference-2");
+        // The version is mapped as text, so Elasticsearch rejects an object.
+        rejected.Data = new DataDictionary { [Event.KnownDataKeys.Version] = new Dictionary<string, object> { ["major"] = 1 } };
+        PersistentEvent[] events = [valid, rejected];
+        foreach (var ev in events)
+        {
+            ev.OrganizationId = TestConstants.OrganizationId;
+            ev.ProjectId = TestConstants.ProjectId;
+            ev.StackId = TestConstants.StackId;
+        }
+
+        var contexts = events.Select(ev => new EventContext(ev, organization, project)).ToList();
+
+        // Act
+        await action.ProcessBatchAsync(contexts);
+
+        // Assert
+        Assert.Equal([true, false], contexts.Select(c => c.IsSaved));
+        Assert.All(contexts, c => Assert.True(c.HasError));
+    }
+
+    [Fact]
     public async Task RunAsync_ElasticsearchRejectsOneEvent_SavesOtherEventsOnce()
     {
         // Arrange
