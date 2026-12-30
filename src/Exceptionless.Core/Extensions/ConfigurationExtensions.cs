@@ -49,7 +49,7 @@ public static class ConfigurationExtensions
     /// Gets a connection string in the driver's own format: the inline value, or the one named after the provider when the
     /// inline value is missing or is only a server=... fallback. When both have options they are combined, and the named one can win.
     /// </summary>
-    public static string? GetNativeConnectionString(this IConfiguration config, string provider, Dictionary<string, string?> inline)
+    public static string? GetNativeConnectionString(this IConfiguration config, string provider, IReadOnlyDictionary<string, string?> inline)
     {
         ArgumentNullException.ThrowIfNull(config);
         ArgumentNullException.ThrowIfNull(provider);
@@ -66,7 +66,7 @@ public static class ConfigurationExtensions
         if (namedNative is null || !namedNative.Contains('='))
             return inlineNative;
 
-        var combined = new Dictionary<string, string?>(inline, inline.Comparer);
+        var combined = new Dictionary<string, string?>(inline, StringComparer.OrdinalIgnoreCase);
         combined.AddRange(named);
         return JoinNativeConnectionString(combined, out _);
     }
@@ -74,7 +74,7 @@ public static class ConfigurationExtensions
     // The key=value parser splits a native value at its first single "=" and unescapes any "==" before it,
     // or returns the value whole as "server" when it can't. It also splits at every ";", such as one in a password,
     // so whatever follows the first pair belongs to the same value.
-    private static string? JoinNativeConnectionString(Dictionary<string, string?> data, out bool isServer)
+    private static string? JoinNativeConnectionString(IReadOnlyDictionary<string, string?> data, out bool isServer)
     {
         var pairs = data.Where(p => !String.Equals(p.Key, "provider", StringComparison.OrdinalIgnoreCase)).ToList();
         isServer = pairs.Count > 0 && String.Equals(pairs[0].Key, "server", StringComparison.OrdinalIgnoreCase);
