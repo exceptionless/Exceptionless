@@ -71,7 +71,7 @@ public abstract class PipelineBase<TContext, TAction> where TAction : class, IPi
         }
         finally
         {
-            await ProcessFailedAsync(contexts.Where(c => !c.IsProcessed).ToList().AsReadOnly());
+            await ProcessFailedAsync(contexts.Where(c => !c.IsProcessed).ToList());
         }
 
         PipelineCompleted(contexts);
