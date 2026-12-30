@@ -4,6 +4,43 @@ Real-time error monitoring platform on .NET 11, Aspire, and Svelte 5. Keep chang
 
 This file is root-scope agent guidance. When working in a subtree, read any nested `AGENTS.md` there too. Prefer nearby repo skills for detailed backend, frontend, testing, repository, and dogfood workflows.
 
+## Pull Request Bar
+
+Meet the scope, approach, and proof points before you mark a PR ready for review. Keep it a draft until then.
+
+**Scope**
+
+- Solve one problem. Remove every change that the problem does not need.
+- Aim for under 200 changed lines, not counting generated files. Agree on a plan with a maintainer before you write more than 500.
+- Record unrelated finds in an issue or in a list for a maintainer. Do not add them to the PR, and do not open more PRs for them. Report a security problem to a maintainer in private, never in a public issue or PR.
+- Do not add a public API, a setting, or a behavior change that goes beyond the agreed problem. Name each one in the description.
+- Fetch first, then start the branch from `origin/main`. A stacked or follow-up PR starts from its parent PR's branch instead. Stack at most two PRs, and state the merge order.
+
+**Approach**
+
+- Fix the root cause. Compare the real options from first principles, and say in a sentence or two why this one is best.
+- Search for an existing helper, base class, repository method, cache pattern, or UI component before you write one.
+- Write the simplest code that is idiomatic and matches the code around it.
+- Fail early on bad input or configuration, with a message that says how to fix it.
+
+**Proof**
+
+- For a bug fix, add a test that fails on the PR's base branch and passes with the fix.
+- For a performance change, give the numbers from before and after. For a visible change, use it in the running app and add a screenshot.
+- All checks pass, and the branch has no conflicts with its base.
+
+**Review**
+
+- Ask a reviewer or a fresh agent session that did not write the code to check the diff against this list.
+- Apply each review comment to the whole PR and to related PRs. Then answer it in a sentence.
+
+**Working with people**
+
+- Start an agent's GitHub reply with `[AGENT]`. Check every claim first. Be kind, give the reason, say that it is an agent reply, and invite the reader to push back.
+- Never push to another person's branch. Leave an inline review comment, or open a small follow-up PR against it.
+- Agents ask the person they work for before they say no to a PR or an issue, reply to a user, or merge.
+- When you ask a question, say what happens today, what each answer changes, and which answer you suggest and why.
+
 ## Start Here
 
 - Start Aspire only when local runtime verification, generated runtime contracts, browser/E2E testing, or service-dependent API testing needs it. The AppHost starts local infrastructure and apps.
@@ -96,9 +133,10 @@ tests/                         # C# tests and HTTP samples
 
 - Fill out `.github/pull_request_template.md` when creating a PR.
 - Write descriptions for a human skimming them. Aim for 150–400 words. Open with one sentence on what the PR does. Use tables for settings or options, a mermaid diagram for flows or decision logic, short bullets instead of paragraphs, and a code sample when the PR adds API surface.
+- Use short sentences, common words, and one idea per sentence, in the spirit of ASD-STE100 (Simplified Technical English). Put deep technical detail in a collapsed `<details>` block.
 - Leave out file lists, implementation narration, test inventories, and per-review-round history. After review rounds, rewrite the description to match the current state instead of appending to it.
-- Use `feature/` for feature branch names and `issue/` for bug fix or issue branch names; keep PR titles neutral and project-facing, and do not add tool or automation branding unless the user explicitly asks for it.
-- Before creating a PR branch, fetch the default branch and branch from `origin/main` (or the repository default), never from a detached or unknown worktree `HEAD`. Before pushing a long-running change, fetch again and rebase if the base branch moved.
+- Use `feature/` for feature branch names and `issue/` for bug fix or issue branch names; keep PR titles neutral and project-facing, and do not add tool or automation branding or session links unless the user explicitly asks for it.
+- Follow the branch rule in the [Pull Request Bar](#pull-request-bar), and never branch from a detached or unknown worktree `HEAD`. Before pushing a long-running change, fetch again and rebase if the base branch moved.
 - Keep descriptions concise: what changed, why, affected APIs/behaviors, verification, and breaking changes.
 - In isolated worktrees, Git metadata and GitHub network checks may be unavailable. Retry from an environment with normal repository and network access before declaring credentials or the repository blocked.
 

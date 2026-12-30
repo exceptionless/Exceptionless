@@ -44,7 +44,7 @@ public sealed class CheckForDuplicateReferenceIdPlugin : EventProcessorPluginBas
     /// </summary>
     public override async Task EventBatchFailedAsync(IReadOnlyCollection<EventContext> failedContexts)
     {
-        var cacheKeys = new List<string>();
+        var cacheKeys = new List<string>(failedContexts.Count);
         // Saved and cancelled events are not retried, so they keep their reference ids.
         foreach (var context in failedContexts.Where(c => c is { IsSaved: false, IsCancelled: false }))
         {

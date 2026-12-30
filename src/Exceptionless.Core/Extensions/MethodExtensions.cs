@@ -74,6 +74,7 @@ public static class MethodExtensions
                     sb.Append(p.Name);
                 }
             }
+
             sb.Append(")");
         }
     }

@@ -84,7 +84,7 @@ public class EventPluginManager : PluginManagerBase<IEventProcessorPlugin>
     {
         foreach (var plugin in Plugins.Values)
         {
-            string metricName = String.Concat(_metricPrefix, plugin.Name.ToLower());
+            string metricName = String.Concat(_metricPrefix, plugin.Name.ToLower(), ".failed");
             try
             {
                 await AppDiagnostics.TimeAsync(() => plugin.EventBatchFailedAsync(failedContexts), metricName);

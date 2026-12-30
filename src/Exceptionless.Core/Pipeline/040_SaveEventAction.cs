@@ -59,8 +59,8 @@ public class SaveEventAction : EventPipelineActionBase
     {
         try
         {
-            var eventIds = contexts.Select(c => c.Event.Id).Where(id => !String.IsNullOrEmpty(id));
-            var savedEvents = await _eventRepository.GetByIdsAsync(new Ids(eventIds), o => o.Include(e => e.Id));
+            var eventIds = contexts.Select(c => c.Event.Id).Where(id => !String.IsNullOrEmpty(id)).ToArray();
+            var savedEvents = await _eventRepository.GetByIdsAsync(eventIds, o => o.Include(e => e.Id));
             return savedEvents.Select(e => e.Id).ToHashSet();
         }
         catch (Exception ex)
