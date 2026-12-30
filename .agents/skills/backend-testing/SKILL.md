@@ -41,7 +41,7 @@ var organizations = GetService<IOrganizationRepository>();
 await organizations.AddAsync(organization);
 ```
 
-Use Foundatio in-memory implementations for cache, storage, queues, messaging, and locks instead of mocking those abstractions. Never mock cache clients or serialization; use the configured serializer. Test provider-specific behavior or failures against the real provider.
+Use Foundatio in-memory implementations for cache, storage, queues, messaging, and locks instead of mocking those abstractions. Get them from `TestWithServices`, such as `GetService<ICacheClient>()`, instead of creating them. The container sets the serializer, time provider, resilience policies, and logger the same way as the application. Pass the inherited `Log` to code that takes a logger or a logger factory. Do not use `NullLogger` or `NullLoggerFactory`. Never mock cache clients or serialization; use the configured serializer. Test provider-specific behavior or failures against the real provider.
 
 Name tests `MethodUnderTest_Scenario_ExpectedBehavior`.
 

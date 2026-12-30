@@ -84,6 +84,7 @@ public class StackServiceTests : IntegrationTestsBase
         {
             tasks.Add(IncrementUsageBatch());
         }
+
         await Task.WhenAll(tasks);
 
         // Assert stack state has no change after increment usage

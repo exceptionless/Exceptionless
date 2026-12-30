@@ -146,6 +146,7 @@ public sealed class ProductTourEndpointTests : IntegrationTestsBase
         {
             Assert.True(persistedUser.ProductTours[name.Replace('-', '_')].TryGetDateTime(out _));
         }
+
         Assert.True(JsonElement.DeepEquals(legacyState, persistedUser.ProductTours["old-tour"]));
 
         var cachedUser = await _userRepository.GetByEmailAddressAsync(user.EmailAddress);
@@ -205,6 +206,7 @@ public sealed class ProductTourEndpointTests : IntegrationTestsBase
             repository.ResumeRead.TrySetResult();
             await first;
         }
+
         var byId = await _userRepository.GetByIdAsync(user.Id, o => o.Cache());
         var byEmail = await _userRepository.GetByEmailAddressAsync(user.EmailAddress);
 
