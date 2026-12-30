@@ -242,7 +242,7 @@ if (ctx._source.{field} == true) {{
             hit = await FindOneAsync(q => q.Project(projectId).FieldEquals(s => s.SignatureHash, signatureHash), o => o.Cache(key));
         }
 
-        if (hit?.Document is not null)
+        if (hit?.Document is { IsDeleted: false })
             return hit.Document;
 
         // Elasticsearch finds a new stack only after a short delay. Until then it can be read by its id.

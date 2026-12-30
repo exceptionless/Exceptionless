@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
+using Elastic.Clients.Elasticsearch;
+using Elastic.Clients.Elasticsearch.IndexManagement;
 using Exceptionless.Core;
 using Exceptionless.Core.Billing;
 using Exceptionless.Core.Extensions;
@@ -24,6 +26,7 @@ using Foundatio.Lock;
 using Foundatio.Messaging;
 using Foundatio.Queues;
 using Foundatio.Repositories;
+using Foundatio.Repositories.Elasticsearch.Extensions;
 using Foundatio.Repositories.Extensions;
 using Foundatio.Serializer;
 using Foundatio.Storage;
@@ -1124,15 +1127,34 @@ public sealed class EventPipelineTests : IntegrationTestsBase
         var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
         var project = _projectData.GenerateSampleProject();
         PersistentEvent CreateEvent(string tag) => new() { Type = Event.KnownTypes.Log, Source = "shared", Date = TimeProvider.GetUtcNow(), Tags = [tag] };
+        await SetStackRefreshIntervalAsync(Duration.MinusOne);
 
-        // Act
-        var created = await _pipeline.RunAsync(CreateEvent("first"), organization, project);
-        var tagged = await _pipeline.RunAsync(CreateEvent("second"), organization, project);
-        var last = await _pipeline.RunAsync(CreateEvent("second"), organization, project);
+        try
+        {
+            // Act
+            var created = await _pipeline.RunAsync(CreateEvent("first"), organization, project);
+            var tagged = await _pipeline.RunAsync(CreateEvent("second"), organization, project);
+            var last = await _pipeline.RunAsync(CreateEvent("second"), organization, project);
 
-        // Assert
-        Assert.Equal([created.Event.StackId, created.Event.StackId], [tagged.Event.StackId, last.Event.StackId]);
-        Assert.False(last.IsNew);
+            // Assert
+            Assert.All([created, tagged, last], context => Assert.True(context.IsProcessed));
+            Assert.True(created.IsNew);
+            Assert.False(String.IsNullOrEmpty(created.Event.StackId));
+            Assert.Equal([created.Event.StackId, created.Event.StackId], [tagged.Event.StackId, last.Event.StackId]);
+            Assert.False(last.IsNew);
+        }
+        finally
+        {
+            await SetStackRefreshIntervalAsync(TimeSpan.FromSeconds(1));
+        }
+    }
+
+    private async Task SetStackRefreshIntervalAsync(Duration interval)
+    {
+        var configuration = GetService<ExceptionlessElasticConfiguration>();
+        var response = await configuration.Client.Indices.PutSettingsAsync(new PutIndicesSettingsRequest(configuration.Stacks.Name, new IndexSettings { RefreshInterval = interval }), TestCancellationToken);
+        _logger.LogRequest(response);
+        Assert.True(response.IsValidResponse, response.DebugInformation);
     }
 
     [Fact]
