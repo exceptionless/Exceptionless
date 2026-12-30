@@ -400,7 +400,7 @@ ctx._source.is_regression_notification_pending = params.isRegressionNotification
     {
         await base.AddDocumentsToCacheAsync(findHits, options, isDirtyRead);
 
-        var cacheEntries = new Dictionary<string, FindHit<Stack>>();
+        var cacheEntries = new Dictionary<string, FindHit<Stack>>(findHits.Count);
         var newStackIds = new Dictionary<string, string>();
         var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
 
