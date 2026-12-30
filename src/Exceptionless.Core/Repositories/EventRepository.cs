@@ -303,8 +303,19 @@ public class EventRepository : RepositoryOwnedByOrganizationAndProject<Persisten
     // started with a token Foundatio wrote keeps running and tokens written here are readable by Foundatio.
     private static string EncodeSortValues(IEnumerable<FieldValue> values)
     {
-        object[] sortValues = values.Select(v => v.TryGetLong(out long? l) && l.HasValue ? (object)l.Value : v.TryGetString(out string? str) && str is not null ? str : throw new NotSupportedException("Unsupported sort value.")).ToArray();
+        object[] sortValues = values.Select(GetSortValue).ToArray();
         return Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(System.Text.Json.JsonSerializer.Serialize(sortValues)));
+    }
+
+    private static object GetSortValue(FieldValue value)
+    {
+        if (value.TryGetLong(out long? number) && number.HasValue)
+            return number.Value;
+
+        if (value.TryGetString(out string? text) && text is not null)
+            return text;
+
+        throw new NotSupportedException("Unsupported sort value.");
     }
 
     private static List<FieldValue> DecodeSortValues(string cursor)
