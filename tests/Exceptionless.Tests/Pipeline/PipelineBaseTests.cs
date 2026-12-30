@@ -118,6 +118,23 @@ public sealed class PipelineBaseTests : TestWithLoggingBase
     }
 
     [Fact]
+    public async Task RunAsync_ActionDoesNotImplementProcess_SetsError()
+    {
+        // Arrange
+        var first = new FirstAction(_options, Log) { Process = null };
+        using var services = CreateServices(first, new SecondAction(_options, Log));
+        var pipeline = new TestPipeline(services, _options, Log);
+        var context = new TestContext("Acme");
+
+        // Act
+        await pipeline.RunAsync(context);
+
+        // Assert
+        Assert.IsType<NotImplementedException>(context.Exception);
+        Assert.False(context.IsProcessed);
+    }
+
+    [Fact]
     public async Task RunAsync_ActionDisabled_SkipsAction()
     {
         // Arrange
@@ -171,7 +188,7 @@ public sealed class PipelineBaseTests : TestWithLoggingBase
 
     private abstract class TestActionBase(AppOptions options, ILoggerFactory loggerFactory) : PipelineActionBase<TestContext>(options, loggerFactory)
     {
-        public Action<TestContext>? Process { get; init; }
+        public Action<TestContext>? Process { get; init; } = _ => { };
         public Action? ProcessBatch { get; init; }
         public ErrorHandling ErrorHandling { get; init; }
         public int BatchCount { get; private set; }
@@ -186,7 +203,10 @@ public sealed class PipelineBaseTests : TestWithLoggingBase
 
         public override Task ProcessAsync(TestContext context)
         {
-            Process?.Invoke(context);
+            if (Process is null)
+                return base.ProcessAsync(context);
+
+            Process(context);
             return Task.CompletedTask;
         }
 
@@ -213,12 +233,16 @@ public sealed class PipelineBaseTests : TestWithLoggingBase
         {
             foreach (var context in contexts)
                 context.Steps.Add("running");
+
+            base.PipelineRunning(contexts);
         }
 
         protected override void PipelineCompleted(ICollection<TestContext> contexts)
         {
             foreach (var context in contexts)
                 context.Steps.Add("completed");
+
+            base.PipelineCompleted(contexts);
         }
     }
 }
