@@ -979,7 +979,7 @@ public sealed class EventPipelineTests : IntegrationTestsBase
         if (softDelete)
             await _stackRepository.SoftDeleteAsync([deletedStack]);
         else
-            await _stackRepository.RemoveAsync(deletedStack);
+            await _stackRepository.RemoveAsync(deletedStack, o => o.ImmediateConsistency());
 
         // Act
         var firstContext = await _pipeline.RunAsync(CreateEvent(), organization, project);

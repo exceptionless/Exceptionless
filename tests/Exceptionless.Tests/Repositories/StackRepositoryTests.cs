@@ -192,7 +192,7 @@ public sealed class StackRepositoryTests : IntegrationTestsBase
         if (softDelete)
             await _repository.SoftDeleteAsync([stack]);
         else
-            await _repository.RemoveAsync(stack);
+            await _repository.RemoveAsync(stack, o => o.ImmediateConsistency());
 
         // Same as another worker that read the stack before it was deleted and caches its result last.
         TimeProvider.Advance(TimeSpan.FromSeconds(30));
