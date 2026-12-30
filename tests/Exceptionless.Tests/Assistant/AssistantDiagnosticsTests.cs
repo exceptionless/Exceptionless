@@ -7,14 +7,13 @@ using Exceptionless.Core;
 using Exceptionless.Web.Api.Endpoints;
 using Exceptionless.Web.Assistant;
 using Foundatio.Caching;
-using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
 using OpenTelemetry.Trace;
 using Xunit;
 
 namespace Exceptionless.Tests.Assistant;
 
-public sealed class AssistantDiagnosticsTests
+public sealed class AssistantDiagnosticsTests(ITestOutputHelper output) : TestWithServices(output)
 {
     [Fact]
     public void AddApm_ExieActivitySource_CreatesExportableSpans()
@@ -49,14 +48,13 @@ public sealed class AssistantDiagnosticsTests
         var logger = new RecordingAssistantLogger();
         var time = new FakeTimeProvider();
         using var diagnostics = new AssistantTurnDiagnostics(logger, time, "organization-id", "conversation-id", "request-id");
-        using var cache = new InMemoryCacheClient();
         var recorder = new RecordingAssistantUsageRecorder();
         var context = CreateHttpContext();
         time.Advance(TimeSpan.FromSeconds(12));
 
         await AssistantEndpoints.WriteResponseAsync(context,
             StreamEvents([AssistantStreamEvent.Error("private error detail", reason), AssistantStreamEvent.Done()]),
-            CreateUsageService(cache, recorder), "organization-id", diagnostics, TestContext.Current.CancellationToken);
+            CreateUsageService(recorder), "organization-id", diagnostics, TestContext.Current.CancellationToken);
 
         var entry = Assert.Single(logger.Entries);
         Assert.Equal(LogLevel.Warning, entry.Level);
@@ -87,9 +85,8 @@ public sealed class AssistantDiagnosticsTests
         bool clientDisconnected, bool deadlineExpired, string stage, string outcome, string reason)
     {
         var logger = new RecordingAssistantLogger();
-        using var diagnostics = new AssistantTurnDiagnostics(logger, TimeProvider.System, "organization-id", "conversation-id", "request-id");
+        using var diagnostics = new AssistantTurnDiagnostics(logger, TimeProvider, "organization-id", "conversation-id", "request-id");
         diagnostics.Stage = stage;
-        using var cache = new InMemoryCacheClient();
         var recorder = new RecordingAssistantUsageRecorder();
         var context = CreateHttpContext();
         using var cancellation = new CancellationTokenSource();
@@ -100,7 +97,7 @@ public sealed class AssistantDiagnosticsTests
 
         await AssistantEndpoints.WriteResponseAsync(context,
             StreamEvents([], new OperationCanceledException("private provider detail")),
-            CreateUsageService(cache, recorder), "organization-id", diagnostics, cancellation.Token);
+            CreateUsageService(recorder), "organization-id", diagnostics, cancellation.Token);
 
         var entry = Assert.Single(logger.Entries);
         Assert.Equal(outcome, entry.Properties["Outcome"]);
@@ -121,13 +118,12 @@ public sealed class AssistantDiagnosticsTests
     public async Task WriteResponseAsync_ProviderException_RecordsReasonWithoutLoggingProviderMessage()
     {
         var logger = new RecordingAssistantLogger();
-        using var diagnostics = new AssistantTurnDiagnostics(logger, TimeProvider.System, "organization-id", "conversation-id", "request-id");
-        using var cache = new InMemoryCacheClient();
+        using var diagnostics = new AssistantTurnDiagnostics(logger, TimeProvider, "organization-id", "conversation-id", "request-id");
         var recorder = new RecordingAssistantUsageRecorder();
         var context = CreateHttpContext();
         await AssistantEndpoints.WriteResponseAsync(context,
             StreamEvents([], new AssistantProviderException("private provider detail") { FailureCode = "provider_http_error" }),
-            CreateUsageService(cache, recorder), "organization-id", diagnostics, TestContext.Current.CancellationToken);
+            CreateUsageService(recorder), "organization-id", diagnostics, TestContext.Current.CancellationToken);
 
         var entry = Assert.Single(logger.Entries);
         Assert.Equal(LogLevel.Error, entry.Level);
@@ -145,13 +141,12 @@ public sealed class AssistantDiagnosticsTests
         var logger = new RecordingAssistantLogger();
         var time = new FakeTimeProvider();
         using var diagnostics = new AssistantTurnDiagnostics(logger, time, "organization-id", "conversation-id", "request-id");
-        using var cache = new InMemoryCacheClient();
         var recorder = new RecordingAssistantUsageRecorder();
         var context = CreateHttpContext();
         time.Advance(TimeSpan.FromSeconds(3));
         await AssistantEndpoints.WriteResponseAsync(context,
             StreamEvents([AssistantStreamEvent.TextDelta("private answer"), AssistantStreamEvent.Done()]),
-            CreateUsageService(cache, recorder), "organization-id", diagnostics, TestContext.Current.CancellationToken, fullLoggingEnabled);
+            CreateUsageService(recorder), "organization-id", diagnostics, TestContext.Current.CancellationToken, fullLoggingEnabled);
 
         Assert.Equal(fullLoggingEnabled ? "true" : "false", context.Response.Headers[AssistantEndpoints.FullLoggingHeaderName]);
         var entry = Assert.Single(logger.Entries);
@@ -192,7 +187,7 @@ public sealed class AssistantDiagnosticsTests
         });
         meterListener.Start();
         var logger = new RecordingAssistantLogger();
-        using (var diagnostics = new AssistantTurnDiagnostics(logger, TimeProvider.System, "organization-id", "conversation-id", "request-id"))
+        using (var diagnostics = new AssistantTurnDiagnostics(logger, TimeProvider, "organization-id", "conversation-id", "request-id"))
         {
             turnId = diagnostics.TurnId;
             diagnostics.Stage = "provider_stream";
@@ -221,7 +216,7 @@ public sealed class AssistantDiagnosticsTests
         using var requestAborted = new CancellationTokenSource();
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(requestAborted.Token);
         var logger = new RecordingAssistantLogger();
-        using var diagnostics = new AssistantTurnDiagnostics(logger, TimeProvider.System, "organization-id", "conversation-id", "request-id", requestAborted.Token);
+        using var diagnostics = new AssistantTurnDiagnostics(logger, TimeProvider, "organization-id", "conversation-id", "request-id", requestAborted.Token);
         using (var provider = diagnostics.StartProviderRequest(deadline.Token))
         {
             if (source == "client")
@@ -246,7 +241,7 @@ public sealed class AssistantDiagnosticsTests
     public void ObserveChunk_OutputLimit_RecordsGenerationAndReasoningWithoutContent()
     {
         var logger = new RecordingAssistantLogger();
-        using var diagnostics = new AssistantTurnDiagnostics(logger, TimeProvider.System, "organization-id", "conversation-id", "request-id");
+        using var diagnostics = new AssistantTurnDiagnostics(logger, TimeProvider, "organization-id", "conversation-id", "request-id");
         diagnostics.Model = "configured-model";
         using var provider = diagnostics.StartProviderRequest(TestContext.Current.CancellationToken);
         using var response = new HttpResponseMessage(HttpStatusCode.OK);
@@ -276,7 +271,7 @@ public sealed class AssistantDiagnosticsTests
     public void ObserveChunk_UnexpectedMetadata_DoesNotThrowOrLogUnboundedValues()
     {
         var logger = new RecordingAssistantLogger();
-        using var diagnostics = new AssistantTurnDiagnostics(logger, TimeProvider.System, "organization-id", "conversation-id", "request-id");
+        using var diagnostics = new AssistantTurnDiagnostics(logger, TimeProvider, "organization-id", "conversation-id", "request-id");
         using var provider = diagnostics.StartProviderRequest(TestContext.Current.CancellationToken);
         using var document = JsonDocument.Parse("""
             {"id":"private\nvalue","model":{"unexpected":true},"provider":null,
@@ -297,7 +292,7 @@ public sealed class AssistantDiagnosticsTests
     public void StartTool_CountEvents_RecordsTheToolName()
     {
         var logger = new RecordingAssistantLogger();
-        using var diagnostics = new AssistantTurnDiagnostics(logger, TimeProvider.System, "organization-id", "conversation-id", "request-id");
+        using var diagnostics = new AssistantTurnDiagnostics(logger, TimeProvider, "organization-id", "conversation-id", "request-id");
 
         diagnostics.StartTool("count_events");
 
@@ -308,7 +303,7 @@ public sealed class AssistantDiagnosticsTests
     public void RecordToolResult_FailedTool_RecordsCodeWithoutArgumentsOrResult()
     {
         var logger = new RecordingAssistantLogger();
-        using var diagnostics = new AssistantTurnDiagnostics(logger, TimeProvider.System, "organization-id", "conversation-id", "request-id");
+        using var diagnostics = new AssistantTurnDiagnostics(logger, TimeProvider, "organization-id", "conversation-id", "request-id");
         diagnostics.StartTool("search_stacks");
         diagnostics.RecordToolResult("""{"ok":false,"error":{"code":"invalid_filter","message":"private filter"}}""", 100);
         diagnostics.StartTool("private-hallucinated-tool-name");
@@ -327,7 +322,7 @@ public sealed class AssistantDiagnosticsTests
     public void StartTool_AfterFailedTool_ClearsPreviousError()
     {
         var logger = new RecordingAssistantLogger();
-        using var diagnostics = new AssistantTurnDiagnostics(logger, TimeProvider.System, "organization-id", "conversation-id", "request-id");
+        using var diagnostics = new AssistantTurnDiagnostics(logger, TimeProvider, "organization-id", "conversation-id", "request-id");
         diagnostics.StartTool("search_stacks");
         diagnostics.RecordToolResult("""{"ok":false,"error":{"code":"invalid_filter"}}""", 100);
 
@@ -348,7 +343,7 @@ public sealed class AssistantDiagnosticsTests
     public void RecordToolResult_NonObjectResult_DoesNotInterruptTheTurn(string result)
     {
         var logger = new RecordingAssistantLogger();
-        using var diagnostics = new AssistantTurnDiagnostics(logger, TimeProvider.System, "organization-id", "conversation-id", "request-id");
+        using var diagnostics = new AssistantTurnDiagnostics(logger, TimeProvider, "organization-id", "conversation-id", "request-id");
         diagnostics.StartTool("get_event");
         diagnostics.RecordToolResult(result, 100);
 
@@ -375,12 +370,13 @@ public sealed class AssistantDiagnosticsTests
         }).ToArray();
     }
 
-    private static AssistantUsageService CreateUsageService(ICacheClient cache, RecordingAssistantUsageRecorder recorder)
+    private AssistantUsageService CreateUsageService(RecordingAssistantUsageRecorder recorder)
     {
+        var cache = GetService<ICacheClient>();
         var options = AppOptions.ReadFromConfiguration(new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?> { ["BaseURL"] = "https://localhost" })
             .Build());
-        return new AssistantUsageService(cache, null!, recorder, options, TimeProvider.System, NullLogger<AssistantUsageService>.Instance);
+        return new AssistantUsageService(cache, null!, recorder, options, TimeProvider, Log.CreateLogger<AssistantUsageService>());
     }
 
     private static async IAsyncEnumerable<AssistantStreamEvent> StreamEvents(AssistantStreamEvent[] events, Exception? exception = null)

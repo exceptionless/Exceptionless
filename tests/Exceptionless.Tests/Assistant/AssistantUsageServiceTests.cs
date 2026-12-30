@@ -1,35 +1,35 @@
-using System.Text.Json;
 using Exceptionless.Core;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Models.Billing;
-using Exceptionless.Core.Serialization;
 using Exceptionless.Core.Services;
 using Exceptionless.Web.Assistant;
 using Foundatio.Caching;
 using Foundatio.Lock;
 using Foundatio.Messaging;
 using Foundatio.Resilience;
-using Foundatio.Serializer;
-using Foundatio.Xunit;
-using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.Extensions.Time.Testing;
 using Xunit;
 
 namespace Exceptionless.Tests.Assistant;
 
-public sealed class AssistantUsageServiceTests : TestWithLoggingBase
+public sealed class AssistantUsageServiceTests : TestWithServices
 {
-    public AssistantUsageServiceTests(ITestOutputHelper output) : base(output) { }
+    private readonly ICacheClient _cache;
+    private readonly ILockProvider _lockProvider;
+
+    public AssistantUsageServiceTests(ITestOutputHelper output) : base(output)
+    {
+        _cache = GetService<ICacheClient>();
+        _lockProvider = GetService<ILockProvider>();
+        TimeProvider.SetUtcNow(new DateTimeOffset(2026, 8, 2, 12, 0, 0, TimeSpan.Zero));
+    }
 
     [Fact]
     public async Task TryStartTurnAsync_SharedCache_EnforcesLimitAcrossServiceInstances()
     {
-        var timeProvider = new FakeTimeProvider(new DateTimeOffset(2026, 8, 2, 12, 0, 0, TimeSpan.Zero));
-        using var cache = CreateCache(timeProvider);
         var options = CreateOptions();
         var planOptions = CreatePlanOptions() with { MaximumTurnsPerMinute = 2 };
-        var firstInstance = CreateService(cache, options, timeProvider);
-        var secondInstance = CreateService(cache, options, timeProvider);
+        var firstInstance = CreateService(options);
+        var secondInstance = CreateService(options);
 
         Assert.True((await firstInstance.TryStartTurnAsync("organization-id", planOptions)).Allowed);
         Assert.True((await secondInstance.TryStartTurnAsync("organization-id", planOptions)).Allowed);
@@ -45,10 +45,8 @@ public sealed class AssistantUsageServiceTests : TestWithLoggingBase
     public async Task TryStartTurnAsync_SharedDailyCostLimitReached_BlocksEveryOrganizationSharingTheLimitUntilTomorrow()
     {
         // Arrange
-        var timeProvider = new FakeTimeProvider();
-        var nextMidnight = timeProvider.GetUtcNow().UtcDateTime.Date.AddDays(1);
-        using var cache = CreateCache(timeProvider);
-        var service = CreateService(cache, CreateOptions(), timeProvider);
+        var nextMidnight = TimeProvider.GetUtcNow().UtcDateTime.Date.AddDays(1);
+        var service = CreateService(CreateOptions());
         var sharedPlanOptions = CreatePlanOptions() with { SharedDailyCostLimitKey = "trial", MaximumSharedDailyCostUsd = 1m };
         var unsharedPlanOptions = CreatePlanOptions();
 
@@ -62,7 +60,7 @@ public sealed class AssistantUsageServiceTests : TestWithLoggingBase
         // Act
         await using var blocked = await service.TryStartTurnAsync("third-organization", sharedPlanOptions);
         await using var unshared = await service.TryStartTurnAsync("paid-organization", unsharedPlanOptions);
-        timeProvider.Advance(TimeSpan.FromDays(1));
+        TimeProvider.Advance(TimeSpan.FromDays(1));
         await using var nextDay = await service.TryStartTurnAsync("third-organization", sharedPlanOptions);
 
         // Assert
@@ -77,9 +75,7 @@ public sealed class AssistantUsageServiceTests : TestWithLoggingBase
     public async Task StartProviderRequestAsync_SharedDailyCostLimit_CountsInFlightEstimateUntilReleased()
     {
         // Arrange
-        var timeProvider = new FakeTimeProvider();
-        using var cache = CreateCache(timeProvider);
-        var service = CreateService(cache, CreateOptions(), timeProvider);
+        var service = CreateService(CreateOptions());
         var sharedPlanOptions = CreatePlanOptions() with { SharedDailyCostLimitKey = "trial", MaximumSharedDailyCostUsd = 0.000001m };
 
         // Act
@@ -98,9 +94,7 @@ public sealed class AssistantUsageServiceTests : TestWithLoggingBase
     public async Task StartProviderRequestAsync_ConcurrentRequestsAtSharedDailyCostLimit_RejectsRequestsStartedAtTheLimit()
     {
         // Arrange
-        var timeProvider = new FakeTimeProvider();
-        using var cache = CreateCache(timeProvider);
-        var service = CreateService(cache, CreateOptions(), timeProvider);
+        var service = CreateService(CreateOptions());
         var sharedPlanOptions = CreatePlanOptions() with { SharedDailyCostLimitKey = "trial", MaximumSharedDailyCostUsd = 0.000001m };
 
         // Act
@@ -130,9 +124,7 @@ public sealed class AssistantUsageServiceTests : TestWithLoggingBase
     public async Task StartProviderRequestAsync_SharedDailyCostLimitReached_RejectsRequestAndReleasesMonthlyEstimate()
     {
         // Arrange
-        var timeProvider = new FakeTimeProvider();
-        using var cache = CreateCache(timeProvider);
-        var service = CreateService(cache, CreateOptions(), timeProvider);
+        var service = CreateService(CreateOptions());
         var sharedPlanOptions = CreatePlanOptions() with { SharedDailyCostLimitKey = "trial", MaximumSharedDailyCostUsd = 0.000001m };
         await using var countedRequest = await service.StartProviderRequestAsync("counted-organization", 1_000, sharedPlanOptions);
 
@@ -159,10 +151,8 @@ public sealed class AssistantUsageServiceTests : TestWithLoggingBase
     public async Task StartProviderRequestAsync_SharedDailyCostReconciliation_RecordsActualUsageOnce()
     {
         // Arrange
-        var timeProvider = new FakeTimeProvider();
-        using var cache = CreateCache(timeProvider);
         var recorder = new RecordingAssistantUsageRecorder();
-        var service = CreateService(cache, CreateLockProvider(cache, timeProvider), CreateOptions(), timeProvider, recorder);
+        var service = CreateService(CreateOptions(), recorder);
         var sharedPlanOptions = CreatePlanOptions() with { SharedDailyCostLimitKey = "trial", MaximumSharedDailyCostUsd = 0.001m };
         var providerRequest = await service.StartProviderRequestAsync("organization-id", 1_000, sharedPlanOptions);
         providerRequest.MarkAccepted();
@@ -185,11 +175,9 @@ public sealed class AssistantUsageServiceTests : TestWithLoggingBase
     [Fact]
     public async Task TryStartTurnAsync_ConcurrentRequests_AtomicallyReservesConfiguredLimit()
     {
-        var timeProvider = new FakeTimeProvider(new DateTimeOffset(2026, 8, 2, 12, 0, 0, TimeSpan.Zero));
-        using var cache = CreateCache(timeProvider);
         var options = CreateOptions();
         var planOptions = CreatePlanOptions() with { MaximumTurnsPerMinute = 10 };
-        var instances = new[] { CreateService(cache, options, timeProvider), CreateService(cache, options, timeProvider) };
+        var instances = new[] { CreateService(options), CreateService(options, lockProvider: CreateSeparateLockProvider()) };
 
         var decisions = await Task.WhenAll(Enumerable.Range(0, 50)
             .Select(index => instances[index % instances.Length].TryStartTurnAsync("organization-id", planOptions)));
@@ -203,12 +191,10 @@ public sealed class AssistantUsageServiceTests : TestWithLoggingBase
     [Fact]
     public async Task TryStartTurnAsync_DistinctLockProviders_EnforcesConcurrentLimitAcrossServiceInstances()
     {
-        var timeProvider = new FakeTimeProvider(new DateTimeOffset(2026, 8, 2, 12, 0, 0, TimeSpan.Zero));
-        using var cache = CreateCache(timeProvider);
         var options = CreateOptions();
         var planOptions = CreatePlanOptions() with { MaximumConcurrentTurns = 1 };
-        var firstInstance = CreateService(cache, CreateLockProvider(cache, timeProvider), options, timeProvider);
-        var secondInstance = CreateService(cache, CreateLockProvider(cache, timeProvider), options, timeProvider);
+        var firstInstance = CreateService(options);
+        var secondInstance = CreateService(options, lockProvider: CreateSeparateLockProvider());
 
         var first = await firstInstance.TryStartTurnAsync("organization-id", planOptions);
         var blocked = await secondInstance.TryStartTurnAsync("organization-id", planOptions);
@@ -225,16 +211,14 @@ public sealed class AssistantUsageServiceTests : TestWithLoggingBase
     [Fact]
     public async Task TryStartTurnAsync_NewMinute_ResetsBurstLimit()
     {
-        var timeProvider = new FakeTimeProvider(new DateTimeOffset(2026, 8, 2, 12, 0, 0, TimeSpan.Zero));
-        using var cache = CreateCache(timeProvider);
         var options = CreateOptions();
         var planOptions = CreatePlanOptions() with { MaximumTurnsPerMinute = 1 };
-        var service = CreateService(cache, options, timeProvider);
+        var service = CreateService(options);
 
         Assert.True((await service.TryStartTurnAsync("organization-id", planOptions)).Allowed);
         Assert.False((await service.TryStartTurnAsync("organization-id", planOptions)).Allowed);
 
-        timeProvider.Advance(TimeSpan.FromMinutes(1));
+        TimeProvider.Advance(TimeSpan.FromMinutes(1));
 
         Assert.True((await service.TryStartTurnAsync("organization-id", planOptions)).Allowed);
     }
@@ -242,9 +226,7 @@ public sealed class AssistantUsageServiceTests : TestWithLoggingBase
     [Fact]
     public async Task RecordProviderUsageAsync_MultipleProviderRounds_AccumulatesMonthlyUsage()
     {
-        var timeProvider = new FakeTimeProvider(new DateTimeOffset(2026, 8, 2, 12, 0, 0, TimeSpan.Zero));
-        using var cache = CreateCache(timeProvider);
-        var service = CreateService(cache, CreateOptions(), timeProvider);
+        var service = CreateService(CreateOptions());
 
         Assert.True((await service.TryStartTurnAsync("organization-id", CreatePlanOptions())).Allowed);
         await service.RecordProviderUsageAsync("organization-id", new AssistantProviderUsage(12_000, 1_000, 0.001234m));
@@ -262,8 +244,6 @@ public sealed class AssistantUsageServiceTests : TestWithLoggingBase
     [Fact]
     public async Task RecordProviderUsageAsync_EmptyCache_SeedsDurableUsageBeforeIncrementing()
     {
-        var timeProvider = new FakeTimeProvider(new DateTimeOffset(2026, 8, 2, 12, 0, 0, TimeSpan.Zero));
-        using var cache = CreateCache(timeProvider);
         var organization = new Organization { Id = "organization-id", Name = "Test" };
         organization.AssistantUsage.Add(new AssistantUsageInfo
         {
@@ -273,7 +253,7 @@ public sealed class AssistantUsageServiceTests : TestWithLoggingBase
             CompletionTokens = 50,
             CostInMicrodollars = 900_000
         });
-        var service = CreateService(cache, CreateOptions(), timeProvider, _ => Task.FromResult<Organization?>(organization));
+        var service = CreateService(CreateOptions(), _ => Task.FromResult<Organization?>(organization));
 
         await service.RecordProviderUsageAsync("organization-id", new AssistantProviderUsage(100, 25, 0.10m));
         var usage = await service.GetMonthlyUsageAsync("organization-id");
@@ -287,8 +267,6 @@ public sealed class AssistantUsageServiceTests : TestWithLoggingBase
     [Fact]
     public async Task GetMonthlyUsageAsync_SingleCounterMissing_RehydratesFromDurableUsage()
     {
-        var timeProvider = new FakeTimeProvider(new DateTimeOffset(2026, 8, 2, 12, 0, 0, TimeSpan.Zero));
-        using var cache = CreateCache(timeProvider);
         var organization = new Organization { Id = "organization-id", Name = "Test" };
         organization.AssistantUsage.Add(new AssistantUsageInfo
         {
@@ -298,9 +276,9 @@ public sealed class AssistantUsageServiceTests : TestWithLoggingBase
             CompletionTokens = 50,
             CostInMicrodollars = 900_000
         });
-        var service = CreateService(cache, CreateOptions(), timeProvider, _ => Task.FromResult<Organization?>(organization));
+        var service = CreateService(CreateOptions(), _ => Task.FromResult<Organization?>(organization));
         var initialUsage = await service.GetMonthlyUsageAsync("organization-id");
-        using var scopedCache = new ScopedCacheClient(cache, "AssistantUsage");
+        using var scopedCache = new ScopedCacheClient(_cache, "AssistantUsage");
         await scopedCache.RemoveAsync("organization:organization-id:usage:202608:cost-microdollars");
 
         var rehydratedUsage = await service.GetMonthlyUsageAsync("organization-id");
@@ -312,10 +290,8 @@ public sealed class AssistantUsageServiceTests : TestWithLoggingBase
     [Fact]
     public async Task UsageActivity_IsForwardedToDurableOrganizationRecorder()
     {
-        var timeProvider = new FakeTimeProvider(new DateTimeOffset(2026, 8, 2, 12, 0, 0, TimeSpan.Zero));
-        using var cache = CreateCache(timeProvider);
         var recorder = new RecordingAssistantUsageRecorder();
-        var service = CreateService(cache, CreateLockProvider(cache, timeProvider), CreateOptions(), timeProvider, recorder);
+        var service = CreateService(CreateOptions(), recorder);
 
         await using var reservation = await service.TryStartTurnAsync("organization-id", CreatePlanOptions());
         await service.RecordProviderRequestStartedAsync("organization-id");
@@ -338,10 +314,8 @@ public sealed class AssistantUsageServiceTests : TestWithLoggingBase
     [Fact]
     public async Task StartProviderRequestAsync_WithoutUsage_PersistsConservativeMonthlyUsage()
     {
-        var timeProvider = new FakeTimeProvider(new DateTimeOffset(2026, 8, 2, 12, 0, 0, TimeSpan.Zero));
-        using var cache = CreateCache(timeProvider);
         var recorder = new RecordingAssistantUsageRecorder();
-        var service = CreateService(cache, CreateLockProvider(cache, timeProvider), CreateOptions(), timeProvider, recorder);
+        var service = CreateService(CreateOptions(), recorder);
 
         await using (var providerRequest = await service.StartProviderRequestAsync("organization-id", providerInputCharacters: 1_000))
         {
@@ -366,8 +340,8 @@ public sealed class AssistantUsageServiceTests : TestWithLoggingBase
             CompletionTokens = fallback.Increment.CompletionTokens,
             CostInMicrodollars = fallback.Increment.CostInMicrodollars
         });
-        using var restartedCache = CreateCache(timeProvider);
-        var restartedService = CreateService(restartedCache, CreateOptions(), timeProvider, _ => Task.FromResult<Organization?>(organization));
+        await _cache.RemoveAllAsync();
+        var restartedService = CreateService(CreateOptions(), _ => Task.FromResult<Organization?>(organization));
 
         var rehydratedUsage = await restartedService.GetMonthlyUsageAsync("organization-id");
 
@@ -379,10 +353,8 @@ public sealed class AssistantUsageServiceTests : TestWithLoggingBase
     [Fact]
     public async Task StartProviderRequestAsync_NotAccepted_ReleasesReservationWithoutUsageFallback()
     {
-        var timeProvider = new FakeTimeProvider(new DateTimeOffset(2026, 8, 2, 12, 0, 0, TimeSpan.Zero));
-        using var cache = CreateCache(timeProvider);
         var recorder = new RecordingAssistantUsageRecorder();
-        var service = CreateService(cache, CreateLockProvider(cache, timeProvider), CreateOptions(), timeProvider, recorder);
+        var service = CreateService(CreateOptions(), recorder);
 
         await using (await service.StartProviderRequestAsync("organization-id", providerInputCharacters: 1_000))
         {
@@ -400,8 +372,6 @@ public sealed class AssistantUsageServiceTests : TestWithLoggingBase
     [Fact]
     public async Task StartProviderRequestAsync_ReconcileAfterCounterEviction_RestoresDurableBaseline()
     {
-        var timeProvider = new FakeTimeProvider(new DateTimeOffset(2026, 8, 2, 12, 0, 0, TimeSpan.Zero));
-        using var cache = CreateCache(timeProvider);
         var organization = new Organization { Id = "organization-id", Name = "Test" };
         organization.AssistantUsage.Add(new AssistantUsageInfo
         {
@@ -410,9 +380,9 @@ public sealed class AssistantUsageServiceTests : TestWithLoggingBase
             CompletionTokens = 50,
             CostInMicrodollars = 900_000
         });
-        var service = CreateService(cache, CreateOptions(), timeProvider, _ => Task.FromResult<Organization?>(organization));
+        var service = CreateService(CreateOptions(), _ => Task.FromResult<Organization?>(organization));
         var providerRequest = await service.StartProviderRequestAsync("organization-id", providerInputCharacters: 1_000);
-        using var scopedCache = new ScopedCacheClient(cache, "AssistantUsage");
+        using var scopedCache = new ScopedCacheClient(_cache, "AssistantUsage");
         await scopedCache.RemoveAsync("organization:organization-id:usage:202608:prompt-tokens");
 
         await providerRequest.ReconcileAsync(new AssistantProviderUsage(100, 25, 0.10m));
@@ -426,10 +396,8 @@ public sealed class AssistantUsageServiceTests : TestWithLoggingBase
     [Fact]
     public async Task StartProviderRequestAsync_WithActualUsage_ReplacesEstimateWithoutFallback()
     {
-        var timeProvider = new FakeTimeProvider(new DateTimeOffset(2026, 8, 2, 12, 0, 0, TimeSpan.Zero));
-        using var cache = CreateCache(timeProvider);
         var recorder = new RecordingAssistantUsageRecorder();
-        var service = CreateService(cache, CreateLockProvider(cache, timeProvider), CreateOptions(), timeProvider, recorder);
+        var service = CreateService(CreateOptions(), recorder);
 
         await using (var providerRequest = await service.StartProviderRequestAsync("organization-id", providerInputCharacters: 1_000))
             await providerRequest.ReconcileAsync(new AssistantProviderUsage(250, 50, 0.001m));
@@ -447,17 +415,16 @@ public sealed class AssistantUsageServiceTests : TestWithLoggingBase
     [Fact]
     public async Task StartProviderRequestAsync_MonthBoundary_ReconcilesOriginalMonthReservation()
     {
-        var timeProvider = new FakeTimeProvider(new DateTimeOffset(2026, 8, 31, 23, 59, 0, TimeSpan.Zero));
-        using var cache = CreateCache(timeProvider);
+        TimeProvider.SetUtcNow(new DateTimeOffset(2026, 8, 31, 23, 59, 0, TimeSpan.Zero));
         var recorder = new RecordingAssistantUsageRecorder();
-        var service = CreateService(cache, CreateLockProvider(cache, timeProvider), CreateOptions(), timeProvider, recorder);
+        var service = CreateService(CreateOptions(), recorder);
         var providerRequest = await service.StartProviderRequestAsync("organization-id", providerInputCharacters: 1_000);
 
-        timeProvider.Advance(TimeSpan.FromMinutes(2));
+        TimeProvider.Advance(TimeSpan.FromMinutes(2));
         await providerRequest.ReconcileAsync(new AssistantProviderUsage(2_000, 500, 0.01m));
 
         var septemberUsage = await service.GetMonthlyUsageAsync("organization-id");
-        using var scopedCache = new ScopedCacheClient(cache, "AssistantUsage");
+        using var scopedCache = new ScopedCacheClient(_cache, "AssistantUsage");
         long augustPromptTokens = await scopedCache.GetAsync<long>("organization:organization-id:usage:202608:prompt-tokens", 0);
         long augustReservedTokens = await scopedCache.GetAsync<long>("organization:organization-id:usage:202608:reserved-prompt-tokens", 0);
         long septemberReservedTokens = await scopedCache.GetAsync<long>("organization:organization-id:usage:202609:reserved-prompt-tokens", 0);
@@ -473,10 +440,8 @@ public sealed class AssistantUsageServiceTests : TestWithLoggingBase
     [Fact]
     public async Task StartProviderRequestAsync_DurableReconciliationFails_PropagatesAndPreservesReservation()
     {
-        var timeProvider = new FakeTimeProvider(new DateTimeOffset(2026, 8, 2, 12, 0, 0, TimeSpan.Zero));
-        using var cache = CreateCache(timeProvider);
         var recorder = new RecordingAssistantUsageRecorder();
-        var service = CreateService(cache, CreateLockProvider(cache, timeProvider), CreateOptions(), timeProvider, recorder);
+        var service = CreateService(CreateOptions(), recorder);
         var providerRequest = await service.StartProviderRequestAsync("organization-id", providerInputCharacters: 1_000);
         providerRequest.MarkAccepted();
         recorder.Exception = new InvalidOperationException("durable usage unavailable");
@@ -498,11 +463,9 @@ public sealed class AssistantUsageServiceTests : TestWithLoggingBase
     [Fact]
     public async Task TryStartTurnAsync_MonthlyCostReached_BlocksBeforeProviderCall()
     {
-        var timeProvider = new FakeTimeProvider(new DateTimeOffset(2026, 8, 2, 12, 0, 0, TimeSpan.Zero));
-        using var cache = CreateCache(timeProvider);
         var options = CreateOptions();
         var planOptions = CreatePlanOptions() with { MaximumMonthlyCostUsd = 1.25m };
-        var service = CreateService(cache, options, timeProvider);
+        var service = CreateService(options);
         await service.RecordProviderUsageAsync("organization-id", new AssistantProviderUsage(1, 1, 1.25m));
 
         var blocked = await service.TryStartTurnAsync("organization-id", planOptions);
@@ -514,11 +477,9 @@ public sealed class AssistantUsageServiceTests : TestWithLoggingBase
     [Fact]
     public async Task TryStartTurnAsync_MonthlyTokenLimitReached_BlocksBeforeProviderCall()
     {
-        var timeProvider = new FakeTimeProvider(new DateTimeOffset(2026, 8, 2, 12, 0, 0, TimeSpan.Zero));
-        using var cache = CreateCache(timeProvider);
         var options = CreateOptions();
         var planOptions = CreatePlanOptions() with { MaximumMonthlyTokens = 1_000_000 };
-        var service = CreateService(cache, options, timeProvider);
+        var service = CreateService(options);
         await service.RecordProviderUsageAsync("organization-id", new AssistantProviderUsage(900_000, 100_000, 0));
 
         var blocked = await service.TryStartTurnAsync("organization-id", planOptions);
@@ -532,14 +493,12 @@ public sealed class AssistantUsageServiceTests : TestWithLoggingBase
     [InlineData(false)]
     public async Task TryContinueTurnAsync_MonthlySpendGuard_RechecksBetweenProviderRounds(bool useCostLimit)
     {
-        var timeProvider = new FakeTimeProvider(new DateTimeOffset(2026, 8, 2, 12, 0, 0, TimeSpan.Zero));
-        using var cache = CreateCache(timeProvider);
         var planOptions = CreatePlanOptions() with
         {
             MaximumMonthlyCostUsd = useCostLimit ? 0.50m : 5m,
             MaximumMonthlyTokens = useCostLimit ? 25_000_000 : 100
         };
-        var service = CreateService(cache, CreateOptions(), timeProvider);
+        var service = CreateService(CreateOptions());
         await service.RecordProviderUsageAsync(
             "organization-id",
             new AssistantProviderUsage(100, 25, useCostLimit ? 0.50m : 0));
@@ -553,59 +512,30 @@ public sealed class AssistantUsageServiceTests : TestWithLoggingBase
     [Fact]
     public async Task TryStartTurnAsync_Development_DoesNotEnforceOrganizationLimit()
     {
-        var timeProvider = new FakeTimeProvider(new DateTimeOffset(2026, 8, 2, 12, 0, 0, TimeSpan.Zero));
-        using var cache = CreateCache(timeProvider);
         var options = CreateOptions(new Dictionary<string, string?>
         {
             ["AppMode"] = AppMode.Development.ToString()
         });
-        var service = CreateService(cache, options, timeProvider);
+        var service = CreateService(options);
 
         Assert.True((await service.TryStartTurnAsync(null, planOptions: null)).Allowed);
         Assert.True((await service.TryStartTurnAsync(null, planOptions: null)).Allowed);
     }
 
-    private static InMemoryCacheClient CreateCache(TimeProvider timeProvider) => new(new InMemoryCacheClientOptions
+    private AssistantUsageService CreateService(AppOptions options, IAssistantUsageRecorder? usageRecorder = null, ILockProvider? lockProvider = null)
+        => new(_cache, lockProvider ?? _lockProvider, usageRecorder ?? new RecordingAssistantUsageRecorder(), options, TimeProvider, Log.CreateLogger<AssistantUsageService>());
+
+    private AssistantUsageService CreateService(AppOptions options, Func<string, Task<Organization?>> loadOrganizationAsync)
+        => new(_cache, _lockProvider, new RecordingAssistantUsageRecorder(), options, TimeProvider, Log.CreateLogger<AssistantUsageService>(), loadOrganizationAsync);
+
+    /// <summary>
+    /// Creates a lock provider that shares only the cache and message bus with the one from the container, like a second application instance.
+    /// </summary>
+    private CacheLockProvider CreateSeparateLockProvider()
     {
-        LoggerFactory = NullLoggerFactory.Instance,
-        TimeProvider = timeProvider
-    });
-
-    private static AssistantUsageService CreateService(ICacheClient cache, AppOptions options, TimeProvider timeProvider)
-        => CreateService(cache, CreateLockProvider(cache, timeProvider), options, timeProvider);
-
-    private static AssistantUsageService CreateService(ICacheClient cache, ILockProvider lockProvider, AppOptions options, TimeProvider timeProvider)
-        => CreateService(cache, lockProvider, options, timeProvider, new RecordingAssistantUsageRecorder());
-
-    private static AssistantUsageService CreateService(ICacheClient cache, ILockProvider lockProvider, AppOptions options, TimeProvider timeProvider, IAssistantUsageRecorder usageRecorder)
-        => new(cache, lockProvider, usageRecorder, options, timeProvider, NullLogger<AssistantUsageService>.Instance);
-
-    private static AssistantUsageService CreateService(
-        ICacheClient cache,
-        AppOptions options,
-        TimeProvider timeProvider,
-        Func<string, Task<Organization?>> loadOrganizationAsync)
-        => new(
-            cache,
-            CreateLockProvider(cache, timeProvider),
-            new RecordingAssistantUsageRecorder(),
-            options,
-            timeProvider,
-            NullLogger<AssistantUsageService>.Instance,
-            loadOrganizationAsync);
-
-    private static ILockProvider CreateLockProvider(ICacheClient cache, TimeProvider timeProvider)
-    {
-        var resiliencePolicyProvider = new ResiliencePolicyProvider();
-        var serializer = new SystemTextJsonSerializer(new JsonSerializerOptions().ConfigureExceptionlessDefaults());
-        var messageBus = new InMemoryMessageBus(new InMemoryMessageBusOptions
-        {
-            Serializer = serializer,
-            TimeProvider = timeProvider,
-            ResiliencePolicyProvider = resiliencePolicyProvider,
-            LoggerFactory = NullLoggerFactory.Instance
-        });
-        return new CacheLockProvider(cache, messageBus, timeProvider, resiliencePolicyProvider, NullLoggerFactory.Instance);
+        var messageBus = GetService<IMessageBus>();
+        var resiliencePolicyProvider = GetService<IResiliencePolicyProvider>();
+        return new CacheLockProvider(_cache, messageBus, TimeProvider, resiliencePolicyProvider, Log);
     }
 
     private static AssistantPlanOptions CreatePlanOptions() => new()

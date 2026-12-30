@@ -1,26 +1,30 @@
 using System.Text.Json;
-using Exceptionless.Core.Serialization;
 using Exceptionless.Web.Assistant;
 using Foundatio.Caching;
 using Foundatio.Lock;
 using Foundatio.Messaging;
 using Foundatio.Resilience;
 using Foundatio.Serializer;
-using Foundatio.Xunit;
-using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
 namespace Exceptionless.Tests.Assistant;
 
-public sealed class AssistantConversationServiceTests(ITestOutputHelper output) : TestWithLoggingBase(output)
+public sealed class AssistantConversationServiceTests : TestWithServices
 {
+    private readonly ICacheClient _cache;
+    private readonly ILockProvider _lockProvider;
+
+    public AssistantConversationServiceTests(ITestOutputHelper output) : base(output)
+    {
+        _cache = GetService<ICacheClient>();
+        _lockProvider = GetService<ILockProvider>();
+    }
+
     [Fact]
     public async Task BeginTurnAsync_TurnWithoutToolResults_ConsumesConfirmationButPreservesHistory()
     {
         // Arrange
-        using var cache = CreateCache();
-        using var messageBus = CreateMessageBus();
-        var service = CreateService(cache, messageBus);
+        var service = CreateService();
         var first = await service.BeginTurnAsync("user", "organization", "conversation", TestCancellationToken);
         var pending = CreateConfirmation("first");
         await service.AppendToolResultsAsync("user", "organization", "conversation", first.TurnId!, [pending], TestCancellationToken);
@@ -41,10 +45,8 @@ public sealed class AssistantConversationServiceTests(ITestOutputHelper output) 
     public async Task BeginTurnAsync_ConcurrentInstances_OnlyOneReceivesThePendingConfirmation()
     {
         // Arrange
-        using var cache = CreateCache();
-        using var messageBus = CreateMessageBus();
-        var firstService = CreateService(cache, messageBus);
-        var secondService = CreateService(cache, messageBus);
+        var firstService = CreateService();
+        var secondService = CreateService(CreateSeparateLockProvider());
         var first = await firstService.BeginTurnAsync("user", "organization", "conversation", TestCancellationToken);
         await firstService.AppendToolResultsAsync("user", "organization", "conversation", first.TurnId!, [CreateConfirmation("first")], TestCancellationToken);
 
@@ -62,9 +64,7 @@ public sealed class AssistantConversationServiceTests(ITestOutputHelper output) 
     public async Task AppendToolResultsAsync_OlderTurnFinishesLate_DoesNotReplaceTheCurrentQuestion()
     {
         // Arrange
-        using var cache = CreateCache();
-        using var messageBus = CreateMessageBus();
-        var service = CreateService(cache, messageBus);
+        var service = CreateService();
         var earlier = await service.BeginTurnAsync("user", "organization", "conversation", TestCancellationToken);
         var current = await service.BeginTurnAsync("user", "organization", "conversation", TestCancellationToken);
         await service.AppendToolResultsAsync("user", "organization", "conversation", current.TurnId!, [CreateConfirmation("current")], TestCancellationToken);
@@ -82,10 +82,8 @@ public sealed class AssistantConversationServiceTests(ITestOutputHelper output) 
     public async Task BeginTurnAsync_LegacyToolHistory_DoesNotRestoreAnOldConfirmation()
     {
         // Arrange
-        using var cache = CreateCache();
-        using var messageBus = CreateMessageBus();
-        var service = CreateService(cache, messageBus);
-        var scopedCache = new ScopedCacheClient(cache, "AssistantConversation");
+        var service = CreateService();
+        var scopedCache = new ScopedCacheClient(_cache, "AssistantConversation");
         await scopedCache.SetAsync("user:user:organization:organization:conversation:conversation", new AssistantConversationState([CreateConfirmation("legacy")]));
 
         // Act
@@ -100,9 +98,7 @@ public sealed class AssistantConversationServiceTests(ITestOutputHelper output) 
     public async Task AppendToolResultsAsync_SeveralActionsHeldBackInOneTurn_KeepsThemAllPending()
     {
         // Arrange
-        using var cache = CreateCache();
-        using var messageBus = CreateMessageBus();
-        var service = CreateService(cache, messageBus);
+        var service = CreateService();
         var turn = await service.BeginTurnAsync("user", "organization", "conversation", TestCancellationToken);
 
         // Act
@@ -119,7 +115,7 @@ public sealed class AssistantConversationServiceTests(ITestOutputHelper output) 
     {
         // Arrange
         // Redis stores state with these options, which omit empty collections.
-        var serializer = new SystemTextJsonSerializer(new JsonSerializerOptions().ConfigureExceptionlessDefaults());
+        var serializer = GetService<ITextSerializer>();
         var state = new AssistantConversationState([]) { TurnId = "turn", PendingConfirmations = [CreateConfirmation("pending")] };
 
         // Act
@@ -150,23 +146,16 @@ public sealed class AssistantConversationServiceTests(ITestOutputHelper output) 
         DateTimeOffset.UtcNow,
         []);
 
-    private static InMemoryCacheClient CreateCache() => new(new InMemoryCacheClientOptions
-    {
-        CloneValues = true,
-        LoggerFactory = NullLoggerFactory.Instance,
-        TimeProvider = TimeProvider.System
-    });
+    private AssistantConversationService CreateService(ILockProvider? lockProvider = null)
+        => new(_cache, lockProvider ?? _lockProvider, Log.CreateLogger<AssistantConversationService>());
 
-    private static InMemoryMessageBus CreateMessageBus() => new(new InMemoryMessageBusOptions
+    /// <summary>
+    /// Creates a lock provider that shares only the cache and message bus with the one from the container, like a second application instance.
+    /// </summary>
+    private CacheLockProvider CreateSeparateLockProvider()
     {
-        Serializer = new SystemTextJsonSerializer(new JsonSerializerOptions().ConfigureExceptionlessDefaults()),
-        TimeProvider = TimeProvider.System,
-        ResiliencePolicyProvider = new ResiliencePolicyProvider(),
-        LoggerFactory = NullLoggerFactory.Instance
-    });
-
-    private static AssistantConversationService CreateService(ICacheClient cache, IMessageBus messageBus) => new(
-        cache,
-        new CacheLockProvider(cache, messageBus, TimeProvider.System, new ResiliencePolicyProvider(), NullLoggerFactory.Instance),
-        NullLogger<AssistantConversationService>.Instance);
+        var messageBus = GetService<IMessageBus>();
+        var resiliencePolicyProvider = GetService<IResiliencePolicyProvider>();
+        return new CacheLockProvider(_cache, messageBus, TimeProvider, resiliencePolicyProvider, Log);
+    }
 }
