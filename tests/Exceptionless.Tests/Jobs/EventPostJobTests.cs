@@ -390,7 +390,7 @@ public class EventPostJobTests : IntegrationTestsBase
     }
 
     [Fact]
-    public async Task ProcessBatchAsync_ElasticsearchRejectsOneEvent_SetsErrorOnSavedEvents()
+    public async Task ProcessBatchAsync_ElasticsearchRejectsOneEvent_OnlyFailsRejectedEvent()
     {
         // Arrange
         var action = GetService<SaveEventAction>();
@@ -417,7 +417,7 @@ public class EventPostJobTests : IntegrationTestsBase
 
         // Assert
         Assert.Equal([true, false], contexts.Select(c => c.IsSaved));
-        Assert.All(contexts, c => Assert.True(c.HasError));
+        Assert.Equal([false, true], contexts.Select(c => c.HasError));
     }
 
     [Fact]
