@@ -420,7 +420,8 @@ ctx._source.is_regression_notification_pending = params.isRegressionNotification
         if (cacheEntries.Count > 0)
             tasks.Add(AddDocumentsToCacheWithKeyAsync(cacheEntries, options.GetExpiresIn()));
 
-        // InvalidateCacheAsync keeps these entries on purpose: a new stack that changes still cannot be found by a search.
+        // InvalidateCacheAsync keeps these entries on purpose. A new stack that changes still cannot be found by a search, and removing
+        // an old deleted stack must not clear the entry of the new stack with the same signature.
         if (newStackIds.Count > 0)
             tasks.Add(Cache.SetAllAsync(newStackIds, _newStackIdExpiration));
 

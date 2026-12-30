@@ -214,6 +214,27 @@ public sealed class StackRepositoryTests : IntegrationTestsBase
     }
 
     [Fact]
+    public async Task GetStackBySignatureHashAsync_OldDeletedStackWithSameSignatureIsRemoved_ReturnsNewStack()
+    {
+        // Arrange
+        var deletedStack = await _repository.AddAsync(_stackData.GenerateStack(projectId: TestConstants.ProjectId, organizationId: TestConstants.OrganizationId), o => o.Cache());
+        await _repository.SoftDeleteAsync([deletedStack]);
+        var newStack = _stackData.GenerateStack(projectId: TestConstants.ProjectId, organizationId: TestConstants.OrganizationId);
+        newStack.SignatureHash = deletedStack.SignatureHash;
+        await _repository.AddAsync(newStack, o => o.Cache());
+
+        // Same as the cleanup job, which removes deleted stacks later.
+        await _repository.RemoveAsync(deletedStack);
+
+        // Act
+        var result = await _repository.GetStackBySignatureHashAsync(newStack.ProjectId, newStack.SignatureHash);
+
+        // Assert
+        Assert.NotEqual(deletedStack.Id, newStack.Id);
+        Assert.Equal(newStack.Id, result?.Id);
+    }
+
+    [Fact]
     public async Task GetStackBySignatureHashAsync_SignatureOfAnotherProject_ReturnsNull()
     {
         // Arrange
