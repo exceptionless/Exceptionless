@@ -572,6 +572,35 @@ public sealed class WebHookEndpointTests : IntegrationTestsBase
         Assert.Equal(expectedStatusCode, response.StatusCode);
     }
 
+    [Theory]
+    [InlineData(null, true, "Only web hooks that belong to a project can be tested.")]
+    [InlineData(SampleDataService.TEST_PROJECT_ID, false, "This web hook is disabled. To turn it back on, delete it and add it again.")]
+    public async Task SendTestAsync_WebHookThatCannotBeTested_ReturnsBadRequest(string? projectId, bool isEnabled, string expectedMessage)
+    {
+        // Arrange
+        var webHook = await _webHookRepository.AddAsync(new WebHook
+        {
+            OrganizationId = SampleDataService.TEST_ORG_ID,
+            ProjectId = projectId!,
+            Url = "http://localhost:1/test",
+            EventTypes = [WebHook.KnownEventTypes.NewError],
+            IsEnabled = isEnabled,
+            Version = WebHook.KnownVersions.Version2
+        }, o => o.ImmediateConsistency());
+
+        // Act
+        var problemDetails = await SendRequestAsAsync<ProblemDetails>(r => r
+            .Post()
+            .AsTestOrganizationUser()
+            .AppendPaths("webhooks", webHook.Id, "test")
+            .StatusCodeShouldBeBadRequest()
+        );
+
+        // Assert
+        Assert.NotNull(problemDetails);
+        Assert.Equal(expectedMessage, problemDetails.Title);
+    }
+
     [Fact]
     public async Task SendTestAsync_UnreachableUrl_ReturnsOkWithoutCountingFailure()
     {

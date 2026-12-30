@@ -3072,7 +3072,7 @@
             }
           },
           "400": {
-            "description": "The web hook never sends a payload for its URL and event types.",
+            "description": "The web hook is disabled, does not belong to a project, or never sends a payload for its URL and event types.",
             "content": {
               "application/problem\u002Bjson": {
                 "schema": {

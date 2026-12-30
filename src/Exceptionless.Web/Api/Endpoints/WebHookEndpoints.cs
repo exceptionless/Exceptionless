@@ -103,7 +103,7 @@ public static class WebHookEndpoints
             ResponseDescriptions = new()
             {
                 ["200"] = "The test was sent. The status code is null if the endpoint did not respond.",
-                ["400"] = "The web hook never sends a payload for its URL and event types.",
+                ["400"] = "The web hook is disabled, does not belong to a project, or never sends a payload for its URL and event types.",
                 ["404"] = "The web hook could not be found.",
                 ["426"] = "The organization's plan does not include web hooks.",
             }

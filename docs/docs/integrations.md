@@ -100,7 +100,8 @@ the **Integrations** tab. See [Stacks](/docs/managing-stacks/).
 - After more than 10 failed deliveries in a row, Exceptionless tries at most once every 15 minutes and skips the calls
   in between. If deliveries keep failing for more than two days, it disables the webhook.
 
-A disabled webhook stays in the list but isn't called. To turn it back on, delete it and add it again.
+A disabled webhook stays in the list but isn't called, and you can't send a test to it. To turn it back on, delete it and
+add it again.
 
 ### Event payload
 

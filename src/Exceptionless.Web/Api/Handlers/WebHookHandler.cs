@@ -161,6 +161,9 @@ public class WebHookHandler(
         if (webHook is null)
             return Result.NotFound("Web hook not found.");
 
+        if (String.IsNullOrEmpty(webHook.ProjectId))
+            return Result.BadRequest("Only web hooks that belong to a project can be tested.");
+
         var project = await GetProjectAsync(webHook.ProjectId);
         if (project is null)
             return Result.NotFound("Project not found.");
@@ -171,6 +174,9 @@ public class WebHookHandler(
 
         if (!organization.HasPremiumFeatures)
             return Result.Invalid(ValidationError.Create(ApiValidationErrorIdentifiers.PlanLimit, "Please upgrade your plan to send web hooks."));
+
+        if (!webHook.IsEnabled)
+            return Result.BadRequest("This web hook is disabled. To turn it back on, delete it and add it again.");
 
         var result = await webHookTestService.SendAsync(webHook, organization, project, HttpContext.RequestAborted);
         return result is null ? Result.BadRequest("Slack web hooks do not support the promoted event type.") : result;
