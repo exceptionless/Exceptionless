@@ -18,7 +18,7 @@ public sealed class CheckForDuplicateReferenceIdPlugin : EventProcessorPluginBas
 
     public override async Task EventProcessingAsync(EventContext context)
     {
-        if (!HasUniqueReferenceId(context))
+        if (!ShouldCheckForDuplicate(context))
             return;
 
         if (await _cacheClient.AddAsync(GetCacheKey(context.Project, context.Event.ReferenceId), true, TimeSpan.FromDays(1)))
@@ -33,7 +33,7 @@ public sealed class CheckForDuplicateReferenceIdPlugin : EventProcessorPluginBas
 
     public override Task EventBatchProcessedAsync(ICollection<EventContext> contexts)
     {
-        var values = contexts.Where(c => HasUniqueReferenceId(c) && !c.HasProperty(AddedReferenceIdKey)).ToDictionary(c => GetCacheKey(c.Project, c.Event.ReferenceId), v => true);
+        var values = contexts.Where(c => ShouldCheckForDuplicate(c) && !c.HasProperty(AddedReferenceIdKey)).ToDictionary(c => GetCacheKey(c.Project, c.Event.ReferenceId), v => true);
         if (values.Count == 0)
             return Task.CompletedTask;
 
@@ -70,10 +70,20 @@ public sealed class CheckForDuplicateReferenceIdPlugin : EventProcessorPluginBas
         }
     }
 
-    private static bool HasUniqueReferenceId(EventContext context)
+    /// <summary>
+    /// Decides whether to check an event for duplicates and cache its reference id.
+    /// </summary>
+    /// <remarks>
+    /// Skip only ids that are known to be invalid and that a check would handle badly:
+    /// <list type="bullet">
+    /// <item>Blank ids and <see cref="TruncateFieldsAction.InvalidReferenceId"/> do not identify an event. Many events can have the same one, so a check would discard events that are not duplicates. A retried event still has the value that replaced its invalid id.</item>
+    /// </list>
+    /// Other invalid ids, such as short ones, can still identify an event, so they are checked before the pipeline replaces them.
+    /// </remarks>
+    private static bool ShouldCheckForDuplicate(EventContext context)
     {
-        // A retried event keeps the value that replaced its invalid reference id, and other events can have it too.
-        return !String.IsNullOrWhiteSpace(context.Event.ReferenceId) && !String.Equals(context.Event.ReferenceId, TruncateFieldsAction.InvalidReferenceId, StringComparison.Ordinal);
+        string? referenceId = context.Event.ReferenceId;
+        return !String.IsNullOrWhiteSpace(referenceId) && !String.Equals(referenceId, TruncateFieldsAction.InvalidReferenceId, StringComparison.Ordinal);
     }
 
     private static string GetCacheKey(Project project, string? referenceId)
