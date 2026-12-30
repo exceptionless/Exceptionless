@@ -168,6 +168,8 @@ public sealed class PythonPlatformTests : TestWithLoggingBase
     [InlineData("requests.exceptions.Timeout", "requests.exceptions.Timeout")]
     public void NormalizeErrorType_RuntimeAliases_UseOneName(string type, string expected)
     {
+        // Arrange is provided by the theory data.
+
         // Act
         string? normalized = _platform.NormalizeErrorType(type, StackingVersions.Latest);
 

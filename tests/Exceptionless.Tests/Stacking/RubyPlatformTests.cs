@@ -26,6 +26,8 @@ public sealed class RubyPlatformTests : TestWithLoggingBase
     [InlineData("uninitialized constant Foo", "uninitialized constant Foo")]
     public void NormalizeMessage_OlderNoMethodErrorWording_ReadsLikeRuby34(string message, string expected)
     {
+        // Arrange is provided by the theory data.
+
         // Act
         string normalized = _platform.NormalizeMessage(message, "NoMethodError", StackingVersions.Latest);
 
@@ -36,11 +38,14 @@ public sealed class RubyPlatformTests : TestWithLoggingBase
     [Fact]
     public void NormalizeMessage_OtherErrorType_LeavesMessageAlone()
     {
+        // Arrange
+        const string message = "undefined method `call' for nil:NilClass";
+
         // Act
-        string normalized = _platform.NormalizeMessage("undefined method `call' for nil:NilClass", "RuntimeError", StackingVersions.Latest);
+        string normalized = _platform.NormalizeMessage(message, "RuntimeError", StackingVersions.Latest);
 
         // Assert
-        Assert.Equal("undefined method `call' for nil:NilClass", normalized);
+        Assert.Equal(message, normalized);
     }
 
     [Theory]

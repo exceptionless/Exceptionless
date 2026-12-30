@@ -41,6 +41,8 @@ public sealed class StackingEngineTests : TestWithLoggingBase
     [InlineData("Acme.Orders.OrderService.Save", "Acme.Orders.OrderService.Save")]
     public void NormalizeMethodName_CompilerGeneratedNames_FoldIntoTheDeclaringMethod(string qualifiedName, string expected)
     {
+        // Arrange is provided by the theory data.
+
         // Act
         string normalized = DotNetPlatform.NormalizeMethodName(qualifiedName);
 
@@ -69,6 +71,8 @@ public sealed class StackingEngineTests : TestWithLoggingBase
     [InlineData("https://shop.example.com/assets/user-settings.js", "assets/user-settings.js")]
     public void NormalizePath_DeployedScripts_KeepOnlyTheStableParts(string fileName, string expected)
     {
+        // Arrange is provided by the theory data.
+
         // Act
         string? normalized = JavaScriptPlatform.NormalizePath(fileName);
 
@@ -90,6 +94,8 @@ public sealed class StackingEngineTests : TestWithLoggingBase
     [InlineData("SETTINGS", false)]
     public void IsHashLike_FileNameTokens_TellHashesFromWords(string token, bool expected)
     {
+        // Arrange is provided by the theory data.
+
         // Act
         bool isHash = JavaScriptPlatform.IsHashLike(token);
 
@@ -154,6 +160,8 @@ public sealed class StackingEngineTests : TestWithLoggingBase
     [InlineData("Job job_12345_failed", "Job job_<n>_failed")]
     public void Parameterize_Messages_ReplaceTheVariableParts(string message, string? expected)
     {
+        // Arrange is provided by the theory data.
+
         // Act
         string? parameterized = MessageParameterizer.Parameterize(message, StackingVersions.Latest);
 
@@ -174,6 +182,8 @@ public sealed class StackingEngineTests : TestWithLoggingBase
     [InlineData("/u/bob@example.com", "/u/<email>")]
     public void ParameterizePath_NotFoundPaths_ReplaceIdsButKeepRoutes(string path, string expected)
     {
+        // Arrange is provided by the theory data.
+
         // Act
         string parameterized = MessageParameterizer.ParameterizePath(path);
 
@@ -190,6 +200,8 @@ public sealed class StackingEngineTests : TestWithLoggingBase
     [InlineData(null, null)]
     public void NormalizeLogLevel_Levels_UseOneSpelling(string? level, string? expected)
     {
+        // Arrange is provided by the theory data.
+
         // Act
         string? normalized = StackingEngine.NormalizeLogLevel(level);
 
@@ -218,6 +230,8 @@ public sealed class StackingEngineTests : TestWithLoggingBase
     [InlineData("Program.Main.lambda(Microsoft.AspNetCore.Http.HttpContext, System.String)", "Main.lambda")]
     public void GetMethodDisplayName_SignatureMethods_ShowTheShortName(string method, string expected)
     {
+        // Arrange is provided by the theory data.
+
         // Act
         string name = ErrorFormattingPlugin.GetMethodDisplayName(method);
 
@@ -302,8 +316,11 @@ public sealed class StackingEngineTests : TestWithLoggingBase
     [Fact]
     public void DiscoverPlatforms_AllPlatforms_HaveUniqueNamesAndAliases()
     {
+        // Arrange
+        var platforms = _engine.Platforms;
+
         // Act
-        var names = _engine.Platforms.SelectMany(p => p.Aliases.Prepend(p.Name)).ToList();
+        var names = platforms.SelectMany(p => p.Aliases.Prepend(p.Name)).ToList();
 
         // Assert
         Assert.Equal(names.Count, names.Distinct(StringComparer.OrdinalIgnoreCase).Count());
@@ -643,6 +660,8 @@ public sealed class StackingEngineTests : TestWithLoggingBase
     [InlineData("-> parameterize \"* *\"", "*")]
     public void ParseProjectRules_InvalidRule_ExplainsTheFix(string line, string expectedError)
     {
+        // Arrange is provided by the theory data.
+
         // Act
         var rules = ProjectStackingRules.Parse(line, out var errors);
 
@@ -824,6 +843,8 @@ public sealed class StackingEngineTests : TestWithLoggingBase
     [InlineData("type:\"Say \\\"hi\\\"\" -> group greetings", null)]
     public void ParseProjectRules_Quotes_AreParsedAsOneValue(string line, string? expectedError)
     {
+        // Arrange is provided by the theory data.
+
         // Act
         var rules = ProjectStackingRules.Parse(line, out var errors);
 
@@ -857,8 +878,11 @@ public sealed class StackingEngineTests : TestWithLoggingBase
     [Fact]
     public void ToRules_CommonMethods_BecomesALibraryRule()
     {
+        // Arrange
+        const string commonMethods = "Assert, Guard.Against";
+
         // Act
-        string? methods = LegacyStackingSettings.ToRules("Assert, Guard.Against");
+        string? methods = LegacyStackingSettings.ToRules(commonMethods);
         string? none = LegacyStackingSettings.ToRules(" , ");
 
         // Assert
@@ -872,11 +896,14 @@ public sealed class StackingEngineTests : TestWithLoggingBase
     [Fact]
     public void GetNamespaceRules_UserNamespaces_MarkThemAsAppCodeAndOtherNamespacesAsLibraryCode()
     {
+        // Arrange
+        const string userNamespaces = "Acme., Contoso";
+
         // Act
-        var rules = LegacyStackingSettings.GetNamespaceRules("Acme., Contoso");
+        var rules = LegacyStackingSettings.GetNamespaceRules(userNamespaces);
 
         // Assert
-        Assert.Same(rules, LegacyStackingSettings.GetNamespaceRules("Acme., Contoso"));
+        Assert.Same(rules, LegacyStackingSettings.GetNamespaceRules(userNamespaces));
         Assert.Same(ProjectStackingRules.Empty, LegacyStackingSettings.GetNamespaceRules(" "));
         Assert.Equal(["namespace:Acme,Contoso* -> app", "namespace:* -> library"], rules.Rules.Select(r => r.Text));
         Assert.Equal([LegacyStackingSettings.AppNamespacesRuleId, LegacyStackingSettings.OtherNamespacesRuleId], rules.Rules.Select(r => r.Id));
@@ -905,6 +932,8 @@ public sealed class StackingEngineTests : TestWithLoggingBase
     [InlineData("Contoso", "Acme.Contoso", false)]
     public void GetNamespaceRules_UserNamespaces_MatchTheStartOfANamespace(string setting, string @namespace, bool expected)
     {
+        // Arrange is provided by the theory data.
+
         // Act
         var rules = LegacyStackingSettings.GetNamespaceRules(setting);
 
@@ -1014,6 +1043,8 @@ public sealed class StackingEngineTests : TestWithLoggingBase
     [InlineData("")]
     public void MessagePattern_WithoutAWildcardOrText_IsRejected(string pattern)
     {
+        // Arrange is provided by the theory data.
+
         // Act
         string? error = MessagePattern.TryParse(pattern, out var parsed);
 
@@ -1062,6 +1093,8 @@ public sealed class StackingEngineTests : TestWithLoggingBase
     [InlineData("type:Acme.* property:Status -> code exceptiontype")]
     public void ParseProjectRules_CodeRuleWithAKeyTheEngineUses_IsRejected(string rule)
     {
+        // Arrange is provided by the theory data.
+
         // Act
         ProjectStackingRules.Parse(rule, out var errors);
 
@@ -1145,6 +1178,8 @@ public sealed class StackingEngineTests : TestWithLoggingBase
     [InlineData(null, false)]
     public void IsKnownBuiltInRuleId_References_NeedAKnownIdAndAValidRevision(string? reference, bool expected)
     {
+        // Arrange is provided by the theory data.
+
         // Act
         bool isKnown = _engine.IsKnownBuiltInRuleId(reference);
 
@@ -1155,8 +1190,11 @@ public sealed class StackingEngineTests : TestWithLoggingBase
     [Fact]
     public void ParseProjectRules_PatternLongerThanTheLimit_IsRejected()
     {
+        // Arrange
+        string rule = "namespace:" + new string('a', 300) + "* -> library";
+
         // Act
-        ProjectStackingRules.Parse("namespace:" + new string('a', 300) + "* -> library", out var errors);
+        ProjectStackingRules.Parse(rule, out var errors);
 
         // Assert
         Assert.StartsWith("Line 1:", Assert.Single(errors));

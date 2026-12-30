@@ -622,6 +622,7 @@ public sealed class SourceMapServiceTests : TestWithServices
     [Fact]
     public async Task SymbolicateAsync_ServerFramesBeyondTheFrameLimit_AreNotTruncated()
     {
+        // Arrange
         var options = GetService<AppOptions>();
         options.SourceMapOptions.MaximumFramesPerError = 1;
         var service = GetService<SourceMapService>();
@@ -633,8 +634,11 @@ public sealed class SourceMapServiceTests : TestWithServices
         for (int line = 1; line <= 3; line++)
             error.StackTrace!.Add(new StackFrame { Name = "doFinishConnect", FileName = "NioSocketChannel.java", LineNumber = line, Column = 1 });
 
-        Assert.False(await service.SymbolicateAsync(ProjectId, error, TestContext.Current.CancellationToken));
+        // Act
+        bool symbolicated = await service.SymbolicateAsync(ProjectId, error, TestContext.Current.CancellationToken);
 
+        // Assert
+        Assert.False(symbolicated);
         Assert.False(error.Data?.ContainsKey(Error.KnownDataKeys.SourceMap) ?? false);
     }
 

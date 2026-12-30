@@ -19,6 +19,8 @@ public sealed class DotNetPlatformTests : TestWithLoggingBase
     [InlineData("System.ArraySegment`1[T]..ctor (T[] array, System.Int32 offset, System.Int32 count) (at <00000000000000000000000000000000>:0)", "System.ArraySegment..ctor", null, null)]
     public void Parse_UnityLogFormat_ReadsTheMethodAndLocation(string line, string expectedKey, string? expectedFile, int? expectedLine)
     {
+        // Arrange is provided by the theory data.
+
         // Act
         var frame = Assert.Single(_platform.Parse(line, StackingVersions.Latest).Frames);
 
@@ -43,6 +45,8 @@ public sealed class DotNetPlatformTests : TestWithLoggingBase
     [InlineData("   at async Task Acme.Orders.OrderService.SaveAsync(int id) in C:\\src\\OrderService.cs:line 42", "   at Acme.Orders.OrderService.<SaveAsync>d__4.MoveNext() in C:\\src\\OrderService.cs:line 42")]
     public void Parse_DemystifiedFrame_StacksWithThePlainFrame(string demystified, string plain)
     {
+        // Arrange is provided by the theory data.
+
         // Act
         var demystifiedFrame = Assert.Single(_platform.Parse(demystified, StackingVersions.Latest).Frames);
         var plainFrame = Assert.Single(_platform.Parse(plain, StackingVersions.Latest).Frames);
@@ -59,6 +63,8 @@ public sealed class DotNetPlatformTests : TestWithLoggingBase
     [InlineData("    at new Foo (/app/src/foo.js:3:9)")]
     public void CountFrameLines_JavaScriptAsyncFrames_AreNotDotNetFrames(string line)
     {
+        // Arrange is provided by the theory data.
+
         // Act
         int count = _platform.CountFrameLines(line, StackingVersions.Latest);
 
@@ -71,6 +77,8 @@ public sealed class DotNetPlatformTests : TestWithLoggingBase
     [InlineData("   at Acme.Import.CsvReader.ReadRows(TextReader reader)+MoveNext()", null, null)]
     public void Parse_Net9StateMachineSuffix_ReadsTheMethodAndLocation(string line, string? expectedFile, int? expectedLine)
     {
+        // Arrange is provided by the theory data.
+
         // Act
         var frame = Assert.Single(_platform.Parse(line, StackingVersions.Latest).Frames);
 
@@ -120,6 +128,8 @@ public sealed class DotNetPlatformTests : TestWithLoggingBase
     [InlineData("   at System.Windows.Forms.Application.Run(Form mainForm)\n   at Acme.Desktop.Program.Main() in C:\\src\\Program.cs:line 19")]
     public void Parse_RunLoopCaller_IsSkipped(string trace)
     {
+        // Arrange is provided by the theory data.
+
         // Act
         var frames = _platform.Parse(trace, StackingVersions.Latest).Frames;
 

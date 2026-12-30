@@ -41,6 +41,8 @@ public sealed class JavaScriptPlatformTests : TestWithLoggingBase
     [InlineData("TypeError", "Object(...) is not a function", "Object(...) is not a function")]
     public void NormalizeMessage_EachBrowsersWording_ReadsAsOne(string type, string message, string expected)
     {
+        // Arrange is provided by the theory data.
+
         // Act
         string normalized = _platform.NormalizeMessage(message, type, Version);
 
@@ -51,8 +53,11 @@ public sealed class JavaScriptPlatformTests : TestWithLoggingBase
     [Fact]
     public void NormalizeErrorType_FirefoxInternalError_IsRangeError()
     {
+        // Arrange
+        const string firefoxType = "InternalError";
+
         // Act
-        string? type = _platform.NormalizeErrorType("InternalError", Version);
+        string? type = _platform.NormalizeErrorType(firefoxType, Version);
 
         // Assert
         Assert.Equal("RangeError", type);
@@ -86,6 +91,8 @@ public sealed class JavaScriptPlatformTests : TestWithLoggingBase
     [InlineData("node_modules/express/lib/response.js", "node_modules/express/lib/response.js")]
     public void NormalizePath_PagesDeploysAndRuntimes_KeepOnlyTheStableParts(string fileName, string expected)
     {
+        // Arrange is provided by the theory data.
+
         // Act
         string? normalized = JavaScriptPlatform.NormalizePath(fileName);
 
@@ -99,6 +106,8 @@ public sealed class JavaScriptPlatformTests : TestWithLoggingBase
     [InlineData("/Users/dev/code/litter/functions/handlers/users.js", "/Users/dev/code/litter/functions/", "handlers/users.js")]
     public void NormalizePath_InTheProjectRoot_IsRelativeToIt(string fileName, string projectRoot, string expected)
     {
+        // Arrange is provided by the theory data.
+
         // Act
         string? normalized = JavaScriptPlatform.NormalizePath(fileName, projectRoot);
 
@@ -140,8 +149,11 @@ public sealed class JavaScriptPlatformTests : TestWithLoggingBase
     [Fact]
     public void Parse_FirefoxEvalWithoutALine_DoesNotThrow()
     {
+        // Arrange
+        const string line = "f@x line > eval:1:2";
+
         // Act
-        var parsed = _platform.Parse("f@x line > eval:1:2", Version);
+        var parsed = _platform.Parse(line, Version);
 
         // Assert
         Assert.Empty(parsed.Frames);
@@ -179,6 +191,8 @@ public sealed class JavaScriptPlatformTests : TestWithLoggingBase
     [InlineData("    at async https://app.example.com/main.js:1:2", null, "https://app.example.com/main.js", 1, false)]
     public void Parse_FrameFormats_ReadTheFunctionAndLocation(string line, string? name, string? fileName, int lineNumber, bool isSkipped)
     {
+        // Arrange is provided by the theory data.
+
         // Act
         var frame = Assert.Single(_platform.Parse(line, Version).Frames);
 
@@ -242,6 +256,8 @@ public sealed class JavaScriptPlatformTests : TestWithLoggingBase
     [InlineData("    at App", null, null)]
     public void GetComponentFrame_ComponentStackLine_ReadsWhereTheComponentIs(string line, string? name, string? fileName)
     {
+        // Arrange is provided by the theory data.
+
         // Act
         var frame = _platform.GetComponentFrame(line);
 
@@ -255,6 +271,8 @@ public sealed class JavaScriptPlatformTests : TestWithLoggingBase
     [InlineData("go.uber.org/dig.paramList.Build()\n        /home/runner/go/pkg/mod/go.uber.org/dig@v1.14.1/param.go:480\n        /home/runner/go/pkg/mod/go.uber.org/dig@v1.14.1/param.go:407 +0x155")]
     public void CountFrameLines_OtherLanguagesLocations_AreNotJavaScript(string raw)
     {
+        // Arrange is provided by the theory data.
+
         // Act
         int count = _platform.CountFrameLines(raw, Version);
 
@@ -270,6 +288,8 @@ public sealed class JavaScriptPlatformTests : TestWithLoggingBase
     [InlineData("    at Object.<anonymous> (/app/src/index.ts:5:3)")]
     public void CountFrameLines_ScriptFrames_AreJavaScript(string line)
     {
+        // Arrange is provided by the theory data.
+
         // Act
         int count = _platform.CountFrameLines(line, Version);
 

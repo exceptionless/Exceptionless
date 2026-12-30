@@ -108,6 +108,8 @@ public sealed class BuiltInStackingRuleIdTests : TestWithLoggingBase
     [InlineData("# Keep EF Core frames out of the signature", null)]
     public void TryParseOverrides_CommentLine_ReadsOnlyTheDirective(string line, string? expectedId)
     {
+        // Arrange is provided by the theory data.
+
         // Act
         bool parsed = StackingRuleParser.TryParseOverrides(line, out string? id);
 
@@ -142,6 +144,8 @@ public sealed class BuiltInStackingRuleIdTests : TestWithLoggingBase
     [InlineData("# overrides dotnet/polly:retry@1a2b3c4d\nnamespace:Polly -> library\n# overrides dotnet/polly:retry\nnamespace:Acme.Polly -> library", "Line 4: 'dotnet/polly:retry' is already overridden on line 2")]
     public void ParseProjectRules_MisplacedOverrides_ReportsTheLine(string text, string expectedError)
     {
+        // Arrange is provided by the theory data.
+
         // Act
         ProjectStackingRules.Parse(text, out var errors);
 
@@ -192,6 +196,8 @@ public sealed class BuiltInStackingRuleIdTests : TestWithLoggingBase
     [InlineData("stacking-rules/javascript/react-native.rules", "javascript", "react-native")]
     public void ParseResourcePath_RuleSetFile_ReadsPlatformAndName(string path, string platform, string name)
     {
+        // Arrange is provided by the theory data.
+
         // Act
         var parsed = BuiltInStackingRules.ParseResourcePath(path);
 
@@ -206,16 +212,24 @@ public sealed class BuiltInStackingRuleIdTests : TestWithLoggingBase
     [InlineData("stacking-rules/dotnet/ef core.rules")]
     public void ParseResourcePath_MisplacedFile_Throws(string path)
     {
-        // Act & Assert
-        var ex = Assert.Throws<InvalidOperationException>(() => BuiltInStackingRules.ParseResourcePath(path));
+        // Arrange is provided by the theory data.
+
+        // Act
+        var ex = Record.Exception(() => BuiltInStackingRules.ParseResourcePath(path));
+
+        // Assert
+        Assert.IsType<InvalidOperationException>(ex);
         Assert.Contains(path, ex.Message, StringComparison.Ordinal);
     }
 
     [Fact]
     public void BuiltInRules_EveryRule_HasANameAndRevision()
     {
+        // Arrange
+        var ruleSets = BuiltInStackingRules.All;
+
         // Act
-        var rules = BuiltInStackingRules.All.SelectMany(s => s.Rules.Select(r => (Set: s, Rule: r))).ToList();
+        var rules = ruleSets.SelectMany(s => s.Rules.Select(r => (Set: s, Rule: r))).ToList();
 
         // Assert
         Assert.NotEmpty(rules);
