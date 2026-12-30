@@ -1,8 +1,9 @@
 import { type ColumnDef, type ColumnVisibilityState, renderComponent, type StockFeatures } from '@tanstack/svelte-table';
 
 import type { EventSummaryModel, SummaryTemplateKeys } from '#features/events/components/summary/index.ts';
+import type { ColumnFormats } from '#features/saved-views/column-settings.ts';
 
-import TimeAgo from '#comp/formatters/time-ago.svelte';
+import { getDateColumnOptions } from '#comp/data-table/date-column.ts';
 import { Checkbox } from '#comp/ui/checkbox/index.ts';
 import Summary from '#features/events/components/summary/summary.svelte';
 import EventsUserIdentitySummaryCell from '#features/events/components/table/events-user-identity-summary-cell.svelte';
@@ -12,7 +13,7 @@ import SessionDurationCell from './session-duration-cell.svelte';
 
 export const defaultSessionColumnVisibility: ColumnVisibilityState = { environment: false };
 
-export function getSessionColumns(): ColumnDef<StockFeatures, EventSummaryModel<SummaryTemplateKeys>, unknown>[] {
+export function getSessionColumns(columnFormats?: ColumnFormats): ColumnDef<StockFeatures, EventSummaryModel<SummaryTemplateKeys>, unknown>[] {
     return [
         {
             cell: (props) =>
@@ -86,16 +87,12 @@ export function getSessionColumns(): ColumnDef<StockFeatures, EventSummaryModel<
             size: 144
         },
         {
+            ...getDateColumnOptions(columnFormats?.date),
             accessorFn: (row) => row.date,
-            cell: (prop) => renderComponent(TimeAgo, { value: prop.getValue<string>() }),
             header: 'Date',
             id: 'date',
             maxSize: 240,
-            meta: {
-                class: 'w-36'
-            },
-            minSize: 100,
-            size: 144
+            minSize: 100
         }
     ];
 }

@@ -227,6 +227,7 @@ public sealed class MigrateSavedViewColumnsIntegrationTests : IntegrationTestsBa
         {
             appOptions.RunJobsInProcess = runJobsInProcess;
         }
+
         operation.Status = MigrationRerunStatus.Running;
         operation.StartedUtc = DateTime.UtcNow.AddHours(-1);
         operation.AttemptCount = 1;

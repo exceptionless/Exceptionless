@@ -1,22 +1,17 @@
 using Exceptionless.Core.Services;
-using Foundatio.Caching;
-using Foundatio.Xunit;
-using Microsoft.Extensions.Time.Testing;
 using Xunit;
 
 namespace Exceptionless.Tests.Services;
 
-public class DiscardedEnvironmentServiceTests : TestWithLoggingBase
+public class DiscardedEnvironmentServiceTests : TestWithServices
 {
     private const string ProjectId = "537650f3b77efe23a47914f4";
-    private readonly FakeTimeProvider _timeProvider = new(new DateTimeOffset(2026, 11, 2, 12, 0, 0, TimeSpan.Zero));
-    private readonly InMemoryCacheClient _cache;
     private readonly DiscardedEnvironmentService _service;
 
     public DiscardedEnvironmentServiceTests(ITestOutputHelper output) : base(output)
     {
-        _cache = new InMemoryCacheClient(o => o.TimeProvider(_timeProvider).LoggerFactory(Log));
-        _service = new DiscardedEnvironmentService(_cache, _timeProvider);
+        TimeProvider.SetUtcNow(new DateTimeOffset(2026, 11, 2, 12, 0, 0, TimeSpan.Zero));
+        _service = GetService<DiscardedEnvironmentService>();
     }
 
     [Fact]
@@ -24,7 +19,7 @@ public class DiscardedEnvironmentServiceTests : TestWithLoggingBase
     {
         // Arrange
         await _service.RecordAsync(ProjectId, ["Prodution", "prodution"]);
-        _timeProvider.Advance(TimeSpan.FromMinutes(5));
+        TimeProvider.Advance(TimeSpan.FromMinutes(5));
 
         // Act
         await _service.RecordAsync(ProjectId, ["PRODUTION"]);
@@ -35,7 +30,7 @@ public class DiscardedEnvironmentServiceTests : TestWithLoggingBase
         Assert.Equal("prodution", entry.Key);
         Assert.Equal("Prodution", entry.Name);
         Assert.Equal(3, entry.Count);
-        Assert.Equal(_timeProvider.GetUtcNow().UtcDateTime, entry.LastSeenUtc);
+        Assert.Equal(TimeProvider.GetUtcNow().UtcDateTime, entry.LastSeenUtc);
     }
 
     [Fact]
@@ -113,11 +108,11 @@ public class DiscardedEnvironmentServiceTests : TestWithLoggingBase
     {
         // Arrange
         await _service.RecordAsync(ProjectId, ["old"]);
-        _timeProvider.Advance(TimeSpan.FromDays(DiscardedEnvironmentService.RetentionDays - 1));
+        TimeProvider.Advance(TimeSpan.FromDays(DiscardedEnvironmentService.RetentionDays - 1));
         await _service.RecordAsync(ProjectId, ["recent"]);
 
         // Act
-        _timeProvider.Advance(TimeSpan.FromDays(2));
+        TimeProvider.Advance(TimeSpan.FromDays(2));
         var discarded = (await _service.GetAsync(ProjectId)).Environments;
 
         // Assert
