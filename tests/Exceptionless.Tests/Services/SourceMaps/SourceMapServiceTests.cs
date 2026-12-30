@@ -900,6 +900,7 @@ public sealed class SourceMapServiceTests : TestWithServices
                 Name = "a"
             });
         }
+
         error.StackTrace!.Add(new StackFrame
         {
             FileName = $"https://cdn.example.com/{suffix}/0.js",
@@ -1009,6 +1010,7 @@ public sealed class SourceMapServiceTests : TestWithServices
         {
             await initialService.SaveUploadedAsync(projectId, GeneratedFileUrl, "app.min.js.map", sourceMapStream, TestContext.Current.CancellationToken);
         }
+
         var initialMap = Assert.Single(await storage.GetFileListAsync($"source-maps/{projectId}/*.map", cancellationToken: TestContext.Current.CancellationToken));
 
         using var httpClient = new HttpClient(new DelegateHandler(_ => new HttpResponseMessage(HttpStatusCode.NotFound)));
