@@ -23,6 +23,8 @@ namespace Exceptionless.Tests.Jobs;
 
 public class CleanupOrphanedDataJobTests : IntegrationTestsBase
 {
+    private const string SlowMove = "&scroll_size=1&requests_per_second=1";
+    private const string PartialMove = "&max_docs=1";
     private readonly CleanupOrphanedDataJob _job;
     private readonly ExceptionlessElasticConfiguration _elasticConfiguration;
     private readonly OrganizationData _organizationData;
@@ -571,7 +573,7 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
         // Arrange - Elasticsearch moves one event per second, while the clock of the job runs much faster
         var (target, duplicate) = await AddDuplicateStacksAsync(duplicateEvents: 3, targetEvents: 4);
         var lockProvider = GetService<ILockProvider>();
-        var job = await CreateJobAsync(_ => Task.FromResult(false), slowMove: true);
+        var job = await CreateJobAsync(_ => Task.FromResult(false), moveOptions: SlowMove);
         await using var jobLock = await lockProvider.TryAcquireAsync(nameof(FixDuplicateStacks_MoveTakesMinutes_RenewsTheLockUntilItCompletes), TimeSpan.FromHours(2), TestCancellationToken);
         TimeProvider.Advance(TimeSpan.Zero);
 
@@ -612,6 +614,122 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
         Assert.True(hasFailed);
         Assert.Null(await _stackRepository.GetByIdAsync(duplicate.Id));
         Assert.Single(await _stackRepository.GetByIdsAsync(otherStacks.Select(s => s.Id).ToArray()));
+    }
+
+    [Theory]
+    [InlineData(true, "")]
+    [InlineData(false, PartialMove)]
+    public async Task FixDuplicateStacks_MoveFails_KeepsTheEventsAndTheDuplicate(bool isRejected, string moveOptions)
+    {
+        // Arrange
+        var (target, duplicate) = await AddDuplicateStacksAsync(duplicateEvents: 2, targetEvents: 3);
+        var job = await CreateJobAsync(path => Task.FromResult(isRejected && IsMove(path)), moveOptions);
+
+        // Act
+        await FixDuplicateStacksAsync(job);
+
+        // Assert
+        var stacks = await _stackRepository.GetByIdsAsync([target.Id, duplicate.Id]);
+        Assert.Equal([2, 3], stacks.Select(s => s.TotalOccurrences).Order());
+        Assert.Equal(5, await _eventRepository.CountAsync(q => q.Stack([target.Id, duplicate.Id]), o => o.ImmediateConsistency()));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task FixDuplicateStacks_EventsChangeDuringTheMove_KeepsTheDuplicate(bool areMissing)
+    {
+        // Arrange - After the first event is moved, one arrives on the duplicate, or the events of the kept stack cannot be found anymore
+        var (target, duplicate) = await AddDuplicateStacksAsync(duplicateEvents: 2, targetEvents: 3);
+        bool hasChanged = false;
+        var job = await CreateJobAsync(async path =>
+        {
+            if (!hasChanged && await _eventRepository.CountAsync(q => q.Stack(target.Id), o => o.ImmediateConsistency()) > 3)
+            {
+                hasChanged = true;
+                if (areMissing)
+                    await _eventRepository.RemoveAllAsync(q => q.Stack(target.Id), o => o.ImmediateConsistency());
+                else
+                    await _eventRepository.AddAsync(_eventData.GenerateEvent(duplicate.OrganizationId, duplicate.ProjectId, duplicate.Id), o => o.ImmediateConsistency());
+            }
+
+            return false;
+        }, SlowMove);
+
+        // Act
+        await FixDuplicateStacksAsync(job);
+
+        // Assert
+        Assert.True(hasChanged);
+        Assert.NotNull(await _stackRepository.GetByIdAsync(duplicate.Id));
+    }
+
+    [Fact]
+    public async Task FixDuplicateStacks_OccurrencesArriveDuringTheMove_CountsThem()
+    {
+        // Arrange
+        var (target, duplicate) = await AddDuplicateStacksAsync(duplicateEvents: 2, targetEvents: 3);
+        var job = await CreateJobAsync(async path =>
+        {
+            if (IsMove(path))
+            {
+                foreach (var stack in new[] { target, duplicate })
+                    await _stackRepository.IncrementEventCounterAsync(stack.OrganizationId, stack.ProjectId, stack.Id, stack.LastOccurrence, stack.LastOccurrence, 10);
+            }
+
+            return false;
+        });
+
+        // Act
+        await FixDuplicateStacksAsync(job);
+
+        // Assert
+        Assert.Null(await _stackRepository.GetByIdAsync(duplicate.Id));
+        var mergedStack = await _stackRepository.GetByIdAsync(target.Id);
+        Assert.NotNull(mergedStack);
+        Assert.Equal(25, mergedStack.TotalOccurrences);
+    }
+
+    [Fact]
+    public async Task FixDuplicateStacks_MergeKeepsFailing_EndsAndKeepsTheDuplicate()
+    {
+        // Arrange
+        var (target, duplicate) = await AddDuplicateStacksAsync();
+        using var _ = _stackRepository.DocumentsSaving.AddHandler((_, _) => throw new InvalidOperationException("The stack cannot be saved"));
+
+        // Act
+        await FixDuplicateStacksAsync();
+
+        // Assert
+        Assert.Equal(2, (await _stackRepository.GetByIdsAsync([target.Id, duplicate.Id])).Count);
+    }
+
+    [Theory]
+    [InlineData(PartialMove, false)]
+    [InlineData("", true)]
+    public async Task FixDuplicateStacks_PreviousRunFailed_CompletesTheMergeWithTheRightCount(string moveOptions, bool failSave)
+    {
+        // Arrange - A save fails when it contains the stack that is kept
+        var (target, duplicate) = await AddDuplicateStacksAsync(duplicateEvents: 2, targetEvents: 3);
+        var failedJob = await CreateJobAsync(_ => Task.FromResult(false), moveOptions);
+        using (_stackRepository.DocumentsSaving.AddHandler((_, args) => failSave && args.Documents.Any(d => String.Equals(d.Value.Id, target.Id, StringComparison.Ordinal))
+            ? throw new InvalidOperationException("The stack cannot be saved")
+            : Task.CompletedTask))
+        {
+            await FixDuplicateStacksAsync(failedJob);
+        }
+
+        await RefreshDataAsync();
+
+        // Act
+        await FixDuplicateStacksAsync();
+
+        // Assert
+        Assert.Null(await _stackRepository.GetByIdAsync(duplicate.Id));
+        var mergedStack = await _stackRepository.GetByIdAsync(target.Id);
+        Assert.NotNull(mergedStack);
+        Assert.Equal(5, mergedStack.TotalOccurrences);
+        Assert.Equal(5, await _eventRepository.CountAsync(q => q.Stack(target.Id), o => o.ImmediateConsistency()));
     }
 
     [Theory]
@@ -839,9 +957,9 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
 
     /// <summary>
     /// Creates a job that calls <paramref name="shouldRejectAsync"/> with the path of each request before Elasticsearch gets it.
-    /// With <paramref name="slowMove"/>, Elasticsearch moves one event per second.
+    /// Elasticsearch gets <paramref name="moveOptions"/> with the request that moves events.
     /// </summary>
-    private async Task<CleanupOrphanedDataJob> CreateJobAsync(Func<string, Task<bool>> shouldRejectAsync, bool slowMove = false)
+    private async Task<CleanupOrphanedDataJob> CreateJobAsync(Func<string, Task<bool>> shouldRejectAsync, string moveOptions = "")
     {
         var client = new HttpClient { BaseAddress = _elasticConfiguration.Client.ElasticsearchClientSettings.NodePool.Nodes.First().Uri };
         _disposables.Add(client);
@@ -855,9 +973,9 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
                 return;
             }
 
-            var query = context.Request.QueryString;
-            if (slowMove && context.Request.Path.Value!.EndsWith("/_update_by_query", StringComparison.Ordinal))
-                query = query.Add("scroll_size", "1").Add("requests_per_second", "1");
+            string query = context.Request.QueryString.ToString();
+            if (IsMove(context.Request.Path.Value!))
+                query += moveOptions;
 
             using var request = new HttpRequestMessage(new HttpMethod(context.Request.Method), $"{context.Request.Path}{query}") { Content = new StreamContent(context.Request.Body) };
             foreach (var header in context.Request.Headers.Where(h => h.Key.StartsWith("Content-", StringComparison.OrdinalIgnoreCase)))
@@ -909,14 +1027,16 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
             Log);
     }
 
+    private static bool IsMove(string path) => path.EndsWith("/_update_by_query", StringComparison.Ordinal);
+
     // The time limit turns an endless retry of the same duplicate into a failure.
-    private Task FixDuplicateStacksAsync() => _job.FixDuplicateStacks(new JobContext(TestCancellationToken)).WaitAsync(TimeSpan.FromSeconds(30), TestCancellationToken);
+    private Task FixDuplicateStacksAsync(CleanupOrphanedDataJob? job = null) => (job ?? _job).FixDuplicateStacks(new JobContext(TestCancellationToken)).WaitAsync(TimeSpan.FromSeconds(30), TestCancellationToken);
 
     private async Task<Stack> AddValidEventsAsync(int count)
     {
         var organization = await _organizationRepository.AddAsync(_organizationData.GenerateOrganization(_billingManager, _plans, id: TestConstants.OrganizationId), o => o.ImmediateConsistency());
         var project = await _projectRepository.AddAsync(_projectData.GenerateProject(id: TestConstants.ProjectId, organizationId: organization.Id), o => o.ImmediateConsistency());
-        var stack = await _stackRepository.AddAsync(_stackData.GenerateStack(id: TestConstants.StackId, organizationId: organization.Id, projectId: project.Id), o => o.ImmediateConsistency());
+        var stack = await _stackRepository.AddAsync(_stackData.GenerateStack(id: TestConstants.StackId, organizationId: organization.Id, projectId: project.Id, totalOccurrences: count), o => o.ImmediateConsistency());
         await _eventRepository.AddAsync(_eventData.GenerateEvents(count, organization.Id, project.Id, stack.Id), o => o.ImmediateConsistency());
 
         return stack;
@@ -943,7 +1063,7 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
     private async Task<(Stack Target, Stack Duplicate)> AddDuplicateStacksAsync(int duplicateEvents = 1, int targetEvents = 2)
     {
         var duplicate = await AddValidEventsAsync(duplicateEvents);
-        var target = await _stackRepository.AddAsync(_stackData.GenerateStack(generateId: true, organizationId: duplicate.OrganizationId, projectId: duplicate.ProjectId, signatureHash: duplicate.SignatureHash), o => o.ImmediateConsistency());
+        var target = await _stackRepository.AddAsync(_stackData.GenerateStack(generateId: true, organizationId: duplicate.OrganizationId, projectId: duplicate.ProjectId, totalOccurrences: targetEvents, signatureHash: duplicate.SignatureHash), o => o.ImmediateConsistency());
         await _eventRepository.AddAsync(_eventData.GenerateEvents(targetEvents, target.OrganizationId, target.ProjectId, target.Id), o => o.ImmediateConsistency());
 
         return (target, duplicate);
