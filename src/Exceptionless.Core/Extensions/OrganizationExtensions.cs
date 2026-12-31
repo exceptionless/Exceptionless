@@ -60,9 +60,14 @@ public static class OrganizationExtensions
         if (apiThrottleLimit == Int32.MaxValue)
             return false;
 
-        string cacheKey = String.Concat("api", ":", organizationId, ":", timeProvider.GetUtcNow().UtcDateTime.Floor(TimeSpan.FromMinutes(15)).Ticks);
+        string cacheKey = GetRequestLimitCacheKey(organizationId, timeProvider);
         var limit = await cacheClient.GetAsync<long>(cacheKey);
         return limit.HasValue && limit.Value >= apiThrottleLimit;
+    }
+
+    internal static string GetRequestLimitCacheKey(string organizationId, TimeProvider timeProvider)
+    {
+        return String.Concat("api", ":", organizationId, ":", timeProvider.GetUtcNow().UtcDateTime.Floor(TimeSpan.FromMinutes(15)).Ticks);
     }
 
     public static int GetMaxEventsPerMonthWithBonus(this Organization organization, TimeProvider timeProvider)
