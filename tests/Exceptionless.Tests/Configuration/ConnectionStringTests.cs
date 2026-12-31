@@ -31,6 +31,7 @@ public class ConnectionStringTests(ITestOutputHelper output) : TestWithLoggingBa
         { "Cache", "provider=redis", "Redis", "localhost:6379,password=a;b@c%d=e", "redis", "localhost:6379,password=a;b@c%d=e" },
         { "Cache", "provider=redis", "Redis", "localhost:6379,password=\"a;b\"", "redis", "localhost:6379,password=a;b" },
         { "Cache", "provider=redis", "Redis", "localhost:6379,password=a;server=b", "redis", "localhost:6379,password=a;server=b" },
+        { "Cache", "provider=redis", "Redis", "localhost:6379,password==a,ssl=true", "redis", "localhost:6379,password=a,ssl=true" },
         { "Cache", "provider=redis;", "Redis", Redis, "redis", Redis },
         { "Cache", "provider=Redis", "Redis", Redis, "Redis", Redis },
         { "Cache", $"provider=redis;{Redis}", null, null, "redis", Redis },
@@ -45,6 +46,7 @@ public class ConnectionStringTests(ITestOutputHelper output) : TestWithLoggingBa
         { "MessageBus", "provider=rabbitmq", "RabbitMQ", RabbitMQ, "rabbitmq", RabbitMQ },
         { "MessageBus", "provider=rabbitmq", "RabbitMQ", "amqp://localhost?heartbeat=10#fragment", "rabbitmq", "amqp://localhost?heartbeat=10#fragment" },
         { "MessageBus", $"provider=rabbitmq;{RabbitMQ}", null, null, "rabbitmq", RabbitMQ },
+        { "MessageBus", "provider=rabbitmq", "RabbitMQ", "amqp://user:p==ss@localhost?heartbeat=10", "rabbitmq", "amqp://user:p=ss@localhost?heartbeat=10" },
         { "Queue", null, null, null, null, null },
         { "Queue", null, "Redis", Redis, "redis", Redis },
         { "Queue", "provider=redis", "Redis", Redis, "redis", Redis },
@@ -157,13 +159,17 @@ public class ConnectionStringTests(ITestOutputHelper output) : TestWithLoggingBa
     private ServiceProvider CreateServiceProvider(Dictionary<string, string?> settings)
     {
         settings["BaseURL"] = "http://localhost";
-        var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
+        return CreateServiceProvider(new ConfigurationBuilder().AddInMemoryCollection(settings).Build(), Log);
+    }
+
+    internal static ServiceProvider CreateServiceProvider(IConfiguration configuration, ILoggerFactory loggerFactory)
+    {
         var options = AppOptions.ReadFromConfiguration(configuration);
 
         var services = new ServiceCollection();
-        services.AddSingleton<ILoggerFactory>(Log);
+        services.AddSingleton<ILoggerFactory>(loggerFactory);
         services.AddSingleton(typeof(ILogger<>), typeof(Logger<>));
-        services.AddSingleton<IConfiguration>(configuration);
+        services.AddSingleton(configuration);
         services.AddAppOptions(options);
         Core.Bootstrapper.RegisterServices(services, options);
         Insulation.Bootstrapper.RegisterServices(services, options, runMaintenanceTasks: false);
