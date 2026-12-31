@@ -1,9 +1,11 @@
+using Elastic.Clients.Elasticsearch;
 using Exceptionless.Core.Authorization;
 using Exceptionless.Core.Messaging.Models;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Repositories.Configuration;
 using Exceptionless.Core.Validation;
 using Foundatio.Repositories;
+using Foundatio.Repositories.Elasticsearch.Extensions;
 using Foundatio.Repositories.Models;
 using Token = Exceptionless.Core.Models.Token;
 
@@ -19,13 +21,22 @@ public class TokenRepository : RepositoryOwnedByOrganizationAndProject<Token>, I
 
     public async Task<Token?> GetCachedAsync(string id)
     {
-        // GetByIdAsync caches that a token does not exist but ignores that entry, so it would ask Elasticsearch every time.
+        // GetByIdAsync ignores a cached answer that a token does not exist, so it would ask Elasticsearch every time.
+        // The result is used to sign in, so never return the token of an entry with another id.
         var cachedHits = await GetCachedFindHit(new CommandOptions().CacheKey(id));
         var cachedHit = cachedHits?.FirstOrDefault(h => String.Equals(h.Id, id, StringComparison.Ordinal));
         if (cachedHit is not null)
             return cachedHit.Document;
 
-        return await GetByIdAsync(id, o => o.Cache());
+        var response = await _client.GetAsync<Token>(new GetRequest(ElasticIndex.GetIndex(id), id));
+        _logger.LogRequest(response);
+
+        // Only an answer from the index repeats the id. Without it, for example when the index is missing, the token may exist, so cache nothing.
+        if (!String.Equals(response.Id, id, StringComparison.Ordinal))
+            return await GetByIdAsync(id);
+
+        await AddDocumentsToCacheAsync(response.ToFindHit(), ConfigureOptions(null), isDirtyRead: false);
+        return response.Source;
     }
 
     public Task<FindResults<Token>> GetByTypeAndUserIdAsync(TokenType type, string userId, CommandOptionsDescriptor<Token>? options = null)
