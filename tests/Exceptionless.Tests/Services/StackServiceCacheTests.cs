@@ -115,9 +115,10 @@ public sealed class StackServiceCacheTests : TestWithServices
         var service = new StackService(repository.Object, cache, TimeProvider, Log);
 
         // Act
-        await Assert.ThrowsAsync<InvalidOperationException>(() => service.IncrementStackUsageAsync(TestConstants.OrganizationId, TestConstants.ProjectId, TestConstants.StackId, utcNow, utcNow, 1));
+        var exception = await Record.ExceptionAsync(() => service.IncrementStackUsageAsync(TestConstants.OrganizationId, TestConstants.ProjectId, TestConstants.StackId, utcNow, utcNow, 1));
 
         // Assert
+        Assert.IsType<InvalidOperationException>(exception);
         Assert.Equal(1, await _cache.GetAsync<long>(StackService.GetStackOccurrenceCountCacheKey(TestConstants.StackId), 0));
         var pendingStacks = await _cache.GetListAsync<StackUsageKey>(StackService.GetStackOccurrenceSetCacheKey());
         Assert.Equal(TestConstants.StackId, Assert.Single(pendingStacks.Value!).StackId);
