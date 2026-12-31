@@ -51,7 +51,7 @@ function deleteEvent(id: number) {
     events = events.filter((event) => event.id !== id);
 }
 
-/** Answers with a page of the organization's events that are newer than the cursor, newest first. */
+/** Answers with a page of the organization's events, newest first: the ones closest to the cursor, or the latest without one. */
 async function fetchEvents(input: Request | string | URL): Promise<Response> {
     const { pathname, searchParams } = new URL(input instanceof Request ? input.url : input);
     requests.push(pathname);
@@ -63,10 +63,11 @@ async function fetchEvents(input: Request | string | URL): Promise<Response> {
     }
 
     const before = Number(searchParams.get('before') ?? 0);
+    const limit = Number(searchParams.get('limit'));
     const result = events
         .filter((event) => pathname.includes(`/${event.organizationId}/`) && event.id > before)
         .reverse()
-        .slice(0, Number(searchParams.get('limit')));
+        .slice(...(before ? [-limit] : [0, limit]));
 
     // The data is as old as the request, even when the test holds the response.
     const held = nextResponse;
@@ -148,6 +149,22 @@ describe('Stream page', () => {
         expect(rows()).toEqual(['event-1', 'event-2', 'event-3']);
     });
 
+    it('shows the latest events when more arrive than fit on the page', async () => {
+        // Arrange
+        shallowRouting.reset('/stream?limit=2');
+        await renderPage();
+        for (const id of [3, 4, 5, 6, 7]) {
+            addEvent(id);
+        }
+
+        // Act
+        await notify(ChangeType.Added, 7);
+        await settle(NOTIFICATION_DELAY);
+
+        // Assert
+        expect(rows()).toEqual(['event-6', 'event-7']);
+    });
+
     it("ignores another organization's notifications", async () => {
         // Arrange
         await renderPage();
@@ -176,6 +193,36 @@ describe('Stream page', () => {
         // Assert
         expect(rows()).toEqual(['event-2']);
         expect(requests).toEqual([]);
+    });
+
+    it('keeps a deleted event out after a new event arrives', async () => {
+        // Arrange
+        await renderPage();
+        deleteEvent(1);
+        await notify(ChangeType.Removed, 1);
+        addEvent(3);
+
+        // Act
+        await notify(ChangeType.Added, 3);
+        await settle(NOTIFICATION_DELAY);
+
+        // Assert
+        expect(rows()).toEqual(['event-2', 'event-3']);
+    });
+
+    it('keeps an event deleted while paused out after it resumes', async () => {
+        // Arrange
+        await renderPage();
+        await clickToggle('Pause');
+        deleteEvent(1);
+        await notify(ChangeType.Removed, 1);
+        addEvent(3);
+
+        // Act
+        await clickToggle('Resume');
+
+        // Assert
+        expect(rows()).toEqual(['event-2', 'event-3']);
     });
 
     it('keeps its rows when an event it does not show is deleted', async () => {
