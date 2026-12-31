@@ -3,11 +3,14 @@ using Exceptionless.Core.Authorization;
 using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Repositories;
+using Exceptionless.Core.Repositories.Configuration;
 using Exceptionless.Core.Utility;
 using Exceptionless.Tests.Extensions;
+using Exceptionless.Tests.Utility;
 using Exceptionless.Web.Models;
 using FluentRest;
 using Foundatio.Repositories;
+using Foundatio.Repositories.Elasticsearch.Extensions;
 using Microsoft.AspNetCore.Mvc;
 using Xunit;
 
@@ -1100,6 +1103,58 @@ public sealed class TokenEndpointTests : IntegrationTestsBase
         // Act
         var configuration = await SendRequestAsAsync<ClientConfiguration>(r => r
             .BearerToken(id)
+            .AppendPaths("projects", "config")
+            .StatusCodeShouldBeOk());
+
+        // Assert
+        Assert.NotNull(configuration);
+    }
+
+    [Fact]
+    public async Task GetProjectConfigAsync_TokenIsRelativePath_ReturnsUnauthorized()
+    {
+        // Arrange
+        const string token = ".."; // Changes the path of the Elasticsearch request, so the answer is not about a token.
+
+        // Act
+        var response = await SendRequestAsync(r => r
+            .BearerToken(token)
+            .AppendPaths("projects", "config")
+            .StatusCodeShouldBeUnauthorized());
+
+        // Assert
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetProjectConfigAsync_TokenUsedWhileIndexIsMissing_AcceptsTokenWhenIndexIsBack()
+    {
+        // Arrange
+        var tokenData = GetService<TokenData>();
+        var token = tokenData.GenerateToken(generateId: true, organizationId: SampleDataService.TEST_ORG_ID, projectId: SampleDataService.TEST_PROJECT_ID);
+        token.Scopes.Add(AuthorizationRoles.Client);
+        await _tokenRepository.AddAsync(token);
+        var elasticConfiguration = GetService<ExceptionlessElasticConfiguration>();
+        var tokenIndex = elasticConfiguration.Tokens;
+        var aliasRemoved = await elasticConfiguration.Client.Indices.DeleteAliasAsync(tokenIndex.VersionedName, tokenIndex.Name, TestCancellationToken);
+        _logger.LogRequest(aliasRemoved);
+        try
+        {
+            await SendRequestAsync(r => r
+                .BearerToken(token.Id)
+                .AppendPaths("projects", "config")
+                .StatusCodeShouldBeUnauthorized());
+            await _tokenRepository.GetByIdAsync(token.Id, o => o.Cache()); // Other code also caches that the token does not exist.
+        }
+        finally
+        {
+            var aliasRestored = await elasticConfiguration.Client.Indices.PutAliasAsync(tokenIndex.VersionedName, tokenIndex.Name, CancellationToken.None);
+            _logger.LogRequest(aliasRestored);
+        }
+
+        // Act
+        var configuration = await SendRequestAsAsync<ClientConfiguration>(r => r
+            .BearerToken(token.Id)
             .AppendPaths("projects", "config")
             .StatusCodeShouldBeOk());
 

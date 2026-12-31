@@ -2,8 +2,13 @@ using Exceptionless.Core.Authorization;
 using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Repositories;
+using Exceptionless.Core.Repositories.Configuration;
 using Exceptionless.Tests.Utility;
+using Foundatio.Caching;
 using Foundatio.Repositories;
+using Foundatio.Repositories.Elasticsearch.Extensions;
+using Foundatio.Repositories.Exceptions;
+using Foundatio.Repositories.Models;
 using Xunit;
 using Token = Exceptionless.Core.Models.Token;
 
@@ -11,11 +16,140 @@ namespace Exceptionless.Tests.Repositories;
 
 public sealed class TokenRepositoryTests : IntegrationTestsBase
 {
+    private readonly InMemoryCacheClient _cache;
     private readonly ITokenRepository _repository;
+    private readonly TokenData _tokenData;
 
     public TokenRepositoryTests(ITestOutputHelper output, AppWebHostFactory factory) : base(output, factory)
     {
+        _cache = (InMemoryCacheClient)GetService<ICacheClient>();
         _repository = GetService<ITokenRepository>();
+        _tokenData = GetService<TokenData>();
+    }
+
+    [Fact]
+    public async Task GetCachedAsync_UnknownTokenIsCached_DoesNotLoadAgain()
+    {
+        // Arrange
+        string id = StringExtensions.GetNewToken();
+        await _repository.GetCachedAsync(id);
+        long writes = _cache.Writes;
+
+        // Act
+        var token = await _repository.GetCachedAsync(id);
+
+        // Assert
+        Assert.Null(token);
+        Assert.Equal(writes, _cache.Writes);
+    }
+
+    [Fact]
+    public async Task GetCachedAsync_FiveMinutesAfterFirstLookup_LoadsAgain()
+    {
+        // Arrange
+        string id = StringExtensions.GetNewToken();
+        await _repository.GetCachedAsync(id);
+        TimeProvider.Advance(TimeSpan.FromMinutes(4));
+        await _repository.GetCachedAsync(id);
+        TimeProvider.Advance(TimeSpan.FromMinutes(2));
+        long writes = _cache.Writes;
+
+        // Act
+        var token = await _repository.GetCachedAsync(id);
+
+        // Assert
+        Assert.Null(token);
+        Assert.True(_cache.Writes > writes);
+    }
+
+    [Fact]
+    public async Task GetCachedAsync_ElasticsearchFails_ThrowsAndCachesNothing()
+    {
+        // Arrange
+        var token = await AddTokenAsync();
+        var elasticConfiguration = GetService<ExceptionlessElasticConfiguration>();
+        string otherIndex = elasticConfiguration.WebHooks.VersionedName;
+        long writes = _cache.Writes;
+        // Elasticsearch rejects a lookup by id when the alias has two indexes.
+        var aliasAdded = await elasticConfiguration.Client.Indices.PutAliasAsync(otherIndex, elasticConfiguration.Tokens.Name, TestCancellationToken);
+        _logger.LogRequest(aliasAdded);
+
+        // Act
+        Exception? exception;
+        try
+        {
+            exception = await Record.ExceptionAsync(async () => { await _repository.GetCachedAsync(token.Id); });
+        }
+        finally
+        {
+            var aliasRemoved = await elasticConfiguration.Client.Indices.DeleteAliasAsync(otherIndex, elasticConfiguration.Tokens.Name, CancellationToken.None);
+            _logger.LogRequest(aliasRemoved);
+        }
+
+        // Assert
+        Assert.IsType<DocumentException>(exception);
+        Assert.Equal(writes, _cache.Writes);
+    }
+
+    [Fact]
+    public async Task GetCachedAsync_CacheEntryHoldsOtherToken_ReturnsNull()
+    {
+        // Arrange
+        var otherToken = await AddTokenAsync();
+        string id = StringExtensions.GetNewToken();
+        await _repository.FindOneAsync(q => q.Id(otherToken.Id), o => o.Cache(id));
+
+        // Act
+        var token = await _repository.GetCachedAsync(id);
+
+        // Assert
+        Assert.Null(token);
+    }
+
+    [Fact]
+    public async Task GetCachedAsync_CachedTokenIsRemoved_ReturnsNull()
+    {
+        // Arrange
+        var token = await AddTokenAsync();
+        await _repository.GetCachedAsync(token.Id);
+        await _repository.RemoveAsync(token.Id);
+
+        // Act
+        var removedToken = await _repository.GetCachedAsync(token.Id);
+
+        // Assert
+        Assert.Null(removedToken);
+    }
+
+    [Fact]
+    public async Task GetCachedAsync_TokensOfProjectAreRemoved_ReturnsNull()
+    {
+        // Arrange
+        var token = await AddTokenAsync();
+        await _repository.GetCachedAsync(token.Id);
+        await _repository.RemoveAllByProjectIdAsync(token.OrganizationId, token.ProjectId);
+
+        // Act
+        var removedToken = await _repository.GetCachedAsync(token.Id);
+
+        // Assert
+        Assert.Null(removedToken);
+    }
+
+    [Fact]
+    public async Task GetCachedAsync_SuspendedTokensOfOrganizationAreEnabledAgain_ReturnsEnabledToken()
+    {
+        // Arrange
+        var token = await AddTokenAsync(isSuspended: true);
+        await _repository.GetCachedAsync(token.Id);
+        await _repository.PatchAllAsync(q => q.Organization(token.OrganizationId), new PartialPatch(new { is_suspended = false }));
+
+        // Act
+        var enabledToken = await _repository.GetCachedAsync(token.Id);
+
+        // Assert
+        Assert.NotNull(enabledToken);
+        Assert.False(enabledToken.IsSuspended);
     }
 
     [Fact]
@@ -160,5 +294,12 @@ public sealed class TokenRepositoryTests : IntegrationTestsBase
 
         var token = Assert.Single(results.Documents);
         Assert.Empty(token.Scopes);
+    }
+
+    private Task<Token> AddTokenAsync(bool isSuspended = false)
+    {
+        var token = _tokenData.GenerateToken(generateId: true, organizationId: TestConstants.OrganizationId, projectId: TestConstants.ProjectId);
+        token.IsSuspended = isSuspended;
+        return _repository.AddAsync(token, o => o.ImmediateConsistency());
     }
 }

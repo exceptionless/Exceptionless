@@ -104,7 +104,7 @@ public class ApiKeyAuthenticationHandler : AuthenticationHandler<ApiKeyAuthentic
         if (isAuthorizationHeaderToken && scheme == BearerScheme && (IsMcpRequest() || OAuthService.IsOAuthTokenFormat(token)))
             return await AuthenticateOAuthBearerAsync(token);
 
-        var tokenRecord = await GetTokenRecordAsync(token);
+        var tokenRecord = await _tokenRepository.GetCachedAsync(token);
         if (tokenRecord is null)
         {
             Logger.LogInformation("Token for {Path} not found", Request.Path);
@@ -266,11 +266,6 @@ public class ApiKeyAuthenticationHandler : AuthenticationHandler<ApiKeyAuthentic
         }
 
         return AuthenticateResult.Success(CreateOAuthUserAuthenticationTicket(user, tokenRecord, activeOAuthOrganizationIds));
-    }
-
-    private Task<Token?> GetTokenRecordAsync(string token)
-    {
-        return _tokenRepository.GetByIdAsync(token, o => o.Cache());
     }
 
     private async Task<OAuthToken?> GetOAuthTokenRecordAsync(string token)
