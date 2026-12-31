@@ -1,5 +1,5 @@
 <script lang="ts">
-    import type { StockFeatures, Table } from '@tanstack/svelte-table';
+    import type { ColumnVisibilityState, StockFeatures, Table } from '@tanstack/svelte-table';
 
     import { page } from '$app/state';
     import { QueryClient, setQueryClientContext } from '@tanstack/svelte-query';
@@ -27,8 +27,14 @@
 
     const queryParams: SavedViewQueryParams = $state({
         filter: 'level:error',
-        saved: page.url.searchParams.get('saved')
+        saved: page.url.searchParams.get('saved'),
+        update: (values, options) => {
+            Object.assign(queryParams, values);
+            queryParamsHistory = options?.history;
+        }
     });
+    let queryParamsHistory = $state<'push' | 'replace'>();
+    let columnVisibility = $state<ColumnVisibilityState>({});
     let showChart = $state(true);
     let showStats = $state(true);
     const savedViewsState = useSavedViews({
@@ -36,9 +42,12 @@
             return baseHref;
         },
         filterCacheKey: (filter) => filter ?? '',
+        getAvailableColumnIds: () => ['user'],
+        getColumnVisibility: () => columnVisibility,
         getShowChart: () => showChart,
         getShowStats: () => showStats,
         queryParams,
+        setColumnVisibility: (visibility) => (columnVisibility = visibility),
         setShowChart: (show) => (showChart = show),
         setShowStats: (show) => (showStats = show),
         get slug() {
@@ -74,4 +83,6 @@
 </Tooltip.Provider>
 <output aria-label="Open view">{savedViewsState.activeSavedView?.name ?? 'None'}</output>
 <output aria-label="Panels">{showChart ? 'Chart' : 'No chart'}, {showStats ? 'stats' : 'no stats'}</output>
+<output aria-label="User column">{columnVisibility.user === false ? 'Hidden' : 'Visible'}</output>
+<output aria-label="Query parameters history">{queryParamsHistory ?? 'default'}</output>
 <output aria-label="Query parameters">{JSON.stringify(queryParams)}</output>
