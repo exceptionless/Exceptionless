@@ -15,6 +15,7 @@
     import { Button } from '#comp/ui/button/index.ts';
     import { slackOAuthLogin } from '#features/auth/index.svelte.ts';
     import { showBillingDialogOnUpgradeProblem, showUpgradeDialog } from '#features/billing/index.ts';
+    import { getOrganizationQuery } from '#features/organizations/api.svelte.ts';
     import { organization } from '#features/organizations/context.svelte.ts';
     import {
         deleteSlack,
@@ -44,6 +45,17 @@
             }
         }
     });
+
+    const organizationQuery = getOrganizationQuery({
+        route: {
+            get id() {
+                return projectQuery.data?.organization_id;
+            }
+        }
+    });
+
+    // Plan changes refresh the organization, but not the project.
+    const hasPremiumFeatures = $derived(!organizationQuery.isSuccess || !!organizationQuery.data?.has_premium_features);
 
     const isSlackEnabled = !!PUBLIC_SLACK_APPID;
     const hasSlackIntegration = $derived(projectQuery.data?.has_slack_integration ?? false);
@@ -227,7 +239,7 @@
 
             {#if hasSlackIntegration}
                 <IntegrationNotificationSettingsForm
-                    hasPremiumFeatures={projectQuery.data?.has_premium_features}
+                    {hasPremiumFeatures}
                     save={updateSlackNotificationSettings}
                     settings={slackNotificationSettingsQuery.data}
                     upgrade={upgradeForSlack}
