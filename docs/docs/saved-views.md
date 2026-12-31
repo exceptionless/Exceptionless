@@ -93,6 +93,9 @@ Open **View** > **Manage Columns...** to open the **Column Picker**:
 
 - **Selected Columns** are the columns in the table. Drag them, or use **Move up** and **Move down**, to reorder them.
   Check **Wrap** to wrap long text instead of cutting it off.
+- Date columns have a format list. **Relative** shows times like `3 hours ago`. **Auto** shows relative time for the
+  first 30 minutes, then the date and time. **Date & time** and **Full** always show the date, and **Full** adds the
+  year and seconds. Dates follow your browser's language, and hovering over one shows the full time with its time zone.
 - Pick one column to fill the remaining table width, or **None** to keep every column at a fixed width.
 - **Available Columns** lists the columns you can add. Search them and select one to add it.
 - **Reset to default** restores the page's default columns.

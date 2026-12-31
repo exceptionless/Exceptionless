@@ -640,11 +640,13 @@ public class UsageService : IAssistantUsageRecorder
         var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
 
         await _cache.IncrementAsync(GetBucketBlockedCacheKey(utcNow, organizationId), eventCount, TimeSpan.FromHours(8));
-        await _cache.IncrementAsync(GetBucketBlockedCacheKey(utcNow, organizationId, projectId), eventCount, TimeSpan.FromHours(8));
-
         await _cache.ListAddAsync(GetOrganizationSetKey(utcNow), organizationId, TimeSpan.FromHours(8));
-        if (projectId is not null)
+
+        if (!String.IsNullOrEmpty(projectId))
+        {
+            await _cache.IncrementAsync(GetBucketBlockedCacheKey(utcNow, organizationId, projectId), eventCount, TimeSpan.FromHours(8));
             await _cache.ListAddAsync(GetProjectSetKey(utcNow), projectId, TimeSpan.FromHours(8));
+        }
 
         AppDiagnostics.EventsBlocked.Add(eventCount);
     }
@@ -672,11 +674,13 @@ public class UsageService : IAssistantUsageRecorder
         var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
 
         await _cache.IncrementAsync(GetBucketTooBigCacheKey(utcNow, organizationId), 1, TimeSpan.FromHours(8));
-        await _cache.IncrementAsync(GetBucketTooBigCacheKey(utcNow, organizationId, projectId), 1, TimeSpan.FromHours(8));
-
         await _cache.ListAddAsync(GetOrganizationSetKey(utcNow), organizationId, TimeSpan.FromHours(8));
-        if (projectId is not null)
+
+        if (!String.IsNullOrEmpty(projectId))
+        {
+            await _cache.IncrementAsync(GetBucketTooBigCacheKey(utcNow, organizationId, projectId), 1, TimeSpan.FromHours(8));
             await _cache.ListAddAsync(GetProjectSetKey(utcNow), projectId, TimeSpan.FromHours(8));
+        }
 
         AppDiagnostics.PostTooBig.Add(1);
     }

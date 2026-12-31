@@ -16,7 +16,6 @@ using Exceptionless.Web.Mcp;
 using Foundatio.Caching;
 using Foundatio.Lock;
 using Foundatio.Repositories;
-using Foundatio.Serializer;
 using Microsoft.Extensions.Time.Testing;
 using Moq;
 using Xunit;

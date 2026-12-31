@@ -1,4 +1,5 @@
 using System.Reflection;
+using Exceptionless.Core.Billing;
 using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Models.Data;
@@ -71,6 +72,28 @@ public sealed class EnvironmentManagementPipelineTests : IntegrationTestsBase
         Assert.True(notifications[0].IsNew);
         Assert.Equal(1, (await _webHookQueue.GetQueueStatsAsync()).Enqueued);
         Assert.Empty((await _projectRepository.GetByIdAsync(project.Id))!.Environments);
+    }
+
+    [Fact]
+    public async Task RunAsync_AfterDowngradeToFreePlan_QueuesNoNotificationsOrWebHooks()
+    {
+        // Arrange
+        await AddWebHookAsync();
+        var project = await ConfigureProjectAsync(p => p.AddDefaultNotificationSettings(Project.NotificationIntegrations.Slack));
+        var plans = GetService<BillingPlans>();
+        var billingManager = GetService<BillingManager>();
+        var organization = await GetOrganizationAsync();
+        billingManager.ApplyBillingPlan(organization, plans.FreePlan);
+        await _organizationRepository.SaveAsync(organization, o => o.ImmediateConsistency().Cache());
+
+        // Act
+        var context = await RunAsync(project, "production", critical: true);
+
+        // Assert
+        Assert.True(context.IsProcessed);
+        Assert.True(context.IsNew);
+        Assert.Empty(await DequeueNotificationsAsync());
+        Assert.Equal(0, (await _webHookQueue.GetQueueStatsAsync()).Enqueued);
     }
 
     [Fact]
@@ -285,9 +308,10 @@ public sealed class EnvironmentManagementPipelineTests : IntegrationTestsBase
     {
         protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
         {
-            return String.Equals(targetMethod!.Name, nameof(IQueue<EventNotification>.EnqueueAsync), StringComparison.Ordinal)
-                ? Task.FromException<string>(new InvalidOperationException("The queue is unavailable."))
-                : throw new NotSupportedException(targetMethod.Name);
+            if (!String.Equals(targetMethod!.Name, nameof(IQueue<EventNotification>.EnqueueAsync), StringComparison.Ordinal))
+                throw new NotSupportedException(targetMethod.Name);
+
+            return Task.FromException<string>(new InvalidOperationException("The queue is unavailable."));
         }
     }
 

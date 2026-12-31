@@ -138,6 +138,20 @@ await _tokenRepository.PatchAllAsync(
     o => o.ImmediateConsistency());
 ```
 
+## Caching
+
+These facts are from the source of `ElasticReadOnlyRepositoryBase`. Check them again after an upgrade.
+
+- `FindOneAsync` with `o.Cache(cacheKey)` caches its result for `DefaultCacheExpiration` (5 minutes), **also when it finds nothing**. Until then no search runs, even when the document is searchable after a second. Derive a related lifetime from `DefaultCacheExpiration` instead of writing a number.
+- A get by ID reads a new document at once. A search finds it only after the index refreshes.
+- `GetByIdAsync` and `GetByIdsAsync` do not return a soft-deleted document, but they pass it to `AddDocumentsToCacheAsync` first. An override that caches by another key must skip deleted documents, because `FindOneAsync` returns a cached document without checking it.
+- `PatchAllAsync` with a `PartialPatch` or `ScriptPatch` clears the cache by ID only, so an `InvalidateCacheAsync` override for custom keys does not run. Clear those keys yourself.
+- `Cache` already adds the entity name to each key. Use `GetCachedFindHit(options)` to read a cached result.
+
+## Field Names
+
+Use `InferField(d => d.Property)` for a field in an aggregation or a raw request, not a string.
+
 ## Anti-Patterns
 
 Avoid these in normal repository/query work:
