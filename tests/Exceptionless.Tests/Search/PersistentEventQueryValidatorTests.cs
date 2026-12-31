@@ -52,6 +52,7 @@ public sealed class PersistentEventQueryValidatorTests : TestWithServices
     [InlineData("project:404", "project:404", true, false)]
     [InlineData("stack:404", "stack:404", true, false)]
     [InlineData("ref.session:12345678", "idx.session-r:12345678", true, true)]
+    [InlineData("ref.parent:12345678", "idx.parent-r:12345678", true, true)]
     [InlineData("status:open", "status:open", true, false)]
     public async Task CanProcessQueryAsync(string query, string expected, bool isValid, bool usesPremiumFeatures)
     {
@@ -140,6 +141,28 @@ public sealed class PersistentEventQueryValidatorTests : TestWithServices
         Assert.Equal(isValid, info.IsValid);
         if (isValid)
             Assert.Equal(usesPremiumFeatures, info.UsesPremiumFeatures);
+    }
+
+    [Theory]
+    [InlineData("cardinality:source cardinality:tags cardinality:type", null)]
+    [InlineData("cardinality:source cardinality:tags cardinality:type cardinality:level", "Cardinality aggregation count exceeded")]
+    [InlineData("terms:source terms:tags terms:type", null)]
+    [InlineData("terms:source terms:tags terms:type terms:level", "Terms aggregation count exceeded")]
+    [InlineData("min:date max:date min:value max:value avg:value sum:value min:count max:count avg:count sum:count", null)]
+    [InlineData("min:date max:date min:value max:value avg:value sum:value min:count max:count avg:count sum:count cardinality:type", "Aggregation count exceeded")]
+    [InlineData("date:(date date:(date date:(date date:(date date:(date avg:value)))))", null)]
+    [InlineData("date:(date date:(date date:(date date:(date date:(date date:(date avg:value))))))", "Aggregation max depth exceeded")]
+    public async Task ValidateAggregationsAsync_WithAggregationLimits_RejectsOnlyAboveTheLimit(string aggregations, string? expectedMessage)
+    {
+        // Arrange
+        bool isValid = expectedMessage is null;
+
+        // Act
+        var result = await _validator.ValidateAggregationsAsync(aggregations);
+
+        // Assert
+        Assert.Equal(isValid, result.IsValid);
+        Assert.Equal(expectedMessage, result.Message);
     }
 
     [Theory]
