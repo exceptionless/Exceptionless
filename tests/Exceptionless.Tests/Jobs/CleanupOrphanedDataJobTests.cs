@@ -427,10 +427,11 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
     {
         // Arrange - A reindex writes a failure record to a separate "-error" index for each document it could not copy. The record has the ID
         // of that document, so the job must not take it for a live organization and keep the orphaned events. The test creates that index here.
-        await _eventRepository.AddAsync(_eventData.GenerateEvents(3, TestConstants.OrganizationId2, TestConstants.ProjectId, TestConstants.StackId), o => o.ImmediateConsistency());
+        string organizationId = ObjectId.GenerateNewId().ToString();
+        await _eventRepository.AddAsync(_eventData.GenerateEvents(3, organizationId, TestConstants.ProjectId, TestConstants.StackId), o => o.ImmediateConsistency());
         var client = _elasticConfiguration.Client;
         string errorIndex = $"{_elasticConfiguration.Organizations.VersionedName}-error";
-        var indexResponse = await client.IndexAsync(new { Status = 403 }, i => i.Index(errorIndex).Id(TestConstants.OrganizationId2), TestCancellationToken);
+        var indexResponse = await client.IndexAsync(new { Status = 403 }, i => i.Index(errorIndex).Id(organizationId), TestCancellationToken);
         _logger.LogRequest(indexResponse);
         Assert.True(indexResponse.IsValidResponse);
 
@@ -922,6 +923,48 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
         // Assert
         Assert.Equal(3, await _eventRepository.CountAsync(o => o.IncludeSoftDeletes().ImmediateConsistency()));
         Assert.IsType<DocumentException>(exception);
+    }
+
+    [Theory]
+    [InlineData(nameof(Organization), 1, null, true)]
+    [InlineData(nameof(Organization), 1, 1440, false)]
+    [InlineData(nameof(Project), 1, null, true)]
+    [InlineData(nameof(Project), 1, 1440, false)]
+    [InlineData(nameof(Stack), 10, null, false)]
+    [InlineData(nameof(Stack), 11, null, true)]
+    [InlineData(nameof(Stack), 11, 30, true)]
+    [InlineData(nameof(Stack), 11, 1440, false)]
+    public async Task RunAsync_ParentsOlderThanTheIndexMissing_StopsUnlessAnOlderOneIsLeft(string parentType, int missingParents, int? minutesLeftParentIsOlder, bool stops)
+    {
+        // Arrange - The index has one parent with one event. The missing ones were created 30 minutes before the index
+        var settings = await _elasticConfiguration.Client.Indices.GetSettingsAsync(r => r.Indices(GetParentIndex(parentType).Name), TestCancellationToken);
+        _logger.LogRequest(settings);
+        var indexSettings = settings.Settings.Values.Single().Settings!;
+        var indexCreatedUtc = (indexSettings.Index ?? indexSettings).CreationDate!.Value.UtcDateTime;
+        string leftId = (minutesLeftParentIsOlder is { } minutes ? ObjectId.GenerateNewId(indexCreatedUtc.SubtractMinutes(minutes)) : ObjectId.GenerateNewId()).ToString();
+        string organizationId = parentType is nameof(Organization) ? leftId : ObjectId.GenerateNewId().ToString();
+        string projectId = parentType is nameof(Project) ? leftId : ObjectId.GenerateNewId().ToString();
+        string stackId = parentType is nameof(Stack) ? leftId : ObjectId.GenerateNewId().ToString();
+        await _organizationRepository.AddAsync(_organizationData.GenerateOrganization(_billingManager, _plans, id: organizationId), o => o.ImmediateConsistency());
+        await _projectRepository.AddAsync(_projectData.GenerateProject(id: projectId, organizationId: organizationId), o => o.ImmediateConsistency());
+        await _stackRepository.AddAsync(_stackData.GenerateStack(id: stackId, organizationId: organizationId, projectId: projectId), o => o.ImmediateConsistency());
+        var events = _eventData.GenerateEvents(missingParents + 1, organizationId, projectId, stackId).ToList();
+        foreach (var orphanedEvent in events.Skip(1))
+        {
+            string missingId = ObjectId.GenerateNewId(indexCreatedUtc.SubtractMinutes(30)).ToString();
+            orphanedEvent.OrganizationId = parentType is nameof(Organization) ? missingId : organizationId;
+            orphanedEvent.ProjectId = parentType is nameof(Project) ? missingId : projectId;
+            orphanedEvent.StackId = parentType is nameof(Stack) ? missingId : stackId;
+        }
+
+        await _eventRepository.AddAsync(events, o => o.ImmediateConsistency());
+
+        // Act
+        var exception = await Record.ExceptionAsync(async () => await _job.RunAsync(TestCancellationToken));
+
+        // Assert
+        Assert.Equal(stops ? events.Count : 1, await _eventRepository.CountAsync(o => o.IncludeSoftDeletes().ImmediateConsistency()));
+        Assert.Equal(stops, exception is DocumentException);
     }
 
     [Fact]

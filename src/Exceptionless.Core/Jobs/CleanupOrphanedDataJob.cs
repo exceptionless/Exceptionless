@@ -6,6 +6,7 @@ using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Repositories;
 using Exceptionless.Core.Repositories.Configuration;
+using Exceptionless.DateTimeExtensions;
 using Foundatio.Caching;
 using Foundatio.Jobs;
 using Foundatio.Lock;
@@ -244,7 +245,7 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
     // The repository skips a document it cannot read, and a reindex moves the alias before it copies the latest documents. So an ID that the
     // repository did not return is only missing when a complete search finds no live document in any version of the index. The error index is
     // left out, because it only has a record of each document a reindex could not copy.
-    private async Task<string[]> GetMissingIdsAsync<T>(IIndex index, string[] notFoundIds) where T : class, ISupportSoftDeletes
+    private async Task<string[]> GetMissingIdsAsync<T>(IIndex index, string[] notFoundIds) where T : class, IIdentity, ISupportSoftDeletes
     {
         if (notFoundIds.Length == 0)
             return [];
@@ -268,8 +269,49 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
         if (!response.IsValidResponse)
             throw new DocumentException($"Elasticsearch could not confirm that {notFoundIds.Length} {typeof(T).Name} documents are missing.", response.ApiCallDetails.OriginalException);
 
-        return notFoundIds.Except(response.Hits.Select(h => h.Id!)).ToArray();
+        string[] missingIds = notFoundIds.Except(response.Hits.Select(h => h.Id!)).ToArray();
+        await EnsureIndexNotRecreatedAsync<T>(index, versions, missingIds);
+        return missingIds;
     }
+
+    // In an index that was lost and recreated, every parent looks deleted. A reindexed or restored index still holds documents that are older
+    // than the index itself, but a recreated one does not. New documents do not change that, so the job stays stopped.
+    private async Task EnsureIndexNotRecreatedAsync<T>(IIndex index, string versions, IReadOnlyCollection<string> missingIds) where T : class, IIdentity
+    {
+        if (missingIds.Count == 0)
+            return;
+
+        var settingsResponse = await _elasticClient.Indices.GetSettingsAsync(r => r.Indices(index.Name));
+        _logger.LogRequest(settingsResponse);
+        var settings = settingsResponse.Settings?.Values.SingleOrDefault()?.Settings;
+        var indexCreatedUtc = (settings?.Index ?? settings)?.CreationDate?.UtcDateTime
+            ?? throw new DocumentException($"Elasticsearch did not return when the {typeof(T).Name} index was created.", settingsResponse.ApiCallDetails.OriginalException);
+
+        // A few removed stacks are normal, but each organization and project can hold many events.
+        int allowedOlderMissing = typeof(T) == typeof(Stack) ? 10 : 0;
+        string indexCreatedId = GetFirstId(indexCreatedUtc);
+        string[] olderMissingIds = missingIds.Where(id => !String.IsNullOrEmpty(id) && String.CompareOrdinal(id, indexCreatedId) < 0).ToArray();
+        if (olderMissingIds.Length <= allowedOlderMissing)
+            return;
+
+        // The clocks of the servers can differ, so a document from the last hour before the index does not prove anything.
+        var olderResponse = await _elasticClient.SearchAsync<T>(s => s
+            .Indices(versions)
+            .AllowPartialSearchResults(false)
+            .Size(1)
+            .Source(false)
+            .Query(q => q.Range(r => r.Term(t => t.Field(d => d.Id).Lt(GetFirstId(indexCreatedUtc.SubtractHours(1)))))));
+        _logger.LogRequest(olderResponse);
+        if (olderResponse.IsValidResponse && olderResponse.Hits.Count > 0)
+            return;
+
+        throw new DocumentException($"Orphan cleanup stopped: {olderMissingIds.Length} {typeof(T).Name} documents that events reference are missing, and no document that is older than the index was found in it. "
+            + "It was probably lost and recreated. Restore it from a snapshot. If that is not possible, or the documents were removed on purpose, delete the events that reference them by hand. "
+            + $"The first missing IDs are {String.Join(", ", olderMissingIds.Take(10))}.", olderResponse.ApiCallDetails.OriginalException);
+    }
+
+    // An ID starts with the second it was created in, so IDs sort by time.
+    private static string GetFirstId(DateTime createdUtc) => new DateTimeOffset(createdUtc).ToUnixTimeSeconds().ToString("x8");
 
     public async Task FixDuplicateStacks(JobContext context)
     {
