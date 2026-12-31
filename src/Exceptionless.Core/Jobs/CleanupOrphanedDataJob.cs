@@ -6,6 +6,7 @@ using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Repositories;
 using Exceptionless.Core.Repositories.Configuration;
+using Exceptionless.DateTimeExtensions;
 using Foundatio.Caching;
 using Foundatio.Jobs;
 using Foundatio.Lock;
@@ -275,9 +276,9 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
 
     // In an index that was lost and recreated, every parent looks deleted. A reindexed or restored index still holds documents that are older
     // than the index itself, but a recreated one does not. New documents do not change that, so the job stays stopped.
-    private async Task EnsureIndexNotRecreatedAsync<T>(IIndex index, string versions, string[] missingIds) where T : class, IIdentity
+    private async Task EnsureIndexNotRecreatedAsync<T>(IIndex index, string versions, IReadOnlyCollection<string> missingIds) where T : class, IIdentity
     {
-        if (missingIds.Length == 0)
+        if (missingIds.Count == 0)
             return;
 
         var settingsResponse = await _elasticClient.Indices.GetSettingsAsync(r => r.Indices(index.Name));
@@ -299,7 +300,7 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
             .AllowPartialSearchResults(false)
             .Size(1)
             .Source(false)
-            .Query(q => q.Range(r => r.Term(t => t.Field(d => d.Id).Lt(GetFirstId(indexCreatedUtc.AddHours(-1)))))));
+            .Query(q => q.Range(r => r.Term(t => t.Field(d => d.Id).Lt(GetFirstId(indexCreatedUtc.SubtractHours(1)))))));
         _logger.LogRequest(olderResponse);
         if (olderResponse.IsValidResponse && olderResponse.Hits.Count > 0)
             return;

@@ -5,6 +5,7 @@ using Exceptionless.Core.Jobs;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Repositories;
 using Exceptionless.Core.Repositories.Configuration;
+using Exceptionless.DateTimeExtensions;
 using Exceptionless.Tests.Utility;
 using Foundatio.Caching;
 using Foundatio.Jobs;
@@ -843,7 +844,7 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
         _logger.LogRequest(settings);
         var indexSettings = settings.Settings.Values.Single().Settings!;
         var indexCreatedUtc = (indexSettings.Index ?? indexSettings).CreationDate!.Value.UtcDateTime;
-        string leftId = (minutesLeftParentIsOlder is { } minutes ? ObjectId.GenerateNewId(indexCreatedUtc.AddMinutes(-minutes)) : ObjectId.GenerateNewId()).ToString();
+        string leftId = (minutesLeftParentIsOlder is { } minutes ? ObjectId.GenerateNewId(indexCreatedUtc.SubtractMinutes(minutes)) : ObjectId.GenerateNewId()).ToString();
         string organizationId = parentType is nameof(Organization) ? leftId : ObjectId.GenerateNewId().ToString();
         string projectId = parentType is nameof(Project) ? leftId : ObjectId.GenerateNewId().ToString();
         string stackId = parentType is nameof(Stack) ? leftId : ObjectId.GenerateNewId().ToString();
@@ -853,7 +854,7 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
         var events = _eventData.GenerateEvents(missingParents + 1, organizationId, projectId, stackId).ToList();
         foreach (var orphanedEvent in events.Skip(1))
         {
-            string missingId = ObjectId.GenerateNewId(indexCreatedUtc.AddMinutes(-30)).ToString();
+            string missingId = ObjectId.GenerateNewId(indexCreatedUtc.SubtractMinutes(30)).ToString();
             orphanedEvent.OrganizationId = parentType is nameof(Organization) ? missingId : organizationId;
             orphanedEvent.ProjectId = parentType is nameof(Project) ? missingId : projectId;
             orphanedEvent.StackId = parentType is nameof(Stack) ? missingId : stackId;
