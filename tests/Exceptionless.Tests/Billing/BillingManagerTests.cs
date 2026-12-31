@@ -373,7 +373,7 @@ public class BillingManagerTests : TestWithServices
     /// <summary>
     /// The limits that the usage history shows from January to May.
     /// </summary>
-    private List<int> GetShownLimits(Organization organization)
+    private IReadOnlyList<int> GetShownLimits(Organization organization)
     {
         var viewOrganization = new ViewOrganization
         {

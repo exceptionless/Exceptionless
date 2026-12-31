@@ -580,7 +580,7 @@ public sealed class UsageServiceTests : IntegrationTestsBase
         // Arrange
         var mayUtc = new DateTime(2015, 5, 1, 0, 0, 0, DateTimeKind.Utc);
         var juneUtc = mayUtc.AddMonths(1);
-        TimeProvider.SetUtcNow(juneUtc.AddMinutes(-5));
+        TimeProvider.SetUtcNow(juneUtc.SubtractMinutes(5));
         var organization = await _organizationRepository.AddAsync(new Organization
         {
             Name = "Test",
