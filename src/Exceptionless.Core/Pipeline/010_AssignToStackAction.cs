@@ -63,7 +63,7 @@ public class AssignToStackAction : EventPipelineActionBase
                 // create new stack in distributed lock
                 if (ctx.Stack is null)
                 {
-                    bool success = await _lockProvider.TryUsingAsync($"new-stack:{ctx.Event.ProjectId}:{signatureHash}", async () =>
+                    bool success = await _lockProvider.TryUsingAsync(GetNewStackLockKey(ctx.Event.ProjectId, signatureHash), async () =>
                     {
                         // double check in case another process just created the stack
                         var newStack = await _stackRepository.GetStackBySignatureHashAsync(ctx.Event.ProjectId, signatureHash);
@@ -130,9 +130,10 @@ public class AssignToStackAction : EventPipelineActionBase
             }
 
             ctx.Stack = stackInfo.Stack;
+            ctx.Event.StackId = ctx.Stack.Id;
             stacksBySignatureHash[ctx.SignatureHash!] = stackInfo;
 
-            if (ctx.Stack!.Status == StackStatus.Discarded)
+            if (ctx.Stack.Status == StackStatus.Discarded)
             {
                 ctx.IsDiscarded = true;
                 ctx.IsCancelled = true;
@@ -172,17 +173,16 @@ public class AssignToStackAction : EventPipelineActionBase
 
         // Only the tags changed, so update just those. Saving the whole stack could overwrite a notification another batch just claimed.
         await Task.WhenAll(stacksById.Values.Where(s => s.ShouldSave).Select(s => _stackRepository.UpdateTagsAsync(s.Stack)));
-
-        // Set stack ids after they have been saved and created
-        contexts.ForEach(ctx =>
-        {
-            ctx.Event.StackId = ctx.Stack!.Id;
-        });
     }
 
     public override Task ProcessAsync(EventContext ctx)
     {
         return Task.CompletedTask;
+    }
+
+    internal static string GetNewStackLockKey(string projectId, string signatureHash)
+    {
+        return $"new-stack:{projectId}:{signatureHash}";
     }
 
     private sealed class StackInfo

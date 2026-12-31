@@ -35,6 +35,7 @@ public class ConnectionStringTests(ITestOutputHelper output) : TestWithLoggingBa
         { "Cache", "provider=redis;", "Redis", Redis, "redis", Redis },
         { "Cache", "provider=Redis", "Redis", Redis, "Redis", Redis },
         { "Cache", $"provider=redis;{Redis}", null, null, "redis", Redis },
+        { "Cache", $"provider=redis;server=\"{Redis}\"", null, null, "redis", Redis },
         { "Cache", "provider=redis;localhost:6379,password=a", "Redis", "localhost:6379,password=b,ssl=true", "redis", "localhost:6379,password=b,ssl=true" },
         { "Cache", "provider=redis;localhost:6379,password=a", "Redis", "other:6379,password=b", "redis", "localhost:6379,password=a;other:6379,password=b" },
         { "Cache", "provider=redis;localhost:6379,password=a;server=b", null, null, "redis", "localhost:6379,password=a;server=b" },
@@ -43,6 +44,9 @@ public class ConnectionStringTests(ITestOutputHelper output) : TestWithLoggingBa
         { "MessageBus", null, "Redis", Redis, "redis", Redis },
         { "MessageBus", "", "Redis", Redis, "", null },
         { "MessageBus", "provider=redis", "Redis", Redis, "redis", Redis },
+        { "MessageBus", $"provider=redis;server=\"{Redis}\"", null, null, "redis", Redis },
+        { "MessageBus", "provider=rabbitmq", "RabbitMQ", "amqps://user:p%40ss@localhost:5671/my%2Fvhost", "rabbitmq", "amqps://user:p%40ss@localhost:5671/my%2Fvhost" },
+        { "MessageBus", $"provider=rabbitmq;server={RabbitMQ}", null, null, "rabbitmq", RabbitMQ },
         { "MessageBus", "provider=rabbitmq", "RabbitMQ", RabbitMQ, "rabbitmq", RabbitMQ },
         { "MessageBus", "provider=rabbitmq", "RabbitMQ", "amqp://localhost?heartbeat=10#fragment", "rabbitmq", "amqp://localhost?heartbeat=10#fragment" },
         { "MessageBus", $"provider=rabbitmq;{RabbitMQ}", null, null, "rabbitmq", RabbitMQ },
@@ -116,6 +120,26 @@ public class ConnectionStringTests(ITestOutputHelper output) : TestWithLoggingBa
 
         // Assert
         Assert.Equal(new DnsEndPoint("localhost", 1), Assert.Single(connection.GetEndPoints()));
+    }
+
+    [Fact]
+    public void RegisterServices_RedisServerInEverySetting_ResolvesConnectionAndQueue()
+    {
+        // Arrange
+        using var provider = CreateServiceProvider(new()
+        {
+            ["ConnectionStrings:Cache"] = $"provider=redis;server=\"{OfflineRedis}\"",
+            ["ConnectionStrings:MessageBus"] = $"provider=redis;server=\"{OfflineRedis}\"",
+            ["ConnectionStrings:Queue"] = $"provider=redis;server=\"{OfflineRedis}\""
+        });
+
+        // Act
+        var connection = provider.GetRequiredService<IConnectionMultiplexer>();
+        var queue = provider.GetRequiredService<IQueue<EventPost>>();
+
+        // Assert
+        Assert.Equal(new DnsEndPoint("localhost", 1), Assert.Single(connection.GetEndPoints()));
+        Assert.IsType<RedisQueue<EventPost>>(queue);
     }
 
     [Fact]

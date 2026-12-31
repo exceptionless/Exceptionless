@@ -57,7 +57,7 @@ it('opens the event when only one has the reference ID', async () => {
     // Assert
     await vi.waitFor(() => expect(mocks.goto).toHaveBeenCalledExactlyOnceWith('/event/only-event', { replace: true }));
     expect(mocks.getJSON).toHaveBeenCalledExactlyOnceWith('events/by-ref/reference-id', {
-        params: expect.objectContaining({ limit: 20, mode: 'summary' })
+        params: { limit: 20, mode: 'summary', page: 1 }
     });
 });
 
@@ -83,7 +83,7 @@ it('lists the events when several have the reference ID', async () => {
     // Assert
     await screen.findByText('Found 2 events for this reference.');
     expect(screen.getAllByRole('link', { name: 'Open Event' }).map((link) => link.getAttribute('href'))).toEqual(['/event/first-event', '/event/second-event']);
-    expect(screen.getByRole('link', { name: 'View In Events' })).toBeTruthy();
+    expect(getLinkQuery('View In Events')).toEqual({ filter: 'reference:reference-id', limit: '20' });
     expect(mocks.goto).not.toHaveBeenCalled();
 });
 
@@ -96,7 +96,7 @@ it('offers an event search when nothing has the reference ID', async () => {
 
     // Assert
     await screen.findByText('No events were found for this reference.');
-    expect(screen.getByRole('link', { name: 'Search Events' })).toBeTruthy();
+    expect(getLinkQuery('Search Events')).toEqual({ filter: 'reference:reference-id', limit: '20' });
     expect(mocks.goto).not.toHaveBeenCalled();
 });
 
@@ -110,3 +110,8 @@ it('shows an error when the events cannot be loaded', async () => {
     // Assert
     await screen.findByText('Unable to load events for this reference.');
 });
+
+function getLinkQuery(name: string) {
+    const { searchParams } = new URL(screen.getByRole<HTMLAnchorElement>('link', { name }).href);
+    return Object.fromEntries(searchParams);
+}
