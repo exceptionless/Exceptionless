@@ -766,6 +766,7 @@ export const SavedViewColumnSettingsSchema = object({
   visible: boolean().nullable().optional(),
   auto_fill: boolean().nullable().optional(),
   wrap: boolean().nullable().optional(),
+  format: string().min(1, "Format is required").nullable().optional(),
   position: int32()
     .min(0, "Position must be at least 0")
     .max(49, "Position must be at most 49")
@@ -835,6 +836,11 @@ export const StackSchema = object({
   occurrences_are_critical: boolean(),
   is_new_notification_pending: boolean(),
   is_regression_notification_pending: boolean(),
+  previous_stack_id: string()
+    .length(24, "Previous stack id must be exactly 24 characters")
+    .regex(/^[a-fA-F0-9]{24}$/, "Previous stack id has invalid format")
+    .nullable()
+    .optional(),
   references: array(string()),
   tags: array(string()),
   duplicate_signature: string().min(1, "Duplicate signature is required"),

@@ -14485,6 +14485,13 @@
             ],
             "description": "Whether cell content wraps onto multiple lines. Null or false means keep content on one line."
           },
+          "format": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "How a date column shows its dates: auto, date_time, or full. Null means relative time. Other columns ignore it."
+          },
           "position": {
             "maximum": 49,
             "minimum": 0,
@@ -14716,6 +14723,16 @@
           "is_regression_notification_pending": {
             "type": "boolean",
             "description": "True when the stack regressed from an environment that does not send notifications and no notifying environment has\nreported the regression yet. The first notifying occurrence clears this and is reported as the regression.\nChanging the stack\u0027s status clears it."
+          },
+          "previous_stack_id": {
+            "maxLength": 24,
+            "minLength": 24,
+            "pattern": "^[a-fA-F0-9]{24}$",
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The stack of an earlier stacking version this one took its status from, such as ignored or discarded. When an error that\nbelonged to a different stack with another status arrives, this stack reopens. Changing the stack\u0027s status clears it."
           },
           "references": {
             "type": "array",
