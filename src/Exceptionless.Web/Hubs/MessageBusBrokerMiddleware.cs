@@ -47,30 +47,21 @@ public class MessageBusBrokerMiddleware
         using var socket = await context.WebSockets.AcceptWebSocketAsync();
         string connectionId = _connectionManager.AddWebSocket(socket);
         await OnConnected(context, socket, connectionId);
-        bool disconnected = false;
 
         try
         {
-            await ReceiveAsync(socket, async (result, data) =>
+            await ReceiveAsync(socket, (result, _) =>
             {
-                switch (result.MessageType)
-                {
-                    case WebSocketMessageType.Text:
-                        _logger.LogTrace("WebSocket got message {ConnectionId}", connectionId);
-                        // ignore incoming messages
-                        return;
-                    case WebSocketMessageType.Close:
-                        await OnDisconnected(context, socket, connectionId);
-                        await _connectionManager.RemoveWebSocketAsync(connectionId);
-                        disconnected = true;
-                        return;
-                }
+                // ignore incoming messages
+                if (result.MessageType is WebSocketMessageType.Text)
+                    _logger.LogTrace("WebSocket got message {ConnectionId}", connectionId);
+
+                return Task.CompletedTask;
             });
         }
         catch (WebSocketException ex) when (ex.WebSocketErrorCode == WebSocketError.ConnectionClosedPrematurely) { }
-
-        // This will be hit when the connection is lost.
-        if (!disconnected)
+        catch (OperationCanceledException) when (socket.State is WebSocketState.Aborted) { }
+        finally
         {
             await OnDisconnected(context, socket, connectionId);
             await _connectionManager.RemoveWebSocketAsync(connectionId);

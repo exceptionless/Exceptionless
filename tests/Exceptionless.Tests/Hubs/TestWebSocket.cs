@@ -12,6 +12,7 @@ internal sealed class TestWebSocket : WebSocket
         _state = state;
     }
 
+    public bool AnswersClose { get; init; } = true;
     public int CloseCount => _closeCount;
     private int _closeCount;
     public int CloseOutputCount => _closeOutputCount;
@@ -19,6 +20,7 @@ internal sealed class TestWebSocket : WebSocket
     public WebSocketCloseStatus? RequestedCloseStatus { get; private set; }
     public string? RequestedCloseStatusDescription { get; private set; }
     public List<string> SentMessages { get; } = [];
+    public Queue<Task<WebSocketReceiveResult>> Receives { get; init; } = [];
     public override WebSocketCloseStatus? CloseStatus { get; } = WebSocketCloseStatus.NormalClosure;
     public override string? CloseStatusDescription { get; } = "Closed";
     public override string? SubProtocol { get; } = null;
@@ -34,8 +36,8 @@ internal sealed class TestWebSocket : WebSocket
         Interlocked.Increment(ref _closeCount);
         RequestedCloseStatus = closeStatus;
         RequestedCloseStatusDescription = statusDescription;
-        _state = WebSocketState.Closed;
-        return Task.CompletedTask;
+        _state = AnswersClose ? WebSocketState.Closed : WebSocketState.CloseSent;
+        return AnswersClose ? Task.CompletedTask : Task.Delay(Timeout.Infinite, cancellationToken);
     }
 
     public override Task CloseOutputAsync(WebSocketCloseStatus closeStatus, string? statusDescription, CancellationToken cancellationToken)
@@ -51,7 +53,7 @@ internal sealed class TestWebSocket : WebSocket
 
     public override Task<WebSocketReceiveResult> ReceiveAsync(ArraySegment<byte> buffer, CancellationToken cancellationToken)
     {
-        return Task.FromResult(new WebSocketReceiveResult(0, WebSocketMessageType.Text, true));
+        return Receives.TryDequeue(out var receive) ? receive : Task.FromResult(new WebSocketReceiveResult(0, WebSocketMessageType.Text, true));
     }
 
     public override Task SendAsync(ArraySegment<byte> buffer, WebSocketMessageType messageType, bool endOfMessage, CancellationToken cancellationToken)

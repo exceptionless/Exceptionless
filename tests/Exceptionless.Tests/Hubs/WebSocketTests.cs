@@ -1,4 +1,6 @@
 using System.Net.WebSockets;
+using System.Security.Claims;
+using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Messaging.Models;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Utility;
@@ -56,12 +58,52 @@ public sealed class WebSocketTests : TestWithServices
         Assert.Equal("Unauthorized", socket.RequestedCloseStatusDescription);
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData(WebSocketError.ConnectionClosedPrematurely)]
+    // The broker's close can read the peer's reply first, which leaves the middleware reading a closed socket.
+    [InlineData(WebSocketError.InvalidState)]
+    public async Task Invoke_ConnectionEnds_UnregistersUserAndOrganization(WebSocketError? receiveError)
+    {
+        // Arrange
+        const string userId = "signed-in-user-id";
+        const string organizationId = "signed-in-organization-id";
+        var receive = new TaskCompletionSource<WebSocketReceiveResult>();
+        var text = Task.FromResult(new WebSocketReceiveResult(0, WebSocketMessageType.Text, true));
+        var socket = new TestWebSocket { Receives = new([text, text, receive.Task]) };
+        var user = new User { Id = userId, FullName = "Test User", EmailAddress = "test@localhost", OrganizationIds = { organizationId } };
+        var context = new DefaultHttpContext { User = new ClaimsPrincipal(user.ToIdentity()) };
+        context.Request.Path = "/api/v2/push";
+        context.Features.Set<IHttpWebSocketFeature>(new TestWebSocketFeature(socket));
+        var logger = GetService<ILogger<MessageBusBrokerMiddleware>>();
+        var middleware = new MessageBusBrokerMiddleware(_ => Task.CompletedTask, _connectionManager, _connectionMapping, logger);
+
+        // Act
+        var request = middleware.Invoke(context);
+        var openUserConnections = await _connectionMapping.GetUserIdConnectionsAsync(userId);
+        var openOrganizationConnections = await _connectionMapping.GetGroupConnectionsAsync(organizationId);
+        if (receiveError is { } error)
+            receive.SetException(new WebSocketException(error));
+        else
+            receive.SetResult(new WebSocketReceiveResult(0, WebSocketMessageType.Close, true, WebSocketCloseStatus.NormalClosure, null));
+
+        var exception = await Record.ExceptionAsync(() => request);
+
+        // Assert
+        Assert.Single(openUserConnections);
+        Assert.Single(openOrganizationConnections);
+        Assert.Equal(receiveError is WebSocketError.InvalidState, exception is not null);
+        Assert.Empty(await _connectionMapping.GetUserIdConnectionsAsync(userId));
+        Assert.Empty(await _connectionMapping.GetGroupConnectionsAsync(organizationId));
+        Assert.Empty(_connectionManager.GetAll());
+    }
+
     [Fact]
-    public async Task OnEntityChangedAsync_AuthTokenRemoved_ClosesWebSocketsAndClearsUserMapping()
+    public async Task OnEntityChangedAsync_AuthTokenRemoved_ClosesLocalWebSocketsAndKeepsRemoteRegistration()
     {
         // Arrange
         const string userId = "test-user-id";
-        const string organizationId = "test-organization-id";
+        const string remoteConnectionId = "remote-replica-connection";
         var socket1 = new TestWebSocket();
         var socket2 = new TestWebSocket();
         var unrelatedSocket = new TestWebSocket();
@@ -70,49 +112,56 @@ public sealed class WebSocketTests : TestWithServices
         string connectionId2 = _connectionManager.AddWebSocket(socket2);
         string unrelatedConnectionId = _connectionManager.AddWebSocket(unrelatedSocket);
 
-        try
+        await _connectionMapping.UserIdAddAsync(userId, remoteConnectionId);
+        await _connectionMapping.UserIdAddAsync(userId, connectionId1);
+        await _connectionMapping.UserIdAddAsync(userId, connectionId2);
+
+        var entityChanged = new EntityChanged
         {
-            await _connectionMapping.UserIdAddAsync(userId, connectionId1);
-            await _connectionMapping.UserIdAddAsync(userId, connectionId2);
-            await _connectionMapping.GroupAddAsync(organizationId, connectionId1);
-            await _connectionMapping.GroupAddAsync(organizationId, connectionId2);
-            await _connectionMapping.GroupAddAsync(organizationId, unrelatedConnectionId);
+            Id = "test-token-id",
+            Type = nameof(Token),
+            ChangeType = ChangeType.Removed
+        };
+        entityChanged.Data[ExtendedEntityChanged.KnownKeys.UserId] = userId;
+        entityChanged.Data[ExtendedEntityChanged.KnownKeys.IsAuthenticationToken] = true;
 
-            var entityChanged = new EntityChanged
-            {
-                Id = "test-token-id",
-                Type = nameof(Token),
-                ChangeType = ChangeType.Removed
-            };
-            entityChanged.Data[ExtendedEntityChanged.KnownKeys.OrganizationId] = organizationId;
-            entityChanged.Data[ExtendedEntityChanged.KnownKeys.UserId] = userId;
-            entityChanged.Data[ExtendedEntityChanged.KnownKeys.IsAuthenticationToken] = true;
+        // Act
+        await _broker.OnEntityChangedAsync(entityChanged, TestCancellationToken);
 
-            // Act — call the broker directly; no message bus or EnableWebSockets dependency
-            await _broker.OnEntityChangedAsync(entityChanged, CancellationToken.None);
+        // Assert
+        Assert.Null(_connectionManager.GetWebSocketById(connectionId1));
+        Assert.Null(_connectionManager.GetWebSocketById(connectionId2));
+        Assert.Same(unrelatedSocket, _connectionManager.GetWebSocketById(unrelatedConnectionId));
 
-            // Assert – sockets closed and removed from manager
-            Assert.Null(_connectionManager.GetWebSocketById(connectionId1));
-            Assert.Null(_connectionManager.GetWebSocketById(connectionId2));
-            Assert.Same(unrelatedSocket, _connectionManager.GetWebSocketById(unrelatedConnectionId));
+        Assert.Equal(1, socket1.CloseCount);
+        Assert.Equal(1, socket2.CloseCount);
+        Assert.Equal(0, unrelatedSocket.CloseCount);
 
-            Assert.Equal(1, socket1.CloseCount);
-            Assert.Equal(1, socket2.CloseCount);
-            Assert.Equal(0, unrelatedSocket.CloseCount);
+        // The other replica still needs its registration to find and close its socket.
+        Assert.Contains(remoteConnectionId, await _connectionMapping.GetUserIdConnectionsAsync(userId));
+    }
 
-            // Assert – user-id mapping removed by broker
-            var remaining = await _connectionMapping.GetUserIdConnectionsAsync(userId);
-            Assert.Empty(remaining);
-            var organizationConnections = await _connectionMapping.GetGroupConnectionsAsync(organizationId);
-            Assert.DoesNotContain(connectionId1, organizationConnections);
-            Assert.DoesNotContain(connectionId2, organizationConnections);
-            Assert.Contains(unrelatedConnectionId, organizationConnections);
-        }
-        finally
-        {
-            await _connectionMapping.GroupRemoveAsync(organizationId, unrelatedConnectionId);
-            await _connectionManager.RemoveWebSocketAsync(unrelatedConnectionId);
-        }
+    [Fact]
+    public async Task OnEntityChangedAsync_PeersNeverAnswerClose_ClosesAllAtOnceAndAborts()
+    {
+        // Arrange
+        const string userId = "test-user-id-silent";
+        TestWebSocket[] sockets = [new() { AnswersClose = false }, new() { AnswersClose = false }];
+        foreach (var socket in sockets)
+            await _connectionMapping.UserIdAddAsync(userId, _connectionManager.AddWebSocket(socket));
+
+        var entityChanged = new EntityChanged { Id = "test-token-id", Type = nameof(Token), ChangeType = ChangeType.Removed };
+        entityChanged.Data[ExtendedEntityChanged.KnownKeys.UserId] = userId;
+        entityChanged.Data[ExtendedEntityChanged.KnownKeys.IsAuthenticationToken] = true;
+
+        // Act
+        var handled = _broker.OnEntityChangedAsync(entityChanged, TestCancellationToken);
+        int closing = sockets.Count(s => s.CloseCount is 1);
+        await handled.WaitAsync(TimeSpan.FromSeconds(30), TestCancellationToken);
+
+        // Assert
+        Assert.Equal(2, closing);
+        Assert.All(sockets, s => Assert.Equal(WebSocketState.Aborted, s.State));
     }
 
     [Fact]
