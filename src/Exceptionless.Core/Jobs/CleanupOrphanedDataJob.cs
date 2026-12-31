@@ -316,7 +316,7 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
                             )))
                             .Script(s => s.Source($"ctx._source.stack_id = '{targetStack.Id}'").Lang(ScriptLanguage.Painless))
                             .Conflicts(Conflicts.Proceed)
-                            .Refresh()
+                            .Refresh() // The counts after the move must see the moved events.
                             .WaitForCompletion(false));
                         _logger.LogRequest(response, LogLevel.Trace);
 
