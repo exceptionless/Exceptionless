@@ -2,6 +2,7 @@
 using Exceptionless.Core.Geo;
 using Exceptionless.Core.Jobs;
 using Exceptionless.DateTimeExtensions;
+using Foundatio.AsyncEx;
 using Foundatio.Caching;
 using Foundatio.Storage;
 using MaxMind.GeoIP2;
@@ -16,11 +17,9 @@ public class MaxMindGeoIpService : IGeoIpService, IDisposable
     private readonly IFileStorage _storage;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger _logger;
-    private readonly SemaphoreSlim _loadLock = new(1, 1);
-    private readonly Lock _databaseLock = new();
+    private readonly AsyncLock _databaseLock = new();
     private DatabaseReader? _database;
-    private DateTime _nextDatabaseCheckUtc = DateTime.MinValue;
-    private bool _isDisposed;
+    private DateTime? _databaseLastChecked;
 
     public MaxMindGeoIpService(IFileStorage storage, TimeProvider timeProvider, ILoggerFactory loggerFactory)
     {
@@ -43,29 +42,26 @@ public class MaxMindGeoIpService : IGeoIpService, IDisposable
         if (cacheValue.HasValue)
             return cacheValue.Value;
 
-        await EnsureDatabaseAsync(cancellationToken);
+        // Lookups of one event post run at the same time. Without the lock, they find no database while another one loads it.
+        using var databaseLock = await _databaseLock.LockAsync(cancellationToken);
+
+        GeoResult? result = null;
+        var database = await GetDatabaseAsync(cancellationToken);
+        if (database is null)
+            return null;
 
         try
         {
-            GeoResult? result = null;
-
-            // Disposing the reader frees memory that a running lookup still reads, so a reload can't replace it during a lookup.
-            lock (_databaseLock)
+            if (database.TryCity(ip, out var city) && city?.Location is not null)
             {
-                if (_database is null)
-                    return null;
-
-                if (_database.TryCity(ip, out var city) && city?.Location is not null)
+                result = new GeoResult
                 {
-                    result = new GeoResult
-                    {
-                        Latitude = city.Location.Latitude,
-                        Longitude = city.Location.Longitude,
-                        Country = city.Country.IsoCode,
-                        Level1 = city.MostSpecificSubdivision.IsoCode,
-                        Locality = city.City.Name
-                    };
-                }
+                    Latitude = city.Location.Latitude,
+                    Longitude = city.Location.Longitude,
+                    Country = city.Country.IsoCode,
+                    Level1 = city.MostSpecificSubdivision.IsoCode,
+                    Locality = city.City.Name
+                };
             }
 
             await _localCache.SetAsync(ip, result);
@@ -87,90 +83,51 @@ public class MaxMindGeoIpService : IGeoIpService, IDisposable
         }
     }
 
-    /// <summary>
-    /// Loads the database on the first lookup and again once it is a day old.
-    /// </summary>
-    private async Task EnsureDatabaseAsync(CancellationToken cancellationToken)
+    private async Task<DatabaseReader?> GetDatabaseAsync(CancellationToken cancellationToken)
     {
-        if (!IsDatabaseCheckDue())
-            return;
+        // Load the database again once it is a day old. Without a database, check every 30 seconds.
+        var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
+        var oldestCheckUtc = _database is null ? utcNow.SubtractSeconds(30) : utcNow.SubtractDays(1);
+        if (_databaseLastChecked.HasValue && _databaseLastChecked.Value.IsAfterOrEqual(oldestCheckUtc))
+            return _database;
 
-        // Lookups wait for the first load. During a reload they keep using the current database.
-        var timeout = _database is null ? Timeout.InfiniteTimeSpan : TimeSpan.Zero;
-        if (!await _loadLock.WaitAsync(timeout, cancellationToken))
-            return;
+        _databaseLastChecked = utcNow;
 
+        if (!await _storage.ExistsAsync(DownloadGeoIPDatabaseJob.GEO_IP_DATABASE_PATH))
+        {
+            _logger.LogWarning("No GeoIP database was found");
+            return _database;
+        }
+
+        _logger.LogInformation("Loading GeoIP database");
         try
         {
-            if (!IsDatabaseCheckDue())
-                return;
-
-            var database = await LoadDatabaseAsync(cancellationToken);
-            if (database is not null)
-                ReplaceDatabase(database);
-
-            // Set this last. Lookups stop waiting for the first load when no check is due.
-            var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
-            _nextDatabaseCheckUtc = database is null ? utcNow.AddSeconds(30) : utcNow.AddDays(1);
-        }
-        finally
-        {
-            _loadLock.Release();
-        }
-    }
-
-    private bool IsDatabaseCheckDue() => !_timeProvider.GetUtcNow().UtcDateTime.IsBefore(_nextDatabaseCheckUtc);
-
-    private async Task<DatabaseReader?> LoadDatabaseAsync(CancellationToken cancellationToken)
-    {
-        try
-        {
-            if (!await _storage.ExistsAsync(DownloadGeoIPDatabaseJob.GEO_IP_DATABASE_PATH))
-            {
-                _logger.LogWarning("No GeoIP database was found");
-                return null;
-            }
-
-            _logger.LogInformation("Loading GeoIP database");
             using var stream = await _storage.GetFileStreamAsync(DownloadGeoIPDatabaseJob.GEO_IP_DATABASE_PATH, StreamMode.Read, cancellationToken);
             if (stream is null)
             {
                 _logger.LogWarning("GeoIP database stream was null");
-                return null;
+                return _database;
             }
 
-            return new DatabaseReader(stream);
-        }
-        // A canceled lookup is not a failed load, so the next lookup can load the database right away.
-        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
-        {
-            _logger.LogError(ex, "Unable to open GeoIP database: {Message}", ex.Message);
-            return null;
-        }
-    }
-
-    private void ReplaceDatabase(DatabaseReader? database)
-    {
-        lock (_databaseLock)
-        {
+            var database = new DatabaseReader(stream);
             _database?.Dispose();
-            _database = null;
-
-            // The service can be disposed while the database is still loading.
-            if (_isDisposed)
-                database?.Dispose();
-            else
-                _database = database;
+            _database = database;
         }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Unable to open GeoIP database");
+        }
+
+        return _database;
     }
 
     public void Dispose()
     {
-        lock (_databaseLock)
-        {
-            _isDisposed = true;
-            ReplaceDatabase(null);
-        }
+        if (_database is null)
+            return;
+
+        _database.Dispose();
+        _database = null;
 
         GC.SuppressFinalize(this);
     }

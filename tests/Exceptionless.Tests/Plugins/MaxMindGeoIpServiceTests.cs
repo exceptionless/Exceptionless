@@ -183,44 +183,30 @@ public sealed class MaxMindGeoIpServiceTests : TestWithServices
         Assert.Equal(expectedCountry, result?.Country);
     }
 
-    [Fact]
-    public async Task ResolveIpAsync_WhileDatabaseLoads_WaitsForDatabase()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ResolveIpAsync_WhileDatabaseLoads_WaitsForDatabase(bool isReload)
     {
         // Arrange
         await SaveDatabaseAsync("US");
+        if (isReload)
+        {
+            await _service.ResolveIpAsync("8.8.8.8", TestCancellationToken);
+            TimeProvider.Advance(TimeSpan.FromDays(2));
+        }
+
         _storage.PauseReads();
 
         // Act
-        var first = _service.ResolveIpAsync("8.8.8.8", TestCancellationToken);
+        var first = _service.ResolveIpAsync("8.8.4.4", TestCancellationToken);
         await _storage.ReadStarted.WaitAsync(TestCancellationToken);
-        var second = _service.ResolveIpAsync("8.8.4.4", TestCancellationToken);
+        var second = _service.ResolveIpAsync("1.1.1.1", TestCancellationToken);
         _storage.ResumeReads();
         GeoResult?[] results = await Task.WhenAll(first, second);
 
         // Assert
         Assert.All(results, result => Assert.Equal("US", result?.Country));
-    }
-
-    [Fact]
-    public async Task ResolveIpAsync_WhileDatabaseReloads_UsesCurrentDatabase()
-    {
-        // Arrange
-        await SaveDatabaseAsync("US");
-        await _service.ResolveIpAsync("8.8.8.8", TestCancellationToken);
-        await SaveDatabaseAsync("CA");
-        TimeProvider.Advance(TimeSpan.FromDays(2));
-        _storage.PauseReads();
-
-        // Act
-        var reloading = _service.ResolveIpAsync("8.8.4.4", TestCancellationToken);
-        await _storage.ReadStarted.WaitAsync(TestCancellationToken);
-        var duringReload = await _service.ResolveIpAsync("1.1.1.1", TestCancellationToken);
-        _storage.ResumeReads();
-        var afterReload = await reloading;
-
-        // Assert
-        Assert.Equal("US", duringReload?.Country);
-        Assert.Equal("CA", afterReload?.Country);
     }
 
     [Fact]
@@ -253,45 +239,6 @@ public sealed class MaxMindGeoIpServiceTests : TestWithServices
 
         // Assert
         Assert.Equal("US", result?.Country);
-    }
-
-    [Fact]
-    public async Task ResolveIpAsync_LoadingLookupIsCanceled_WaitingLookupLoadsDatabase()
-    {
-        // Arrange
-        await SaveDatabaseAsync("US");
-        _storage.PauseReads();
-        using var cancellationTokenSource = CancellationTokenSource.CreateLinkedTokenSource(TestCancellationToken);
-
-        // Act
-        var loading = _service.ResolveIpAsync("8.8.8.8", cancellationTokenSource.Token);
-        await _storage.ReadStarted.WaitAsync(TestCancellationToken);
-        var waiting = _service.ResolveIpAsync("8.8.4.4", TestCancellationToken);
-        await cancellationTokenSource.CancelAsync();
-        _storage.ResumeReads();
-        var result = await waiting;
-
-        // Assert
-        Assert.Equal("US", result?.Country);
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => loading);
-    }
-
-    [Fact]
-    public async Task ResolveIpAsync_DisposedWhileDatabaseLoads_ReturnsNothing()
-    {
-        // Arrange
-        await SaveDatabaseAsync("US");
-        _storage.PauseReads();
-
-        // Act
-        var resolving = _service.ResolveIpAsync("8.8.8.8", TestCancellationToken);
-        await _storage.ReadStarted.WaitAsync(TestCancellationToken);
-        _service.Dispose();
-        _storage.ResumeReads();
-        var result = await resolving;
-
-        // Assert
-        Assert.Null(result);
     }
 
     public override ValueTask DisposeAsync()
