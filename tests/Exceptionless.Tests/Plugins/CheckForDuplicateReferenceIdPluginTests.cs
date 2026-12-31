@@ -45,6 +45,26 @@ public sealed class CheckForDuplicateReferenceIdPluginTests : TestWithServices
     }
 
     [Theory]
+    [InlineData(7, 'a')]
+    [InlineData(101, 'a')]
+    [InlineData(8, '_')]
+    public async Task EventProcessingAsync_InvalidReferenceIdIsRepeated_KeepsBothEvents(int length, char character)
+    {
+        // Arrange
+        string referenceId = new(character, length);
+        var first = CreateContext(referenceId);
+        var repeated = CreateContext(referenceId);
+
+        // Act
+        await _plugin.EventProcessingAsync(first);
+        await _plugin.EventProcessingAsync(repeated);
+
+        // Assert
+        Assert.False(first.IsCancelled);
+        Assert.False(repeated.IsCancelled);
+    }
+
+    [Theory]
     [InlineData(null, false)]
     [InlineData("", false)]
     [InlineData(" ", false)]
@@ -73,8 +93,8 @@ public sealed class CheckForDuplicateReferenceIdPluginTests : TestWithServices
         // Arrange
         var context = CreateContext(originalReferenceId);
         await _plugin.EventProcessingAsync(context);
-        context.Event.ReferenceId = "changed";
-        var repeated = CreateContext("changed");
+        context.Event.ReferenceId = "changed-reference";
+        var repeated = CreateContext("changed-reference");
 
         // Act
         await _plugin.EventBatchProcessedAsync([context]);

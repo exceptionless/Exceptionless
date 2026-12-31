@@ -71,19 +71,20 @@ public sealed class CheckForDuplicateReferenceIdPlugin : EventProcessorPluginBas
     }
 
     /// <summary>
-    /// Decides whether to check an event for duplicates and cache its reference id.
+    /// Decides whether the reference id identifies the event, so it can be cached and checked for duplicates.
     /// </summary>
     /// <remarks>
-    /// Skip only ids that are known to be invalid and that a check would handle badly:
-    /// <list type="bullet">
-    /// <item>Blank ids and <see cref="TruncateFieldsAction.InvalidReferenceId"/> do not identify an event. Many events can have the same one, so a check would discard events that are not duplicates. A retried event still has the value that replaced its invalid id.</item>
-    /// </list>
-    /// Other invalid ids, such as short ones, can still identify an event, so they are checked before the pipeline replaces them.
+    /// The pipeline replaces an invalid id with <see cref="TruncateFieldsAction.InvalidReferenceId"/> after this check, so an invalid
+    /// id never identifies a saved event. The replacement is a valid identifier, but many events share it. A retried event can already
+    /// have it.
     /// </remarks>
     private static bool ShouldCheckForDuplicate(EventContext context)
     {
         string? referenceId = context.Event.ReferenceId;
-        return !String.IsNullOrWhiteSpace(referenceId) && !String.Equals(referenceId, TruncateFieldsAction.InvalidReferenceId, StringComparison.Ordinal);
+        if (String.IsNullOrEmpty(referenceId) || !context.Event.HasValidReferenceId())
+            return false;
+
+        return !String.Equals(referenceId, TruncateFieldsAction.InvalidReferenceId, StringComparison.Ordinal);
     }
 
     private static string GetCacheKey(Project project, string? referenceId)

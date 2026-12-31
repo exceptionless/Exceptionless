@@ -85,6 +85,28 @@ public class Project : IOwnedByOrganizationWithIdentity, IData, IHaveDates, ISup
     public bool NotifyOtherEnvironments { get; set; } = true;
 
     /// <summary>
+    /// The stacking version that groups this project's events into stacks. Missing on projects that use the legacy version.
+    /// Nothing sets this or the other stacking fields yet: they ship a release early, so an instance that is still
+    /// running this release keeps them when it saves a project a newer instance changed.
+    /// </summary>
+    public int? StackingVersion { get; set; }
+
+    /// <summary>
+    /// When the stacking version last changed.
+    /// </summary>
+    public DateTime? StackingVersionChangedUtc { get; set; }
+
+    /// <summary>
+    /// The project's own stacking rules, one per line.
+    /// </summary>
+    public string? StackingRules { get; set; }
+
+    /// <summary>
+    /// The built-in stacking rule sets and rules the project turned off, by id.
+    /// </summary>
+    public List<string>? DisabledStackingRules { get; set; }
+
+    /// <summary>
     /// The tick count that represents the next time the daily summary job should run. This time is set to midnight of the
     /// projects local time.
     /// </summary>
