@@ -10,6 +10,8 @@ Frontend work targets the Svelte application in `src/Exceptionless.Web/ClientApp
 
 Work through dependencies in order. Verify the changed behavior, fix regressions caused by the work, and retry when the result identifies a useful correction. Report persistent blockers with evidence instead of repeating the same attempt.
 
+Before each commit, compare every added line with the rules in `AGENTS.md` and the skills for the changed code, and fix what does not follow them. Trace assumptions about library, cache, or index behavior in the source and confirm them with a run. Remove a guard or call when nothing breaks without it.
+
 Complete delivery within the user's authorization. Summarize changes, verification, and remaining gaps. Do not require a separate reviewer or QA agent for every edit.
 
 For authorization, billing, persisted-data, or public-contract changes, identify the affected boundary and verify both expected behavior and relevant rejection/failure paths. Use regression tests where they can reproduce the defect, and integration or runtime evidence when unit tests do not exercise that boundary.

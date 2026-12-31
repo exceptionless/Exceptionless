@@ -145,6 +145,12 @@ describe('useSavedViews', () => {
                     columns: { summary: { visible: true, wrap: true } }
                 })
             ).not.toBe(getSavedViewStateSignature(savedView));
+            expect(
+                getSavedViewStateSignature({
+                    ...savedView,
+                    columns: { summary: { format: 'full', visible: true, wrap: false } }
+                })
+            ).not.toBe(getSavedViewStateSignature(savedView));
         });
     });
 
