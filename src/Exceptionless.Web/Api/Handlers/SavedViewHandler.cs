@@ -219,8 +219,7 @@ public partial class SavedViewHandler(
             }
         }
 
-        organization.DefaultSavedViewId = message.Default.SavedViewId;
-        await organizationRepository.SaveAsync(organization, o => o.Cache().Consistency(Consistency.Immediate));
+        await organizationRepository.SetDefaultSavedViewAsync(organization, message.Default.SavedViewId);
         return message.Default;
     }
 
@@ -607,8 +606,8 @@ public partial class SavedViewHandler(
             if (organization?.DefaultSavedViewId is null || !deletedIds.Contains(organization.DefaultSavedViewId))
                 continue;
 
-            organization.DefaultSavedViewId = null;
-            await organizationRepository.SaveAsync(organization, o => o.Cache().Consistency(Consistency.Immediate));
+            // The result is not needed: false means another default was chosen in the meantime, so there is nothing to clear.
+            await organizationRepository.ClearDefaultSavedViewAsync(organization, deletedIds);
         }
     }
 
