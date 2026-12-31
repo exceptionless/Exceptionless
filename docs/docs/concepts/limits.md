@@ -121,6 +121,10 @@ page, or `max_events_per_month` with the API. Once the project has stored that m
 events are dropped until the next month starts or you raise or remove the limit. They show up as **Blocked** on the
 **Usage** page. Other projects aren't affected.
 
+To give a project a share instead, set **Maximum percentage of the organization's events**, or `max_events_percent` with
+the API. It follows the organization's limit when the plan or bonus events change, and has no effect while the
+organization is unlimited. If you set both, the lower limit applies.
+
 Unlike the organization's limit, a project limit doesn't make the API answer with `402`, so clients keep sending. The
 organization's limit always applies too, even when a project's limit is higher.
 

@@ -8,7 +8,7 @@ using Foundatio.Serializer;
 namespace Exceptionless.Core.Services;
 
 /// <summary>
-/// Keeps projects within <see cref="Project.MaxEventsPerMonth"/> while several workers save events at the same time.
+/// Keeps projects within <see cref="Project.MaxEventsPerMonth"/> and <see cref="Project.MaxEventsPercent"/> while several workers save events at the same time.
 /// </summary>
 /// <remarks>
 /// Usage counters only change after events are saved, so workers that check them at the same time can exceed the limit
@@ -36,7 +36,15 @@ public class ProjectEventLimitService(UsageService usageService, ICacheClient ca
         ArgumentException.ThrowIfNullOrEmpty(postId);
         ArgumentOutOfRangeException.ThrowIfNegative(eventCount);
 
-        if (project.MaxEventsPerMonth is not { } limit)
+        if (!project.HasEventLimit())
+            return eventCount;
+
+        int limit = project.MaxEventsPerMonth ?? -1;
+        if (project.MaxEventsPercent is not null)
+            limit = UsageService.GetProjectEventLimit(project.MaxEventsPerMonth, project.MaxEventsPercent, await usageService.GetMaxEventsPerMonthAsync(project.OrganizationId));
+
+        // A percentage of an unlimited plan is unlimited.
+        if (limit < 0)
             return eventCount;
 
         int reserved = 0;
@@ -64,7 +72,7 @@ public class ProjectEventLimitService(UsageService usageService, ICacheClient ca
         ArgumentException.ThrowIfNullOrEmpty(postId);
         ArgumentOutOfRangeException.ThrowIfNegative(savedEventCount);
 
-        if (project.MaxEventsPerMonth is null)
+        if (!project.HasEventLimit())
             return Task.CompletedTask;
 
         return UpdateStateAsync(project, postId, state => state.Accepted += savedEventCount);

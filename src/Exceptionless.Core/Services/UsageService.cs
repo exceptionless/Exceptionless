@@ -337,7 +337,7 @@ public class UsageService : IAssistantUsageRecorder
                     int maxEventsPerMonth = await GetMaxEventsPerMonthAsync(context);
 
                     var usage = project.GetUsage(bucketUtc);
-                    usage.Limit = GetProjectEventLimit(project.MaxEventsPerMonth, maxEventsPerMonth);
+                    usage.Limit = GetProjectEventLimit(project.MaxEventsPerMonth, project.MaxEventsPercent, maxEventsPerMonth);
                     usage.Total += bucketTotal?.Value ?? 0;
                     usage.Blocked += bucketBlocked?.Value ?? 0;
                     usage.Discarded += bucketDiscarded?.Value ?? 0;
@@ -380,7 +380,7 @@ public class UsageService : IAssistantUsageRecorder
     {
         var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
 
-        await _cache.RemoveAsync($"usage:limits:{modified.Id}");
+        await _cache.RemoveAsync(GetLimitCacheKey(modified.Id));
 
         int modifiedMaxEvents = modified.GetMaxEventsPerMonthWithBonus(_timeProvider);
         int originalMaxEvents = original.GetMaxEventsPerMonthWithBonus(_timeProvider);
@@ -434,7 +434,7 @@ public class UsageService : IAssistantUsageRecorder
     {
         // maybe use an in memory cache for this
         int maxEventsPerMonth = 0;
-        var maxEventsPerMonthCache = await _cache.GetAsync<int>($"usage:limits:{context.OrganizationId}");
+        var maxEventsPerMonthCache = await _cache.GetAsync<int>(GetLimitCacheKey(context.OrganizationId));
         if (maxEventsPerMonthCache.HasValue)
         {
             maxEventsPerMonth = maxEventsPerMonthCache.Value;
@@ -446,8 +446,15 @@ public class UsageService : IAssistantUsageRecorder
 
             if (context.Organization is not null)
             {
+                // Read the time before the limit, so a bonus that expires in between is never cached past its expiration.
+                var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
                 maxEventsPerMonth = context.Organization.GetMaxEventsPerMonthWithBonus(_timeProvider);
-                await _cache.SetAsync($"usage:limits:{context.OrganizationId}", maxEventsPerMonth, TimeSpan.FromDays(1));
+
+                var expiresIn = TimeSpan.FromDays(1);
+                if (context.Organization.BonusExpiration is { } bonusExpirationUtc && bonusExpirationUtc.IsAfter(utcNow) && bonusExpirationUtc.IsBefore(utcNow.SafeAdd(expiresIn)))
+                    expiresIn = bonusExpirationUtc.Subtract(utcNow);
+
+                await _cache.SetAsync(GetLimitCacheKey(context.OrganizationId), maxEventsPerMonth, expiresIn);
             }
         }
 
@@ -455,10 +462,14 @@ public class UsageService : IAssistantUsageRecorder
     }
 
     /// <summary>
-    /// Gets the lower of a project's own monthly limit and its organization's, which is negative when unlimited.
+    /// Gets the lowest of a project's own monthly limits and its organization's, which is negative when unlimited.
     /// </summary>
-    public static int GetProjectEventLimit(int? projectLimit, int organizationLimit)
+    public static int GetProjectEventLimit(int? projectLimit, int? projectPercent, int organizationLimit)
     {
+        // Round up so that a small percentage of a small plan still accepts events.
+        if (projectPercent is { } percent && organizationLimit > 0)
+            organizationLimit = (int)(((long)organizationLimit * percent + 99) / 100);
+
         return projectLimit is { } limit && (organizationLimit < 0 || limit < organizationLimit) ? limit : organizationLimit;
     }
 
@@ -798,6 +809,11 @@ public class UsageService : IAssistantUsageRecorder
 
         // allow boosting to 10x the max / bucket if the events were divided evenly
         return (int)Math.Ceiling((maxEventsPerMonth / bucketsLeftInMonth) * 10);
+    }
+
+    private static string GetLimitCacheKey(string organizationId)
+    {
+        return $"usage:limits:{organizationId}";
     }
 
     private string GetTotalCacheKey(DateTime utcTime, string organizationId, string? projectId = null)

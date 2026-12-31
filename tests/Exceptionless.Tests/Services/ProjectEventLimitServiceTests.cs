@@ -44,11 +44,14 @@ public sealed class ProjectEventLimitServiceTests : IntegrationTestsBase
         Assert.Equal(100, reserved.Sum());
     }
 
-    [Fact]
-    public async Task ReserveAsync_AfterPostCompletes_ReturnsUnsavedEventsToTheLimit()
+    [Theory]
+    [InlineData(10, null)]
+    [InlineData(null, 10)]
+    public async Task ReserveAsync_AfterPostCompletes_ReturnsUnsavedEventsToTheLimit(int? maxEventsPerMonth, int? maxEventsPercent)
     {
         // Arrange
-        var project = await CreateProjectAsync(maxEventsPerMonth: 10);
+        var project = await CreateProjectAsync(maxEventsPerMonth, maxEventsPercent);
+        await SetOrganizationLimitAsync(project.OrganizationId, 100);
         int first = await _projectEventLimitService.ReserveAsync(project, "first", 8);
         int whileReserved = await _projectEventLimitService.ReserveAsync(project, "second", 8);
 
@@ -136,6 +139,80 @@ public sealed class ProjectEventLimitServiceTests : IntegrationTestsBase
 
         // Assert
         Assert.Equal(expected, reserved);
+    }
+
+    [Theory]
+    [InlineData(null, 10, 75)] // 10% of 750
+    [InlineData(50, 10, 50)]
+    [InlineData(100, 10, 75)]
+    [InlineData(null, 100, 750)]
+    public async Task ReserveAsync_PercentLimit_ReservesUpToTheLowerLimit(int? maxEventsPerMonth, int maxEventsPercent, int expected)
+    {
+        // Arrange
+        var project = await CreateProjectAsync(maxEventsPerMonth, maxEventsPercent);
+
+        // Act
+        int reserved = await _projectEventLimitService.ReserveAsync(project, "post", 1000);
+
+        // Assert
+        Assert.Equal(expected, reserved);
+    }
+
+    [Theory]
+    [InlineData(1500, 1000, 90)]
+    [InlineData(100, 1000, 0)]
+    [InlineData(-1, 1000, 1000)] // A percentage of an unlimited plan is unlimited.
+    public async Task ReserveAsync_OrganizationLimitChanges_FollowsPercentAndKeepsCounting(int organizationLimit, int eventCount, int expected)
+    {
+        // Arrange
+        var project = await CreateProjectAsync(maxEventsPerMonth: null, maxEventsPercent: 10);
+        await SaveEventsAsync(project, "saved", 60);
+        await SetOrganizationLimitAsync(project.OrganizationId, organizationLimit);
+
+        // Act
+        int reserved = await _projectEventLimitService.ReserveAsync(project, "next", eventCount);
+
+        // Assert
+        Assert.Equal(expected, reserved);
+    }
+
+    [Fact]
+    public async Task ReserveAsync_BonusExpires_FollowsPercentOfTheLowerAllowance()
+    {
+        // Arrange
+        var project = await CreateProjectAsync(maxEventsPerMonth: null, maxEventsPercent: 10);
+        var organization = (await _organizationRepository.GetByIdAsync(project.OrganizationId))!;
+        organization.MaxEventsPerMonth = 1000;
+        organization.BonusEventsPerMonth = 1000;
+        organization.BonusExpiration = TimeProvider.GetUtcNow().UtcDateTime.AddHours(1);
+        await _organizationRepository.SaveAsync(organization, o => o.ImmediateConsistency().Cache());
+
+        // Act
+        TimeProvider.Advance(new TimeSpan(0, 59, 59));
+        int beforeExpiration = await _projectEventLimitService.ReserveAsync(project, "post", 500);
+        TimeProvider.Advance(TimeSpan.FromSeconds(2));
+        int afterExpiration = await _projectEventLimitService.ReserveAsync(project, "post", 500);
+
+        // Assert
+        Assert.Equal(200, beforeExpiration);
+        Assert.Equal(100, afterExpiration);
+    }
+
+    [Fact]
+    public async Task ReserveAsync_PlanIsNoLongerUnlimited_CountsEventsSavedWhileItWas()
+    {
+        // Arrange
+        var project = await CreateProjectAsync(maxEventsPerMonth: null, maxEventsPercent: 10);
+        await SaveEventsAsync(project, "before", 10);
+        await SetOrganizationLimitAsync(project.OrganizationId, -1);
+        await SaveEventsAsync(project, "unlimited", 60);
+        await SetOrganizationLimitAsync(project.OrganizationId, 750);
+
+        // Act
+        int reserved = await _projectEventLimitService.ReserveAsync(project, "next", 100);
+
+        // Assert
+        Assert.Equal(5, reserved);
     }
 
     [Fact]
@@ -256,7 +333,16 @@ public sealed class ProjectEventLimitServiceTests : IntegrationTestsBase
         return await _projectRepository.SaveAsync(project, o => o.ImmediateConsistency().Cache());
     }
 
-    private async Task<Project> CreateProjectAsync(int? maxEventsPerMonth)
+    private async Task SetOrganizationLimitAsync(string organizationId, int maxEventsPerMonth)
+    {
+        var organization = (await _organizationRepository.GetByIdAsync(organizationId))!;
+        organization.MaxEventsPerMonth = maxEventsPerMonth;
+        var original = (await _organizationRepository.GetByIdAsync(organizationId))!;
+        await _organizationRepository.SaveAsync(organization, o => o.ImmediateConsistency().Cache());
+        await _usageService.HandleOrganizationChangeAsync(organization, original);
+    }
+
+    private async Task<Project> CreateProjectAsync(int? maxEventsPerMonth, int? maxEventsPercent = null)
     {
         var organization = await _organizationRepository.AddAsync(new Organization { Name = "Test", MaxEventsPerMonth = 750, PlanId = _plans.SmallPlan.Id }, o => o.ImmediateConsistency().Cache());
         return await _projectRepository.AddAsync(new Project
@@ -264,7 +350,8 @@ public sealed class ProjectEventLimitServiceTests : IntegrationTestsBase
             Name = "Test",
             OrganizationId = organization.Id,
             NextSummaryEndOfDayTicks = TimeProvider.GetUtcNow().UtcDateTime.Ticks,
-            MaxEventsPerMonth = maxEventsPerMonth
+            MaxEventsPerMonth = maxEventsPerMonth,
+            MaxEventsPercent = maxEventsPercent
         }, o => o.ImmediateConsistency().Cache());
     }
 }

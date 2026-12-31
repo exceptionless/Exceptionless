@@ -145,7 +145,8 @@ public class ProjectHandler(
 
         // Events are not tracked without a limit, so a new limit starts from the current usage.
         bool isEventLimitChanged = message.Changes.ContainsChangedProperty(p => p.MaxEventsPerMonth!);
-        if (isEventLimitChanged && original.MaxEventsPerMonth is null)
+        bool isEventPercentChanged = message.Changes.ContainsChangedProperty(p => p.MaxEventsPercent!);
+        if ((isEventLimitChanged || isEventPercentChanged) && !original.HasEventLimit())
             await projectEventLimitService.ResetAsync(original);
 
         message.Changes.Patch(original);
@@ -155,10 +156,14 @@ public class ProjectHandler(
         // Patch skips null values, but null is how a client removes the limit.
         if (isEventLimitChanged)
             original.MaxEventsPerMonth = message.Changes.GetEntity().MaxEventsPerMonth;
+        if (isEventPercentChanged)
+            original.MaxEventsPercent = message.Changes.GetEntity().MaxEventsPercent;
 
+        // Save only what changed. Saving the whole project would undo a change that someone else made at the same time.
         // Clients list the organization's projects right after a rename, so the change must be searchable before we respond.
-        await repository.SaveAsync(original, o => o.Cache().ImmediateConsistency());
-        return await MapToViewAsync(original);
+        await repository.SaveSettingsAsync(original, message.Changes.GetChangedPropertyNames().ToList());
+        var updated = await GetModelAsync(message.Id, message.Context, useCache: false);
+        return updated is null ? Result.NotFound("Project not found.") : await MapToViewAsync(updated);
     }
 
     public async Task<Result<ModelActionResults>> Handle(DeleteProjects message)
@@ -657,7 +662,7 @@ public class ProjectHandler(
             viewProject.TrimUsage(timeProvider);
 
             var currentUsage = viewProject.GetCurrentUsage(organizationLimit, timeProvider);
-            currentUsage.Limit = UsageService.GetProjectEventLimit(viewProject.MaxEventsPerMonth, organizationLimit);
+            currentUsage.Limit = UsageService.GetProjectEventLimit(viewProject.MaxEventsPerMonth, viewProject.MaxEventsPercent, organizationLimit);
             currentUsage.Total = realTimeUsage.CurrentUsage.Total;
             currentUsage.Blocked = realTimeUsage.CurrentUsage.Blocked;
             currentUsage.Discarded = realTimeUsage.CurrentUsage.Discarded;

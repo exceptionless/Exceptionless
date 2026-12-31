@@ -31,20 +31,25 @@
 
     const form = createForm(() => ({
         defaultValues: {
-            max_events_per_month: project.max_events_per_month ?? null
+            max_events_per_month: project.max_events_per_month ?? null,
+            max_events_percent: project.max_events_percent ?? null
         } as ProjectEventLimitFormData,
         validators: {
             onSubmit: ProjectEventLimitSchema,
             onSubmitAsync: async ({ value }) => {
                 toast.dismiss(toastId);
                 try {
-                    const saved = await update.mutateAsync(value as UpdateProject);
-                    // An older API instance ignores the field but still reports success. Keep the edits so they can be saved again.
+                    // Only send edited limits, so that saving one cannot undo a change someone else made to the other.
+                    const changes: Partial<ProjectEventLimitFormData> = Object.fromEntries(
+                        Object.entries(value).filter(([name]) => form.getFieldMeta(name as keyof ProjectEventLimitFormData)?.isDirty)
+                    );
+                    const saved = await update.mutateAsync(changes as UpdateProject);
+                    // An older API instance ignores a new field but still reports success. Keep the edits so they can be saved again.
                     // The API leaves out a limit that is not set.
-                    if ((saved.max_events_per_month ?? null) !== value.max_events_per_month) {
-                        toastId = toast.error('The project event limit was not saved. Please try again.');
+                    if (Object.entries(changes).some(([name, setting]) => (saved[name as keyof ViewProject] ?? null) !== setting)) {
+                        toastId = toast.error('The project event limits were not saved. Please try again.');
                         return {
-                            form: 'The server did not save this limit. It may still be updating, so try again in a few minutes.'
+                            form: 'The server did not save these changes. It may still be updating, so try again in a few minutes.'
                         };
                     }
 
@@ -78,7 +83,7 @@
             form.handleSubmit();
         }}
     >
-        <Card.Content>
+        <Card.Content class="flex flex-col gap-(--card-spacing)">
             <form.Subscribe selector={(state) => state.errors}>
                 {#snippet children(errors)}
                     <ErrorMessage message={getFormErrorMessages(errors)} />
@@ -104,6 +109,32 @@
                         />
                         <Field.Description id="project-event-limit-help">
                             Leave empty to only use the organization's limit, which always applies.
+                        </Field.Description>
+                        <Field.Error errors={mapFieldErrors(field.state.meta.errors)} />
+                    </Field.Field>
+                {/snippet}
+            </form.Field>
+
+            <form.Field name="max_events_percent">
+                {#snippet children(field)}
+                    <Field.Field data-invalid={ariaInvalid(field)}>
+                        <Field.Label for={field.name}>Maximum percentage of the organization's events</Field.Label>
+                        <Input
+                            id={field.name}
+                            name={field.name}
+                            type="number"
+                            min="1"
+                            max="100"
+                            step="1"
+                            placeholder="No percentage limit"
+                            value={field.state.value}
+                            onblur={field.handleBlur}
+                            oninput={(event) => field.handleChange(event.currentTarget.value ? event.currentTarget.valueAsNumber : null)}
+                            aria-invalid={ariaInvalid(field)}
+                            aria-describedby="project-event-percent-help"
+                        />
+                        <Field.Description id="project-event-percent-help">
+                            Follows plan changes and has no effect while the organization is unlimited. If you set both limits, the lower one applies.
                         </Field.Description>
                         <Field.Error errors={mapFieldErrors(field.state.meta.errors)} />
                     </Field.Field>

@@ -60,6 +60,13 @@ public class Project : IOwnedByOrganizationWithIdentity, IData, IHaveDates, ISup
     public int? MaxEventsPerMonth { get; set; }
 
     /// <summary>
+    /// The most events this project can save each month as a percentage of the organization's limit, or null for no such limit.
+    /// The lower limit applies when <see cref="MaxEventsPerMonth"/> is also set.
+    /// </summary>
+    [Range(1, 100)]
+    public int? MaxEventsPercent { get; set; }
+
+    /// <summary>
     /// Optional data entries that contain additional configuration information for this project.
     /// </summary>
     public DataDictionary? Data { get; set; }

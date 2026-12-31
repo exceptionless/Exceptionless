@@ -23,6 +23,11 @@ public class ViewProject : IIdentity, IData, IHaveCreatedDate
     public int? MaxEventsPerMonth { get; set; }
 
     /// <summary>
+    /// The most events this project can save each month as a percentage of the organization's limit, or null for no such limit.
+    /// </summary>
+    public int? MaxEventsPercent { get; set; }
+
+    /// <summary>
     /// The environments that the project lists, in the casing they were entered. Change them with the project environment endpoints.
     /// </summary>
     public List<ProjectEnvironment> Environments { get; set; } = [];

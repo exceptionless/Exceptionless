@@ -319,6 +319,13 @@ export interface NewProject {
    * @max 2147483647
    */
   max_events_per_month?: null | number;
+  /**
+   * The most events this project can save each month as a percentage of the organization's limit. It has no effect while the organization is unlimited. The lower limit applies when max_events_per_month is also set. Null removes it.
+   * @format int32
+   * @min 1
+   * @max 100
+   */
+  max_events_percent?: null | number;
 }
 
 export interface NewProjectEnvironment {
@@ -818,6 +825,7 @@ export interface UpdateProject {
   delete_bot_data_enabled: boolean;
   promoted_tabs?: string[] | null;
   max_events_per_month?: null | number;
+  max_events_percent?: null | number;
 }
 
 export interface UpdateProjectEnvironment {
@@ -1167,6 +1175,11 @@ export interface ViewProject {
    * @format int32
    */
   max_events_per_month?: null | number;
+  /**
+   * The most events this project can save each month as a percentage of the organization's limit, or null for no such limit.
+   * @format int32
+   */
+  max_events_percent?: null | number;
   /** The environments that the project lists, in the casing they were entered. Change them with the project environment endpoints. */
   environments: ProjectEnvironment[];
   discard_unlisted_environments: boolean;

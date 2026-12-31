@@ -24,4 +24,9 @@ public interface IProjectRepository : IRepositoryOwnedByOrganization<Project>
     Task<bool> SetEnvironmentNotifyAsync(Project project, string name, bool notify);
     Task<bool> RemoveEnvironmentAsync(Project project, string name);
     Task<bool> SetEnvironmentSettingsAsync(Project project, bool? discardUnlistedEnvironments, bool? discardEventsWithoutEnvironment, bool? notifyOtherEnvironments);
+
+    /// <summary>
+    /// Saves only the named settings of the project, so overlapping changes to different settings are all kept.
+    /// </summary>
+    Task<bool> SaveSettingsAsync(Project project, IReadOnlyCollection<string> propertyNames);
 }

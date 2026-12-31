@@ -30,9 +30,10 @@ export const AddProjectSchema = NewProjectSchema.extend({
     name: string().trim().min(1, 'Give your app a name').max(100, 'Name must be at most 100 characters')
 });
 
-/** An empty limit is null, which leaves only the organization's limit. */
+/** An empty limit is null. The organization's limit always applies. */
 export const ProjectEventLimitSchema = object({
-    max_events_per_month: int32('Enter a whole number of events.').min(1, 'Enter at least 1 event.').nullable()
+    max_events_per_month: int32('Enter a whole number of events.').min(1, 'Enter at least 1 event.').nullable(),
+    max_events_percent: int32('Enter a whole percentage.').min(1, 'Enter a percentage from 1 to 100.').max(100, 'Enter a percentage from 1 to 100.').nullable()
 });
 export type ProjectEventLimitFormData = Infer<typeof ProjectEventLimitSchema>;
 
