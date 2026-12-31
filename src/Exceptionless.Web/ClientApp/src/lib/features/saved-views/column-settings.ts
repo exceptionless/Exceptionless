@@ -3,6 +3,8 @@ import type { ColumnOrderState, ColumnSizingState, ColumnVisibilityState } from 
 import type { SavedView, SavedViewColumnSettings } from './models';
 
 export type AutoFillColumnSelection = null | string;
+/** Display formats by column id. A column without one uses its default format. */
+export type ColumnFormats = Record<string, string>;
 export type WrappedColumnIds = string[];
 
 type SavedColumnState = Pick<SavedView, 'columns'>;
@@ -14,7 +16,8 @@ export function buildColumnSettings(
     columnSizing: ColumnSizingState,
     autoFillColumnId?: AutoFillColumnSelection,
     defaultAutoFillColumnId?: string,
-    wrappedColumnIds: readonly string[] = []
+    wrappedColumnIds: readonly string[] = [],
+    columnFormats: ColumnFormats = {}
 ): Record<string, SavedViewColumnSettings> {
     const availableColumnIds = columnIds.filter((columnId) => columnId !== 'select');
     const availableColumnIdSet = new Set(availableColumnIds);
@@ -33,6 +36,7 @@ export function buildColumnSettings(
                 visible: columnVisibility[columnId] ?? true,
                 ...(columnId === autoFillColumnId && columnVisibility[columnId] !== false && columnSizing[columnId] === undefined ? { auto_fill: true } : {}),
                 ...(columnId === explicitNoneMarkerColumnId ? { auto_fill: false } : {}),
+                ...(columnFormats[columnId] !== undefined ? { format: columnFormats[columnId] } : {}),
                 ...(wrappedColumnIds.includes(columnId) ? { wrap: true } : {}),
                 ...(columnSizing[columnId] !== undefined ? { width: Math.round(columnSizing[columnId]) } : {})
             }
@@ -78,6 +82,14 @@ export function getSavedAutoFillColumnSelection(view: SavedColumnState | undefin
 
     const defaultSettings = view?.columns?.[defaultAutoFillColumnId];
     return defaultSettings?.visible === false || defaultSettings?.width != null ? null : defaultAutoFillColumnId;
+}
+
+export function getSavedColumnFormats(view: SavedColumnState | undefined): ColumnFormats {
+    return Object.fromEntries(
+        Object.entries(view?.columns ?? {})
+            .filter((entry): entry is [string, SavedViewColumnSettings & { format: string }] => entry[1].format != null)
+            .map(([columnId, settings]) => [columnId, settings.format])
+    );
 }
 
 export function getSavedColumnOrder(view: SavedColumnState | undefined): ColumnOrderState {

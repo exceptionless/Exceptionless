@@ -15,19 +15,24 @@ using Exceptionless.Web.Assistant;
 using Exceptionless.Web.Mcp;
 using Foundatio.Caching;
 using Foundatio.Lock;
-using Foundatio.Messaging;
 using Foundatio.Repositories;
-using Foundatio.Resilience;
-using Foundatio.Serializer;
-using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
 using Moq;
 using Xunit;
 
 namespace Exceptionless.Tests.Assistant;
 
-public sealed class AssistantServiceTests
+public sealed class AssistantServiceTests : TestWithServices
 {
+    private readonly ICacheClient _cache;
+    private readonly ILockProvider _lockProvider;
+
+    public AssistantServiceTests(ITestOutputHelper output) : base(output)
+    {
+        _cache = GetService<ICacheClient>();
+        _lockProvider = GetService<ILockProvider>();
+    }
+
     [Theory]
     [InlineData("requested-project", "Named project", "current-project", "requested-project")]
     [InlineData(null, "Named project", "current-project", null)]
@@ -261,13 +266,8 @@ public sealed class AssistantServiceTests
                 ["Assistant:ApiKey"] = "test-key"
             })
             .Build());
-        using var cache = new InMemoryCacheClient(new InMemoryCacheClientOptions
-        {
-            LoggerFactory = NullLoggerFactory.Instance,
-            TimeProvider = TimeProvider.System
-        });
         var settingsService = CreateAssistantModelSettingsService(appOptions);
-        var service = CreateAssistantService(handler, appOptions, cache, modelSettingsService: settingsService);
+        var service = CreateAssistantService(handler, appOptions, modelSettingsService: settingsService);
         var request = new AssistantChatRequest(
             [new AssistantChatMessage("user", "Say hello")],
             OrganizationId: "organization-id",
@@ -370,7 +370,7 @@ public sealed class AssistantServiceTests
             ? "data: {\"id\":\"gen-stream\",\"provider\":\"Fireworks\",\"choices\":[]}\n\ndata: " + error.ReplaceLineEndings("") + "\n\n"
             : error;
         var logger = new RecordingAssistantLogger();
-        using var diagnostics = new AssistantTurnDiagnostics(logger, TimeProvider.System, "organization-id", "conversation-id", "request-id");
+        using var diagnostics = new AssistantTurnDiagnostics(logger, TimeProvider, "organization-id", "conversation-id", "request-id");
         var appOptions = AppOptions.ReadFromConfiguration(new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
@@ -416,7 +416,7 @@ public sealed class AssistantServiceTests
     public async Task StreamAsync_InvalidHttpErrorBody_LogsStatusWithoutHidingRejection(string content)
     {
         var logger = new RecordingAssistantLogger();
-        using var diagnostics = new AssistantTurnDiagnostics(logger, TimeProvider.System, "organization-id", "conversation-id", "request-id");
+        using var diagnostics = new AssistantTurnDiagnostics(logger, TimeProvider, "organization-id", "conversation-id", "request-id");
         var appOptions = AppOptions.ReadFromConfiguration(new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
@@ -923,6 +923,9 @@ public sealed class AssistantServiceTests
         {
         }
 
+        // The history must come from the request, not from state that the first service cached.
+        await _cache.RemoveAllAsync();
+
         var secondService = CreateAssistantService(secondHandler, appOptions);
         await foreach (var _ in secondService.StreamAsync(
             new AssistantChatRequest([
@@ -982,15 +985,8 @@ public sealed class AssistantServiceTests
                 ["Assistant:ApiKey"] = "test-key"
             })
             .Build());
-        using var cache = new InMemoryCacheClient(new InMemoryCacheClientOptions
-        {
-            CloneValues = true,
-            LoggerFactory = NullLoggerFactory.Instance,
-            TimeProvider = TimeProvider.System
-        });
-        var lockProvider = CreateLockProvider(cache, TimeProvider.System);
         const string conversationId = "549e86dd66e04cd081299bba6e3f15d8";
-        var firstService = CreateAssistantService(firstHandler, appOptions, cache, lockProvider);
+        var firstService = CreateAssistantService(firstHandler, appOptions);
 
         await foreach (var _ in firstService.StreamAsync(
             new AssistantChatRequest(
@@ -1003,7 +999,7 @@ public sealed class AssistantServiceTests
         {
         }
 
-        var secondService = CreateAssistantService(secondHandler, appOptions, cache, lockProvider);
+        var secondService = CreateAssistantService(secondHandler, appOptions);
         await foreach (var _ in secondService.StreamAsync(
             new AssistantChatRequest(
                 [new AssistantChatMessage("user", "What happened last time?")],
@@ -1026,7 +1022,7 @@ public sealed class AssistantServiceTests
             data: [DONE]
 
             """);
-        var isolatedService = CreateAssistantService(isolatedHandler, appOptions, cache, lockProvider);
+        var isolatedService = CreateAssistantService(isolatedHandler, appOptions);
         await foreach (var _ in isolatedService.StreamAsync(
             new AssistantChatRequest(
                 [new AssistantChatMessage("user", "What happened last time?")],
@@ -1054,10 +1050,8 @@ public sealed class AssistantServiceTests
         var appOptions = AppOptions.ReadFromConfiguration(new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?> { ["BaseURL"] = "https://localhost", ["Assistant:ApiKey"] = "test-key" })
             .Build());
-        using var cache = new InMemoryCacheClient(new InMemoryCacheClientOptions { CloneValues = true, LoggerFactory = NullLoggerFactory.Instance, TimeProvider = TimeProvider.System });
-        var lockProvider = CreateLockProvider(cache, TimeProvider.System);
         const string conversationId = "1d4f0c6a1a6b4d61a0f7a2b4c1e9d8f3";
-        var conversations = new AssistantConversationService(cache, lockProvider, NullLogger<AssistantConversationService>.Instance);
+        var conversations = new AssistantConversationService(_cache, _lockProvider, Log.CreateLogger<AssistantConversationService>());
         var turn = await conversations.BeginTurnAsync("user-id", "organization-id", conversationId, TestContext.Current.CancellationToken);
         await conversations.AppendToolResultsAsync("user-id", "organization-id", conversationId, turn.TurnId!,
         [
@@ -1071,7 +1065,7 @@ public sealed class AssistantServiceTests
         var projects = new Mock<IProjectRepository>();
         projects.Setup(repository => repository.GetByIdsAsync(It.IsAny<Ids>(), It.IsAny<CommandOptionsDescriptor<Project>>()))
             .ReturnsAsync([new Project { Id = "project-1", OrganizationId = "organization-id", Name = "Storefront" }]);
-        var service = CreateAssistantService(handler, appOptions, cache, lockProvider, projectRepository: projects.Object);
+        var service = CreateAssistantService(handler, appOptions, projectRepository: projects.Object);
 
         await foreach (var _ in service.StreamAsync(
             new AssistantChatRequest([new AssistantChatMessage("user", "What happened?")], OrganizationId: "organization-id", ConversationId: conversationId),
@@ -1133,15 +1127,9 @@ public sealed class AssistantServiceTests
                 ["Assistant:ApiKey"] = "test-key"
             })
             .Build());
-        using var cache = new InMemoryCacheClient(new InMemoryCacheClientOptions
-        {
-            LoggerFactory = NullLoggerFactory.Instance,
-            TimeProvider = TimeProvider.System
-        });
-        var lockProvider = CreateLockProvider(cache, TimeProvider.System);
         var recorder = new RecordingAssistantUsageRecorder();
-        var usageService = new AssistantUsageService(cache, lockProvider, recorder, appOptions, TimeProvider.System, NullLogger<AssistantUsageService>.Instance);
-        var service = CreateAssistantService(handler, appOptions, cache, lockProvider, usageService);
+        var usageService = new AssistantUsageService(_cache, _lockProvider, recorder, appOptions, TimeProvider, Log.CreateLogger<AssistantUsageService>());
+        var service = CreateAssistantService(handler, appOptions, usageService: usageService);
 
         await foreach (var _ in service.StreamAsync(
             new AssistantChatRequest(
@@ -1180,11 +1168,9 @@ public sealed class AssistantServiceTests
                 ["BaseURL"] = "https://localhost",
                 ["Assistant:ApiKey"] = "test-key"
             }).Build());
-        using var cache = new InMemoryCacheClient();
-        var lockProvider = CreateLockProvider(cache, TimeProvider.System);
         var recorder = new RecordingAssistantUsageRecorder();
-        var usageService = new AssistantUsageService(cache, lockProvider, recorder, appOptions, TimeProvider.System, NullLogger<AssistantUsageService>.Instance);
-        var service = CreateAssistantService(handler, appOptions, cache, lockProvider, usageService);
+        var usageService = new AssistantUsageService(_cache, _lockProvider, recorder, appOptions, TimeProvider, Log.CreateLogger<AssistantUsageService>());
+        var service = CreateAssistantService(handler, appOptions, usageService: usageService);
 
         await Assert.ThrowsAsync<AssistantProviderException>(async () =>
         {
@@ -1221,15 +1207,9 @@ public sealed class AssistantServiceTests
                 ["Assistant:ApiKey"] = "test-key"
             })
             .Build());
-        using var cache = new InMemoryCacheClient(new InMemoryCacheClientOptions
-        {
-            LoggerFactory = NullLoggerFactory.Instance,
-            TimeProvider = TimeProvider.System
-        });
-        var lockProvider = CreateLockProvider(cache, TimeProvider.System);
         var recorder = new RecordingAssistantUsageRecorder();
-        var usageService = new AssistantUsageService(cache, lockProvider, recorder, appOptions, TimeProvider.System, NullLogger<AssistantUsageService>.Instance);
-        var service = CreateAssistantService(handler, appOptions, cache, lockProvider, usageService);
+        var usageService = new AssistantUsageService(_cache, _lockProvider, recorder, appOptions, TimeProvider, Log.CreateLogger<AssistantUsageService>());
+        var service = CreateAssistantService(handler, appOptions, usageService: usageService);
 
         await foreach (var _ in service.StreamAsync(
             new AssistantChatRequest(
@@ -1265,15 +1245,9 @@ public sealed class AssistantServiceTests
                 ["Assistant:ApiKey"] = "test-key"
             })
             .Build());
-        using var cache = new InMemoryCacheClient(new InMemoryCacheClientOptions
-        {
-            LoggerFactory = NullLoggerFactory.Instance,
-            TimeProvider = TimeProvider.System
-        });
-        var lockProvider = CreateLockProvider(cache, TimeProvider.System);
         var recorder = new RecordingAssistantUsageRecorder();
-        var usageService = new AssistantUsageService(cache, lockProvider, recorder, appOptions, TimeProvider.System, NullLogger<AssistantUsageService>.Instance);
-        var service = CreateAssistantService(handler, appOptions, cache, lockProvider, usageService);
+        var usageService = new AssistantUsageService(_cache, _lockProvider, recorder, appOptions, TimeProvider, Log.CreateLogger<AssistantUsageService>());
+        var service = CreateAssistantService(handler, appOptions, usageService: usageService);
 
         await Assert.ThrowsAsync<AssistantProviderException>(async () =>
         {
@@ -1307,15 +1281,9 @@ public sealed class AssistantServiceTests
                 ["Assistant:ApiKey"] = "test-key"
             })
             .Build());
-        using var cache = new InMemoryCacheClient(new InMemoryCacheClientOptions
-        {
-            LoggerFactory = NullLoggerFactory.Instance,
-            TimeProvider = TimeProvider.System
-        });
-        var lockProvider = CreateLockProvider(cache, TimeProvider.System);
         var recorder = new RecordingAssistantUsageRecorder();
-        var usageService = new AssistantUsageService(cache, lockProvider, recorder, appOptions, TimeProvider.System, NullLogger<AssistantUsageService>.Instance);
-        var service = CreateAssistantService(handler, appOptions, cache, lockProvider, usageService);
+        var usageService = new AssistantUsageService(_cache, _lockProvider, recorder, appOptions, TimeProvider, Log.CreateLogger<AssistantUsageService>());
+        var service = CreateAssistantService(handler, appOptions, usageService: usageService);
 
         await Assert.ThrowsAsync<AssistantProviderException>(async () =>
         {
@@ -1350,15 +1318,9 @@ public sealed class AssistantServiceTests
                 ["Assistant:ApiKey"] = "test-key"
             })
             .Build());
-        using var cache = new InMemoryCacheClient(new InMemoryCacheClientOptions
-        {
-            LoggerFactory = NullLoggerFactory.Instance,
-            TimeProvider = TimeProvider.System
-        });
-        var lockProvider = CreateLockProvider(cache, TimeProvider.System);
         var recorder = new RecordingAssistantUsageRecorder();
-        var usageService = new AssistantUsageService(cache, lockProvider, recorder, appOptions, TimeProvider.System, NullLogger<AssistantUsageService>.Instance);
-        var service = CreateAssistantService(handler, appOptions, cache, lockProvider, usageService);
+        var usageService = new AssistantUsageService(_cache, _lockProvider, recorder, appOptions, TimeProvider, Log.CreateLogger<AssistantUsageService>());
+        var service = CreateAssistantService(handler, appOptions, usageService: usageService);
 
         await Assert.ThrowsAsync<AssistantProviderException>(async () =>
         {
@@ -1498,7 +1460,7 @@ public sealed class AssistantServiceTests
             .AddInMemoryCollection(new Dictionary<string, string?> { ["BaseURL"] = "https://localhost", ["Assistant:ApiKey"] = "test-key" })
             .Build());
         var logger = new RecordingAssistantLogger();
-        using var diagnostics = new AssistantTurnDiagnostics(logger, TimeProvider.System, "organization-id", "conversation-id", "request-id");
+        using var diagnostics = new AssistantTurnDiagnostics(logger, TimeProvider, "organization-id", "conversation-id", "request-id");
         var service = CreateAssistantService(handler, options);
         var events = new List<AssistantStreamEvent>();
 
@@ -1537,11 +1499,10 @@ public sealed class AssistantServiceTests
             .AddInMemoryCollection(new Dictionary<string, string?> { ["BaseURL"] = "https://localhost", ["Assistant:ApiKey"] = "test-key" })
             .Build());
         var logger = new RecordingAssistantLogger();
-        using var diagnostics = new AssistantTurnDiagnostics(logger, TimeProvider.System, "organization-id", "conversation-id", "request-id");
-        using var cache = new InMemoryCacheClient();
-        var usageService = new AssistantUsageService(cache, CreateLockProvider(cache, TimeProvider.System),
-            new RecordingAssistantUsageRecorder(), options, TimeProvider.System, NullLogger<AssistantUsageService>.Instance);
-        var service = CreateAssistantService(handler, options, cache, usageService: usageService);
+        using var diagnostics = new AssistantTurnDiagnostics(logger, TimeProvider, "organization-id", "conversation-id", "request-id");
+        var usageService = new AssistantUsageService(_cache, _lockProvider,
+            new RecordingAssistantUsageRecorder(), options, TimeProvider, Log.CreateLogger<AssistantUsageService>());
+        var service = CreateAssistantService(handler, options, usageService: usageService);
         var context = new DefaultHttpContext();
         using var response = new MemoryStream();
         context.Response.Body = response;
@@ -1587,11 +1548,10 @@ public sealed class AssistantServiceTests
             .AddInMemoryCollection(new Dictionary<string, string?> { ["BaseURL"] = "https://localhost", ["Assistant:ApiKey"] = "test-key" })
             .Build());
         var logger = new RecordingAssistantLogger();
-        using var diagnostics = new AssistantTurnDiagnostics(logger, TimeProvider.System, "organization-id", "conversation-id", "request-id");
-        using var cache = new InMemoryCacheClient();
-        var usageService = new AssistantUsageService(cache, CreateLockProvider(cache, TimeProvider.System),
-            new RecordingAssistantUsageRecorder(), options, TimeProvider.System, NullLogger<AssistantUsageService>.Instance);
-        var service = CreateAssistantService(handler, options, cache, usageService: usageService);
+        using var diagnostics = new AssistantTurnDiagnostics(logger, TimeProvider, "organization-id", "conversation-id", "request-id");
+        var usageService = new AssistantUsageService(_cache, _lockProvider,
+            new RecordingAssistantUsageRecorder(), options, TimeProvider, Log.CreateLogger<AssistantUsageService>());
+        var service = CreateAssistantService(handler, options, usageService: usageService);
         var context = new DefaultHttpContext();
         using var response = new MemoryStream();
         context.Response.Body = response;
@@ -1629,7 +1589,7 @@ public sealed class AssistantServiceTests
             .AddInMemoryCollection(new Dictionary<string, string?> { ["BaseURL"] = "https://localhost", ["Assistant:ApiKey"] = "test-key" })
             .Build());
         var logger = new RecordingAssistantLogger();
-        using var diagnostics = new AssistantTurnDiagnostics(logger, TimeProvider.System, "organization-id", "conversation-id", "request-id");
+        using var diagnostics = new AssistantTurnDiagnostics(logger, TimeProvider, "organization-id", "conversation-id", "request-id");
         var service = CreateAssistantService(handler, options);
 
         var exception = await Assert.ThrowsAsync<AssistantProviderException>(async () =>
@@ -1661,7 +1621,7 @@ public sealed class AssistantServiceTests
             .AddInMemoryCollection(new Dictionary<string, string?> { ["BaseURL"] = "https://localhost", ["Assistant:ApiKey"] = "test-key" })
             .Build());
         var logger = new RecordingAssistantLogger();
-        using var diagnostics = new AssistantTurnDiagnostics(logger, TimeProvider.System, "organization-id", "conversation-id", "request-id");
+        using var diagnostics = new AssistantTurnDiagnostics(logger, TimeProvider, "organization-id", "conversation-id", "request-id");
         var service = CreateAssistantService(new FailingProviderHttpMessageHandler(failure), options);
 
         var exception = await Record.ExceptionAsync(async () =>
@@ -1695,12 +1655,11 @@ public sealed class AssistantServiceTests
             .AddInMemoryCollection(new Dictionary<string, string?> { ["BaseURL"] = "https://localhost", ["Assistant:ApiKey"] = "test-key" })
             .Build());
         var logger = new RecordingAssistantLogger();
-        using var diagnostics = new AssistantTurnDiagnostics(logger, TimeProvider.System, "organization-id", "conversation-id", "request-id");
-        using var cache = new InMemoryCacheClient();
+        using var diagnostics = new AssistantTurnDiagnostics(logger, TimeProvider, "organization-id", "conversation-id", "request-id");
         var recorder = new RecordingAssistantUsageRecorder();
-        var usageService = new AssistantUsageService(cache, CreateLockProvider(cache, TimeProvider.System), recorder, options,
-            TimeProvider.System, NullLogger<AssistantUsageService>.Instance);
-        var service = CreateAssistantService(new StubHttpMessageHandler($"data: {payload}\n\ndata: [DONE]\n"), options, cache, usageService: usageService);
+        var usageService = new AssistantUsageService(_cache, _lockProvider, recorder, options,
+            TimeProvider, Log.CreateLogger<AssistantUsageService>());
+        var service = CreateAssistantService(new StubHttpMessageHandler($"data: {payload}\n\ndata: [DONE]\n"), options, usageService: usageService);
         var context = new DefaultHttpContext();
         using var response = new MemoryStream();
         context.Response.Body = response;
@@ -1734,13 +1693,13 @@ public sealed class AssistantServiceTests
     public async Task StreamAsync_CancelledProvider_PreservesSafePartialAnswerAndRecordsUsage(
         string cancellationSource, string content, bool hasPendingToolCall, string expectedText, string outcome, string failureReason)
     {
-        var timeProvider = new FakeTimeProvider();
+        TimeProvider.SetUtcNow(TimeProvider.GetUtcNow());
         using var requestAborted = new CancellationTokenSource();
-        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(AssistantLimits.MaximumTurnDurationSeconds), timeProvider);
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(AssistantLimits.MaximumTurnDurationSeconds), TimeProvider);
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(requestAborted.Token, deadline.Token, TestContext.Current.CancellationToken);
         Action cancel = cancellationSource switch
         {
-            "turn" => () => timeProvider.Advance(TimeSpan.FromSeconds(AssistantLimits.MaximumTurnDurationSeconds)),
+            "turn" => () => TimeProvider.Advance(TimeSpan.FromSeconds(AssistantLimits.MaximumTurnDurationSeconds)),
             "client" => requestAborted.Cancel,
             _ => () => { }
         };
@@ -1772,12 +1731,11 @@ public sealed class AssistantServiceTests
                 ["Assistant:ApiKey"] = "test-key"
             }).Build());
         var logger = new RecordingAssistantLogger();
-        using var diagnostics = new AssistantTurnDiagnostics(logger, timeProvider, "organization-id", "conversation-id", "request-id", requestAborted.Token);
-        using var cache = new InMemoryCacheClient(new InMemoryCacheClientOptions { TimeProvider = timeProvider });
+        using var diagnostics = new AssistantTurnDiagnostics(logger, TimeProvider, "organization-id", "conversation-id", "request-id", requestAborted.Token);
         var recorder = new RecordingAssistantUsageRecorder();
-        var usageService = new AssistantUsageService(cache, CreateLockProvider(cache, timeProvider), recorder, options,
-            timeProvider, NullLogger<AssistantUsageService>.Instance);
-        var service = CreateAssistantService(handler, options, cache, usageService: usageService, timeProvider: timeProvider);
+        var usageService = new AssistantUsageService(_cache, _lockProvider, recorder, options,
+            TimeProvider, Log.CreateLogger<AssistantUsageService>());
+        var service = CreateAssistantService(handler, options, usageService: usageService, timeProvider: TimeProvider);
         var context = new DefaultHttpContext { RequestAborted = requestAborted.Token };
         using var response = new MemoryStream();
         context.Response.Body = response;
@@ -1830,7 +1788,7 @@ public sealed class AssistantServiceTests
         var logger = new RecordingAssistantLogger();
         using var requestAborted = new CancellationTokenSource();
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(requestAborted.Token, TestContext.Current.CancellationToken);
-        using var diagnostics = new AssistantTurnDiagnostics(logger, TimeProvider.System, "organization-id", "conversation-id", "request-id", requestAborted.Token);
+        using var diagnostics = new AssistantTurnDiagnostics(logger, TimeProvider, "organization-id", "conversation-id", "request-id", requestAborted.Token);
         var measurements = new List<Dictionary<string, object?>>();
         using var meterListener = new MeterListener
         {
@@ -1907,7 +1865,7 @@ public sealed class AssistantServiceTests
             .AddInMemoryCollection(new Dictionary<string, string?> { ["BaseURL"] = "https://localhost", ["Assistant:ApiKey"] = "test-key" })
             .Build());
         var logger = new RecordingAssistantLogger();
-        using var diagnostics = new AssistantTurnDiagnostics(logger, TimeProvider.System, "organization-id", "conversation-id", "request-id");
+        using var diagnostics = new AssistantTurnDiagnostics(logger, TimeProvider, "organization-id", "conversation-id", "request-id");
         var service = CreateAssistantService(handler, options, logger: logger);
 
         var exception = await Assert.ThrowsAsync<AssistantProviderException>(async () =>
@@ -1963,7 +1921,7 @@ public sealed class AssistantServiceTests
         var service = CreateAssistantService(handler, appOptions);
         var events = new List<AssistantStreamEvent>();
         var logger = new RecordingAssistantLogger();
-        using var diagnostics = new AssistantTurnDiagnostics(logger, TimeProvider.System, "organization-id", "conversation-id", "request-id");
+        using var diagnostics = new AssistantTurnDiagnostics(logger, TimeProvider, "organization-id", "conversation-id", "request-id");
 
         await foreach (var item in service.StreamAsync(
             new AssistantChatRequest(
@@ -2050,7 +2008,7 @@ public sealed class AssistantServiceTests
         public HttpClient CreateClient(string name) => new(handler, disposeHandler: false);
     }
 
-    private static ExceptionlessMcpTools CreateMcpTools(AssistantToolContext assistantToolContext, IProjectRepository? projectRepository = null) => new(
+    private ExceptionlessMcpTools CreateMcpTools(AssistantToolContext assistantToolContext, IProjectRepository? projectRepository = null) => new(
         new HttpContextAccessor { HttpContext = new DefaultHttpContext() },
         null!,
         projectRepository!,
@@ -2062,35 +2020,27 @@ public sealed class AssistantServiceTests
         null!,
         null!,
         null!,
-        NullLogger<ExceptionlessMcpTools>.Instance,
-        TimeProvider.System,
+        Log.CreateLogger<ExceptionlessMcpTools>(),
+        TimeProvider,
         null!,
         assistantToolContext);
 
-    private static AssistantService CreateAssistantService(
+    private AssistantService CreateAssistantService(
         HttpMessageHandler handler,
         AppOptions appOptions,
-        ICacheClient? cache = null,
-        ILockProvider? lockProvider = null,
         AssistantUsageService? usageService = null,
         AssistantModelSettingsService? modelSettingsService = null,
         ILogger<AssistantService>? logger = null,
         TimeProvider? timeProvider = null,
         IProjectRepository? projectRepository = null)
     {
-        cache ??= new InMemoryCacheClient(new InMemoryCacheClientOptions
-        {
-            LoggerFactory = NullLoggerFactory.Instance,
-            TimeProvider = TimeProvider.System
-        });
-        lockProvider ??= CreateLockProvider(cache, TimeProvider.System);
         usageService ??= new AssistantUsageService(
-            cache,
-            lockProvider,
+            _cache,
+            _lockProvider,
             new RecordingAssistantUsageRecorder(),
             appOptions,
-            TimeProvider.System,
-            NullLogger<AssistantUsageService>.Instance);
+            TimeProvider,
+            Log.CreateLogger<AssistantUsageService>());
         modelSettingsService ??= CreateAssistantModelSettingsService(appOptions);
 
         var assistantToolContext = new AssistantToolContext();
@@ -2099,14 +2049,14 @@ public sealed class AssistantServiceTests
             appOptions,
             CreateMcpTools(assistantToolContext, projectRepository),
             assistantToolContext,
-            new AssistantConversationService(cache, lockProvider, NullLogger<AssistantConversationService>.Instance),
+            new AssistantConversationService(_cache, _lockProvider, Log.CreateLogger<AssistantConversationService>()),
             modelSettingsService,
             usageService,
-            timeProvider ?? TimeProvider.System,
-            logger ?? NullLogger<AssistantService>.Instance);
+            timeProvider ?? TimeProvider,
+            logger ?? Log.CreateLogger<AssistantService>());
     }
 
-    private static AssistantModelSettingsService CreateAssistantModelSettingsService(AppOptions appOptions)
+    private AssistantModelSettingsService CreateAssistantModelSettingsService(AppOptions appOptions)
     {
         SystemSettings? settings = null;
         var systemSettingsService = new SystemSettingsService(
@@ -2117,22 +2067,8 @@ public sealed class AssistantServiceTests
                 return Task.CompletedTask;
             },
             appOptions,
-            TimeProvider.System);
+            TimeProvider);
         return new AssistantModelSettingsService(systemSettingsService, appOptions);
-    }
-
-    private static ILockProvider CreateLockProvider(ICacheClient cache, TimeProvider timeProvider)
-    {
-        var resiliencePolicyProvider = new ResiliencePolicyProvider();
-        var serializer = new SystemTextJsonSerializer(new JsonSerializerOptions().ConfigureExceptionlessDefaults());
-        var messageBus = new InMemoryMessageBus(new InMemoryMessageBusOptions
-        {
-            Serializer = serializer,
-            TimeProvider = timeProvider,
-            ResiliencePolicyProvider = resiliencePolicyProvider,
-            LoggerFactory = NullLoggerFactory.Instance
-        });
-        return new CacheLockProvider(cache, messageBus, timeProvider, resiliencePolicyProvider, NullLoggerFactory.Instance);
     }
 
     private static AssistantPlanOptions CreatePlanOptions() => new()
