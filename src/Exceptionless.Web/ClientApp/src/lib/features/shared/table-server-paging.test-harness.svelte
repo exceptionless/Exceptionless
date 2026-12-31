@@ -5,11 +5,12 @@
     import { getSharedTableOptions, removeTableData, type TableCursorPagingParameters, type TableOffsetPagingParameters } from './table.svelte';
 
     interface Props {
+        manualSorting?: boolean;
         paginationStrategy: 'cursor' | 'offset';
         parameters: TableCursorPagingParameters | TableOffsetPagingParameters;
     }
 
-    let { paginationStrategy, parameters }: Props = $props();
+    let { manualSorting = true, paginationStrategy, parameters }: Props = $props();
 
     const queryParameters = $state(
         untrack(() => ({
@@ -26,6 +27,10 @@
                     id: 'id'
                 }
             ],
+            configureOptions: (options) => {
+                options.manualSorting = untrack(() => manualSorting);
+                return options;
+            },
             paginationStrategy: untrack(() => paginationStrategy),
             queryData: [
                 {
