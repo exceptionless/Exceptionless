@@ -147,6 +147,14 @@ public record NewSavedView : IOwnedByOrganization, IValidatableObject
                 );
             }
 
+            if (settings.Format is not null && !SavedViewColumnSettings.ValidFormats.Contains(settings.Format, StringComparer.Ordinal))
+            {
+                yield return new ValidationResult(
+                    $"Column format for '{key}' must be one of: {String.Join(", ", SavedViewColumnSettings.ValidFormats)}. Leave it out for relative time.",
+                    [nameof(Columns)]
+                );
+            }
+
             if (settings.AutoFill == true && settings.Width is not null)
             {
                 yield return new ValidationResult(
