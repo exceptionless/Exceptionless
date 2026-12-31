@@ -6,6 +6,7 @@ using Exceptionless.Core.Queues.Models;
 using Foundatio.Caching;
 using Foundatio.Messaging;
 using Foundatio.Queues;
+using Foundatio.Storage;
 using Foundatio.Xunit;
 using StackExchange.Redis;
 using Xunit;
@@ -202,11 +203,11 @@ public class HostingConfigurationTests(ITestOutputHelper output) : TestWithLoggi
     }
 
     [Theory]
-    [InlineData("Helm chart with Redis and Azure Storage", typeof(ScopedCacheClient), typeof(RedisMessageBus), typeof(AzureStorageQueue<EventPost>))]
-    [InlineData("Sample Docker Compose file", typeof(ScopedCacheClient), typeof(RedisMessageBus), typeof(RedisQueue<EventPost>))]
-    [InlineData("All-in-one image", typeof(InMemoryCacheClient), typeof(InMemoryMessageBus), typeof(InMemoryQueue<EventPost>))]
-    [InlineData("RabbitMQ message bus", typeof(ScopedCacheClient), typeof(RabbitMQMessageBus), typeof(RedisQueue<EventPost>))]
-    public void RegisterServices_HostingSetup_ResolvesProviders(string setupName, Type cacheType, Type messageBusType, Type queueType)
+    [InlineData("Helm chart with Redis and Azure Storage", typeof(ScopedCacheClient), typeof(RedisMessageBus), typeof(AzureStorageQueue<EventPost>), null)]
+    [InlineData("Sample Docker Compose file", typeof(ScopedCacheClient), typeof(RedisMessageBus), typeof(RedisQueue<EventPost>), typeof(ScopedFileStorage))]
+    [InlineData("All-in-one image", typeof(InMemoryCacheClient), typeof(InMemoryMessageBus), typeof(InMemoryQueue<EventPost>), typeof(ScopedFileStorage))]
+    [InlineData("RabbitMQ message bus", typeof(ScopedCacheClient), typeof(RabbitMQMessageBus), typeof(RedisQueue<EventPost>), typeof(ScopedFileStorage))]
+    public void RegisterServices_HostingSetup_ResolvesProviders(string setupName, Type cacheType, Type messageBusType, Type queueType, Type? storageType)
     {
         // Arrange
         using var provider = CreateServiceProvider(_setups[setupName].Environment);
@@ -215,16 +216,20 @@ public class HostingConfigurationTests(ITestOutputHelper output) : TestWithLoggi
         var cache = provider.GetRequiredService<ICacheClient>();
         var messageBus = provider.GetRequiredService<IMessageBus>();
         var queue = provider.GetRequiredService<IQueue<EventPost>>();
+        // Azure Storage connects to the server when it is created.
+        var storage = storageType is null ? null : provider.GetRequiredService<IFileStorage>();
 
         // Assert
         Assert.IsType(cacheType, cache);
         Assert.IsType(messageBusType, messageBus);
         Assert.IsType(queueType, queue);
+        Assert.Equal(storageType, storage?.GetType());
     }
 
     private ServiceProvider CreateServiceProvider(IReadOnlyDictionary<string, string> environment)
     {
-        var offline = environment.ToDictionary(v => v.Key, v => v.Value.Replace(RedisHost, OfflineRedis).Replace(RedisWithoutPort, $"{OfflineRedis},abortConnect=false"));
+        var offline = environment.ToDictionary(v => v.Key, v => v.Value.Replace(RedisHost, OfflineRedis).Replace(RedisWithoutPort, $"{OfflineRedis},abortConnect=false")
+            .Replace("/app/storage", Path.Combine(AppContext.BaseDirectory, "storage")));
         var configuration = CreateConfiguration(offline);
         var options = AppOptions.ReadFromConfiguration(configuration);
 
