@@ -7,7 +7,6 @@ namespace Exceptionless.Core.Pipeline;
 [Priority(60)]
 public class UpdateStatsAction : EventPipelineActionBase
 {
-    private const int MaxConcurrentStacks = 10;
     private readonly StackService _stackService;
 
     public UpdateStatsAction(StackService stackService, AppOptions options, ILoggerFactory loggerFactory) : base(options, loggerFactory)
@@ -25,14 +24,10 @@ public class UpdateStatsAction : EventPipelineActionBase
     public override async Task ProcessBatchAsync(ICollection<EventContext> contexts)
     {
         var stacks = contexts.Where(c => !c.IsNew).GroupBy(c => c.Event.StackId).Select(g => g.ToList()).ToList();
-        var countedStacks = new List<IReadOnlyList<EventContext>>();
 
         // Each stack has its own counters and handles its own errors, so there is no need to wait for one before starting the next.
-        foreach (var stacksToCount in stacks.Chunk(MaxConcurrentStacks))
-        {
-            bool[] counted = await Task.WhenAll(stacksToCount.Select(IncrementCountersAsync));
-            countedStacks.AddRange(stacksToCount.Where((_, index) => counted[index]));
-        }
+        bool[] counted = await Task.WhenAll(stacks.Select(IncrementCountersAsync));
+        var countedStacks = stacks.Where((_, index) => counted[index]).ToList();
 
         // Also list stacks that failed, because their count can be written when their dates are not. The save skips a stack without a count.
         var stackKeys = stacks.Where(s => !String.IsNullOrEmpty(s[0].Event.StackId)).Select(s => new StackUsageKey(s[0].Event.OrganizationId, s[0].Event.ProjectId, s[0].Event.StackId)).ToList();
