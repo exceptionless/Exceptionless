@@ -61,11 +61,29 @@ public sealed class UpdateStatsActionTests : TestWithServices
         Assert.Equal((7, startUtc.AddMinutes(-2).UtcDateTime, startUtc.AddMinutes(3).UtcDateTime), (firstStack.TotalOccurrences, firstStack.FirstOccurrence, firstStack.LastOccurrence));
         Assert.Equal((2, startUtc.UtcDateTime, startUtc.AddMinutes(1).UtcDateTime), (secondStack.TotalOccurrences, secondStack.FirstOccurrence, secondStack.LastOccurrence));
         Assert.Equal(1, newStack.TotalOccurrences);
+        Assert.Equal(0, invalidStack.TotalOccurrences);
 
         Assert.Equal((2, startUtc.AddMinutes(-2).UtcDateTime, startUtc.AddMinutes(3).UtcDateTime), await GetPendingUsageAsync(firstStack.Id));
         Assert.Equal((1, startUtc.AddMinutes(1).UtcDateTime, startUtc.AddMinutes(1).UtcDateTime), await GetPendingUsageAsync(secondStack.Id));
         var pendingStacks = await _cache.GetListAsync<StackUsageKey>(StackService.GetStackOccurrenceSetCacheKey());
         Assert.Equal([firstStack.Id, secondStack.Id, unloadedContext.Event.StackId], pendingStacks.Value!.Select(s => s.StackId).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task ProcessBatchAsync_OnlyNewStacks_DoesNotCallCache()
+    {
+        // Arrange
+        var stack = new Stack { Id = ObjectId.GenerateNewId().ToString(), TotalOccurrences = 1 };
+        var cache = new Mock<ICacheClient>();
+        var stackRepository = GetService<IStackRepository>();
+        var options = GetService<AppOptions>();
+        var action = new UpdateStatsAction(new StackService(stackRepository, cache.Object, TimeProvider, Log), options, Log);
+
+        // Act
+        await action.ProcessBatchAsync([CreateContext(stack, new DateTimeOffset(2026, 1, 15, 12, 0, 0, TimeSpan.Zero), isNew: true)]);
+
+        // Assert
+        cache.VerifyNoOtherCalls();
     }
 
     [Fact]
