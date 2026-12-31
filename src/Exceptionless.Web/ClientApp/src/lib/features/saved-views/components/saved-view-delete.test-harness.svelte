@@ -64,6 +64,8 @@
         onSavedViewUpdated={savedViewsState.handleSavedViewUpdated}
         savedViews={savedViewsState.savedViews}
         setAutoFillColumnId={savedViewsState.setAutoFillColumnId}
+        columnFormats={savedViewsState.columnFormats}
+        setColumnFormats={savedViewsState.setColumnFormats}
         setWrappedColumnIds={savedViewsState.setWrappedColumnIds}
         {table}
         view="events"

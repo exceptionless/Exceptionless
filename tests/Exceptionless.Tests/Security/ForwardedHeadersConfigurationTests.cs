@@ -5,7 +5,6 @@ using Exceptionless.Web.Extensions;
 using Exceptionless.Web.Security;
 using Foundatio.Xunit;
 using Microsoft.AspNetCore.HttpOverrides;
-using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Xunit;
 
@@ -37,7 +36,7 @@ public sealed class ForwardedHeadersConfigurationTests(ITestOutputHelper output)
         context.Request.Scheme = "http";
         context.Request.Headers["X-Forwarded-For"] = "203.0.113.40";
         context.Request.Headers["X-Forwarded-Proto"] = "https";
-        var middleware = new ForwardedHeadersMiddleware(_ => Task.CompletedTask, NullLoggerFactory.Instance, Options.Create(options));
+        var middleware = new ForwardedHeadersMiddleware(_ => Task.CompletedTask, Log, Options.Create(options));
 
         // Act
         await middleware.Invoke(context);
@@ -67,7 +66,7 @@ public sealed class ForwardedHeadersConfigurationTests(ITestOutputHelper output)
         context.Connection.RemoteIpAddress = IPAddress.Parse(remoteAddress);
         context.Request.Headers["X-Forwarded-For"] = "198.51.100.1, 203.0.113.40, 192.0.2.11";
         context.Request.Headers["X-Forwarded-Proto"] = "http, https, http";
-        var middleware = new ForwardedHeadersMiddleware(_ => Task.CompletedTask, NullLoggerFactory.Instance, Options.Create(options));
+        var middleware = new ForwardedHeadersMiddleware(_ => Task.CompletedTask, Log, Options.Create(options));
 
         // Act
         await middleware.Invoke(context);
@@ -89,7 +88,7 @@ public sealed class ForwardedHeadersConfigurationTests(ITestOutputHelper output)
         var context = new DefaultHttpContext();
         context.Connection.RemoteIpAddress = IPAddress.Parse("203.0.113.40");
         context.Request.Scheme = scheme;
-        var middleware = new ForwardedHeadersMiddleware(_ => Task.CompletedTask, NullLoggerFactory.Instance, Options.Create(options));
+        var middleware = new ForwardedHeadersMiddleware(_ => Task.CompletedTask, Log, Options.Create(options));
 
         // Act
         await middleware.Invoke(context);
@@ -158,7 +157,7 @@ public sealed class ForwardedHeadersConfigurationTests(ITestOutputHelper output)
         context.Connection.RemoteIpAddress = IPAddress.Parse(remoteAddress);
         context.Request.Headers["X-Forwarded-For"] = "198.51.100.1, 203.0.113.40";
         context.Request.Headers["X-Forwarded-Proto"] = "http, https";
-        var middleware = new ForwardedHeadersMiddleware(_ => Task.CompletedTask, NullLoggerFactory.Instance, Options.Create(options));
+        var middleware = new ForwardedHeadersMiddleware(_ => Task.CompletedTask, Log, Options.Create(options));
 
         // Act
         await middleware.Invoke(context);
