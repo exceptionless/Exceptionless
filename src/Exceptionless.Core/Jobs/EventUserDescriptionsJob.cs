@@ -5,7 +5,6 @@ using Exceptionless.Core.Repositories;
 using Foundatio.Jobs;
 using Foundatio.Queues;
 using Foundatio.Repositories.Exceptions;
-using Foundatio.Repositories.Extensions;
 using Foundatio.Resilience;
 using Microsoft.Extensions.Logging;
 
@@ -49,7 +48,12 @@ public class EventUserDescriptionsJob : QueueJobBase<EventUserDescription>
 
     private async Task ProcessUserDescriptionAsync(EventUserDescription description)
     {
-        var ev = (await _eventRepository.GetByReferenceIdAsync(description.ProjectId, description.ReferenceId)).Documents.FirstOrDefault();
+        var match = (await _eventRepository.GetByReferenceIdAsync(description.ProjectId, description.ReferenceId)).Documents.FirstOrDefault();
+        if (match is null)
+            throw new DocumentNotFoundException(description.ReferenceId);
+
+        // The lookup leaves out the event's search fields, so saving its result would erase them.
+        var ev = await _eventRepository.GetByIdAsync(match.Id, o => o.IncludeSearchFields());
         if (ev is null)
             throw new DocumentNotFoundException(description.ReferenceId);
 
@@ -61,8 +65,10 @@ public class EventUserDescriptionsJob : QueueJobBase<EventUserDescription>
 
         if (description.Data is not null && description.Data.Count > 0)
         {
+            // Keep the event's value when a key already exists, such as when the same description is sent or processed twice.
             ev.Data ??= new DataDictionary();
-            ev.Data.AddRange(description.Data);
+            foreach (var item in description.Data)
+                ev.Data.TryAdd(item.Key, item.Value);
         }
 
         ev.SetUserDescription(ud);
