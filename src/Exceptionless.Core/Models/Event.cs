@@ -153,12 +153,23 @@ public partial class Event : IData, IJsonOnDeserialized
         return Equals((Event)obj);
     }
 
-    /// <summary>
-    /// Leaves out the content of <see cref="Tags" /> and <see cref="Data" />. Validation needs the hash code of every event several times, and hashing all data is slow.
-    /// </summary>
+    // Leaves out Tags and Data: validation hashes every event, and hashing all of its data is slow.
     public override int GetHashCode()
     {
-        return HashCode.Combine(Type, Source, Message, Geo, Value, Environment, Tags?.Count, Data?.Count);
+        unchecked
+        {
+            int hashCode = Type?.GetHashCode() ?? 0;
+            hashCode = (hashCode * 397) ^ (Source?.GetHashCode() ?? 0);
+            hashCode = (hashCode * 397) ^ (Message?.GetHashCode() ?? 0);
+            hashCode = (hashCode * 397) ^ (Geo?.GetHashCode() ?? 0);
+            hashCode = (hashCode * 397) ^ Value.GetHashCode();
+            if (Environment is not null)
+            {
+                hashCode = (hashCode * 397) ^ Environment.GetHashCode();
+            }
+
+            return hashCode;
+        }
     }
 
     public static class KnownTypes
