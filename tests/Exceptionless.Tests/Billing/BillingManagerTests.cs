@@ -3,6 +3,7 @@ using Exceptionless.Core.Configuration;
 using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Models;
 using Exceptionless.Tests.Utility;
+using Exceptionless.Web.Models;
 using Xunit;
 
 namespace Exceptionless.Tests.Billing;
@@ -135,6 +136,70 @@ public class BillingManagerTests : TestWithServices
 
         // Assert
         Assert.Equal([(2, 20_000), (3, marchLimit), (4, aprilLimit), (5, mayLimit), (6, 3_000)], GetRecordedLimits(organization));
+    }
+
+    [Theory]
+    [InlineData(false, 5, false)]
+    [InlineData(false, 5, true)]
+    [InlineData(true, 5, false)]
+    [InlineData(true, 5, true)]
+    [InlineData(true, 3, false)]
+    public void ApplyPlanOrBonus_BonusEndedBeforeNewestRecord_KeepsShownHistory(bool hasRecordWhenBonusEnded, int newestRecordedMonth, bool changesBonus)
+    {
+        // Arrange
+        TimeProvider.SetUtcNow(new DateTime(2026, 6, 15, 0, 0, 0, DateTimeKind.Utc));
+        var organization = new Organization
+        {
+            MaxEventsPerMonth = 15_000,
+            BonusEventsPerMonth = 5_000,
+            BonusExpiration = new DateTime(2026, 2, 15, 0, 0, 0, DateTimeKind.Utc),
+            Usage =
+            [
+                new UsageInfo { Date = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc), Limit = 20_000 },
+                new UsageInfo { Date = new DateTime(2026, newestRecordedMonth, 1, 0, 0, 0, DateTimeKind.Utc), Limit = 15_000 }
+            ]
+        };
+        if (hasRecordWhenBonusEnded)
+            organization.Usage.Add(new UsageInfo { Date = new DateTime(2026, 2, 1, 0, 0, 0, DateTimeKind.Utc), Limit = 20_000 });
+
+        var shownBefore = GetShownLimits(organization);
+
+        // Act
+        if (changesBonus)
+            _billingManager.ApplyBonus(organization, 1_000, new DateTime(2026, 9, 1, 0, 0, 0, DateTimeKind.Utc));
+        else
+            _billingManager.ApplyBillingPlan(organization, _plans.MediumPlan);
+
+        // Assert
+        Assert.Equal([20_000, hasRecordWhenBonusEnded ? 20_000 : 15_000, 15_000, 15_000, 15_000], shownBefore);
+        Assert.Equal(shownBefore, GetShownLimits(organization));
+    }
+
+    [Theory]
+    [InlineData(1, 4, 20_000)]
+    [InlineData(4, 4, 20_000)]
+    [InlineData(4, 3, 3_000)]
+    public void ApplyBillingPlan_NoRecordWithEndedBonus_KeepsRecordedMonths(int bonusEndMonth, int recordedMonth, int recordedLimit)
+    {
+        // Arrange: an earlier plan's limit can equal the current limit plus the bonus that ended.
+        TimeProvider.SetUtcNow(new DateTime(2026, 7, 15, 0, 0, 0, DateTimeKind.Utc));
+        var organization = new Organization
+        {
+            MaxEventsPerMonth = 15_000,
+            BonusEventsPerMonth = 5_000,
+            BonusExpiration = new DateTime(2026, bonusEndMonth, 1, 0, 0, 0, DateTimeKind.Utc),
+            Usage =
+            [
+                new UsageInfo { Date = new DateTime(2026, recordedMonth, 1, 0, 0, 0, DateTimeKind.Utc), Limit = recordedLimit },
+                new UsageInfo { Date = new DateTime(2026, 6, 1, 0, 0, 0, DateTimeKind.Utc), Limit = 15_000 }
+            ]
+        };
+
+        // Act
+        _billingManager.ApplyBillingPlan(organization, _plans.FreePlan);
+
+        // Assert
+        Assert.Equal([(recordedMonth, recordedLimit), (6, 15_000), (7, 3_000)], GetRecordedLimits(organization));
     }
 
     [Fact]
@@ -303,6 +368,23 @@ public class BillingManagerTests : TestWithServices
         // Assert
         Assert.True(options.StripeOptions.EnableBilling);
         Assert.Equal(14, options.BillingOptions.TrialDays);
+    }
+
+    /// <summary>
+    /// The limits that the usage history shows from January to May.
+    /// </summary>
+    private IReadOnlyList<int> GetShownLimits(Organization organization)
+    {
+        var viewOrganization = new ViewOrganization
+        {
+            MaxEventsPerMonth = organization.MaxEventsPerMonth,
+            BonusEventsPerMonth = organization.BonusEventsPerMonth,
+            BonusExpiration = organization.BonusExpiration,
+            Usage = organization.Usage.ToList()
+        };
+        viewOrganization.EnsureUsage(TimeProvider);
+
+        return viewOrganization.Usage.Where(usage => usage.Date is { Year: 2026, Month: < 6 }).OrderBy(usage => usage.Date).Select(usage => usage.Limit).ToList();
     }
 
     private static IEnumerable<(int Month, int Limit)> GetRecordedLimits(Organization organization) =>

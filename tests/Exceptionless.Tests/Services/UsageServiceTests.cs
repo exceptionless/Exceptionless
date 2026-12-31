@@ -574,6 +574,48 @@ public sealed class UsageServiceTests : IntegrationTestsBase
         }
     }
 
+    [Fact]
+    public async Task SavePendingUsageAsync_BonusEndedWithMonthOfFirstUsage_RecordsLimitWithBonus()
+    {
+        // Arrange
+        var mayUtc = new DateTime(2015, 5, 1, 0, 0, 0, DateTimeKind.Utc);
+        var juneUtc = mayUtc.AddMonths(1);
+        TimeProvider.SetUtcNow(juneUtc.SubtractMinutes(5));
+        var organization = await _organizationRepository.AddAsync(new Organization
+        {
+            Name = "Test",
+            PlanId = _plans.SmallPlan.Id,
+            MaxEventsPerMonth = 15_000,
+            BonusEventsPerMonth = 5_000,
+            BonusExpiration = juneUtc,
+            StripeCustomerId = "cus_test",
+            CardLast4 = "4242",
+            SubscribeDate = mayUtc
+        }, o => o.ImmediateConsistency().Cache());
+        var project = await _projectRepository.AddAsync(new Project
+        {
+            Name = "Test",
+            OrganizationId = organization.Id,
+            NextSummaryEndOfDayTicks = TimeProvider.GetUtcNow().UtcDateTime.Ticks
+        }, o => o.ImmediateConsistency().Cache());
+        await _usageService.IncrementTotalAsync(organization.Id, project.Id);
+        TimeProvider.SetUtcNow(juneUtc.AddMinutes(1));
+
+        // Act
+        await _usageService.SavePendingUsageAsync();
+
+        // Assert
+        organization = await _organizationRepository.GetByIdAsync(organization.Id);
+        project = await _projectRepository.GetByIdAsync(project.Id);
+        Assert.NotNull(organization);
+        Assert.NotNull(project);
+        foreach (var usage in new[] { organization.Usage, project.Usage })
+        {
+            var mayUsage = Assert.Single(usage);
+            Assert.Equal((mayUtc, 20_000, 1), (mayUsage.Date, mayUsage.Limit, mayUsage.Total));
+        }
+    }
+
     [Theory]
     [InlineData(-1, false)]
     [InlineData(1, false)]

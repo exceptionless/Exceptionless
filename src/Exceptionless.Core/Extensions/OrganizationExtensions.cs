@@ -185,16 +185,43 @@ public static class OrganizationExtensions
             int bonusEvents = hasBonus ? organization.BonusEventsPerMonth : 0;
             organization.Usage.Add(new UsageInfo { Date = monthUtc, Limit = organization.MaxEventsPerMonth + bonusEvents });
         }
+
+        organization.RecordFirstMonthWithoutBonus(currentMonthUtc);
     }
 
     /// <summary>
     /// A bonus can end after its month's limit was last recorded. Only the newest record is updated, because every plan or
     /// bonus change records its own month, so older records can belong to a previous plan.
     /// </summary>
-    public static void RemoveEndedBonusFromNewestUsage(this Organization organization, TimeProvider timeProvider)
+    private static void RemoveEndedBonusFromNewestUsage(this Organization organization, TimeProvider timeProvider)
     {
         var newestUsage = organization.Usage.MaxBy(u => u.Date);
         if (newestUsage is not null && organization.BonusExpiration is { } bonusExpirationUtc && bonusExpirationUtc.IsBefore(newestUsage.Date.StartOfMonth().AddMonths(1)))
             newestUsage.Limit = organization.GetMaxEventsPerMonthWithBonus(timeProvider);
+    }
+
+    /// <summary>
+    /// A month without a record is shown with the limit of the record before it. When that limit includes a bonus that has
+    /// ended, record the first month without the bonus, because a plan or bonus change hides that it ended.
+    /// </summary>
+    private static void RecordFirstMonthWithoutBonus(this Organization organization, DateTime currentMonthUtc)
+    {
+        if (organization.BonusExpiration is not { } bonusExpirationUtc)
+            return;
+
+        // The month in which the bonus ended can have a record from before it ended.
+        var monthUtc = bonusExpirationUtc.StartOfMonth();
+        if (organization.Usage.Any(u => u.Date.StartOfMonth().Equals(monthUtc)))
+            monthUtc = monthUtc.AddMonths(1);
+
+        if (!monthUtc.IsBefore(currentMonthUtc) || organization.Usage.Any(u => u.Date.StartOfMonth().Equals(monthUtc)))
+            return;
+
+        var previousUsage = organization.Usage.Where(u => u.Date.IsBefore(monthUtc)).MaxBy(u => u.Date);
+        if (previousUsage is null || !bonusExpirationUtc.IsAfter(previousUsage.Date))
+            return;
+
+        if (previousUsage.Limit == organization.MaxEventsPerMonth + organization.BonusEventsPerMonth)
+            organization.Usage.Add(new UsageInfo { Date = monthUtc, Limit = organization.MaxEventsPerMonth });
     }
 }
