@@ -1434,7 +1434,11 @@ export function useSavedViews(options: UseSavedViewsOptions): UseSavedViewsRetur
     }
 
     async function clearSavedView(navigation?: { replace: boolean }): Promise<void> {
-        clearSavedViewQueryParams(options.queryParams, navigation?.replace ? 'replace' : undefined);
+        // Going to `baseHref` clears the query parameters too. Clearing them here would write the URL, which cancels that navigation.
+        if (!options.baseHref) {
+            clearSavedViewQueryParams(options.queryParams, navigation?.replace ? 'replace' : undefined);
+        }
+
         applyColumnState(undefined);
         applyDisplayState(undefined);
 

@@ -272,7 +272,8 @@ jobs:
 
       - name: Add Coverage PR Comment
         uses: marocchino/sticky-pull-request-comment@v3
-        if: github.event_name == 'pull_request'
+        # Fork pull requests get a read-only token and cannot comment. Their coverage is in the job summary.
+        if: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
         with:
           recreate: true
           path: code-coverage-results.md
