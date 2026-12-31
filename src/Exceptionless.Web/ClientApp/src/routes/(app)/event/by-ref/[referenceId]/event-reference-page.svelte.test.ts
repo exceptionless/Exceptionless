@@ -111,15 +111,18 @@ it('shows an error when the events cannot be loaded', async () => {
     await screen.findByText('Unable to load events for this reference.');
 });
 
-it('lists the latest related events when no event has the reference ID', async () => {
+it.each([
+    { shown: 'events', total: 1 },
+    { shown: 'the latest 1 of 21 events', total: 21 }
+])('lists $shown that name the ID as their parent when no event has it', async ({ shown, total }) => {
     // Arrange
-    mocks.getJSON.mockResolvedValueOnce({ data: [], meta: {} }).mockResolvedValueOnce({ data: [{ id: 'child-event' }], meta: { total: 21 } });
+    mocks.getJSON.mockResolvedValueOnce({ data: [], meta: {} }).mockResolvedValueOnce({ data: [{ id: 'child-event' }], meta: { total } });
 
     // Act
     render(EventReferencePage);
 
     // Assert
-    await screen.findByText('No event has this reference ID. Showing the latest 1 of 21 events that name it as their parent.');
+    await screen.findByText(`No event has this reference ID. Showing ${shown} that name it as their parent.`);
     expect(mocks.getJSON).toHaveBeenLastCalledWith('events', {
         params: expect.objectContaining({ filter: 'ref.parent:"reference-id"', include: 'total' })
     });
