@@ -799,6 +799,45 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
     }
 
     [Theory]
+    [InlineData(false, 1, 0, 5, false)]
+    [InlineData(false, 1, 1, 7, true)]
+    [InlineData(false, 2, 1, 9, true)]
+    [InlineData(true, 1, 0, 3, true)]
+    [InlineData(true, 1, 1, 3, true)]
+    public async Task FixDuplicateStacks_OneStackOfTheSaveIsRejected_MiscountsTheOccurrencesOfTheDuplicate(bool rejectTarget, int rejectedRuns, int otherRuns, int expectedOccurrences, bool isDuplicateDeleted)
+    {
+        // Arrange - This is an accepted limit. The right count is 5. Elasticsearch rejects a keyword of this length, but saves the other stack of the request
+        var (target, duplicate) = await AddDuplicateStacksAsync(duplicateEvents: 2, targetEvents: 3);
+        string rejectedId = rejectTarget ? target.Id : duplicate.Id;
+        int remainingRejections = rejectedRuns;
+        using var _ = _stackRepository.DocumentsSaving.AddHandler((_, args) =>
+        {
+            var rejectedStack = args.Documents.Select(d => d.Value).SingleOrDefault(s => String.Equals(s.Id, rejectedId, StringComparison.Ordinal));
+            if (rejectedStack is not null && remainingRejections-- > 0)
+                rejectedStack.DuplicateSignature = new string('a', 40000);
+
+            return Task.CompletedTask;
+        });
+
+        // Act
+        for (int run = 0; run < rejectedRuns + otherRuns; run++)
+        {
+            await FixDuplicateStacksAsync();
+            await RefreshDataAsync();
+        }
+
+        // Assert
+        var stacks = await _stackRepository.GetByIdsAsync([target.Id, duplicate.Id], o => o.IncludeSoftDeletes());
+        var savedTarget = stacks.Single(s => String.Equals(s.Id, target.Id, StringComparison.Ordinal));
+        var savedDuplicate = stacks.Single(s => String.Equals(s.Id, duplicate.Id, StringComparison.Ordinal));
+        Assert.False(savedTarget.IsDeleted);
+        Assert.Equal(expectedOccurrences, savedTarget.TotalOccurrences);
+        Assert.Equal(isDuplicateDeleted, savedDuplicate.IsDeleted);
+        Assert.Equal(2, savedDuplicate.TotalOccurrences);
+        Assert.Equal(5, await _eventRepository.CountAsync(q => q.Stack(target.Id), o => o.ImmediateConsistency()));
+    }
+
+    [Theory]
     [InlineData("invalid")]
     [InlineData(TestConstants.ProjectId + ":unknown")]
     public async Task FixDuplicateStacks_SignatureMatchesNoStacks_KeepsThemAndMergesTheOthers(string duplicateSignature)
