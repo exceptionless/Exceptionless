@@ -3,6 +3,7 @@ using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Repositories;
 using Exceptionless.Core.Repositories.Queries;
+using Exceptionless.Core.Validation;
 using Exceptionless.Tests.Utility;
 using Foundatio.Caching;
 using Foundatio.Repositories;
@@ -94,6 +95,52 @@ public sealed class ProjectRepositoryTests : IntegrationTestsBase
         Assert.True(saved.DiscardUnlistedEnvironments);
         Assert.False(saved.DiscardEventsWithoutEnvironment);
         Assert.False(saved.NotifyOtherEnvironments);
+    }
+
+    [Fact]
+    public async Task SaveSettingsAsync_DifferentSettingsFromStaleCopies_SavesOnlyTheNamedSettings()
+    {
+        // Arrange
+        var project = _projectData.GenerateSampleProject();
+        project.MaxEventsPerMonth = 100;
+        await _repository.AddAsync(project, o => o.ImmediateConsistency());
+        var limitCopy = await _repository.GetByIdAsync(project.Id, o => o.Cache(false));
+        var percentCopy = await _repository.GetByIdAsync(project.Id, o => o.Cache());
+        Assert.NotNull(limitCopy);
+        Assert.NotNull(percentCopy);
+        limitCopy.MaxEventsPerMonth = null;
+        percentCopy.MaxEventsPercent = 25;
+        percentCopy.Name = "Not Saved";
+
+        // Act
+        bool isLimitSaved = await _repository.SaveSettingsAsync(limitCopy, [nameof(Project.MaxEventsPerMonth)]);
+        bool isPercentSaved = await _repository.SaveSettingsAsync(percentCopy, [nameof(Project.MaxEventsPercent)]);
+        bool isNothingSaved = await _repository.SaveSettingsAsync(percentCopy, []);
+
+        // Assert
+        Assert.Equal((true, true, false), (isLimitSaved, isPercentSaved, isNothingSaved));
+        var saved = await _repository.GetByIdAsync(project.Id, o => o.Cache());
+        Assert.NotNull(saved);
+        Assert.Equal((project.Name, null, 25), (saved.Name, saved.MaxEventsPerMonth, saved.MaxEventsPercent));
+    }
+
+    [Fact]
+    public async Task SaveSettingsAsync_InvalidSetting_ThrowsWithoutSaving()
+    {
+        // Arrange
+        var project = await _repository.AddAsync(_projectData.GenerateSampleProject(), o => o.ImmediateConsistency());
+        project.MaxEventsPercent = 101;
+
+        // Act
+        var outOfRange = await Record.ExceptionAsync(async () => await _repository.SaveSettingsAsync(project, [nameof(Project.MaxEventsPercent)]));
+        project.MaxEventsPercent = 25;
+        var notASetting = await Record.ExceptionAsync(async () => await _repository.SaveSettingsAsync(project, [nameof(Project.MaxEventsPercent), nameof(Project.OrganizationId)]));
+
+        // Assert
+        Assert.IsType<MiniValidatorException>(outOfRange);
+        Assert.IsType<ArgumentException>(notASetting);
+        var saved = await _repository.GetByIdAsync(project.Id, o => o.Cache(false));
+        Assert.Null(saved?.MaxEventsPercent);
     }
 
     [Fact]

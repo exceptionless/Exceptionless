@@ -380,7 +380,7 @@ public class UsageService : IAssistantUsageRecorder
     {
         var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
 
-        await _cache.RemoveAsync($"usage:limits:{modified.Id}");
+        await _cache.RemoveAsync(GetLimitCacheKey(modified.Id));
 
         int modifiedMaxEvents = modified.GetMaxEventsPerMonthWithBonus(_timeProvider);
         int originalMaxEvents = original.GetMaxEventsPerMonthWithBonus(_timeProvider);
@@ -434,7 +434,7 @@ public class UsageService : IAssistantUsageRecorder
     {
         // maybe use an in memory cache for this
         int maxEventsPerMonth = 0;
-        var maxEventsPerMonthCache = await _cache.GetAsync<int>($"usage:limits:{context.OrganizationId}");
+        var maxEventsPerMonthCache = await _cache.GetAsync<int>(GetLimitCacheKey(context.OrganizationId));
         if (maxEventsPerMonthCache.HasValue)
         {
             maxEventsPerMonth = maxEventsPerMonthCache.Value;
@@ -451,10 +451,10 @@ public class UsageService : IAssistantUsageRecorder
                 maxEventsPerMonth = context.Organization.GetMaxEventsPerMonthWithBonus(_timeProvider);
 
                 var expiresIn = TimeSpan.FromDays(1);
-                if (context.Organization.BonusExpiration is { } bonusExpirationUtc && bonusExpirationUtc > utcNow && bonusExpirationUtc - utcNow < expiresIn)
-                    expiresIn = bonusExpirationUtc - utcNow;
+                if (context.Organization.BonusExpiration is { } bonusExpirationUtc && bonusExpirationUtc.IsAfter(utcNow) && bonusExpirationUtc.IsBefore(utcNow.SafeAdd(expiresIn)))
+                    expiresIn = bonusExpirationUtc.Subtract(utcNow);
 
-                await _cache.SetAsync($"usage:limits:{context.OrganizationId}", maxEventsPerMonth, expiresIn);
+                await _cache.SetAsync(GetLimitCacheKey(context.OrganizationId), maxEventsPerMonth, expiresIn);
             }
         }
 
@@ -809,6 +809,11 @@ public class UsageService : IAssistantUsageRecorder
 
         // allow boosting to 10x the max / bucket if the events were divided evenly
         return (int)Math.Ceiling((maxEventsPerMonth / bucketsLeftInMonth) * 10);
+    }
+
+    private static string GetLimitCacheKey(string organizationId)
+    {
+        return $"usage:limits:{organizationId}";
     }
 
     private string GetTotalCacheKey(DateTime utcTime, string organizationId, string? projectId = null)

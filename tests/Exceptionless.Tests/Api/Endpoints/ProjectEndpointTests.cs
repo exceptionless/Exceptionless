@@ -1,23 +1,22 @@
 using System.Net;
-using System.Reflection;
-using System.Security.Claims;
 using System.Text.Json;
+using Exceptionless.Core;
 using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Repositories;
+using Exceptionless.Core.Repositories.Configuration;
 using Exceptionless.Core.Services;
 using Exceptionless.Core.Utility;
+using Exceptionless.Core.Validation;
 using Exceptionless.DateTimeExtensions;
 using Exceptionless.Tests.Extensions;
 using Exceptionless.Tests.Utility;
-using Exceptionless.Web.Api.Handlers;
-using Exceptionless.Web.Api.Messages;
 using Exceptionless.Web.Api.Results;
 using Exceptionless.Web.Models;
-using Exceptionless.Web.Utility;
 using FluentRest;
 using Foundatio.Jobs;
 using Foundatio.Repositories;
+using Foundatio.Repositories.Models;
 using Foundatio.Serializer;
 using Xunit;
 
@@ -36,6 +35,12 @@ public sealed partial class ProjectEndpointTests : IntegrationTestsBase
         _organizationRepository = GetService<IOrganizationRepository>();
         _projectRepository = GetService<IProjectRepository>();
         _stackRepository = GetService<IStackRepository>();
+    }
+
+    protected override void RegisterServices(IServiceCollection services)
+    {
+        base.RegisterServices(services);
+        services.ReplaceSingleton<IProjectRepository, OverlappingReadsProjectRepository>();
     }
 
     protected override async Task ResetDataAsync()
@@ -1013,9 +1018,9 @@ public sealed partial class ProjectEndpointTests : IntegrationTestsBase
         await _organizationRepository.SaveAsync(organization, o => o.ImmediateConsistency().Cache());
 
         // Act
-        var percent = await PatchProjectAsync(SampleDataService.TEST_PROJECT_ID, """{"max_events_percent":25}""");
-        var both = await PatchProjectAsync(SampleDataService.TEST_PROJECT_ID, """{"max_events_per_month":100}""");
-        var cleared = await PatchProjectAsync(SampleDataService.TEST_PROJECT_ID, """{"max_events_percent":null}""");
+        var percent = await PatchProjectAsync(SampleDataService.TEST_PROJECT_ID, /* language=json */ """{"max_events_percent":25}""");
+        var both = await PatchProjectAsync(SampleDataService.TEST_PROJECT_ID, /* language=json */ """{"max_events_per_month":100}""");
+        var cleared = await PatchProjectAsync(SampleDataService.TEST_PROJECT_ID, /* language=json */ """{"max_events_percent":null}""");
 
         // Assert
         Assert.Equal(25, percent.MaxEventsPercent);
@@ -1063,12 +1068,12 @@ public sealed partial class ProjectEndpointTests : IntegrationTestsBase
         Assert.NotNull(organization);
         organization.MaxEventsPerMonth = 500;
         await _organizationRepository.SaveAsync(organization, o => o.ImmediateConsistency().Cache());
-        string addLimit = $$"""{"{{property}}":{{value}}}""";
+        string addLimit = /* language=json */ $$"""{"{{property}}":{{value}}}""";
         var projectEventLimitService = GetService<ProjectEventLimitService>();
         var usageService = GetService<UsageService>();
         await PatchProjectAsync(SampleDataService.TEST_PROJECT_ID, addLimit);
         await projectEventLimitService.CompleteAsync((await _projectRepository.GetByIdAsync(SampleDataService.TEST_PROJECT_ID))!, "post", 0);
-        await PatchProjectAsync(SampleDataService.TEST_PROJECT_ID, $$"""{"{{property}}":null}""");
+        await PatchProjectAsync(SampleDataService.TEST_PROJECT_ID, /* language=json */ $$"""{"{{property}}":null}""");
         await usageService.IncrementTotalAsync(SampleDataService.TEST_ORG_ID, SampleDataService.TEST_PROJECT_ID, 3);
 
         // Act
@@ -1087,7 +1092,7 @@ public sealed partial class ProjectEndpointTests : IntegrationTestsBase
     public async Task PatchAsync_LimitOutOfRange_ReturnsValidationError(string property, int value)
     {
         // Arrange
-        string content = $$"""{"{{property}}":{{value}}}""";
+        string content = /* language=json */ $$"""{"{{property}}":{{value}}}""";
 
         // Act
         var problem = await SendRequestAsAsync<HttpValidationProblemDetails>(r => r
@@ -1107,56 +1112,46 @@ public sealed partial class ProjectEndpointTests : IntegrationTestsBase
     }
 
     [Theory]
-    [InlineData(null)]
-    [InlineData("Renamed Project")]
-    public async Task UpdateProject_OverlappingLimitChanges_KeepsEveryChange(string? newName)
+    [InlineData(null, /* language=json */ """{"max_events_per_month":100}""")]
+    [InlineData("Renamed Project", /* language=json */ """{"max_events_per_month":100,"name":"Renamed Project"}""")]
+    public async Task PatchAsync_OverlappingLimitChanges_KeepsEveryChange(string? newName, string fixedLimit)
     {
         // Arrange
-        var repository = DispatchProxy.Create<IProjectRepository, OverlappingReadsProxy>();
-        ((OverlappingReadsProxy)(object)repository).Inner = _projectRepository;
-        var serviceProvider = GetService<IServiceProvider>();
-        var handler = ActivatorUtilities.CreateInstance<ProjectHandler>(serviceProvider, repository);
-        var userRepository = GetService<IUserRepository>();
-        var user = (await userRepository.GetByEmailAddressAsync(SampleDataService.TEST_ORG_USER_EMAIL))!;
-        var context = new DefaultHttpContext { RequestServices = serviceProvider, User = new ClaimsPrincipal(user.ToIdentity()) };
-        var fixedLimit = new Delta<UpdateProject>();
-        fixedLimit.TrySetPropertyValue(nameof(UpdateProject.MaxEventsPerMonth), 100);
-        if (newName is not null)
-            fixedLimit.TrySetPropertyValue(nameof(UpdateProject.Name), newName);
-        string originalName = (await _projectRepository.GetByIdAsync(SampleDataService.TEST_PROJECT_ID))!.Name;
-        var percentLimit = new Delta<UpdateProject>();
-        percentLimit.TrySetPropertyValue(nameof(UpdateProject.MaxEventsPercent), 25);
+        var original = await _projectRepository.GetByIdAsync(SampleDataService.TEST_PROJECT_ID);
+        var projectRepository = (OverlappingReadsProjectRepository)_projectRepository;
+        projectRepository.HoldNextTwoReads();
 
         // Act
-        var results = await Task.WhenAll(
-            handler.Handle(new UpdateProjectMessage(SampleDataService.TEST_PROJECT_ID, fixedLimit, context)),
-            handler.Handle(new UpdateProjectMessage(SampleDataService.TEST_PROJECT_ID, percentLimit, context)));
+        await Task.WhenAll(
+            PatchProjectAsync(SampleDataService.TEST_PROJECT_ID, fixedLimit),
+            PatchProjectAsync(SampleDataService.TEST_PROJECT_ID, /* language=json */ """{"max_events_percent":25}"""));
 
         // Assert
-        Assert.All(results, result => Assert.True(result.IsSuccess));
         var project = await _projectRepository.GetByIdAsync(SampleDataService.TEST_PROJECT_ID);
-        Assert.Equal((newName ?? originalName, 100, 25), (project!.Name, project.MaxEventsPerMonth, project.MaxEventsPercent));
+        Assert.Equal((newName ?? original!.Name, 100, 25), (project!.Name, project.MaxEventsPerMonth, project.MaxEventsPercent));
     }
 
     /// <summary>
-    /// Holds the first two reads of a project until both are done, so two updates start from the same project.
+    /// Holds two reads of a project until both are done, so two updates start from the same project.
     /// </summary>
-    public class OverlappingReadsProxy : DispatchProxy
+    private sealed class OverlappingReadsProjectRepository(ExceptionlessElasticConfiguration configuration, MiniValidationValidator validator, AppOptions options)
+        : ProjectRepository(configuration, validator, options)
     {
-        private readonly TaskCompletionSource _bothRead = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private TaskCompletionSource? _bothRead;
         private int _reads;
 
-        public IProjectRepository Inner { get; set; } = null!;
-
-        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
+        public void HoldNextTwoReads()
         {
-            object? result = targetMethod!.Invoke(Inner, args);
-            return result is Task<Project?> read && String.Equals(targetMethod.Name, nameof(IProjectRepository.GetByIdAsync), StringComparison.Ordinal) ? WaitForBothAsync(read) : result;
+            _reads = 0;
+            _bothRead = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         }
 
-        private async Task<Project?> WaitForBothAsync(Task<Project?> read)
+        public override async Task<Project?> GetByIdAsync(Id id, ICommandOptions? options = null)
         {
-            var project = await read;
+            var project = await base.GetByIdAsync(id, options);
+            if (_bothRead is null)
+                return project;
+
             if (Interlocked.Increment(ref _reads) is 2)
                 _bothRead.SetResult();
 
