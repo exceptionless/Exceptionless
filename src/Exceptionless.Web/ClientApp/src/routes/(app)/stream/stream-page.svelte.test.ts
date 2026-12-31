@@ -59,6 +59,7 @@ let nextError: undefined | { status: number; title: string };
 let nextResponse: Promise<void> | undefined;
 let queries: URLSearchParams[];
 let requests: string[];
+let responseTime: number;
 
 function addEvent(id: number, organizationId = 'organization-a') {
     events.push({ id, organizationId });
@@ -96,6 +97,7 @@ async function fetchEvents(input: Request | string | URL): Promise<Response> {
     const held = nextResponse;
     nextResponse = undefined;
     await held;
+    await new Promise((resolve) => setTimeout(resolve, responseTime));
 
     return Response.json(
         result.map(({ id }) => ({ data: { Message: `event-${id}` }, date: '2026-01-01T00:00:00Z', id: `${id}`, template_key: 'event-simple-summary' })),
@@ -142,6 +144,7 @@ describe('Stream page', () => {
         nextResponse = undefined;
         queries = [];
         requests = [];
+        responseTime = 0;
         addEvent(1);
         addEvent(2);
         mocks.eventDetails.mockImplementation((_anchor: unknown, props: EventDetailsProps) => {
@@ -301,6 +304,40 @@ describe('Stream page', () => {
         expect(rows()).toEqual(['event-2', 'event-3']);
     });
 
+    it.each([
+        { interval: 2000, loadTime: 0 },
+        { interval: 3000, loadTime: 8000 },
+        { interval: 4850, loadTime: 0 }
+    ])('shows new events while one arrives every $interval ms and a load takes $loadTime ms', async ({ interval, loadTime }) => {
+        // Arrange
+        await renderPage();
+        responseTime = loadTime;
+
+        // Act
+        for (const id of [3, 4, 5, 6, 7]) {
+            addEvent(id);
+            await notify(ChangeType.Added, id);
+            await settle(interval);
+        }
+
+        // Assert
+        expect(rows()).toContain('event-3');
+    });
+
+    it('stops loading once events stop arriving', async () => {
+        // Arrange
+        await renderPage();
+        await notify(ChangeType.Added, 3);
+        await settle(NOTIFICATION_DELAY);
+        requests = [];
+
+        // Act
+        await settle(3 * NOTIFICATION_DELAY);
+
+        // Assert
+        expect(requests).toEqual([]);
+    });
+
     it('keeps the same rows while paused', async () => {
         // Arrange
         await renderPage();
@@ -378,12 +415,29 @@ describe('Stream page', () => {
         const { message, organizationId } = upgradeRequiredDialog;
 
         // Act
-        await upgradeRequiredDialog.retryCallback?.();
+        void upgradeRequiredDialog.retryCallback?.();
         await settle();
 
         // Assert
         expect({ message, organizationId }).toEqual({ message: 'Upgrade your plan', organizationId: 'organization-a' });
         expect(rows()).toEqual(['event-1', 'event-2']);
+    });
+
+    it('keeps a dismissed upgrade dialog closed while events keep arriving', async () => {
+        // Arrange
+        nextError = { status: 426, title: 'Upgrade your plan' };
+        await renderPage();
+        upgradeRequiredDialog.reset();
+
+        // Act
+        for (const id of [3, 4, 5, 6]) {
+            nextError = { status: 426, title: 'Upgrade your plan' };
+            await notify(ChangeType.Added, id);
+            await settle(2000);
+        }
+
+        // Assert
+        expect(upgradeRequiredDialog.open).toBe(false);
     });
 
     it('requests nothing until the saved view is applied', async () => {

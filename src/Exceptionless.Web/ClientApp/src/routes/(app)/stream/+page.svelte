@@ -336,9 +336,27 @@
         }
     }
 
-    const debouncedLoadData = debounce(5000, loadData);
+    const LOAD_DELAY = 5000;
+    let steadyLoadInterval: ReturnType<typeof setInterval> | undefined;
+    const debouncedLoadData = debounce(LOAD_DELAY, (filterChanged?: boolean) => {
+        clearInterval(steadyLoadInterval);
+        steadyLoadInterval = undefined;
+        loadData(filterChanged);
+    });
+    function scheduleLoadData() {
+        debouncedLoadData();
+        // Every notification restarts the debounce, so also load on an interval until they stop.
+        steadyLoadInterval ??= setInterval(() => {
+            // A new load would discard the one in progress, or open a dismissed upgrade dialog again.
+            if (!client.isLoading && clientResponse?.status !== 426) {
+                loadData();
+            }
+        }, LOAD_DELAY);
+    }
+
     onDestroy(() => {
         loadDataRequestId++;
+        clearInterval(steadyLoadInterval);
         debouncedLoadData.cancel();
     });
     function onPersistentEventChanged(message: WebSocketMessageValue<'PersistentEventChanged'>) {
@@ -364,7 +382,7 @@
             return;
         }
 
-        debouncedLoadData();
+        scheduleLoadData();
     }
 
     useEventListener(document, PERSISTENT_EVENT_DELETE_RECONCILE_EVENT, () => debouncedLoadData(true));
