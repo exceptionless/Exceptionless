@@ -31,9 +31,11 @@ public class ConnectionStringTests(ITestOutputHelper output) : TestWithLoggingBa
         { "Cache", "provider=redis", "Redis", "localhost:6379,password=a;b@c%d=e", "redis", "localhost:6379,password=a;b@c%d=e" },
         { "Cache", "provider=redis", "Redis", "localhost:6379,password=\"a;b\"", "redis", "localhost:6379,password=a;b" },
         { "Cache", "provider=redis", "Redis", "localhost:6379,password=a;server=b", "redis", "localhost:6379,password=a;server=b" },
+        { "Cache", "provider=redis", "Redis", "localhost:6379,password==a,ssl=true", "redis", "localhost:6379,password=a,ssl=true" },
         { "Cache", "provider=redis;", "Redis", Redis, "redis", Redis },
         { "Cache", "provider=Redis", "Redis", Redis, "Redis", Redis },
         { "Cache", $"provider=redis;{Redis}", null, null, "redis", Redis },
+        { "Cache", $"provider=redis;server=\"{Redis}\"", null, null, "redis", Redis },
         { "Cache", "provider=redis;localhost:6379,password=a", "Redis", "localhost:6379,password=b,ssl=true", "redis", "localhost:6379,password=b,ssl=true" },
         { "Cache", "provider=redis;localhost:6379,password=a", "Redis", "other:6379,password=b", "redis", "localhost:6379,password=a;other:6379,password=b" },
         { "Cache", "provider=redis;localhost:6379,password=a;server=b", null, null, "redis", "localhost:6379,password=a;server=b" },
@@ -42,9 +44,13 @@ public class ConnectionStringTests(ITestOutputHelper output) : TestWithLoggingBa
         { "MessageBus", null, "Redis", Redis, "redis", Redis },
         { "MessageBus", "", "Redis", Redis, "", null },
         { "MessageBus", "provider=redis", "Redis", Redis, "redis", Redis },
+        { "MessageBus", $"provider=redis;server=\"{Redis}\"", null, null, "redis", Redis },
+        { "MessageBus", "provider=rabbitmq", "RabbitMQ", "amqps://user:p%40ss@localhost:5671/my%2Fvhost", "rabbitmq", "amqps://user:p%40ss@localhost:5671/my%2Fvhost" },
+        { "MessageBus", $"provider=rabbitmq;server={RabbitMQ}", null, null, "rabbitmq", RabbitMQ },
         { "MessageBus", "provider=rabbitmq", "RabbitMQ", RabbitMQ, "rabbitmq", RabbitMQ },
         { "MessageBus", "provider=rabbitmq", "RabbitMQ", "amqp://localhost?heartbeat=10#fragment", "rabbitmq", "amqp://localhost?heartbeat=10#fragment" },
         { "MessageBus", $"provider=rabbitmq;{RabbitMQ}", null, null, "rabbitmq", RabbitMQ },
+        { "MessageBus", "provider=rabbitmq", "RabbitMQ", "amqp://user:p==ss@localhost?heartbeat=10", "rabbitmq", "amqp://user:p=ss@localhost?heartbeat=10" },
         { "Queue", null, null, null, null, null },
         { "Queue", null, "Redis", Redis, "redis", Redis },
         { "Queue", "provider=redis", "Redis", Redis, "redis", Redis },
@@ -117,6 +123,26 @@ public class ConnectionStringTests(ITestOutputHelper output) : TestWithLoggingBa
     }
 
     [Fact]
+    public void RegisterServices_RedisServerInEverySetting_ResolvesConnectionAndQueue()
+    {
+        // Arrange
+        using var provider = CreateServiceProvider(new()
+        {
+            ["ConnectionStrings:Cache"] = $"provider=redis;server=\"{OfflineRedis}\"",
+            ["ConnectionStrings:MessageBus"] = $"provider=redis;server=\"{OfflineRedis}\"",
+            ["ConnectionStrings:Queue"] = $"provider=redis;server=\"{OfflineRedis}\""
+        });
+
+        // Act
+        var connection = provider.GetRequiredService<IConnectionMultiplexer>();
+        var queue = provider.GetRequiredService<IQueue<EventPost>>();
+
+        // Assert
+        Assert.Equal(new DnsEndPoint("localhost", 1), Assert.Single(connection.GetEndPoints()));
+        Assert.IsType<RedisQueue<EventPost>>(queue);
+    }
+
+    [Fact]
     public void RegisterServices_RabbitMQMessageBus_ResolvesRabbitMQ()
     {
         // Arrange
@@ -157,13 +183,17 @@ public class ConnectionStringTests(ITestOutputHelper output) : TestWithLoggingBa
     private ServiceProvider CreateServiceProvider(Dictionary<string, string?> settings)
     {
         settings["BaseURL"] = "http://localhost";
-        var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
+        return CreateServiceProvider(new ConfigurationBuilder().AddInMemoryCollection(settings).Build(), Log);
+    }
+
+    internal static ServiceProvider CreateServiceProvider(IConfiguration configuration, ILoggerFactory loggerFactory)
+    {
         var options = AppOptions.ReadFromConfiguration(configuration);
 
         var services = new ServiceCollection();
-        services.AddSingleton<ILoggerFactory>(Log);
+        services.AddSingleton<ILoggerFactory>(loggerFactory);
         services.AddSingleton(typeof(ILogger<>), typeof(Logger<>));
-        services.AddSingleton<IConfiguration>(configuration);
+        services.AddSingleton(configuration);
         services.AddAppOptions(options);
         Core.Bootstrapper.RegisterServices(services, options);
         Insulation.Bootstrapper.RegisterServices(services, options, runMaintenanceTasks: false);
