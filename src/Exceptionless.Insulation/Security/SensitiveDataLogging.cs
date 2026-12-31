@@ -71,6 +71,9 @@ public static partial class SensitiveDataLogging
             Sanitize<CacheOptions>(
                 nameof(CacheOptions.ConnectionString),
                 static (options, value) => SanitizeConnectionString((string?)value, options.Provider)),
+            Sanitize<CacheOptions>(
+                nameof(CacheOptions.Data),
+                static (options, value) => SanitizeConnectionData((IDictionary<string, string?>?)value, options.Provider)),
             Sanitize<ElasticsearchOptions>(
                 nameof(ElasticsearchOptions.ServerUrl),
                 static (_, value) => SanitizeUri((string?)value)),
@@ -80,6 +83,9 @@ public static partial class SensitiveDataLogging
             Sanitize<MessageBusOptions>(
                 nameof(MessageBusOptions.ConnectionString),
                 static (options, value) => SanitizeConnectionString((string?)value, options.Provider)),
+            Sanitize<MessageBusOptions>(
+                nameof(MessageBusOptions.Data),
+                static (options, value) => SanitizeConnectionData((IDictionary<string, string?>?)value, options.Provider)),
             Sanitize<MetricOptions>(
                 nameof(MetricOptions.ConnectionString),
                 static (options, value) => SanitizeConnectionString((string?)value, options.Provider)),
@@ -192,13 +198,11 @@ public static partial class SensitiveDataLogging
         if (String.IsNullOrEmpty(connectionString))
             return connectionString;
 
-        // The other parsers accept a URI and treat its credentials as part of a key or host name.
-        if (Uri.TryCreate(connectionString, UriKind.Absolute, out var uri) && !String.IsNullOrEmpty(uri.Host))
-            return SanitizeUri(connectionString);
-
-        // The key=value parser below would keep the password of a value the driver can't read, as part of a longer key.
-        if (String.Equals(provider, "redis", StringComparison.OrdinalIgnoreCase))
-            return TrySanitizeRedisConnectionString(connectionString, out string? safeRedisConnectionString) ? safeRedisConnectionString : RedactedValue;
+        if (String.Equals(provider, "redis", StringComparison.OrdinalIgnoreCase)
+            && TrySanitizeRedisConnectionString(connectionString, out string? safeRedisConnectionString))
+        {
+            return safeRedisConnectionString;
+        }
 
         try
         {
@@ -207,6 +211,10 @@ public static partial class SensitiveDataLogging
         }
         catch (ArgumentException)
         {
+            string? safeUri = SanitizeUri(connectionString);
+            if (!String.Equals(safeUri, connectionString, StringComparison.Ordinal))
+                return safeUri;
+
             return RedactCommaSeparatedSecrets(connectionString);
         }
     }

@@ -201,26 +201,6 @@ public class SensitiveDataLoggingTests
     }
 
     [Fact]
-    public void ApplySensitiveDataLogging_RedisConnectionStringDriverCannotRead_RedactsWholeValue()
-    {
-        // Arrange
-        var sink = new CollectingSink();
-        using var logger = new LoggerConfiguration()
-            .ApplySensitiveDataLogging()
-            .WriteTo.Sink(sink)
-            .CreateLogger();
-        var options = new CacheOptions { Provider = "redis", ConnectionString = "one:6379,ssl=true;two:6379,password=hunter2" };
-
-        // Act
-        logger.Information("Loaded configuration {@Options}", options);
-
-        // Assert
-        string rendered = sink.Events.Single().Properties["Options"].ToString();
-        Assert.Contains("[REDACTED]", rendered, StringComparison.Ordinal);
-        Assert.DoesNotContain("hunter2", rendered, StringComparison.Ordinal);
-    }
-
-    [Fact]
     public void ApplySensitiveDataLogging_ExceptionlessSink_SerializedPayloadPreservesSafeValuesAndOmitsCanarySecrets()
     {
         Event? submittedEvent = null;
@@ -326,6 +306,11 @@ public class SensitiveDataLoggingTests
             {
                 Provider = "redis",
                 ConnectionString = "redis.example.test:6379,password=redis-password-secret-canary,abortConnect=false",
+                Data = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["provider"] = "redis",
+                    ["server"] = "redis.example.test:6379,password=redis-data-password-secret-canary,abortConnect=false"
+                },
                 Scope = "visible-scope",
                 ScopePrefix = "visible-scope-"
             },
@@ -378,7 +363,12 @@ public class SensitiveDataLoggingTests
             MessageBusOptions = new MessageBusOptions
             {
                 Provider = "rabbitmq",
-                ConnectionString = "amqp://rabbit-user:rabbit-password-secret-canary@rabbit.example.test:5672/vhost?heartbeat=10",
+                ConnectionString = "server=amqp://rabbit-user:rabbit-password-secret-canary@rabbit.example.test:5672/vhost",
+                Data = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["provider"] = "rabbitmq",
+                    ["server"] = "amqp://rabbit-user:rabbit-data-password-secret-canary@rabbit.example.test:5672/vhost"
+                },
                 Scope = "visible-scope",
                 ScopePrefix = "visible-scope-",
                 Topic = "visible-topic"
@@ -498,12 +488,14 @@ public class SensitiveDataLoggingTests
             "google-api-key-secret-canary",
             "maxmind-key-secret-canary",
             "redis-password-secret-canary",
+            "redis-data-password-secret-canary",
             "smtp-password-secret-canary",
             "elastic-uri-password-secret-canary",
             "elastic-password-secret-canary",
             "elastic-migrate-uri-password-secret-canary",
             "elastic-migrate-password-secret-canary",
             "rabbit-password-secret-canary",
+            "rabbit-data-password-secret-canary",
             "aws-secret-key-secret-canary",
             "aws-data-secret-key-secret-canary",
             "azure-account-key-secret-canary",

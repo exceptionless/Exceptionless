@@ -48,6 +48,7 @@ using Foundatio.Repositories.Migrations;
 using Foundatio.Resilience;
 using Foundatio.Serializer;
 using Foundatio.Storage;
+using Foundatio.Utility;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
@@ -352,9 +353,9 @@ public class Bootstrapper
             "Startup infrastructure: Elasticsearch at {ElasticsearchEndpoint}; cache {CacheProvider} at {CacheEndpoint}; message bus {MessageBusProvider} at {MessageBusEndpoint}; queue {QueueProvider} at {QueueEndpoint}; storage {StorageProvider} at {StorageEndpoint}",
             GetSafeEndpoint(options.ElasticsearchOptions.ServerUrl),
             GetProvider(options.CacheOptions.Provider),
-            GetSafeEndpoint(options.CacheOptions.ConnectionString),
+            GetProviderEndpoint(options.CacheOptions.Data, options.CacheOptions.ConnectionString),
             GetProvider(options.MessageBusOptions.Provider),
-            GetSafeEndpoint(options.MessageBusOptions.ConnectionString),
+            GetProviderEndpoint(options.MessageBusOptions.Data, options.MessageBusOptions.ConnectionString),
             GetProvider(options.QueueOptions.Provider),
             GetProviderEndpoint(options.QueueOptions.Data, options.QueueOptions.ConnectionString),
             GetProvider(options.StorageOptions.Provider),
@@ -424,6 +425,23 @@ public class Bootstrapper
 
         if (String.IsNullOrWhiteSpace(connectionString))
             return "not configured";
+
+        try
+        {
+            var parsed = connectionString.ParseConnectionString(defaultKey: "server");
+            endpoint = GetConnectionSetting(
+                parsed,
+                "server",
+                "serviceurl",
+                "endpoint",
+                "host",
+                "hostname",
+                "blobendpoint",
+                "queueendpoint");
+            if (endpoint is not null)
+                return GetSafeEndpoint(endpoint);
+        }
+        catch (ArgumentException) { }
 
         return GetSafeEndpoint(connectionString);
     }

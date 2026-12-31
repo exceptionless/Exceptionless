@@ -1,5 +1,4 @@
-﻿using Foundatio.Utility;
-using Microsoft.Extensions.Configuration;
+﻿using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Exceptionless.Core.Extensions;
@@ -43,48 +42,6 @@ public static class ConfigurationExtensions
 
         separators ??= [','];
         return value.Split(separators, StringSplitOptions.RemoveEmptyEntries).Select(s => s.Trim()).ToList();
-    }
-
-    /// <summary>
-    /// Gets a connection string in the driver's own format: the inline value, or the one named after the provider when the
-    /// inline value is missing or is only a server=... fallback. When both have options they are combined, and the named one can win.
-    /// </summary>
-    public static string? GetNativeConnectionString(this IConfiguration config, string provider, IReadOnlyDictionary<string, string?> inline)
-    {
-        ArgumentNullException.ThrowIfNull(config);
-        ArgumentNullException.ThrowIfNull(provider);
-        ArgumentNullException.ThrowIfNull(inline);
-
-        var named = config.GetConnectionString(provider).ParseConnectionString(defaultKey: "server");
-        string? inlineNative = JoinNativeConnectionString(inline, out bool isInlineServer);
-        string? namedNative = JoinNativeConnectionString(named, out _);
-
-        if (inlineNative is null || isInlineServer)
-            return namedNative ?? inlineNative;
-
-        // A host without options has nothing to add.
-        if (namedNative is null || !namedNative.Contains('='))
-            return inlineNative;
-
-        var combined = new Dictionary<string, string?>(inline, StringComparer.OrdinalIgnoreCase);
-        combined.AddRange(named);
-        return JoinNativeConnectionString(combined, out _);
-    }
-
-    // The key=value parser splits a native value at its first single "=" and unescapes any "==" before it,
-    // or returns the value whole as "server" when it can't. It also splits at every ";", such as one in a password,
-    // so whatever follows the first pair belongs to the same value.
-    private static string? JoinNativeConnectionString(IReadOnlyDictionary<string, string?> data, out bool isServer)
-    {
-        var pairs = data.Where(p => !String.Equals(p.Key, "provider", StringComparison.OrdinalIgnoreCase)).ToList();
-        isServer = pairs.Count > 0 && String.Equals(pairs[0].Key, "server", StringComparison.OrdinalIgnoreCase);
-
-        var segments = pairs.Select(p => $"{p.Key.Replace("=", "==")}={p.Value}");
-        if (isServer)
-            segments = segments.Skip(1).Prepend(pairs[0].Value ?? String.Empty);
-
-        string native = String.Join(';', segments);
-        return native.Length > 0 ? native : null;
     }
 
     public static Dictionary<string, object> ToDictionary(this IConfiguration section, params string[] sectionsToSkip)
