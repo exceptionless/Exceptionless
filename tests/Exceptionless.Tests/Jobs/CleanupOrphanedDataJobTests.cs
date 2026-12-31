@@ -4,6 +4,7 @@ using Exceptionless.Core.Jobs;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Repositories;
 using Exceptionless.Core.Repositories.Configuration;
+using Exceptionless.DateTimeExtensions;
 using Exceptionless.Tests.Utility;
 using Foundatio.Caching;
 using Foundatio.Jobs;
@@ -497,6 +498,42 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
     }
 
     [Fact]
+    public async Task FixDuplicateStacks_StacksHaveDifferentValues_KeepsTheMergedValues()
+    {
+        // Arrange - The duplicate has every value that must win
+        var (target, duplicate) = await AddDuplicateStacksAsync();
+        var utcNow = TimeProvider.GetUtcNow().UtcDateTime.Floor(TimeSpan.FromSeconds(1));
+        target.CreatedUtc = utcNow.SubtractDays(5);
+        target.LastOccurrence = utcNow.SubtractDays(3);
+        target.DateFixed = utcNow.SubtractDays(3);
+        target.SnoozeUntilUtc = utcNow.AddDays(1);
+        target.Tags = ["shared", "target"];
+        target.References = ["shared", "target"];
+        duplicate.CreatedUtc = utcNow.SubtractDays(10);
+        duplicate.LastOccurrence = utcNow.SubtractDays(2);
+        duplicate.DateFixed = utcNow.SubtractDays(2);
+        duplicate.SnoozeUntilUtc = utcNow.AddDays(2);
+        duplicate.Tags = ["shared", "duplicate"];
+        duplicate.References = ["shared", "duplicate"];
+        duplicate.OccurrencesAreCritical = true;
+        await _stackRepository.SaveAsync([target, duplicate], o => o.ImmediateConsistency());
+
+        // Act
+        await FixDuplicateStacksAsync();
+
+        // Assert
+        var stack = await _stackRepository.GetByIdAsync(target.Id);
+        Assert.NotNull(stack);
+        Assert.Equal(duplicate.CreatedUtc, stack.CreatedUtc);
+        Assert.Equal(duplicate.LastOccurrence, stack.LastOccurrence);
+        Assert.Equal(duplicate.DateFixed, stack.DateFixed);
+        Assert.Equal(duplicate.SnoozeUntilUtc, stack.SnoozeUntilUtc);
+        Assert.True(stack.OccurrencesAreCritical);
+        Assert.Equal(["duplicate", "shared", "target"], stack.Tags.Order());
+        Assert.Equal(["duplicate", "shared", "target"], stack.References.Order());
+    }
+
+    [Fact]
     public async Task FixDuplicateStacks_NoDuplicates_DoesNotModifyAnything()
     {
         // Arrange - Two stacks with different signatures across two tenants
@@ -526,6 +563,68 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
 
         var totalEvents = await _eventRepository.CountAsync(o => o.IncludeSoftDeletes().ImmediateConsistency());
         Assert.Equal(40, totalEvents);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task FixDuplicateStacks_NoEvents_KeepsTheOldestStack(bool hasEventIndex)
+    {
+        // Arrange - There is no event index when all of them are older than the retention
+        if (!hasEventIndex)
+            await _elasticConfiguration.Events.DeleteAsync();
+
+        var stacks = await AddStacksAsync(signatureHash: "duplicate");
+        stacks[1].CreatedUtc = stacks[0].CreatedUtc.SubtractDays(1);
+        await _stackRepository.SaveAsync(stacks, o => o.ImmediateConsistency());
+
+        // Act
+        await FixDuplicateStacksAsync();
+
+        // Assert
+        var remainingStack = Assert.Single(await _stackRepository.GetByIdsAsync(stacks.Select(s => s.Id).ToArray()));
+        Assert.Equal(stacks[1].Id, remainingStack.Id);
+    }
+
+    [Fact]
+    public async Task FixDuplicateStacks_MoreDuplicatesThanOnePass_MergesAllOfThem()
+    {
+        // Arrange - One pass reads up to 10 stacks of a signature
+        var stacks = _stackData.GenerateStacks(12, generateId: true, projectId: TestConstants.ProjectId).ToList();
+        foreach (var stack in stacks)
+        {
+            stack.SignatureHash = "duplicate";
+            stack.DuplicateSignature = $"{stack.ProjectId}:{stack.SignatureHash}";
+            stack.TotalOccurrences = 1;
+        }
+
+        await _stackRepository.AddAsync(stacks, o => o.ImmediateConsistency());
+        await _eventRepository.AddAsync(stacks.Select(s => _eventData.GenerateEvent(s.OrganizationId, s.ProjectId, s.Id)), o => o.ImmediateConsistency());
+
+        // Act
+        await FixDuplicateStacksAsync();
+
+        // Assert
+        var remainingStack = Assert.Single(await _stackRepository.GetByIdsAsync(stacks.Select(s => s.Id).ToArray()));
+        Assert.Equal(12, remainingStack.TotalOccurrences);
+        Assert.Equal(12, await _eventRepository.CountAsync(q => q.Stack(remainingStack.Id), o => o.ImmediateConsistency()));
+    }
+
+    [Fact]
+    public async Task FixDuplicateStacks_SearchAfterTheMergeRejected_KeepsTheMerge()
+    {
+        // Arrange
+        var (target, duplicate) = await AddDuplicateStacksAsync();
+        int searches = 0;
+        var job = await CreateJobAsync(path => Task.FromResult(path.EndsWith("/_search", StringComparison.Ordinal) && ++searches is 2));
+
+        // Act
+        await job.FixDuplicateStacks(new JobContext(TestCancellationToken));
+
+        // Assert
+        Assert.Equal(2, searches);
+        var remainingStack = Assert.Single(await _stackRepository.GetByIdsAsync([target.Id, duplicate.Id]));
+        Assert.Equal(target.Id, remainingStack.Id);
     }
 
     [Fact]

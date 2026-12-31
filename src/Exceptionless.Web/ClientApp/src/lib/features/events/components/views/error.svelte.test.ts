@@ -64,7 +64,7 @@ describe('Error view', () => {
         expect(screen.queryByRole('heading', { name: 'Additional Data' })).not.toBeInTheDocument();
     });
 
-    it('renders every module when IDs repeat or are omitted', () => {
+    it('renders every module when IDs repeat or fields are omitted', () => {
         // Arrange
         const event = createErrorEvent({
             '@error': {
@@ -73,7 +73,9 @@ describe('Error view', () => {
                     { name: 'Example.Tools', version: '2.0.0' },
                     { module_id: 3, name: 'Example.App', version: '1.0.0' },
                     { module_id: 3, name: 'Example.App', version: '2.0.0' },
-                    { name: 'Example.Worker', version: '1.0.0' }
+                    { name: 'Example.Worker', version: '1.0.0' },
+                    { name: 'Example.Unversioned' },
+                    { version: '3.0.0' }
                 ],
                 type: 'InvalidOperationException'
             }
@@ -98,7 +100,35 @@ describe('Error view', () => {
             ['Example.Tools', '2.0.0'],
             ['Example.App', '1.0.0'],
             ['Example.App', '2.0.0'],
-            ['Example.Worker', '1.0.0']
+            ['Example.Worker', '1.0.0'],
+            ['Example.Unversioned', ''],
+            ['', '3.0.0']
         ]);
+    });
+
+    it('lists every module of a long list in the reported order', () => {
+        // Arrange
+        const names = Array.from({ length: 100 }, (_, index) => `Example.Module${100 - index}`);
+        const event = createErrorEvent({
+            '@error': { modules: names.map((name) => ({ name, version: '1.0.0' })), type: 'InvalidOperationException' }
+        });
+
+        // Act
+        render(ErrorView, { event, filterChanged: vi.fn() });
+
+        // Assert
+        expect(screen.getAllByRole('cell', { name: /^Example\.Module/ }).map((cell) => cell.textContent)).toEqual(names);
+    });
+
+    it('hides the module list when it is empty', () => {
+        // Arrange
+        const event = createErrorEvent({ '@error': { modules: [], type: 'InvalidOperationException' } });
+
+        // Act
+        render(ErrorView, { event, filterChanged: vi.fn() });
+
+        // Assert
+        expect(screen.getByRole('row', { name: 'Error Type InvalidOperationException' })).toBeVisible();
+        expect(screen.queryByRole('heading', { name: 'Modules' })).not.toBeInTheDocument();
     });
 });

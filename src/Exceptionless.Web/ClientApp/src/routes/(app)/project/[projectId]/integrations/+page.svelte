@@ -14,7 +14,8 @@
     import { H4, Muted } from '#comp/typography/index.ts';
     import { Button } from '#comp/ui/button/index.ts';
     import { slackOAuthLogin } from '#features/auth/index.svelte.ts';
-    import { showBillingDialogOnUpgradeProblem } from '#features/billing/index.ts';
+    import { showBillingDialogOnUpgradeProblem, showUpgradeDialog } from '#features/billing/index.ts';
+    import { getOrganizationQuery } from '#features/organizations/api.svelte.ts';
     import { organization } from '#features/organizations/context.svelte.ts';
     import {
         deleteSlack,
@@ -44,6 +45,17 @@
             }
         }
     });
+
+    const organizationQuery = getOrganizationQuery({
+        route: {
+            get id() {
+                return projectQuery.data?.organization_id;
+            }
+        }
+    });
+
+    // Plan changes refresh the organization, but not the project.
+    const hasPremiumFeatures = $derived(!organizationQuery.isSuccess || !!organizationQuery.data?.has_premium_features);
 
     const isSlackEnabled = !!PUBLIC_SLACK_APPID;
     const hasSlackIntegration = $derived(projectQuery.data?.has_slack_integration ?? false);
@@ -160,6 +172,12 @@
         }
     }
 
+    function upgradeForSlack() {
+        if (projectQuery.data) {
+            showUpgradeDialog(projectQuery.data.organization_id, 'Please upgrade your plan to resume Slack notifications.');
+        }
+    }
+
     const DEFAULT_PARAMS = {
         limit: DEFAULT_LIMIT
     };
@@ -220,7 +238,12 @@
             </Muted>
 
             {#if hasSlackIntegration}
-                <IntegrationNotificationSettingsForm settings={slackNotificationSettingsQuery.data} save={updateSlackNotificationSettings} />
+                <IntegrationNotificationSettingsForm
+                    {hasPremiumFeatures}
+                    save={updateSlackNotificationSettings}
+                    settings={slackNotificationSettingsQuery.data}
+                    upgrade={upgradeForSlack}
+                />
 
                 <Button onclick={() => (showRemoveSlackDialog = true)}><SlackIcon class="mr-2 size-4" /> Remove Slack</Button>
             {:else}

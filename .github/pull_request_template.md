@@ -10,10 +10,17 @@ One sentence on what this PR does and why.
 
 -
 
+## Decisions
+
+- What was decided, why, and what was rejected, or None
+
 ## Breaking changes and deploy notes
 
 - None
 
 ## Testing
 
+- Tests for today's behavior on `main`: link the PR, or say why none are needed
+- Screenshots from before and after, for a visible change
+- Review by someone, or a fresh agent session, that did not write the code: what is still open and why, or None
 -

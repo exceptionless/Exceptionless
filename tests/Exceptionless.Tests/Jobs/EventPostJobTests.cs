@@ -17,6 +17,7 @@ using Exceptionless.DateTimeExtensions;
 using Exceptionless.Tests.Utility;
 using Foundatio.Caching;
 using Foundatio.Jobs;
+using Foundatio.Lock;
 using Foundatio.Queues;
 using Foundatio.Repositories;
 using Foundatio.Serializer;
@@ -805,6 +806,31 @@ public class EventPostJobTests : IntegrationTestsBase
         // Assert
         Assert.True(result.IsSuccess);
         Assert.Equal((3, 1, 0), (stats.Enqueued, stats.Completed, stats.Abandoned));
+    }
+
+    [Fact]
+    public async Task RunAsync_NewStackIsLocked_SavesEveryEventOnceAfterLockIsReleased()
+    {
+        // Arrange
+        await EnqueueEventPostAsync([GenerateEvent(type: Event.KnownTypes.Log, source: "unlocked"), GenerateEvent(type: Event.KnownTypes.Log, source: "locked")]);
+        string signatureHash = new[] { Event.KnownTypes.Log, "locked" }.ToSHA1();
+        var lockProvider = GetService<ILockProvider>();
+        await using var stackLock = await lockProvider.AcquireAsync(AssignToStackAction.GetNewStackLockKey(TestConstants.ProjectId, signatureHash), TimeSpan.FromMinutes(1), cancellationToken: TestCancellationToken);
+
+        // Act
+        await _job.RunAsync(TestCancellationToken);
+        var lockedStats = await _eventQueue.GetQueueStatsAsync();
+        await stackLock.ReleaseAsync();
+        await _job.RunUntilEmptyAsync(TestCancellationToken);
+        await RefreshDataAsync();
+
+        // Assert
+        Assert.True(lockedStats.Queued > 0);
+        var events = await _eventRepository.GetAllAsync();
+        Assert.Equal(["locked", "unlocked"], events.Documents.Select(e => e.Source).Order(StringComparer.Ordinal));
+        var stacks = await _stackRepository.GetAllAsync();
+        Assert.Equal(2, stacks.Total);
+        Assert.Contains(stacks.Documents, s => String.Equals(s.SignatureHash, signatureHash, StringComparison.Ordinal));
     }
 
     [Fact]
