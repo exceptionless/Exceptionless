@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
@@ -1118,11 +1119,11 @@ public sealed class EventPipelineTests : IntegrationTestsBase
             .Select(source => _eventData.GenerateEvent(organizationId: organization.Id, projectId: project.Id, occurrenceDate: TimeProvider.GetUtcNow(), generateTags: false, generateData: false, type: Event.KnownTypes.Log, source: source))
             .Select(ev => new EventContext(ev, organization, project))
             .ToList();
-        var stackIdsWhileSaving = new List<string?>();
+        var stackIdsWhileSaving = new ConcurrentQueue<string?>();
         using var handler = _stackRepository.DocumentsAdding.AddSyncHandler((_, args) =>
         {
             var context = contexts.Single(c => String.Equals(c.SignatureHash, args.Documents.Single().SignatureHash, StringComparison.Ordinal));
-            stackIdsWhileSaving.Add(context.Event.StackId);
+            stackIdsWhileSaving.Enqueue(context.Event.StackId);
             if (failLastSave && ReferenceEquals(context, contexts[1]))
                 throw new InvalidOperationException("Simulated save failure");
         });
@@ -1141,6 +1142,36 @@ public sealed class EventPipelineTests : IntegrationTestsBase
         Assert.Equal(stacks.GetValueOrDefault(contexts[1].SignatureHash!), contexts[1].Event.StackId);
         if (!failLastSave)
             Assert.Equal(stacks[contexts[0].SignatureHash!], contexts[0].Event.StackId);
+    }
+
+    [Fact]
+    public async Task ProcessBatchAsync_NewStacks_SavesThemAtTheSameTime()
+    {
+        // Arrange
+        var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
+        var project = _projectData.GenerateSampleProject();
+        var contexts = new[] { "first", "second" }
+            .Select(source => _eventData.GenerateEvent(organizationId: organization.Id, projectId: project.Id, occurrenceDate: TimeProvider.GetUtcNow(), generateTags: false, generateData: false, type: Event.KnownTypes.Log, source: source))
+            .Select(ev => new EventContext(ev, organization, project))
+            .ToList();
+        int saves = 0;
+        var allSavesStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var handler = _stackRepository.DocumentsAdding.AddHandler(async (_, _) =>
+        {
+            if (Interlocked.Increment(ref saves) == contexts.Count)
+                allSavesStarted.SetResult();
+
+            // Each save waits for the other one, so saving one stack after the other times out.
+            await allSavesStarted.Task.WaitAsync(TimeSpan.FromSeconds(10), TestCancellationToken);
+        });
+        var action = GetService<AssignToStackAction>();
+
+        // Act
+        await action.ProcessBatchAsync(contexts);
+
+        // Assert
+        Assert.All(contexts, c => Assert.True(c.IsNew));
+        Assert.Equal(2, contexts.Select(c => c.Event.StackId).Distinct(StringComparer.Ordinal).Count());
     }
 
     [Fact]
@@ -1293,7 +1324,41 @@ public sealed class EventPipelineTests : IntegrationTestsBase
     }
 
     [Fact]
-    public async Task ProcessBatchAsync_StackIsLocked_OnlyFailsThatEvent()
+    public async Task ProcessBatchAsync_LockReleaseIsMissed_AsksForLockAgain()
+    {
+        // Arrange
+        var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
+        var project = _projectData.GenerateSampleProject();
+        int attempts = 0;
+        var lockProvider = new Mock<ILockProvider>();
+        lockProvider.Setup(p => p.TryAcquireAsync(It.IsAny<string>(), It.IsAny<TimeSpan?>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
+            .Returns(async (string _, TimeSpan? _, bool _, CancellationToken cancellationToken) =>
+            {
+                if (Interlocked.Increment(ref attempts) > 1)
+                    return Mock.Of<ILock>();
+
+                // The lock is free, but this caller only finds out when it asks again.
+                await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+                return null;
+            });
+        var formatting = GetService<FormattingPluginManager>();
+        var publisher = GetService<IMessagePublisher>();
+        var options = GetService<AppOptions>();
+        var action = new AssignToStackAction(_stackRepository, formatting, publisher, options, lockProvider.Object, Log);
+        var ev = _eventData.GenerateEvent(organizationId: organization.Id, projectId: project.Id, occurrenceDate: TimeProvider.GetUtcNow(), generateTags: false, generateData: false, type: Event.KnownTypes.Log, source: "missed-release");
+        var context = new EventContext(ev, organization, project);
+
+        // Act
+        await action.ProcessBatchAsync([context]);
+
+        // Assert
+        Assert.False(context.HasError, context.ErrorMessage);
+        Assert.True(context.IsNew);
+        Assert.Equal(2, attempts);
+    }
+
+    [Fact]
+    public async Task ProcessBatchAsync_StackIsLocked_WaitsOnceAndOnlyFailsItsEvents()
     {
         // Arrange
         var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
@@ -1309,7 +1374,7 @@ public sealed class EventPipelineTests : IntegrationTestsBase
         var publisher = GetService<IMessagePublisher>();
         var options = GetService<AppOptions>();
         var action = new AssignToStackAction(_stackRepository, formatting, publisher, options, lockProvider.Object, Log);
-        var contexts = new[] { "locked", "valid" }
+        var contexts = new[] { "locked", "locked", "valid" }
             .Select(source => _eventData.GenerateEvent(organizationId: organization.Id, projectId: project.Id, occurrenceDate: TimeProvider.GetUtcNow(), generateTags: false, generateData: false, type: Event.KnownTypes.Log, source: source))
             .Select(ev => new EventContext(ev, organization, project))
             .ToList();
@@ -1318,8 +1383,9 @@ public sealed class EventPipelineTests : IntegrationTestsBase
         await action.ProcessBatchAsync(contexts);
 
         // Assert
-        Assert.Equal([true, false], contexts.Select(c => c.HasError));
-        Assert.Equal([false, true], contexts.Select(c => !String.IsNullOrEmpty(c.Event.StackId)));
+        Assert.Equal([true, true, false], contexts.Select(c => c.HasError));
+        Assert.Equal([false, false, true], contexts.Select(c => !String.IsNullOrEmpty(c.Event.StackId)));
+        lockProvider.Verify(p => p.TryAcquireAsync(lockedStack, It.IsAny<TimeSpan?>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()), Times.Exactly(2));
     }
 
     [Fact]
