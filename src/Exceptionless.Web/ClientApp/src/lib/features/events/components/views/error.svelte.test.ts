@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/svelte';
+import { fireEvent, render, screen } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { PersistentEvent } from '../../models';
@@ -97,5 +97,20 @@ describe('Error view', () => {
         if (Array.isArray(modules)) {
             expect(screen.getByRole('cell', { name: 'Example.App' })).toBeVisible();
         }
+    });
+
+    it('starts over with the module search and sort order for another stack', async () => {
+        // Arrange
+        const event = createErrorEvent({ '@error': { modules: [{ name: 'Example.App' }, { name: 'Example.Tools' }], type: 'InvalidOperationException' } });
+        const { rerender } = render(ErrorView, { event, filterChanged: vi.fn() });
+        await fireEvent.input(screen.getByRole('searchbox', { name: 'Search modules' }), { target: { value: 'tools' } });
+        await fireEvent.click(screen.getByRole('button', { name: 'Name' }));
+
+        // Act
+        await rerender({ event: { ...event, id: 'other-event-id', stack_id: 'other-stack-id' } });
+
+        // Assert
+        expect(screen.getByRole('searchbox', { name: 'Search modules' })).toHaveValue('');
+        expect(screen.getAllByRole('cell', { name: /^Example\./ }).map((cell) => cell.textContent)).toEqual(['Example.App', 'Example.Tools']);
     });
 });

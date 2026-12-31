@@ -13,12 +13,11 @@
 
     interface Props {
         modules: ModuleInfo[];
-        search?: string;
     }
 
     type SortColumn = 'name' | 'version';
 
-    let { modules, search = $bindable('') }: Props = $props();
+    let { modules }: Props = $props();
 
     const id = $props.id();
     // Versions are not always SemVer: .NET reports four parts and browsers report script hashes.
@@ -26,6 +25,7 @@
         numeric: true
     });
 
+    let search = $state('');
     let sortColumn = $state<SortColumn>('name');
     let sortDirection = $state<'ascending' | 'descending'>('ascending');
 
@@ -81,41 +81,43 @@
     </Table.Head>
 {/snippet}
 
-<div class="mt-4 mb-2 flex flex-wrap items-center justify-between gap-2">
-    <H3 id={`${id}-heading`}>Modules</H3>
-    <div class="flex items-center gap-2">
-        <Muted class="whitespace-nowrap" role="status"><Number value={visibleRows.length} /> of <Number value={rows.length} /></Muted>
-        <SearchInput
-            aria-label="Search modules"
-            bind:value={search}
-            id={`${id}-search`}
-            onkeydown={clearSearchOnEscape}
-            placeholder="Search name or version"
-            type="search"
-        />
+{#if modules.length}
+    <div class="mt-4 mb-2 flex flex-wrap items-center justify-between gap-2">
+        <H3 id={`${id}-heading`}>Modules</H3>
+        <div class="flex items-center gap-2">
+            <Muted class="whitespace-nowrap" role="status"><Number value={visibleRows.length} /> of <Number value={rows.length} /></Muted>
+            <SearchInput
+                aria-label="Search modules"
+                bind:value={search}
+                id={`${id}-search`}
+                onkeydown={clearSearchOnEscape}
+                placeholder="Search name or version"
+                type="search"
+            />
+        </div>
     </div>
-</div>
-<Table.Root aria-labelledby={`${id}-heading`} class="table-fixed">
-    <Table.Header>
-        <Table.Row>
-            {@render sortableHead('name', 'Name')}
-            {@render sortableHead('version', 'Version')}
-        </Table.Row>
-    </Table.Header>
-    <Table.Body>
-        {#each visibleRows as row (row.name)}
+    <Table.Root aria-labelledby={`${id}-heading`} class="table-fixed">
+        <Table.Header>
             <Table.Row>
-                <Table.Cell class="align-top wrap-anywhere whitespace-normal">{row.name}</Table.Cell>
-                <Table.Cell class="align-top wrap-anywhere whitespace-normal">
-                    {#each row.versions as version (version)}
-                        <div>{version}</div>
-                    {/each}
-                </Table.Cell>
+                {@render sortableHead('name', 'Name')}
+                {@render sortableHead('version', 'Version')}
             </Table.Row>
-        {:else}
-            <Table.Row>
-                <Table.Cell colspan={2}>No modules match your search.</Table.Cell>
-            </Table.Row>
-        {/each}
-    </Table.Body>
-</Table.Root>
+        </Table.Header>
+        <Table.Body>
+            {#each visibleRows as row (row.name)}
+                <Table.Row>
+                    <Table.Cell class="align-top wrap-anywhere whitespace-normal">{row.name}</Table.Cell>
+                    <Table.Cell class="align-top wrap-anywhere whitespace-normal">
+                        {#each row.versions as version (version)}
+                            <div>{version}</div>
+                        {/each}
+                    </Table.Cell>
+                </Table.Row>
+            {:else}
+                <Table.Row>
+                    <Table.Cell colspan={2}>No modules match your search.</Table.Cell>
+                </Table.Row>
+            {/each}
+        </Table.Body>
+    </Table.Root>
+{/if}

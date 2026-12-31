@@ -18,10 +18,9 @@
     interface Props {
         event: PersistentEvent;
         filterChanged: (filter: IFilter) => void;
-        moduleSearch?: string;
     }
 
-    let { event, filterChanged, moduleSearch = $bindable('') }: Props = $props();
+    let { event, filterChanged }: Props = $props();
 
     let errorData = $derived(getErrorData(event));
     let errorType = $derived(getErrorType(event));
@@ -94,6 +93,7 @@
     {/each}
 {/if}
 
-{#if modules.length}
-    <ErrorModules {modules} bind:search={moduleSearch} />
-{/if}
+<!-- Following a module through a stack keeps the search and the sort order. Another stack starts over. -->
+{#key event.stack_id}
+    <ErrorModules {modules} />
+{/key}
