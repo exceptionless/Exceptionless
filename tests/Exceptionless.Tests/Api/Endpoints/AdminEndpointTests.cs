@@ -447,15 +447,10 @@ public class AdminEndpointTests : IntegrationTestsBase
     public async Task AssistantSettingsAsync_OutdatedCachedSettings_KeepsSavedSettings()
     {
         // Arrange
-        var settingsService = GetService<SystemSettingsService>();
         var settingsRepository = GetService<ISystemSettingsRepository>();
-        var settingsCache = new ScopedCacheClient(_cache, nameof(SystemSettings));
-        await settingsService.UpdateAsync(TestConstants.UserId, settings => settings.EventSubmissionEnabled = true);
-        var outdatedEntry = await settingsCache.GetAsync<ICollection<FindHit<SystemSettings>>>(SystemSettings.DefaultId);
-        var expiresIn = await settingsCache.GetExpirationAsync(SystemSettings.DefaultId);
-        await settingsService.UpdateAsync(TestConstants.UserId, settings => settings.EventSubmissionEnabled = false);
-        // A read that started before the last save stores the older settings after it.
-        await settingsCache.SetAsync(SystemSettings.DefaultId, outdatedEntry.Value, expiresIn);
+        await CacheOutdatedSettingsAsync(
+            settings => settings.EventSubmissionEnabled = true,
+            settings => settings.EventSubmissionEnabled = false);
 
         // Act
         await SendRequestAsync(request => request
@@ -466,11 +461,47 @@ public class AdminEndpointTests : IntegrationTestsBase
             .StatusCodeShouldBeOk());
 
         // Assert
-        Assert.True(outdatedEntry.HasValue);
         var saved = await settingsRepository.GetByIdAsync(SystemSettings.DefaultId);
         Assert.NotNull(saved);
         Assert.False(saved.EventSubmissionEnabled);
         Assert.True(saved.AssistantEnabled);
+    }
+
+    [Fact]
+    public async Task GetSettingsAsync_CachedSettings_ReadsFromCache()
+    {
+        // Arrange
+        var settingsService = GetService<SystemSettingsService>();
+        await CacheOutdatedSettingsAsync(
+            settings =>
+            {
+                settings.AssistantEnabled = true;
+                settings.EventSubmissionEnabled = false;
+                settings.TrialBlockedEmailDomains = ["example.com"];
+                settings.AssistantConversationSharingDefaultEnabled = true;
+            },
+            settings =>
+            {
+                settings.AssistantEnabled = false;
+                settings.EventSubmissionEnabled = true;
+                settings.TrialBlockedEmailDomains = ["example.org"];
+                settings.AssistantConversationSharingDefaultEnabled = false;
+            });
+
+        // Act
+        var settings = await settingsService.GetAsync();
+        bool isAssistantEnabled = await settingsService.IsAssistantEnabledAsync();
+        bool isEventSubmissionEnabled = await settingsService.IsEventSubmissionEnabledAsync();
+        var trialBlockedEmailDomains = await settingsService.GetTrialBlockedEmailDomainsAsync();
+        bool isSharingDefaultEnabled = await settingsService.IsAssistantConversationSharingDefaultEnabledAsync();
+
+        // Assert
+        Assert.NotNull(settings);
+        Assert.True(settings.AssistantEnabled);
+        Assert.True(isAssistantEnabled);
+        Assert.False(isEventSubmissionEnabled);
+        Assert.Equal(["example.com"], trialBlockedEmailDomains);
+        Assert.True(isSharingDefaultEnabled);
     }
 
     [Fact]
@@ -1633,4 +1664,18 @@ public class AdminEndpointTests : IntegrationTestsBase
         bool IsConfigured,
         bool ConversationSharingDefaultEnabled);
     private sealed record RequeueResult([property: JsonPropertyName("enqueued")] int Enqueued);
+
+    /// <summary>
+    /// Saves settings twice and puts the first version back in the cache, like a read that started before the last save.
+    /// </summary>
+    private async Task CacheOutdatedSettingsAsync(Action<SystemSettings> outdated, Action<SystemSettings> saved)
+    {
+        var settingsService = GetService<SystemSettingsService>();
+        var settingsCache = new ScopedCacheClient(_cache, nameof(SystemSettings));
+        await settingsService.UpdateAsync(TestConstants.UserId, outdated);
+        var outdatedEntry = await settingsCache.GetAsync<ICollection<FindHit<SystemSettings>>>(SystemSettings.DefaultId);
+        var expiresIn = await settingsCache.GetExpirationAsync(SystemSettings.DefaultId);
+        await settingsService.UpdateAsync(TestConstants.UserId, saved);
+        await settingsCache.SetAsync(SystemSettings.DefaultId, outdatedEntry.Value, expiresIn);
+    }
 }
