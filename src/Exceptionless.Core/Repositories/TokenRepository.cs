@@ -19,8 +19,6 @@ public class TokenRepository : RepositoryOwnedByOrganizationAndProject<Token>, I
 
     public async Task<Token?> GetCachedAsync(string id)
     {
-        ArgumentException.ThrowIfNullOrEmpty(id);
-
         // GetByIdAsync caches that a token does not exist but ignores that entry, so it would ask Elasticsearch every time.
         var cachedHits = await GetCachedFindHit(new CommandOptions().CacheKey(id));
         var cachedHit = cachedHits?.FirstOrDefault(h => String.Equals(h.Id, id, StringComparison.Ordinal));
@@ -85,13 +83,11 @@ public class TokenRepository : RepositoryOwnedByOrganizationAndProject<Token>, I
         return RemoveAllAsync(q => q.FieldEquals(t => t.UserId, userId), options);
     }
 
-    protected override async Task InvalidateCacheAsync(IReadOnlyCollection<ModifiedDocument<Token>> documents, ChangeType? changeType = null)
+    protected override Task InvalidateCacheAsync(IReadOnlyCollection<ModifiedDocument<Token>> documents, ChangeType? changeType = null)
     {
         // The base class keeps the entries of added documents, but GetCachedAsync may have cached that a token does not exist.
-        if (changeType is ChangeType.Added)
-            await InvalidateCacheAsync(documents.Select(d => d.Value.Id));
-
-        await base.InvalidateCacheAsync(documents, changeType);
+        // Without a change type it clears every entry.
+        return base.InvalidateCacheAsync(documents);
     }
 
     protected override Task PublishChangeTypeMessageAsync(ChangeType changeType, Token? document, IDictionary<string, object?>? data = null, TimeSpan? delay = null)

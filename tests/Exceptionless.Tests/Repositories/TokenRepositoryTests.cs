@@ -1,7 +1,10 @@
+using Exceptionless.Core;
 using Exceptionless.Core.Authorization;
 using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Repositories;
+using Exceptionless.Core.Repositories.Configuration;
+using Exceptionless.Core.Validation;
 using Exceptionless.Tests.Utility;
 using Foundatio.Caching;
 using Foundatio.Repositories;
@@ -21,23 +24,49 @@ public sealed class TokenRepositoryTests : IntegrationTestsBase
     }
 
     [Fact]
-    public async Task GetCachedAsync_UnknownToken_LoadsOnce()
+    public async Task GetCachedAsync_UnknownToken_LoadsOnceUntilEntryExpires()
     {
         // Arrange
         string id = StringExtensions.GetNewToken();
         var cacheClient = GetService<ICacheClient>();
         var cache = Assert.IsType<InMemoryCacheClient>(cacheClient);
+        await _repository.GetCachedAsync(id);
+        long writes = cache.Writes;
 
         // Act
-        var token = await _repository.GetCachedAsync(id);
-        long writes = cache.Writes;
+        TimeProvider.Advance(TimeSpan.FromMinutes(4));
         var cachedToken = await _repository.GetCachedAsync(id);
         long writesWhenCached = cache.Writes - writes;
+        TimeProvider.Advance(TimeSpan.FromMinutes(2));
+        var expiredToken = await _repository.GetCachedAsync(id);
+        long writesWhenExpired = cache.Writes - writes;
 
         // Assert
-        Assert.Null(token);
         Assert.Null(cachedToken);
         Assert.Equal(0, writesWhenCached);
+        Assert.Null(expiredToken);
+        Assert.True(writesWhenExpired > 0);
+    }
+
+    [Fact]
+    public async Task GetCachedAsync_UnknownTokenIsAddedByOtherReplica_ReturnsToken()
+    {
+        // Arrange
+        string id = StringExtensions.GetNewToken();
+        var configuration = GetService<ExceptionlessElasticConfiguration>();
+        var validator = GetService<MiniValidationValidator>();
+        var options = GetService<AppOptions>();
+        var otherReplica = new TokenRepository(configuration, validator, options);
+        var unknownToken = await _repository.GetCachedAsync(id);
+
+        // Act
+        await AddTokenAsync(id, otherReplica);
+        var token = await _repository.GetCachedAsync(id);
+
+        // Assert
+        Assert.Null(unknownToken);
+        Assert.NotNull(token);
+        Assert.Equal(id, token.Id);
     }
 
     [Fact]
@@ -46,8 +75,7 @@ public sealed class TokenRepositoryTests : IntegrationTestsBase
         // Arrange
         var otherToken = await AddTokenAsync();
         string id = StringExtensions.GetNewToken();
-        var cacheClient = GetService<ICacheClient>();
-        await cacheClient.SetAsync<ICollection<FindHit<Token>>>($"{nameof(Token)}:{id}", [new FindHit<Token>(otherToken.Id, otherToken, 0)]);
+        await _repository.FindOneAsync(q => q.Id(otherToken.Id), o => o.Cache(id));
 
         // Act
         var token = await _repository.GetCachedAsync(id);
@@ -76,6 +104,34 @@ public sealed class TokenRepositoryTests : IntegrationTestsBase
         // Assert
         Assert.NotNull(cachedToken);
         Assert.Null(removedToken);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task GetCachedAsync_CachedTokenIsEnabledAgain_ReturnsEnabledToken(bool patchOrganizationTokens)
+    {
+        // Arrange
+        var token = await AddTokenAsync();
+        token.IsDisabled = true;
+        token.IsSuspended = true;
+        await _repository.SaveAsync(token, o => o.ImmediateConsistency());
+        var disabledToken = await _repository.GetCachedAsync(token.Id);
+
+        // Act
+        if (patchOrganizationTokens)
+            await _repository.PatchAllAsync(q => q.Organization(token.OrganizationId), new PartialPatch(new { is_suspended = false, is_disabled = false }));
+        else
+            await _repository.PatchAsync(token.Id, new PartialPatch(new { is_suspended = false, is_disabled = false }));
+        var enabledToken = await _repository.GetCachedAsync(token.Id);
+
+        // Assert
+        Assert.NotNull(disabledToken);
+        Assert.True(disabledToken.IsDisabled);
+        Assert.True(disabledToken.IsSuspended);
+        Assert.NotNull(enabledToken);
+        Assert.False(enabledToken.IsDisabled);
+        Assert.False(enabledToken.IsSuspended);
     }
 
     [Fact]
@@ -222,12 +278,12 @@ public sealed class TokenRepositoryTests : IntegrationTestsBase
         Assert.Empty(token.Scopes);
     }
 
-    private Task<Token> AddTokenAsync()
+    private Task<Token> AddTokenAsync(string? id = null, ITokenRepository? repository = null)
     {
         var utcNow = DateTime.UtcNow;
-        return _repository.AddAsync(new Token
+        return (repository ?? _repository).AddAsync(new Token
         {
-            Id = StringExtensions.GetNewToken(),
+            Id = id ?? StringExtensions.GetNewToken(),
             OrganizationId = TestConstants.OrganizationId,
             ProjectId = TestConstants.ProjectId,
             Type = TokenType.Access,
