@@ -145,13 +145,15 @@ public class AssignToStackAction : EventPipelineActionBase
 
         // Parallel.ForEachAsync always moves to another thread, which a single stack does not need.
         if (firstContexts.Count is 1)
-            return FindOrCreateStackAsync(firstContexts[0], firstContexts[0].SignatureHash!);
+            return FindOrCreateStackAsync(firstContexts[0]);
 
-        return Parallel.ForEachAsync(firstContexts, new ParallelOptions { MaxDegreeOfParallelism = 10 }, async (ctx, _) => await FindOrCreateStackAsync(ctx, ctx.SignatureHash!));
+        // Limits how many requests one post sends to Elasticsearch at a time.
+        return Parallel.ForEachAsync(firstContexts, new ParallelOptions { MaxDegreeOfParallelism = 10 }, async (ctx, _) => await FindOrCreateStackAsync(ctx));
     }
 
-    private async Task FindOrCreateStackAsync(EventContext ctx, string signatureHash)
+    private async Task FindOrCreateStackAsync(EventContext ctx)
     {
+        string signatureHash = ctx.SignatureHash!;
         ctx.Stack = await _stackRepository.GetStackBySignatureHashAsync(ctx.Event.ProjectId, signatureHash);
         if (ctx.Stack is not null)
             return;
