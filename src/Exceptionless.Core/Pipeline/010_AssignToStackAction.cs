@@ -63,7 +63,7 @@ public class AssignToStackAction : EventPipelineActionBase
                 // create new stack in distributed lock
                 if (ctx.Stack is null)
                 {
-                    bool success = await _lockProvider.TryUsingAsync($"new-stack:{ctx.Event.ProjectId}:{signatureHash}", async () =>
+                    bool success = await _lockProvider.TryUsingAsync(GetNewStackLockKey(ctx.Event.ProjectId, signatureHash), async () =>
                     {
                         // double check in case another process just created the stack
                         var newStack = await _stackRepository.GetStackBySignatureHashAsync(ctx.Event.ProjectId, signatureHash);
@@ -178,6 +178,11 @@ public class AssignToStackAction : EventPipelineActionBase
     public override Task ProcessAsync(EventContext ctx)
     {
         return Task.CompletedTask;
+    }
+
+    internal static string GetNewStackLockKey(string projectId, string signatureHash)
+    {
+        return $"new-stack:{projectId}:{signatureHash}";
     }
 
     private sealed class StackInfo
