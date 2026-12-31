@@ -60,7 +60,11 @@ public sealed class MessageBusBroker : IStartupAction
         foreach (string connectionId in userConnectionIds)
         {
             if (userMembershipChanged.ChangeType is ChangeType.Added)
-                await _connectionMapping.GroupAddAsync(userMembershipChanged.OrganizationId, connectionId);
+            {
+                // Each replica registers only its own connections, because registrations are removed with the replica that made them.
+                if (_connectionManager.GetWebSocketById(connectionId) is not null)
+                    await _connectionMapping.GroupAddAsync(userMembershipChanged.OrganizationId, connectionId);
+            }
             else if (userMembershipChanged.ChangeType is ChangeType.Removed)
                 await _connectionMapping.GroupRemoveAsync(userMembershipChanged.OrganizationId, connectionId);
         }
