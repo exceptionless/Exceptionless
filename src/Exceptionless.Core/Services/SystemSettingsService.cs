@@ -68,6 +68,7 @@ public sealed class SystemSettingsService
     private async Task<SystemSettings> UpdateCoreAsync(string userId, Action<SystemSettings> update)
     {
         var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
+        // All settings are saved together, so an outdated cached copy would undo another change.
         var settings = await _getSettingsAsync(false) ?? new SystemSettings
         {
             CreatedByUserId = userId,
