@@ -9,7 +9,7 @@
     import type { StockFeatures, Table } from '@tanstack/svelte-table';
 
     import { goto } from '$app/navigation';
-    import { navigating } from '$app/state';
+    import { navigating, page } from '$app/state';
     import Building2 from '@lucide/svelte/icons/building-2';
     import Columns3 from '@lucide/svelte/icons/columns-3';
     import House from '@lucide/svelte/icons/house';
@@ -313,8 +313,11 @@
         }
 
         try {
+            // Keep the page state, which marks a filter that came from the user's unsaved changes.
             await goto(`${href}${url.search}${url.hash}`, {
-                replace: true
+                persistState: true,
+                replace: true,
+                state: page.state
             });
         } catch {
             toast.error('The view was renamed, but its new URL could not be opened.');

@@ -63,8 +63,10 @@ describe('SavedViewPicker rename', () => {
         await fireEvent.click(screen.getByRole('button', { name: 'Rename' }));
     }
 
-    it('follows the new URL with the visible filters while the view stays open', async () => {
+    it('follows the new URL with the visible filters and page state while the view stays open', async () => {
         // Arrange
+        const state = { marker: 'draft' };
+        Object.assign(shallowRouting.page, { state });
         let statusWhileNavigating: null | string = null;
         shallowRouting.goto.mockImplementationOnce(async (href) => {
             // The page sees the renamed list before the route changes.
@@ -78,7 +80,7 @@ describe('SavedViewPicker rename', () => {
 
         // Assert
         await vi.waitFor(() => expect(mocks.toast.success).toHaveBeenCalledExactlyOnceWith('View renamed to "Failures".'));
-        expect(shallowRouting.goto).toHaveBeenCalledExactlyOnceWith(renamedHref, { replace: true });
+        expect(shallowRouting.goto).toHaveBeenCalledExactlyOnceWith(renamedHref, { persistState: true, replace: true, state });
         expect(statusWhileNavigating).toBe('Failures ready');
         expect(screen.getByText('Failures ready')).toBeInTheDocument();
     });
