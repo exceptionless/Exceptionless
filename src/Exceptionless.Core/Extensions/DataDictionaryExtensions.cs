@@ -81,7 +81,8 @@ public static class DataDictionaryExtensions
         {
             try
             {
-                return ConvertThroughJson<T>(NormalizeValueForType(dictionary, typeof(T)), serializer);
+                object? normalizedDictionary = NormalizeValueForType(dictionary, typeof(T));
+                return serializer.Deserialize<T>(serializer.SerializeToBytes(normalizedDictionary));
             }
             catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException)
             {
@@ -94,7 +95,8 @@ public static class DataDictionaryExtensions
         {
             try
             {
-                return ConvertThroughJson<T>(NormalizeValueForType(list, typeof(T)), serializer);
+                object? normalizedList = NormalizeValueForType(list, typeof(T));
+                return serializer.Deserialize<T>(serializer.SerializeToBytes(normalizedList));
             }
             catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException)
             {
@@ -129,18 +131,9 @@ public static class DataDictionaryExtensions
         return default;
     }
 
-    private static T? ConvertThroughJson<T>(object? value, ITextSerializer serializer)
-    {
-        using var stream = new MemoryStream();
-        serializer.Serialize(value, stream);
-        stream.Position = 0;
-        return serializer.Deserialize<T>(stream);
-    }
-
     private sealed record JsonPropertyBinding(string JsonName, Type PropertyType);
 
     private static readonly ConcurrentDictionary<Type, Dictionary<string, JsonPropertyBinding>> _propertyMaps = new();
-    private static readonly ConcurrentDictionary<Type, Type?> _elementTypes = new();
     private static readonly JsonSerializerOptions _propertyNameOptions = new JsonSerializerOptions().ConfigureExceptionlessDefaults();
 
     private static object? NormalizeValueForType(object? value, Type targetType)
@@ -155,84 +148,49 @@ public static class DataDictionaryExtensions
 
         if (value is List<object?> list)
         {
-            Type? elementType = _elementTypes.GetOrAdd(targetType, GetEnumerableElementType);
+            Type? elementType = GetEnumerableElementType(targetType);
             if (elementType is null || elementType == typeof(object))
                 return list;
 
-            return NormalizeListForType(list, elementType);
+            return list.Select(item => NormalizeValueForType(item, elementType)).ToList();
         }
 
         return value;
     }
 
-    private static List<object?> NormalizeListForType(List<object?> list, Type elementType)
+    private static object NormalizeDictionaryForType(Dictionary<string, object?> dictionary, Type targetType)
     {
-        List<object?>? normalized = null;
-        for (int index = 0; index < list.Count; index++)
-        {
-            object? normalizedItem = NormalizeValueForType(list[index], elementType);
-            if (ReferenceEquals(normalizedItem, list[index]))
-                continue;
+        if (ShouldPreserveDictionaryKeys(targetType))
+            return dictionary;
 
-            normalized ??= [.. list];
-            normalized[index] = normalizedItem;
-        }
-
-        return normalized ?? list;
-    }
-
-    /// <summary>
-    /// Renames legacy property names to the current ones. Data that already uses the current names is returned as is.
-    /// </summary>
-    private static Dictionary<string, object?> NormalizeDictionaryForType(Dictionary<string, object?> dictionary, Type targetType)
-    {
         Dictionary<string, JsonPropertyBinding> propertyMap = _propertyMaps.GetOrAdd(targetType, CreatePropertyMap);
         if (propertyMap.Count == 0)
             return dictionary;
 
-        Dictionary<string, object?>? normalized = null;
-        int unchangedCount = 0;
+        var normalized = new Dictionary<string, object?>(dictionary.Count, StringComparer.OrdinalIgnoreCase);
 
         foreach ((string key, object? value) in dictionary)
         {
-            string name = key;
-            object? normalizedValue = value;
-            if (propertyMap.TryGetValue(key, out JsonPropertyBinding? property))
+            if (!propertyMap.TryGetValue(key, out JsonPropertyBinding? property))
             {
-                name = property.JsonName;
-                normalizedValue = NormalizeValueForType(value, property.PropertyType);
-            }
-
-            if (normalized is null)
-            {
-                if (String.Equals(key, name, StringComparison.Ordinal) && ReferenceEquals(value, normalizedValue))
-                {
-                    unchangedCount++;
-                    continue;
-                }
-
-                normalized = new Dictionary<string, object?>(dictionary.Count, StringComparer.OrdinalIgnoreCase);
-                foreach ((string unchangedKey, object? unchangedValue) in dictionary.Take(unchangedCount))
-                    normalized[unchangedKey] = unchangedValue;
+                normalized[key] = value;
+                continue;
             }
 
             // The current name wins when the data has both.
-            bool isLegacyName = !String.Equals(key, name, StringComparison.OrdinalIgnoreCase);
-            if (isLegacyName && dictionary.Keys.Contains(name, StringComparer.OrdinalIgnoreCase))
+            bool isLegacyName = !String.Equals(key, property.JsonName, StringComparison.OrdinalIgnoreCase);
+            if (isLegacyName && dictionary.Keys.Contains(property.JsonName, StringComparer.OrdinalIgnoreCase))
                 continue;
 
-            normalized[name] = normalizedValue;
+            normalized[property.JsonName] = NormalizeValueForType(value, property.PropertyType);
         }
 
-        return normalized ?? dictionary;
+        return normalized;
     }
 
     private static Dictionary<string, JsonPropertyBinding> CreatePropertyMap(Type targetType)
     {
         var map = new Dictionary<string, JsonPropertyBinding>(StringComparer.OrdinalIgnoreCase);
-        if (ShouldPreserveDictionaryKeys(targetType))
-            return map;
-
         JsonTypeInfo typeInfo = _propertyNameOptions.GetTypeInfo(targetType);
 
         foreach (JsonPropertyInfo jsonProperty in typeInfo.Properties)
