@@ -1,12 +1,12 @@
 using System.Text.Json;
 using Exceptionless.Web.Mcp;
-using Microsoft.Extensions.Logging.Abstractions;
+using Foundatio.Xunit;
 using ModelContextProtocol.Server;
 using Xunit;
 
 namespace Exceptionless.Tests.Mcp;
 
-public sealed class McpToolContractTests
+public sealed class McpToolContractTests(ITestOutputHelper output) : TestWithLoggingBase(output)
 {
     [Fact]
     public async Task ValidateProjectScopeAsync_DirectResourceWithoutProjectContext_Succeeds()
@@ -137,7 +137,7 @@ public sealed class McpToolContractTests
         Assert.Contains("\"date-time\"", schema, StringComparison.Ordinal);
     }
 
-    private static ModelContextProtocol.Protocol.Tool CreateProtocolTool(string methodName)
+    private ModelContextProtocol.Protocol.Tool CreateProtocolTool(string methodName)
     {
         var method = typeof(ExceptionlessMcpTools).GetMethod(methodName)
             ?? throw new InvalidOperationException($"Could not find {methodName}.");
@@ -149,7 +149,7 @@ public sealed class McpToolContractTests
             ? required.EnumerateArray().Select(item => item.GetString()!).ToHashSet(StringComparer.Ordinal)
             : [];
 
-    private static ExceptionlessMcpTools CreateMcpTools() => new(
+    private ExceptionlessMcpTools CreateMcpTools() => new(
         null!,
         null!,
         null!,
@@ -161,7 +161,7 @@ public sealed class McpToolContractTests
         null!,
         null!,
         null!,
-        NullLogger<ExceptionlessMcpTools>.Instance,
+        Log.CreateLogger<ExceptionlessMcpTools>(),
         TimeProvider.System,
         null!);
 }

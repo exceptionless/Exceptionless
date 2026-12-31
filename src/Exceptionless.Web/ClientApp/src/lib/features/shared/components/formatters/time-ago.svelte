@@ -1,20 +1,15 @@
 <script lang="ts">
     import Time from 'svelte-time';
 
+    import { formatTimestampTitle } from '#shared/dates.ts';
+
     interface Props {
         value: Date | string | undefined;
     }
 
     let { value }: Props = $props();
 
-    const title = $derived(
-        value
-            ? new Date(value).toLocaleString(undefined, {
-                  dateStyle: 'medium',
-                  timeStyle: 'long'
-              })
-            : undefined
-    );
+    const title = $derived(value ? formatTimestampTitle(value) : undefined);
 </script>
 
 <Time {title} live={true} relative={true} timestamp={value}>

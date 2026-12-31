@@ -30,7 +30,7 @@ public class SavedViewSerializerTests : TestWithServices
             Columns = new Dictionary<string, SavedViewColumnSettings>
             {
                 ["title"] = new() { AutoFill = true, Position = 0, Visible = true, Wrap = true },
-                ["date"] = new() { Position = 1, Visible = true },
+                ["date"] = new() { Format = "auto", Position = 1, Visible = true },
                 ["status"] = new() { Position = 2, Visible = false, Width = 180 }
             },
             Name = "Open Issues",
@@ -66,6 +66,8 @@ public class SavedViewSerializerTests : TestWithServices
         Assert.Null(result.Columns["date"].Wrap);
         Assert.Contains("\"wrap\":true", json);
         Assert.DoesNotContain("\"wrap\":null", json);
+        Assert.Equal("auto", result.Columns["date"].Format);
+        Assert.DoesNotContain("\"format\":null", json);
     }
 
     [Fact]
