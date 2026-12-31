@@ -191,13 +191,8 @@ public static class OrganizationExtensions
     private static void RemoveEndedBonusFromNewestUsage(this Organization organization, TimeProvider timeProvider)
     {
         var newestUsage = organization.Usage.MaxBy(u => u.Date);
-        if (newestUsage is null || organization.BonusExpiration is not { } bonusExpirationUtc || bonusExpirationUtc.IsAfter(timeProvider.GetUtcNow().UtcDateTime))
-            return;
-
-        var monthUtc = newestUsage.Date.StartOfMonth();
-        bool hasBonusEndedDuringMonth = bonusExpirationUtc.IsAfter(monthUtc) && bonusExpirationUtc.IsBefore(monthUtc.AddMonths(1));
-        if (hasBonusEndedDuringMonth && newestUsage.Limit == organization.MaxEventsPerMonth + organization.BonusEventsPerMonth)
-            newestUsage.Limit = organization.MaxEventsPerMonth;
+        if (newestUsage is not null && organization.BonusExpiration is { } bonusExpirationUtc && bonusExpirationUtc.IsBefore(newestUsage.Date.StartOfMonth().AddMonths(1)))
+            newestUsage.Limit = organization.GetMaxEventsPerMonthWithBonus(timeProvider);
     }
 
     /// <summary>
