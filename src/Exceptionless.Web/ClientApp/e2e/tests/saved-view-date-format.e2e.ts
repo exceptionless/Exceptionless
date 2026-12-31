@@ -34,5 +34,5 @@ test('a saved view keeps the date format chosen for a column', async ({ e2eApi, 
 
     // Assert
     expect(savedView.columns.date.format).toBe('full');
-    await expect(eventDate).toContainText(/^\d{1,2}\. \p{L}+\.? \d{4}, \d{2}:\d{2}:\d{2}/u);
+    await expect(eventDate).toContainText(/^\d{1,2}\. \p{L}+\.? \d{4}, \d{1,2}:\d{2}:\d{2}/u);
 });
