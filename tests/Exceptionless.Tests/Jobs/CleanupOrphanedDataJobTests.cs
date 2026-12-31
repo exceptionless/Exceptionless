@@ -422,7 +422,8 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
     [Fact]
     public async Task DeleteOrphanedEventsByOrganization_OnlyInReindexErrorIndex_DeletesItsEvents()
     {
-        // Arrange - A reindex stores a record of each document it could not copy, under the ID of that document
+        // Arrange - A reindex writes a failure record to a separate "-error" index for each document it could not copy. The record has the ID
+        // of that document, so the job must not take it for a live organization and keep the orphaned events. The test creates that index here.
         await _eventRepository.AddAsync(_eventData.GenerateEvents(3, TestConstants.OrganizationId2, TestConstants.ProjectId, TestConstants.StackId), o => o.ImmediateConsistency());
         var client = _elasticConfiguration.Client;
         string errorIndex = $"{_elasticConfiguration.Organizations.VersionedName}-error";
