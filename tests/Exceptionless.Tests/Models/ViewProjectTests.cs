@@ -60,5 +60,29 @@ public sealed class ViewProjectTests(ITestOutputHelper output) : TestWithLogging
         Assert.Equal([utcNow.AddDays(-29), utcNow], project.UsageHours.Select(usage => usage.Date));
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(15)]
+    public void EnsureUsage_MonthsWithoutRecords_MatchesOrganizationMonthsInOrder(int dayOfMonth)
+    {
+        // Arrange
+        var timeProvider = new FakeTimeProvider(new DateTimeOffset(2026, 6, dayOfMonth, 0, 0, 0, TimeSpan.Zero));
+        var organization = new ViewOrganization { MaxEventsPerMonth = 15_000 };
+        var project = new ViewProject
+        {
+            Usage = [new UsageInfo { Date = new DateTime(2026, 4, 1, 0, 0, 0, DateTimeKind.Utc), Limit = 15_000 }]
+        };
+
+        // Act
+        organization.EnsureUsage(timeProvider);
+        organization.TrimUsage(timeProvider);
+        project.EnsureUsage(15_000, timeProvider);
+        project.TrimUsage(timeProvider);
+        project.GetCurrentUsage(15_000, timeProvider);
+
+        // Assert: the project chart draws its months in this order, with the organization's limit for each one.
+        Assert.Equal(organization.Usage.Select(usage => usage.Date), project.Usage.Select(usage => usage.Date));
+    }
+
     private static DateTime GetMonthUtc(int month) => new(2026, month, 1, 0, 0, 0, DateTimeKind.Utc);
 }

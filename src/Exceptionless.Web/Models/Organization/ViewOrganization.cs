@@ -76,13 +76,11 @@ public static class ViewOrganizationExtensions
 
     public static void EnsureUsage(this ViewOrganization organization, TimeProvider timeProvider)
     {
-        var startDate = timeProvider.GetUtcNow().UtcDateTime.SubtractMonths(11).StartOfMonth();
+        var currentMonthUtc = timeProvider.GetUtcNow().UtcDateTime.StartOfMonth();
 
-        while (startDate <= timeProvider.GetUtcNow().UtcDateTime.StartOfMonth())
-        {
-            organization.GetUsage(startDate, timeProvider);
-            startDate = startDate.AddMonths(1).StartOfMonth();
-        }
+        // Start with the newest month, because an estimate looks at earlier months and must only find recorded limits there.
+        for (int monthsAgo = 0; monthsAgo < 12; monthsAgo++)
+            organization.GetUsage(currentMonthUtc.SubtractMonths(monthsAgo), timeProvider);
     }
 
     public static UsageInfo GetCurrentUsage(this ViewOrganization organization, TimeProvider timeProvider)
@@ -100,11 +98,26 @@ public static class ViewOrganizationExtensions
         usage = new UsageInfo
         {
             Date = startOfMonth,
-            Limit = organization.GetMaxEventsPerMonthWithBonus(timeProvider)
+            Limit = organization.EstimateLimit(startOfMonth, timeProvider)
         };
         organization.Usage.Add(usage);
 
         return usage;
+    }
+
+    /// <summary>
+    /// Plan and bonus changes always record their month, so a month without a record had the same limit as the month before it.
+    /// </summary>
+    private static int EstimateLimit(this ViewOrganization organization, DateTime monthUtc, TimeProvider timeProvider)
+    {
+        var nearestUsage = organization.Usage.Where(u => u.Date.IsBefore(monthUtc)).MaxBy(u => u.Date) ?? organization.Usage.MinBy(u => u.Date);
+        if (nearestUsage is null)
+            return organization.GetMaxEventsPerMonthWithBonus(timeProvider);
+
+        // The end of a bonus is the only limit change that isn't recorded.
+        bool hasBonusEndedSince = organization.BonusExpiration is { } bonusExpirationUtc && bonusExpirationUtc.IsAfter(nearestUsage.Date) && bonusExpirationUtc.IsBefore(monthUtc.AddMonths(1));
+        bool isBonusIncluded = nearestUsage.Limit == organization.MaxEventsPerMonth + organization.BonusEventsPerMonth;
+        return hasBonusEndedSince && isBonusIncluded ? organization.MaxEventsPerMonth : nearestUsage.Limit;
     }
 
     public static int GetMaxEventsPerMonthWithBonus(this ViewOrganization organization, TimeProvider timeProvider)

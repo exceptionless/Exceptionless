@@ -328,6 +328,8 @@ public class BillingManager
 
     public void ApplyBillingPlan(Organization organization, BillingPlan plan, User? user = null, bool updateBillingPrice = true)
     {
+        organization.RecordMonthsWithoutUsage(_timeProvider);
+
         organization.PlanId = plan.Id;
         organization.PlanName = plan.Name;
         organization.PlanDescription = plan.Description;
@@ -350,6 +352,8 @@ public class BillingManager
 
     public void ApplyBonus(Organization organization, int bonusEvents, DateTime? expires = null)
     {
+        organization.RecordMonthsWithoutUsage(_timeProvider);
+
         organization.BonusEventsPerMonth = bonusEvents;
         organization.BonusExpiration = expires;
         organization.GetCurrentUsage(_timeProvider).Limit = organization.GetMaxEventsPerMonthWithBonus(_timeProvider);

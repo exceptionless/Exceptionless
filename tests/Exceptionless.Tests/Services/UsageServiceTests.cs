@@ -25,6 +25,7 @@ public sealed class UsageServiceTests : IntegrationTestsBase
     private readonly IProjectRepository _projectRepository;
     private readonly UsageService _usageService;
     private readonly NotificationService _notificationService;
+    private readonly BillingManager _billingManager;
     private readonly BillingPlans _plans;
 
     public UsageServiceTests(ITestOutputHelper output, AppWebHostFactory factory) : base(output, factory)
@@ -35,6 +36,7 @@ public sealed class UsageServiceTests : IntegrationTestsBase
         _notificationService = GetService<NotificationService>();
         _organizationRepository = GetService<IOrganizationRepository>();
         _projectRepository = GetService<IProjectRepository>();
+        _billingManager = GetService<BillingManager>();
         _plans = GetService<BillingPlans>();
     }
 
@@ -524,6 +526,128 @@ public sealed class UsageServiceTests : IntegrationTestsBase
         {
             organizationRepository.BeforePublishEntityChanged.RemoveHandler(organizationHandler);
         }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task SavePendingUsageAsync_LimitChangesAfterMonthEnds_KeepsRecordedLimit(bool projectHasRecord)
+    {
+        // Arrange
+        var mayUtc = new DateTime(2015, 5, 1, 0, 0, 0, DateTimeKind.Utc);
+        var juneUtc = mayUtc.AddMonths(1);
+        TimeProvider.SetUtcNow(juneUtc.SubtractMinutes(5));
+        var organization = new Organization { Name = "Test", CreatedUtc = mayUtc };
+        _billingManager.ApplyBillingPlan(organization, _plans.SmallPlan, new User { Id = TestConstants.UserId });
+        _billingManager.ApplyBonus(organization, 5_000, juneUtc);
+        organization.StripeCustomerId = "cus_test";
+        organization.CardLast4 = "4242";
+        organization.SubscribeDate = mayUtc;
+        organization = await _organizationRepository.AddAsync(organization, o => o.ImmediateConsistency().Cache());
+        var project = await _projectRepository.AddAsync(new Project
+        {
+            Name = "Test",
+            OrganizationId = organization.Id,
+            NextSummaryEndOfDayTicks = TimeProvider.GetUtcNow().UtcDateTime.Ticks,
+            Usage = projectHasRecord ? [new UsageInfo { Date = mayUtc, Limit = _plans.SmallPlan.MaxEventsPerMonth }] : []
+        }, o => o.ImmediateConsistency().Cache());
+        await _usageService.IncrementTotalAsync(organization.Id, project.Id);
+
+        TimeProvider.SetUtcNow(juneUtc);
+        _billingManager.ApplyBillingPlan(organization, _plans.MediumPlan);
+        await _organizationRepository.SaveAsync(organization, o => o.ImmediateConsistency().Cache().Originals());
+        await _usageService.IncrementTotalAsync(organization.Id, project.Id);
+        TimeProvider.Advance(TimeSpan.FromMinutes(10));
+
+        // Act
+        await _usageService.SavePendingUsageAsync();
+
+        // Assert
+        organization = await _organizationRepository.GetByIdAsync(organization.Id);
+        project = await _projectRepository.GetByIdAsync(project.Id);
+        Assert.NotNull(organization);
+        Assert.NotNull(project);
+        foreach (var usage in new[] { organization.Usage, project.Usage })
+        {
+            Assert.Equal([(mayUtc, 20_000, 1), (juneUtc, _plans.MediumPlan.MaxEventsPerMonth, 1)],
+                usage.OrderBy(u => u.Date).Select(u => (u.Date, u.Limit, u.Total)));
+        }
+    }
+
+    [Theory]
+    [InlineData(-1, false)]
+    [InlineData(1, false)]
+    [InlineData(1, true)]
+    public async Task SavePendingUsageAsync_BonusEndedDuringMonth_RecordsLimitWithoutBonus(int savedMinutesAfterMonthEnd, bool planChangesFirst)
+    {
+        // Arrange
+        var mayUtc = new DateTime(2015, 5, 1, 0, 0, 0, DateTimeKind.Utc);
+        var juneUtc = mayUtc.AddMonths(1);
+        TimeProvider.SetUtcNow(mayUtc);
+        var organization = new Organization { Name = "Test", CreatedUtc = mayUtc };
+        _billingManager.ApplyBillingPlan(organization, _plans.SmallPlan, new User { Id = TestConstants.UserId });
+        _billingManager.ApplyBonus(organization, 5_000, mayUtc.AddDays(14));
+        organization.StripeCustomerId = "cus_test";
+        organization.CardLast4 = "4242";
+        organization.SubscribeDate = mayUtc;
+        organization = await _organizationRepository.AddAsync(organization, o => o.ImmediateConsistency().Cache());
+        var project = await _projectRepository.AddAsync(new Project
+        {
+            Name = "Test",
+            OrganizationId = organization.Id,
+            NextSummaryEndOfDayTicks = TimeProvider.GetUtcNow().UtcDateTime.Ticks
+        }, o => o.ImmediateConsistency().Cache());
+
+        // A bucket can only be saved once its five minutes are over, so the event before midnight is one bucket earlier.
+        TimeProvider.SetUtcNow(juneUtc.SubtractMinutes(savedMinutesAfterMonthEnd < 0 ? 10 : 5));
+        await _usageService.IncrementTotalAsync(organization.Id, project.Id);
+        TimeProvider.SetUtcNow(juneUtc.AddMinutes(savedMinutesAfterMonthEnd));
+        if (planChangesFirst)
+        {
+            _billingManager.ApplyBillingPlan(organization, _plans.MediumPlan);
+            await _organizationRepository.SaveAsync(organization, o => o.ImmediateConsistency().Cache().Originals());
+        }
+
+        // Act
+        await _usageService.SavePendingUsageAsync();
+
+        // Assert
+        organization = await _organizationRepository.GetByIdAsync(organization.Id);
+        project = await _projectRepository.GetByIdAsync(project.Id);
+        Assert.NotNull(organization);
+        Assert.NotNull(project);
+        foreach (var usage in new[] { organization.Usage, project.Usage })
+        {
+            var mayUsage = Assert.Single(usage, u => u.Date.Equals(mayUtc));
+            Assert.Equal((_plans.SmallPlan.MaxEventsPerMonth, 1), (mayUsage.Limit, mayUsage.Total));
+        }
+    }
+
+    [Fact]
+    public async Task SavePendingUsageAsync_OrganizationMissingAfterMonthEnds_KeepsProjectLimit()
+    {
+        // Arrange
+        var mayUtc = new DateTime(2015, 5, 1, 0, 0, 0, DateTimeKind.Utc);
+        var juneUtc = mayUtc.AddMonths(1);
+        TimeProvider.SetUtcNow(juneUtc.SubtractMinutes(5));
+        var project = await _projectRepository.AddAsync(new Project
+        {
+            Name = "Test",
+            OrganizationId = TestConstants.OrganizationId,
+            NextSummaryEndOfDayTicks = TimeProvider.GetUtcNow().UtcDateTime.Ticks,
+            Usage = [new UsageInfo { Date = mayUtc, Limit = 15_000, Total = 10 }]
+        }, o => o.ImmediateConsistency().Cache());
+        await _usageService.IncrementTotalAsync(project.OrganizationId, project.Id);
+        TimeProvider.SetUtcNow(juneUtc.AddMinutes(1));
+
+        // Act
+        await _usageService.SavePendingUsageAsync();
+
+        // Assert
+        project = await _projectRepository.GetByIdAsync(project.Id);
+        Assert.NotNull(project);
+        var mayUsage = Assert.Single(project.Usage, u => u.Date.Equals(mayUtc));
+        Assert.Equal((15_000, 11), (mayUsage.Limit, mayUsage.Total));
     }
 
     [Fact]

@@ -164,4 +164,37 @@ public static class OrganizationExtensions
 
         return usage;
     }
+
+    /// <summary>
+    /// Months without events have no usage record. Every plan or bonus change records its own month, so since the newest
+    /// record only the end of a bonus can have changed the limit. Call this before the plan or bonus changes.
+    /// </summary>
+    public static void RecordMonthsWithoutUsage(this Organization organization, TimeProvider timeProvider)
+    {
+        // A new organization has no limit yet.
+        if (organization.MaxEventsPerMonth is 0)
+            return;
+
+        organization.RemoveEndedBonusFromNewestUsage(timeProvider);
+
+        var currentMonthUtc = timeProvider.GetUtcNow().UtcDateTime.StartOfMonth();
+        var monthUtc = organization.Usage.Count > 0 ? organization.Usage.Max(u => u.Date).StartOfMonth().AddMonths(1) : currentMonthUtc.SubtractMonths(1);
+        for (; monthUtc.IsBefore(currentMonthUtc); monthUtc = monthUtc.AddMonths(1))
+        {
+            bool hasBonus = organization.MaxEventsPerMonth > 0 && organization.BonusExpiration is { } bonusExpirationUtc && bonusExpirationUtc.IsAfterOrEqual(monthUtc.AddMonths(1));
+            int bonusEvents = hasBonus ? organization.BonusEventsPerMonth : 0;
+            organization.Usage.Add(new UsageInfo { Date = monthUtc, Limit = organization.MaxEventsPerMonth + bonusEvents });
+        }
+    }
+
+    /// <summary>
+    /// A bonus can end after its month's limit was last recorded. Only the newest record is updated, because every plan or
+    /// bonus change records its own month, so older records can belong to a previous plan.
+    /// </summary>
+    public static void RemoveEndedBonusFromNewestUsage(this Organization organization, TimeProvider timeProvider)
+    {
+        var newestUsage = organization.Usage.MaxBy(u => u.Date);
+        if (newestUsage is not null && organization.BonusExpiration is { } bonusExpirationUtc && bonusExpirationUtc.IsBefore(newestUsage.Date.StartOfMonth().AddMonths(1)))
+            newestUsage.Limit = organization.GetMaxEventsPerMonthWithBonus(timeProvider);
+    }
 }
