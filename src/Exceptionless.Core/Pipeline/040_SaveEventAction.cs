@@ -1,5 +1,8 @@
-﻿using Exceptionless.Core.Plugins.EventProcessor;
+﻿using System.Collections.ObjectModel;
+using Exceptionless.Core.Plugins.EventProcessor;
 using Exceptionless.Core.Repositories;
+using Exceptionless.Core.Validation;
+using Foundatio.Repositories;
 using Microsoft.Extensions.Logging;
 
 namespace Exceptionless.Core.Pipeline;
@@ -21,11 +24,24 @@ public class SaveEventAction : EventPipelineActionBase
         try
         {
             await _eventRepository.AddAsync(contexts.Select(c => c.Event).ToList());
+            foreach (var context in contexts)
+                context.IsSaved = true;
         }
         catch (Exception ex)
         {
+            // Some or all events can be saved when this throws, so only fail the ones that are missing. Validation runs before anything is saved.
+            var savedEventIds = ex is MiniValidatorException ? ReadOnlySet<string>.Empty : await GetSavedEventIdsAsync(contexts);
             foreach (var context in contexts)
             {
+                if (savedEventIds.Contains(context.Event.Id))
+                {
+                    // The event is stored, so the error came from another event or from work after the save, such as caching or change notifications.
+                    // Continue, so the event is still counted on its stack and can send notifications.
+                    _logger.LogWarning(ex, "Event {EventId} was saved and will continue, but work after the save, such as change notifications, may not have run: {Message}", context.Event.Id, ex.Message);
+                    context.IsSaved = true;
+                    continue;
+                }
+
                 bool cont = false;
                 try
                 {
@@ -36,6 +52,22 @@ public class SaveEventAction : EventPipelineActionBase
                 if (!cont)
                     context.SetError(ex.Message, ex);
             }
+        }
+    }
+
+    private async Task<IReadOnlySet<string>> GetSavedEventIdsAsync(IEnumerable<EventContext> contexts)
+    {
+        try
+        {
+            var eventIds = contexts.Select(c => c.Event.Id).Where(id => !String.IsNullOrEmpty(id)).ToArray();
+            var savedEvents = await _eventRepository.GetByIdsAsync(eventIds, o => o.Include(e => e.Id));
+            return savedEvents.Select(e => e.Id).ToHashSet();
+        }
+        catch (Exception ex)
+        {
+            // Retrying a saved event duplicates it, but not retrying a missing one loses it.
+            _logger.LogError(ex, "Unable to check which events were saved, so all of them will be retried: {Message}", ex.Message);
+            return ReadOnlySet<string>.Empty;
         }
     }
 

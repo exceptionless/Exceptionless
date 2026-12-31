@@ -60,6 +60,7 @@ public sealed class TrialPlanLimitEndpointTests : IntegrationTestsBase
             member.OrganizationIds.Add(organization.Id);
             await _userRepository.SaveAsync(member, command => command.ImmediateConsistency().Cache());
         }
+
         await _organizationRepository.SaveAsync(organization, command => command.ImmediateConsistency().Cache());
         var secondProject = _projectData.GenerateProject(generateId: true, organizationId: organization.Id);
         await _projectRepository.AddAsync(secondProject, command => command.ImmediateConsistency());

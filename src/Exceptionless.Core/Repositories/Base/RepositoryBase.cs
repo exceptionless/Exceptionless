@@ -21,6 +21,11 @@ public abstract class RepositoryBase<T> : ElasticRepositoryBase<T> where T : cla
         _validator = validator;
         _options = options;
         NotificationsEnabled = options.EnableRepositoryNotifications;
+
+        // GetByIdAsync and GetByIdsAsync can only filter out a deleted document when IsDeleted is loaded.
+        // Remove this after upgrading to a version that contains https://github.com/FoundatioFx/Foundatio.Repositories/pull/484.
+        if (SupportsSoftDeletes)
+            AddRequiredField(d => ((ISupportSoftDeletes)d).IsDeleted);
     }
 
     protected override Task ValidateAndThrowAsync(T document)
