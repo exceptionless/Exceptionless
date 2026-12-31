@@ -21,6 +21,8 @@ Meet the scope, approach, and proof points before you mark a PR ready for review
 - Fix the root cause. Compare the real options from first principles, and say in a sentence or two why this one is best.
 - Search for an existing helper, base class, repository method, cache pattern, or UI component before you write one.
 - Write the simplest code that is idiomatic and matches the code around it.
+- Prevent a bad state instead of adding code that copes with it. For example, a job that deletes data checks the lock of a running migration or reindex. If nothing we ship can cause the state, leave the code out, or document the limit when a user can cause it. Still handle failed calls to Elasticsearch, Redis, and other services.
+- Say in one short code comment why an extra guard, an explicit exclude, or an unusual value is there.
 - Fail early on bad input or configuration, with a message that says how to fix it.
 
 **Proof**
@@ -29,7 +31,7 @@ Meet the scope, approach, and proof points before you mark a PR ready for review
 - When you say that code is needed, remove it and show what breaks. If nothing breaks, leave it out.
 - For a bug fix, add a test that fails on the PR's base branch and passes with the fix.
 - Before you change behavior that has no tests, cover it with tests on `main` in a separate PR. The change then shows which results differ.
-- For a performance change, give the numbers from before and after. For a visible change, use it in the running app and add a screenshot.
+- For a performance change, give the numbers from before and after, for the sizes that production sees when you can. For a visible change, use it in the running app and add screenshots from before and after. If you cannot upload them, say so under Testing and give the files to the person you work for.
 - All checks pass, and the branch has no conflicts with its base.
 
 **Review**
@@ -37,6 +39,7 @@ Meet the scope, approach, and proof points before you mark a PR ready for review
 - Before each push, check every added line against this file and the skills for the changed code. Most repeated review comments are about rules that are already written here.
 - Ask a reviewer or a fresh agent session that did not write the code to check the diff against this list.
 - Apply each review comment to the whole PR and to related PRs. Then answer it in a sentence.
+- Record each decision that changes the approach in the PR description, also when it was made in a chat: what was decided, why, and what was rejected. Put the reason in the commit message too.
 - When a review comment could apply to other code, find out why it was missed. Add or fix the rule in this file, the skill, or the agent that should have caught it, unless an open PR already does.
 
 **Working with people**
@@ -143,7 +146,7 @@ tests/                         # C# tests and HTTP samples
 - Add labels when you create a PR, such as `bug`, `enhancement`, `performance`, `coverage`, `documentation`, or `dependencies`. Use the labels the repository already has. Only add `dev-preview` when asked, because it deploys the PR.
 - Write descriptions for a human skimming them. Aim for 150–400 words. Open with one sentence on what the PR does. Use tables for settings or options, a mermaid diagram for flows or decision logic, short bullets instead of paragraphs, and a code sample when the PR adds API surface.
 - Use short sentences, common words, and one idea per sentence, in the spirit of ASD-STE100 (Simplified Technical English). Put deep technical detail in a collapsed `<details>` block.
-- Leave out file lists, implementation narration, test inventories, and per-review-round history. After review rounds, rewrite the description to match the current state instead of appending to it.
+- Leave out file lists, implementation narration, test inventories, and per-review-round history. After review rounds, rewrite the description to match the current state instead of appending to it, but keep the decisions and their reasons.
 - Use `feature/` for feature branch names and `issue/` for bug fix or issue branch names; keep PR titles neutral and project-facing, and do not add tool or automation branding, session links, or AI co-author lines to commits or PRs unless the user explicitly asks for it.
 - Follow the branch rule in the [Pull Request Bar](#pull-request-bar), and never branch from a detached or unknown worktree `HEAD`. Before pushing a long-running change, fetch again and rebase if the base branch moved.
 - Each push to a PR starts a build and cancels the one before it. Finish and test your commits locally, then push them together.
