@@ -153,18 +153,16 @@ public partial class Event : IData, IJsonOnDeserialized
         return Equals((Event)obj);
     }
 
-    private static readonly List<string> _exclusions = [KnownDataKeys.TraceLog];
+    // Leaves out Tags and Data: validation hashes every event, and hashing all of its data is slow.
     public override int GetHashCode()
     {
         unchecked
         {
             int hashCode = Type?.GetHashCode() ?? 0;
             hashCode = (hashCode * 397) ^ (Source?.GetHashCode() ?? 0);
-            hashCode = (hashCode * 397) ^ (Tags?.GetCollectionHashCode() ?? 0);
             hashCode = (hashCode * 397) ^ (Message?.GetHashCode() ?? 0);
             hashCode = (hashCode * 397) ^ (Geo?.GetHashCode() ?? 0);
             hashCode = (hashCode * 397) ^ Value.GetHashCode();
-            hashCode = (hashCode * 397) ^ (Data?.GetCollectionHashCode(_exclusions) ?? 0);
             if (Environment is not null)
             {
                 hashCode = (hashCode * 397) ^ Environment.GetHashCode();
