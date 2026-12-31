@@ -745,4 +745,61 @@ public class SerializerTests : TestWithServices
         Assert.Equal("snake", ev1?.ReferenceId);
         Assert.Equal("upper", ev2?.ReferenceId);
     }
+
+    [Fact]
+    public void ApplicationProjects_SerializationDependencies_ExcludeLegacyPackagesAndUnsafeEncoder()
+    {
+        // Arrange
+        IReadOnlyList<System.Reflection.Assembly> assemblies =
+        [
+            typeof(Event).Assembly,
+            typeof(Exceptionless.Insulation.Bootstrapper).Assembly,
+            typeof(Exceptionless.Web.Program).Assembly,
+            typeof(Exceptionless.Job.JobRunnerOptions).Assembly
+        ];
+        IReadOnlyList<string> disallowedPackages = ["Newtonsoft.Json", "Nest"];
+        string srcDirectory = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "src"));
+
+        // Act
+        var violations = new List<string>();
+        foreach (var assembly in assemblies)
+        {
+            foreach (var reference in assembly.GetReferencedAssemblies())
+            {
+                if (disallowedPackages.Any(disallowed => String.Equals(reference.Name, disallowed, StringComparison.OrdinalIgnoreCase)))
+                    violations.Add($"Assembly {assembly.GetName().Name} references {reference.Name}");
+            }
+        }
+
+        IReadOnlyList<string> projectFiles = Directory.Exists(srcDirectory)
+            ? Directory.EnumerateFiles(srcDirectory, "*.csproj", SearchOption.AllDirectories).ToList()
+            : [];
+        foreach (string projectFile in projectFiles)
+        {
+            var document = System.Xml.Linq.XDocument.Load(projectFile);
+            foreach (var packageReference in document.Descendants("PackageReference"))
+            {
+                string? include = packageReference.Attribute("Include")?.Value;
+                if (include is not null && disallowedPackages.Any(disallowed => String.Equals(include, disallowed, StringComparison.OrdinalIgnoreCase)))
+                    violations.Add($"Project {Path.GetFileName(projectFile)} references {include}");
+            }
+        }
+
+        IReadOnlyList<string> sourceFiles = Directory.Exists(srcDirectory)
+            ? Directory.EnumerateFiles(srcDirectory, "*.cs", SearchOption.AllDirectories)
+                .Where(sourceFile => !sourceFile.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase)
+                    && !sourceFile.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase))
+                .ToList()
+            : [];
+        foreach (string sourceFile in sourceFiles)
+        {
+            if (File.ReadAllText(sourceFile).Contains("UnsafeRelaxedJsonEscaping", StringComparison.Ordinal))
+                violations.Add($"Source {Path.GetRelativePath(srcDirectory, sourceFile)} uses UnsafeRelaxedJsonEscaping");
+        }
+
+        // Assert
+        Assert.NotEmpty(projectFiles);
+        Assert.NotEmpty(sourceFiles);
+        Assert.Empty(violations);
+    }
 }

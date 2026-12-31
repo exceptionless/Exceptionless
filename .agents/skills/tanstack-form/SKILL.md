@@ -5,7 +5,7 @@ description: Build Svelte forms with TanStack Form, Zod validation, and API erro
 
 # TanStack Form
 
-Use `@tanstack/svelte-form` with feature schemas derived from `$generated/schemas`. Extend schemas in feature-owned files; do not edit generated output.
+Use `@tanstack/svelte-form` with feature schemas derived from `#generated/schemas.ts`. Extend schemas in feature-owned files; do not edit generated output.
 
 ## Current examples
 

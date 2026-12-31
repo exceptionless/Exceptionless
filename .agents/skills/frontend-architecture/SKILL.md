@@ -19,7 +19,7 @@ Keep feature behavior in `src/lib/features/<feature>/`: API operations in `api.s
 
 - Reuse `#comp`, `#shared`, and `#lib` helpers. In particular, use `createQueryParameters` for route query binding.
 - Use shared formatter components in `src/lib/features/shared/components/formatters/` for dates, relative time, duration, bytes, numbers, currency, percentages, booleans, and date math.
-- Match the existing dense, restrained operational UI and its theme tokens.
+- Match the existing dense, restrained operational UI and its theme tokens; see [DESIGN.md](../../../DESIGN.md) and `src/app.css` for the design system and token definitions.
 - Use `href` for ordinary navigation; use action handlers when work must finish before navigating.
 - Prefer derived state for computed values; reserve effects for side effects. Use current Svelte event attributes and snippets.
 - Preserve accessible labels, focus behavior, dialog titles, and field-error associations.
@@ -42,7 +42,7 @@ Keep feature behavior in `src/lib/features/<feature>/`: API operations in `api.s
 - Associate each control with a label. Give icon-only buttons an accessible name and hide decorative icons from assistive technology.
 - Give dialogs a title, even when visually hidden. Preserve keyboard navigation and visible focus states.
 - Set `aria-invalid` on invalid controls and connect help/error messages with `aria-describedby`.
-- For motion work, consult the frontend's installed `emil-design-eng` skill. Apply its interaction principles through existing Svelte components, preserving reduced-motion behavior and the operational UI's restraint.
+- For motion work, consult [emil-design-eng](../emil-design-eng/SKILL.md). Apply its interaction principles through existing Svelte components, preserving reduced-motion behavior and the operational UI's restraint.
 
 ## Verification
 

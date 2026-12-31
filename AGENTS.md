@@ -2,7 +2,7 @@
 
 Real-time error monitoring platform on .NET 11, Aspire, and Svelte 5. Keep changes readable, narrow, and backwards compatible.
 
-This file is root-scope agent guidance. When working in a subtree, read any nested `AGENTS.md` there too. Prefer nearby repo skills for detailed backend, frontend, testing, repository, and dogfood workflows.
+This file is root-scope agent guidance. When working in a subtree, read any nested `AGENTS.md` there too. Read the relevant skill under `.agents/skills/<name>/SKILL.md` (`aspire-diagnostics`, `backend-architecture`, `backend-testing`, `dogfood`, `emil-design-eng`, `foundatio-repositories`, `frontend-architecture`, `releasenotes`, `shadcn-svelte`, `tanstack-form`, `tanstack-query`) before working in that area.
 
 ## Pull Request Bar
 
@@ -53,7 +53,7 @@ Meet the scope, approach, and proof points before you mark a PR ready for review
 
 - Start Aspire only when local runtime verification, generated runtime contracts, browser/E2E testing, or service-dependent API testing needs it. The AppHost starts local infrastructure and apps.
 - Unit tests and static validation do not require Aspire. Do not start it just to read code, edit docs, or make narrow static changes.
-- For Aspire resource state, logs, traces, dashboard, or browser telemetry investigations, use the `aspire-diagnostics` skill.
+- For Aspire resource state, logs, traces, dashboard, or browser telemetry investigations, read `.agents/skills/aspire-diagnostics/SKILL.md`.
 - Check `git status --porcelain` before edits. Do not stash, switch branches, reset, or revert user work unless explicitly asked.
 - On PowerShell, quote paths with special characters and prefer `-LiteralPath`.
 - Leave a blank line before region directives and between Arrange, Act, and Assert sections.
@@ -110,7 +110,7 @@ tests/                         # C# tests and HTTP samples
 - Aspire may assign dynamic local ports; when it does, use the endpoints emitted by the AppHost rather than assuming the fixed URLs above.
 - With the AppHost running, discover current endpoints with `aspire describe --apphost src/Exceptionless.AppHost --format Json --non-interactive`; use the reported resource endpoint instead of guessing a port.
 - After backend code changes, run `aspire resource Api rebuild` (or `Jobs`). Start and Restart reuse the last build.
-- Dogfood, browser automation, E2E, and API smoke tests must target localhost only unless the user explicitly provides an external URL and asks to use it. Never use production URLs in scripts or tests.
+- Dogfood, browser automation, E2E, and API smoke tests must target localhost only unless the user explicitly provides an external URL and asks to use it. Never use production URLs in scripts or tests. When dogfooding locally, probe the API health endpoint before browser work and write evidence under `./dogfood-output/`.
 - If infrastructure is required, start or verify Aspire once. If it still blocks verification, report the exact blocker and command output instead of looping.
 - For bug reports, work on reproducing the reported behavior locally before attempting a fix. If reproduction is blocked, document the exact blocker and get confirmation before moving from diagnosis to implementation.
 - Use `npm ci` (not `npm install`)
@@ -160,8 +160,9 @@ tests/                         # C# tests and HTTP samples
 
 ## Skill Maintenance
 
-- Update installer-managed skills by name through `npx skills`; preserve the selected names and installation scope instead of installing whole catalogs.
-- The root `dogfood` and `releasenotes` skills contain repository-specific policies despite their installer lock entries. Preserve those customizations; do not overwrite them with upstream versions. Release-note review and publication gates remain mandatory.
+- Keep all repository skills under root `.agents/skills/` with a single root `skills-lock.json`.
+- Update third-party skills (`dogfood`, `emil-design-eng`, `shadcn-svelte`) in their own PR via `npx skills update -p` by name, preserving selected names and installation scope. Never edit third-party skills by hand; put repository overrides in `AGENTS.md` (or `src/Exceptionless.Web/ClientApp/AGENTS.md`) or repo-owned skills.
+- `.agents/skills/releasenotes/SKILL.md` is customized for Exceptionless's mandatory release-note review and publication gates and intentionally excluded from `skills-lock.json`.
 
 ## Serialization Architecture
 

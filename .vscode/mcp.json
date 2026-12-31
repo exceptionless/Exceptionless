@@ -1,11 +1,11 @@
 {
-	"servers": {
+    "servers": {
         "aspire": {
             "type": "stdio",
             "command": "aspire",
             "args": [
-                "mcp",
-                "start"
+                "agent",
+                "mcp"
             ]
         },
         "chrome-devtools": {
@@ -15,18 +15,21 @@
             ]
         },
         "context7": {
-            "url": "https://mcp.context7.com/mcp",
+            "url": "https://mcp.context7.com/mcp"
         },
-		"ESLint": {
-			"type": "stdio",
-			"command": "npx",
-			"args": ["eslint", "--mcp"]
-		},
+        "ESLint": {
+            "type": "stdio",
+            "command": "npx",
+            "args": [
+                "eslint",
+                "--mcp"
+            ]
+        },
         "microsoft-docs": {
             "url": "https://learn.microsoft.com/api/mcp"
         },
         "svelte": {
             "url": "https://mcp.svelte.dev/mcp"
-        },
-	}
+        }
+    }
 }

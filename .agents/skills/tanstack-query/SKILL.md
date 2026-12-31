@@ -5,7 +5,7 @@ description: Manage Svelte API queries, mutations, cache updates, and WebSocket 
 
 # TanStack Query
 
-Centralize API calls in each feature's `api.svelte.ts`, using `@tanstack/svelte-query` and `@exceptionless/fetchclient`.
+Centralize API calls in each feature's `api.svelte.ts`, using `@tanstack/svelte-query` and `@foundatiofx/fetchclient`.
 
 Use the current organization and webhook implementations under `src/Exceptionless.Web/ClientApp/src/lib/features/` as examples. Preserve their response/error types and signal handling.
 

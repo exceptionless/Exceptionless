@@ -6,10 +6,11 @@
       "sourceType": "github",
       "computedHash": "17a3fc2c1a49df9debce572c7b47521caa96f793597d944c4e648b3aa90738cf"
     },
-    "releasenotes": {
-      "source": "OpenHands/skills",
+    "emil-design-eng": {
+      "source": "emilkowalski/skill",
       "sourceType": "github",
-      "computedHash": "1b12297eacd1cd24b9f1eda16dada205b96d9c75fd3bf07474a54775559fff09"
+      "skillPath": "skills/emil-design-eng/SKILL.md",
+      "computedHash": "41b0a4dc1a27164fe297845a6c6850a39e9242c42c9be999967fcee9df2c5974"
     },
     "shadcn-svelte": {
       "source": "huntabyte/shadcn-svelte",

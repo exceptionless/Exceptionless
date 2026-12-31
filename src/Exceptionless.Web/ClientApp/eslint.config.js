@@ -39,7 +39,7 @@ export default ts.config(
         plugins: { shadcn }
     },
     {
-        ignores: ['.agents/', 'build/', '.svelte-kit/', 'dist/', 'src/lib/generated/', 'src/lib/features/shared/components/ui/']
+        ignores: ['build/', '.svelte-kit/', 'dist/', 'src/lib/generated/', 'src/lib/features/shared/components/ui/']
     },
     {
         rules: {
@@ -72,6 +72,15 @@ export default ts.config(
     {
         files: ['**/*.svelte', '**/*.ts'],
         rules: {
+            '@typescript-eslint/ban-ts-comment': [
+                'error',
+                {
+                    'ts-check': false,
+                    'ts-expect-error': true,
+                    'ts-ignore': true,
+                    'ts-nocheck': true
+                }
+            ],
             '@typescript-eslint/explicit-member-accessibility': ['error', { accessibility: 'explicit', overrides: { constructors: 'no-public' } }]
         }
     },

@@ -8,8 +8,5 @@ src/lib/generated
 playwright-report
 test-results
 
-# Third-party
-.agents/
-
 # UI components (shadcn)
 src/lib/features/shared/components/ui

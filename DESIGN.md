@@ -21,7 +21,7 @@ If anything below changes, update `app.css` first, then this file.
 
 - `--background`: `hsl(0 0% 100%)`
 - `--foreground`: `hsl(221 39% 11%)`
-- `--muted`: `hsl(210 20% 98%)`
+- `--muted`: `hsl(240 4.8% 95.9%)`
 - `--muted-foreground`: `hsl(240 3.8% 46.1%)`
 - `--popover`: `hsl(0 0% 100%)`
 - `--popover-foreground`: `hsl(221 39% 11%)`
@@ -31,7 +31,7 @@ If anything below changes, update `app.css` first, then this file.
 - `--input`: `hsl(220 13% 91%)`
 - `--primary`: `hsl(96 64% 46%)`
 - `--primary-foreground`: `hsl(0 0% 10%)`
-- `--secondary`: `hsl(210 20% 98%)`
+- `--secondary`: `hsl(240 4.8% 95.9%)`
 - `--secondary-foreground`: `hsl(240 5.9% 10%)`
 - `--accent`: `hsl(220 14.29% 95.88%)`
 - `--accent-foreground`: `hsl(216.92 19.12% 26.67%)`
@@ -47,12 +47,13 @@ If anything below changes, update `app.css` first, then this file.
 - `--sidebar-accent-foreground`: `var(--accent-foreground)`
 - `--sidebar-border`: `var(--border)`
 - `--sidebar-ring`: `var(--ring)`
-- `--chart-1`: `#7bb662`
-- `--chart-2`: `#56b4e9`
-- `--chart-3`: `#d47a00`
-- `--chart-4`: `#ffd64d`
-- `--chart-5`: `#d9d9d9`
-- `--chart-6`: `#c62828`
+- `--chart-1`: `#72c928`
+- `--chart-2`: `#43a047`
+- `--chart-3`: `#f0ad4e`
+- `--chart-4`: `#f7d34a`
+- `--chart-5`: `#8a8f98`
+- `--chart-6`: `#d9534f`
+- `--chart-7`: `#9b2d30`
 
 `@theme inline` maps these into Tailwind-compatible tokens:
 - `--font-sans`: `'Inter Variable', ui-sans-serif, system-ui, sans-serif, ...`
@@ -84,12 +85,13 @@ If anything below changes, update `app.css` first, then this file.
 - `--destructive-foreground`: `hsl(0 0% 100%)`
 - `--ring`: `hsl(96 64.1% 45.88%)`
 - Sidebar variables aliasing to base dark values
-- `--chart-1`: `#a4d56f`
-- `--chart-2`: `#8fdbff`
-- `--chart-3`: `#ff9e3d`
-- `--chart-4`: `#ffea70`
-- `--chart-5`: `#5a5a5a`
-- `--chart-6`: `#ff5c5c`
+- `--chart-1`: `#91dc45`
+- `--chart-2`: `#5fc263`
+- `--chart-3`: `#ffbd63`
+- `--chart-4`: `#ffe16a`
+- `--chart-5`: `#a4abb5`
+- `--chart-6`: `#ff746f`
+- `--chart-7`: `#c94f53`
 
 ## 2) Typography and global style behavior
 - Global body: `bg-background text-foreground`.
@@ -143,5 +145,6 @@ If anything below changes, update `app.css` first, then this file.
 - Any request to change actual look-and-feel starts in `app.css` and shared component classes; then update this doc in the same change.
 
 ## 6) Change log
+- `2026-12-31` — Synced light/dark surface and chart tokens (`--muted`, `--secondary`, `--chart-1`–`--chart-7`) with `app.css`.
 - `2026-05-11` — Reworked to make root `DESIGN.md` authoritative description of current `ClientApp` tokenized implementation.
 - `2026-05-11` — Restored `app.css` and `theme-preview.svelte` implementation values and documented as-is.
