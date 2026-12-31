@@ -156,7 +156,7 @@ public class AssignToStackAction : EventPipelineActionBase
         if (ctx.Stack is not null)
             return;
 
-        string lockName = $"new-stack:{ctx.Event.ProjectId}:{signatureHash}";
+        string lockName = GetNewStackLockKey(ctx.Event.ProjectId, signatureHash);
 
         // Create the new stack in a distributed lock. The lock provider can miss a release when several posts ask for the same lock at once,
         // and then sleeps for 3 seconds. Creating a stack takes a few milliseconds, so ask again after a short wait.
@@ -200,6 +200,11 @@ public class AssignToStackAction : EventPipelineActionBase
             ctx.Stack = stack;
             await _stackRepository.AddAsync(stack, o => o.Cache());
         }
+    }
+
+    internal static string GetNewStackLockKey(string projectId, string signatureHash)
+    {
+        return $"new-stack:{projectId}:{signatureHash}";
     }
 
     private sealed class StackInfo
