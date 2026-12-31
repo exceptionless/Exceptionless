@@ -27,7 +27,7 @@ export type QueryMeta = FetchClientResponse<unknown>['meta'];
 
 const sharedTableFeatures = tableFeatures(stockFeatures);
 const memoryPagingTableFeatures = tableFeatures({
-    ...stockFeatures,
+    ...sharedTableFeatures,
     paginatedRowModel: createPaginatedRowModel<StockFeatures>()
 });
 
