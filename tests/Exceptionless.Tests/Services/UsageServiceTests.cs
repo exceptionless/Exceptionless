@@ -9,7 +9,9 @@ using Exceptionless.Tests.Extensions;
 using Exceptionless.Tests.Utility;
 using Foundatio.AsyncEx;
 using Foundatio.Caching;
+using Foundatio.Jobs;
 using Foundatio.Messaging;
+using Foundatio.Queues;
 using Foundatio.Repositories;
 using Foundatio.Repositories.Elasticsearch;
 using Foundatio.Repositories.Models;
@@ -24,6 +26,7 @@ public sealed class UsageServiceTests : IntegrationTestsBase
     private readonly IOrganizationRepository _organizationRepository;
     private readonly IProjectRepository _projectRepository;
     private readonly UsageService _usageService;
+    private readonly BudgetAlertService _budgetAlertService;
     private readonly NotificationService _notificationService;
     private readonly BillingPlans _plans;
 
@@ -32,6 +35,7 @@ public sealed class UsageServiceTests : IntegrationTestsBase
         TimeProvider.SetUtcNow(new DateTime(2015, 2, 13, 0, 0, 0, DateTimeKind.Utc));
         Log.SetLogLevel<OrganizationRepository>(LogLevel.Information);
         _usageService = GetService<UsageService>();
+        _budgetAlertService = GetService<BudgetAlertService>();
         _notificationService = GetService<NotificationService>();
         _organizationRepository = GetService<IOrganizationRepository>();
         _projectRepository = GetService<IProjectRepository>();
@@ -279,6 +283,41 @@ public sealed class UsageServiceTests : IntegrationTestsBase
     }
 
     [Fact]
+    public async Task SavePendingUsageAsync_BudgetThresholdReached_QueuesAlertEvenWhenEventsAreBlocked()
+    {
+        // Arrange
+        var organization = await _organizationRepository.AddAsync(new Organization
+        {
+            Name = "Budget Alert",
+            MaxEventsPerMonth = 1000,
+            PlanId = _plans.SmallPlan.Id,
+            BudgetAlertThresholds = [50]
+        }, o => o.ImmediateConsistency().Cache());
+        var project = await _projectRepository.AddAsync(new Project { Name = "Budget Alert", OrganizationId = organization.Id, NextSummaryEndOfDayTicks = TimeProvider.GetUtcNow().UtcDateTime.Ticks }, o => o.ImmediateConsistency().Cache());
+        var workItemQueue = GetService<IQueue<WorkItemData>>();
+
+        // Act
+        await _usageService.IncrementTotalAsync(organization.Id, project.Id, 499);
+        long queuedBelowThreshold = await SaveAndCountQueuedAlertsAsync();
+        await _usageService.IncrementTotalAsync(organization.Id, project.Id);
+        long queuedAtThreshold = await SaveAndCountQueuedAlertsAsync();
+        await _usageService.IncrementBlockedAsync(organization.Id, project.Id);
+        long queuedAfterBlockedEvent = await SaveAndCountQueuedAlertsAsync();
+
+        // Assert
+        Assert.Equal(0, queuedBelowThreshold);
+        Assert.Equal(1, queuedAtThreshold);
+        Assert.Equal(2, queuedAfterBlockedEvent);
+
+        async Task<long> SaveAndCountQueuedAlertsAsync()
+        {
+            TimeProvider.Advance(TimeSpan.FromMinutes(5));
+            await _usageService.SavePendingUsageAsync();
+            return (await workItemQueue.GetQueueStatsAsync()).Queued;
+        }
+    }
+
+    [Fact]
     public async Task AssistantUsage_IsPersistedByOrganizationAndMonth()
     {
         var organization = await _organizationRepository.AddAsync(new Organization
@@ -378,6 +417,7 @@ public sealed class UsageServiceTests : IntegrationTestsBase
             GetService<ICacheClient>(),
             GetService<IMessagePublisher>(),
             _notificationService,
+            _budgetAlertService,
             TimeProvider,
             GetService<ILoggerFactory>());
         await usageService.RecordAssistantUsageAsync(organization.Id, new AssistantUsageIncrement
@@ -687,6 +727,7 @@ public sealed class UsageServiceTests : IntegrationTestsBase
             cache,
             publisher,
             _notificationService,
+            _budgetAlertService,
             TimeProvider,
             GetService<ILoggerFactory>());
         var published = new AsyncCountdownEvent(1);

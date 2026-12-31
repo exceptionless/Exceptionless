@@ -936,7 +936,7 @@ public class OrganizationHandler(
         return organization;
     }
 
-    private static Result<ViewOrganization>? CanUpdate(Delta<NewOrganization> changes)
+    private static Result<ViewOrganization>? CanUpdate(Delta<UpdateOrganization> changes)
     {
         if (changes.ContainsChangedProperty(p => p.Name) && String.IsNullOrEmpty(changes.GetEntity().Name))
             return Result.BadRequest("Organization name is required.");

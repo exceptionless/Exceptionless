@@ -7174,12 +7174,12 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/NewOrganization"
+                "$ref": "#/components/schemas/UpdateOrganization"
               }
             },
             "application/*\u002Bjson": {
               "schema": {
-                "$ref": "#/components/schemas/NewOrganization"
+                "$ref": "#/components/schemas/UpdateOrganization"
               }
             }
           },
@@ -7250,12 +7250,12 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/NewOrganization"
+                "$ref": "#/components/schemas/UpdateOrganization"
               }
             },
             "application/*\u002Bjson": {
               "schema": {
-                "$ref": "#/components/schemas/NewOrganization"
+                "$ref": "#/components/schemas/UpdateOrganization"
               }
             }
           },
@@ -14927,6 +14927,21 @@
           }
         }
       },
+      "UpdateOrganization": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "budget_alert_thresholds": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          }
+        },
+        "description": "A class the tracks changes (i.e. the Delta) for a particular TEntityType."
+      },
       "UpdateProject": {
         "type": "object",
         "properties": {
@@ -15827,7 +15842,8 @@
           "usage",
           "is_throttled",
           "is_over_monthly_limit",
-          "is_over_request_limit"
+          "is_over_request_limit",
+          "budget_alert_thresholds"
         ],
         "type": "object",
         "properties": {
@@ -16019,6 +16035,14 @@
           },
           "is_over_request_limit": {
             "type": "boolean"
+          },
+          "budget_alert_thresholds": {
+            "uniqueItems": true,
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
           }
         }
       },
