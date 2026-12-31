@@ -1,4 +1,5 @@
 <script lang="ts">
+    import InfoIcon from '@lucide/svelte/icons/info';
     import { toast } from 'svelte-sonner';
     import { debounce } from 'throttle-debounce';
 
@@ -6,15 +7,19 @@
 
     import ErrorMessage from '#comp/error-message.svelte';
     import { Muted } from '#comp/typography/index.ts';
+    import * as Alert from '#comp/ui/alert/index.ts';
+    import { Button } from '#comp/ui/button/index.ts';
     import { Skeleton } from '#comp/ui/skeleton/index.ts';
     import { Switch } from '#comp/ui/switch/index.ts';
 
     interface Props {
+        hasPremiumFeatures: boolean;
         save: (settings: NotificationSettings) => Promise<void>;
         settings?: NotificationSettings;
+        upgrade: () => Promise<void> | void;
     }
 
-    let { save, settings }: Props = $props();
+    let { hasPremiumFeatures, save, settings, upgrade }: Props = $props();
     let toastId = $state<number | string>();
     let errorMessage = $state<string>();
 
@@ -61,13 +66,26 @@
     <div class="space-y-3">
         <ErrorMessage message={errorMessage} />
 
+        {#if !hasPremiumFeatures}
+            <Alert.Root variant="information">
+                <InfoIcon />
+                <Alert.Title>
+                    Notifications are paused on the Free plan.
+                    <Button type="button" variant="link" class="hover:text-foreground h-auto p-0 text-inherit underline underline-offset-3" onclick={upgrade}>
+                        Upgrade now
+                    </Button>
+                    to resume them.
+                </Alert.Title>
+            </Alert.Root>
+        {/if}
+
         <div class="rounded-lg border p-4">
             <div class="flex items-center justify-between">
                 <div>
                     <div class="text-sm font-medium">New Errors</div>
                     <Muted class="text-xs">Notify me when new errors occur in this project.</Muted>
                 </div>
-                <Switch id="report_new_errors" bind:checked={reportNewErrors} onCheckedChange={debouncedSave} />
+                <Switch id="report_new_errors" bind:checked={reportNewErrors} onCheckedChange={debouncedSave} disabled={!hasPremiumFeatures} />
             </div>
         </div>
 
@@ -77,7 +95,7 @@
                     <div class="text-sm font-medium">Critical Errors</div>
                     <Muted class="text-xs">Notify me when critical errors occur in this project.</Muted>
                 </div>
-                <Switch id="report_critical_errors" bind:checked={reportCriticalErrors} onCheckedChange={debouncedSave} />
+                <Switch id="report_critical_errors" bind:checked={reportCriticalErrors} onCheckedChange={debouncedSave} disabled={!hasPremiumFeatures} />
             </div>
         </div>
 
@@ -87,7 +105,7 @@
                     <div class="text-sm font-medium">Error Regressions</div>
                     <Muted class="text-xs">Notify me when errors regress in this project.</Muted>
                 </div>
-                <Switch id="report_event_regressions" bind:checked={reportEventRegressions} onCheckedChange={debouncedSave} />
+                <Switch id="report_event_regressions" bind:checked={reportEventRegressions} onCheckedChange={debouncedSave} disabled={!hasPremiumFeatures} />
             </div>
         </div>
 
@@ -97,7 +115,7 @@
                     <div class="text-sm font-medium">New Events</div>
                     <Muted class="text-xs">Notify me when new events occur in this project.</Muted>
                 </div>
-                <Switch id="report_new_events" bind:checked={reportNewEvents} onCheckedChange={debouncedSave} />
+                <Switch id="report_new_events" bind:checked={reportNewEvents} onCheckedChange={debouncedSave} disabled={!hasPremiumFeatures} />
             </div>
         </div>
 
@@ -107,7 +125,7 @@
                     <div class="text-sm font-medium">Critical Events</div>
                     <Muted class="text-xs">Notify me when critical events occur in this project.</Muted>
                 </div>
-                <Switch id="report_critical_events" bind:checked={reportCriticalEvents} onCheckedChange={debouncedSave} />
+                <Switch id="report_critical_events" bind:checked={reportCriticalEvents} onCheckedChange={debouncedSave} disabled={!hasPremiumFeatures} />
             </div>
         </div>
     </div>

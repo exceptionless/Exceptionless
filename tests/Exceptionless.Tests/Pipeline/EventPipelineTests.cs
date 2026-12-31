@@ -5,9 +5,11 @@ using System.Text;
 using Exceptionless.Core;
 using Exceptionless.Core.Billing;
 using Exceptionless.Core.Extensions;
+using Exceptionless.Core.Jobs.WorkItemHandlers;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Models.Billing;
 using Exceptionless.Core.Models.Data;
+using Exceptionless.Core.Models.WorkItems;
 using Exceptionless.Core.Pipeline;
 using Exceptionless.Core.Plugins.EventParser;
 using Exceptionless.Core.Plugins.EventProcessor;
@@ -21,13 +23,16 @@ using Exceptionless.Core.Utility;
 using Exceptionless.DateTimeExtensions;
 using Exceptionless.Tests.Utility;
 using Foundatio.Caching;
+using Foundatio.Jobs;
 using Foundatio.Lock;
 using Foundatio.Messaging;
 using Foundatio.Queues;
 using Foundatio.Repositories;
+using Foundatio.Repositories.Exceptions;
 using Foundatio.Repositories.Extensions;
 using Foundatio.Serializer;
 using Foundatio.Storage;
+using Foundatio.Utility;
 using McSherry.SemanticVersioning;
 using Moq;
 using Xunit;
@@ -353,6 +358,47 @@ public sealed class EventPipelineTests : IntegrationTestsBase
         var sessionStack = await _stackRepository.GetByIdAsync(Assert.Single(sessionStarts.Select(e => e.StackId).Distinct(StringComparer.Ordinal)));
         Assert.NotNull(sessionStack);
         Assert.Equal(7, sessionStack.TotalOccurrences);
+    }
+
+    [Fact]
+    public async Task EventBatchProcessingAsync_SessionStackCannotBeSaved_ThrowsStorageError()
+    {
+        // Arrange
+        var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
+        var project = _projectData.GenerateSampleProject();
+        var context = new EventContext(GenerateEvent(TimeProvider.GetUtcNow(), sessionId: "stack-cannot-be-saved"), organization, project);
+        var sessionPlugin = GetService<SessionPlugin>();
+        var storageError = new DocumentException("Elasticsearch is not available");
+        using var handler = _stackRepository.DocumentsAdding.AddSyncHandler((_, _) => throw storageError);
+
+        // Act
+        var exception = await Record.ExceptionAsync(() => sessionPlugin.EventBatchProcessingAsync([context]));
+        await RefreshDataAsync();
+
+        // Assert
+        Assert.Same(storageError, exception);
+        Assert.Equal(0, (await _eventRepository.CountAsync()).Total);
+    }
+
+    [Fact]
+    public async Task HandleItemAsync_SampleEventStackCannotBeSaved_FailsJob()
+    {
+        // Arrange
+        var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
+        var project = _projectData.GenerateSampleProject();
+        var jobHandler = GetService<GenerateSampleEventsWorkItemHandler>();
+        var workItem = new GenerateSampleEventsWorkItem { OrganizationId = organization.Id, ProjectId = project.Id, EventCount = 1 };
+        var context = new WorkItemContext(workItem, "test-job", EmptyLock.Empty, TestCancellationToken, (_, _) => Task.CompletedTask);
+        var storageError = new DocumentException("Elasticsearch is not available");
+        using var handler = _stackRepository.DocumentsAdding.AddSyncHandler((_, _) => throw storageError);
+
+        // Act
+        var exception = await Record.ExceptionAsync(() => jobHandler.HandleItemAsync(context));
+        await RefreshDataAsync();
+
+        // Assert
+        Assert.Same(storageError, exception);
+        Assert.Equal(0, (await _eventRepository.CountAsync()).Total);
     }
 
     [Fact]

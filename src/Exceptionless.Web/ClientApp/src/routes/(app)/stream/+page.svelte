@@ -343,6 +343,9 @@
     });
     function onPersistentEventChanged(message: WebSocketMessageValue<'PersistentEventChanged'>) {
         if (message.id && message.change_type === ChangeType.Removed) {
+            // loadData adds newer events to queryData, so the event would come back if only the table dropped it.
+            queryData = queryData.filter((event) => event.id !== message.id);
+
             if (removeTableData(table, (doc) => doc.id === message.id)) {
                 // If the grid data is empty from all events being removed, we should refresh the data.
                 if (isTableEmpty(table) && !paused) {
