@@ -7,6 +7,7 @@ using Exceptionless.Core.Billing;
 using Exceptionless.Core.Migrations;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Repositories;
+using Exceptionless.Core.Services;
 using Exceptionless.Core.Utility;
 using Exceptionless.Tests.Extensions;
 using Exceptionless.Tests.Utility;
@@ -383,22 +384,24 @@ public class AdminEndpointTests : IntegrationTestsBase
         Assert.Equal(initial.BlockedEmailDomains, restored.BlockedEmailDomains);
     }
 
-    [Fact]
-    public async Task TrialSettingsAsync_NoBlockedDomains_DoesNotRestoreDefaults()
+    [Theory]
+    [InlineData(/* language=json */ """{"blocked_email_domains":[]}""", false)]
+    [InlineData(/* language=json */ """{"blocked_email_domains":null}""", true)]
+    public async Task TrialSettingsAsync_EmptyOrNullDomains_KeepsChoiceAfterReload(string json, bool usesDefaults)
     {
         // Arrange
-        var updated = await SendRequestAsAsync<TrialSettings>(request => request
+        var settingsService = GetService<SystemSettingsService>();
+        await settingsService.UpdateAsync(TestConstants.UserId, value => value.TrialBlockedEmailDomains = ["blocked.test"]);
+
+        // Act
+        // The test client leaves out empty lists and nulls, so send the JSON as written.
+        await SendRequestAsync(request => request
             .Put()
             .AsGlobalAdminUser()
             .AppendPaths("admin", "trial-settings")
-            // The test client leaves out empty lists, so send the JSON that the browser sends.
-            .Content("{\"blocked_email_domains\":[]}", "application/json")
+            .Content(json, "application/json")
             .StatusCodeShouldBeOk());
-        Assert.NotNull(updated);
-        Assert.Empty(updated.BlockedEmailDomains);
         await _cache.RemoveAllAsync();
-
-        // Act
         var settings = await SendRequestAsAsync<TrialSettings>(request => request
             .AsGlobalAdminUser()
             .AppendPaths("admin", "trial-settings")
@@ -406,8 +409,8 @@ public class AdminEndpointTests : IntegrationTestsBase
 
         // Assert
         Assert.NotNull(settings);
-        Assert.False(settings.IsDefault);
-        Assert.Empty(settings.BlockedEmailDomains);
+        Assert.Equal(usesDefaults, settings.IsDefault);
+        Assert.Equal(usesDefaults, settings.BlockedEmailDomains.Count > 0);
     }
 
     [Fact]
