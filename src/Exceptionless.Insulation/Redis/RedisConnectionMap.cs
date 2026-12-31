@@ -1,4 +1,5 @@
 ﻿using Exceptionless.Core.Utility;
+using Exceptionless.DateTimeExtensions;
 using Microsoft.Extensions.Logging;
 using StackExchange.Redis;
 
@@ -88,7 +89,7 @@ public sealed class RedisConnectionMapping : IConnectionMapping, IDisposable
             var utcNow = _timeProvider.GetUtcNow();
             await Database.SortedSetAddAsync(ServersKey, _serverId, utcNow.ToUnixTimeSeconds());
 
-            var deadBeforeUtc = utcNow - DeadServerAge;
+            var deadBeforeUtc = utcNow.SafeSubtract(DeadServerAge);
             foreach (var serverId in await Database.SortedSetRangeByScoreAsync(ServersKey, stop: deadBeforeUtc.ToUnixTimeSeconds()))
                 await RemoveServerAsync(serverId.ToString());
         }
