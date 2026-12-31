@@ -1,4 +1,4 @@
-import type { Plugin } from 'vite';
+import type { Plugin, ProxyOptions } from 'vite';
 
 import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
@@ -11,7 +11,19 @@ import { dirname, join } from 'node:path';
 import { defineConfig } from 'vitest/config';
 
 const apiTarget = process.env.API_HTTPS || process.env.API_HTTP;
-const apiProxy = { changeOrigin: true, target: apiTarget };
+const apiProxy: ProxyOptions = {
+    changeOrigin: true,
+    // Vite's HTTP/2 proxy keeps reading from the API after a browser disconnects, which would leave every push stream open.
+    // Other methods must finish, because the app still sends events while a page closes.
+    configure: (proxy) => {
+        proxy.on('proxyReq', (request, { method }, response) => {
+            if (method === 'GET') {
+                response.once('close', () => request.destroy());
+            }
+        });
+    },
+    target: apiTarget
+};
 
 const port = Number(process.env.PORT) || 7131;
 const codespaceName = process.env.CODESPACE_NAME;

@@ -1,13 +1,18 @@
 import { expect, test } from '../fixtures/e2e-test';
 
 test('transient API failures only open Service Status when the health probe fails', async ({ e2eScenario, page }) => {
-    const webSocketErrors: string[] = [];
+    const pushErrors: string[] = [];
     const serviceStatusNavigations: string[] = [];
     let healthRequests = 0;
 
     page.on('console', (message) => {
         if (message.type() === 'error' && message.text().includes('[WebSocketClient]')) {
-            webSocketErrors.push(message.text());
+            pushErrors.push(message.text());
+        }
+    });
+    page.on('response', (response) => {
+        if (new URL(response.url()).pathname === '/api/v2/push' && !response.ok()) {
+            pushErrors.push(`${response.status()} ${response.url()}`);
         }
     });
     page.on('framenavigated', (frame) => {
@@ -44,7 +49,7 @@ test('transient API failures only open Service Status when the health probe fail
         await expect(page.getByText(e2eScenario.projectName, { exact: true })).toBeVisible({ timeout: 30_000 });
         await expect.poll(() => healthRequests).toBe(1);
         expect(serviceStatusNavigations).toEqual([]);
-        expect(webSocketErrors).toEqual([]);
+        expect(pushErrors).toEqual([]);
     });
 
     await page.unroute('**/api/v2/projects**');
@@ -66,6 +71,6 @@ test('transient API failures only open Service Status when the health probe fail
         const statusUrl = new URL(page.url());
         expect(statusUrl.searchParams.get('redirect')).toBe(targetUrl);
         expect(serviceStatusNavigations).toHaveLength(1);
-        expect(webSocketErrors).toEqual([]);
+        expect(pushErrors).toEqual([]);
     });
 });

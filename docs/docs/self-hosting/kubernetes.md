@@ -36,7 +36,7 @@ deployments. This page shows how to install it, which values to set, and how to 
 | Resource                       | What it runs                                                                                                                    |
 | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
 | `<release>-app`                | The `exceptionless/app` image: the web UI and API for your app domains, with real-time updates. Jobs don't run in it.           |
-| `<release>-api`                | The `exceptionless/api` image: the API for your API domains, where clients send events. WebSockets are off.                     |
+| `<release>-api`                | The `exceptionless/api` image: the API for your API domains, where clients send events. Real-time updates are off.              |
 | `<release>-jobs-*` deployments | One deployment per continuous job, such as `event-posts`, `event-notifications`, `mail-message`, `web-hooks`, and `work-item`.  |
 | `<release>-jobs-*` cron jobs   | Scheduled jobs: `cleanup-data`, `cleanup-orphaned-data`, `download-geoip-database`, `maintain-indexes`, and `trial-expiration`. |
 | `<release>-jobs-migration`     | A cron job for migrations. Start it by hand after each install or upgrade. See [Run migrations](#run-migrations).               |
@@ -155,8 +155,8 @@ map in plain text. Protecting your values file doesn't change that: anyone who c
 the Helm release, can read them. The chart has no setting for Kubernetes Secrets, so limit who can read config maps and
 Helm releases in the namespace.
 
-Leave `EX_ApiUrl` unset. The web UI then calls the API on the app domain, where WebSockets are on, and OAuth and the MCP
-server use the app domain too. Clients send events to the API domain.
+Leave `EX_ApiUrl` unset. The web UI then calls the API on the app domain, where real-time updates are on, and OAuth and
+the MCP server use the app domain too. Clients send events to the API domain.
 
 After changing values, run `helm upgrade` with the same values file. The pods restart when the config map changes.
 
@@ -201,8 +201,8 @@ spec:
                   number: 80
 ```
 
-Your ingress must also allow WebSockets on the app domain, request bodies up to about 25 MB for source map uploads, and
-responses that stream for more than two minutes for Exie. See
+Your ingress must also allow long-lived responses and WebSockets on the app domain, request bodies up to about 25 MB for
+source map uploads, and responses that stream for more than two minutes for Exie. See
 [What the proxy needs to do](/docs/self-hosting/reverse-proxy/#what-the-proxy-needs-to-do).
 
 ### Trust your ingress {#trust-your-ingress}

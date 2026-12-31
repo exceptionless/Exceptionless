@@ -1,7 +1,7 @@
 import type { Page, Request } from '@playwright/test';
 
 import { expect, test } from '../fixtures/e2e-test';
-import { installWebSocketTestHarness } from '../support/web-socket';
+import { installPushTestHarness } from '../support/push';
 
 interface RequestCounts {
     eventList: number;
@@ -14,7 +14,7 @@ interface RequestCounts {
 test('stack and event queries reuse fresh parameterized data during in-app navigation', async ({ e2eApi, page }) => {
     // Measure navigation cache reuse without lazy saved-view creation or other server
     // broadcasts invalidating the data. Live update behavior has separate coverage.
-    await installWebSocketTestHarness(page, { ignoreServerMessages: true });
+    await installPushTestHarness(page, { ignoreServerMessages: true });
     const userToken = await e2eApi.login();
     const organizations = await e2eApi.getOrganizations(userToken);
     const organizationId = organizations[0]?.id;
