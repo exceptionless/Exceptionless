@@ -6,6 +6,7 @@ using Exceptionless.Core.Repositories.Configuration;
 using Exceptionless.Core.Validation;
 using Foundatio.Repositories;
 using Foundatio.Repositories.Elasticsearch.Extensions;
+using Foundatio.Repositories.Exceptions;
 using Foundatio.Repositories.Models;
 using Token = Exceptionless.Core.Models.Token;
 
@@ -25,15 +26,22 @@ public class TokenRepository : RepositoryOwnedByOrganizationAndProject<Token>, I
         // The result is used to sign in, so never return the token of an entry with another id.
         var cachedHits = await GetCachedFindHit(new CommandOptions().CacheKey(id));
         var cachedHit = cachedHits?.FirstOrDefault(h => String.Equals(h.Id, id, StringComparison.Ordinal));
-        if (cachedHit is not null)
+
+        // GetByIdAsync also caches that a token does not exist when the index is missing. Only an answer from the index has an index name.
+        if (cachedHit is not null && (cachedHit.Document is not null || cachedHit.Data.ContainsKey("index")))
             return cachedHit.Document;
 
         var response = await _client.GetAsync<Token>(new GetRequest(ElasticIndex.GetIndex(id), id));
         _logger.LogRequest(response);
 
-        // Only an answer from the index repeats the id. Without it, for example when the index is missing, the token may exist, so cache nothing.
+        // Only an answer from the index repeats the id. Without it the token may exist, so cache nothing.
         if (!String.Equals(response.Id, id, StringComparison.Ordinal))
-            return await GetByIdAsync(id);
+        {
+            if (response.ApiCallDetails.HttpStatusCode is 404)
+                return null;
+
+            throw new DocumentException($"Error getting token: {response.ElasticsearchServerError?.Error?.Reason ?? "No response"}", response.ApiCallDetails.OriginalException);
+        }
 
         await AddDocumentsToCacheAsync(response.ToFindHit(), ConfigureOptions(null), isDirtyRead: false);
         return response.Source;
@@ -97,7 +105,7 @@ public class TokenRepository : RepositoryOwnedByOrganizationAndProject<Token>, I
     protected override Task InvalidateCacheAsync(IReadOnlyCollection<ModifiedDocument<Token>> documents, ChangeType? changeType = null)
     {
         // The base class keeps the entries of added documents, but GetCachedAsync may have cached that a token does not exist.
-        // Without a change type it clears every entry.
+        // Without a change type it also clears the entries of added documents.
         return base.InvalidateCacheAsync(documents);
     }
 

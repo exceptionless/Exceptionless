@@ -2,9 +2,12 @@ using Exceptionless.Core.Authorization;
 using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Repositories;
+using Exceptionless.Core.Repositories.Configuration;
 using Exceptionless.Tests.Utility;
 using Foundatio.Caching;
 using Foundatio.Repositories;
+using Foundatio.Repositories.Elasticsearch.Extensions;
+using Foundatio.Repositories.Exceptions;
 using Foundatio.Repositories.Models;
 using Xunit;
 using Token = Exceptionless.Core.Models.Token;
@@ -57,6 +60,35 @@ public sealed class TokenRepositoryTests : IntegrationTestsBase
         // Assert
         Assert.Null(token);
         Assert.True(_cache.Writes > writes);
+    }
+
+    [Fact]
+    public async Task GetCachedAsync_ElasticsearchFails_ThrowsAndCachesNothing()
+    {
+        // Arrange
+        var token = await AddTokenAsync();
+        var elasticConfiguration = GetService<ExceptionlessElasticConfiguration>();
+        string otherIndex = elasticConfiguration.WebHooks.VersionedName;
+        long writes = _cache.Writes;
+        // Elasticsearch rejects a lookup by id when the alias has two indexes.
+        var aliasAdded = await elasticConfiguration.Client.Indices.PutAliasAsync(otherIndex, elasticConfiguration.Tokens.Name, TestCancellationToken);
+        _logger.LogRequest(aliasAdded);
+
+        // Act
+        Exception? exception;
+        try
+        {
+            exception = await Record.ExceptionAsync(async () => { await _repository.GetCachedAsync(token.Id); });
+        }
+        finally
+        {
+            var aliasRemoved = await elasticConfiguration.Client.Indices.DeleteAliasAsync(otherIndex, elasticConfiguration.Tokens.Name, CancellationToken.None);
+            _logger.LogRequest(aliasRemoved);
+        }
+
+        // Assert
+        Assert.IsType<DocumentException>(exception);
+        Assert.Equal(writes, _cache.Writes);
     }
 
     [Fact]

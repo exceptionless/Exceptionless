@@ -18,13 +18,11 @@ namespace Exceptionless.Tests.Api.Endpoints;
 
 public sealed class TokenEndpointTests : IntegrationTestsBase
 {
-    private readonly TokenData _tokenData;
     private readonly ITokenRepository _tokenRepository;
     private readonly IUserRepository _userRepository;
 
     public TokenEndpointTests(ITestOutputHelper output, AppWebHostFactory factory) : base(output, factory)
     {
-        _tokenData = GetService<TokenData>();
         _tokenRepository = GetService<ITokenRepository>();
         _userRepository = GetService<IUserRepository>();
     }
@@ -1116,7 +1114,8 @@ public sealed class TokenEndpointTests : IntegrationTestsBase
     public async Task GetProjectConfigAsync_TokenUsedWhileIndexIsMissing_AcceptsTokenWhenIndexIsBack()
     {
         // Arrange
-        var token = _tokenData.GenerateToken(generateId: true, organizationId: SampleDataService.TEST_ORG_ID, projectId: SampleDataService.TEST_PROJECT_ID);
+        var tokenData = GetService<TokenData>();
+        var token = tokenData.GenerateToken(generateId: true, organizationId: SampleDataService.TEST_ORG_ID, projectId: SampleDataService.TEST_PROJECT_ID);
         token.Scopes.Add(AuthorizationRoles.Client);
         await _tokenRepository.AddAsync(token);
         var elasticConfiguration = GetService<ExceptionlessElasticConfiguration>();
@@ -1129,10 +1128,11 @@ public sealed class TokenEndpointTests : IntegrationTestsBase
                 .BearerToken(token.Id)
                 .AppendPaths("projects", "config")
                 .StatusCodeShouldBeUnauthorized());
+            await _tokenRepository.GetByIdAsync(token.Id, o => o.Cache()); // Other code also caches that the token does not exist.
         }
         finally
         {
-            var aliasRestored = await elasticConfiguration.Client.Indices.PutAliasAsync(tokenIndex.VersionedName, tokenIndex.Name, TestCancellationToken);
+            var aliasRestored = await elasticConfiguration.Client.Indices.PutAliasAsync(tokenIndex.VersionedName, tokenIndex.Name, CancellationToken.None);
             _logger.LogRequest(aliasRestored);
         }
 
