@@ -7,6 +7,7 @@ using Exceptionless.Core.Jobs;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Models.Billing;
 using Exceptionless.Core.Pipeline;
+using Exceptionless.Core.Plugins.EventParser;
 using Exceptionless.Core.Plugins.EventProcessor;
 using Exceptionless.Core.Queues.Models;
 using Exceptionless.Core.Repositories;
@@ -19,6 +20,7 @@ using Foundatio.Caching;
 using Foundatio.Jobs;
 using Foundatio.Queues;
 using Foundatio.Repositories;
+using Foundatio.Resilience;
 using Foundatio.Serializer;
 using Foundatio.Storage;
 using Moq;
@@ -225,6 +227,55 @@ public class EventPostJobTests : IntegrationTestsBase
         Assert.True(secondRetryResult.IsSuccess);
         Assert.Equal(new[] { "Production", "Staging" }, events.Select(ev => ev.Environment).Order(StringComparer.Ordinal).ToArray());
         Assert.All(events, ev => Assert.False(ev.Data?.ContainsKey("environment") ?? false));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RunAsync_BatchFailsAtProjectLimit_SavesTheLimitAndBlocksTheRest(bool throwException)
+    {
+        // Arrange
+        await SetProjectEventLimitAsync(2);
+        await EnqueueEventPostAsync(Enumerable.Range(0, 3).Select(_ => GenerateEvent(type: Event.KnownTypes.Log)).ToList());
+        var serviceProvider = GetService<IServiceProvider>();
+        var failingJob = CreateJob(new FailingPipeline(serviceProvider, _options, Log) { ThrowException = throwException });
+
+        // Act
+        await failingJob.RunAsync(TestCancellationToken);
+        await _job.RunUntilEmptyAsync(TestCancellationToken);
+        await RefreshDataAsync();
+
+        // Assert
+        Assert.Equal(2, await _eventRepository.CountAsync());
+        var usage = await _usageService.GetUsageAsync(TestConstants.OrganizationId, TestConstants.ProjectId);
+        Assert.Equal(2, usage.CurrentUsage.Total);
+        Assert.Equal(1, usage.CurrentUsage.Blocked);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RunAsync_ProjectLimitStateUnavailableAfterSaving_CountsEventsAndRetriesFailedBatch(bool throwException)
+    {
+        // Arrange
+        await SetProjectEventLimitAsync(10);
+        await EnqueueEventPostAsync(Enumerable.Range(0, 3).Select(_ => GenerateEvent(type: Event.KnownTypes.Log)).ToList());
+        await EnqueueEventPostAsync(GenerateEvent(type: Event.KnownTypes.Log));
+        var cacheClient = GetService<ICacheClient>();
+        var serviceProvider = GetService<IServiceProvider>();
+        string limitStateKey = $"usage:project-limit:{TestConstants.ProjectId}";
+        var job = CreateJob(new UnavailableLimitStatePipeline(serviceProvider, _options, Log, cacheClient, limitStateKey, throwException));
+
+        // Act
+        await job.RunAsync(TestCancellationToken);
+        await cacheClient.RemoveAsync(limitStateKey);
+        await _job.RunUntilEmptyAsync(TestCancellationToken);
+        await RefreshDataAsync();
+
+        // Assert
+        Assert.Equal(4, await _eventRepository.CountAsync());
+        var usage = await _usageService.GetUsageAsync(TestConstants.OrganizationId, TestConstants.ProjectId);
+        Assert.Equal(4, usage.CurrentUsage.Total);
     }
 
     [Fact]
@@ -579,17 +630,101 @@ public class EventPostJobTests : IntegrationTestsBase
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RunAsync_StackCounterFailsAfterSavingLastEventInLimit_BlocksTheNextPost(bool throwException)
+    {
+        // Arrange
+        await EnqueueEventPostAsync(GenerateLogEvent("reference-0"));
+        await _job.RunAsync(TestCancellationToken);
+        await SetProjectEventLimitAsync(2);
+        await EnqueueEventPostAsync(GenerateLogEvent("reference-1"));
+        await EnqueueEventPostAsync(GenerateLogEvent("reference-2"));
+        var failingJob = await CreateJobWithFailingStackCounterAsync(throwException);
+
+        // Act
+        await failingJob.RunAsync(TestCancellationToken);
+        await _job.RunAsync(TestCancellationToken);
+        await RefreshDataAsync();
+
+        // Assert
+        Assert.Equal(2, await _eventRepository.CountAsync());
+        var usage = await _usageService.GetUsageAsync(TestConstants.OrganizationId, TestConstants.ProjectId);
+        Assert.Equal((2, 1), (usage.CurrentUsage.Total, usage.CurrentUsage.Blocked));
+    }
+
+    private async Task<EventPostsJob> CreateJobWithFailingStackCounterAsync(bool throwException)
+    {
+        // Updating the stack counters adds the stack to this list, which fails while the key holds text.
+        var cache = GetService<ICacheClient>();
+        string cacheKey = StackService.GetStackOccurrenceSetCacheKey();
+        await cache.SetAsync(cacheKey, "not a list");
+        var serviceProvider = GetService<IServiceProvider>();
+        return CreateJob(new RethrowingPipeline(serviceProvider, _options, Log, throwException));
+    }
+
+    private EventPostsJob CreateJob(EventPipeline pipeline)
+    {
+        var eventParserPluginManager = GetService<EventParserPluginManager>();
+        var projectEventLimitService = GetService<ProjectEventLimitService>();
+        var resiliencePolicyProvider = GetService<IResiliencePolicyProvider>();
+
+        return new EventPostsJob(_eventQueue, _eventPostService, eventParserPluginManager, pipeline, _usageService, projectEventLimitService,
+            _organizationRepository, _projectRepository, _serializer, _options, TimeProvider, resiliencePolicyProvider, Log);
+    }
+
+    private async Task SetProjectEventLimitAsync(int maxEventsPerMonth)
+    {
+        var project = await _projectRepository.GetByIdAsync(TestConstants.ProjectId);
+        Assert.NotNull(project);
+        project.MaxEventsPerMonth = maxEventsPerMonth;
+        await _projectRepository.SaveAsync(project, o => o.Cache().ImmediateConsistency());
+    }
+
     private sealed class FailingPipeline(IServiceProvider services, AppOptions options, ILoggerFactory loggerFactory)
         : EventPipeline(services, options, loggerFactory)
     {
+        public bool ThrowException { get; init; }
+
         protected override IList<Type> GetActionTypes() => [];
 
         public override Task<ICollection<EventContext>> RunAsync(ICollection<EventContext> contexts)
         {
+            if (ThrowException)
+                throw new InvalidOperationException("Simulated pipeline failure");
+
             foreach (var context in contexts)
                 context.SetError("Simulated transient batch failure", new InvalidOperationException("Retry this event"));
 
             return Task.FromResult(contexts);
+        }
+    }
+
+    private sealed class RethrowingPipeline(IServiceProvider services, AppOptions options, ILoggerFactory loggerFactory, bool throwException)
+        : EventPipeline(services, options, loggerFactory)
+    {
+        public override async Task<ICollection<EventContext>> RunAsync(ICollection<EventContext> contexts)
+        {
+            await base.RunAsync(contexts);
+            if (throwException)
+                throw contexts.First(c => c.HasError).Exception!;
+
+            return contexts;
+        }
+    }
+
+    private sealed class UnavailableLimitStatePipeline(IServiceProvider services, AppOptions options, ILoggerFactory loggerFactory, ICacheClient cacheClient, string limitStateKey, bool throwException)
+        : EventPipeline(services, options, loggerFactory)
+    {
+        public override async Task<ICollection<EventContext>> RunAsync(ICollection<EventContext> contexts)
+        {
+            // The events are already reserved. Completing the reservation can't read this value, so it fails.
+            await cacheClient.SetAsync(limitStateKey, "invalid");
+            if (throwException)
+                throw new InvalidOperationException("Simulated pipeline failure");
+
+            return await base.RunAsync(contexts);
         }
     }
 

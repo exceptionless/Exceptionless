@@ -28,18 +28,20 @@ public class EventPostsJob : QueueJobBase<EventPost>
     private readonly EventParserPluginManager _eventParserPluginManager;
     private readonly EventPipeline _eventPipeline;
     private readonly UsageService _usageService;
+    private readonly ProjectEventLimitService _projectEventLimitService;
     private readonly IOrganizationRepository _organizationRepository;
     private readonly IProjectRepository _projectRepository;
     private readonly ITextSerializer _serializer;
     private readonly AppOptions _appOptions;
 
-    public EventPostsJob(IQueue<EventPost> queue, EventPostService eventPostService, EventParserPluginManager eventParserPluginManager, EventPipeline eventPipeline, UsageService usageService, IOrganizationRepository organizationRepository, IProjectRepository projectRepository, ITextSerializer serializer, AppOptions appOptions, TimeProvider timeProvider,
+    public EventPostsJob(IQueue<EventPost> queue, EventPostService eventPostService, EventParserPluginManager eventParserPluginManager, EventPipeline eventPipeline, UsageService usageService, ProjectEventLimitService projectEventLimitService, IOrganizationRepository organizationRepository, IProjectRepository projectRepository, ITextSerializer serializer, AppOptions appOptions, TimeProvider timeProvider,
         IResiliencePolicyProvider resiliencePolicyProvider, ILoggerFactory loggerFactory) : base(queue, timeProvider, resiliencePolicyProvider, loggerFactory)
     {
         _eventPostService = eventPostService;
         _eventParserPluginManager = eventParserPluginManager;
         _eventPipeline = eventPipeline;
         _usageService = usageService;
+        _projectEventLimitService = projectEventLimitService;
         _organizationRepository = organizationRepository;
         _projectRepository = projectRepository;
         _serializer = serializer;
@@ -167,12 +169,15 @@ public class EventPostsJob : QueueJobBase<EventPost>
             return JobResult.Success;
         }
 
-        // Don't process all the events if it will put the account over its limits.
+        // Don't process all the events if it will put the account or project over its limits.
         int eventsToProcess = await _usageService.GetEventsLeftAsync(organization.Id);
+        if (eventsToProcess > 0)
+            eventsToProcess = await _projectEventLimitService.ReserveAsync(project, entry.Id, Math.Min(eventsToProcess, events.Count));
+
         if (eventsToProcess < 1)
         {
             if (!isInternalProject)
-                _logger.LogDebug("Unable to process EventPost {FilePath}: Over plan limits", payloadPath);
+                _logger.LogDebug("Unable to process EventPost {FilePath}: Over plan or project limits", payloadPath);
 
             await _usageService.IncrementBlockedAsync(organization.Id, project.Id, events.Count);
 
@@ -307,6 +312,7 @@ public class EventPostsJob : QueueJobBase<EventPost>
         {
             // A saved event is not retried when a later step fails, so it must be counted here.
             int processedEvents = contexts.Count(c => c.IsProcessed || c.IsSaved);
+            await TryCompleteReservationAsync(project, queueEntryId, processedEvents, isInternalProject);
 
             // increment the plan usage counters (note: OverageHandler already incremented usage by 1)
             await _usageService.IncrementTotalAsync(organization.Id, project.Id, processedEvents);
@@ -319,6 +325,20 @@ public class EventPostsJob : QueueJobBase<EventPost>
             // The events are already saved, so retrying the post would save and count them twice.
             if (!isInternalProject)
                 _logger.LogError(ex, "Error recording usage for EventPost {QueueEntryId}: {Message}", queueEntryId, ex.Message);
+        }
+    }
+
+    private async Task TryCompleteReservationAsync(Project project, string queueEntryId, int savedEventCount, bool isInternalProject)
+    {
+        try
+        {
+            await _projectEventLimitService.CompleteAsync(project, queueEntryId, savedEventCount);
+        }
+        catch (Exception ex)
+        {
+            // The reservation expires by itself. Usage must still be recorded and failed events must still be retried.
+            if (!isInternalProject)
+                _logger.LogError(ex, "Error completing the event reservation of EventPost {QueueEntryId}: {Message}", queueEntryId, ex.Message);
         }
     }
 
