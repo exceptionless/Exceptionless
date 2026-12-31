@@ -1,7 +1,8 @@
-import { render, screen, within } from '@testing-library/svelte';
+import { fireEvent, render, screen } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { PersistentEvent } from '../../models';
+import type { ModuleInfo } from '../../models/event-data';
 
 import ErrorView from './error.svelte';
 
@@ -64,41 +65,52 @@ describe('Error view', () => {
         expect(screen.queryByRole('heading', { name: 'Additional Data' })).not.toBeInTheDocument();
     });
 
-    it('renders every module when IDs repeat or are omitted', () => {
+    it('lists the modules reported with the error', () => {
         // Arrange
         const event = createErrorEvent({
-            '@error': {
-                modules: [
-                    { module_id: 3, name: 'Example.App', version: '1.0.0' },
-                    { name: 'Example.Tools', version: '2.0.0' },
-                    { module_id: 3, name: 'Example.App', version: '1.0.0' },
-                    { module_id: 3, name: 'Example.App', version: '2.0.0' },
-                    { name: 'Example.Worker', version: '1.0.0' }
-                ],
-                type: 'InvalidOperationException'
-            }
+            '@error': { modules: [{ name: 'Example.App', version: '1.0.0' }], type: 'InvalidOperationException' }
         });
 
         // Act
         render(ErrorView, { event, filterChanged: vi.fn() });
 
         // Assert
-        expect(screen.getByRole('heading', { name: 'Stack Trace' })).toBeVisible();
-        const modules = screen.getByRole('columnheader', { name: 'Version' }).closest('table')!;
-        const rows = within(modules)
-            .getAllByRole('row')
-            .slice(1)
-            .map((row) =>
-                within(row)
-                    .getAllByRole('cell')
-                    .map((cell) => cell.textContent)
-            );
-        expect(rows).toEqual([
-            ['Example.App', '1.0.0'],
-            ['Example.Tools', '2.0.0'],
-            ['Example.App', '1.0.0'],
-            ['Example.App', '2.0.0'],
-            ['Example.Worker', '1.0.0']
-        ]);
+        expect(screen.getByRole('cell', { name: 'Example.App' })).toBeVisible();
+    });
+
+    it.each([
+        ['has an empty entry', [null, { name: 'Example.App' }]],
+        ['has an invalid name', [{ name: { toString: null }, version: '2.0.0' }, { name: 'Example.App' }]],
+        ['has an invalid version', [{ name: 'Example.Tools', version: { toString: null } }, { name: 'Example.App' }]],
+        ['is an object', { 0: { name: 'Example.App' }, length: 1 }]
+    ])('shows the error when the module list %s', (_case, modules) => {
+        // Arrange
+        const event = createErrorEvent({
+            '@error': { modules: modules as ModuleInfo[], type: 'InvalidOperationException' }
+        });
+
+        // Act
+        render(ErrorView, { event, filterChanged: vi.fn() });
+
+        // Assert
+        expect(screen.getByRole('cell', { name: 'InvalidOperationException' })).toBeVisible();
+        if (Array.isArray(modules)) {
+            expect(screen.getByRole('cell', { name: 'Example.App' })).toBeVisible();
+        }
+    });
+
+    it('starts over with the module search and sort order for another stack', async () => {
+        // Arrange
+        const event = createErrorEvent({ '@error': { modules: [{ name: 'Example.App' }, { name: 'Example.Tools' }], type: 'InvalidOperationException' } });
+        const { rerender } = render(ErrorView, { event, filterChanged: vi.fn() });
+        await fireEvent.input(screen.getByRole('searchbox', { name: 'Search modules' }), { target: { value: 'tools' } });
+        await fireEvent.click(screen.getByRole('button', { name: 'Name' }));
+
+        // Act
+        await rerender({ event: { ...event, id: 'other-event-id', stack_id: 'other-stack-id' } });
+
+        // Assert
+        expect(screen.getByRole('searchbox', { name: 'Search modules' })).toHaveValue('');
+        expect(screen.getAllByRole('cell', { name: /^Example\./ }).map((cell) => cell.textContent)).toEqual(['Example.App', 'Example.Tools']);
     });
 });

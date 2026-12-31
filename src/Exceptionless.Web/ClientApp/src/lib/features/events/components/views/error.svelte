@@ -9,6 +9,7 @@
 
     import type { PersistentEvent } from '../../models/index';
 
+    import ErrorModules from '../error-modules.svelte';
     import ExtendedDataItem from '../extended-data-item.svelte';
     import SimpleStackTrace from '../simple-stack-trace/simple-stack-trace.svelte';
     import SourceMapStatus from '../stack-trace/source-map-status.svelte';
@@ -27,7 +28,11 @@
 
     let code = $derived(event.data?.['@error']?.code);
     let message = $derived(getMessage(event));
-    let modules = $derived(event.data?.['@error']?.modules || []);
+    let modules = $derived.by(() => {
+        // Clients can send any JSON here, and a malformed list must not stop the event from opening.
+        const reported = event.data?.['@error']?.modules;
+        return Array.isArray(reported) ? reported.filter(Boolean) : [];
+    });
     let submissionMethod = $derived(event.data?.['@submission_method']);
 </script>
 
@@ -88,25 +93,7 @@
     {/each}
 {/if}
 
-{#if modules.length}
-    <div class="mt-4 mb-2 flex items-center justify-between">
-        <H3>Modules</H3>
-    </div>
-    <Table.Root>
-        <Table.Header>
-            <Table.Row>
-                <Table.Head>Name</Table.Head>
-                <Table.Head>Version</Table.Head>
-            </Table.Row>
-        </Table.Header>
-        <Table.Body>
-            <!-- Module IDs are optional and can repeat in submitted events. -->
-            {#each modules as module, index (index)}
-                <Table.Row>
-                    <Table.Cell class="whitespace-nowrap">{module.name}</Table.Cell>
-                    <Table.Cell>{module.version}</Table.Cell>
-                </Table.Row>
-            {/each}
-        </Table.Body>
-    </Table.Root>
-{/if}
+<!-- Following a module through a stack keeps the search and the sort order. Another stack starts over. -->
+{#key event.stack_id}
+    <ErrorModules {modules} />
+{/key}

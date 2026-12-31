@@ -30,7 +30,7 @@ describe('event overview in the event sheet', () => {
     // Ordered from the oldest event to the newest.
     const stackEvents = [
         { error: { type: 'OlderException' }, id: 'older-id' },
-        { error: { type: 'CurrentException' }, id: 'event-id' },
+        { error: { modules: [{ name: 'Example.App' }, { name: 'Example.Tools' }, { name: 'Sample' }], type: 'CurrentException' }, id: 'event-id' },
         { error: { type: 'NewerException' }, id: 'newer-id' }
     ];
 
@@ -89,5 +89,23 @@ describe('event overview in the event sheet', () => {
         expect(screen.getByRole('tab', { name: 'Exception' })).toHaveAttribute('aria-selected', 'true');
         expect(screen.getByRole('button', { name: button })).toBeDisabled();
         expect(screen.getByRole('button', { name: oppositeButton })).toBeEnabled();
+    });
+
+    it('keeps the module search and sort order while stepping through the stack, past an event without modules', async () => {
+        // Arrange
+        render(DetailSheetHarness, { client, onError: vi.fn(), sheet: 'event' });
+        await fireEvent.click(await screen.findByRole('tab', { name: 'Exception' }));
+        await fireEvent.input(screen.getByRole('searchbox', { name: 'Search modules' }), { target: { value: 'example' } });
+        await fireEvent.click(screen.getByRole('button', { name: 'Name' }));
+
+        // Act
+        await fireEvent.click(screen.getByRole('button', { name: 'Newer event' }));
+        await screen.findByRole('cell', { name: 'NewerException' });
+        await fireEvent.click(screen.getByRole('button', { name: 'Older event' }));
+        await screen.findByRole('cell', { name: 'CurrentException' });
+
+        // Assert
+        expect(screen.getByRole('searchbox', { name: 'Search modules' })).toHaveValue('example');
+        expect(screen.getAllByRole('cell', { name: /^(Example|Sample)/ }).map((cell) => cell.textContent)).toEqual(['Example.Tools', 'Example.App']);
     });
 });
