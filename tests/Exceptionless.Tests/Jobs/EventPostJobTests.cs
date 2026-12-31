@@ -293,10 +293,10 @@ public class EventPostJobTests : IntegrationTestsBase
         await EnqueueEventPostAsync(GenerateLogEvent(null));
         await _job.RunUntilEmptyAsync(TestCancellationToken);
         // Stacks are added to this list, which fails while the key holds text.
-        await cache.SetAsync("usage:occurrences", "not a list");
+        await cache.SetAsync(StackService.GetStackOccurrenceSetCacheKey(), "not a list");
         await EnqueueEventPostAsync([GenerateLogEvent(null), GenerateLogEvent(null)]);
         await _job.RunUntilEmptyAsync(TestCancellationToken);
-        await cache.RemoveAsync("usage:occurrences");
+        await cache.RemoveAsync(StackService.GetStackOccurrenceSetCacheKey());
         await EnqueueEventPostAsync(GenerateLogEvent(null));
 
         // Act
