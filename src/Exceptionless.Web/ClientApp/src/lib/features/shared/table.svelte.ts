@@ -6,6 +6,7 @@ import {
     type ColumnSizingState,
     type ColumnSort,
     type ColumnVisibilityState,
+    createPaginatedRowModel,
     createSortedRowModel,
     type PaginationState,
     type RowData,
@@ -25,6 +26,10 @@ export type PaginationStrategy = 'cursor' | 'memory' | 'offset';
 export type QueryMeta = FetchClientResponse<unknown>['meta'];
 
 const sharedTableFeatures = tableFeatures(stockFeatures);
+const memoryPagingTableFeatures = tableFeatures({
+    ...sharedTableFeatures,
+    paginatedRowModel: createPaginatedRowModel<StockFeatures>()
+});
 
 export interface TableConfiguration<TData extends RowData, TPaginationStrategy extends PaginationStrategy = PaginationStrategy> {
     columnPersistenceKey: string;
@@ -123,7 +128,6 @@ export function getSharedTableOptions<TData extends RowData, TPaginationStrategy
         pageSize: configuration.queryParameters.limit ?? DEFAULT_LIMIT
     });
 
-    const [allData, setAllData] = createTableState<TData[]>([]);
     const [data, setData] = createTableState<TData[]>([]);
     const [meta, setMeta] = createTableState<QueryMeta | undefined>(undefined);
     const [sorting, setSorting] = createTableState<ColumnSort[]>(
@@ -147,11 +151,6 @@ export function getSharedTableOptions<TData extends RowData, TPaginationStrategy
         const currentPageInfo = paginationChange.currentPageInfo;
         if (configuration.queryParameters.limit !== currentPageInfo.pageSize) {
             configuration.queryParameters.limit = currentPageInfo.pageSize;
-        }
-
-        if (isMemoryPaging && allData().length > 0) {
-            const start = currentPageInfo.pageIndex * currentPageInfo.pageSize;
-            setData(allData().slice(start, start + currentPageInfo.pageSize));
         }
 
         // The query parameters own the current page; an effect below resets the table to the page they hold.
@@ -189,33 +188,23 @@ export function getSharedTableOptions<TData extends RowData, TPaginationStrategy
     };
 
     const setDataImpl = (data: TData[]) => {
-        if (isMemoryPaging) {
-            setAllData(data);
+        setData(data);
 
+        if (isMemoryPaging) {
             const pageInfo = pagination();
             const pageSize = pageInfo.pageSize;
             const maxValidPageIndex = Math.max(0, Math.ceil(data.length / pageSize) - 1);
             // No rows can mean they are still loading, so keep the requested page until there are some.
-            const needsAdjustment = data.length > 0 && pageInfo.pageIndex > maxValidPageIndex;
-            const targetPageIndex = needsAdjustment ? maxValidPageIndex : pageInfo.pageIndex;
-
-            // Update pagination state only if needed
-            if (needsAdjustment) {
+            if (data.length > 0 && pageInfo.pageIndex > maxValidPageIndex) {
                 setPagination((prev) => ({
                     ...prev,
-                    pageIndex: targetPageIndex
+                    pageIndex: maxValidPageIndex
                 }));
                 updatePageNumberPagingParameters(configuration.queryParameters as TableMemoryPagingParameters, {
-                    pageIndex: targetPageIndex,
+                    pageIndex: maxValidPageIndex,
                     pageSize
                 });
             }
-
-            // Calculate slice with the appropriate page index
-            const start = targetPageIndex * pageSize;
-            setData(data.slice(start, start + pageSize));
-        } else {
-            setData(data);
         }
     };
 
@@ -226,7 +215,7 @@ export function getSharedTableOptions<TData extends RowData, TPaginationStrategy
             (configuration.paginationStrategy === 'offset'
                 ? (configuration.queryParameters as TableOffsetPagingParameters).page
                 : (configuration.queryParameters as TableMemoryPagingParameters).page) ?? 1;
-        setPageCount(resolvePageCount(configuration.paginationStrategy, meta, currentPage, limit, pageCount(), allData().length));
+        setPageCount(resolvePageCount(configuration.paginationStrategy, meta, currentPage, limit, pageCount(), isMemoryPaging ? data().length : 0));
 
         // // Only adjust pagination for offset pagination here
         // // Memory pagination adjusts in setDataImpl to avoid duplication
@@ -271,6 +260,7 @@ export function getSharedTableOptions<TData extends RowData, TPaginationStrategy
     });
 
     const tableOptions: TableOptions<StockFeatures, TData> = {
+        autoResetPageIndex: false,
         columnResizeMode: 'onChange',
         get columns() {
             return columns();
@@ -288,13 +278,14 @@ export function getSharedTableOptions<TData extends RowData, TPaginationStrategy
         enableMultiRowSelection: true,
         enableRowSelection: true,
         enableSortingRemoval: false,
-        features: sharedTableFeatures,
+        features: configuration.paginationStrategy === 'memory' ? memoryPagingTableFeatures : sharedTableFeatures,
         getRowId: (originalRow) => {
             return originalRow && typeof originalRow === 'object' && 'id' in originalRow && originalRow.id != null
                 ? String(originalRow.id)
                 : JSON.stringify(originalRow);
         },
-        manualPagination: true,
+        // The server pages the other strategies. In memory, the table pages after sorting so sorting covers every row.
+        manualPagination: configuration.paginationStrategy !== 'memory',
         manualSorting: true,
         get meta() {
             return meta();

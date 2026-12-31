@@ -103,7 +103,7 @@ describe('shared table memory paging', () => {
         expect(getVisibleRows()).toBe('6,7,8,9,10');
     });
 
-    it('returns to the first page when the sort changes', async () => {
+    it('sorts every row and returns to the first page', async () => {
         // Arrange
         render(TableMemoryPagingTestHarness, { rows: createRows(12) });
         await goTo('next');
@@ -113,6 +113,25 @@ describe('shared table memory paging', () => {
 
         // Assert
         expect(screen.getByLabelText('Page 1 of 3')).toBeTruthy();
+        expect(getVisibleRows()).toBe('12,11,10,9,8');
+    });
+
+    it.each([
+        { pages: ['next' as const], reason: 'going forward' },
+        { pages: ['next' as const, 'next' as const, 'previous' as const], reason: 'going back' }
+    ])('keeps one sorted order across pages when $reason', async ({ pages }) => {
+        // Arrange
+        render(TableMemoryPagingTestHarness, { rows: createRows(12) });
+        await fireEvent.click(screen.getByRole('button', { name: 'Sort descending' }));
+
+        // Act
+        for (const page of pages) {
+            await goTo(page);
+        }
+
+        // Assert
+        expect(screen.getByLabelText('Page 2 of 3')).toBeTruthy();
+        expect(getVisibleRows()).toBe('7,6,5,4,3');
     });
 
     it('returns to the first page with more rows when the page size grows', async () => {
