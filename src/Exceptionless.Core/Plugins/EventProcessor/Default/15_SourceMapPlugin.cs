@@ -37,9 +37,9 @@ public sealed class SourceMapPlugin : EventProcessorPluginBase
             context.EventPostInfo?.ClientKeyHash,
             String.Equals(context.Organization.PlanId, _billingPlans.FreePlan.Id, StringComparison.OrdinalIgnoreCase));
         var result = await _sourceMapService.ProcessAsync(request, error);
-        if (result.Modified)
-            context.Event.SetError(error);
 
-        context.EventError = error;
+        // Keep the converted error so ErrorPlugin doesn't convert it again. A manually stacked error is saved as submitted unless a source map changed it.
+        if (result.Modified || context.StackSignatureData.Count is 0)
+            context.Event.SetError(error);
     }
 }

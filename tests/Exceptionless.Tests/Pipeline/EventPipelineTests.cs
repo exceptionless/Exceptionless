@@ -16,6 +16,7 @@ using Exceptionless.Core.Queues.Models;
 using Exceptionless.Core.Repositories;
 using Exceptionless.Core.Repositories.Configuration;
 using Exceptionless.Core.Services;
+using Exceptionless.Core.Services.SourceMaps;
 using Exceptionless.Core.Utility;
 using Exceptionless.DateTimeExtensions;
 using Exceptionless.Tests.Utility;
@@ -2029,6 +2030,49 @@ public sealed class EventPipelineTests : IntegrationTestsBase
         ];
         Assert.Equal(expected, contexts.Select(c => c.Stack!.SignatureHash));
         Assert.Equal(log.StackId, otherLog.StackId);
+    }
+
+    [Theory]
+    [InlineData("", "submitOrder()")]
+    [InlineData("orders", null)]
+    public async Task RunAsync_ErrorWithSourceMap_SavesMappedFrames(string manualStackingKey, string? expectedTargetMethod)
+    {
+        // Arrange
+        const string generatedFileUrl = "https://cdn.example.com/assets/app.min.js";
+        byte[] sourceMap = """{"version":3,"sources":["src/orders.ts"],"names":["submitOrder"],"mappings":"AAAAA"}"""u8.ToArray();
+        var sourceMapService = GetService<SourceMapService>();
+        await using var sourceMapStream = new MemoryStream(sourceMap);
+        await sourceMapService.SaveUploadedAsync(TestConstants.ProjectId, generatedFileUrl, "app.min.js.map", sourceMapStream, TestCancellationToken);
+
+        var ev = GenerateEvent(type: Event.KnownTypes.Error);
+        ev.Data = new DataDictionary
+        {
+            [Event.KnownDataKeys.Error] = new Dictionary<string, object?>
+            {
+                ["type"] = "TypeError",
+                ["message"] = "Order failed",
+                ["stack_trace"] = new List<object?>
+                {
+                    new Dictionary<string, object?> { ["name"] = "a", ["file_name"] = generatedFileUrl, ["line_number"] = 1, ["column"] = 1 }
+                }
+            }
+        };
+        ev.SetManualStackingKey(manualStackingKey);
+
+        // Act
+        var context = await _pipeline.RunAsync(ev, _organizationData.GenerateSampleOrganization(_billingManager, _plans), _projectData.GenerateSampleProject());
+
+        // Assert
+        Assert.False(context.HasError, context.ErrorMessage);
+        await RefreshDataAsync();
+        var error = (await _eventRepository.GetByIdAsync(ev.Id))?.GetError(_serializer, _logger);
+        var frame = Assert.Single(error!.StackTrace!);
+        Assert.Equal("submitOrder", frame.Name);
+        Assert.Equal("src/orders.ts", frame.FileName);
+        var target = error.Data!.GetValueOrDefault(Error.KnownDataKeys.TargetInfo) as Dictionary<string, object?>;
+        Assert.Equal(expectedTargetMethod, target?["Method"]);
+        context.StackSignatureData.TryGetValue("Method", out string? signatureMethod);
+        Assert.Equal(expectedTargetMethod, signatureMethod);
     }
 
     private PersistentEvent GenerateEvent(DateTimeOffset? occurrenceDate = null, string? userIdentity = null, string? type = null, string? sessionId = null)

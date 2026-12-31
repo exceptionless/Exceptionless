@@ -2,6 +2,7 @@ using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Models.Data;
 using Exceptionless.Core.Plugins.EventProcessor;
+using Exceptionless.Core.Plugins.EventProcessor.Default;
 using Foundatio.Serializer;
 using Xunit;
 
@@ -9,12 +10,14 @@ namespace Exceptionless.Tests.Plugins;
 
 public sealed class ErrorPluginTests : TestWithServices
 {
+    private readonly SourceMapPlugin _sourceMapPlugin;
     private readonly ErrorPlugin _errorPlugin;
     private readonly AngularPlugin _angularPlugin;
     private readonly ITextSerializer _serializer;
 
     public ErrorPluginTests(ITestOutputHelper output) : base(output)
     {
+        _sourceMapPlugin = GetService<SourceMapPlugin>();
         _errorPlugin = GetService<ErrorPlugin>();
         _angularPlugin = GetService<AngularPlugin>();
         _serializer = GetService<ITextSerializer>();
@@ -96,20 +99,20 @@ public sealed class ErrorPluginTests : TestWithServices
     }
 
     [Fact]
-    public async Task EventProcessingAsync_AngularErrorWithoutErrorData_KeepsSignature()
+    public async Task EventProcessingAsync_ErrorWithoutSourceMap_ConvertsErrorOnce()
     {
         // Arrange
         var context = CreateContext(new Error());
-        context.Event.Message = "Possibly unhandled rejection: Order failed";
-        context.Event.Data!.Remove(Event.KnownDataKeys.Error);
-        context.Event.Data[Event.KnownDataKeys.SubmissionMethod] = "$exceptionHandler";
-        context.StackSignatureData.Add("NoStackingInformation", "1");
+        context.Event.Data![Event.KnownDataKeys.Error] = new Dictionary<string, object?> { ["type"] = "TypeError", ["message"] = "Order failed" };
+        await _sourceMapPlugin.EventProcessingAsync(context);
+        object? convertedError = context.Event.Data[Event.KnownDataKeys.Error];
 
         // Act
-        await _angularPlugin.EventProcessingAsync(context);
+        await _errorPlugin.EventProcessingAsync(context);
 
         // Assert
-        Assert.Equal(new Dictionary<string, string> { ["NoStackingInformation"] = "1" }, context.StackSignatureData);
+        Assert.Same(convertedError, context.Event.Data[Event.KnownDataKeys.Error]);
+        Assert.Equal("TypeError", context.StackSignatureData["ExceptionType"]);
     }
 
     private static EventContext CreateContext(Error error)
