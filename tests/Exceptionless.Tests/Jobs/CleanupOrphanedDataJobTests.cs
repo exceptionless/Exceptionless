@@ -4,6 +4,7 @@ using Exceptionless.Core.Jobs;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Repositories;
 using Exceptionless.Core.Repositories.Configuration;
+using Exceptionless.DateTimeExtensions;
 using Exceptionless.Tests.Utility;
 using Foundatio.Caching;
 using Foundatio.Jobs;
@@ -11,6 +12,7 @@ using Foundatio.Lock;
 using Foundatio.Messaging;
 using Foundatio.Queues;
 using Foundatio.Repositories;
+using Foundatio.Repositories.Elasticsearch.Extensions;
 using Foundatio.Repositories.Utility;
 using Foundatio.Resilience;
 using Foundatio.Serializer;
@@ -220,6 +222,21 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
     }
 
     [Fact]
+    public async Task DeleteOrphanedEventsByStack_SoftDeletedStack_DeletesItsEvents()
+    {
+        // Arrange
+        var stack = await AddValidEventsAsync(5);
+        stack.IsDeleted = true;
+        await _stackRepository.SaveAsync(stack, o => o.ImmediateConsistency());
+
+        // Act
+        await _job.DeleteOrphanedEventsByStackAsync(new JobContext(TestCancellationToken));
+
+        // Assert
+        Assert.Equal(0, await _eventRepository.CountAsync(o => o.IncludeSoftDeletes().ImmediateConsistency()));
+    }
+
+    [Fact]
     public async Task DeleteOrphanedEventsByProject_WithValidProjects_DoesNotDeleteEvents()
     {
         // Arrange
@@ -404,6 +421,33 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
     }
 
     [Fact]
+    public async Task DeleteOrphanedEventsByOrganization_OnlyInReindexErrorIndex_DeletesItsEvents()
+    {
+        // Arrange - A reindex writes a failure record to a separate "-error" index for each document it could not copy. The record has the ID
+        // of that document, so the job must not take it for a live organization and keep the orphaned events. The test creates that index here.
+        await _eventRepository.AddAsync(_eventData.GenerateEvents(3, TestConstants.OrganizationId2, TestConstants.ProjectId, TestConstants.StackId), o => o.ImmediateConsistency());
+        var client = _elasticConfiguration.Client;
+        string errorIndex = $"{_elasticConfiguration.Organizations.VersionedName}-error";
+        var indexResponse = await client.IndexAsync(new { Status = 403 }, i => i.Index(errorIndex).Id(TestConstants.OrganizationId2), TestCancellationToken);
+        _logger.LogRequest(indexResponse);
+        Assert.True(indexResponse.IsValidResponse);
+
+        // Act
+        try
+        {
+            await _job.DeleteOrphanedEventsByOrganizationAsync(new JobContext(TestCancellationToken));
+        }
+        finally
+        {
+            var deleteResponse = await client.Indices.DeleteAsync(errorIndex, TestCancellationToken);
+            _logger.LogRequest(deleteResponse);
+        }
+
+        // Assert
+        Assert.Equal(0, await _eventRepository.CountAsync(o => o.IncludeSoftDeletes().ImmediateConsistency()));
+    }
+
+    [Fact]
     public async Task FixDuplicateStacks_WithDuplicatesAcrossTenants_MergesCorrectly()
     {
         // Arrange - Two stacks in the same project with the same signature (duplicate)
@@ -445,11 +489,48 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
         Assert.Equal(StackStatus.Fixed, activeStacks[0].Status);
         Assert.False(activeStacks[0].IsNewNotificationPending);
         Assert.False(activeStacks[0].IsRegressionNotificationPending);
+        Assert.Equal(15, activeStacks[0].TotalOccurrences);
 
         // All events should now reference the surviving stack
         var allEvents = await _eventRepository.GetAllAsync();
         Assert.Equal(10, allEvents.Total);
         Assert.All(allEvents.Documents, e => Assert.Equal(activeStacks[0].Id, e.StackId));
+    }
+
+    [Fact]
+    public async Task FixDuplicateStacks_StacksHaveDifferentValues_KeepsTheMergedValues()
+    {
+        // Arrange - The duplicate has every value that must win
+        var (target, duplicate) = await AddDuplicateStacksAsync();
+        var utcNow = TimeProvider.GetUtcNow().UtcDateTime.Floor(TimeSpan.FromSeconds(1));
+        target.CreatedUtc = utcNow.SubtractDays(5);
+        target.LastOccurrence = utcNow.SubtractDays(3);
+        target.DateFixed = utcNow.SubtractDays(3);
+        target.SnoozeUntilUtc = utcNow.AddDays(1);
+        target.Tags = ["shared", "target"];
+        target.References = ["shared", "target"];
+        duplicate.CreatedUtc = utcNow.SubtractDays(10);
+        duplicate.LastOccurrence = utcNow.SubtractDays(2);
+        duplicate.DateFixed = utcNow.SubtractDays(2);
+        duplicate.SnoozeUntilUtc = utcNow.AddDays(2);
+        duplicate.Tags = ["shared", "duplicate"];
+        duplicate.References = ["shared", "duplicate"];
+        duplicate.OccurrencesAreCritical = true;
+        await _stackRepository.SaveAsync([target, duplicate], o => o.ImmediateConsistency());
+
+        // Act
+        await FixDuplicateStacksAsync();
+
+        // Assert
+        var stack = await _stackRepository.GetByIdAsync(target.Id);
+        Assert.NotNull(stack);
+        Assert.Equal(duplicate.CreatedUtc, stack.CreatedUtc);
+        Assert.Equal(duplicate.LastOccurrence, stack.LastOccurrence);
+        Assert.Equal(duplicate.DateFixed, stack.DateFixed);
+        Assert.Equal(duplicate.SnoozeUntilUtc, stack.SnoozeUntilUtc);
+        Assert.True(stack.OccurrencesAreCritical);
+        Assert.Equal(["duplicate", "shared", "target"], stack.Tags.Order());
+        Assert.Equal(["duplicate", "shared", "target"], stack.References.Order());
     }
 
     [Fact]
@@ -482,6 +563,68 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
 
         var totalEvents = await _eventRepository.CountAsync(o => o.IncludeSoftDeletes().ImmediateConsistency());
         Assert.Equal(40, totalEvents);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task FixDuplicateStacks_NoEvents_KeepsTheOldestStack(bool hasEventIndex)
+    {
+        // Arrange - There is no event index when all of them are older than the retention
+        if (!hasEventIndex)
+            await _elasticConfiguration.Events.DeleteAsync();
+
+        var stacks = await AddStacksAsync(signatureHash: "duplicate");
+        stacks[1].CreatedUtc = stacks[0].CreatedUtc.SubtractDays(1);
+        await _stackRepository.SaveAsync(stacks, o => o.ImmediateConsistency());
+
+        // Act
+        await FixDuplicateStacksAsync();
+
+        // Assert
+        var remainingStack = Assert.Single(await _stackRepository.GetByIdsAsync(stacks.Select(s => s.Id).ToArray()));
+        Assert.Equal(stacks[1].Id, remainingStack.Id);
+    }
+
+    [Fact]
+    public async Task FixDuplicateStacks_MoreDuplicatesThanOnePass_MergesAllOfThem()
+    {
+        // Arrange - One pass reads up to 10 stacks of a signature
+        var stacks = _stackData.GenerateStacks(12, generateId: true, projectId: TestConstants.ProjectId).ToList();
+        foreach (var stack in stacks)
+        {
+            stack.SignatureHash = "duplicate";
+            stack.DuplicateSignature = $"{stack.ProjectId}:{stack.SignatureHash}";
+            stack.TotalOccurrences = 1;
+        }
+
+        await _stackRepository.AddAsync(stacks, o => o.ImmediateConsistency());
+        await _eventRepository.AddAsync(stacks.Select(s => _eventData.GenerateEvent(s.OrganizationId, s.ProjectId, s.Id)), o => o.ImmediateConsistency());
+
+        // Act
+        await FixDuplicateStacksAsync();
+
+        // Assert
+        var remainingStack = Assert.Single(await _stackRepository.GetByIdsAsync(stacks.Select(s => s.Id).ToArray()));
+        Assert.Equal(12, remainingStack.TotalOccurrences);
+        Assert.Equal(12, await _eventRepository.CountAsync(q => q.Stack(remainingStack.Id), o => o.ImmediateConsistency()));
+    }
+
+    [Fact]
+    public async Task FixDuplicateStacks_SearchAfterTheMergeRejected_KeepsTheMerge()
+    {
+        // Arrange
+        var (target, duplicate) = await AddDuplicateStacksAsync();
+        int searches = 0;
+        var job = await CreateJobAsync(path => Task.FromResult(path.EndsWith("/_search", StringComparison.Ordinal) && ++searches is 2));
+
+        // Act
+        await job.FixDuplicateStacks(new JobContext(TestCancellationToken));
+
+        // Assert
+        Assert.Equal(2, searches);
+        var remainingStack = Assert.Single(await _stackRepository.GetByIdsAsync([target.Id, duplicate.Id]));
+        Assert.Equal(target.Id, remainingStack.Id);
     }
 
     [Fact]
@@ -667,6 +810,63 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
         Assert.Equal(3, await _eventRepository.CountAsync(o => o.IncludeSoftDeletes().ImmediateConsistency()));
     }
 
+    [Theory]
+    [InlineData(nameof(Stack), false)]
+    [InlineData(nameof(Project), false)]
+    [InlineData(nameof(Project), true)]
+    [InlineData(nameof(Organization), false)]
+    [InlineData(nameof(Organization), true)]
+    public async Task RunAsync_OneParentGone_DeletesOnlyItsEvents(string parentType, bool isSoftDeleted)
+    {
+        // Arrange - The other two parents exist, so only the cleanup of this type can delete the events
+        var stack = await AddValidEventsAsync(3);
+        string parentId = ObjectId.GenerateNewId().ToString();
+        if (isSoftDeleted)
+            await AddSoftDeletedParentAsync(parentType, parentId, stack);
+
+        var orphanedEvents = _eventData.GenerateEvents(2, stack.OrganizationId, stack.ProjectId, stack.Id).ToList();
+        foreach (var orphanedEvent in orphanedEvents)
+        {
+            orphanedEvent.StackId = parentType is nameof(Stack) ? parentId : stack.Id;
+            orphanedEvent.ProjectId = parentType is nameof(Project) ? parentId : stack.ProjectId;
+            orphanedEvent.OrganizationId = parentType is nameof(Organization) ? parentId : stack.OrganizationId;
+        }
+
+        await _eventRepository.AddAsync(orphanedEvents, o => o.ImmediateConsistency());
+
+        // Act
+        var result = await _job.RunAsync(TestCancellationToken);
+
+        // Assert
+        Assert.True(result.IsSuccess, result.Message);
+        Assert.Equal(3, await _eventRepository.CountAsync(o => o.IncludeSoftDeletes().ImmediateConsistency()));
+        Assert.Empty(await _eventRepository.GetByIdsAsync(orphanedEvents.Select(e => e.Id).ToArray()));
+    }
+
+    [Fact]
+    public async Task RunAsync_EmptyParentIds_DeletesOnlyTheirEvents()
+    {
+        // Arrange - An empty ID cannot be the ID of a parent
+        var stack = await AddValidEventsAsync(3);
+        PersistentEvent[] orphanedEvents =
+        [
+            _eventData.GenerateEvent(stack.OrganizationId, stack.ProjectId, stack.Id),
+            _eventData.GenerateEvent(stack.OrganizationId, stack.ProjectId, stack.Id),
+            _eventData.GenerateEvent(stack.OrganizationId, stack.ProjectId, stack.Id)
+        ];
+        orphanedEvents[0].StackId = String.Empty;
+        orphanedEvents[1].ProjectId = String.Empty;
+        orphanedEvents[2].OrganizationId = String.Empty;
+        await _eventRepository.AddAsync(orphanedEvents, o => o.SkipValidation().ImmediateConsistency());
+
+        // Act
+        var result = await _job.RunAsync(TestCancellationToken);
+
+        // Assert
+        Assert.True(result.IsSuccess, result.Message);
+        Assert.Equal(3, await _eventRepository.CountAsync(o => o.IncludeSoftDeletes().ImmediateConsistency()));
+    }
+
     [Fact]
     public async Task CheckHealthAsync_NeverRun_ReturnsHealthy()
     {
@@ -782,6 +982,23 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
         await _eventRepository.AddAsync(_eventData.GenerateEvents(count, organization.Id, project.Id, stack.Id), o => o.ImmediateConsistency());
 
         return stack;
+    }
+
+    private async Task AddSoftDeletedParentAsync(string parentType, string id, Stack stack)
+    {
+        switch (parentType)
+        {
+            case nameof(Project):
+                var deletedProject = _projectData.GenerateProject(id: id, organizationId: stack.OrganizationId);
+                deletedProject.IsDeleted = true;
+                await _projectRepository.AddAsync(deletedProject, o => o.ImmediateConsistency());
+                break;
+            case nameof(Organization):
+                var deletedOrganization = _organizationData.GenerateOrganization(_billingManager, _plans, id: id);
+                deletedOrganization.IsDeleted = true;
+                await _organizationRepository.AddAsync(deletedOrganization, o => o.ImmediateConsistency());
+                break;
+        }
     }
 
     /// <summary>Adds two stacks with the same signature. The one with the most events is the one that is kept.</summary>
