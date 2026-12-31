@@ -765,6 +765,7 @@
             columnPersistenceKey: 'stacks-column-visibility',
             get columns() {
                 return getColumns<EventSummaryModel<SummaryTemplateKeys>>(eventsQueryParameters.mode, {
+                    columnFormats: savedViewsState.columnFormats,
                     onStackSort: setStackSort,
                     onTagClick: (tag) => onFilterChanged(new TagFilter([tag])),
                     showType: !hasSingleTypeFilter(eventsQueryParameters.filter)
@@ -1037,6 +1038,8 @@
                     onSavedViewUpdated={savedViewsState.handleSavedViewUpdated}
                     savedViews={savedViewsState.savedViews}
                     setAutoFillColumnId={savedViewsState.setAutoFillColumnId}
+                    columnFormats={savedViewsState.columnFormats}
+                    setColumnFormats={savedViewsState.setColumnFormats}
                     setWrappedColumnIds={savedViewsState.setWrappedColumnIds}
                     {showChart}
                     {showStats}
