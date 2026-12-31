@@ -7,13 +7,6 @@ namespace Exceptionless.Core.Repositories;
 public interface IStackRepository : IRepositoryOwnedByOrganizationAndProject<Stack>
 {
     Task<Stack?> GetStackBySignatureHashAsync(string projectId, string signatureHash);
-
-    /// <summary>
-    /// Gets the stacks for many signatures with one cache read and one search for the signatures that are not cached. Signatures without a
-    /// stack are left out.
-    /// </summary>
-    Task<IReadOnlyDictionary<string, Stack>> GetStacksBySignatureHashAsync(string projectId, IReadOnlyCollection<string> signatureHashes);
-
     Task<FindResults<Stack>> GetIdsByQueryAsync(RepositoryQueryDescriptor<Stack> query, CommandOptionsDescriptor<Stack>? options = null);
     Task<FindResults<Stack>> GetExpiredSnoozedStatuses(DateTime utcNow, CommandOptionsDescriptor<Stack>? options = null);
     /// <summary>

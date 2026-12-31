@@ -1,22 +1,15 @@
-using Exceptionless.Core;
 using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Messaging.Models;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Repositories;
-using Exceptionless.Core.Repositories.Configuration;
 using Exceptionless.Core.Repositories.Queries;
 using Exceptionless.Core.Utility;
-using Exceptionless.Core.Validation;
 using Exceptionless.DateTimeExtensions;
 using Exceptionless.Tests.Utility;
 using Foundatio.Caching;
-using Foundatio.Jobs;
-using Foundatio.Messaging;
-using Foundatio.Queues;
 using Foundatio.Repositories;
 using Foundatio.Repositories.Models;
 using Foundatio.Repositories.Options;
-using Foundatio.Resilience;
 using Foundatio.Serializer;
 using Xunit;
 
@@ -268,98 +261,6 @@ public sealed class StackRepositoryTests : IntegrationTestsBase
         // Assert
         Assert.Null(stackBeforeAdd);
         Assert.Equal(stack.Id, result?.Id);
-    }
-
-    [Fact]
-    public async Task GetStacksBySignatureHashAsync_CachedUncachedAndMissingSignatures_ReturnsExistingStacks()
-    {
-        // Arrange
-        Stack GenerateStack(string signatureHash, string projectId = TestConstants.ProjectId) => _stackData.GenerateStack(generateId: true, projectId: projectId, organizationId: TestConstants.OrganizationId, signatureHash: signatureHash);
-        // More stacks share a signature than there are signatures to look up, so the search returns more than one page.
-        var sharedStacks = Enumerable.Range(0, 5).Select(_ => GenerateStack("shared"));
-        await _repository.AddAsync([.. sharedStacks, GenerateStack("uncached"), GenerateStack("other-project", TestConstants.ProjectIdWithNoRoles)], o => o.ImmediateConsistency());
-        await _repository.AddAsync(GenerateStack("cached"), o => o.ImmediateConsistency().Cache());
-        string[] signatureHashes = ["cached", "uncached", "uncached", "shared", "missing", "other-project"];
-
-        // Act
-        var stacks = await _repository.GetStacksBySignatureHashAsync(TestConstants.ProjectId, signatureHashes);
-        long misses = _cache.Misses;
-        var cachedStacks = await _repository.GetStacksBySignatureHashAsync(TestConstants.ProjectId, signatureHashes);
-        long missesWhenCached = _cache.Misses - misses;
-
-        // Assert
-        Assert.Equal(["cached", "shared", "uncached"], stacks.Keys.Order(StringComparer.Ordinal));
-        Assert.All(stacks, s => Assert.Equal((s.Key, TestConstants.ProjectId), (s.Value.SignatureHash, s.Value.ProjectId)));
-        Assert.Equal(stacks.ToDictionary(s => s.Key, s => s.Value.Id), cachedStacks.ToDictionary(s => s.Key, s => s.Value.Id));
-        Assert.Equal(0, missesWhenCached);
-    }
-
-    [Fact]
-    public async Task GetStacksBySignatureHashAsync_StackAddedAfterItWasMissing_ReturnsNewStack()
-    {
-        // Arrange
-        var stack = _stackData.GenerateStack(generateId: true, projectId: TestConstants.ProjectId, organizationId: TestConstants.OrganizationId, signatureHash: "late");
-        var stacksBeforeAdd = await _repository.GetStacksBySignatureHashAsync(stack.ProjectId, [stack.SignatureHash]);
-        await _repository.AddAsync(stack, o => o.Cache());
-
-        // Act
-        var stacks = await _repository.GetStacksBySignatureHashAsync(stack.ProjectId, [stack.SignatureHash]);
-
-        // Assert
-        Assert.Empty(stacksBeforeAdd);
-        Assert.Equal(stack.Id, Assert.Single(stacks).Value.Id);
-    }
-
-    [Theory]
-    [InlineData(nameof(ICacheClient.SetAllAsync))]
-    [InlineData(nameof(ICacheClient.AddAsync))]
-    public async Task GetStacksBySignatureHashAsync_CacheWriteFails_ReturnsExistingStacks(string failingWrite)
-    {
-        // Arrange
-        var stack = _stackData.GenerateStack(generateId: true, projectId: TestConstants.ProjectId, organizationId: TestConstants.OrganizationId, signatureHash: "known");
-        await _repository.AddAsync(stack, o => o.ImmediateConsistency());
-        var options = GetService<AppOptions>();
-        var workItemQueue = GetService<IQueue<WorkItemData>>();
-        var messageBus = GetService<IMessageBus>();
-        var serviceProvider = GetService<IServiceProvider>();
-        var resiliencePolicyProvider = GetService<IResiliencePolicyProvider>();
-        var validator = GetService<MiniValidationValidator>();
-        var cache = new FailingWriteCacheClient(_cache, failingWrite);
-        using var configuration = new ExceptionlessElasticConfiguration(options, workItemQueue, cache, messageBus, serviceProvider, _serializer, TimeProvider, resiliencePolicyProvider, Log);
-        var repository = new StackRepository(configuration, validator, options);
-
-        // Act
-        var stacks = await repository.GetStacksBySignatureHashAsync(stack.ProjectId, [stack.SignatureHash, "missing"]);
-
-        // Assert
-        Assert.Equal(stack.Id, Assert.Single(stacks).Value.Id);
-        Assert.Equal(1, cache.FailedWrites);
-    }
-
-    private sealed class FailingWriteCacheClient(ICacheClient inner, string failingWrite) : ScopedCacheClient(inner, null), ICacheClient
-    {
-        public int FailedWrites { get; private set; }
-
-        Task<bool> ICacheClient.AddAsync<T>(string key, T value, TimeSpan? expiresIn)
-        {
-            ThrowIfFailing(nameof(AddAsync));
-            return UnscopedCache.AddAsync(key, value, expiresIn);
-        }
-
-        Task<int> ICacheClient.SetAllAsync<T>(IDictionary<string, T> values, TimeSpan? expiresIn)
-        {
-            ThrowIfFailing(nameof(SetAllAsync));
-            return UnscopedCache.SetAllAsync(values, expiresIn);
-        }
-
-        private void ThrowIfFailing(string write)
-        {
-            if (!String.Equals(write, failingWrite, StringComparison.Ordinal))
-                return;
-
-            FailedWrites++;
-            throw new TimeoutException("Cache unavailable");
-        }
     }
 
     [Fact]

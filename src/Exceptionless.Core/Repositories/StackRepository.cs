@@ -1,4 +1,3 @@
-using System.Collections.ObjectModel;
 using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Repositories.Configuration;
@@ -250,70 +249,6 @@ if (ctx._source.{field} == true) {{
             return null;
 
         return await GetByIdAsync(newStackId, o => o.Cache());
-    }
-
-    public async Task<IReadOnlyDictionary<string, Stack>> GetStacksBySignatureHashAsync(string projectId, IReadOnlyCollection<string> signatureHashes)
-    {
-        ArgumentException.ThrowIfNullOrEmpty(projectId);
-        ArgumentNullException.ThrowIfNull(signatureHashes);
-
-        if (signatureHashes.Count is 0)
-            return ReadOnlyDictionary<string, Stack>.Empty;
-
-        var stacks = new Dictionary<string, Stack>(StringComparer.Ordinal);
-        IDictionary<string, CacheValue<ICollection<FindHit<Stack>>>> cachedHits;
-        try
-        {
-            cachedHits = await Cache.GetAllAsync<ICollection<FindHit<Stack>>>(signatureHashes.Select(hash => GetStackSignatureCacheKey(projectId, hash)).Distinct(StringComparer.Ordinal));
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Error getting cached stacks by signature: {Message}", ex.Message);
-            cachedHits = new Dictionary<string, CacheValue<ICollection<FindHit<Stack>>>>();
-        }
-
-        var uncachedHashes = new List<string>();
-        foreach (string signatureHash in signatureHashes.Distinct(StringComparer.Ordinal))
-        {
-            // GetStackBySignatureHashAsync uses the same entries. It also stores an empty value when a search did not find a stack.
-            if (!cachedHits.TryGetValue(GetStackSignatureCacheKey(projectId, signatureHash), out var cached) || !cached.HasValue || cached.IsNull)
-                uncachedHashes.Add(signatureHash);
-            else if (cached.Value.FirstOrDefault()?.Document is { } stack)
-                stacks.Add(signatureHash, stack);
-        }
-
-        if (uncachedHashes.Count is 0)
-            return stacks;
-
-        // Several stacks can share a signature, so there can be more stacks than signatures.
-        var foundHits = new Dictionary<string, FindHit<Stack>>(StringComparer.Ordinal);
-        var results = await FindAsync(q => q.Project(projectId).FieldEquals(s => s.SignatureHash, uncachedHashes), o => o.SearchAfterPaging().PageLimit(uncachedHashes.Count));
-        do
-        {
-            foreach (var hit in results.Hits.Where(hit => hit.Document is not null))
-            {
-                if (stacks.TryAdd(hit.Document!.SignatureHash, hit.Document))
-                    foundHits.Add(GetStackSignatureCacheKey(hit.Document), hit);
-            }
-        } while (stacks.Count < signatureHashes.Count && await results.NextPageAsync());
-
-        // The search already has the answer, so a failed cache write must not fail the lookup.
-        try
-        {
-            var expiresIn = new CommandOptions<Stack>().GetExpiresIn();
-            if (foundHits.Count > 0)
-                await AddDocumentsToCacheWithKeyAsync(foundHits, expiresIn);
-
-            // Another process can create and cache a stack after the search, so only remember that it is missing when nothing is cached.
-            await Task.WhenAll(uncachedHashes.Where(hash => !stacks.ContainsKey(hash)).Select(hash =>
-                Cache.AddAsync<ICollection<FindHit<Stack>>>(GetStackSignatureCacheKey(projectId, hash), [], expiresIn)));
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Error caching stacks by signature: {Message}", ex.Message);
-        }
-
-        return stacks;
     }
 
     public Task<FindResults<Stack>> GetIdsByQueryAsync(RepositoryQueryDescriptor<Stack> query, CommandOptionsDescriptor<Stack>? options = null)

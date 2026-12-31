@@ -1,5 +1,4 @@
 using Exceptionless.Core;
-using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Jobs.WorkItemHandlers;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Models.BackgroundTasks;
@@ -8,11 +7,9 @@ using Exceptionless.Core.Pipeline;
 using Exceptionless.Core.Plugins.EventProcessor;
 using Exceptionless.Core.Repositories;
 using Exceptionless.Core.Utility;
-using Exceptionless.Core.Validation;
 using Exceptionless.Tests.Utility;
 using Foundatio.Jobs;
 using Foundatio.Repositories;
-using Foundatio.Repositories.Exceptions;
 using Foundatio.Repositories.Models;
 using Foundatio.Utility;
 using Foundatio.Xunit;
@@ -90,56 +87,7 @@ public class GenerateSampleEventsWorkItemHandlerTests(ITestOutputHelper output) 
         Assert.Equal(expectedTaskStatus is BackgroundTaskStatus.Completed, stored.CompletedUtc.HasValue);
     }
 
-    public static TheoryData<bool, bool, Exception?, bool> FailedEvents => new()
-    {
-        { true, false, new DocumentException("Elasticsearch is not available"), true },
-        { false, false, new DocumentException("Elasticsearch is not available"), true },
-        { true, true, new DocumentException("Elasticsearch is not available"), false },
-        { true, false, new MiniValidatorException(new Dictionary<string, string[]>()), false },
-        { true, false, null, false }
-    };
-
-    [Theory]
-    [MemberData(nameof(FailedEvents))]
-    public async Task HandleItemAsync_EventHasError_OnlyFailsWhenStorageErrorLosesEvent(bool projectScoped, bool isSaved, Exception? error, bool expectFailure)
-    {
-        // Arrange
-        var time = new FakeTimeProvider();
-        using var harness = new BackgroundTaskTestHarness(time, Log);
-        using var services = new ServiceCollection().BuildServiceProvider();
-        var organization = new Organization { Id = SampleDataService.TEST_ORG_ID };
-        var project = new Project { Id = SampleDataService.TEST_PROJECT_ID, OrganizationId = organization.Id };
-        var organizations = new Mock<IOrganizationRepository>();
-        organizations.Setup(repository => repository.GetByIdAsync(organization.Id, It.IsAny<ICommandOptions>()))
-            .ReturnsAsync(organization);
-        var projects = new Mock<IProjectRepository>();
-        projects.Setup(repository => repository.GetByIdAsync(project.Id, It.IsAny<ICommandOptions>()))
-            .ReturnsAsync(project);
-        projects.Setup(repository => repository.GetByOrganizationIdAsync(organization.Id, It.IsAny<CommandOptionsDescriptor<Project>>()))
-            .ReturnsAsync(new FindResults<Project>([new FindHit<Project>(project.Id, project, 0)], 1));
-        var pipeline = new RecordingEventPipeline(services, Log, () => { }, context =>
-        {
-            context.IsSaved = isSaved;
-            context.SetError("The event failed", error);
-        });
-        var handler = new GenerateSampleEventsWorkItemHandler(pipeline, organizations.Object, projects.Object, harness.LockProvider, time, Log);
-        var workItem = new GenerateSampleEventsWorkItem
-        {
-            OrganizationId = projectScoped ? organization.Id : null,
-            ProjectId = projectScoped ? project.Id : null,
-            EventCount = 1
-        };
-        var workItemContext = new WorkItemContext(workItem, "test-job", EmptyLock.Empty, TestCancellationToken, (_, _) => Task.CompletedTask);
-
-        // Act
-        var exception = await Record.ExceptionAsync(() => handler.HandleItemAsync(workItemContext));
-
-        // Assert
-        Assert.Equal(expectFailure ? error : null, exception?.InnerException);
-        Assert.Equal(expectFailure, exception is not null);
-    }
-
-    private sealed class RecordingEventPipeline(IServiceProvider services, ILoggerFactory loggerFactory, Action afterBatch, Action<EventContext>? setResult = null)
+    private sealed class RecordingEventPipeline(IServiceProvider services, ILoggerFactory loggerFactory, Action afterBatch)
         : EventPipeline(services, new AppOptions(), loggerFactory)
     {
         public int Processed { get; private set; }
@@ -147,9 +95,6 @@ public class GenerateSampleEventsWorkItemHandlerTests(ITestOutputHelper output) 
         public override Task<ICollection<EventContext>> RunAsync(ICollection<EventContext> contexts)
         {
             Processed += contexts.Count;
-            if (setResult is not null)
-                contexts.ForEach(setResult);
-
             afterBatch();
             return Task.FromResult(contexts);
         }

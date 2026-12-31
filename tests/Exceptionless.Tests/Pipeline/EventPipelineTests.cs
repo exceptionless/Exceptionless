@@ -24,7 +24,6 @@ using Foundatio.Lock;
 using Foundatio.Messaging;
 using Foundatio.Queues;
 using Foundatio.Repositories;
-using Foundatio.Repositories.Exceptions;
 using Foundatio.Repositories.Extensions;
 using Foundatio.Serializer;
 using Foundatio.Storage;
@@ -982,9 +981,6 @@ public sealed class EventPipelineTests : IntegrationTestsBase
         else
             await _stackRepository.RemoveAsync(deletedStack, o => o.ImmediateConsistency());
 
-        // Reading a soft deleted stack by its id caches it again.
-        await _stackRepository.GetByIdAsync(deletedStack.Id, o => o.Cache());
-
         // Act
         var firstContext = await _pipeline.RunAsync(CreateEvent(), organization, project);
         var secondContext = await _pipeline.RunAsync(CreateEvent(), organization, project);
@@ -1038,186 +1034,6 @@ public sealed class EventPipelineTests : IntegrationTestsBase
         Assert.NotNull(stack);
         Assert.Equal(Event.KnownTypes.Log, stack.Type);
         Assert.Empty(stack.Tags);
-    }
-
-    [Fact]
-    public async Task RunAsync_OneStackCannotBeCreated_OnlyFailsThatEvent()
-    {
-        // Arrange
-        var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
-        var project = _projectData.GenerateSampleProject();
-        PersistentEvent CreateEvent(string type, string source) => _eventData.GenerateEvent(organizationId: organization.Id, projectId: project.Id, occurrenceDate: TimeProvider.GetUtcNow(), generateTags: false, generateData: false, type: type, source: source);
-
-        // Act
-        var contexts = await _pipeline.RunAsync([
-            CreateEvent(Event.KnownTypes.Log, "first"),
-            CreateEvent(new string('a', 101), "invalid"),
-            CreateEvent(Event.KnownTypes.Log, "last")
-        ], organization, project);
-        await RefreshDataAsync();
-
-        // Assert
-        Assert.Equal([false, true, false], contexts.Select(c => c.HasError));
-        Assert.Equal([true, false, true], contexts.Select(c => c.IsProcessed && c.IsNew));
-        Assert.Equal(2, (await _stackRepository.CountAsync()).Total);
-        Assert.Equal(2, (await _eventRepository.CountAsync()).Total);
-    }
-
-    [Fact]
-    public async Task ProcessBatchAsync_FirstEventOfSignatureIsInvalid_CreatesStackForNextEvent()
-    {
-        // Arrange
-        var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
-        var project = _projectData.GenerateSampleProject();
-        var action = GetService<AssignToStackAction>();
-        var contexts = new[] { new string('a', 101), Event.KnownTypes.Log }
-            .Select(type => new EventContext(new PersistentEvent { Type = type, Source = "source", Date = TimeProvider.GetUtcNow() }, organization, project))
-            .ToList();
-        foreach (var context in contexts)
-            context.StackSignatureData.Add("ManualStackingKey", "shared");
-
-        // Act
-        await action.ProcessBatchAsync(contexts);
-
-        // Assert
-        Assert.Equal([true, false], contexts.Select(c => c.HasError));
-        Assert.True(contexts[1].IsNew);
-        Assert.False(String.IsNullOrEmpty(contexts[1].Event.StackId));
-    }
-
-    [Fact]
-    public async Task ProcessBatchAsync_StackIsLocked_WaitsOnceForAllItsEvents()
-    {
-        // Arrange
-        var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
-        var project = _projectData.GenerateSampleProject();
-        var lockProvider = new Mock<ILockProvider>();
-        var formatting = GetService<FormattingPluginManager>();
-        var publisher = GetService<IMessagePublisher>();
-        var options = GetService<AppOptions>();
-        var action = new AssignToStackAction(_stackRepository, formatting, publisher, options, lockProvider.Object, Log);
-        var contexts = Enumerable.Range(0, 3)
-            .Select(_ => _eventData.GenerateEvent(organizationId: organization.Id, projectId: project.Id, occurrenceDate: TimeProvider.GetUtcNow(), generateTags: false, generateData: false, type: Event.KnownTypes.Log, source: "locked"))
-            .Select(ev => new EventContext(ev, organization, project))
-            .ToList();
-
-        // Act
-        await action.ProcessBatchAsync(contexts);
-
-        // Assert
-        Assert.All(contexts, c => Assert.StartsWith("Unable to create new stack", c.ErrorMessage, StringComparison.Ordinal));
-        lockProvider.Verify(p => p.TryAcquireAsync(It.IsAny<string>(), It.IsAny<TimeSpan?>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()), Times.Exactly(2));
-    }
-
-    [Fact]
-    public async Task ProcessBatchAsync_LockReleaseIsMissed_AsksForLockAgain()
-    {
-        // Arrange
-        var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
-        var project = _projectData.GenerateSampleProject();
-        int attempts = 0;
-        var lockProvider = new Mock<ILockProvider>();
-        lockProvider.Setup(p => p.TryAcquireAsync(It.IsAny<string>(), It.IsAny<TimeSpan?>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
-            .Returns(async (string _, TimeSpan? _, bool _, CancellationToken cancellationToken) =>
-            {
-                if (Interlocked.Increment(ref attempts) > 1)
-                    return Mock.Of<ILock>();
-
-                // The lock is free, but this caller only finds out when it asks again.
-                await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
-                return null;
-            });
-        var formatting = GetService<FormattingPluginManager>();
-        var publisher = GetService<IMessagePublisher>();
-        var options = GetService<AppOptions>();
-        var action = new AssignToStackAction(_stackRepository, formatting, publisher, options, lockProvider.Object, Log);
-        var ev = _eventData.GenerateEvent(organizationId: organization.Id, projectId: project.Id, occurrenceDate: TimeProvider.GetUtcNow(), generateTags: false, generateData: false, type: Event.KnownTypes.Log, source: "missed-release");
-        var context = new EventContext(ev, organization, project);
-
-        // Act
-        await action.ProcessBatchAsync([context]);
-
-        // Assert
-        Assert.False(context.HasError, context.ErrorMessage);
-        Assert.True(context.IsNew);
-        Assert.Equal(2, attempts);
-    }
-
-    [Fact]
-    public async Task EventBatchProcessingAsync_SessionStackCannotBeSaved_ThrowsStorageError()
-    {
-        // Arrange
-        var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
-        var project = _projectData.GenerateSampleProject();
-        var context = new EventContext(GenerateEvent(TimeProvider.GetUtcNow(), sessionId: "stack-cannot-be-saved"), organization, project);
-        var sessionPlugin = GetService<SessionPlugin>();
-        var storageError = new DocumentException("Elasticsearch is not available");
-        using var handler = _stackRepository.DocumentsAdding.AddSyncHandler((_, _) => throw storageError);
-
-        // Act
-        var exception = await Record.ExceptionAsync(() => sessionPlugin.EventBatchProcessingAsync([context]));
-        await RefreshDataAsync();
-
-        // Assert
-        Assert.NotNull(exception);
-        Assert.Same(storageError, exception.InnerException);
-        Assert.Equal(0, (await _eventRepository.CountAsync()).Total);
-    }
-
-    [Fact]
-    public async Task ProcessBatchAsync_StacksCannotBeSaved_StopsCreatingStacks()
-    {
-        // Arrange
-        var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
-        var project = _projectData.GenerateSampleProject();
-        int attempts = 0;
-        var repository = new Mock<IStackRepository>();
-        repository.Setup(r => r.GetStacksBySignatureHashAsync(project.Id, It.IsAny<IReadOnlyCollection<string>>())).ReturnsAsync(new Dictionary<string, Stack>());
-        repository.Setup(r => r.AddAsync(It.IsAny<Stack>(), It.IsAny<CommandOptionsDescriptor<Stack>>())).Returns(async () =>
-        {
-            Interlocked.Increment(ref attempts);
-            await Task.Yield();
-            throw new DocumentException("Elasticsearch is not available");
-        });
-        var formatting = GetService<FormattingPluginManager>();
-        var publisher = GetService<IMessagePublisher>();
-        var options = GetService<AppOptions>();
-        var lockProvider = GetService<ILockProvider>();
-        var action = new AssignToStackAction(repository.Object, formatting, publisher, options, lockProvider, Log);
-        var contexts = Enumerable.Range(0, 40)
-            .Select(i => _eventData.GenerateEvent(organizationId: organization.Id, projectId: project.Id, occurrenceDate: TimeProvider.GetUtcNow(), generateTags: false, generateData: false, type: Event.KnownTypes.Log, source: $"source-{i}"))
-            .Select(ev => new EventContext(ev, organization, project))
-            .ToList();
-
-        // Act
-        await action.ProcessBatchAsync(contexts);
-
-        // Assert
-        Assert.All(contexts, c => Assert.IsType<DocumentException>(c.Exception));
-        Assert.InRange(attempts, 1, 20);
-    }
-
-    [Fact]
-    public async Task RunAsync_ConcurrentBatchesWithSameNewStacks_CreatesOneStackPerSignature()
-    {
-        // Arrange
-        var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
-        var project = _projectData.GenerateSampleProject();
-        var utcNow = TimeProvider.GetUtcNow();
-        var batches = Enumerable.Range(0, 4).Select(batch => Enumerable.Range(0, 15)
-            .Select(i => _eventData.GenerateEvent(organizationId: organization.Id, projectId: project.Id, occurrenceDate: utcNow, generateTags: false, generateData: false, type: Event.KnownTypes.Log, source: $"source-{(i + batch * 4) % 15}"))
-            .ToList()).ToList();
-
-        // Act
-        var results = await Task.WhenAll(batches.Select(events => _pipeline.RunAsync(events, organization, project)));
-        await RefreshDataAsync();
-
-        // Assert
-        var contexts = results.SelectMany(r => r).ToList();
-        Assert.All(contexts, c => Assert.False(c.HasError, c.ErrorMessage));
-        Assert.Equal(15, contexts.Count(c => c.IsNew));
-        Assert.All(contexts.GroupBy(c => c.Event.Source), g => Assert.Single(g.Select(c => c.Event.StackId).Distinct(StringComparer.Ordinal)));
-        Assert.Equal(15, (await _stackRepository.CountAsync()).Total);
     }
 
     [Fact]
@@ -1302,16 +1118,8 @@ public sealed class EventPipelineTests : IntegrationTestsBase
 
         int signatureReads = 0;
         var repository = new Mock<IStackRepository>(MockBehavior.Strict);
-        repository.Setup(r => r.GetStacksBySignatureHashAsync(project.Id, It.IsAny<IReadOnlyCollection<string>>())).Returns(() =>
-        {
-            signatureReads++;
-            return Task.FromResult<IReadOnlyDictionary<string, Stack>>(new Dictionary<string, Stack>());
-        });
         repository.Setup(r => r.GetStackBySignatureHashAsync(project.Id, signatureHash)).Returns(() =>
-        {
-            signatureReads++;
-            return _stackRepository.GetByIdAsync(stack.Id, o => o.Cache());
-        });
+            ++signatureReads == 1 ? Task.FromResult<Stack?>(null) : _stackRepository.GetByIdAsync(stack.Id, o => o.Cache()));
         repository.Setup(r => r.UpdateTagsAsync(It.IsAny<Stack>())).Returns((Stack updated) => _stackRepository.UpdateTagsAsync(updated));
 
         var formatting = GetService<FormattingPluginManager>();
@@ -1375,6 +1183,64 @@ public sealed class EventPipelineTests : IntegrationTestsBase
         var savedSecondStack = await _stackRepository.GetByIdAsync(secondStack.Id, o => o.Cache());
         Assert.Contains("first-tag", savedFirstStack!.Tags);
         Assert.Contains("second-tag", savedSecondStack!.Tags);
+    }
+
+    [Fact]
+    public async Task ProcessBatchAsync_StackIsLocked_WaitsOnceForAllItsEvents()
+    {
+        // Arrange
+        var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
+        var project = _projectData.GenerateSampleProject();
+        var lockProvider = new Mock<ILockProvider>();
+        var formatting = GetService<FormattingPluginManager>();
+        var publisher = GetService<IMessagePublisher>();
+        var options = GetService<AppOptions>();
+        var action = new AssignToStackAction(_stackRepository, formatting, publisher, options, lockProvider.Object, Log);
+        var contexts = Enumerable.Range(0, 3)
+            .Select(_ => _eventData.GenerateEvent(organizationId: organization.Id, projectId: project.Id, occurrenceDate: TimeProvider.GetUtcNow(), generateTags: false, generateData: false, type: Event.KnownTypes.Log, source: "locked"))
+            .Select(ev => new EventContext(ev, organization, project))
+            .ToList();
+
+        // Act
+        await action.ProcessBatchAsync(contexts);
+
+        // Assert
+        Assert.All(contexts, c => Assert.StartsWith("Unable to create new stack", c.ErrorMessage, StringComparison.Ordinal));
+        lockProvider.Verify(p => p.TryAcquireAsync(It.IsAny<string>(), It.IsAny<TimeSpan?>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()), Times.Exactly(2));
+    }
+
+    [Fact]
+    public async Task ProcessBatchAsync_LockReleaseIsMissed_AsksForLockAgain()
+    {
+        // Arrange
+        var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
+        var project = _projectData.GenerateSampleProject();
+        int attempts = 0;
+        var lockProvider = new Mock<ILockProvider>();
+        lockProvider.Setup(p => p.TryAcquireAsync(It.IsAny<string>(), It.IsAny<TimeSpan?>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
+            .Returns(async (string _, TimeSpan? _, bool _, CancellationToken cancellationToken) =>
+            {
+                if (Interlocked.Increment(ref attempts) > 1)
+                    return Mock.Of<ILock>();
+
+                // The lock is free, but this caller only finds out when it asks again.
+                await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+                return null;
+            });
+        var formatting = GetService<FormattingPluginManager>();
+        var publisher = GetService<IMessagePublisher>();
+        var options = GetService<AppOptions>();
+        var action = new AssignToStackAction(_stackRepository, formatting, publisher, options, lockProvider.Object, Log);
+        var ev = _eventData.GenerateEvent(organizationId: organization.Id, projectId: project.Id, occurrenceDate: TimeProvider.GetUtcNow(), generateTags: false, generateData: false, type: Event.KnownTypes.Log, source: "missed-release");
+        var context = new EventContext(ev, organization, project);
+
+        // Act
+        await action.ProcessBatchAsync([context]);
+
+        // Assert
+        Assert.False(context.HasError, context.ErrorMessage);
+        Assert.True(context.IsNew);
+        Assert.Equal(2, attempts);
     }
 
     [Fact]

@@ -732,16 +732,16 @@ public sealed class EnvironmentManagementPipelineTests : IntegrationTestsBase
         protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
         {
             object? result = targetMethod!.Invoke(Inner, args);
-            return String.Equals(targetMethod.Name, nameof(IStackRepository.GetStacksBySignatureHashAsync), StringComparison.Ordinal) ? LoadAsync((Task<IReadOnlyDictionary<string, Stack>>)result!) : result;
+            return String.Equals(targetMethod.Name, nameof(IStackRepository.GetStackBySignatureHashAsync), StringComparison.Ordinal) ? LoadAsync((Task<Stack?>)result!) : result;
         }
 
-        private async Task<IReadOnlyDictionary<string, Stack>> LoadAsync(Task<IReadOnlyDictionary<string, Stack>> load)
+        private async Task<Stack?> LoadAsync(Task<Stack?> load)
         {
-            var stacks = await load;
-            foreach (var stack in stacks.Values)
+            var stack = await load;
+            if (stack is not null)
                 await AfterLoaded(stack);
 
-            return stacks;
+            return stack;
         }
     }
 
