@@ -1264,6 +1264,28 @@ public sealed class UsageServiceTests : IntegrationTestsBase
     }
 
     [Fact]
+    public async Task SavePendingUsageAsync_MissingOrganization_SavesProjectUsage()
+    {
+        // Arrange
+        var project = await _projectRepository.AddAsync(new Project
+        {
+            Name = "Test",
+            OrganizationId = TestConstants.OrganizationId,
+            NextSummaryEndOfDayTicks = TimeProvider.GetUtcNow().UtcDateTime.Ticks
+        }, o => o.ImmediateConsistency().Cache());
+        await _usageService.IncrementTotalAsync(project.OrganizationId, project.Id, 10);
+        TimeProvider.Advance(TimeSpan.FromMinutes(5));
+
+        // Act
+        await _usageService.SavePendingUsageAsync();
+
+        // Assert
+        project = await _projectRepository.GetByIdAsync(project.Id);
+        Assert.NotNull(project);
+        Assert.Equal(10, Assert.Single(project.Usage).Total);
+    }
+
+    [Fact]
     public async Task SavePendingUsageAsync_AlreadySavedUsage_AddsToCurrentMonthOnly()
     {
         // Arrange

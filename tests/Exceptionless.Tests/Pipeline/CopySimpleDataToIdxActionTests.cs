@@ -29,4 +29,44 @@ public sealed class CopySimpleDataToIdxActionTests(ITestOutputHelper output) : T
         // Assert
         Assert.Equal(expectedFields, context.Event.Idx?.Keys.Order());
     }
+
+    [Fact]
+    public async Task ProcessAsync_WithoutDataOnPaidPlan_IndexesNothing()
+    {
+        // Arrange
+        var context = CreatePaidPlanContext(null);
+        var action = new CopySimpleDataToIdxAction(new AppOptions { DisabledPipelineActions = [] }, Log);
+
+        // Act
+        await action.ProcessAsync(context);
+
+        // Assert
+        Assert.Null(context.Event.Idx);
+    }
+
+    [Theory]
+    [InlineData(20, 0)]
+    [InlineData(21, 1)]
+    public async Task ProcessAsync_WithManyFields_WarnsOnlyAboveTwentyFields(int fieldCount, int expectedWarnings)
+    {
+        // Arrange
+        var data = new DataDictionary(Enumerable.Range(1, fieldCount).Select(i => new KeyValuePair<string, object?>($"field{i}", "value")));
+        var context = CreatePaidPlanContext(data);
+        var action = new CopySimpleDataToIdxAction(new AppOptions { DisabledPipelineActions = [] }, Log);
+
+        // Act
+        await action.ProcessAsync(context);
+
+        // Assert
+        Assert.Equal(fieldCount, context.Event.Idx?.Count);
+        Assert.Equal(expectedWarnings, Log.LogEntries.Count(entry => entry.LogLevel is LogLevel.Warning && entry.Message.Contains($"{fieldCount} indexed fields", StringComparison.Ordinal)));
+    }
+
+    private static EventContext CreatePaidPlanContext(DataDictionary? data)
+    {
+        return new EventContext(
+            new PersistentEvent { Data = data },
+            new Organization { Id = TestConstants.OrganizationId, HasPremiumFeatures = true },
+            new Project { Id = TestConstants.ProjectId });
+    }
 }
