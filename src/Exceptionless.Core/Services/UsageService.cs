@@ -83,7 +83,7 @@ public class UsageService : IAssistantUsageRecorder
         var lastUsageSave = utcNow.Subtract(_bucketSize * 5).Floor(_bucketSize);
 
         // last usage save is the last time we processed usage
-        var lastUsageSaveCache = await _cache.GetAsync<DateTime>("usage:last-organization-save");
+        var lastUsageSaveCache = await _cache.GetAsync<DateTime>(GetLastOrganizationSaveCacheKey());
         if (lastUsageSaveCache.HasValue)
             lastUsageSave = lastUsageSaveCache.Value.Add(_bucketSize);
 
@@ -276,7 +276,7 @@ public class UsageService : IAssistantUsageRecorder
                 await _cache.RemoveAsync(GetOrganizationSetKey(bucketUtc));
             }
 
-            await _cache.SetAsync("usage:last-organization-save", bucketUtc, TimeSpan.FromHours(8));
+            await _cache.SetAsync(GetLastOrganizationSaveCacheKey(), bucketUtc, TimeSpan.FromHours(8));
 
             bucketUtc = bucketUtc.Add(_bucketSize);
             organizationIdsValue = await _cache.GetListAsync<string>(GetOrganizationSetKey(bucketUtc));
@@ -289,7 +289,7 @@ public class UsageService : IAssistantUsageRecorder
         var lastUsageSave = utcNow.Subtract(_bucketSize * 5).Floor(_bucketSize);
 
         // last usage save is the last time we processed usage
-        var lastUsageSaveCache = await _cache.GetAsync<DateTime>("usage:last-project-save");
+        var lastUsageSaveCache = await _cache.GetAsync<DateTime>(GetLastProjectSaveCacheKey());
         if (lastUsageSaveCache.HasValue)
             lastUsageSave = lastUsageSaveCache.Value.Add(_bucketSize);
 
@@ -365,7 +365,7 @@ public class UsageService : IAssistantUsageRecorder
                 }
             }
 
-            await _cache.SetAsync("usage:last-project-save", bucketUtc, TimeSpan.FromHours(8));
+            await _cache.SetAsync(GetLastProjectSaveCacheKey(), bucketUtc, TimeSpan.FromHours(8));
 
             bucketUtc = bucketUtc.Add(_bucketSize);
             projectIdsValue = await _cache.GetListAsync<string>(GetProjectSetKey(bucketUtc));
@@ -474,7 +474,7 @@ public class UsageService : IAssistantUsageRecorder
     public async Task<IReadOnlyDictionary<string, UsageInfoResponse>> GetOrganizationUsageAsync(IReadOnlyCollection<string> organizationIds)
     {
         // Read the last save before the organizations. Otherwise a save in between would be missing from both the saved and the pending usage.
-        var lastUsageSaveCache = await _cache.GetAsync<DateTime>("usage:last-organization-save");
+        var lastUsageSaveCache = await _cache.GetAsync<DateTime>(GetLastOrganizationSaveCacheKey());
         var organizations = await _organizationRepository.GetByIdsAsync(organizationIds.ToArray(), o => o.Cache());
         var usages = await Task.WhenAll(organizations.Select(async organization =>
             (organization.Id, Usage: await AddPendingUsageAsync(organization.GetCurrentUsage(_timeProvider), organization.GetCurrentHourlyUsage(_timeProvider), lastUsageSaveCache, organization.Id))));
@@ -489,7 +489,7 @@ public class UsageService : IAssistantUsageRecorder
     public async Task<IReadOnlyDictionary<string, UsageInfoResponse>> GetProjectUsageAsync(IReadOnlyCollection<string> projectIds)
     {
         // Read the last save before the projects, for the same reason as for organizations.
-        var lastUsageSaveCache = await _cache.GetAsync<DateTime>("usage:last-project-save");
+        var lastUsageSaveCache = await _cache.GetAsync<DateTime>(GetLastProjectSaveCacheKey());
         var projects = await _projectRepository.GetByIdsAsync(projectIds.ToArray(), o => o.Cache());
         var usages = await Task.WhenAll(projects.Select(async project =>
             (project.Id, Usage: await AddPendingUsageAsync(project.GetCurrentUsage(_timeProvider), project.GetCurrentHourlyUsage(_timeProvider), lastUsageSaveCache, project.OrganizationId, project.Id))));
@@ -825,6 +825,16 @@ public class UsageService : IAssistantUsageRecorder
 
         // allow boosting to 10x the max / bucket if the events were divided evenly
         return (int)Math.Ceiling((maxEventsPerMonth / bucketsLeftInMonth) * 10);
+    }
+
+    private static string GetLastOrganizationSaveCacheKey()
+    {
+        return "usage:last-organization-save";
+    }
+
+    private static string GetLastProjectSaveCacheKey()
+    {
+        return "usage:last-project-save";
     }
 
     private string GetTotalCacheKey(DateTime utcTime, string organizationId, string? projectId = null)
