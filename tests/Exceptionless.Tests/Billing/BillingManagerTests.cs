@@ -1,5 +1,6 @@
 using Exceptionless.Core.Billing;
 using Exceptionless.Core.Configuration;
+using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Models;
 using Exceptionless.Tests.Utility;
 using Xunit;
@@ -134,6 +135,26 @@ public class BillingManagerTests : TestWithServices
 
         // Assert
         Assert.Equal([(2, 20_000), (3, marchLimit), (4, aprilLimit), (5, mayLimit), (6, 3_000)], GetRecordedLimits(organization));
+    }
+
+    [Fact]
+    public void RecordMonthsWithoutUsage_BonusEndsLaterThisMonth_KeepsBonusInLimit()
+    {
+        // Arrange
+        TimeProvider.SetUtcNow(new DateTime(2026, 6, 15, 0, 0, 0, DateTimeKind.Utc));
+        var organization = new Organization
+        {
+            MaxEventsPerMonth = 15_000,
+            BonusEventsPerMonth = 5_000,
+            BonusExpiration = new DateTime(2026, 6, 20, 0, 0, 0, DateTimeKind.Utc),
+            Usage = [new UsageInfo { Date = new DateTime(2026, 6, 1, 0, 0, 0, DateTimeKind.Utc), Limit = 20_000 }]
+        };
+
+        // Act
+        organization.RecordMonthsWithoutUsage(TimeProvider);
+
+        // Assert
+        Assert.Equal([(6, 20_000)], GetRecordedLimits(organization));
     }
 
     [Fact]
