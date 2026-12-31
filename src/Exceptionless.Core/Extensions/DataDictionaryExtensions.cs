@@ -82,9 +82,7 @@ public static class DataDictionaryExtensions
             try
             {
                 object? normalizedDictionary = NormalizeValueForType(dictionary, typeof(T));
-                string? dictJson = serializer.SerializeToString(normalizedDictionary);
-                if (dictJson is not null)
-                    return serializer.Deserialize<T>(dictJson);
+                return serializer.Deserialize<T>(serializer.SerializeToBytes(normalizedDictionary));
             }
             catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException)
             {
@@ -98,9 +96,7 @@ public static class DataDictionaryExtensions
             try
             {
                 object? normalizedList = NormalizeValueForType(list, typeof(T));
-                string? listJson = serializer.SerializeToString(normalizedList);
-                if (listJson is not null)
-                    return serializer.Deserialize<T>(listJson);
+                return serializer.Deserialize<T>(serializer.SerializeToBytes(normalizedList));
             }
             catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException)
             {
@@ -171,8 +167,7 @@ public static class DataDictionaryExtensions
         if (propertyMap.Count == 0)
             return dictionary;
 
-        var normalized = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
-        var currentFormatKeys = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+        var normalized = new Dictionary<string, object?>(dictionary.Count, StringComparer.OrdinalIgnoreCase);
 
         foreach ((string key, object? value) in dictionary)
         {
@@ -182,14 +177,12 @@ public static class DataDictionaryExtensions
                 continue;
             }
 
-            object? normalizedValue = NormalizeValueForType(value, property.PropertyType);
-            bool isCurrentFormatKey = String.Equals(key, property.JsonName, StringComparison.OrdinalIgnoreCase);
-
-            if (normalized.TryGetValue(property.JsonName, out _) && currentFormatKeys.TryGetValue(property.JsonName, out bool existingIsCurrentFormatKey) && existingIsCurrentFormatKey && !isCurrentFormatKey)
+            // The current name wins when the data has both.
+            bool isLegacyName = !String.Equals(key, property.JsonName, StringComparison.OrdinalIgnoreCase);
+            if (isLegacyName && dictionary.Keys.Contains(property.JsonName, StringComparer.OrdinalIgnoreCase))
                 continue;
 
-            normalized[property.JsonName] = normalizedValue;
-            currentFormatKeys[property.JsonName] = isCurrentFormatKey;
+            normalized[property.JsonName] = NormalizeValueForType(value, property.PropertyType);
         }
 
         return normalized;
