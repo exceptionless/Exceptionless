@@ -104,7 +104,7 @@ describe('deleting the open saved view', () => {
         expect(screen.getByLabelText('User column')).toHaveTextContent('Visible');
     });
 
-    it('opens the view again when the delete fails', async () => {
+    it('opens the view again with the changed filters when the delete fails', async () => {
         // Arrange
         await openView('/event/errors', '/event');
         mocks.deleteJSON.mockRejectedValueOnce(new Error('delete failed'));
@@ -115,6 +115,7 @@ describe('deleting the open saved view', () => {
         // Assert
         await vi.waitFor(() => expect(mocks.toast.error).toHaveBeenCalledExactlyOnceWith('Failed to delete view. Please try again.'));
         expect(shallowRouting.goto).toHaveBeenLastCalledWith('/event/errors');
+        expect(JSON.parse(screen.getByLabelText('Query parameters').textContent ?? '')).toEqual({ filter: 'level:error', saved: null });
         await vi.waitFor(() => expect(screen.getByLabelText('Open view')).toHaveTextContent('Errors'));
     });
 

@@ -197,18 +197,39 @@ public partial class EventEndpointTests : IntegrationTestsBase
     }
 
     [Fact]
-    public async Task GetAll_WithParentReferenceFilterOnFreePlan_ReturnsOnlyAccessibleChildrenWithinRetention()
+    public async Task GetAll_WithParentReferenceFilterOnPaidPlan_ReturnsOnlyAccessibleChildren()
     {
         // Arrange
         string parentId = Guid.NewGuid().ToString();
         await CreateDataAsync(d =>
         {
-            d.Event().FreeProject().Reference("parent", parentId).Message("child");
-            d.Event().FreeProject().Reference("parent", Guid.NewGuid().ToString()).Message("child of another parent");
-            d.Event().FreeProject().Reference("session", parentId).Message("other reference type");
-            d.Event().FreeProject().Reference("parent", parentId).Message("expired child").Date(TimeProvider.GetUtcNow().AddDays(-10));
-            d.Event().TestProject().Reference("parent", parentId).Message("child in another organization");
+            d.Event().TestProject().Reference("parent", parentId).Message("child");
+            d.Event().TestProject().Reference("parent", Guid.NewGuid().ToString()).Message("child of another parent");
+            d.Event().TestProject().Reference("session", parentId).Message("other reference type");
+            d.Event().FreeProject().Reference("parent", parentId).Message("child in another organization");
         });
+        await RefreshDataAsync();
+
+        // Act
+        var events = await SendRequestAsAsync<IReadOnlyCollection<PersistentEvent>>(r => r
+            .AsTestOrganizationUser()
+            .AppendPath("events")
+            .QueryString("filter", $"ref.parent:\"{parentId}\"")
+            .StatusCodeShouldBeOk()
+        );
+
+        // Assert
+        Assert.NotNull(events);
+        var ev = Assert.Single(events);
+        Assert.Equal("child", ev.Message);
+    }
+
+    [Fact]
+    public async Task GetAll_WithParentReferenceFilterOnFreePlan_ReturnsChildren()
+    {
+        // Arrange
+        string parentId = Guid.NewGuid().ToString();
+        await CreateDataAsync(d => d.Event().FreeProject().Reference("parent", parentId).Message("child"));
         await RefreshDataAsync();
 
         // Act

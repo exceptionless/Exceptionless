@@ -144,6 +144,28 @@ public sealed class PersistentEventQueryValidatorTests : TestWithServices
     }
 
     [Theory]
+    [InlineData("cardinality:source cardinality:tags cardinality:type", null)]
+    [InlineData("cardinality:source cardinality:tags cardinality:type cardinality:level", "Cardinality aggregation count exceeded")]
+    [InlineData("terms:source terms:tags terms:type", null)]
+    [InlineData("terms:source terms:tags terms:type terms:level", "Terms aggregation count exceeded")]
+    [InlineData("min:date max:date min:value max:value avg:value sum:value min:count max:count avg:count sum:count", null)]
+    [InlineData("min:date max:date min:value max:value avg:value sum:value min:count max:count avg:count sum:count cardinality:type", "Aggregation count exceeded")]
+    [InlineData("date:(date date:(date date:(date date:(date date:(date avg:value)))))", null)]
+    [InlineData("date:(date date:(date date:(date date:(date date:(date date:(date avg:value))))))", "Aggregation max depth exceeded")]
+    public async Task ValidateAggregationsAsync_WithAggregationLimits_RejectsOnlyAboveTheLimit(string aggregations, string? expectedMessage)
+    {
+        // Arrange
+        bool isValid = expectedMessage is null;
+
+        // Act
+        var result = await _validator.ValidateAggregationsAsync(aggregations);
+
+        // Assert
+        Assert.Equal(isValid, result.IsValid);
+        Assert.Equal(expectedMessage, result.Message);
+    }
+
+    [Theory]
     [InlineData("*timeout*", false)]
     [InlineData("message:*timeout", false)]
     [InlineData("type:error (?imeout)", false)]

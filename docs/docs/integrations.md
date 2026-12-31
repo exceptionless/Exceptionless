@@ -34,7 +34,7 @@ Zapier zaps. They're set up per project. Open the project's settings and click t
 
 Slack notifications, webhooks, and Zapier need a paid plan or an active [free trial](/docs/organizations/#free-trial).
 On the Free plan, adding a webhook asks you to upgrade, Zapier can't connect, and a connected Slack channel gets no
-messages.
+messages. If you downgrade, Slack stays connected with its switches disabled, and messages resume when you upgrade.
 
 ## Slack
 
