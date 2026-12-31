@@ -356,6 +356,7 @@ public sealed class AssistantQualityEvaluationTests : IntegrationTestsBase
             // Occurrences come from count_events limited to this stack, since event documents can stand for several.
             Assert.All(GetToolArguments(turn, "count_events", "filter"), filter => Assert.Contains($"stack:{_checkoutStack.Id}", filter));
         }
+
         if (name == "stack_all_time")
             Assert.Matches(@"\b(2|two) (times|occurrences)\b", turn.Text);
 

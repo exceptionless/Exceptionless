@@ -1,9 +1,10 @@
 import { type ColumnDef, type ColumnVisibilityState, renderComponent, type StockFeatures } from '@tanstack/svelte-table';
 
+import type { ColumnFormats } from '#features/saved-views/column-settings.ts';
 import type { StackStatus } from '#features/stacks/models.ts';
 
+import { getDateColumnOptions } from '#comp/data-table/date-column.ts';
 import NumberFormatter from '#comp/formatters/number.svelte';
-import TimeAgo from '#comp/formatters/time-ago.svelte';
 import { Checkbox } from '#comp/ui/checkbox/index.ts';
 import { nameof } from '#lib/utils.ts';
 
@@ -42,6 +43,7 @@ export type StackSortMode = Extract<GetEventsMode, 'stack_frequent' | 'stack_rec
 export function getColumns<TSummaryModel extends SummaryModel<SummaryTemplateKeys>>(
     mode: GetEventsMode = 'summary',
     options?: {
+        columnFormats?: ColumnFormats;
         onEnvironmentClick?: (environment: string) => Promise<void> | void;
         onStackSort?: (mode: StackSortMode) => void;
         onTagClick?: (tag: string) => Promise<void> | void;
@@ -136,19 +138,12 @@ export function getColumns<TSummaryModel extends SummaryModel<SummaryTemplateKey
                 size: 112
             },
             {
+                ...getDateColumnOptions(options?.columnFormats?.date),
                 accessorKey: nameof<EventSummaryModel<SummaryTemplateKeys>>('date'),
-                cell: (prop) =>
-                    renderComponent(TimeAgo, {
-                        value: prop.getValue<string>()
-                    }),
                 header: 'Date',
                 id: 'date',
                 maxSize: 480,
-                meta: {
-                    class: 'w-36'
-                },
-                minSize: 96,
-                size: 144
+                minSize: 96
             },
             {
                 accessorKey: nameof<EventSummaryModel<SummaryTemplateKeys>>('tags'),
@@ -347,27 +342,17 @@ export function getColumns<TSummaryModel extends SummaryModel<SummaryTemplateKey
                 size: 96
             },
             {
+                ...getDateColumnOptions(options?.columnFormats?.first),
                 accessorKey: nameof<StackSummaryModel<SummaryTemplateKeys>>('first_occurrence'),
-                cell: (prop) =>
-                    renderComponent(TimeAgo, {
-                        value: prop.getValue<string>()
-                    }),
                 enableSorting: false,
                 header: 'First',
                 id: 'first',
                 maxSize: 480,
-                meta: {
-                    class: 'w-36'
-                },
-                minSize: 96,
-                size: 144
+                minSize: 96
             },
             {
+                ...getDateColumnOptions(options?.columnFormats?.last),
                 accessorKey: nameof<StackSummaryModel<SummaryTemplateKeys>>('last_occurrence'),
-                cell: (prop) =>
-                    renderComponent(TimeAgo, {
-                        value: prop.getValue<string>()
-                    }),
                 enableSorting: false,
                 header: () =>
                     renderComponent(StackSortHeader, {
@@ -377,11 +362,7 @@ export function getColumns<TSummaryModel extends SummaryModel<SummaryTemplateKey
                     }),
                 id: 'last',
                 maxSize: 480,
-                meta: {
-                    class: 'w-36'
-                },
-                minSize: 96,
-                size: 144
+                minSize: 96
             }
         );
     }

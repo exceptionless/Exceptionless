@@ -4,6 +4,48 @@ Real-time error monitoring platform on .NET 11, Aspire, and Svelte 5. Keep chang
 
 This file is root-scope agent guidance. When working in a subtree, read any nested `AGENTS.md` there too. Prefer nearby repo skills for detailed backend, frontend, testing, repository, and dogfood workflows.
 
+## Pull Request Bar
+
+Meet the scope, approach, and proof points before you mark a PR ready for review. Keep it a draft until then.
+
+**Scope**
+
+- Solve one problem. Remove every change that the problem does not need.
+- Aim for under 200 changed lines, not counting generated files. Agree on a plan with a maintainer before you write more than 500.
+- Record unrelated finds in an issue or in a list for a maintainer. Do not add them to the PR, and do not open more PRs for them. Report a security problem to a maintainer in private, never in a public issue or PR.
+- Do not add a public API, a setting, or a behavior change that goes beyond the agreed problem. Name each one in the description.
+- Fetch first, then start the branch from `origin/main`. A stacked or follow-up PR starts from its parent PR's branch instead. Stack at most two PRs, and state the merge order.
+
+**Approach**
+
+- Fix the root cause. Compare the real options from first principles, and say in a sentence or two why this one is best.
+- Search for an existing helper, base class, repository method, cache pattern, or UI component before you write one.
+- Write the simplest code that is idiomatic and matches the code around it.
+- Fail early on bad input or configuration, with a message that says how to fix it.
+
+**Proof**
+
+- Prove what you claim. Do not assume how a library, cache, index, or existing method behaves, and do not repeat a claim from a comment, a doc, or another agent as fact. Trace it in the source of the version we use, and confirm it with a real run. State what you did not check.
+- When you say that code is needed, remove it and show what breaks. If nothing breaks, leave it out.
+- For a bug fix, add a test that fails on the PR's base branch and passes with the fix.
+- Before you change behavior that has no tests, cover it with tests on `main` in a separate PR. The change then shows which results differ.
+- For a performance change, give the numbers from before and after. For a visible change, use it in the running app and add a screenshot.
+- All checks pass, and the branch has no conflicts with its base.
+
+**Review**
+
+- Before each push, check every added line against this file and the skills for the changed code. Most repeated review comments are about rules that are already written here.
+- Ask a reviewer or a fresh agent session that did not write the code to check the diff against this list.
+- Apply each review comment to the whole PR and to related PRs. Then answer it in a sentence.
+- When a review comment could apply to other code, find out why it was missed. Add or fix the rule in this file, the skill, or the agent that should have caught it, unless an open PR already does.
+
+**Working with people**
+
+- Start an agent's GitHub reply with `[AGENT]`. Check every claim first. Be kind, give the reason, say that it is an agent reply, and invite the reader to push back.
+- Never push to another person's branch. Leave an inline review comment, or open a small follow-up PR against it.
+- Agents ask the person they work for before they say no to a PR or an issue, reply to a user, or merge.
+- When you ask a question, say what happens today, what each answer changes, and which answer you suggest and why.
+
 ## Start Here
 
 - Start Aspire only when local runtime verification, generated runtime contracts, browser/E2E testing, or service-dependent API testing needs it. The AppHost starts local infrastructure and apps.
@@ -70,6 +112,7 @@ tests/                         # C# tests and HTTP samples
 - For bug reports, work on reproducing the reported behavior locally before attempting a fix. If reproduction is blocked, document the exact blocker and get confirmation before moving from diagnosis to implementation.
 - Use `npm ci` (not `npm install`)
 - Never commit secrets — use environment variables
+- **Customer data:** Never put customer data or anything copied from production in code, tests, fixtures, documentation, commits, pull requests, issues, or comments. This includes names of customers, organizations, projects, and users, email and IP addresses, IDs, API keys, URLs, event content, and links to production traces or logs. Use synthetic examples instead, such as `Acme` and `user@example.com`. Report production measurements only as anonymous totals, percentages, and timings. Treat a violation as a BLOCKER in reviews.
 - NuGet feeds are in `NuGet.Config` — don't add sources
 - Prefer additive documentation updates — don't replace strategic docs wholesale, extend them
 - **Backwards compatibility:** Never break existing public APIs, WebSocket message formats, config keys, or exported library interfaces without explicit user approval. Call out any breaking change as a BLOCKER in reviews.
@@ -79,8 +122,13 @@ tests/                         # C# tests and HTTP samples
 - **HTTP examples:** `.http` files are curated requests for trying things manually or showing users how to use the API. Add or change an example only when it serves one of those purposes. API changes do not require `.http` updates. Keep these files concise; automated tests own regression coverage, assertions, and edge cases.
 - **Elasticsearch requests:** Call `_logger.LogRequest(response)` after every direct Elasticsearch client request.
 - **UTC names:** End the names of UTC dates with `Utc`, such as `CreatedUtc`, `snoozeUntilUtc`, or `oldestUtc`, including in tests. The current time is the exception: name it `utcNow`. Do not rename existing names that start with `Utc`, such as `UtcStart` and `UtcEnd`.
+- **Dates:** In C#, use `Exceptionless.DateTimeExtensions` for date comparisons and date math, such as `IsAfter`, `IsBeforeOrEqual`, `StartOfMonth`, `Floor`, or `SubtractDays`, instead of operators or your own calculation. Keep inclusive limits inclusive. Check the lines you added before committing, and treat a new one that skips the helpers as a BLOCKER in reviews.
+- **Cache keys:** Build each cache key in one method of the class that owns the entry, and name the local variable `cacheKey`. Put the owner first and go from the widest to the narrowest part, such as `Organization:{id}:Project:{id}:{kind}:{value}` or `Project:{id}:{kind}:{value}`, so `RemoveByPrefixAsync` can remove everything below one level. Tests get the key from that method (make it `internal`) instead of building it.
 - **Abbreviations:** Never abbreviate `Organization` as `org` in code (variable names, parameters, method names, or comments). Always spell out `organization`.
+- **Resolved services:** In C#, always store the result of `GetService<T>()` or `GetRequiredService<T>()` in a named variable or a readonly field before using it, including in tests. Never call a method or read a property directly on the call, such as `await GetService<IEventRepository>().AddAsync(...)`, and never pass the call inline as an argument. Check the lines you added before committing, and treat a new one as a BLOCKER in reviews.
 - **String comparisons:** In C#, never compare strings with `==` or `!=`, including in tests and LINQ lambdas. Use `String.Equals(a, b, StringComparison.Ordinal)`, or `OrdinalIgnoreCase` when case should not matter, and negate it for inequality. Use `is null`, `String.IsNullOrEmpty`, or a constant pattern where they fit. Check the lines you added before committing, and treat a new `==` string comparison as a BLOCKER in reviews.
+- **Immutability:** In C#, always prefer immutable or read-only types in new code. Take and return `IReadOnlyCollection<T>`, `IReadOnlyList<T>`, or `IReadOnlyDictionary<TKey, TValue>` unless the code must change the collection. Pass a plain `.ToList()` to these types, because `.AsReadOnly()` only adds an allocation. Prefer `readonly` fields and `init` properties. Do not rewrite existing signatures only for this.
+- **Performance:** The best work is work you do not do. First ask if the query, cache call, loop, or allocation is needed at all, and remove it if not. Then keep what is left cheap: when you know with high confidence how many items a collection will hold, give it that capacity so it does not resize. Do not guess a size. Keep the code simple, and measure before you make it more complex for speed.
 - **No ignore comments:** Never add a comment that silences a compiler, type checker, linter, or analyzer, such as `svelte-ignore`, `@ts-ignore`, `@ts-expect-error`, `eslint-disable`, or `#pragma warning disable`. This includes tests. Fix the code the warning points to. Treat a new one as a BLOCKER in reviews.
 - **Fix what you cause or block:** Fix regressions caused by the change and failures that block its verification. Report unrelated pre-existing issues with evidence; do not expand scope without approval.
 
@@ -92,10 +140,13 @@ tests/                         # C# tests and HTTP samples
 ## Pull Requests
 
 - Fill out `.github/pull_request_template.md` when creating a PR.
+- Add labels when you create a PR, such as `bug`, `enhancement`, `performance`, `coverage`, `documentation`, or `dependencies`. Use the labels the repository already has. Only add `dev-preview` when asked, because it deploys the PR.
 - Write descriptions for a human skimming them. Aim for 150–400 words. Open with one sentence on what the PR does. Use tables for settings or options, a mermaid diagram for flows or decision logic, short bullets instead of paragraphs, and a code sample when the PR adds API surface.
+- Use short sentences, common words, and one idea per sentence, in the spirit of ASD-STE100 (Simplified Technical English). Put deep technical detail in a collapsed `<details>` block.
 - Leave out file lists, implementation narration, test inventories, and per-review-round history. After review rounds, rewrite the description to match the current state instead of appending to it.
-- Use `feature/` for feature branch names and `issue/` for bug fix or issue branch names; keep PR titles neutral and project-facing, and do not add tool or automation branding unless the user explicitly asks for it.
-- Before creating a PR branch, fetch the default branch and branch from `origin/main` (or the repository default), never from a detached or unknown worktree `HEAD`. Before pushing a long-running change, fetch again and rebase if the base branch moved.
+- Use `feature/` for feature branch names and `issue/` for bug fix or issue branch names; keep PR titles neutral and project-facing, and do not add tool or automation branding, session links, or AI co-author lines to commits or PRs unless the user explicitly asks for it.
+- Follow the branch rule in the [Pull Request Bar](#pull-request-bar), and never branch from a detached or unknown worktree `HEAD`. Before pushing a long-running change, fetch again and rebase if the base branch moved.
+- Each push to a PR starts a build and cancels the one before it. Finish and test your commits locally, then push them together.
 - Keep descriptions concise: what changed, why, affected APIs/behaviors, verification, and breaking changes.
 - In isolated worktrees, Git metadata and GitHub network checks may be unavailable. Retry from an environment with normal repository and network access before declaring credentials or the repository blocked.
 

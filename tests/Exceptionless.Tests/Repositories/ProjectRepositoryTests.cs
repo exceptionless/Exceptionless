@@ -7,6 +7,7 @@ using Exceptionless.Tests.Utility;
 using Foundatio.Caching;
 using Foundatio.Repositories;
 using Foundatio.Repositories.Models;
+using Foundatio.Repositories.Utility;
 using Foundatio.Serializer;
 using Xunit;
 
@@ -121,6 +122,40 @@ public sealed class ProjectRepositoryTests : IntegrationTestsBase
     }
 
     [Fact]
+    public async Task GetCountsByOrganizationIdsAsync_ManyOrganizations_ReturnsCountOfEach()
+    {
+        // Arrange
+        // An aggregation returns 10 groups by default, so use more organizations than that.
+        string[] organizationIds = Enumerable.Range(0, 11).Select(_ => ObjectId.GenerateNewId().ToString()).ToArray();
+        string organizationIdWithoutProjects = ObjectId.GenerateNewId().ToString();
+        string otherOrganizationId = ObjectId.GenerateNewId().ToString();
+        await _repository.AddAsync(
+            organizationIds.Append(organizationIds[0]).Append(otherOrganizationId)
+                .Select(id => _projectData.GenerateProject(generateId: true, organizationId: id))
+                .ToList(),
+            o => o.ImmediateConsistency());
+
+        // Act
+        var counts = await _repository.GetCountsByOrganizationIdsAsync([.. organizationIds, organizationIdWithoutProjects]);
+
+        // Assert
+        Assert.Equal(organizationIds.ToDictionary(id => id, id => String.Equals(id, organizationIds[0], StringComparison.Ordinal) ? 2L : 1L), counts);
+    }
+
+    [Fact]
+    public async Task GetCountsByOrganizationIdsAsync_NoOrganizations_ReturnsEmpty()
+    {
+        // Arrange
+        await _repository.AddAsync(_projectData.GenerateSampleProject(), o => o.ImmediateConsistency());
+
+        // Act
+        var counts = await _repository.GetCountsByOrganizationIdsAsync([]);
+
+        // Assert
+        Assert.Empty(counts);
+    }
+
+    [Fact]
     public async Task GetByFilterAsyncAsync()
     {
         var organizations = _organizationData.GenerateSampleOrganizations(GetService<BillingManager>(), GetService<BillingPlans>());
@@ -152,6 +187,21 @@ public sealed class ProjectRepositoryTests : IntegrationTestsBase
         Assert.NotNull(results);
         Assert.Single(results.Documents);
         await _repository.RemoveAllAsync(o => o.Notifications(false));
+    }
+
+    [Fact]
+    public async Task GetConfigAsync_DeletedProjectIsNotCached_ReturnsNull()
+    {
+        // Arrange
+        var project = await _repository.AddAsync(_projectData.GenerateSampleProject(), o => o.ImmediateConsistency());
+        project.IsDeleted = true;
+        await _repository.SaveAsync(project, o => o.ImmediateConsistency());
+
+        // Act
+        var config = await _repository.GetConfigAsync(project.Id);
+
+        // Assert
+        Assert.Null(config);
     }
 
     [Fact]
@@ -187,6 +237,23 @@ public sealed class ProjectRepositoryTests : IntegrationTestsBase
         Assert.Equal(project.Name, cachedDoc.Document.Name);
         var actualCacheToken = actual.GetSlackToken(_serializer);
         Assert.Equal(token.AccessToken, actualCacheToken?.AccessToken);
+    }
+
+    [Fact]
+    public async Task GetConfigAsync_DeletedProjectWasReadById_ReturnsNull()
+    {
+        // Arrange
+        var project = await _repository.AddAsync(_projectData.GenerateSampleProject(), o => o.ImmediateConsistency());
+        project.IsDeleted = true;
+        await _repository.SaveAsync(project, o => o.ImmediateConsistency());
+        var deletedProject = await _repository.GetByIdAsync(project.Id, o => o.Cache());
+
+        // Act
+        var config = await _repository.GetConfigAsync(project.Id);
+
+        // Assert
+        Assert.Null(deletedProject);
+        Assert.Null(config);
     }
 
     [Fact]

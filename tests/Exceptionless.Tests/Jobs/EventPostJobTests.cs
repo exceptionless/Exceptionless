@@ -10,7 +10,9 @@ using Exceptionless.Core.Pipeline;
 using Exceptionless.Core.Plugins.EventProcessor;
 using Exceptionless.Core.Queues.Models;
 using Exceptionless.Core.Repositories;
+using Exceptionless.Core.Repositories.Configuration;
 using Exceptionless.Core.Services;
+using Exceptionless.Core.Validation;
 using Exceptionless.DateTimeExtensions;
 using Exceptionless.Tests.Utility;
 using Foundatio.Caching;
@@ -19,8 +21,10 @@ using Foundatio.Queues;
 using Foundatio.Repositories;
 using Foundatio.Serializer;
 using Foundatio.Storage;
+using Moq;
 using Xunit;
 using DataDictionary = Exceptionless.Core.Models.DataDictionary;
+using LogLevel = Microsoft.Extensions.Logging.LogLevel;
 
 namespace Exceptionless.Tests.Jobs;
 
@@ -47,6 +51,7 @@ public class EventPostJobTests : IntegrationTestsBase
 
     public EventPostJobTests(ITestOutputHelper output, AppWebHostFactory factory) : base(output, factory)
     {
+        Log.SetLogLevel<EventPostsJob>(LogLevel.Debug);
         _job = GetService<EventPostsJob>();
         _eventQueue = GetService<IQueue<EventPost>>();
         _storage = GetService<IFileStorage>();
@@ -278,6 +283,302 @@ public class EventPostJobTests : IntegrationTestsBase
         await Assert.ThrowsAsync<InvalidOperationException>(() => _usageService.IncrementTotalAsync(TestConstants.OrganizationId, TestConstants.ProjectId));
     }
 
+    [Theory]
+    [InlineData("reference-")]
+    [InlineData("invalid reference ")]
+    public async Task RunAsync_BatchThrows_SavesOtherEventsOnRetry(string referenceIdPrefix)
+    {
+        // Arrange
+        // The queue redelivers the failing event after a delay. Freeze time so that does not happen during another test.
+        TimeProvider.SetUtcNow(TimeProvider.GetUtcNow());
+        var events = Enumerable.Range(1, 5).Select(number => GenerateLogEvent($"{referenceIdPrefix}{number}", $"event {number}")).ToList();
+        // The stack for this event fails validation, which fails the whole batch.
+        events[2].Type = new string('a', 101);
+        await EnqueueEventPostAsync(events);
+
+        // Act
+        await _job.RunUntilEmptyAsync(TestCancellationToken);
+        await RefreshDataAsync();
+        var savedEvents = (await _eventRepository.GetAllAsync()).Documents;
+
+        // Assert
+        Assert.Equal(["event 1", "event 2", "event 4", "event 5"], savedEvents.Select(ev => ev.Message).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task RunAsync_SavingBatchFailsOnce_SavesEventsOnRetry()
+    {
+        // Arrange
+        using var handler = FailFirstSave();
+        await EnqueueEventPostAsync([GenerateLogEvent("reference-1"), GenerateLogEvent("reference-2")]);
+
+        // Act
+        await _job.RunUntilEmptyAsync(TestCancellationToken);
+        await RefreshDataAsync();
+
+        // Assert
+        Assert.Equal(2, await _eventRepository.CountAsync());
+    }
+
+    [Fact]
+    public async Task RunAsync_SavingSingleEventFailsOnce_SavesEventWhenQueueRedeliversPost()
+    {
+        // Arrange
+        TimeProvider.SetUtcNow(TimeProvider.GetUtcNow());
+        using var handler = FailFirstSave();
+        await EnqueueEventPostAsync(GenerateLogEvent("reference-1"));
+
+        // Act
+        await _job.RunAsync(TestCancellationToken);
+        var failedStats = await _eventQueue.GetQueueStatsAsync();
+        await AdvanceUntilPostIsRequeuedAsync();
+        await _job.RunAsync(TestCancellationToken);
+        await RefreshDataAsync();
+
+        // Assert
+        Assert.Equal(1, failedStats.Abandoned);
+        Assert.Equal(1, await _eventRepository.CountAsync());
+    }
+
+    [Fact]
+    public async Task RunAsync_PipelineThrowsForSingleEvent_ReleasesReferenceId()
+    {
+        // Arrange
+        // The queue redelivers the failing event after a delay. Freeze time so that does not happen during another test.
+        TimeProvider.SetUtcNow(TimeProvider.GetUtcNow());
+        var failing = GenerateLogEvent("reference-1", "failing");
+        // The stack for this event fails validation, which makes the pipeline throw.
+        failing.Type = new string('a', 101);
+        await EnqueueEventPostAsync(failing);
+        await EnqueueEventPostAsync(GenerateLogEvent("reference-1", "valid"));
+
+        // Act
+        await _job.RunAsync(TestCancellationToken);
+        var failedStats = await _eventQueue.GetQueueStatsAsync();
+        await _job.RunAsync(TestCancellationToken);
+        await RefreshDataAsync();
+        var savedEvents = (await _eventRepository.GetAllAsync()).Documents;
+
+        // Assert
+        Assert.Equal(1, failedStats.Abandoned);
+        Assert.Equal(2, failedStats.Enqueued);
+        Assert.Equal("valid", Assert.Single(savedEvents).Message);
+    }
+
+    [Fact]
+    public async Task ProcessBatchAsync_SavedEventsCannotBeChecked_FailsEventsSoTheyAreRetried()
+    {
+        // Arrange
+        var configuration = GetService<ExceptionlessElasticConfiguration>();
+        var validator = GetService<MiniValidationValidator>();
+        var repository = new FailingLookupEventRepository(configuration, _options, validator);
+        using var handler = repository.DocumentsAdding.AddSyncHandler((_, _) => throw new InvalidOperationException("Simulated save failure"));
+        var action = new SaveEventAction(repository, _options, Log);
+        var organization = await _organizationRepository.GetByIdAsync(TestConstants.OrganizationId);
+        var project = await _projectRepository.GetByIdAsync(TestConstants.ProjectId);
+        Assert.NotNull(organization);
+        Assert.NotNull(project);
+        var context = new EventContext(GenerateLogEvent("reference-1"), organization, project);
+
+        // Act
+        await action.ProcessBatchAsync([context]);
+
+        // Assert
+        Assert.True(repository.IsLookupAttempted);
+        Assert.False(context.IsSaved);
+        Assert.Equal("Simulated save failure", context.ErrorMessage);
+    }
+
+    [Fact]
+    public async Task ProcessBatchAsync_ElasticsearchRejectsOneEvent_OnlyFailsRejectedEvent()
+    {
+        // Arrange
+        var action = GetService<SaveEventAction>();
+        var organization = await _organizationRepository.GetByIdAsync(TestConstants.OrganizationId);
+        var project = await _projectRepository.GetByIdAsync(TestConstants.ProjectId);
+        Assert.NotNull(organization);
+        Assert.NotNull(project);
+        var valid = GenerateLogEvent("reference-1");
+        var rejected = GenerateLogEvent("reference-2");
+        // The version is mapped as text, so Elasticsearch rejects an object.
+        rejected.Data = new DataDictionary { [Event.KnownDataKeys.Version] = new Dictionary<string, object> { ["major"] = 1 } };
+        PersistentEvent[] events = [valid, rejected];
+        foreach (var ev in events)
+        {
+            ev.OrganizationId = TestConstants.OrganizationId;
+            ev.ProjectId = TestConstants.ProjectId;
+            ev.StackId = TestConstants.StackId;
+        }
+
+        var contexts = events.Select(ev => new EventContext(ev, organization, project)).ToList();
+
+        // Act
+        await action.ProcessBatchAsync(contexts);
+
+        // Assert
+        Assert.Equal([true, false], contexts.Select(c => c.IsSaved));
+        Assert.Equal([false, true], contexts.Select(c => c.HasError));
+    }
+
+    [Fact]
+    public async Task RunAsync_ElasticsearchRejectsOneEvent_SavesOtherEventsOnce()
+    {
+        // Arrange
+        // The queue redelivers the failing event after a delay. Freeze time so that does not happen during another test.
+        TimeProvider.SetUtcNow(TimeProvider.GetUtcNow());
+        var rejected = GenerateLogEvent("reference-2");
+        // The version is mapped as text, so Elasticsearch rejects an object.
+        rejected.Data = new DataDictionary { [Event.KnownDataKeys.Version] = new Dictionary<string, object> { ["major"] = 1 } };
+        await EnqueueEventPostAsync([GenerateLogEvent("reference-1"), rejected, GenerateLogEvent(null, "no reference")]);
+
+        // Act
+        await _job.RunUntilEmptyAsync(TestCancellationToken);
+        await RefreshDataAsync();
+        var savedEvents = (await _eventRepository.GetAllAsync()).Documents;
+
+        // Assert
+        Assert.Equal(["no reference", "reference-1"], savedEvents.Select(ev => ev.Message).Order(StringComparer.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task RunAsync_StepAfterSavingFails_DoesNotSaveEventsTwice(int eventCount)
+    {
+        // Arrange
+        await EnqueueEventPostAsync(GenerateLogEvent("reference-0"));
+        await _job.RunAsync(TestCancellationToken);
+        // Updating the stack counters adds the stack to this list, which fails while the key holds text.
+        var cache = GetService<ICacheClient>();
+        await cache.SetAsync("usage:occurrences", "not a list");
+        string?[] referenceIds = [null, "reference-1"];
+        await EnqueueEventPostAsync(referenceIds.Take(eventCount).Select(referenceId => GenerateLogEvent(referenceId)).ToList());
+
+        // Act
+        await _job.RunUntilEmptyAsync(TestCancellationToken);
+        await RefreshDataAsync();
+        var queueStats = await _eventQueue.GetQueueStatsAsync();
+        var usage = await _usageService.GetUsageAsync(TestConstants.OrganizationId, TestConstants.ProjectId);
+
+        // Assert
+        Assert.Equal(0, queueStats.Abandoned);
+        Assert.Equal(1 + eventCount, await _eventRepository.CountAsync());
+        Assert.Equal(1 + eventCount, usage.CurrentUsage.Total);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task RunAsync_SavingThrowsAfterEventsAreStored_DoesNotSaveEventsTwice(int eventCount)
+    {
+        // Arrange
+        using var handler = _eventRepository.DocumentsAdded.AddHandler((_, _) => throw new InvalidOperationException("Simulated failure after indexing"));
+        string?[] referenceIds = [null, "reference-1"];
+        await EnqueueEventPostAsync(referenceIds.Take(eventCount).Select(referenceId => GenerateLogEvent(referenceId)).ToList());
+
+        // Act
+        await _job.RunUntilEmptyAsync(TestCancellationToken);
+        var queueStats = await _eventQueue.GetQueueStatsAsync();
+        await RefreshDataAsync();
+
+        // Assert
+        Assert.Equal(0, queueStats.Abandoned);
+        Assert.Equal(eventCount, await _eventRepository.CountAsync());
+    }
+
+    [Theory]
+    [InlineData(20, 2)]
+    [InlineData(101, 4)]
+    public async Task RunAsync_DuplicateReferenceIds_SavesOnlyTheFirstEvent(int lastEventTypeLength, int expectedPosts)
+    {
+        // Arrange
+        // The queue redelivers the failing event after a delay. Freeze time so that does not happen during another test.
+        TimeProvider.SetUtcNow(TimeProvider.GetUtcNow());
+        await EnqueueEventPostAsync(GenerateLogEvent("already-saved"));
+        await _job.RunAsync(TestCancellationToken);
+        var last = GenerateLogEvent("last-event");
+        // A type longer than 100 characters fails the whole batch, so every event that is not a duplicate is retried.
+        last.Type = new string('a', lastEventTypeLength);
+        await EnqueueEventPostAsync([GenerateLogEvent("already-saved", "duplicate"), GenerateLogEvent("same-post"), GenerateLogEvent("same-post", "duplicate"), last]);
+
+        // Act
+        await _job.RunUntilEmptyAsync(TestCancellationToken);
+        await RefreshDataAsync();
+        var savedEvents = (await _eventRepository.GetAllAsync()).Documents;
+        var queueStats = await _eventQueue.GetQueueStatsAsync();
+
+        // Assert
+        Assert.Equal("already-saved", Assert.Single(savedEvents, ev => String.Equals(ev.ReferenceId, "already-saved", StringComparison.Ordinal)).Message);
+        Assert.Equal("same-post", Assert.Single(savedEvents, ev => String.Equals(ev.ReferenceId, "same-post", StringComparison.Ordinal)).Message);
+        // Another worker could save a retried duplicate before the original, so duplicates must not be retried.
+        Assert.Equal(expectedPosts, queueStats.Enqueued);
+    }
+
+    [Fact]
+    public async Task RunAsync_BatchThrowsWithDiscardedEvent_CountsDiscardedEventOnce()
+    {
+        // Arrange
+        // The queue redelivers the failing event after a delay. Freeze time so that does not happen during another test.
+        TimeProvider.SetUtcNow(TimeProvider.GetUtcNow());
+        var discarded = GenerateLogEvent("discarded");
+        discarded.Date = TimeProvider.GetUtcNow().AddYears(-20);
+        var invalid = GenerateLogEvent("invalid");
+        // A type longer than 100 characters fails the whole batch.
+        invalid.Type = new string('a', 101);
+        await EnqueueEventPostAsync([discarded, GenerateLogEvent("valid"), invalid]);
+
+        // Act
+        await _job.RunUntilEmptyAsync(TestCancellationToken);
+        await RefreshDataAsync();
+        var queueStats = await _eventQueue.GetQueueStatsAsync();
+        var usage = await _usageService.GetUsageAsync(TestConstants.OrganizationId, TestConstants.ProjectId);
+
+        // Assert
+        Assert.Equal(3, queueStats.Enqueued);
+        Assert.Equal(1, usage.CurrentUsage.Discarded);
+        Assert.Equal(1, usage.CurrentUsage.Total);
+    }
+
+    [Fact]
+    public async Task RunAsync_TwoWorkersWithSameReferenceId_SavesEventOnce()
+    {
+        // Arrange
+        await EnqueueEventPostAsync(GenerateLogEvent("same-reference"));
+        await EnqueueEventPostAsync(GenerateLogEvent("same-reference"));
+        var secondWorker = GetService<EventPostsJob>();
+        bool isSecondWorkerStarted = false;
+        using var handler = _eventRepository.DocumentsAdding.AddHandler(async (_, _) =>
+        {
+            if (isSecondWorkerStarted)
+                return;
+
+            // Process the second post while the first event is accepted but not saved yet.
+            isSecondWorkerStarted = true;
+            await secondWorker.RunAsync(TestCancellationToken);
+        });
+
+        // Act
+        await _job.RunAsync(TestCancellationToken);
+        var queueStats = await _eventQueue.GetQueueStatsAsync();
+        await RefreshDataAsync();
+
+        // Assert
+        Assert.Equal(2, queueStats.Completed);
+        Assert.Equal(1, await _eventRepository.CountAsync());
+    }
+
+    private sealed class FailingLookupEventRepository(ExceptionlessElasticConfiguration configuration, AppOptions options, MiniValidationValidator validator)
+        : EventRepository(configuration, options, validator)
+    {
+        public bool IsLookupAttempted { get; private set; }
+
+        public override Task<IReadOnlyCollection<PersistentEvent>> GetByIdsAsync(Ids ids, ICommandOptions? options)
+        {
+            IsLookupAttempted = true;
+            throw new InvalidOperationException("Simulated lookup failure");
+        }
+    }
+
     private sealed class FailingPipeline(IServiceProvider services, AppOptions options, ILoggerFactory loggerFactory)
         : EventPipeline(services, options, loggerFactory)
     {
@@ -387,6 +688,217 @@ public class EventPostJobTests : IntegrationTestsBase
         Assert.Equal(1, stats.Abandoned);
     }
 
+    [Theory]
+    [InlineData("""[{"type":"log"}]""", TestConstants.OrganizationId, "000000000000000000000000")]
+    [InlineData("""[{"type":"log"}]""", "000000000000000000000000", TestConstants.ProjectId)]
+    [InlineData("\n", TestConstants.OrganizationId, TestConstants.ProjectId)]
+    public async Task RunAsync_PostWithoutProjectOrganizationOrEvents_CompletesPost(string payload, string organizationId, string projectId)
+    {
+        // Arrange
+        await EnqueuePayloadAsync(Encoding.UTF8.GetBytes(payload), contentEncoding: null, organizationId, projectId);
+
+        // Act
+        var result = await _job.RunAsync(TestCancellationToken);
+        await RefreshDataAsync();
+
+        // Assert
+        Assert.True(result.IsSuccess);
+        Assert.Equal(0, await _eventRepository.CountAsync());
+        Assert.Equal(1, (await _eventQueue.GetQueueStatsAsync()).Completed);
+        Assert.Empty(await _storage.GetFileListAsync(cancellationToken: TestCancellationToken));
+    }
+
+    [Theory]
+    [InlineData(1, "000000000000000000000000")] // Over the limit, but the organization that would be charged is gone.
+    [InlineData(1025, TestConstants.OrganizationId)] // Over the limit for the stored file, so the post isn't read at all.
+    public async Task RunAsync_UncompressedPostOverLimit_CompletesWithoutSavingEvent(int bytesOverLimit, string organizationId)
+    {
+        // Arrange
+        byte[] payload = Encoding.UTF8.GetBytes("""{"type":"log"}""".PadRight((int)_options.MaximumEventPostSize + bytesOverLimit));
+        await EnqueuePayloadAsync(payload, contentEncoding: null, organizationId);
+
+        // Act
+        var result = await _job.RunAsync(TestCancellationToken);
+        await RefreshDataAsync();
+
+        // Assert
+        Assert.False(result.IsSuccess);
+        Assert.Equal(0, await _eventRepository.CountAsync());
+        Assert.Equal(1, (await _eventQueue.GetQueueStatsAsync()).Completed);
+    }
+
+    [Fact]
+    public async Task RunAsync_OrganizationOverPlanLimit_BlocksEvents()
+    {
+        // Arrange
+        var organization = await _organizationRepository.GetByIdAsync(TestConstants.OrganizationId);
+        await _usageService.IncrementTotalAsync(TestConstants.OrganizationId, TestConstants.ProjectId, organization!.MaxEventsPerMonth);
+        await EnqueueEventPostAsync([GenerateEvent(type: Event.KnownTypes.Log), GenerateEvent(type: Event.KnownTypes.Log)]);
+
+        // Act
+        var result = await _job.RunAsync(TestCancellationToken);
+        await RefreshDataAsync();
+
+        // Assert
+        Assert.True(result.IsSuccess);
+        Assert.Equal(0, await _eventRepository.CountAsync());
+        Assert.Equal(1, (await _eventQueue.GetQueueStatsAsync()).Completed);
+        var usage = await _usageService.GetUsageAsync(TestConstants.OrganizationId, TestConstants.ProjectId);
+        Assert.Equal(2, usage.CurrentUsage.Blocked);
+    }
+
+    [Fact]
+    public async Task RunAsync_CancelledWhileReadingPost_AbandonsPost()
+    {
+        // Arrange
+        await EnqueueEventPostAsync(GenerateEvent(type: Event.KnownTypes.Log));
+        using var cancellationTokenSource = new CancellationTokenSource();
+        var storage = new Mock<IFileStorage>();
+        storage.Setup(s => s.GetFileStreamAsync(It.IsAny<string>(), It.IsAny<StreamMode>(), It.IsAny<CancellationToken>()))
+            .Returns(async (string path, StreamMode mode, CancellationToken cancellationToken) =>
+            {
+                await cancellationTokenSource.CancelAsync();
+                return await _storage.GetFileStreamAsync(path, mode, cancellationToken);
+            });
+        var services = GetService<IServiceProvider>();
+        var job = ActivatorUtilities.CreateInstance<EventPostsJob>(services, new EventPostService(_eventQueue, storage.Object, TimeProvider, Log));
+
+        // Act
+        var result = await job.RunAsync(cancellationTokenSource.Token);
+        await RefreshDataAsync();
+
+        // Assert
+        Assert.True(result.IsCancelled);
+        Assert.Equal(0, await _eventRepository.CountAsync());
+        Assert.Equal(1, (await _eventQueue.GetQueueStatsAsync()).Abandoned);
+    }
+
+    [Theory]
+    [InlineData(true, 2, 1, 1, 0)] // Invalid events fail again, so they are not retried.
+    [InlineData(false, 2, 3, 1, 0)] // Each event is queued again on its own.
+    [InlineData(false, 1, 1, 0, 1)] // The queue retries the post.
+    public async Task RunAsync_PipelineThrows_RetriesEventsThatCanSucceed(bool isInvalid, int eventCount, int expectedEnqueued, int expectedCompleted, int expectedAbandoned)
+    {
+        // Arrange
+        await EnqueueEventPostAsync(Enumerable.Range(0, eventCount).Select(_ => GenerateEvent(type: Event.KnownTypes.Log)).ToList());
+        var services = GetService<IServiceProvider>();
+        Exception exception = isInvalid ? new ArgumentException("Simulated invalid events") : new InvalidOperationException("Simulated failure");
+        var job = ActivatorUtilities.CreateInstance<EventPostsJob>(services, new ThrowingPipeline(services, _options, Log, exception));
+
+        // Act
+        var result = await job.RunAsync(TestCancellationToken);
+        var stats = await _eventQueue.GetQueueStatsAsync();
+
+        // Assert
+        Assert.True(result.IsSuccess);
+        Assert.Equal((expectedEnqueued, expectedCompleted, expectedAbandoned), (stats.Enqueued, stats.Completed, stats.Abandoned));
+    }
+
+    private sealed class ThrowingPipeline(IServiceProvider services, AppOptions options, ILoggerFactory loggerFactory, Exception exception)
+        : EventPipeline(services, options, loggerFactory)
+    {
+        public override Task<ICollection<EventContext>> RunAsync(ICollection<EventContext> contexts) => throw exception;
+    }
+
+    [Fact]
+    public async Task RunAsync_SavingEventsFails_QueuesEachEventAgain()
+    {
+        // Arrange
+        await EnqueueEventPostAsync([GenerateEvent(type: Event.KnownTypes.Log), GenerateEvent(type: Event.KnownTypes.Log)]);
+        using var handler = _eventRepository.DocumentsAdding.AddSyncHandler((_, _) => throw new InvalidOperationException("Simulated failure"));
+
+        // Act
+        var result = await _job.RunAsync(TestCancellationToken);
+        var stats = await _eventQueue.GetQueueStatsAsync();
+
+        // Assert
+        Assert.True(result.IsSuccess);
+        Assert.Equal((3, 1, 0), (stats.Enqueued, stats.Completed, stats.Abandoned));
+    }
+
+    [Fact]
+    public async Task RunAsync_RetryCannotBeQueued_CompletesPost()
+    {
+        // Arrange
+        await EnqueueEventPostAsync([GenerateEvent(type: Event.KnownTypes.Log), GenerateEvent(type: Event.KnownTypes.Log)]);
+        var services = GetService<IServiceProvider>();
+        var failingJob = ActivatorUtilities.CreateInstance<EventPostsJob>(services, new FailingPipeline(services, _options, Log));
+        using var handler = _eventQueue.Enqueuing.AddSyncHandler((_, _) => throw new InvalidOperationException("Simulated failure"));
+
+        // Act
+        var result = await failingJob.RunAsync(TestCancellationToken);
+        var stats = await _eventQueue.GetQueueStatsAsync();
+
+        // Assert
+        Assert.True(result.IsSuccess);
+        Assert.Equal((1, 1, 0), (stats.Enqueued, stats.Completed, stats.Abandoned));
+    }
+
+    [Fact]
+    public async Task RunAsync_DuplicateReferenceId_SavesFirstEventOnly()
+    {
+        // Arrange
+        var first = GenerateEvent(type: Event.KnownTypes.Log);
+        first.ReferenceId = "duplicate-reference";
+        first.Message = "first";
+        var second = GenerateEvent(type: Event.KnownTypes.Log);
+        second.ReferenceId = first.ReferenceId;
+        second.Message = "second";
+        await EnqueueEventPostAsync(first);
+        await EnqueueEventPostAsync(second);
+
+        // Act
+        await _job.RunUntilEmptyAsync(TestCancellationToken);
+        await RefreshDataAsync();
+
+        // Assert
+        Assert.Equal("first", Assert.Single((await _eventRepository.GetAllAsync()).Documents).Message);
+    }
+
+    [Fact]
+    public async Task RunAsync_InvalidEventForExistingStack_IsNotRetried()
+    {
+        // Arrange
+        var valid = GenerateEvent(type: Event.KnownTypes.Log);
+        valid.SetManualStackingKey("manual");
+        await EnqueueEventPostAsync(valid);
+        await _job.RunAsync(TestCancellationToken);
+        // The stack exists, so this event is first validated when it is saved.
+        var invalid = GenerateEvent(type: new string('a', 101));
+        invalid.SetManualStackingKey("manual");
+        await EnqueueEventPostAsync(invalid);
+
+        // Act
+        await _job.RunAsync(TestCancellationToken);
+        var stats = await _eventQueue.GetQueueStatsAsync();
+        await RefreshDataAsync();
+
+        // Assert
+        Assert.Equal((2, 2, 0), (stats.Enqueued, stats.Completed, stats.Abandoned));
+        Assert.Equal(1, await _eventRepository.CountAsync());
+    }
+
+    [Fact]
+    public async Task RunAsync_EventWithId_UsesIdAsReferenceId()
+    {
+        // Arrange
+        const string submittedId = "000000000000000000000001";
+        var ev = GenerateEvent(type: Event.KnownTypes.Log);
+        ev.Id = submittedId;
+        ev.ReferenceId = null;
+        await EnqueueEventPostAsync(ev);
+
+        // Act
+        await _job.RunAsync(TestCancellationToken);
+        await RefreshDataAsync();
+        var savedEvents = (await _eventRepository.GetAllAsync()).Documents;
+
+        // Assert
+        var saved = Assert.Single(savedEvents);
+        Assert.Equal(submittedId, saved.ReferenceId);
+        Assert.NotEqual(submittedId, saved.Id);
+    }
+
     private async Task CreateDataAsync(BillingPlan? plan = null)
     {
         foreach (var organization in _organizationData.GenerateSampleOrganizations(_billingManager, _plans))
@@ -444,20 +956,55 @@ public class EventPostJobTests : IntegrationTestsBase
         return EnqueuePayloadAsync(_serializer.SerializeToBytes(ev).Compress());
     }
 
-    private Task<string?> EnqueuePayloadAsync(byte[] payload)
+    private Task<string?> EnqueuePayloadAsync(byte[] payload, string? contentEncoding = "gzip", string organizationId = TestConstants.OrganizationId, string projectId = TestConstants.ProjectId)
     {
         var eventPostInfo = new EventPost(_options.EnableArchive)
         {
-            OrganizationId = TestConstants.OrganizationId,
-            ProjectId = TestConstants.ProjectId,
+            OrganizationId = organizationId,
+            ProjectId = projectId,
             ApiVersion = 2,
             CharSet = "utf-8",
-            ContentEncoding = "gzip",
+            ContentEncoding = contentEncoding,
             MediaType = "application/json",
             UserAgent = "exceptionless-test",
         };
 
         return _eventPostService.EnqueueAsync(eventPostInfo, new MemoryStream(payload));
+    }
+
+    private IDisposable FailFirstSave()
+    {
+        bool hasFailed = false;
+        return _eventRepository.DocumentsAdding.AddSyncHandler((_, _) =>
+        {
+            if (hasFailed)
+                return;
+
+            hasFailed = true;
+            throw new InvalidOperationException("Simulated save failure");
+        });
+    }
+
+    private async Task AdvanceUntilPostIsRequeuedAsync()
+    {
+        // The queue starts the retry delay on a background task, so the clock can advance before the delay is registered.
+        // Within the timeout the clock moves less than 7 hours, so reference ids, which are kept for a day, do not expire.
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestCancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(10));
+
+        while ((await _eventQueue.GetQueueStatsAsync()).Queued is 0)
+        {
+            TimeProvider.Advance(TimeSpan.FromMinutes(1));
+            await Task.Delay(TimeSpan.FromMilliseconds(25), timeout.Token);
+        }
+    }
+
+    private PersistentEvent GenerateLogEvent(string? referenceId, string? message = null)
+    {
+        var ev = GenerateEvent(type: Event.KnownTypes.Log, source: "test");
+        ev.ReferenceId = referenceId;
+        ev.Message = message ?? referenceId;
+        return ev;
     }
 
     private PersistentEvent GenerateEvent(DateTimeOffset? occurrenceDate = null, string? userIdentity = null, string? type = null, string? source = null, string? sessionId = null)

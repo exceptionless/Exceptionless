@@ -34,6 +34,8 @@ Use focused verification while iterating. Do not run broad Svelte validation aft
 - Use TanStack Query for server state and TanStack Form with Zod for forms.
 - Use `createQueryParameters` from `#shared/query-params/index.ts` for route query parameters instead of ad-hoc URL parsing.
 - Prefer shared components and formatters from `#comp`, `#shared`, and `#lib` before creating new primitives. These are `package.json` subpath imports, so specifiers name the file on disk, such as `#lib/utils.ts`, `#comp/ui/button/index.ts`, or `#comp/logo.svelte`.
+- Use the shared data table with its paging and pagination controls from `#comp/data-table/index.ts` for lists. Do not build your own pager.
+- Do not send a value that is the same as the API default, such as a page limit. Do formatting and unit conversion with the shared formatters, and ask the API for a value they can use instead of parsing it in the client.
 - Use the typography components from `#comp/typography/index.ts`, such as `Muted`, `P`, `H3`, and `A`, instead of raw text elements with text classes.
 - Use installed shadcn-svelte components from `#comp/ui/*`; check `components.json` and the `src/lib/features/shared/components/ui` directory before importing a component.
 

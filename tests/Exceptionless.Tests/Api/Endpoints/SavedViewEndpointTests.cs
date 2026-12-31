@@ -308,6 +308,72 @@ public sealed class SavedViewEndpointTests : IntegrationTestsBase
     }
 
     [Fact]
+    public async Task GetPredefinedAsync_ManyViewTypes_ReturnsSharedDefinitionsByViewTypeAndName()
+    {
+        // Arrange
+        PredefinedSavedViewDefinition CreateDefinition(string viewType, string name) => new() { Key = $"{viewType}:{name}", Name = name, Slug = name, ViewType = viewType };
+        await SendRequestAsync(r => r
+            .Put()
+            .AsGlobalAdminUser()
+            .AppendPaths("saved-views", "predefined")
+            .Content(new[] { CreateDefinition("stream", "alpha"), CreateDefinition("stacks", "beta"), CreateDefinition("events", "delta"), CreateDefinition("sessions", "gamma"), CreateDefinition("events", "charlie") })
+            .StatusCodeShouldBeOk()
+        );
+        await _savedViewRepository.AddAsync(new SavedView
+        {
+            OrganizationId = PredefinedSavedViewsDataSeed.SystemOrganizationId,
+            CreatedByUserId = PredefinedSavedViewsDataSeed.SystemUserId,
+            UserId = PredefinedSavedViewsDataSeed.SystemUserId,
+            Name = "private",
+            Slug = "private",
+            ViewType = "events",
+            Version = 1
+        }, o => o.ImmediateConsistency());
+
+        // Act
+        var definitions = await SendRequestAsAsync<List<PredefinedSavedViewDefinition>>(r => r
+            .AsGlobalAdminUser()
+            .AppendPaths("saved-views", "predefined")
+            .StatusCodeShouldBeOk()
+        );
+
+        // Assert
+        Assert.NotNull(definitions);
+        Assert.Equal(["events:charlie", "events:delta", "sessions:gamma", "stacks:beta", "stream:alpha"], definitions.Select(d => d.Key));
+    }
+
+    [Fact]
+    public async Task PutPredefinedAsync_MoreDefinitionsThanOnePage_ReplacesAllDefinitions()
+    {
+        // Arrange
+        static PredefinedSavedViewDefinition CreateDefinition(string slug) => new() { Key = $"events:{slug}", Name = "Same Name", Slug = slug, ViewType = "events" };
+        await _savedViewRepository.AddAsync(Enumerable.Range(0, 101).Select(i => new SavedView
+        {
+            OrganizationId = PredefinedSavedViewsDataSeed.SystemOrganizationId,
+            CreatedByUserId = PredefinedSavedViewsDataSeed.SystemUserId,
+            PredefinedKey = $"events:old-{i}",
+            Name = "Same Name",
+            Slug = $"old-{i}",
+            ViewType = "events",
+            Version = 1
+        }).ToList(), o => o.ImmediateConsistency());
+        var newDefinitions = Enumerable.Range(0, 101).Select(i => CreateDefinition($"new-{i}")).ToList();
+
+        // Act
+        var definitions = await SendRequestAsAsync<List<PredefinedSavedViewDefinition>>(r => r
+            .Put()
+            .AsGlobalAdminUser()
+            .AppendPaths("saved-views", "predefined")
+            .Content(newDefinitions)
+            .StatusCodeShouldBeOk()
+        );
+
+        // Assert
+        Assert.NotNull(definitions);
+        Assert.Equal(newDefinitions.Select(d => d.Key).Order(StringComparer.Ordinal), definitions.Select(d => d.Key).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
     public async Task PutPredefinedAsync_NullColumnSettings_PreservesExistingDefinitions()
     {
         // Arrange
@@ -432,6 +498,7 @@ public sealed class SavedViewEndpointTests : IntegrationTestsBase
         {
             ["summary"] = new() { AutoFill = true, Position = 0, Visible = true, Wrap = true },
             ["project"] = new() { Position = 1, Visible = true, Width = 240 },
+            ["date"] = new() { Format = "date_time", Position = 2, Visible = true },
             ["environment"] = new() { Visible = false }
         };
 
@@ -458,6 +525,7 @@ public sealed class SavedViewEndpointTests : IntegrationTestsBase
         Assert.Equal(1, result.Columns?["project"].Position);
         Assert.True(result.Columns?["summary"].AutoFill);
         Assert.True(result.Columns?["summary"].Wrap);
+        Assert.Equal("date_time", result.Columns?["date"].Format);
 
         var savedView = await _savedViewRepository.GetByIdAsync(result.Id);
         Assert.NotNull(savedView);
@@ -466,6 +534,7 @@ public sealed class SavedViewEndpointTests : IntegrationTestsBase
         Assert.Equal(1, savedView.Columns?["project"].Position);
         Assert.True(savedView.Columns?["summary"].AutoFill);
         Assert.True(savedView.Columns?["summary"].Wrap);
+        Assert.Equal("date_time", savedView.Columns?["date"].Format);
     }
 
     [Fact]
@@ -1289,6 +1358,65 @@ public sealed class SavedViewEndpointTests : IntegrationTestsBase
     }
 
     [Fact]
+    public async Task PostPredefinedSavedViewAsync_NewView_AddsPredefinedDefinition()
+    {
+        // Arrange
+        var created = await CreateSavedViewAsync("Checkout Errors", "type:error", "events");
+        Assert.NotNull(created);
+
+        // Act
+        await SendRequestAsync(r => r
+            .Post()
+            .AsGlobalAdminUser()
+            .AppendPaths("saved-views", created.Id, "predefined")
+            .StatusCodeShouldBeOk()
+        );
+        var definitions = await SendRequestAsAsync<List<PredefinedSavedViewDefinition>>(r => r
+            .AsGlobalAdminUser()
+            .AppendPaths("saved-views", "predefined")
+            .StatusCodeShouldBeOk()
+        );
+
+        // Assert
+        Assert.NotNull(definitions);
+        Assert.Equal(await GetDefaultPredefinedSavedViewCountAsync() + 1, definitions.Count);
+        var definition = Assert.Single(definitions, d => String.Equals(d.Key, "events:checkout-errors", StringComparison.Ordinal));
+        Assert.Equal(("Checkout Errors", "checkout-errors", "type:error"), (definition.Name, definition.Slug, definition.Filter));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PredefinedSavedViewAsync_DefinitionWithoutKey_IsMatchedBySlug(bool isDelete)
+    {
+        // Arrange
+        var systemViews = await _savedViewRepository.GetByViewAsync(PredefinedSavedViewsDataSeed.SystemOrganizationId, "events", o => o.PageLimit(100));
+        var definition = systemViews.Documents.Single(view => String.Equals(view.PredefinedKey, "events:logs", StringComparison.Ordinal));
+        definition.PredefinedKey = null;
+        await _savedViewRepository.SaveAsync(definition, o => o.ImmediateConsistency());
+
+        var source = await CreateSavedViewAsync("Changed Logs", "type:log level:error", "events", slug: definition.Slug);
+        Assert.NotNull(source);
+
+        // Act
+        await SendRequestAsync(r =>
+        {
+            if (isDelete)
+                r.Delete().ExpectedStatus(HttpStatusCode.NoContent);
+            else
+                r.Post().StatusCodeShouldBeOk();
+
+            r.AsGlobalAdminUser().AppendPaths("saved-views", source.Id, "predefined");
+        });
+
+        // Assert
+        var updated = await _savedViewRepository.GetByIdAsync(definition.Id);
+        Assert.Equal(isDelete ? null : "Changed Logs", updated?.Name);
+        int expectedCount = await GetDefaultPredefinedSavedViewCountAsync() - (isDelete ? 1 : 0);
+        Assert.Equal(expectedCount, await _savedViewRepository.CountByOrganizationIdAsync(PredefinedSavedViewsDataSeed.SystemOrganizationId));
+    }
+
+    [Fact]
     public async Task PostPredefinedSavedViewAsync_User_ReturnsForbidden()
     {
         // Arrange
@@ -1712,6 +1840,97 @@ public sealed class SavedViewEndpointTests : IntegrationTestsBase
     }
 
     [Fact]
+    public async Task PutOrganizationSavedViewDefault_MissingView_ReturnsUnprocessableEntity()
+    {
+        // Arrange
+        const string missingViewId = "000000000000000000000000";
+
+        // Act
+        await SendRequestAsync(r => r
+            .Put()
+            .AsGlobalAdminUser()
+            .AppendPaths("organizations", SampleDataService.TEST_ORG_ID, "saved-view-defaults", "organization")
+            .Content(new UpdateSavedViewDefault { SavedViewId = missingViewId })
+            .StatusCodeShouldBeUnprocessableEntity()
+        );
+
+        // Assert
+        var organization = await _organizationRepository.GetByIdAsync(SampleDataService.TEST_ORG_ID);
+        Assert.NotNull(organization);
+        Assert.Null(organization.DefaultSavedViewId);
+    }
+
+    [Fact]
+    public async Task PutOrganizationSavedViewDefault_ViewFromAnotherOrganization_ReturnsUnprocessableEntity()
+    {
+        // Arrange
+        var otherView = await _savedViewRepository.AddAsync(new SavedView
+        {
+            OrganizationId = SampleDataService.FREE_ORG_ID,
+            CreatedByUserId = "000000000000000000000001",
+            Name = "Other Organization Home",
+            Slug = "other-organization-home",
+            Filter = "status:open",
+            ViewType = "events"
+        }, o => o.ImmediateConsistency());
+
+        // Act
+        await SendRequestAsync(r => r
+            .Put()
+            .AsGlobalAdminUser()
+            .AppendPaths("organizations", SampleDataService.TEST_ORG_ID, "saved-view-defaults", "organization")
+            .Content(new UpdateSavedViewDefault { SavedViewId = otherView.Id })
+            .StatusCodeShouldBeUnprocessableEntity()
+        );
+
+        // Assert
+        var organization = await _organizationRepository.GetByIdAsync(SampleDataService.TEST_ORG_ID);
+        Assert.NotNull(organization);
+        Assert.Null(organization.DefaultSavedViewId);
+    }
+
+    [Fact]
+    public async Task PutOrganizationSavedViewDefault_UserOutsideOrganization_ReturnsNotFound()
+    {
+        // Arrange
+        var sharedView = await CreateSavedViewAsync("Outsider Home", "status:open", "events");
+        Assert.NotNull(sharedView);
+
+        // Act
+        await SendRequestAsync(r => r
+            .Put()
+            .AsFreeOrganizationUser()
+            .AppendPaths("organizations", SampleDataService.TEST_ORG_ID, "saved-view-defaults", "organization")
+            .Content(new UpdateSavedViewDefault { SavedViewId = sharedView.Id })
+            .StatusCodeShouldBeNotFound()
+        );
+
+        // Assert
+        var organization = await _organizationRepository.GetByIdAsync(SampleDataService.TEST_ORG_ID);
+        Assert.NotNull(organization);
+        Assert.Null(organization.DefaultSavedViewId);
+    }
+
+    [Fact]
+    public async Task PutOrganizationSavedViewDefault_MissingOrganization_ReturnsNotFound()
+    {
+        // Arrange
+        const string missingOrganizationId = "000000000000000000000000";
+
+        // Act
+        await SendRequestAsync(r => r
+            .Put()
+            .AsGlobalAdminUser()
+            .AppendPaths("organizations", missingOrganizationId, "saved-view-defaults", "organization")
+            .Content(new UpdateSavedViewDefault { SavedViewId = null })
+            .StatusCodeShouldBeNotFound()
+        );
+
+        // Assert
+        Assert.Null(await _organizationRepository.GetByIdAsync(missingOrganizationId));
+    }
+
+    [Fact]
     public async Task GetStartupResponses_MissingSavedViews_ReturnsStoredReferences()
     {
         var user = await _userRepository.GetByEmailAddressAsync(SampleDataService.TEST_USER_EMAIL);
@@ -1864,6 +2083,63 @@ public sealed class SavedViewEndpointTests : IntegrationTestsBase
         Assert.Contains(user.OrganizationPreferences, preference => preference.DefaultSavedViewId == sharedView.Id);
         Assert.NotNull(organization);
         Assert.Null(organization.DefaultSavedViewId);
+    }
+
+    [Fact]
+    public async Task DeleteAsync_ViewThatIsNotTheDefault_KeepsOrganizationDefault()
+    {
+        // Arrange
+        var defaultView = await CreateSavedViewAsync("Kept Default Home", "status:open", "events");
+        var otherView = await CreateSavedViewAsync("Deleted Other View", "status:regressed", "events");
+        Assert.NotNull(defaultView);
+        Assert.NotNull(otherView);
+        await SendRequestAsync(r => r
+            .Put()
+            .AsGlobalAdminUser()
+            .AppendPaths("organizations", SampleDataService.TEST_ORG_ID, "saved-view-defaults", "organization")
+            .Content(new UpdateSavedViewDefault { SavedViewId = defaultView.Id })
+            .StatusCodeShouldBeOk()
+        );
+
+        // Act
+        await SendRequestAsync(r => r
+            .Delete()
+            .AsGlobalAdminUser()
+            .AppendPaths("saved-views", otherView.Id)
+            .StatusCodeShouldBeAccepted()
+        );
+
+        // Assert
+        Assert.Null(await _savedViewRepository.GetByIdAsync(otherView.Id));
+        var organization = await _organizationRepository.GetByIdAsync(SampleDataService.TEST_ORG_ID);
+        Assert.NotNull(organization);
+        Assert.Equal(defaultView.Id, organization.DefaultSavedViewId);
+    }
+
+    [Fact]
+    public async Task DeleteAsync_MissingOrganization_DeletesView()
+    {
+        // Arrange
+        var savedView = await _savedViewRepository.AddAsync(new SavedView
+        {
+            OrganizationId = "000000000000000000000001",
+            CreatedByUserId = "000000000000000000000001",
+            Name = "Orphaned View",
+            Slug = "orphaned-view",
+            Filter = "status:open",
+            ViewType = "events"
+        }, o => o.ImmediateConsistency());
+
+        // Act
+        await SendRequestAsync(r => r
+            .Delete()
+            .AsGlobalAdminUser()
+            .AppendPaths("saved-views", savedView.Id)
+            .StatusCodeShouldBeAccepted()
+        );
+
+        // Assert
+        Assert.Null(await _savedViewRepository.GetByIdAsync(savedView.Id));
     }
 
     [Fact]
@@ -2025,6 +2301,7 @@ public sealed class SavedViewEndpointTests : IntegrationTestsBase
                 UpdatedUtc = DateTime.UtcNow
             });
         }
+
         await _savedViewRepository.AddAsync(filters, o => o.ImmediateConsistency());
 
         // Act - try to add one more
@@ -2804,6 +3081,35 @@ public sealed class SavedViewEndpointTests : IntegrationTestsBase
             })
             .StatusCodeShouldBeUnprocessableEntity()
         );
+    }
+
+    [Fact]
+    public async Task PostAsync_UnknownColumnFormat_ReturnsUnprocessableEntity()
+    {
+        // Arrange
+        var newView = new NewSavedView
+        {
+            OrganizationId = SampleDataService.TEST_ORG_ID,
+            Name = "Unknown Column Format",
+            ViewType = "events",
+            Columns = new Dictionary<string, SavedViewColumnSettings>
+            {
+                ["date"] = new() { Format = "MM/dd/yyyy" }
+            }
+        };
+
+        // Act
+        var response = await SendRequestAsync(r => r
+            .Post()
+            .AsGlobalAdminUser()
+            .AppendPaths("organizations", SampleDataService.TEST_ORG_ID, "saved-views")
+            .Content(newView)
+            .StatusCodeShouldBeUnprocessableEntity()
+        );
+
+        // Assert
+        string content = await response.Content.ReadAsStringAsync(TestCancellationToken);
+        Assert.Contains("must be one of: auto, date_time, full", content);
     }
 
     [Fact]
