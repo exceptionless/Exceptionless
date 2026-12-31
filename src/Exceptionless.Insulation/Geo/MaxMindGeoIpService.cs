@@ -2,6 +2,7 @@
 using Exceptionless.Core.Geo;
 using Exceptionless.Core.Jobs;
 using Exceptionless.DateTimeExtensions;
+using Foundatio.AsyncEx;
 using Foundatio.Caching;
 using Foundatio.Storage;
 using MaxMind.GeoIP2;
@@ -16,6 +17,7 @@ public class MaxMindGeoIpService : IGeoIpService, IDisposable
     private readonly IFileStorage _storage;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger _logger;
+    private readonly AsyncLock _databaseLock = new();
     private DatabaseReader? _database;
     private DateTime? _databaseLastChecked;
 
@@ -39,6 +41,9 @@ public class MaxMindGeoIpService : IGeoIpService, IDisposable
         var cacheValue = await _localCache.GetAsync<GeoResult?>(ip);
         if (cacheValue.HasValue)
             return cacheValue.Value;
+
+        // Lookups of one event post run at the same time. Without the lock, they find no database while another one loads it.
+        using var databaseLock = await _databaseLock.LockAsync(cancellationToken);
 
         GeoResult? result = null;
         var database = await GetDatabaseAsync(cancellationToken);
@@ -80,25 +85,18 @@ public class MaxMindGeoIpService : IGeoIpService, IDisposable
 
     private async Task<DatabaseReader?> GetDatabaseAsync(CancellationToken cancellationToken)
     {
-        // Try to load the new database from disk if the current one is a day old.
-        if (_database is not null && _databaseLastChecked.HasValue && _databaseLastChecked.Value < _timeProvider.GetUtcNow().UtcDateTime.SubtractDays(1))
-        {
-            _database.Dispose();
-            _database = null;
-        }
-
-        if (_database is not null)
+        // Load the database again once it is a day old. Without a database, check every 30 seconds.
+        var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
+        var oldestCheckUtc = _database is null ? utcNow.SubtractSeconds(30) : utcNow.SubtractDays(1);
+        if (_databaseLastChecked.HasValue && _databaseLastChecked.Value.IsAfterOrEqual(oldestCheckUtc))
             return _database;
 
-        if (_databaseLastChecked.HasValue && _databaseLastChecked.Value >= _timeProvider.GetUtcNow().UtcDateTime.SubtractSeconds(30))
-            return null;
-
-        _databaseLastChecked = _timeProvider.GetUtcNow().UtcDateTime;
+        _databaseLastChecked = utcNow;
 
         if (!await _storage.ExistsAsync(DownloadGeoIPDatabaseJob.GEO_IP_DATABASE_PATH))
         {
             _logger.LogWarning("No GeoIP database was found");
-            return null;
+            return _database;
         }
 
         _logger.LogInformation("Loading GeoIP database");
@@ -108,10 +106,12 @@ public class MaxMindGeoIpService : IGeoIpService, IDisposable
             if (stream is null)
             {
                 _logger.LogWarning("GeoIP database stream was null");
-                return null;
+                return _database;
             }
 
-            _database = new DatabaseReader(stream);
+            var database = new DatabaseReader(stream);
+            _database?.Dispose();
+            _database = database;
         }
         catch (Exception ex)
         {

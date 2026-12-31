@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Text;
+using Exceptionless.Core.Geo;
 using Exceptionless.Core.Jobs;
 using Exceptionless.Insulation.Geo;
 using Foundatio.Storage;
@@ -182,6 +183,64 @@ public sealed class MaxMindGeoIpServiceTests : TestWithServices
         Assert.Equal(expectedCountry, result?.Country);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ResolveIpAsync_WhileDatabaseLoads_WaitsForDatabase(bool isReload)
+    {
+        // Arrange
+        await SaveDatabaseAsync("US");
+        if (isReload)
+        {
+            await _service.ResolveIpAsync("8.8.8.8", TestCancellationToken);
+            TimeProvider.Advance(TimeSpan.FromDays(2));
+        }
+
+        _storage.PauseReads();
+
+        // Act
+        var first = _service.ResolveIpAsync("8.8.4.4", TestCancellationToken);
+        await _storage.ReadStarted.WaitAsync(TestCancellationToken);
+        var second = _service.ResolveIpAsync("1.1.1.1", TestCancellationToken);
+        _storage.ResumeReads();
+        GeoResult?[] results = await Task.WhenAll(first, second);
+
+        // Assert
+        Assert.All(results, result => Assert.Equal("US", result?.Country));
+    }
+
+    [Fact]
+    public async Task ResolveIpAsync_WhenReloadFindsNoDatabase_KeepsCurrentDatabase()
+    {
+        // Arrange
+        await SaveDatabaseAsync("US");
+        await _service.ResolveIpAsync("8.8.8.8", TestCancellationToken);
+        await _storage.DeleteFileAsync(DownloadGeoIPDatabaseJob.GEO_IP_DATABASE_PATH, TestCancellationToken);
+        TimeProvider.Advance(TimeSpan.FromDays(2));
+
+        // Act
+        var result = await _service.ResolveIpAsync("8.8.4.4", TestCancellationToken);
+
+        // Assert
+        Assert.Equal("US", result?.Country);
+    }
+
+    [Fact]
+    public async Task ResolveIpAsync_WhenReloadFindsPartialDatabase_KeepsCurrentDatabase()
+    {
+        // Arrange
+        await SaveDatabaseAsync("US");
+        await _service.ResolveIpAsync("8.8.8.8", TestCancellationToken);
+        await SaveIncompleteDatabaseAsync("CA");
+        TimeProvider.Advance(TimeSpan.FromDays(2));
+
+        // Act
+        var result = await _service.ResolveIpAsync("8.8.4.4", TestCancellationToken);
+
+        // Assert
+        Assert.Equal("US", result?.Country);
+    }
+
     public override ValueTask DisposeAsync()
     {
         _service.Dispose();
@@ -255,14 +314,30 @@ public sealed class MaxMindGeoIpServiceTests : TestWithServices
 
     private sealed class TestFileStorage : InMemoryFileStorage, IFileStorage
     {
+        private readonly TaskCompletionSource _readStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource _resumed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private bool _isPaused;
+
         public int ReadCount { get; private set; }
 
         public bool ReturnsNoStream { get; set; }
 
-        Task<Stream?> IFileStorage.GetFileStreamAsync(string path, StreamMode streamMode, CancellationToken cancellationToken)
+        public Task ReadStarted => _readStarted.Task;
+
+        public void PauseReads() => _isPaused = true;
+
+        public void ResumeReads() => _resumed.TrySetResult();
+
+        async Task<Stream?> IFileStorage.GetFileStreamAsync(string path, StreamMode streamMode, CancellationToken cancellationToken)
         {
             ReadCount++;
-            return ReturnsNoStream ? Task.FromResult<Stream?>(null) : GetFileStreamAsync(path, streamMode, cancellationToken);
+            if (_isPaused)
+            {
+                _readStarted.TrySetResult();
+                await _resumed.Task.WaitAsync(cancellationToken);
+            }
+
+            return ReturnsNoStream ? null : await GetFileStreamAsync(path, streamMode, cancellationToken);
         }
     }
 }
