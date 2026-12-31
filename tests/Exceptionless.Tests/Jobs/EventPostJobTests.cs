@@ -74,6 +74,9 @@ public class EventPostJobTests : IntegrationTestsBase
 
     protected override async Task ResetDataAsync()
     {
+        // The queue retries an abandoned post after a minute, even when the queue was deleted since. Freeze time so that a later test does not get the post.
+        TimeProvider.SetUtcNow(TimeProvider.GetUtcNow());
+
         await base.ResetDataAsync();
         await _eventQueue.DeleteQueueAsync();
         await CreateDataAsync();
@@ -289,8 +292,6 @@ public class EventPostJobTests : IntegrationTestsBase
     public async Task RunAsync_BatchThrows_SavesOtherEventsOnRetry(string referenceIdPrefix)
     {
         // Arrange
-        // The queue redelivers the failing event after a delay. Freeze time so that does not happen during another test.
-        TimeProvider.SetUtcNow(TimeProvider.GetUtcNow());
         var events = Enumerable.Range(1, 5).Select(number => GenerateLogEvent($"{referenceIdPrefix}{number}", $"event {number}")).ToList();
         // The stack for this event fails validation, which fails the whole batch.
         events[2].Type = new string('a', 101);
@@ -324,7 +325,6 @@ public class EventPostJobTests : IntegrationTestsBase
     public async Task RunAsync_SavingSingleEventFailsOnce_SavesEventWhenQueueRedeliversPost()
     {
         // Arrange
-        TimeProvider.SetUtcNow(TimeProvider.GetUtcNow());
         using var handler = FailFirstSave();
         await EnqueueEventPostAsync(GenerateLogEvent("reference-1"));
 
@@ -344,8 +344,6 @@ public class EventPostJobTests : IntegrationTestsBase
     public async Task RunAsync_PipelineThrowsForSingleEvent_ReleasesReferenceId()
     {
         // Arrange
-        // The queue redelivers the failing event after a delay. Freeze time so that does not happen during another test.
-        TimeProvider.SetUtcNow(TimeProvider.GetUtcNow());
         var failing = GenerateLogEvent("reference-1", "failing");
         // The stack for this event fails validation, which makes the pipeline throw.
         failing.Type = new string('a', 101);
@@ -424,8 +422,6 @@ public class EventPostJobTests : IntegrationTestsBase
     public async Task RunAsync_ElasticsearchRejectsOneEvent_SavesOtherEventsOnce()
     {
         // Arrange
-        // The queue redelivers the failing event after a delay. Freeze time so that does not happen during another test.
-        TimeProvider.SetUtcNow(TimeProvider.GetUtcNow());
         var rejected = GenerateLogEvent("reference-2");
         // The version is mapped as text, so Elasticsearch rejects an object.
         rejected.Data = new DataDictionary { [Event.KnownDataKeys.Version] = new Dictionary<string, object> { ["major"] = 1 } };
@@ -492,8 +488,6 @@ public class EventPostJobTests : IntegrationTestsBase
     public async Task RunAsync_DuplicateReferenceIds_SavesOnlyTheFirstEvent(int lastEventTypeLength, int expectedPosts)
     {
         // Arrange
-        // The queue redelivers the failing event after a delay. Freeze time so that does not happen during another test.
-        TimeProvider.SetUtcNow(TimeProvider.GetUtcNow());
         await EnqueueEventPostAsync(GenerateLogEvent("already-saved"));
         await _job.RunAsync(TestCancellationToken);
         var last = GenerateLogEvent("last-event");
@@ -518,8 +512,6 @@ public class EventPostJobTests : IntegrationTestsBase
     public async Task RunAsync_BatchThrowsWithDiscardedEvent_CountsDiscardedEventOnce()
     {
         // Arrange
-        // The queue redelivers the failing event after a delay. Freeze time so that does not happen during another test.
-        TimeProvider.SetUtcNow(TimeProvider.GetUtcNow());
         var discarded = GenerateLogEvent("discarded");
         discarded.Date = TimeProvider.GetUtcNow().AddYears(-20);
         var invalid = GenerateLogEvent("invalid");
@@ -672,20 +664,19 @@ public class EventPostJobTests : IntegrationTestsBase
     }
 
     [Fact]
-    public async Task CanRunJobWithNonExistingEventDataAsync()
+    public async Task RunAsync_MissingPayload_AbandonsPost()
     {
-        var ev = GenerateEvent();
-        Assert.NotNull(await EnqueueEventPostAsync(ev));
-        Assert.Equal(1, (await _eventQueue.GetQueueStatsAsync()).Enqueued);
-
+        // Arrange
+        await EnqueueEventPostAsync(GenerateEvent());
         await _storage.DeleteFilesAsync(await _storage.GetFileListAsync(cancellationToken: TestCancellationToken));
 
+        // Act
         var result = await _job.RunAsync(TestCancellationToken);
-        Assert.False(result.IsSuccess);
-
         var stats = await _eventQueue.GetQueueStatsAsync();
-        Assert.Equal(1, stats.Dequeued);
-        Assert.Equal(1, stats.Abandoned);
+
+        // Assert
+        Assert.False(result.IsSuccess);
+        Assert.Equal((1, 1, 1), (stats.Enqueued, stats.Dequeued, stats.Abandoned));
     }
 
     [Theory]
