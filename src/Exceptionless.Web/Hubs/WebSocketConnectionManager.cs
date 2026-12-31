@@ -155,12 +155,6 @@ public class WebSocketConnectionManager : IDisposable
         return Task.CompletedTask;
     }
 
-    public Task SendMessageAsync(string connectionId, object message)
-    {
-        var socket = GetWebSocketById(connectionId);
-        return socket is not null ? SendMessageAsync(socket, message) : Task.CompletedTask;
-    }
-
     public Task SendMessageAsync(IEnumerable<string> connectionIds, object message)
     {
         return Task.WhenAll(connectionIds.Select(id =>

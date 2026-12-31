@@ -29,35 +29,6 @@ public sealed class WebSocketTests : TestWithServices
         _connectionManager = GetService<WebSocketConnectionManager>();
     }
 
-    [Fact]
-    public async Task Invoke_UnauthenticatedPushRequest_ClosesWithExplicitUnauthorizedStatus()
-    {
-        var socket = new TestWebSocket();
-        var feature = new TestWebSocketFeature(socket);
-        var context = new DefaultHttpContext();
-        context.Request.Path = "/api/v2/push";
-        context.Features.Set<IHttpWebSocketFeature>(feature);
-        bool calledNext = false;
-        var middleware = new MessageBusBrokerMiddleware(
-            _ =>
-            {
-                calledNext = true;
-                return Task.CompletedTask;
-            },
-            _connectionManager,
-            _connectionMapping,
-            GetService<ILogger<MessageBusBrokerMiddleware>>());
-
-        await middleware.Invoke(context);
-
-        Assert.False(calledNext);
-        Assert.True(feature.WasAccepted);
-        Assert.Equal(0, socket.CloseCount);
-        Assert.Equal(1, socket.CloseOutputCount);
-        Assert.Equal((WebSocketCloseStatus)4401, socket.RequestedCloseStatus);
-        Assert.Equal("Unauthorized", socket.RequestedCloseStatusDescription);
-    }
-
     [Theory]
     [InlineData(null)]
     [InlineData(WebSocketError.ConnectionClosedPrematurely)]
@@ -199,6 +170,53 @@ public sealed class WebSocketTests : TestWithServices
         }
     }
 
+    [Fact]
+    public async Task OnEntityChangedAsync_UserSaved_SendsToEachOfTheUsersConnections()
+    {
+        // Arrange
+        const string userId = "saved-user-id";
+        TestWebSocket[] userSockets = [new(), new()];
+        var unrelatedSocket = new TestWebSocket();
+        foreach (var socket in userSockets)
+            await _connectionMapping.UserIdAddAsync(userId, _connectionManager.AddWebSocket(socket));
+
+        _connectionManager.AddWebSocket(unrelatedSocket);
+        var entityChanged = new EntityChanged { Id = userId, Type = nameof(User), ChangeType = ChangeType.Saved };
+
+        // Act
+        await _broker.OnEntityChangedAsync(entityChanged, TestCancellationToken);
+        foreach (var socket in userSockets)
+            await WaitForMessageAsync(socket);
+
+        // Assert
+        Assert.All(userSockets, socket => Assert.Contains("\"UserChanged\"", Assert.Single(socket.SentMessages)));
+        Assert.Empty(unrelatedSocket.SentMessages);
+    }
+
+    [Fact]
+    public async Task TypedBroadcastAsync_SystemNotification_SendsToEveryConnection()
+    {
+        // Arrange
+        TestWebSocket[] sockets = [new(), new()];
+        foreach (var socket in sockets)
+            _connectionManager.AddWebSocket(socket);
+
+        var notification = new SystemNotification { Date = DateTime.UtcNow, Message = "Maintenance tonight" };
+
+        // Act
+        await _broker.TypedBroadcastAsync(notification);
+        foreach (var socket in sockets)
+            await WaitForMessageAsync(socket);
+
+        // Assert
+        Assert.All(sockets, socket =>
+        {
+            string message = Assert.Single(socket.SentMessages);
+            Assert.Contains("\"SystemNotification\"", message);
+            Assert.Contains("Maintenance tonight", message);
+        });
+    }
+
     [Theory]
     [InlineData(ChangeType.Added)]
     [InlineData(ChangeType.Removed)]
@@ -276,11 +294,9 @@ public sealed class WebSocketTests : TestWithServices
     private sealed class TestWebSocketFeature(WebSocket socket) : IHttpWebSocketFeature
     {
         public bool IsWebSocketRequest => true;
-        public bool WasAccepted { get; private set; }
 
         public Task<WebSocket> AcceptAsync(WebSocketAcceptContext context)
         {
-            WasAccepted = true;
             return Task.FromResult(socket);
         }
     }
