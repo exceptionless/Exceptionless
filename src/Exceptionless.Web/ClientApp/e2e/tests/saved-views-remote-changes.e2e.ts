@@ -77,30 +77,6 @@ test('an open saved view changed elsewhere shows the new filters without unsaved
     await expect(page.getByLabel('Unsaved view changes')).toHaveCount(0);
 });
 
-test('opening a view after its URL name changed elsewhere keeps its unsaved filters', async ({ e2eScenario, page, request }) => {
-    // Arrange
-    const suffix = e2eScenario.run.slice(-28);
-    const renamedViewName = `E2E Renamed View ${suffix}`;
-    const savedView = await createSavedView(request, e2eScenario.organizationId, e2eScenario.userToken, `E2E Open View ${suffix}`);
-    await page.goto(`/stack/${savedView.slug}`);
-    await page.getByRole('button', { name: /^Date/ }).filter({ visible: true }).first().click();
-    await page.getByRole('button', { name: 'Last 30 days' }).click();
-    await page.keyboard.press('Escape');
-    await expect(page.getByLabel('Unsaved view changes')).toBeVisible();
-    const renamed = await request.patch(`/api/v2/saved-views/${savedView.id}`, {
-        data: { name: renamedViewName, slug: `${savedView.slug}-renamed` },
-        headers: { Authorization: `Bearer ${e2eScenario.userToken}` }
-    });
-    expect(renamed.ok()).toBe(true);
-
-    // Act
-    await page.locator('[data-sidebar="sidebar"]').getByRole('link', { exact: true, name: renamedViewName }).click({ timeout: 30_000 });
-
-    // Assert
-    await expect(page).toHaveURL((url) => url.pathname === `/stack/${savedView.slug}-renamed` && url.searchParams.get('time') === '30d');
-    await expect(page.getByLabel('Unsaved view changes')).toBeVisible();
-});
-
 test('a link to a view created moments ago opens it', async ({ e2eScenario, page, request }) => {
     // Arrange
     const viewName = `E2E Fresh View ${e2eScenario.run.slice(-28)}`;

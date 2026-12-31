@@ -55,17 +55,11 @@ describe('SavedViewPicker rename', () => {
         await new Promise((resolve) => window.setTimeout(resolve, 30));
     });
 
-    async function enterName(name: string, slug?: string): Promise<void> {
+    async function rename(name: string, slug: string): Promise<void> {
         await fireEvent.click(screen.getByRole('button', { name: 'View' }));
         await fireEvent.click(await screen.findByRole('menuitem', { name: 'Rename' }));
         await fireEvent.input(await screen.findByLabelText('Name'), { target: { value: name } });
-        if (slug) {
-            await fireEvent.input(screen.getByLabelText('URL name'), { target: { value: slug } });
-        }
-    }
-
-    async function rename(name: string, slug?: string): Promise<void> {
-        await enterName(name, slug);
+        await fireEvent.input(screen.getByLabelText('URL name'), { target: { value: slug } });
         await fireEvent.click(screen.getByRole('button', { name: 'Rename' }));
     }
 
@@ -101,44 +95,6 @@ describe('SavedViewPicker rename', () => {
 
         // Assert
         expect(screen.getByText('Failures ready')).toBeInTheDocument();
-    });
-
-    it('saves the entered name when the view changes elsewhere while the dialog is open', async () => {
-        // Arrange
-        await enterName('Failures', 'failures');
-        savedViews = [{ ...errorsView, time: '[now-30d TO now]' }, otherView];
-
-        // Act
-        await client.invalidateQueries();
-        await fireEvent.click(screen.getByRole('button', { name: 'Rename' }));
-
-        // Assert
-        await vi.waitFor(() => expect(mocks.patchJSON).toHaveBeenCalledExactlyOnceWith('saved-views/view-1', { name: 'Failures', slug: 'failures' }));
-    });
-
-    it('shows the other view when going Back to it while the dialog is open', async () => {
-        // Arrange
-        await enterName('Failures', 'failures');
-
-        // Act
-        shallowRouting.visit('/event/other');
-        await screen.findByText('Other errors ready');
-
-        // Assert
-        expect(screen.getByLabelText('Name')).toHaveValue('Other errors');
-        expect(screen.getByLabelText('URL name')).toHaveValue('other');
-    });
-
-    it('keeps a custom URL name when only the name changes', async () => {
-        // Arrange
-        shallowRouting.visit('/event/other');
-        await screen.findByText('Other errors ready');
-
-        // Act
-        await rename('Failures');
-
-        // Assert
-        await vi.waitFor(() => expect(mocks.patchJSON).toHaveBeenCalledExactlyOnceWith('saved-views/view-2', { name: 'Failures', slug: 'other' }));
     });
 
     it('reports the rename as saved when opening the new URL fails', async () => {

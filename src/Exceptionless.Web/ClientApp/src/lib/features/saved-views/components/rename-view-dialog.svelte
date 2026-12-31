@@ -1,6 +1,4 @@
 <script lang="ts">
-    import { untrack } from 'svelte';
-
     import { Button } from '#comp/ui/button/index.ts';
     import * as Dialog from '#comp/ui/dialog/index.ts';
     import { Input } from '#comp/ui/input/index.ts';
@@ -82,16 +80,11 @@
     const visibleSlugError = $derived(attemptedSubmit || renameName.length > 0 || renameSlug.length > 0 ? slugError : undefined);
     const canRename = $derived(!nameError && !slugError && !saving);
 
-    // The view can change elsewhere while the user is typing, so reset the fields only when the dialog opens or switches views.
-    const renamedViewId = $derived(open ? viewId : undefined);
     $effect(() => {
-        if (renamedViewId) {
-            untrack(() => {
-                renameName = name;
-                renameSlug = savedViewSlug(slug || name);
-                // Keep a custom URL name when the display name changes.
-                isSlugDirty = renameSlug !== savedViewSlug(name);
-            });
+        if (open) {
+            renameName = name;
+            renameSlug = savedViewSlug(slug || name);
+            isSlugDirty = false;
             attemptedSubmit = false;
         }
     });

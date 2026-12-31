@@ -1335,14 +1335,12 @@ export function useSavedViews(options: UseSavedViewsOptions): UseSavedViewsRetur
     // SvelteKit reports the rendered page's URL as `from`, but shallow writes such as applied
     // draft overrides may have changed the URL the user saw, so compare against that instead.
     let visibleUrlBeforeNavigation: ReadonlyURL | undefined;
-    let savedViewIdBeforeNavigation: string | undefined;
     beforeNavigate(({ shallow, type }) => {
         if (shallow && type === 'goto') {
             return;
         }
 
         visibleUrlBeforeNavigation = getVisibleUrl();
-        savedViewIdBeforeNavigation = activeSavedView?.id;
     });
 
     afterNavigate(({ from, shallow, to, type }) => {
@@ -1352,13 +1350,7 @@ export function useSavedViews(options: UseSavedViewsOptions): UseSavedViewsRetur
 
         const fromUrl = visibleUrlBeforeNavigation ?? from?.url;
         visibleUrlBeforeNavigation = undefined;
-        if (!fromUrl || !to?.url) {
-            return;
-        }
-
-        // A renamed view has the same ID under its old and new URLs.
-        const isSameView = !!activeSavedView && activeSavedView.id === savedViewIdBeforeNavigation;
-        if (fromUrl.pathname !== to.url.pathname && !isSameView) {
+        if (!fromUrl || !to?.url || fromUrl.pathname !== to.url.pathname) {
             return;
         }
 
