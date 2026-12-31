@@ -55,7 +55,7 @@ public sealed class OAuthAuthorizationValidationTests(ITestOutputHelper output) 
             .Callback((OAuthToken token, CommandOptionsDescriptor<OAuthToken> _) => storedToken = token)
             .ReturnsAsync((OAuthToken token, CommandOptionsDescriptor<OAuthToken> _) => token);
         var service = new OAuthService(GetService<OAuthServerOptions>(), GetService<ICacheClient>(), GetService<ILockProvider>(),
-            applications.Object, GetService<IOAuthClientMetadataService>(), tokens.Object, users.Object, TimeProvider);
+            applications.Object, GetService<IOAuthClientMetadataService>(), tokens.Object, users.Object, TimeProvider, Log);
         string code = await service.CreateAuthorizationCodeAsync(CreateRequest(AuthorizationRoles.McpRead) with
         {
             CodeChallenge = OAuthService.CreateCodeChallenge(verifier)
@@ -230,7 +230,7 @@ public sealed class OAuthAuthorizationValidationTests(ITestOutputHelper output) 
         var locks = GetService<ILockProvider>();
         var tokens = GetService<IOAuthTokenRepository>();
         var users = GetService<IUserRepository>();
-        var service = new OAuthService(options, cache, locks, applications.Object, metadataService.Object, tokens, users, TimeProvider);
+        var service = new OAuthService(options, cache, locks, applications.Object, metadataService.Object, tokens, users, TimeProvider, Log);
         var request = CreateRequest(FourReadScopes) with { ClientId = clientId };
 
         // Act
@@ -306,7 +306,8 @@ public sealed class OAuthAuthorizationValidationTests(ITestOutputHelper output) 
             GetService<IOAuthClientMetadataService>(),
             GetService<IOAuthTokenRepository>(),
             GetService<IUserRepository>(),
-            TimeProvider);
+            TimeProvider,
+            Log);
         return (service, application);
     }
 }

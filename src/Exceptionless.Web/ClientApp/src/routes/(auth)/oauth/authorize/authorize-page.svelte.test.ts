@@ -30,8 +30,14 @@ vi.mock('@foundatiofx/fetchclient', async (importOriginal) => ({
 
 const scopeError = 'Scopes not allowed for this application: stacks:write, offline_access. Restart authorization with scopes allowed for this application.';
 
-function consentResponse() {
-    return jsonResponse({ client_id: 'test-client', client_name: 'Test Client', required_scopes: ['mcp:read'], scopes: ['mcp:read', 'offline_access'] });
+function consentResponse(redirectUri = 'http://localhost/callback') {
+    return jsonResponse({
+        client_id: 'test-client',
+        client_name: 'Test Client',
+        redirect_uri: redirectUri,
+        required_scopes: ['mcp:read'],
+        scopes: ['mcp:read', 'offline_access']
+    });
 }
 
 function jsonResponse(body: unknown, status = 200) {
@@ -186,6 +192,24 @@ describe('OAuth authorization', () => {
         await waitFor(() => expect(screen.getByRole('button', { name: 'Approve' })).toBeEnabled());
         expect(screen.getByRole('checkbox', { name: /Offline Access/ })).toBeEnabled();
         expect(screen.getByRole('checkbox', { name: 'Test Organization' })).toBeEnabled();
+    });
+
+    it.each([
+        ['https://claude.ai/api/mcp/auth_callback', 'access is sent to claude.ai.'],
+        ['https://claude.ai@agent.example/callback', 'access is sent to agent.example.'],
+        ['https://cl\u00e4ude.ai/callback', 'access is sent to xn--clude-hra.ai.'],
+        ['http://127.0.0.1:49152/callback', 'access is sent to an app on this computer (127.0.0.1).'],
+        ['http://[::1]:49152/callback', 'access is sent to an app on this computer ([::1]).']
+    ])('LoadConsent_RedirectUri%s_ShowsDestination', async (redirectUri, expected) => {
+        // Arrange
+        const fetch = vi.fn().mockResolvedValue(consentResponse(redirectUri));
+        mocks.useFetchClient.mockReturnValue(new FetchClient({ baseUrl: 'http://localhost/api/v2/', fetch }));
+
+        // Act
+        render(AuthorizePage);
+
+        // Assert
+        expect(await screen.findByText(/If you approve/)).toHaveTextContent(expected);
     });
 
     it('LoadConsent_UntrustedDescription_RendersText', async () => {
