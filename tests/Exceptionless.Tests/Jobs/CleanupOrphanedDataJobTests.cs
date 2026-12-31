@@ -1,4 +1,3 @@
-using Elastic.Clients.Elasticsearch.Mapping;
 using Exceptionless.Core;
 using Exceptionless.Core.Billing;
 using Exceptionless.Core.Jobs;
