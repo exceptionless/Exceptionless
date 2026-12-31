@@ -17,13 +17,13 @@ namespace Exceptionless.Tests.Configuration;
 /// </summary>
 public class HostingConfigurationTests(ITestOutputHelper output) : TestWithLoggingBase(output)
 {
-    private const string RedisPassword = "aB3+dE6/gH9@jK2:mN5!pQ8";
+    private const string RedisPassword = "fake+pass/word@with:symbols!";
     private const string RedisHost = "redis.example.test:6379";
     private const string RedisWithPassword = $"{RedisHost},password={RedisPassword},abortConnect=false";
     // Nothing listens on this port, so the client is created without a server.
     private const string OfflineRedis = "localhost:1,connectTimeout=1";
     private const string RedisWithoutPort = "redis,abortConnect=false";
-    private const string AzureStorage = "DefaultEndpointsProtocol=https;AccountName=acme;AccountKey=c3ludGhldGljK2tleS9mb3IrdGVzdHM9PQ==;EndpointSuffix=core.windows.net";
+    private const string AzureStorage = "DefaultEndpointsProtocol=https;AccountName=acme;AccountKey=fake+blob+key/for+unit+testing==;EndpointSuffix=core.windows.net";
     private const string FolderStorage = "provider=folder;path=/app/storage";
 
     private static readonly IReadOnlyDictionary<string, HostingSetup> _setups = new Dictionary<string, HostingSetup>
@@ -136,11 +136,11 @@ public class HostingConfigurationTests(ITestOutputHelper output) : TestWithLoggi
             {
                 ["EX_ConnectionStrings__Redis"] = RedisWithoutPort,
                 ["EX_ConnectionStrings__MessageBus"] = "provider=rabbitmq",
-                ["EX_ConnectionStrings__RabbitMQ"] = "amqp://acme:p%40ss@rabbitmq:5672/exceptionless?heartbeat=30",
+                ["EX_ConnectionStrings__RabbitMQ"] = "amqp://acme:fake%40password@rabbitmq:5672/exceptionless?heartbeat=30",
                 ["EX_ConnectionStrings__Storage"] = FolderStorage
             },
             Cache = new("redis", RedisWithoutPort),
-            MessageBus = new("rabbitmq", "amqp://acme:p%40ss@rabbitmq:5672/exceptionless?heartbeat=30"),
+            MessageBus = new("rabbitmq", "amqp://acme:fake%40password@rabbitmq:5672/exceptionless?heartbeat=30"),
             Queue = new("redis", RedisWithoutPort),
             Storage = new("folder", "path=/app/storage")
         },
@@ -149,13 +149,13 @@ public class HostingConfigurationTests(ITestOutputHelper output) : TestWithLoggi
             Environment = new Dictionary<string, string>
             {
                 ["EX_ConnectionStrings__Redis"] = RedisWithoutPort,
-                ["EX_ConnectionStrings__Queue"] = "provider=sqs;accesskey=acme;secretkey=aB3+dE6/gH9;region=us-west-2",
-                ["EX_ConnectionStrings__Storage"] = "provider=s3;bucket=acme-events;accesskey=acme;secretkey=aB3+dE6/gH9;region=us-west-2"
+                ["EX_ConnectionStrings__Queue"] = "provider=sqs;accesskey=acme;secretkey=fake+secret/key;region=us-west-2",
+                ["EX_ConnectionStrings__Storage"] = "provider=s3;bucket=acme-events;accesskey=acme;secretkey=fake+secret/key;region=us-west-2"
             },
             Cache = new("redis", RedisWithoutPort),
             MessageBus = new("redis", RedisWithoutPort),
-            Queue = new("sqs", "accesskey=acme;secretkey=aB3+dE6/gH9;region=us-west-2"),
-            Storage = new("s3", "bucket=acme-events;accesskey=acme;secretkey=aB3+dE6/gH9;region=us-west-2")
+            Queue = new("sqs", "accesskey=acme;secretkey=fake+secret/key;region=us-west-2"),
+            Storage = new("s3", "bucket=acme-events;accesskey=acme;secretkey=fake+secret/key;region=us-west-2")
         }
     };
 
