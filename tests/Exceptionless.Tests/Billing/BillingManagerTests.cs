@@ -139,11 +139,12 @@ public class BillingManagerTests : TestWithServices
     }
 
     [Theory]
-    [InlineData(false, false)]
-    [InlineData(false, true)]
-    [InlineData(true, false)]
-    [InlineData(true, true)]
-    public void ApplyPlanOrBonus_BonusEndedBeforeNewestRecord_KeepsShownHistory(bool hasRecordWhenBonusEnded, bool changesBonus)
+    [InlineData(false, 5, false)]
+    [InlineData(false, 5, true)]
+    [InlineData(true, 5, false)]
+    [InlineData(true, 5, true)]
+    [InlineData(true, 3, false)]
+    public void ApplyPlanOrBonus_BonusEndedBeforeNewestRecord_KeepsShownHistory(bool hasRecordWhenBonusEnded, int newestRecordedMonth, bool changesBonus)
     {
         // Arrange
         TimeProvider.SetUtcNow(new DateTime(2026, 6, 15, 0, 0, 0, DateTimeKind.Utc));
@@ -155,7 +156,7 @@ public class BillingManagerTests : TestWithServices
             Usage =
             [
                 new UsageInfo { Date = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc), Limit = 20_000 },
-                new UsageInfo { Date = new DateTime(2026, 5, 1, 0, 0, 0, DateTimeKind.Utc), Limit = 15_000 }
+                new UsageInfo { Date = new DateTime(2026, newestRecordedMonth, 1, 0, 0, 0, DateTimeKind.Utc), Limit = 15_000 }
             ]
         };
         if (hasRecordWhenBonusEnded)
@@ -175,11 +176,12 @@ public class BillingManagerTests : TestWithServices
     }
 
     [Theory]
-    [InlineData(1, 4)]
-    [InlineData(4, 4)]
-    public void ApplyBillingPlan_NoRecordFromBeforeBonusEnded_KeepsRecordedMonths(int bonusEndMonth, int recordedMonth)
+    [InlineData(1, 4, 20_000)]
+    [InlineData(4, 4, 20_000)]
+    [InlineData(4, 3, 3_000)]
+    public void ApplyBillingPlan_NoRecordWithEndedBonus_KeepsRecordedMonths(int bonusEndMonth, int recordedMonth, int recordedLimit)
     {
-        // Arrange: an earlier plan's limit happens to equal the current limit plus the bonus that ended.
+        // Arrange: an earlier plan's limit can equal the current limit plus the bonus that ended.
         TimeProvider.SetUtcNow(new DateTime(2026, 7, 15, 0, 0, 0, DateTimeKind.Utc));
         var organization = new Organization
         {
@@ -188,7 +190,7 @@ public class BillingManagerTests : TestWithServices
             BonusExpiration = new DateTime(2026, bonusEndMonth, 1, 0, 0, 0, DateTimeKind.Utc),
             Usage =
             [
-                new UsageInfo { Date = new DateTime(2026, recordedMonth, 1, 0, 0, 0, DateTimeKind.Utc), Limit = 20_000 },
+                new UsageInfo { Date = new DateTime(2026, recordedMonth, 1, 0, 0, 0, DateTimeKind.Utc), Limit = recordedLimit },
                 new UsageInfo { Date = new DateTime(2026, 6, 1, 0, 0, 0, DateTimeKind.Utc), Limit = 15_000 }
             ]
         };
@@ -197,7 +199,7 @@ public class BillingManagerTests : TestWithServices
         _billingManager.ApplyBillingPlan(organization, _plans.FreePlan);
 
         // Assert
-        Assert.Equal([(recordedMonth, 20_000), (6, 15_000), (7, 3_000)], GetRecordedLimits(organization));
+        Assert.Equal([(recordedMonth, recordedLimit), (6, 15_000), (7, 3_000)], GetRecordedLimits(organization));
     }
 
     [Fact]
