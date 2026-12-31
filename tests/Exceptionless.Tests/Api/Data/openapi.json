@@ -8035,6 +8035,16 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "Too many concurrent changes to the organization. Retry the request.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           }
         }
       },
@@ -8071,6 +8081,16 @@
           },
           "404": {
             "description": "The organization was not found.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Too many concurrent changes to the organization. Retry the request.",
             "content": {
               "application/problem\u002Bjson": {
                 "schema": {

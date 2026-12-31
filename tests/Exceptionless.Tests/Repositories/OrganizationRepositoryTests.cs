@@ -263,6 +263,45 @@ public sealed class OrganizationRepositoryTests : IntegrationTestsBase
     }
 
     [Theory]
+    [InlineData(null, "billing_name", "Acme", "billing_name", "Acme")]
+    [InlineData("Billing_Name", "billing_name", "Acme", "Billing_Name", "Acme")]
+    [InlineData("Billing_Name", "billing_name", null, null, null)]
+    [InlineData("other", "billing_name", null, "other", "Original")]
+    public async Task SetDataAsync_WithStaleOrganization_ChangesOnlyMatchingKey(string? storedKey, string key, string? value, string? expectedKey, string? expectedValue)
+    {
+        // Arrange
+        var organization = new Organization { Name = "Original name", PlanId = _plans.FreePlan.Id };
+        if (storedKey is not null)
+            organization.Data = new DataDictionary { [storedKey] = "Original" };
+        await _repository.AddAsync(organization, o => o.ImmediateConsistency());
+        var staleOrganization = await _repository.GetByIdAsync(organization.Id, o => o.Cache(false));
+        Assert.NotNull(staleOrganization);
+        organization.Name = "New name";
+        await _repository.SaveAsync(organization, o => o.ImmediateConsistency().Cache());
+
+        // Act
+        await _repository.SetDataAsync(staleOrganization, key, value);
+
+        // Assert
+        var stored = await _repository.GetByIdAsync(organization.Id, o => o.Cache(false));
+        var cached = await _repository.GetByIdAsync(organization.Id, o => o.Cache());
+        Assert.All([stored, cached], actual =>
+        {
+            Assert.NotNull(actual);
+            Assert.Equal("New name", actual.Name);
+            if (expectedKey is null)
+            {
+                Assert.Empty(actual.Data ?? []);
+                return;
+            }
+
+            var item = Assert.Single(actual.Data ?? []);
+            Assert.Equal(expectedKey, item.Key);
+            Assert.Equal(expectedValue, item.Value);
+        });
+    }
+
+    [Theory]
     [InlineData("000000000000000000000001", null, true)]
     [InlineData("000000000000000000000002", "000000000000000000000002", false)]
     public async Task ClearDefaultSavedViewAsync_OrganizationChangedAfterLoad_ClearsOnlyTheGivenView(string storedDefaultId, string? expectedDefaultId, bool isCleared)

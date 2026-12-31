@@ -1,8 +1,10 @@
+using System.Collections.Concurrent;
 using System.Net;
 using Exceptionless.Core;
 using Exceptionless.Core.Authorization;
 using Exceptionless.Core.Billing;
 using Exceptionless.Core.Extensions;
+using Exceptionless.Core.Messaging.Models;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Models.Billing;
 using Exceptionless.Core.Repositories;
@@ -14,12 +16,17 @@ using Exceptionless.Web.Api.Infrastructure;
 using Exceptionless.Web.Models;
 using Exceptionless.Web.Utility;
 using FluentRest;
+using Foundatio.Caching;
+using Foundatio.Lock;
 using Foundatio.Repositories;
+using Foundatio.Repositories.Elasticsearch;
+using Foundatio.Repositories.Models;
 using Foundatio.Repositories.Utility;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Net.Http.Headers;
 using Stripe;
 using Xunit;
+using DisposableAction = Foundatio.Utility.DisposableAction;
 using WebInvoice = Exceptionless.Web.Models.Invoice;
 
 namespace Exceptionless.Tests.Api.Endpoints;
@@ -48,6 +55,11 @@ public sealed class OrganizationEndpointTests : IntegrationTestsBase
     {
         base.RegisterServices(services);
         services.ReplaceSingleton<IStripeBillingClient, FakeStripeBillingClient>();
+        services.ReplaceSingleton<ILockProvider>(s =>
+        {
+            var lockProvider = s.GetRequiredService<CacheLockProvider>();
+            return new ImmediateDeadlineLockProvider(lockProvider);
+        });
     }
 
     private async Task WithBillingEnabledAsync(Func<Task> action)
@@ -361,6 +373,86 @@ public sealed class OrganizationEndpointTests : IntegrationTestsBase
         Assert.NotNull(organization.Data);
         Assert.True(organization.Data.TryGetValue(key, out object? savedValue));
         Assert.Equal(value, savedValue);
+
+        // The write must cache the new version. If it only cleared the cache, a page that reloads during the next write could cache an old one.
+        var cache = GetService<ICacheClient>();
+        var cached = await cache.GetAsync<ICollection<FindHit<Organization>>>($"{nameof(Organization)}:{SampleDataService.TEST_ORG_ID}");
+        Assert.True(cached.HasValue);
+        Assert.Equal(value, Assert.Single(cached.Value).Document?.Data?.GetValueOrDefault(key));
+    }
+
+    [Fact]
+    public async Task SetDataAsync_WhenOrganizationStaysLocked_ReturnsConflict()
+    {
+        // Arrange
+        await using var organizationLock = await _billingManager.TryAcquireOrganizationLockAsync(SampleDataService.TEST_ORG_ID);
+        Assert.NotNull(organizationLock);
+        var registeredLockProvider = GetService<ILockProvider>();
+        var lockProvider = Assert.IsType<ImmediateDeadlineLockProvider>(registeredLockProvider);
+        lockProvider.IsEnabled = true;
+
+        // Tests in this class share the host, so the next test would keep the immediate deadline.
+        _disposables.Add(new DisposableAction(() => lockProvider.IsEnabled = false));
+
+        // Act
+        var responses = await Task.WhenAll(
+            SendRequestAsync(r => r
+                .AsTestOrganizationUser()
+                .Post()
+                .AppendPaths("organizations", SampleDataService.TEST_ORG_ID, "data", "billing_name")
+                .Content(new ValueFromBody<string>("Acme"))
+                .ExpectedStatus(HttpStatusCode.Conflict)
+            ),
+            SendRequestAsync(r => r
+                .AsTestOrganizationUser()
+                .Delete()
+                .AppendPaths("organizations", SampleDataService.TEST_ORG_ID, "data", "billing_name")
+                .ExpectedStatus(HttpStatusCode.Conflict)
+            ));
+
+        // Assert
+        Assert.All(responses, response => Assert.Equal(HttpStatusCode.Conflict, response.StatusCode));
+    }
+
+    [Fact]
+    public async Task PostDataAsync_ConcurrentKeys_PreservesEveryChange()
+    {
+        // Arrange
+        string[] keys = ["billing_address", "billing_name", "billing_vat_id", "billing_vat_number"];
+        var messages = new ConcurrentQueue<EntityChanged>();
+        var repository = Assert.IsAssignableFrom<ElasticRepositoryBase<Organization>>(_organizationRepository);
+        var billingManager = GetService<BillingManager>();
+        bool isLocked = true;
+        using var handler = repository.BeforePublishEntityChanged.AddHandler(async (_, args) =>
+        {
+            messages.Enqueue(args.Message);
+            await using var organizationLock = await billingManager.TryAcquireOrganizationLockAsync(SampleDataService.TEST_ORG_ID);
+            if (organizationLock is not null)
+                isLocked = false;
+        });
+
+        // Act
+        await Task.WhenAll(keys.Select(key => SendRequestAsync(r => r
+            .AsTestOrganizationUser()
+            .Post()
+            .AppendPaths("organizations", SampleDataService.TEST_ORG_ID, "data", key)
+            .Content(new ValueFromBody<string>($"{key} value"))
+            .StatusCodeShouldBeOk()
+        )));
+
+        // Assert
+        var organization = await _organizationRepository.GetByIdAsync(SampleDataService.TEST_ORG_ID, o => o.Cache(false));
+        Assert.NotNull(organization?.Data);
+        Assert.All(keys, key => Assert.Equal($"{key} value", organization.Data.GetValueOrDefault(key)));
+
+        // Overlapping writes can leave an older version in the cache, so each one must hold the lock.
+        Assert.True(isLocked);
+        var cachedOrganization = await _organizationRepository.GetByIdAsync(SampleDataService.TEST_ORG_ID, o => o.Cache());
+        Assert.NotNull(cachedOrganization?.Data);
+        Assert.All(keys, key => Assert.Equal($"{key} value", cachedOrganization.Data.GetValueOrDefault(key)));
+
+        // The web socket broker drops entity changes without an organization id.
+        Assert.Equal(keys.Length, messages.Count(m => String.Equals(ExtendedEntityChanged.Create(m, false).OrganizationId, organization.Id, StringComparison.Ordinal)));
     }
 
     private async Task SetStripeCustomerIdAsync(string organizationId, string stripeCustomerId)
@@ -3737,5 +3829,25 @@ public sealed class OrganizationEndpointTests : IntegrationTestsBase
         var content = new MultipartFormDataContent();
         content.Add(fileContent, "file", "icon.png");
         return content;
+    }
+
+    /// <summary>Makes a lock that is already held time out at once instead of after the real wait.</summary>
+    private sealed class ImmediateDeadlineLockProvider(ILockProvider inner) : ILockProvider
+    {
+        public bool IsEnabled { get; set; }
+
+        public Task<ILock> AcquireAsync(string resource, TimeSpan? timeUntilExpires = null, bool releaseOnDispose = true, CancellationToken cancellationToken = default)
+            => inner.AcquireAsync(resource, timeUntilExpires, releaseOnDispose, IsEnabled ? new CancellationToken(true) : cancellationToken);
+
+        public Task<ILock?> TryAcquireAsync(string resource, TimeSpan? timeUntilExpires = null, bool releaseOnDispose = true, CancellationToken cancellationToken = default)
+            => inner.TryAcquireAsync(resource, timeUntilExpires, releaseOnDispose, cancellationToken);
+
+        public Task<bool> IsLockedAsync(string resource) => inner.IsLockedAsync(resource);
+
+        public Task ReleaseAsync(string resource, string lockId) => inner.ReleaseAsync(resource, lockId);
+
+        public Task ReleaseAsync(string resource) => inner.ReleaseAsync(resource);
+
+        public Task RenewAsync(string resource, string lockId, TimeSpan? timeUntilExpires = null) => inner.RenewAsync(resource, lockId, timeUntilExpires);
     }
 }

@@ -23,7 +23,6 @@ using Foundatio.Messaging;
 using Foundatio.Repositories;
 using Foundatio.Repositories.Models;
 using Stripe;
-using DataDictionary = Exceptionless.Core.Models.DataDictionary;
 using Invoice = Exceptionless.Web.Models.Invoice;
 using InvoiceLineItem = Exceptionless.Web.Models.InvoiceLineItem;
 
@@ -822,11 +821,7 @@ public class OrganizationHandler(
         if (organization is null)
             return Result.NotFound("Organization not found.");
 
-        organization.Data ??= new DataDictionary();
-        organization.Data[message.Key.Trim()] = message.Value.Value.Trim();
-        await repository.SaveAsync(organization, o => o.Cache());
-
-        return Result.Success();
+        return await SetDataAsync(organization, message.Key.Trim(), message.Value.Value.Trim());
     }
 
     public async Task<Result> Handle(DeleteOrganizationData message)
@@ -835,10 +830,22 @@ public class OrganizationHandler(
         if (organization is null)
             return Result.NotFound("Organization not found.");
 
-        if (organization.Data is not null && organization.Data.Remove(message.Key))
-            await repository.SaveAsync(organization, o => o.Cache());
+        return await SetDataAsync(organization, message.Key, null);
+    }
 
-        return Result.Success();
+    private async Task<Result> SetDataAsync(Organization organization, string key, string? value)
+    {
+        try
+        {
+            // Overlapping writes could otherwise leave an older version in the cache.
+            await using var organizationLock = await billingManager.AcquireOrganizationLockAsync(organization.Id);
+            await repository.SetDataAsync(organization, key, value);
+            return Result.Success();
+        }
+        catch (LockAcquisitionTimeoutException)
+        {
+            return Result.Conflict("Another change to the organization is still in progress. Please try again.");
+        }
     }
 
     public async Task<Result> Handle(SetOrganizationFeature message)
