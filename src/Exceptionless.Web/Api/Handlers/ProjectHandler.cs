@@ -439,6 +439,13 @@ public class ProjectHandler(
         if (project.Data is not null && project.Data.ContainsKey(Project.KnownDataKeys.SlackToken))
             return new NotModifiedResponse();
 
+        var organization = await organizationRepository.GetByIdAsync(project.OrganizationId, o => o.Cache());
+        if (organization is null)
+            return Result.NotFound("Project not found.");
+
+        if (!organization.HasPremiumFeatures)
+            return Result.Invalid(ValidationError.Create(ApiValidationErrorIdentifiers.PlanLimit, "Please upgrade your plan to enable Slack integration."));
+
         SlackToken? token;
         try
         {

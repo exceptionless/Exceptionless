@@ -14,7 +14,9 @@ using FluentRest;
 using Foundatio.Jobs;
 using Foundatio.Repositories;
 using Foundatio.Serializer;
+using Microsoft.AspNetCore.Http;
 using Xunit;
+using ProblemDetails = Microsoft.AspNetCore.Mvc.ProblemDetails;
 
 namespace Exceptionless.Tests.Api.Endpoints;
 
@@ -64,6 +66,32 @@ public sealed partial class ProjectEndpointTests : IntegrationTestsBase
 
         // Assert
         Assert.Equal(HttpStatusCode.NotModified, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task AddSlackAsync_WithFreeOrganization_ReturnsUpgradeRequired()
+    {
+        // Arrange
+        const string code = "valid-slack-code";
+        var serializer = GetService<ITextSerializer>();
+
+        // Act
+        var problemDetails = await SendRequestAsAsync<ProblemDetails>(r => r
+            .Post()
+            .AsFreeOrganizationUser()
+            .AppendPaths("projects", SampleDataService.FREE_PROJECT_ID, "slack")
+            .QueryString("code", code)
+            .Content(new { })
+            .StatusCodeShouldBeUpgradeRequired()
+        );
+
+        // Assert
+        Assert.NotNull(problemDetails);
+        Assert.Equal(StatusCodes.Status426UpgradeRequired, problemDetails.Status);
+        var project = await _projectRepository.GetByIdAsync(SampleDataService.FREE_PROJECT_ID);
+        Assert.NotNull(project);
+        Assert.Null(project.GetSlackToken(serializer));
+        Assert.False(project.NotificationSettings.ContainsKey(Project.NotificationIntegrations.Slack));
     }
 
     [Fact]
