@@ -1,6 +1,6 @@
 using System.Reflection;
-using Exceptionless.Core;
 using Exceptionless.Core.Extensions;
+using Exceptionless.Core;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Models.Data;
 using Exceptionless.Core.Pipeline;
