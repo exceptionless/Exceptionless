@@ -488,6 +488,7 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
         Assert.Equal(StackStatus.Fixed, activeStacks[0].Status);
         Assert.False(activeStacks[0].IsNewNotificationPending);
         Assert.False(activeStacks[0].IsRegressionNotificationPending);
+        Assert.Equal(15, activeStacks[0].TotalOccurrences);
 
         // All events should now reference the surviving stack
         var allEvents = await _eventRepository.GetAllAsync();
@@ -710,6 +711,63 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
         Assert.Equal(3, await _eventRepository.CountAsync(o => o.IncludeSoftDeletes().ImmediateConsistency()));
     }
 
+    [Theory]
+    [InlineData(nameof(Stack), false)]
+    [InlineData(nameof(Project), false)]
+    [InlineData(nameof(Project), true)]
+    [InlineData(nameof(Organization), false)]
+    [InlineData(nameof(Organization), true)]
+    public async Task RunAsync_OneParentGone_DeletesOnlyItsEvents(string parentType, bool isSoftDeleted)
+    {
+        // Arrange - The other two parents exist, so only the cleanup of this type can delete the events
+        var stack = await AddValidEventsAsync(3);
+        string parentId = ObjectId.GenerateNewId().ToString();
+        if (isSoftDeleted)
+            await AddSoftDeletedParentAsync(parentType, parentId, stack);
+
+        var orphanedEvents = _eventData.GenerateEvents(2, stack.OrganizationId, stack.ProjectId, stack.Id).ToList();
+        foreach (var orphanedEvent in orphanedEvents)
+        {
+            orphanedEvent.StackId = parentType is nameof(Stack) ? parentId : stack.Id;
+            orphanedEvent.ProjectId = parentType is nameof(Project) ? parentId : stack.ProjectId;
+            orphanedEvent.OrganizationId = parentType is nameof(Organization) ? parentId : stack.OrganizationId;
+        }
+
+        await _eventRepository.AddAsync(orphanedEvents, o => o.ImmediateConsistency());
+
+        // Act
+        var result = await _job.RunAsync(TestCancellationToken);
+
+        // Assert
+        Assert.True(result.IsSuccess, result.Message);
+        Assert.Equal(3, await _eventRepository.CountAsync(o => o.IncludeSoftDeletes().ImmediateConsistency()));
+        Assert.Empty(await _eventRepository.GetByIdsAsync(orphanedEvents.Select(e => e.Id).ToArray()));
+    }
+
+    [Fact]
+    public async Task RunAsync_EmptyParentIds_DeletesOnlyTheirEvents()
+    {
+        // Arrange - An empty ID cannot be the ID of a parent
+        var stack = await AddValidEventsAsync(3);
+        PersistentEvent[] orphanedEvents =
+        [
+            _eventData.GenerateEvent(stack.OrganizationId, stack.ProjectId, stack.Id),
+            _eventData.GenerateEvent(stack.OrganizationId, stack.ProjectId, stack.Id),
+            _eventData.GenerateEvent(stack.OrganizationId, stack.ProjectId, stack.Id)
+        ];
+        orphanedEvents[0].StackId = String.Empty;
+        orphanedEvents[1].ProjectId = String.Empty;
+        orphanedEvents[2].OrganizationId = String.Empty;
+        await _eventRepository.AddAsync(orphanedEvents, o => o.SkipValidation().ImmediateConsistency());
+
+        // Act
+        var result = await _job.RunAsync(TestCancellationToken);
+
+        // Assert
+        Assert.True(result.IsSuccess, result.Message);
+        Assert.Equal(3, await _eventRepository.CountAsync(o => o.IncludeSoftDeletes().ImmediateConsistency()));
+    }
+
     [Fact]
     public async Task CheckHealthAsync_NeverRun_ReturnsHealthy()
     {
@@ -825,6 +883,23 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
         await _eventRepository.AddAsync(_eventData.GenerateEvents(count, organization.Id, project.Id, stack.Id), o => o.ImmediateConsistency());
 
         return stack;
+    }
+
+    private async Task AddSoftDeletedParentAsync(string parentType, string id, Stack stack)
+    {
+        switch (parentType)
+        {
+            case nameof(Project):
+                var deletedProject = _projectData.GenerateProject(id: id, organizationId: stack.OrganizationId);
+                deletedProject.IsDeleted = true;
+                await _projectRepository.AddAsync(deletedProject, o => o.ImmediateConsistency());
+                break;
+            case nameof(Organization):
+                var deletedOrganization = _organizationData.GenerateOrganization(_billingManager, _plans, id: id);
+                deletedOrganization.IsDeleted = true;
+                await _organizationRepository.AddAsync(deletedOrganization, o => o.ImmediateConsistency());
+                break;
+        }
     }
 
     /// <summary>Adds two stacks with the same signature. The one with the most events is the one that is kept.</summary>
