@@ -1,3 +1,4 @@
+using Elastic.Clients.Elasticsearch.Mapping;
 using Exceptionless.Core;
 using Exceptionless.Core.Billing;
 using Exceptionless.Core.Jobs;
@@ -11,7 +12,9 @@ using Foundatio.Lock;
 using Foundatio.Messaging;
 using Foundatio.Queues;
 using Foundatio.Repositories;
+using Foundatio.Repositories.Elasticsearch.Configuration;
 using Foundatio.Repositories.Elasticsearch.Extensions;
+using Foundatio.Repositories.Exceptions;
 using Foundatio.Repositories.Utility;
 using Foundatio.Resilience;
 using Foundatio.Serializer;
@@ -768,6 +771,61 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
         Assert.Equal(3, await _eventRepository.CountAsync(o => o.IncludeSoftDeletes().ImmediateConsistency()));
     }
 
+    [Theory]
+    [InlineData(nameof(Stack))]
+    [InlineData(nameof(Project))]
+    [InlineData(nameof(Organization))]
+    public async Task RunAsync_UnreadableParent_KeepsEvents(string parentType)
+    {
+        // Arrange - A closed index makes every document of a multi-get an error inside a successful response
+        await AddValidEventsAsync(3);
+        string indexName = GetParentIndex(parentType).VersionedName;
+        _logger.LogRequest(await _elasticConfiguration.Client.Indices.CloseAsync(indexName, TestCancellationToken));
+
+        // Act
+        var exception = await Record.ExceptionAsync(async () => await _job.RunAsync(TestCancellationToken));
+        _logger.LogRequest(await _elasticConfiguration.Client.Indices.OpenAsync(indexName, CancellationToken.None));
+
+        // Assert
+        Assert.Equal(3, await _eventRepository.CountAsync(o => o.IncludeSoftDeletes().ImmediateConsistency()));
+        Assert.IsType<DocumentException>(exception);
+    }
+
+    [Theory]
+    [InlineData(nameof(Stack))]
+    [InlineData(nameof(Project))]
+    [InlineData(nameof(Organization))]
+    public async Task RunAsync_ParentOnlyInPreviousIndexVersion_KeepsEvents(string parentType)
+    {
+        // Arrange
+        var stack = await AddValidEventsAsync(3);
+        string previousIndexName = await MoveParentToPreviousIndexAsync(parentType, stack);
+
+        // Act
+        var exception = await Record.ExceptionAsync(async () => await _job.RunAsync(TestCancellationToken));
+        _logger.LogRequest(await _elasticConfiguration.Client.Indices.DeleteAsync(previousIndexName, CancellationToken.None));
+
+        // Assert
+        Assert.Equal(3, await _eventRepository.CountAsync(o => o.IncludeSoftDeletes().ImmediateConsistency()));
+        Assert.Null(exception);
+    }
+
+    [Fact]
+    public async Task RunAsync_IncompleteSearchForParent_KeepsEvents()
+    {
+        // Arrange
+        var stack = await AddValidEventsAsync(3);
+        string previousIndexName = await MoveParentToPreviousIndexAsync(nameof(Stack), stack, failSearches: true);
+
+        // Act
+        var exception = await Record.ExceptionAsync(async () => await _job.RunAsync(TestCancellationToken));
+        _logger.LogRequest(await _elasticConfiguration.Client.Indices.DeleteAsync(previousIndexName, CancellationToken.None));
+
+        // Assert
+        Assert.Equal(3, await _eventRepository.CountAsync(o => o.IncludeSoftDeletes().ImmediateConsistency()));
+        Assert.IsType<DocumentException>(exception);
+    }
+
     [Fact]
     public async Task CheckHealthAsync_NeverRun_ReturnsHealthy()
     {
@@ -883,6 +941,34 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
         await _eventRepository.AddAsync(_eventData.GenerateEvents(count, organization.Id, project.Id, stack.Id), o => o.ImmediateConsistency());
 
         return stack;
+    }
+
+    private IVersionedIndex GetParentIndex(string parentType) => parentType switch
+    {
+        nameof(Stack) => _elasticConfiguration.Stacks,
+        nameof(Project) => _elasticConfiguration.Projects,
+        _ => _elasticConfiguration.Organizations
+    };
+
+    /// <summary>Leaves the parent as a reindex does before it copies the latest documents: only the previous index has it.</summary>
+    private async Task<string> MoveParentToPreviousIndexAsync(string parentType, Stack stack, bool failSearches = false)
+    {
+        var client = _elasticConfiguration.Client;
+        var index = GetParentIndex(parentType);
+        string previousIndexName = $"{index.Name}-v0";
+        string parentId = parentType switch
+        {
+            nameof(Stack) => stack.Id,
+            nameof(Project) => stack.ProjectId,
+            _ => stack.OrganizationId
+        };
+
+        // The shard of the previous index fails a search that compares an IP address with a boolean, while the other index answers.
+        _logger.LogRequest(await client.Indices.CreateAsync(previousIndexName, c => c.Mappings(m => m.Properties(p => _ = failSearches ? p.Ip("is_deleted") : p.Boolean("is_deleted"))), TestCancellationToken));
+        _logger.LogRequest(await client.IndexAsync(new { id = parentId }, i => i.Index(previousIndexName).Id(parentId), TestCancellationToken));
+        _logger.LogRequest(await client.DeleteAsync<object>(parentId, d => d.Index(index.VersionedName).Refresh(Elastic.Clients.Elasticsearch.Refresh.True), TestCancellationToken));
+
+        return previousIndexName;
     }
 
     private async Task AddSoftDeletedParentAsync(string parentType, string id, Stack stack)
