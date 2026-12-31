@@ -34,11 +34,12 @@ public class StackService
         if (count <= 0)
             return;
 
+        // Start the list write last. The cache runs calls in the order they start, so a save cannot take the stack off the list before its count is written.
         await Task.WhenAll(
-            _cache.ListAddAsync(GetStackOccurrenceSetCacheKey(), new StackUsageKey(organizationId, projectId, stackId)),
             _cache.IncrementAsync(GetStackOccurrenceCountCacheKey(stackId), count, _expireTimeout),
             _cache.SetIfLowerAsync(GetStackOccurrenceMinDateCacheKey(stackId), minOccurrenceDateUtc, _expireTimeout),
-            _cache.SetIfHigherAsync(GetStackOccurrenceMaxDateCacheKey(stackId), maxOccurrenceDateUtc, _expireTimeout)
+            _cache.SetIfHigherAsync(GetStackOccurrenceMaxDateCacheKey(stackId), maxOccurrenceDateUtc, _expireTimeout),
+            _cache.ListAddAsync(GetStackOccurrenceSetCacheKey(), new StackUsageKey(organizationId, projectId, stackId))
         );
     }
 
@@ -58,7 +59,8 @@ public class StackService
             string projectId = usage.ProjectId;
             string stackId = usage.StackId;
 
-            var removeFromSetTask = _cache.ListRemoveAsync(occurrenceSetCacheKey, new StackUsageKey(organizationId, projectId, stackId));
+            // Take the stack off the list before its count is read. An event that is counted after the read then lists the stack again.
+            await _cache.ListRemoveAsync(occurrenceSetCacheKey, new StackUsageKey(organizationId, projectId, stackId));
             string countCacheKey = GetStackOccurrenceCountCacheKey(stackId);
             var countTask = _cache.GetAsync<long>(countCacheKey, 0);
             string minDateCacheKey = GetStackOccurrenceMinDateCacheKey(stackId);
@@ -67,7 +69,6 @@ public class StackService
             var maxDateTask = _cache.GetUnixTimeMillisecondsAsync(maxDateCacheKey, _timeProvider.GetUtcNow().UtcDateTime);
 
             await Task.WhenAll(
-                removeFromSetTask,
                 countTask,
                 minDateTask,
                 maxDateTask
