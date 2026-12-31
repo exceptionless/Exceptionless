@@ -30,6 +30,9 @@ public class CacheOptions
             options.Data.AddRange(providerOptions);
 
             options.ConnectionString = options.Data.BuildConnectionString(new HashSet<string> { nameof(options.Provider) });
+            // A value without options is parsed as "server".
+            if (options.ConnectionString?.StartsWith("server=", StringComparison.OrdinalIgnoreCase) is true)
+                options.ConnectionString = options.ConnectionString["server=".Length..];
         }
         else
         {
