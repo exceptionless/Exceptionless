@@ -11,6 +11,7 @@ using Foundatio.Lock;
 using Foundatio.Messaging;
 using Foundatio.Queues;
 using Foundatio.Repositories;
+using Foundatio.Repositories.Elasticsearch.Extensions;
 using Foundatio.Repositories.Utility;
 using Foundatio.Resilience;
 using Foundatio.Serializer;
@@ -425,7 +426,9 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
         await _eventRepository.AddAsync(_eventData.GenerateEvents(3, TestConstants.OrganizationId2, TestConstants.ProjectId, TestConstants.StackId), o => o.ImmediateConsistency());
         var client = _elasticConfiguration.Client;
         string errorIndex = $"{_elasticConfiguration.Organizations.VersionedName}-error";
-        await client.IndexAsync(new { Status = 403 }, i => i.Index(errorIndex).Id(TestConstants.OrganizationId2), TestCancellationToken);
+        var indexResponse = await client.IndexAsync(new { Status = 403 }, i => i.Index(errorIndex).Id(TestConstants.OrganizationId2), TestCancellationToken);
+        _logger.LogRequest(indexResponse);
+        Assert.True(indexResponse.IsValidResponse);
 
         // Act
         try
@@ -434,7 +437,8 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
         }
         finally
         {
-            await client.Indices.DeleteAsync(errorIndex, TestCancellationToken);
+            var deleteResponse = await client.Indices.DeleteAsync(errorIndex, TestCancellationToken);
+            _logger.LogRequest(deleteResponse);
         }
 
         // Assert

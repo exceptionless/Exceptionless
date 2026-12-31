@@ -865,6 +865,7 @@ public sealed class OrganizationEndpointTests : IntegrationTestsBase
     public async Task GetAllAsync_OneOrganizationOverRequestLimit_OnlyFlagsThatOrganization()
     {
         // Arrange
+        TimeProvider.SetUtcNow(DateTimeOffset.UtcNow);
         const int requestLimit = 100;
         int originalRequestLimit = _options.ApiThrottleLimit;
         var user = await _userRepository.GetByEmailAddressAsync(SampleDataService.TEST_USER_EMAIL);
@@ -873,9 +874,8 @@ public sealed class OrganizationEndpointTests : IntegrationTestsBase
         await _userRepository.SaveAsync(user, o => o.ImmediateConsistency().Cache());
 
         var cache = GetService<ICacheClient>();
-        long periodTicks = TimeProvider.GetUtcNow().UtcDateTime.Floor(TimeSpan.FromMinutes(15)).Ticks;
-        await cache.SetAsync($"api:{SampleDataService.TEST_ORG_ID}:{periodTicks}", requestLimit);
-        await cache.SetAsync($"api:{SampleDataService.FREE_ORG_ID}:{periodTicks}", requestLimit - 1);
+        await cache.SetAsync(OrganizationExtensions.GetRequestLimitCacheKey(SampleDataService.TEST_ORG_ID, TimeProvider), requestLimit);
+        await cache.SetAsync(OrganizationExtensions.GetRequestLimitCacheKey(SampleDataService.FREE_ORG_ID, TimeProvider), requestLimit - 1);
 
         // Act
         List<ViewOrganization>? organizations;
