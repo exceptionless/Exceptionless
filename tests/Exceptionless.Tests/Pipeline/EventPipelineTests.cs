@@ -2195,7 +2195,7 @@ public sealed class EventPipelineTests : IntegrationTestsBase
     {
         // Arrange
         const string generatedFileUrl = "https://cdn.example.com/assets/app.min.js";
-        byte[] sourceMap = """{"version":3,"sources":["src/orders.ts"],"names":["submitOrder"],"mappings":"AAAAA"}"""u8.ToArray();
+        byte[] sourceMap = /* language=json */ """{"version":3,"sources":["src/orders.ts"],"names":["submitOrder"],"mappings":"AAAAA"}"""u8.ToArray();
         var sourceMapService = GetService<SourceMapService>();
         await using var sourceMapStream = new MemoryStream(sourceMap);
         await sourceMapService.SaveUploadedAsync(TestConstants.ProjectId, generatedFileUrl, "app.min.js.map", sourceMapStream, TestCancellationToken);
