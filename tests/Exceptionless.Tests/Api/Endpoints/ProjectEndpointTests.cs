@@ -454,6 +454,7 @@ public sealed partial class ProjectEndpointTests : IntegrationTestsBase
         Assert.True(deleted);
         Assert.NotNull(projects);
         Assert.Contains(projects, p => String.Equals(p.Id, SampleDataService.TEST_PROJECT_ID, StringComparison.Ordinal));
+        Assert.Contains(projects, p => String.Equals(p.Id, deletedProjectId, StringComparison.Ordinal));
     }
 
     [Fact]

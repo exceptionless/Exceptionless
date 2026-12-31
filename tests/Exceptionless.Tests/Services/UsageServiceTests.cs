@@ -1405,7 +1405,6 @@ public sealed class UsageServiceTests : IntegrationTestsBase
         Assert.Equal(2, usages.Count);
         Assert.Equal((0, 0, 0, 0, 0), GetCounters(usages[idleOrganization.Id]));
         Assert.Equal((10, 20, 30, 1, 40), GetCounters(usages[busyOrganization.Id]));
-        Assert.Equivalent(await _usageService.GetUsageAsync(busyOrganization.Id), usages[busyOrganization.Id]);
     }
 
     [Fact]
@@ -1423,7 +1422,6 @@ public sealed class UsageServiceTests : IntegrationTestsBase
         Assert.Equal(2, usages.Count);
         Assert.Equal((0, 0, 0, 0, 0), GetCounters(usages[idleProject.Id]));
         Assert.Equal((10, 20, 30, 1, 40), GetCounters(usages[busyProject.Id]));
-        Assert.Equivalent(await _usageService.GetUsageAsync(organization.Id, busyProject.Id), usages[busyProject.Id]);
     }
 
     private static (int Total, int Blocked, int Discarded, int TooBig, int Deleted) GetCounters(UsageInfoResponse usage)

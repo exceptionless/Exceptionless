@@ -484,6 +484,7 @@ public class UsageService : IAssistantUsageRecorder
 
     /// <summary>
     /// Gets the usage of several projects by project id. Projects that do not exist are left out.
+    /// Only organizations are throttled, so <see cref="UsageInfoResponse.IsThrottled"/> is always false.
     /// </summary>
     public async Task<IReadOnlyDictionary<string, UsageInfoResponse>> GetProjectUsageAsync(IReadOnlyCollection<string> projectIds)
     {
@@ -524,14 +525,15 @@ public class UsageService : IAssistantUsageRecorder
             ]);
         }
 
-        var isThrottledTask = _cache.GetAsync<bool>(GetThrottledKey(currentBucketUtc, organizationId));
-        var counters = await _cache.GetAllAsync<int>(counterKeys);
+        var countersTask = _cache.GetAllAsync<int>(counterKeys);
         var usage = new UsageInfoResponse
         {
-            IsThrottled = (await isThrottledTask)?.Value ?? false,
+            // Events are throttled per organization, so a project does not need this read.
+            IsThrottled = projectId is null && ((await _cache.GetAsync<bool>(GetThrottledKey(currentBucketUtc, organizationId)))?.Value ?? false),
             CurrentUsage = currentUsage,
             CurrentHourUsage = currentHourUsage
         };
+        var counters = await countersTask;
 
         while (bucketUtc <= currentBucketUtc)
         {
