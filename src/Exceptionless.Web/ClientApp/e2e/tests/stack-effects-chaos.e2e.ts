@@ -100,6 +100,8 @@ test('stack effects stay bounded through background, paging, and navigation chao
         await pendingApiRequests.waitForPendingRequests();
         await page.goto('/stack/all?limit=5');
         await expect(page.getByRole('heading', { exact: true, name: 'All' })).toBeVisible();
+        // The loading placeholder is also a visible row, but only loaded rows have a checkbox.
+        await expect(page.getByRole('checkbox', { name: 'Select row' }).first()).toBeVisible();
     });
 
     await measureAction(diagnostics, 'stack timeline drag', async () => {
