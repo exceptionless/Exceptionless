@@ -16,6 +16,7 @@ public class StackRepository : RepositoryOwnedByOrganizationAndProject<Stack>, I
 {
     private readonly TimeProvider _timeProvider;
     private const string STACKING_VERSION = "v2";
+    private static readonly TimeSpan _firstOccurrenceExpiration = TimeSpan.FromDays(1);
     private static readonly TimeSpan _claimGuardExpiration = TimeSpan.FromDays(7);
     private readonly TimeSpan _newStackIdExpiration;
 
@@ -217,6 +218,92 @@ if (ctx._source.{field} == true) {{
         catch (DocumentNotFoundException)
         {
             // The stack was deleted, so there is nothing left to notify about.
+        }
+    }
+
+    public async Task ReleaseFirstOccurrenceAsync(IReadOnlyCollection<Stack> stacks)
+    {
+        ArgumentNullException.ThrowIfNull(stacks);
+
+        // This is kept in the cache because saving an event usually fails when Elasticsearch is unavailable.
+        var cacheEntries = stacks.Select(GetFirstOccurrenceCacheKey).Distinct(StringComparer.Ordinal).ToDictionary(key => key, _ => true, StringComparer.Ordinal);
+        if (cacheEntries.Count is 0)
+            return;
+
+        try
+        {
+            await Cache.SetAllAsync(cacheEntries, _firstOccurrenceExpiration);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Unable to release the first occurrence of new stacks, so they will not be reported as new: {CacheKeys}: {Message}", cacheEntries.Keys, ex.Message);
+        }
+    }
+
+    public async Task<bool> TryClaimFirstOccurrenceAsync(Stack stack)
+    {
+        ArgumentNullException.ThrowIfNull(stack);
+
+        // Only new stacks can be released, so skip the cache call for all others.
+        if (stack.CreatedUtc.IsBeforeOrEqual(_timeProvider.GetUtcNow().UtcDateTime.SafeSubtract(_firstOccurrenceExpiration)))
+            return false;
+
+        try
+        {
+            return await Cache.RemoveAsync(GetFirstOccurrenceCacheKey(stack));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Unable to claim the first occurrence of stack {StackId}: {Message}", stack.Id, ex.Message);
+            return false;
+        }
+    }
+
+    public async Task UpdateFirstOccurrenceDateAsync(Stack stack, DateTime occurrenceDateUtc)
+    {
+        ArgumentNullException.ThrowIfNull(stack);
+
+        // Events that other workers have not counted yet extend the dates again when they are counted.
+        const string script = @"
+Instant occurrenceUtc = Instant.parse(params.occurrenceDateUtc);
+boolean isOnlyOccurrence = ctx._source.total_occurrences == 1;
+Instant firstUtc = Instant.parse(ctx._source.first_occurrence);
+Instant lastUtc = Instant.parse(ctx._source.last_occurrence);
+boolean updateFirst = occurrenceUtc.isBefore(firstUtc) || (isOnlyOccurrence && occurrenceUtc.isAfter(firstUtc));
+boolean updateLast = occurrenceUtc.isAfter(lastUtc) || (isOnlyOccurrence && occurrenceUtc.isBefore(lastUtc));
+if (!updateFirst && !updateLast) {
+  ctx.op = 'noop';
+  return;
+}
+
+if (updateFirst) {
+  ctx._source.first_occurrence = params.occurrenceDateUtc;
+}
+
+if (updateLast) {
+  ctx._source.last_occurrence = params.occurrenceDateUtc;
+}";
+
+        var operation = new ScriptPatch(script.TrimScript())
+        {
+            Params = new Dictionary<string, object>(1) { { "occurrenceDateUtc", occurrenceDateUtc } }
+        };
+
+        bool isOnlyOccurrence = stack.TotalOccurrences is 1;
+        if (isOnlyOccurrence || occurrenceDateUtc.IsBefore(stack.FirstOccurrence))
+            stack.FirstOccurrence = occurrenceDateUtc;
+
+        if (isOnlyOccurrence || occurrenceDateUtc.IsAfter(stack.LastOccurrence))
+            stack.LastOccurrence = occurrenceDateUtc;
+
+        try
+        {
+            // Keep the cached signature: a retry can run before a search finds the new stack, and would then create a second one.
+            await PatchAsync(stack.Id, operation, o => o.Notifications(false));
+        }
+        catch (DocumentNotFoundException)
+        {
+            // The stack was deleted, so there are no dates to update.
         }
     }
 
@@ -446,6 +533,8 @@ ctx._source.previous_stack_id = params.previousStackId;";
         PendingStackNotification.Regression => "is_regression_notification_pending",
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null)
     };
+
+    private static string GetFirstOccurrenceCacheKey(Stack stack) => String.Concat("Project:", stack.ProjectId, ":first-occurrence-pending:", stack.Id);
 
     // A new notification is pending once per stack. A regression is pending once per fix (a stack regresses again only after it was fixed
     // again), so the fix date identifies the cycle and each cycle gets its own key.

@@ -1,16 +1,24 @@
+using Exceptionless.Core;
 using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Messaging.Models;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Repositories;
+using Exceptionless.Core.Repositories.Configuration;
 using Exceptionless.Core.Repositories.Queries;
 using Exceptionless.Core.Utility;
+using Exceptionless.Core.Validation;
 using Exceptionless.DateTimeExtensions;
 using Exceptionless.Tests.Utility;
 using Foundatio.Caching;
+using Foundatio.Jobs;
+using Foundatio.Messaging;
+using Foundatio.Queues;
 using Foundatio.Repositories;
 using Foundatio.Repositories.Models;
 using Foundatio.Repositories.Options;
+using Foundatio.Resilience;
 using Foundatio.Serializer;
+using Moq;
 using Xunit;
 
 namespace Exceptionless.Tests.Repositories;
@@ -816,6 +824,128 @@ public sealed class StackRepositoryTests : IntegrationTestsBase
 
         await _repository.RemoveAsync(stacks.Documents, o => o.ImmediateConsistency());
         Assert.Equal(0, await _repository.CountAsync());
+    }
+
+    [Fact]
+    public async Task TryClaimFirstOccurrenceAsync_ReleasedStacksWithConcurrentCallers_ReturnsTrueOncePerStack()
+    {
+        // Arrange
+        var first = await AddNewStackAsync();
+        var second = await AddNewStackAsync();
+        var notReleased = await AddNewStackAsync();
+        await _repository.ReleaseFirstOccurrenceAsync([first, first, second]);
+
+        // Act
+        bool[] firstClaims = await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => _repository.TryClaimFirstOccurrenceAsync(first)));
+        bool secondClaim = await _repository.TryClaimFirstOccurrenceAsync(second);
+        bool notReleasedClaim = await _repository.TryClaimFirstOccurrenceAsync(notReleased);
+
+        // Assert
+        Assert.Single(firstClaims, claimed => claimed);
+        Assert.True(secondClaim);
+        Assert.False(notReleasedClaim);
+    }
+
+    [Fact]
+    public async Task ReleaseFirstOccurrenceAsync_ClaimedStackIsReleasedAgain_CanBeClaimedAgain()
+    {
+        // Arrange
+        var stack = await AddNewStackAsync();
+        await _repository.ReleaseFirstOccurrenceAsync([stack]);
+        bool firstClaim = await _repository.TryClaimFirstOccurrenceAsync(stack);
+
+        // Act
+        await _repository.ReleaseFirstOccurrenceAsync([stack]);
+        bool secondClaim = await _repository.TryClaimFirstOccurrenceAsync(stack);
+
+        // Assert
+        Assert.True(firstClaim);
+        Assert.True(secondClaim);
+    }
+
+    [Fact]
+    public async Task TryClaimFirstOccurrenceAsync_StackIsOlderThanOneDay_ReturnsFalse()
+    {
+        // Arrange
+        var stack = await AddNewStackAsync();
+        TimeProvider.Advance(TimeSpan.FromDays(1));
+        await _repository.ReleaseFirstOccurrenceAsync([stack]);
+
+        // Act
+        bool claimed = await _repository.TryClaimFirstOccurrenceAsync(stack);
+
+        // Assert
+        Assert.False(claimed);
+    }
+
+    [Fact]
+    public async Task TryClaimFirstOccurrenceAsync_CacheIsUnavailable_ReturnsFalseWithoutThrowing()
+    {
+        // Arrange
+        var serviceProvider = GetService<IServiceProvider>();
+        var cache = new Mock<ICacheClient>();
+        cache.Setup(c => c.SetAllAsync(It.IsAny<IDictionary<string, bool>>(), It.IsAny<TimeSpan?>())).ThrowsAsync(new InvalidOperationException("The cache is unavailable."));
+        cache.Setup(c => c.RemoveAsync(It.IsAny<string>())).ThrowsAsync(new InvalidOperationException("The cache is unavailable."));
+        var options = GetService<AppOptions>();
+        var workItemQueue = GetService<IQueue<WorkItemData>>();
+        var messageBus = GetService<IMessageBus>();
+        var resiliencePolicyProvider = GetService<IResiliencePolicyProvider>();
+        var validator = GetService<MiniValidationValidator>();
+        using var configuration = new ExceptionlessElasticConfiguration(options, workItemQueue, cache.Object, messageBus, serviceProvider, _serializer, TimeProvider, resiliencePolicyProvider, Log);
+        var repository = new StackRepository(configuration, validator, options);
+        var stack = _stackData.GenerateStack(generateId: true, projectId: TestConstants.ProjectId, organizationId: TestConstants.OrganizationId);
+        stack.CreatedUtc = TimeProvider.GetUtcNow().UtcDateTime;
+
+        // Act
+        // A failing cache must not stop events from being saved or retried.
+        await repository.ReleaseFirstOccurrenceAsync([stack]);
+        bool claimed = await repository.TryClaimFirstOccurrenceAsync(stack);
+
+        // Assert
+        Assert.False(claimed);
+        cache.VerifyAll();
+    }
+
+    [Theory]
+    [InlineData(1, 5, 5, 5)]
+    [InlineData(2, 5, 0, 10)]
+    [InlineData(2, -5, -5, 10)]
+    [InlineData(2, 15, 0, 15)]
+    public async Task UpdateFirstOccurrenceDateAsync_StackHasOccurrences_KeepsDatesOfOtherCountedEvents(int totalOccurrences, int occurrenceMinutes, int expectedFirstMinutes, int expectedLastMinutes)
+    {
+        // Arrange
+        var startUtc = new DateTime(2026, 1, 15, 12, 0, 0, DateTimeKind.Utc);
+        var stack = _stackData.GenerateStack(projectId: TestConstants.ProjectId, organizationId: TestConstants.OrganizationId, totalOccurrences: totalOccurrences, utcFirstOccurrence: startUtc, utcLastOccurrence: startUtc.AddMinutes(10));
+        await _repository.AddAsync(stack, o => o.ImmediateConsistency());
+
+        // Act
+        await _repository.UpdateFirstOccurrenceDateAsync(stack, startUtc.AddMinutes(occurrenceMinutes));
+        var saved = await _repository.GetByIdAsync(stack.Id);
+
+        // Assert
+        Assert.NotNull(saved);
+        Assert.Equal((startUtc.AddMinutes(expectedFirstMinutes), startUtc.AddMinutes(expectedLastMinutes)), (saved.FirstOccurrence, saved.LastOccurrence));
+        Assert.Equal((saved.FirstOccurrence, saved.LastOccurrence), (stack.FirstOccurrence, stack.LastOccurrence));
+        Assert.Equal(totalOccurrences, saved.TotalOccurrences);
+    }
+
+    [Fact]
+    public async Task UpdateFirstOccurrenceDateAsync_StackWasDeleted_DoesNotThrow()
+    {
+        // Arrange
+        var stack = await AddNewStackAsync();
+        await _repository.RemoveAsync(stack, o => o.ImmediateConsistency());
+
+        // Act
+        await _repository.UpdateFirstOccurrenceDateAsync(stack, stack.FirstOccurrence.AddMinutes(1));
+
+        // Assert
+        Assert.Null(await _repository.GetByIdAsync(stack.Id));
+    }
+
+    private Task<Stack> AddNewStackAsync()
+    {
+        return _repository.AddAsync(_stackData.GenerateStack(projectId: TestConstants.ProjectId, organizationId: TestConstants.OrganizationId));
     }
 
     [Fact]

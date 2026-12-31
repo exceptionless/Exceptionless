@@ -1,10 +1,12 @@
 using System.Diagnostics;
+using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Models.Data;
 using Exceptionless.Core.Repositories;
 using Exceptionless.DateTimeExtensions;
 using Exceptionless.Tests.Utility;
 using Foundatio.Repositories;
+using Foundatio.Repositories.Exceptions;
 using Foundatio.Repositories.Utility;
 using Foundatio.Serializer;
 using Xunit;
@@ -356,5 +358,49 @@ public sealed class EventRepositoryTests : IntegrationTestsBase
 
         // Assert
         Assert.False(isUpdated);
+    }
+
+    [Fact]
+    public async Task MarkAsFirstOccurrenceAsync_EventWasJustSaved_OnlyChangesTheFlag()
+    {
+        // Arrange
+        var ev = _eventData.GenerateEvent(TestConstants.OrganizationId, TestConstants.ProjectId, TestConstants.StackId, occurrenceDate: DateTimeOffset.UtcNow.AddDays(-2), type: Event.KnownTypes.Error, generateData: false);
+        ev.Data = new DataDictionary { [Event.KnownDataKeys.Error] = new Error { Type = "TestException", Message = "Test" }, ["plan"] = "gold" };
+        ev.SetUserDescription("user@example.com", "It broke");
+        ev.CopyDataToIndex([]);
+        await _repository.AddAsync(ev);
+        var expected = await _repository.GetByIdAsync(ev.Id);
+        Assert.NotNull(expected);
+        Assert.False(expected.IsFirstOccurrence);
+        expected.IsFirstOccurrence = true;
+
+        // Act
+        await _repository.MarkAsFirstOccurrenceAsync(ev.Id);
+
+        // Assert
+        var actual = await _repository.GetByIdAsync(ev.Id);
+        Assert.Equal(_serializer.SerializeToString(expected), _serializer.SerializeToString(actual));
+        Assert.DoesNotContain("error", actual!.Data!.Keys);
+        await RefreshDataAsync();
+        var searchResults = await _repository.FindAsync(q => q.FilterExpression("first:true error.type:TestException data.plan:gold"));
+        Assert.Equal(ev.Id, Assert.Single(searchResults.Documents).Id);
+    }
+
+    [Fact]
+    public async Task MarkAsFirstOccurrenceAsync_UnknownId_ThrowsWithoutCreatingAnIndex()
+    {
+        // Arrange
+        // Use a day that has no index yet.
+        var dateUtc = DateTimeOffset.UtcNow.AddDays(-3);
+        string unknownId = ObjectId.GenerateNewId(dateUtc.UtcDateTime).ToString();
+
+        // Act
+        var exception = await Record.ExceptionAsync(() => _repository.MarkAsFirstOccurrenceAsync(unknownId));
+
+        // Assert
+        Assert.IsType<DocumentException>(exception);
+        // An index with the name of the alias would prevent the real index of that day from being created.
+        var ev = await _repository.AddAsync(_eventData.GenerateEvent(TestConstants.OrganizationId, TestConstants.ProjectId, TestConstants.StackId, occurrenceDate: dateUtc, generateData: false));
+        Assert.NotNull(await _repository.GetByIdAsync(ev.Id));
     }
 }

@@ -6,6 +6,7 @@ using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Jobs;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Models.Billing;
+using Exceptionless.Core.Models.Data;
 using Exceptionless.Core.Pipeline;
 using Exceptionless.Core.Plugins.EventProcessor;
 using Exceptionless.Core.Queues.Models;
@@ -20,6 +21,7 @@ using Foundatio.Jobs;
 using Foundatio.Lock;
 using Foundatio.Queues;
 using Foundatio.Repositories;
+using Foundatio.Repositories.Utility;
 using Foundatio.Serializer;
 using Foundatio.Storage;
 using Moq;
@@ -46,6 +48,8 @@ public class EventPostJobTests : IntegrationTestsBase
     private readonly UsageService _usageService;
     private readonly ITextSerializer _serializer;
     private readonly EventPostService _eventPostService;
+    private readonly IQueue<EventNotification> _notificationQueue;
+    private readonly StackService _stackService;
     private readonly BillingManager _billingManager;
     private readonly BillingPlans _plans;
     private readonly AppOptions _options;
@@ -57,6 +61,8 @@ public class EventPostJobTests : IntegrationTestsBase
         _eventQueue = GetService<IQueue<EventPost>>();
         _storage = GetService<IFileStorage>();
         _eventPostService = new EventPostService(_eventQueue, _storage, TimeProvider, Log);
+        _notificationQueue = GetService<IQueue<EventNotification>>();
+        _stackService = GetService<StackService>();
         _organizationData = GetService<OrganizationData>();
         _organizationRepository = GetService<IOrganizationRepository>();
         _projectData = GetService<ProjectData>();
@@ -397,7 +403,7 @@ public class EventPostJobTests : IntegrationTestsBase
         // Arrange
         var configuration = GetService<ExceptionlessElasticConfiguration>();
         var validator = GetService<MiniValidationValidator>();
-        var repository = new FailingLookupEventRepository(configuration, _options, validator);
+        var repository = new InterceptedLookupEventRepository(configuration, _options, validator, () => throw new InvalidOperationException("Simulated lookup failure"));
         using var handler = repository.DocumentsAdding.AddSyncHandler((_, _) => throw new InvalidOperationException("Simulated save failure"));
         var action = new SaveEventAction(repository, _options, Log);
         var organization = await _organizationRepository.GetByIdAsync(TestConstants.OrganizationId);
@@ -444,6 +450,91 @@ public class EventPostJobTests : IntegrationTestsBase
         // Assert
         Assert.Equal([true, false], contexts.Select(c => c.IsSaved));
         Assert.Equal([false, true], contexts.Select(c => c.HasError));
+    }
+
+    [Fact]
+    public async Task ProcessBatchAsync_MarkingSavedEventAsFirstOccurrenceFails_StillReportsStackAsNew()
+    {
+        // Arrange
+        var stackData = GetService<StackData>();
+        var organization = await _organizationRepository.GetByIdAsync(TestConstants.OrganizationId);
+        var project = await _projectRepository.GetByIdAsync(TestConstants.ProjectId);
+        Assert.NotNull(organization);
+        Assert.NotNull(project);
+        var stack = stackData.GenerateStack(generateId: true, projectId: project.Id, organizationId: organization.Id);
+        var rejected = new EventContext(GenerateLogEvent("reference-1"), organization, project) { IsNew = true, Stack = stack };
+        rejected.Event.Id = ObjectId.GenerateNewId().ToString();
+        var saved = new EventContext(GenerateLogEvent("reference-2"), organization, project) { Stack = stack };
+        saved.Event.Id = ObjectId.GenerateNewId().ToString();
+        var repository = new Mock<IEventRepository>();
+        repository.Setup(r => r.AddAsync(It.IsAny<IEnumerable<PersistentEvent>>(), It.IsAny<ICommandOptions>())).ThrowsAsync(new InvalidOperationException("Simulated save failure"));
+        repository.Setup(r => r.GetByIdsAsync(It.IsAny<Ids>(), It.IsAny<CommandOptionsDescriptor<PersistentEvent>>())).ReturnsAsync([saved.Event]);
+        repository.Setup(r => r.MarkAsFirstOccurrenceAsync(saved.Event.Id)).ThrowsAsync(new InvalidOperationException("Simulated update failure"));
+        var action = new SaveEventAction(repository.Object, _options, Log);
+
+        // Act
+        await action.ProcessBatchAsync([rejected, saved]);
+
+        // Assert
+        repository.VerifyAll();
+        Assert.True(rejected.HasError);
+        Assert.False(rejected.IsNew);
+        Assert.False(saved.HasError);
+        Assert.True(saved.IsNew);
+    }
+
+    [Fact]
+    public async Task ProcessBatchAsync_SavedEventChangesBeforeItBecomesFirstOccurrence_KeepsTheChange()
+    {
+        // Arrange
+        var configuration = GetService<ExceptionlessElasticConfiguration>();
+        var validator = GetService<MiniValidationValidator>();
+        var stackData = GetService<StackData>();
+        var organization = await _organizationRepository.GetByIdAsync(TestConstants.OrganizationId);
+        var project = await _projectRepository.GetByIdAsync(TestConstants.ProjectId);
+        Assert.NotNull(organization);
+        Assert.NotNull(project);
+        var stack = stackData.GenerateStack(generateId: true, projectId: project.Id, organizationId: organization.Id);
+        var events = new[] { GenerateLogEvent("reference-1"), GenerateLogEvent("reference-2") };
+        foreach (var ev in events)
+        {
+            ev.OrganizationId = organization.Id;
+            ev.ProjectId = project.Id;
+            ev.StackId = stack.Id;
+        }
+
+        // The version is mapped as text, so Elasticsearch rejects an object.
+        events[0].Data = new DataDictionary { [Event.KnownDataKeys.Version] = new Dictionary<string, object> { ["major"] = 1 } };
+        events[1].Data = new DataDictionary { [Event.KnownDataKeys.Error] = new Error { Type = "TestException", Message = "Test" } };
+        var rejected = new EventContext(events[0], organization, project) { IsNew = true, Stack = stack };
+        var saved = new EventContext(events[1], organization, project) { Stack = stack };
+        // A user description arrives after the event was saved, but before it becomes the first occurrence.
+        PersistentEvent? savedEvent = null;
+        var repository = new InterceptedLookupEventRepository(configuration, _options, validator, async () =>
+        {
+            savedEvent = await _eventRepository.GetByIdAsync(saved.Event.Id);
+            if (savedEvent is null)
+                return;
+
+            savedEvent.SetUserDescription("user@example.com", "It broke");
+            await _eventRepository.SaveAsync(savedEvent);
+        });
+        var action = new SaveEventAction(repository, _options, Log);
+
+        // Act
+        await action.ProcessBatchAsync([rejected, saved]);
+        await RefreshDataAsync();
+        var results = await _eventRepository.FindAsync(q => q.FilterExpression("error.type:TestException"));
+
+        // Assert
+        Assert.NotNull(savedEvent);
+        Assert.True(rejected.HasError);
+        Assert.True(saved.IsNew);
+        var found = Assert.Single(results.Documents);
+        Assert.True(found.IsFirstOccurrence);
+        Assert.Equal("It broke", found.GetUserDescription(_serializer, _logger)?.Description);
+        Assert.NotNull(found.Data);
+        Assert.DoesNotContain("error", found.Data.Keys);
     }
 
     [Fact]
@@ -587,15 +678,165 @@ public class EventPostJobTests : IntegrationTestsBase
         Assert.Equal(1, await _eventRepository.CountAsync());
     }
 
-    private sealed class FailingLookupEventRepository(ExceptionlessElasticConfiguration configuration, AppOptions options, MiniValidationValidator validator)
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task RunAsync_SavingFirstEventsOfStackFailsOnce_ReportsStackAsNewOnRetry(int eventCount)
+    {
+        // Arrange
+        TimeProvider.SetUtcNow(TimeProvider.GetUtcNow());
+        await ReportNewEventsAsync();
+        using var handler = FailFirstSave();
+        await EnqueueEventPostAsync(Enumerable.Range(1, eventCount).Select(number => GenerateLogEvent($"reference-{number}")).ToList());
+
+        // Act
+        await _job.RunAsync(TestCancellationToken);
+        await AdvanceUntilPostIsRequeuedAsync();
+        await _job.RunUntilEmptyAsync(TestCancellationToken);
+        await _stackService.SaveStackUsagesAsync(cancellationToken: TestCancellationToken);
+        await RefreshDataAsync();
+        var savedEvents = (await _eventRepository.GetAllAsync()).Documents;
+        var stacks = (await _stackRepository.GetAllAsync()).Documents;
+        var newNotifications = (await DequeueNotificationsAsync()).Where(n => n.IsNew).ToList();
+
+        // Assert
+        Assert.Equal(eventCount, savedEvents.Count);
+        Assert.Equal(eventCount, Assert.Single(stacks).TotalOccurrences);
+        var firstOccurrence = Assert.Single(savedEvents, ev => ev.IsFirstOccurrence);
+        Assert.Equal(firstOccurrence.Id, Assert.Single(newNotifications).EventId);
+    }
+
+    [Theory]
+    [InlineData("Production", "Production", "second")]
+    [InlineData("Production", "dev", "first")]
+    [InlineData("dev", "Production", "second")]
+    [InlineData("dev", "dev", "third")]
+    public async Task RunAsync_OtherEventsArriveBeforeRetryOfFirstEvent_ReportsStackAsNewOnce(string firstEnvironment, string secondEnvironment, string expectedNewMessage)
+    {
+        // Arrange
+        TimeProvider.SetUtcNow(TimeProvider.GetUtcNow());
+        await ReportNewEventsAsync(new ProjectEnvironment { Name = "dev", Notify = false });
+        using var handler = FailFirstSave();
+        var utcNow = TimeProvider.GetUtcNow();
+        var first = GenerateLogEvent(null, "first", utcNow.AddMinutes(-3));
+        first.Environment = firstEnvironment;
+        var second = GenerateLogEvent(null, "second", utcNow.AddMinutes(-1));
+        second.Environment = secondEnvironment;
+        var third = GenerateLogEvent(null, "third", utcNow.AddMinutes(-2));
+        third.Environment = "Production";
+
+        // Act
+        await EnqueueEventPostAsync(first);
+        await _job.RunAsync(TestCancellationToken);
+        await EnqueueEventPostAsync(second);
+        await _job.RunAsync(TestCancellationToken);
+        // The retry runs much later, so it finds the stack.
+        await RefreshDataAsync();
+        await AdvanceUntilPostIsRequeuedAsync();
+        await _job.RunAsync(TestCancellationToken);
+        await EnqueueEventPostAsync(third);
+        await _job.RunAsync(TestCancellationToken);
+        await _stackService.SaveStackUsagesAsync(cancellationToken: TestCancellationToken);
+        await RefreshDataAsync();
+        var savedEvents = (await _eventRepository.GetAllAsync()).Documents;
+        var stacks = (await _stackRepository.GetAllAsync()).Documents;
+        var newNotifications = (await DequeueNotificationsAsync()).Where(n => n.IsNew).ToList();
+
+        // Assert
+        Assert.Equal(3, savedEvents.Count);
+        Assert.Single(savedEvents, ev => ev.IsFirstOccurrence);
+        var stack = Assert.Single(stacks);
+        Assert.Equal(3, stack.TotalOccurrences);
+        Assert.Equal(first.Date.UtcDateTime, stack.FirstOccurrence, TimeSpan.FromMilliseconds(1));
+        Assert.Equal(second.Date.UtcDateTime, stack.LastOccurrence, TimeSpan.FromMilliseconds(1));
+        string newEventId = Assert.Single(newNotifications).EventId;
+        Assert.Equal(expectedNewMessage, Assert.Single(savedEvents, ev => String.Equals(ev.Id, newEventId, StringComparison.Ordinal)).Message);
+    }
+
+    [Theory]
+    [InlineData(5)]
+    [InlineData(1)]
+    public async Task RunAsync_ElasticsearchRejectsFirstEventOfNewStack_ReportsStackAsNewWithNextEvent(int rejectedMinutesAgo)
+    {
+        // Arrange
+        // The queue redelivers a rejected event after a delay. Freeze time so that does not happen during another test.
+        TimeProvider.SetUtcNow(TimeProvider.GetUtcNow());
+        await ReportNewEventsAsync();
+        using var handler = _eventRepository.DocumentsAdding.AddSyncHandler((_, args) =>
+        {
+            // The version is mapped as text, so Elasticsearch rejects an object but saves the other events.
+            foreach (var ev in args.Documents.Where(ev => String.Equals(ev.Message, "rejected", StringComparison.Ordinal)))
+                ev.Data = new DataDictionary { [Event.KnownDataKeys.Version] = new Dictionary<string, object> { ["major"] = 1 } };
+        });
+        var utcNow = TimeProvider.GetUtcNow();
+        var second = GenerateLogEvent(null, "second", utcNow.AddMinutes(-3));
+        second.Data = new DataDictionary { [Event.KnownDataKeys.Error] = new Error { Type = "TestException", Message = "Test" }, ["plan"] = "gold" };
+        var third = GenerateLogEvent(null, "third", utcNow.AddMinutes(-2));
+        await EnqueueEventPostAsync([GenerateLogEvent(null, "rejected", utcNow.AddMinutes(-rejectedMinutesAgo)), second, third]);
+
+        // Act
+        await _job.RunUntilEmptyAsync(TestCancellationToken);
+        await _stackService.SaveStackUsagesAsync(cancellationToken: TestCancellationToken);
+        await RefreshDataAsync();
+        var savedEvents = (await _eventRepository.GetAllAsync()).Documents;
+        var stacks = (await _stackRepository.GetAllAsync()).Documents;
+        var searchResults = await _eventRepository.FindAsync(q => q.FilterExpression("error.type:TestException data.plan:gold"));
+        var newNotifications = (await DequeueNotificationsAsync()).Where(n => n.IsNew).ToList();
+
+        // Assert
+        Assert.Equal(2, savedEvents.Count);
+        var stack = Assert.Single(stacks);
+        Assert.Equal(2, stack.TotalOccurrences);
+        Assert.Equal(second.Date.UtcDateTime, stack.FirstOccurrence, TimeSpan.FromMilliseconds(1));
+        Assert.Equal(third.Date.UtcDateTime, stack.LastOccurrence, TimeSpan.FromMilliseconds(1));
+        var firstOccurrence = Assert.Single(savedEvents, ev => ev.IsFirstOccurrence);
+        Assert.Equal("second", firstOccurrence.Message);
+        // Elasticsearch adds a root error field for searches. It must not end up in the data of the event.
+        Assert.NotNull(firstOccurrence.Data);
+        Assert.Contains(Event.KnownDataKeys.Error, firstOccurrence.Data.Keys);
+        Assert.DoesNotContain("error", firstOccurrence.Data.Keys);
+        Assert.Equal(firstOccurrence.Id, Assert.Single(searchResults.Documents).Id);
+        Assert.Equal(firstOccurrence.Id, Assert.Single(newNotifications).EventId);
+    }
+
+    [Fact]
+    public async Task RunAsync_BatchThrowsAfterStackIsCreated_ReportsStackAsNewWithRetriedEvent()
+    {
+        // Arrange
+        // The queue redelivers the failing event after a delay. Freeze time so that does not happen during another test.
+        TimeProvider.SetUtcNow(TimeProvider.GetUtcNow());
+        await ReportNewEventsAsync();
+        var invalid = GenerateLogEvent("invalid-event");
+        // The stack for this event fails validation, which fails the whole batch.
+        invalid.Type = new string('a', 101);
+        await EnqueueEventPostAsync([GenerateLogEvent("reference-1"), GenerateLogEvent("reference-1", "duplicate"), invalid]);
+
+        // Act
+        await _job.RunUntilEmptyAsync(TestCancellationToken);
+        await _stackService.SaveStackUsagesAsync(cancellationToken: TestCancellationToken);
+        await RefreshDataAsync();
+        var savedEvents = (await _eventRepository.GetAllAsync()).Documents;
+        var stacks = (await _stackRepository.GetAllAsync()).Documents;
+        var newNotifications = (await DequeueNotificationsAsync()).Where(n => n.IsNew).ToList();
+
+        // Assert
+        var savedEvent = Assert.Single(savedEvents);
+        Assert.Equal("reference-1", savedEvent.Message);
+        Assert.True(savedEvent.IsFirstOccurrence);
+        Assert.Equal(1, Assert.Single(stacks).TotalOccurrences);
+        Assert.Equal(savedEvent.Id, Assert.Single(newNotifications).EventId);
+    }
+
+    private sealed class InterceptedLookupEventRepository(ExceptionlessElasticConfiguration configuration, AppOptions options, MiniValidationValidator validator, Func<Task> beforeLookup)
         : EventRepository(configuration, options, validator)
     {
         public bool IsLookupAttempted { get; private set; }
 
-        public override Task<IReadOnlyCollection<PersistentEvent>> GetByIdsAsync(Ids ids, ICommandOptions? options)
+        public override async Task<IReadOnlyCollection<PersistentEvent>> GetByIdsAsync(Ids ids, ICommandOptions? options)
         {
             IsLookupAttempted = true;
-            throw new InvalidOperationException("Simulated lookup failure");
+            await beforeLookup();
+            return await base.GetByIdsAsync(ids, options);
         }
     }
 
@@ -1043,9 +1284,29 @@ public class EventPostJobTests : IntegrationTestsBase
         }
     }
 
-    private PersistentEvent GenerateLogEvent(string? referenceId, string? message = null)
+    private async Task ReportNewEventsAsync(params ProjectEnvironment[] environments)
     {
-        var ev = GenerateEvent(type: Event.KnownTypes.Log, source: "test");
+        var project = await _projectRepository.GetByIdAsync(TestConstants.ProjectId);
+        project!.Environments = [.. environments];
+        project.NotificationSettings[TestConstants.UserId] = new NotificationSettings { ReportNewEvents = true };
+        await _projectRepository.SaveAsync(project, o => o.Cache().ImmediateConsistency());
+    }
+
+    private async Task<List<EventNotification>> DequeueNotificationsAsync()
+    {
+        var notifications = new List<EventNotification>();
+        while (await _notificationQueue.DequeueAsync(TimeSpan.Zero) is { } entry)
+        {
+            notifications.Add(entry.Value);
+            await entry.CompleteAsync();
+        }
+
+        return notifications;
+    }
+
+    private PersistentEvent GenerateLogEvent(string? referenceId, string? message = null, DateTimeOffset? occurrenceDate = null)
+    {
+        var ev = GenerateEvent(occurrenceDate, type: Event.KnownTypes.Log, source: "test");
         ev.ReferenceId = referenceId;
         ev.Message = message ?? referenceId;
         return ev;

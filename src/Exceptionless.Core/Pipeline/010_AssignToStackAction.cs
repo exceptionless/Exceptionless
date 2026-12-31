@@ -171,8 +171,26 @@ public class AssignToStackAction : EventPipelineActionBase
             });
         }
 
+        // The event that created a stack may not have been saved. One event takes over as its first occurrence.
+        var firstContexts = contexts.Where(c => c.CanBecomeFirstOccurrence && !stacksById[c.Stack!.Id].IsNew).DistinctBy(c => c.Stack!.Id, StringComparer.Ordinal);
+        await Task.WhenAll(firstContexts.Select(async ctx =>
+        {
+            if (await _stackRepository.TryClaimFirstOccurrenceAsync(ctx.Stack!))
+                ctx.IsNew = ctx.Event.IsFirstOccurrence = true;
+        }));
+
         // Only the tags changed, so update just those. Saving the whole stack could overwrite a notification another batch just claimed.
         await Task.WhenAll(stacksById.Values.Where(s => s.ShouldSave).Select(s => _stackRepository.UpdateTagsAsync(s.Stack)));
+    }
+
+    /// <summary>
+    /// The stacks of these events exist, but the events that should be their first occurrence were not saved. This includes cancelled
+    /// events, so that a later event can take over from them.
+    /// </summary>
+    public override Task ProcessFailedBatchAsync(IReadOnlyCollection<EventContext> failedContexts)
+    {
+        var stacks = failedContexts.Where(c => c is { IsNew: true, IsSaved: false } && !String.IsNullOrEmpty(c.Stack?.Id)).Select(c => c.Stack!).ToList();
+        return _stackRepository.ReleaseFirstOccurrenceAsync(stacks);
     }
 
     public override Task ProcessAsync(EventContext ctx)

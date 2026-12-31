@@ -48,7 +48,7 @@ public class QueueNotificationAction : EventPipelineActionBase
         // An immediate regression reserves the same per-cycle key a pending claim uses, so a concurrent batch that marks the regression
         // pending from a non-notifying environment can't report it a second time.
         bool isRegression = ctx.IsRegression
-            ? await _stackRepository.TryReserveNotificationAsync(ctx.Stack, PendingStackNotification.Regression)
+            ? await ReserveAsync(ctx.Stack, PendingStackNotification.Regression)
             : IsAfterFix(ctx) && await ClaimPendingAsync(ctx, PendingStackNotification.Regression);
         if (ShouldQueueNotification(ctx, isNew, isRegression))
         {
@@ -106,12 +106,28 @@ public class QueueNotificationAction : EventPipelineActionBase
     /// or the first one after it was created in an environment that does not notify. Stacks created before environments were managed
     /// are never pending, so they are never reported as new again.
     /// </summary>
-    private async Task<bool> IsNewForNotificationAsync(EventContext ctx)
+    private Task<bool> IsNewForNotificationAsync(EventContext ctx)
     {
-        if (ctx.IsNew)
-            return true;
+        // An event that took over as the first occurrence can belong to a stack that waits for a notifying environment. Claim that, or the
+        // next event reports the stack as new again. Otherwise reserve it, because another worker may already have claimed it.
+        if (ctx is { IsNew: true, Stack.IsNewNotificationPending: false })
+            return ReserveAsync(ctx.Stack, PendingStackNotification.New);
 
-        return await ClaimPendingAsync(ctx, PendingStackNotification.New);
+        return ClaimPendingAsync(ctx, PendingStackNotification.New);
+    }
+
+    private async Task<bool> ReserveAsync(Stack stack, PendingStackNotification kind)
+    {
+        try
+        {
+            return await _stackRepository.TryReserveNotificationAsync(stack, kind);
+        }
+        catch (Exception ex)
+        {
+            // No later event sends this notification, so a possible duplicate is better than none.
+            _logger.LogError(ex, "Unable to reserve the {NotificationKind} notification for stack {StackId}, so it is sent without a reservation: {Message}", kind, stack.Id, ex.Message);
+            return true;
+        }
     }
 
     private async Task ReleaseAsync(Stack stack, bool isNew, bool isRegression)

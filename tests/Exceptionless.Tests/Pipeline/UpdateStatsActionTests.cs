@@ -103,6 +103,30 @@ public sealed class UpdateStatsActionTests : TestWithServices
     }
 
     [Fact]
+    public async Task ProcessBatchAsync_UpdatingDatesOfNewStackFails_DoesNotFailTheEvent()
+    {
+        // Arrange
+        var startUtc = new DateTimeOffset(2026, 1, 15, 12, 0, 0, TimeSpan.Zero);
+        var stack = new Stack { Id = ObjectId.GenerateNewId().ToString(), FirstOccurrence = startUtc.UtcDateTime, LastOccurrence = startUtc.UtcDateTime, TotalOccurrences = 1 };
+        // Another event took over as the first occurrence, so the dates of the stack are not the dates of this event.
+        var context = CreateContext(stack, startUtc.AddMinutes(1), isNew: true);
+        var stackRepository = new Mock<IStackRepository>();
+        stackRepository.Setup(r => r.UpdateFirstOccurrenceDateAsync(stack, startUtc.AddMinutes(1).UtcDateTime)).ThrowsAsync(new InvalidOperationException("Not available"));
+        var stackService = GetService<StackService>();
+        var options = GetService<AppOptions>();
+        var action = new UpdateStatsAction(stackService, stackRepository.Object, options, Log);
+
+        // Act
+        await action.ProcessBatchAsync([context]);
+
+        // Assert
+        stackRepository.VerifyAll();
+        // A failed event is not reported as new.
+        Assert.False(context.HasError);
+        Assert.Equal(1, stack.TotalOccurrences);
+    }
+
+    [Fact]
     public async Task ProcessBatchAsync_ErrorHandlerFails_StillFailsTheirEvents()
     {
         // Arrange
@@ -113,7 +137,8 @@ public sealed class UpdateStatsActionTests : TestWithServices
         loggerFactory.Setup(f => f.CreateLogger(It.IsAny<string>())).Returns(logger.Object);
         var stackService = GetService<StackService>();
         var options = GetService<AppOptions>();
-        var action = new UpdateStatsAction(stackService, options, loggerFactory.Object);
+        var stackRepository = GetService<IStackRepository>();
+        var action = new UpdateStatsAction(stackService, stackRepository, options, loggerFactory.Object);
         var context = CreateContext(stack, new DateTimeOffset(2026, 1, 15, 12, 0, 0, TimeSpan.Zero));
 
         // Act

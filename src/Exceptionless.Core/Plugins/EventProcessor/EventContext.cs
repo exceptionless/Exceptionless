@@ -1,4 +1,5 @@
-﻿using Exceptionless.Core.Models;
+﻿using Exceptionless.Core.Extensions;
+using Exceptionless.Core.Models;
 using Exceptionless.Core.Pipeline;
 using Exceptionless.Core.Queues.Models;
 using Exceptionless.Core.Utility;
@@ -39,6 +40,13 @@ public class EventContext : ExtensibleObject, IPipelineContext
     /// The event is stored in Elasticsearch, even if a later step failed. Saved events must not be retried.
     /// </summary>
     public bool IsSaved { get; set; }
+
+    /// <summary>
+    /// The event can take over as the first occurrence of its stack when the event that created the stack is not saved. An event that
+    /// does not notify leaves this to a later event, unless the stack already waits for an environment that notifies.
+    /// </summary>
+    public bool CanBecomeFirstOccurrence => Stack is not null && !IsNew && !IsCancelled && !HasError
+        && (Stack.IsNewNotificationPending || Project.ShouldNotifyForEnvironment(Event.Environment));
 
     public bool HasError => ErrorMessage is not null || Exception is not null;
 

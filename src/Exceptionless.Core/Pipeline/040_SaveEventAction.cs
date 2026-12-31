@@ -52,6 +52,31 @@ public class SaveEventAction : EventPipelineActionBase
                 if (!cont)
                     context.SetError(ex.Message, ex);
             }
+
+            foreach (var context in contexts.Where(c => c is { IsNew: true, IsSaved: false }))
+                await HandOverFirstOccurrenceAsync(context, contexts);
+        }
+    }
+
+    /// <summary>
+    /// The event that created the stack may never be saved, so report the stack as new with a saved event of the batch.
+    /// </summary>
+    private async Task HandOverFirstOccurrenceAsync(EventContext failedContext, IEnumerable<EventContext> contexts)
+    {
+        var next = contexts.FirstOrDefault(c => c is { IsSaved: true, CanBecomeFirstOccurrence: true } && String.Equals(c.Stack!.Id, failedContext.Stack?.Id, StringComparison.Ordinal));
+        if (next is null)
+            return;
+
+        failedContext.IsNew = false;
+        next.IsNew = next.Event.IsFirstOccurrence = true;
+
+        try
+        {
+            await _eventRepository.MarkAsFirstOccurrenceAsync(next.Event.Id);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Unable to mark saved event {EventId} as the first occurrence of stack {StackId}: {Message}", next.Event.Id, next.Stack!.Id, ex.Message);
         }
     }
 

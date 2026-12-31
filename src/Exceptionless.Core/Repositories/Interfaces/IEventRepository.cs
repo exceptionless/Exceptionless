@@ -16,6 +16,11 @@ public interface IEventRepository : IRepositoryOwnedByOrganizationAndProject<Per
     Task<long> RemoveAllByStackIdsAsync(string[] stackIds);
 
     /// <summary>
+    /// Marks a saved event as the first occurrence of its stack without changing anything else in the stored event.
+    /// </summary>
+    Task MarkAsFirstOccurrenceAsync(string id);
+
+    /// <summary>
     /// Pages the distinct stack ids of the events that match the query in ascending id order. The position is the last id of the
     /// previous page, so paging stays correct while events or stacks change between pages.
     /// </summary>

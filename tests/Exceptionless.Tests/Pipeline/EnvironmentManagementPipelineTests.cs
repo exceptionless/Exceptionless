@@ -1,10 +1,12 @@
 using System.Reflection;
 using Exceptionless.Core.Billing;
 using Exceptionless.Core.Extensions;
+using Exceptionless.Core;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Models.Data;
 using Exceptionless.Core.Pipeline;
 using Exceptionless.Core.Plugins.EventProcessor;
+using Exceptionless.Core.Plugins.WebHook;
 using Exceptionless.Core.Queues.Models;
 using Exceptionless.Core.Repositories;
 using Exceptionless.Core.Services;
@@ -334,6 +336,110 @@ public sealed class EnvironmentManagementPipelineTests : IntegrationTestsBase
         Assert.All(contexts, c => Assert.True(c.IsProcessed));
         Assert.Single(notifications);
         Assert.True(notifications[0].IsNew);
+    }
+
+    [Fact]
+    public async Task RunAsync_WhenFirstOccurrenceIsReleasedAfterNewNotification_DoesNotNotifyAsNewAgain()
+    {
+        // Arrange
+        await AddWebHookAsync();
+        var project = await ConfigureProjectAsync(p => p.Environments = [new ProjectEnvironment { Name = "dev", Notify = false }]);
+        var dev = await RunAsync(project, "dev");
+        var production = await RunAsync(project, "Production");
+        // Another worker can report the stack as new before the worker that failed to save the first event releases it.
+        await _stackRepository.ReleaseFirstOccurrenceAsync([dev.Stack!]);
+
+        // Act
+        var later = await RunAsync(project, "Production");
+        var notifications = await DequeueNotificationsAsync();
+
+        // Assert
+        Assert.True(later.IsNew);
+        Assert.Equal(production.Event.Id, Assert.Single(notifications, n => n.IsNew).EventId);
+        Assert.Equal(1, (await _webHookQueue.GetQueueStatsAsync()).Enqueued);
+    }
+
+    [Fact]
+    public async Task ProcessAsync_WhenReservingTheNewNotificationFails_NotifiesAsNewExactlyOnce()
+    {
+        // Arrange
+        await AddWebHookAsync();
+        var project = await ConfigureProjectAsync(_ => { });
+        var organization = await GetOrganizationAsync();
+        // Without premium features the pipeline sends no notification, so the action below sends the first one.
+        organization.HasPremiumFeatures = false;
+        var first = await _pipeline.RunAsync(NewEvent("Production", "test"), organization, project);
+        organization.HasPremiumFeatures = true;
+        var action = CreateActionWithFailingReservation();
+        await RefreshDataAsync();
+
+        // Act
+        var error = await Record.ExceptionAsync(() => action.ProcessAsync(first));
+        await RunAsync(project, "Production");
+        var notifications = await DequeueNotificationsAsync();
+
+        // Assert
+        Assert.Null(error);
+        Assert.True(first.IsNew);
+        Assert.Equal(first.Event.Id, Assert.Single(notifications, n => n.IsNew).EventId);
+        Assert.Equal(1, (await _webHookQueue.GetQueueStatsAsync()).Enqueued);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ProcessAsync_WhenReservingTheRegressionNotificationFails_NotifiesOfRegressionExactlyOnce(bool isNew)
+    {
+        // Arrange
+        await AddWebHookAsync(WebHook.KnownEventTypes.StackRegression);
+        var project = await ConfigureProjectAsync(_ => { });
+        var organization = await GetOrganizationAsync();
+        // Without premium features the pipeline sends no notification, so the action below sends the first one.
+        organization.HasPremiumFeatures = false;
+        var first = await _pipeline.RunAsync(NewEvent("Production", "test"), organization, project);
+        await RefreshDataAsync();
+        await MarkFixedAsync(first.Event.StackId);
+        var regression = await _pipeline.RunAsync(NewEvent("Production", "test"), organization, project);
+        organization.HasPremiumFeatures = true;
+        // A regression can also take over as the first occurrence.
+        regression.IsNew = isNew;
+        var action = CreateActionWithFailingReservation();
+        await RefreshDataAsync();
+
+        // Act
+        var error = await Record.ExceptionAsync(() => action.ProcessAsync(regression));
+        await RunAsync(project, "Production");
+        var notifications = await DequeueNotificationsAsync();
+
+        // Assert
+        Assert.Null(error);
+        Assert.True(regression.IsRegression);
+        var notification = Assert.Single(notifications);
+        Assert.Equal(regression.Event.Id, notification.EventId);
+        Assert.True(notification.IsRegression);
+        Assert.Equal(isNew, notification.IsNew);
+        Assert.Equal(1, (await _webHookQueue.GetQueueStatsAsync()).Enqueued);
+    }
+
+    private QueueNotificationAction CreateActionWithFailingReservation()
+    {
+        var stackRepository = DispatchProxy.Create<IStackRepository, FailingReservationProxy>();
+        var webHookDataPluginManager = GetService<WebHookDataPluginManager>();
+        var semanticVersionParser = GetService<SemanticVersionParser>();
+        var options = GetService<AppOptions>();
+
+        return new QueueNotificationAction(_notificationQueue, _webHookQueue, _webHookRepository, stackRepository, webHookDataPluginManager, semanticVersionParser, options, Log);
+    }
+
+    private class FailingReservationProxy : DispatchProxy
+    {
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
+        {
+            if (!String.Equals(targetMethod!.Name, nameof(IStackRepository.TryReserveNotificationAsync), StringComparison.Ordinal))
+                throw new NotSupportedException(targetMethod.Name);
+
+            return Task.FromException<bool>(new InvalidOperationException("The cache is unavailable."));
+        }
     }
 
     [Fact]
