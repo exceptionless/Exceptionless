@@ -5,7 +5,6 @@ using Exceptionless.Core.Repositories;
 using Exceptionless.Core.Services;
 using Foundatio.Caching;
 using Foundatio.Repositories;
-using Microsoft.Extensions.Time.Testing;
 using Xunit;
 
 namespace Exceptionless.Tests.Services;
@@ -206,12 +205,11 @@ public sealed class ProjectEventLimitServiceTests : IntegrationTestsBase
         TimeProvider.Advance(TimeSpan.FromMinutes(5));
         await _usageService.SavePendingUsageAsync();
         project = (await _projectRepository.GetByIdAsync(project.Id))!;
+        TimeProvider.SetUtcNow(newMonthUtc);
+        await _projectEventLimitService.ReserveAsync(project, "march", 1);
+        // The clock only moves back after a restore. This is the worker that is behind the one that started the new month.
+        TimeProvider.Restore();
         TimeProvider.SetUtcNow(newMonthUtc.AddMilliseconds(-5));
-        var serviceProvider = GetService<IServiceProvider>();
-        var aheadTimeProvider = new FakeTimeProvider(newMonthUtc);
-        var aheadUsageService = ActivatorUtilities.CreateInstance<UsageService>(serviceProvider, aheadTimeProvider);
-        var aheadProjectEventLimitService = ActivatorUtilities.CreateInstance<ProjectEventLimitService>(serviceProvider, aheadUsageService, aheadTimeProvider);
-        await aheadProjectEventLimitService.ReserveAsync(project, "march", 1);
 
         // Act
         int behind = await _projectEventLimitService.ReserveAsync(project, "behind", 1);

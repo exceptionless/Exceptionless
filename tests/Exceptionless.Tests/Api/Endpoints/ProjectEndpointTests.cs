@@ -984,9 +984,9 @@ public sealed partial class ProjectEndpointTests : IntegrationTestsBase
         Assert.NotNull(organization);
 
         // Act
-        var limited = await PatchProjectAsync(project.Id, """{"max_events_per_month":25}""");
-        var renamed = await PatchProjectAsync(project.Id, """{"name":"Renamed Project"}""");
-        var cleared = await PatchProjectAsync(project.Id, """{"max_events_per_month":null}""");
+        var limited = await PatchProjectAsync(project.Id, /* language=json */ """{"max_events_per_month":25}""");
+        var renamed = await PatchProjectAsync(project.Id, /* language=json */ """{"name":"Renamed Project"}""");
+        var cleared = await PatchProjectAsync(project.Id, /* language=json */ """{"max_events_per_month":null}""");
 
         // Assert
         Assert.Equal(project.Name, limited.Name);
@@ -1010,7 +1010,7 @@ public sealed partial class ProjectEndpointTests : IntegrationTestsBase
         await _organizationRepository.SaveAsync(organization, o => o.ImmediateConsistency().Cache());
 
         // Act
-        var project = await PatchProjectAsync(SampleDataService.TEST_PROJECT_ID, """{"max_events_per_month":25}""");
+        var project = await PatchProjectAsync(SampleDataService.TEST_PROJECT_ID, /* language=json */ """{"max_events_per_month":25}""");
         var viewOrganization = await SendRequestAsAsync<ViewOrganization>(r => r
             .AsTestOrganizationUser()
             .AppendPaths("organizations", SampleDataService.TEST_ORG_ID)
@@ -1031,13 +1031,13 @@ public sealed partial class ProjectEndpointTests : IntegrationTestsBase
         // Arrange
         var projectEventLimitService = GetService<ProjectEventLimitService>();
         var usageService = GetService<UsageService>();
-        await PatchProjectAsync(SampleDataService.TEST_PROJECT_ID, """{"max_events_per_month":5}""");
+        await PatchProjectAsync(SampleDataService.TEST_PROJECT_ID, /* language=json */ """{"max_events_per_month":5}""");
         await projectEventLimitService.CompleteAsync((await _projectRepository.GetByIdAsync(SampleDataService.TEST_PROJECT_ID))!, "post", 0);
-        await PatchProjectAsync(SampleDataService.TEST_PROJECT_ID, """{"max_events_per_month":null}""");
+        await PatchProjectAsync(SampleDataService.TEST_PROJECT_ID, /* language=json */ """{"max_events_per_month":null}""");
         await usageService.IncrementTotalAsync(SampleDataService.TEST_ORG_ID, SampleDataService.TEST_PROJECT_ID, 3);
 
         // Act
-        await PatchProjectAsync(SampleDataService.TEST_PROJECT_ID, """{"max_events_per_month":5}""");
+        await PatchProjectAsync(SampleDataService.TEST_PROJECT_ID, /* language=json */ """{"max_events_per_month":5}""");
         int reserved = await projectEventLimitService.ReserveAsync((await _projectRepository.GetByIdAsync(SampleDataService.TEST_PROJECT_ID))!, "next", 5);
 
         // Assert
@@ -1050,7 +1050,7 @@ public sealed partial class ProjectEndpointTests : IntegrationTestsBase
     public async Task PatchAsync_MaxEventsPerMonthBelowOne_ReturnsValidationError(int maxEventsPerMonth)
     {
         // Arrange
-        string content = $$"""{"max_events_per_month":{{maxEventsPerMonth}}}""";
+        string content = /* language=json */ $$"""{"max_events_per_month":{{maxEventsPerMonth}}}""";
 
         // Act
         var problem = await SendRequestAsAsync<HttpValidationProblemDetails>(r => r
