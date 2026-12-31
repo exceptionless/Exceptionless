@@ -2,7 +2,7 @@
 
 Real-time error monitoring platform on .NET 11, Aspire, and Svelte 5. Keep changes readable, narrow, and backwards compatible.
 
-This file is root-scope agent guidance. When working in a subtree, read any nested `AGENTS.md` there too. Prefer nearby repo skills for detailed backend, frontend, testing, repository, and dogfood workflows.
+This file is root-scope agent guidance. When working in a subtree, read any nested `AGENTS.md` there too. Read the relevant skill under `.agents/skills/<name>/SKILL.md` (`aspire-diagnostics`, `backend-architecture`, `backend-testing`, `dogfood`, `emil-design-eng`, `foundatio-repositories`, `frontend-architecture`, `releasenotes`, `shadcn-svelte`, `tanstack-form`, `tanstack-query`) before working in that area.
 
 ## Pull Request Bar
 
@@ -30,7 +30,7 @@ Meet the scope, approach, and proof points before you mark a PR ready for review
 - Prove what you claim. Do not assume how a library, cache, index, or existing method behaves, and do not repeat a claim from a comment, a doc, or another agent as fact. Trace it in the source of the version we use, and confirm it with a real run. State what you did not check.
 - When you say that code is needed, remove it and show what breaks. If nothing breaks, leave it out.
 - For a bug fix, add a test that fails on the PR's base branch and passes with the fix.
-- Before you change behavior that has no tests, cover it with tests on `main` in a separate PR. The change then shows which results differ.
+- Before you change behavior that `main` does not cover, add tests for it on `main` in a tests-only PR first. The change then shows which results differ. In the PR's Testing section, give line and branch coverage of the changed code before and after, and what stays uncovered.
 - For a performance change, give the numbers from before and after. When you can, use synthetic data in the sizes that are typical in production. For a visible change, use it in the running app and add screenshots from before and after. If you cannot upload them, say so under Testing and give the files to the person you work for.
 - All checks pass, and the branch has no conflicts with its base.
 
@@ -53,7 +53,7 @@ Meet the scope, approach, and proof points before you mark a PR ready for review
 
 - Start Aspire only when local runtime verification, generated runtime contracts, browser/E2E testing, or service-dependent API testing needs it. The AppHost starts local infrastructure and apps.
 - Unit tests and static validation do not require Aspire. Do not start it just to read code, edit docs, or make narrow static changes.
-- For Aspire resource state, logs, traces, dashboard, or browser telemetry investigations, use the `aspire-diagnostics` skill.
+- For Aspire resource state, logs, traces, dashboard, or browser telemetry investigations, read `.agents/skills/aspire-diagnostics/SKILL.md`.
 - Check `git status --porcelain` before edits. Do not stash, switch branches, reset, or revert user work unless explicitly asked.
 - On PowerShell, quote paths with special characters and prefer `-LiteralPath`.
 - Leave a blank line before region directives and between Arrange, Act, and Assert sections.
@@ -110,12 +110,12 @@ tests/                         # C# tests and HTTP samples
 - Aspire may assign dynamic local ports; when it does, use the endpoints emitted by the AppHost rather than assuming the fixed URLs above.
 - With the AppHost running, discover current endpoints with `aspire describe --apphost src/Exceptionless.AppHost --format Json --non-interactive`; use the reported resource endpoint instead of guessing a port.
 - After backend code changes, run `aspire resource Api rebuild` (or `Jobs`). Start and Restart reuse the last build.
-- Dogfood, browser automation, E2E, and API smoke tests must target localhost only unless the user explicitly provides an external URL and asks to use it. Never use production URLs in scripts or tests.
+- Dogfood, browser automation, E2E, and API smoke tests must target localhost only unless the user explicitly provides an external URL and asks to use it. Never use production URLs in scripts or tests. When dogfooding locally, probe the API health endpoint before browser work and write evidence under `./dogfood-output/`.
 - If infrastructure is required, start or verify Aspire once. If it still blocks verification, report the exact blocker and command output instead of looping.
 - For bug reports, work on reproducing the reported behavior locally before attempting a fix. If reproduction is blocked, document the exact blocker and get confirmation before moving from diagnosis to implementation.
 - Use `npm ci` (not `npm install`)
 - Never commit secrets — use environment variables
-- **Customer data:** Never put customer data or anything copied from production in code, tests, fixtures, documentation, commits, pull requests, issues, or comments. This includes names of customers, organizations, projects, and users, email and IP addresses, IDs, API keys, URLs, event content, and links to production traces or logs. Use synthetic examples instead, such as `Acme` and `user@example.com`. Report production measurements only as anonymous totals, percentages, and timings. Treat a violation as a BLOCKER in reviews.
+- **Customer data:** Never put customer data or anything copied from production in code, tests, fixtures, documentation, commits, pull requests, issues, or comments. This includes names of customers, organizations, projects, and users, email and IP addresses, IDs, API keys, URLs, event content, and links to production traces or logs. Use synthetic examples instead, such as `Acme` and `user@example.com`. Report production measurements only as percentages and timings. Never give an exact or sampled count of posts, events, requests, keys, or users, or a table from which one can be worked out; if a volume matters, use an order of magnitude such as "millions". Treat a violation as a BLOCKER in reviews.
 - NuGet feeds are in `NuGet.Config` — don't add sources
 - Prefer additive documentation updates — don't replace strategic docs wholesale, extend them
 - **Backwards compatibility:** Never break existing public APIs, WebSocket message formats, config keys, or exported library interfaces without explicit user approval. Call out any breaking change as a BLOCKER in reviews.
@@ -126,7 +126,7 @@ tests/                         # C# tests and HTTP samples
 - **Elasticsearch requests:** Call `_logger.LogRequest(response)` after every direct Elasticsearch client request.
 - **UTC names:** End the names of UTC dates with `Utc`, such as `CreatedUtc`, `snoozeUntilUtc`, or `oldestUtc`, including in tests. The current time is the exception: name it `utcNow`. Do not rename existing names that start with `Utc`, such as `UtcStart` and `UtcEnd`.
 - **Dates:** In C#, use `Exceptionless.DateTimeExtensions` for date comparisons and date math, such as `IsAfter`, `IsBeforeOrEqual`, `StartOfMonth`, `Floor`, or `SubtractDays`, instead of operators or your own calculation. Keep inclusive limits inclusive. Check the lines you added before committing, and treat a new one that skips the helpers as a BLOCKER in reviews.
-- **Cache keys:** Build each cache key in one method of the class that owns the entry, and name the local variable `cacheKey`. Put the owner first and go from the widest to the narrowest part, such as `Organization:{id}:Project:{id}:{kind}:{value}` or `Project:{id}:{kind}:{value}`, so `RemoveByPrefixAsync` can remove everything below one level. Tests get the key from that method (make it `internal`) instead of building it.
+- **Cache keys:** Build each cache key in one method of the class that owns the entry, and name the local variable `cacheKey`. Put the owner first and go from the widest to the narrowest part, such as `Organization:{id}:Project:{id}:{kind}:{value}` or `Project:{id}:{kind}:{value}`, so `RemoveByPrefixAsync` can remove everything below one level. Lock names follow the same rule: the class that takes a distributed lock builds the resource name in one static method, such as `GetArtifactLockKey`, with a prefix that names the owner. Tests get the key or lock name from that method (make it `internal`) instead of building it. Do not rename an existing lock only to match: during a deploy, old and new processes would take different locks.
 - **Abbreviations:** Never abbreviate `Organization` as `org` in code (variable names, parameters, method names, or comments). Always spell out `organization`.
 - **Resolved services:** In C#, always store the result of `GetService<T>()` or `GetRequiredService<T>()` in a named variable or a readonly field before using it, including in tests. Never call a method or read a property directly on the call, such as `await GetService<IEventRepository>().AddAsync(...)`, and never pass the call inline as an argument. Check the lines you added before committing, and treat a new one as a BLOCKER in reviews.
 - **String comparisons:** In C#, never compare strings with `==` or `!=`, including in tests and LINQ lambdas. Use `String.Equals(a, b, StringComparison.Ordinal)`, or `OrdinalIgnoreCase` when case should not matter, and negate it for inequality. Use `is null`, `String.IsNullOrEmpty`, or a constant pattern where they fit. Check the lines you added before committing, and treat a new `==` string comparison as a BLOCKER in reviews.
@@ -160,8 +160,9 @@ tests/                         # C# tests and HTTP samples
 
 ## Skill Maintenance
 
-- Update installer-managed skills by name through `npx skills`; preserve the selected names and installation scope instead of installing whole catalogs.
-- The root `dogfood` and `releasenotes` skills contain repository-specific policies despite their installer lock entries. Preserve those customizations; do not overwrite them with upstream versions. Release-note review and publication gates remain mandatory.
+- Keep all repository skills under root `.agents/skills/` with a single root `skills-lock.json`.
+- Update third-party skills (`dogfood`, `emil-design-eng`, `shadcn-svelte`) in their own PR via `npx skills update -p` by name, preserving selected names and installation scope. Never edit third-party skills by hand; put repository overrides in `AGENTS.md` (or `src/Exceptionless.Web/ClientApp/AGENTS.md`) or repo-owned skills.
+- `.agents/skills/releasenotes/SKILL.md` is customized for Exceptionless's mandatory release-note review and publication gates and intentionally excluded from `skills-lock.json`.
 
 ## Serialization Architecture
 
