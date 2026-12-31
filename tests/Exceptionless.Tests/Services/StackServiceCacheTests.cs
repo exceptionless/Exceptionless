@@ -92,16 +92,9 @@ public sealed class StackServiceCacheTests : TestWithServices
         var repository = new Mock<IStackRepository>();
         repository.Setup(r => r.IncrementEventCounterAsync(TestConstants.OrganizationId, TestConstants.ProjectId, TestConstants.StackId, It.IsAny<DateTime>(), It.IsAny<DateTime>(), 1, false)).ReturnsAsync(true);
         var saver = new StackService(repository.Object, _cache, TimeProvider, Log);
-        var cache = new Mock<ICacheClient>();
-        cache.Setup(c => c.ListAddAsync(It.IsAny<string>(), It.IsAny<IEnumerable<StackUsageKey>>(), It.IsAny<TimeSpan?>()))
-            .Returns((string key, IEnumerable<StackUsageKey> values, TimeSpan? expiresIn) => _cache.ListAddAsync(key, values, expiresIn));
-        cache.Setup(c => c.IncrementAsync(It.IsAny<string>(), It.IsAny<long>(), It.IsAny<TimeSpan?>()))
-            .Returns(async (string key, long amount, TimeSpan? expiresIn) =>
-            {
-                await saver.SaveStackUsagesAsync(false, TestCancellationToken);
-                return await _cache.IncrementAsync(key, amount, expiresIn);
-            });
-        var service = new StackService(repository.Object, cache.Object, TimeProvider, Log);
+        var cache = DispatchProxy.Create<ICacheClient, BeforeCallProxy>();
+        ((BeforeCallProxy)(object)cache).Configure(_cache, nameof(ICacheClient.IncrementAsync), () => saver.SaveStackUsagesAsync(false, TestCancellationToken));
+        var service = new StackService(repository.Object, cache, TimeProvider, Log);
 
         // Act
         await service.IncrementStackUsageAsync(TestConstants.OrganizationId, TestConstants.ProjectId, TestConstants.StackId, utcNow, utcNow, 1);
@@ -154,15 +147,15 @@ public sealed class StackServiceCacheTests : TestWithServices
         var repository = new Mock<IStackRepository>();
         repository.Setup(r => r.IncrementEventCounterAsync(TestConstants.OrganizationId, TestConstants.ProjectId, TestConstants.StackId, It.IsAny<DateTime>(), It.IsAny<DateTime>(), It.IsAny<int>(), false))
             .Callback((string _, string _, string _, DateTime _, DateTime _, int count, bool _) => savedCount += count).ReturnsAsync(true);
-        var cache = DispatchProxy.Create<ICacheClient, HeldListRemoveProxy>();
-        var heldCache = (HeldListRemoveProxy)(object)cache;
-        heldCache.Inner = _cache;
+        var release = new TaskCompletionSource();
+        var cache = DispatchProxy.Create<ICacheClient, BeforeCallProxy>();
+        ((BeforeCallProxy)(object)cache).Configure(_cache, nameof(ICacheClient.ListRemoveAsync), () => release.Task);
         var service = new StackService(repository.Object, cache, TimeProvider, Log);
 
         // Act
         var save = service.SaveStackUsagesAsync(false, TestCancellationToken);
         await _stackService.IncrementStackUsageAsync(TestConstants.OrganizationId, TestConstants.ProjectId, TestConstants.StackId, utcNow, utcNow, 1);
-        heldCache.Release.SetResult();
+        release.SetResult();
         await save;
         await service.SaveStackUsagesAsync(false, TestCancellationToken);
 
@@ -171,25 +164,33 @@ public sealed class StackServiceCacheTests : TestWithServices
     }
 
     /// <summary>
-    /// Takes stacks off the list only after the test releases it.
+    /// Runs a task before every call of one method.
     /// </summary>
-    private class HeldListRemoveProxy : DispatchProxy
+    private class BeforeCallProxy : DispatchProxy
     {
-        public ICacheClient Inner { get; set; } = null!;
-        public TaskCompletionSource Release { get; } = new();
+        private ICacheClient _inner = null!;
+        private string _methodName = null!;
+        private Func<Task> _beforeCall = null!;
+
+        public void Configure(ICacheClient inner, string methodName, Func<Task> beforeCall)
+        {
+            _inner = inner;
+            _methodName = methodName;
+            _beforeCall = beforeCall;
+        }
 
         protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
         {
-            if (String.Equals(targetMethod!.Name, nameof(ICacheClient.ListRemoveAsync), StringComparison.Ordinal))
-                return RemoveAsync(() => (Task<long>)targetMethod.Invoke(Inner, args)!);
+            if (String.Equals(targetMethod!.Name, _methodName, StringComparison.Ordinal))
+                return CallAsync(() => (Task<long>)targetMethod.Invoke(_inner, args)!);
 
-            return targetMethod.Invoke(Inner, args);
+            return targetMethod.Invoke(_inner, args);
         }
 
-        private async Task<long> RemoveAsync(Func<Task<long>> remove)
+        private async Task<long> CallAsync(Func<Task<long>> call)
         {
-            await Release.Task;
-            return await remove();
+            await _beforeCall();
+            return await call();
         }
     }
 
