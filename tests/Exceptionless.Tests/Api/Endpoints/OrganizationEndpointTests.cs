@@ -901,6 +901,40 @@ public sealed class OrganizationEndpointTests : IntegrationTestsBase
     }
 
     [Fact]
+    public async Task GetAllAsync_OrganizationDeletedWhileListLoads_ReturnsList()
+    {
+        // Arrange
+        const string deletedOrganizationId = SampleDataService.FREE_ORG_ID;
+        var user = await _userRepository.GetByEmailAddressAsync(SampleDataService.TEST_USER_EMAIL);
+        Assert.NotNull(user);
+        user.OrganizationIds.Add(deletedOrganizationId);
+        await _userRepository.SaveAsync(user, o => o.ImmediateConsistency().Cache());
+        int reads = 0;
+
+        // The first read loads the list. The organization is gone when its usage is loaded by id.
+        using var handler = Assert.IsType<OrganizationRepository>(_organizationRepository).BeforeGet.AddHandler(async (_, args) =>
+        {
+            if (!args.Ids.Any(id => String.Equals(id.Value, deletedOrganizationId, StringComparison.Ordinal)) || ++reads != 2)
+                return;
+
+            await _organizationRepository.RemoveAsync(deletedOrganizationId);
+        });
+
+        // Act
+        var organizations = await SendRequestAsAsync<List<ViewOrganization>>(r => r
+            .AsGlobalAdminUser()
+            .AppendPath("organizations")
+            .StatusCodeShouldBeOk()
+        );
+
+        // Assert
+        Assert.True(reads >= 2);
+        Assert.NotNull(organizations);
+        Assert.Contains(organizations, o => String.Equals(o.Id, SampleDataService.TEST_ORG_ID, StringComparison.Ordinal));
+        Assert.Contains(organizations, o => String.Equals(o.Id, deletedOrganizationId, StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task GetAsync_WithPendingUsageAtMonthlyLimit_ReturnsRealTimeOverageState()
     {
         // Arrange

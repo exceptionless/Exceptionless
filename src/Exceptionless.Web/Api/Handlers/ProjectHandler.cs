@@ -625,6 +625,7 @@ public class ProjectHandler(
             return;
 
         var organizations = await organizationRepository.GetByIdsAsync(viewProjects.Select(p => p.OrganizationId).Distinct().ToArray(), o => o.Cache());
+        var usages = await usageService.GetProjectUsageAsync(viewProjects.Select(p => p.Id).ToArray());
         foreach (var viewProject in viewProjects)
         {
             if (!viewProject.IsConfigured.HasValue)
@@ -640,9 +641,12 @@ public class ProjectHandler(
             viewProject.OrganizationName = organization.Name;
             viewProject.HasPremiumFeatures = organization.HasPremiumFeatures;
 
-            var realTimeUsage = await usageService.GetUsageAsync(organization.Id, viewProject.Id);
             viewProject.EnsureUsage(organization.GetMaxEventsPerMonthWithBonus(timeProvider), timeProvider);
             viewProject.TrimUsage(timeProvider);
+
+            // The project can be deleted after the list query ran.
+            if (!usages.TryGetValue(viewProject.Id, out var realTimeUsage))
+                continue;
 
             var currentUsage = viewProject.GetCurrentUsage(organization.GetMaxEventsPerMonthWithBonus(timeProvider), timeProvider);
             currentUsage.Limit = realTimeUsage.CurrentUsage.Limit;

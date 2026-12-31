@@ -427,6 +427,37 @@ public sealed partial class ProjectEndpointTests : IntegrationTestsBase
     }
 
     [Fact]
+    public async Task GetByOrganizationAsync_ProjectDeletedWhileListLoads_ReturnsList()
+    {
+        // Arrange
+        const string deletedProjectId = SampleDataService.TEST_ROCKET_SHIP_PROJECT_ID;
+        bool deleted = false;
+
+        // The list query has already returned the project when its usage is loaded by id.
+        using var handler = Assert.IsType<ProjectRepository>(_projectRepository).BeforeGet.AddHandler(async (_, args) =>
+        {
+            if (deleted || !args.Ids.Any(id => String.Equals(id.Value, deletedProjectId, StringComparison.Ordinal)))
+                return;
+
+            deleted = true;
+            await _projectRepository.RemoveAsync(deletedProjectId);
+        });
+
+        // Act
+        var projects = await SendRequestAsAsync<List<ViewProject>>(r => r
+            .AsTestOrganizationUser()
+            .AppendPaths("organizations", SampleDataService.TEST_ORG_ID, "projects")
+            .StatusCodeShouldBeOk()
+        );
+
+        // Assert
+        Assert.True(deleted);
+        Assert.NotNull(projects);
+        Assert.Contains(projects, p => String.Equals(p.Id, SampleDataService.TEST_PROJECT_ID, StringComparison.Ordinal));
+        Assert.Contains(projects, p => String.Equals(p.Id, deletedProjectId, StringComparison.Ordinal));
+    }
+
+    [Fact]
     public Task GetByOrganizationAsync_InvalidOrganization_ReturnsNotFound()
     {
         return SendRequestAsync(r => r

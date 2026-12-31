@@ -1003,13 +1003,18 @@ public class OrganizationHandler(
             model.Data?.RemoveSensitiveData();
 
         var viewOrganizations = models.OfType<ViewOrganization>().ToList();
+        var usages = await usageService.GetOrganizationUsageAsync(viewOrganizations.Select(o => o.Id).ToArray());
+        await Task.WhenAll(viewOrganizations.Select(async o => o.IsOverRequestLimit = await OrganizationExtensions.IsOverRequestLimitAsync(o.Id, cacheClient, options.ApiThrottleLimit, timeProvider)));
         foreach (var viewOrganization in viewOrganizations)
         {
             viewOrganization.IconUrl = GetOrganizationIconUrl(viewOrganization.Id, viewOrganization.IconUrl);
 
-            var realTimeUsage = await usageService.GetUsageAsync(viewOrganization.Id);
             viewOrganization.EnsureUsage(timeProvider);
             viewOrganization.TrimUsage(timeProvider);
+
+            // The organization can be deleted after the list query ran.
+            if (!usages.TryGetValue(viewOrganization.Id, out var realTimeUsage))
+                continue;
 
             var currentUsage = viewOrganization.GetCurrentUsage(timeProvider);
             currentUsage.Limit = viewOrganization.GetMaxEventsPerMonthWithBonus(timeProvider);
@@ -1028,7 +1033,6 @@ public class OrganizationHandler(
             currentHourUsage.Deleted = realTimeUsage.CurrentHourUsage.Deleted;
 
             viewOrganization.IsThrottled = realTimeUsage.IsThrottled;
-            viewOrganization.IsOverRequestLimit = await OrganizationExtensions.IsOverRequestLimitAsync(viewOrganization.Id, cacheClient, options.ApiThrottleLimit, timeProvider);
         }
     }
 

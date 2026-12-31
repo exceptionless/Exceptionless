@@ -1390,6 +1390,45 @@ public sealed class UsageServiceTests : IntegrationTestsBase
         Assert.Equal(1, usage.Turns);
     }
 
+    [Fact]
+    public async Task GetOrganizationUsageAsync_SeveralOrganizations_ReturnsUsageOfExistingOnes()
+    {
+        // Arrange
+        var (busyOrganization, busyProject) = await AddOrganizationAndProjectAsync();
+        var (idleOrganization, _) = await AddOrganizationAndProjectAsync();
+        await IncrementAllAsync(busyOrganization.Id, busyProject.Id, 10);
+
+        // Act
+        var usages = await _usageService.GetOrganizationUsageAsync([idleOrganization.Id, TestConstants.InvalidOrganizationId, busyOrganization.Id]);
+
+        // Assert
+        Assert.Equal(2, usages.Count);
+        Assert.Equal((0, 0, 0, 0, 0), GetCounters(usages[idleOrganization.Id]));
+        Assert.Equal((10, 20, 30, 1, 40), GetCounters(usages[busyOrganization.Id]));
+    }
+
+    [Fact]
+    public async Task GetProjectUsageAsync_SeveralProjects_ReturnsUsageOfExistingOnes()
+    {
+        // Arrange
+        var (organization, busyProject) = await AddOrganizationAndProjectAsync();
+        var (_, idleProject) = await AddOrganizationAndProjectAsync();
+        await IncrementAllAsync(organization.Id, busyProject.Id, 10);
+
+        // Act
+        var usages = await _usageService.GetProjectUsageAsync([idleProject.Id, TestConstants.InvalidProjectId, busyProject.Id]);
+
+        // Assert
+        Assert.Equal(2, usages.Count);
+        Assert.Equal((0, 0, 0, 0, 0), GetCounters(usages[idleProject.Id]));
+        Assert.Equal((10, 20, 30, 1, 40), GetCounters(usages[busyProject.Id]));
+    }
+
+    private static (int Total, int Blocked, int Discarded, int TooBig, int Deleted) GetCounters(UsageInfoResponse usage)
+    {
+        return (usage.CurrentUsage.Total, usage.CurrentUsage.Blocked, usage.CurrentUsage.Discarded, usage.CurrentUsage.TooBig, usage.CurrentUsage.Deleted);
+    }
+
     private async Task<(Organization Organization, Project Project)> AddOrganizationAndProjectAsync(int maxEventsPerMonth = 750, int savedTotal = 0)
     {
         var organization = new Organization { Name = "Test", MaxEventsPerMonth = maxEventsPerMonth, PlanId = _plans.SmallPlan.Id };
