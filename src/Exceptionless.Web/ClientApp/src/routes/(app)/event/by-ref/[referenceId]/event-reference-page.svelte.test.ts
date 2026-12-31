@@ -5,11 +5,17 @@ import { accessToken } from '#features/auth/index.svelte.ts';
 
 import EventReferencePage from './+page.svelte';
 
-const mocks = vi.hoisted(() => ({ getJSON: vi.fn(), goto: vi.fn() }));
+const mocks = vi.hoisted(() => ({ getJSON: vi.fn(), goto: vi.fn(), offset: undefined as string | undefined }));
 vi.mock('$app/navigation', () => ({ goto: mocks.goto }));
 vi.mock('$app/paths', () => ({ resolve: (path: string, params?: { eventId: string }) => (params ? `/event/${params.eventId}` : path) }));
 vi.mock('$app/state', () => ({ page: { params: { referenceId: 'reference-id' } } }));
 vi.mock('#features/events/components/summary/summary.svelte', () => ({ default: () => undefined }));
+vi.mock('#shared/api/api.svelte.ts', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('#shared/api/api.svelte.ts')>()),
+    get DEFAULT_OFFSET() {
+        return mocks.offset;
+    }
+}));
 vi.mock('@foundatiofx/fetchclient', async (importOriginal) => ({
     ...(await importOriginal<typeof import('@foundatiofx/fetchclient')>()),
     useFetchClient: () => ({ getJSON: mocks.getJSON })
@@ -27,6 +33,7 @@ vi.mock('@tanstack/svelte-query', async (importOriginal) => {
 
 beforeEach(() => {
     accessToken.current = 'token';
+    mocks.offset = undefined;
 });
 
 it('shows a loading message until the events arrive', () => {
@@ -52,6 +59,18 @@ it('opens the event when only one has the reference ID', async () => {
     expect(mocks.getJSON).toHaveBeenCalledExactlyOnceWith('events/by-ref/reference-id', {
         params: expect.objectContaining({ limit: 20, mode: 'summary' })
     });
+});
+
+it('sends the time zone offset when the browser is not on UTC', async () => {
+    // Arrange
+    mocks.offset = '-360m';
+    mocks.getJSON.mockResolvedValue({ data: [], meta: {} });
+
+    // Act
+    render(EventReferencePage);
+
+    // Assert
+    await vi.waitFor(() => expect(mocks.getJSON).toHaveBeenCalledWith('events/by-ref/reference-id', { params: expect.objectContaining({ offset: '-360m' }) }));
 });
 
 it('lists the events when several have the reference ID', async () => {
