@@ -73,11 +73,10 @@ async function answer(input: Request | string | URL): Promise<Response> {
 }
 
 describe.each([
-    { keepsSelectionOnViewUpdate: true, name: 'Events', Page: EventsPage, path: '/event' },
-    // Any update of the open view clears the selection on Stacks.
-    { keepsSelectionOnViewUpdate: false, name: 'Stacks', Page: StacksPage, path: '/stack' },
-    { keepsSelectionOnViewUpdate: true, name: 'Sessions', Page: SessionsPage, path: '/sessions' }
-])('filters and selection on $name', ({ keepsSelectionOnViewUpdate, Page, path }) => {
+    { name: 'Events', Page: EventsPage, path: '/event' },
+    { name: 'Stacks', Page: StacksPage, path: '/stack' },
+    { name: 'Sessions', Page: SessionsPage, path: '/sessions' }
+])('filters and selection on $name', ({ Page, path }) => {
     beforeEach(async () => {
         organization.current = 'organization-1';
         Object.assign(shallowRouting.page, { params: {} });
@@ -157,7 +156,7 @@ describe.each([
         expect(isRowSelected()).toBe(false);
     });
 
-    it('keeps the filters when the open view is updated', async () => {
+    it('keeps the filters and the selection when the open view is updated', async () => {
         // Arrange
         const updatedView = { ...errorsView, name: 'Failures' };
 
@@ -167,6 +166,6 @@ describe.each([
 
         // Assert
         expect(getChips()).toEqual(['Date', 'Message', 'Source']);
-        expect(isRowSelected()).toBe(keepsSelectionOnViewUpdate);
+        expect(isRowSelected()).toBe(true);
     });
 });
