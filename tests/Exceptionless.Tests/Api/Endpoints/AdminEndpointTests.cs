@@ -7,6 +7,7 @@ using Exceptionless.Core.Billing;
 using Exceptionless.Core.Migrations;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Repositories;
+using Exceptionless.Core.Services;
 using Exceptionless.Core.Utility;
 using Exceptionless.Tests.Extensions;
 using Exceptionless.Tests.Utility;
@@ -440,6 +441,36 @@ public class AdminEndpointTests : IntegrationTestsBase
         Assert.NotNull(eventSubmissionSettings);
         Assert.Equal(eventSubmissionSettings.ConfiguredEnabled, eventSubmissionSettings.Enabled);
         Assert.False(eventSubmissionSettings.IsOverridden);
+    }
+
+    [Fact]
+    public async Task AssistantSettingsAsync_OutdatedCachedSettings_KeepsSavedSettings()
+    {
+        // Arrange
+        var settingsService = GetService<SystemSettingsService>();
+        var settingsRepository = GetService<ISystemSettingsRepository>();
+        var settingsCache = new ScopedCacheClient(_cache, nameof(SystemSettings));
+        await settingsService.UpdateAsync(TestConstants.UserId, settings => settings.EventSubmissionEnabled = true);
+        var outdatedEntry = await settingsCache.GetAsync<ICollection<FindHit<SystemSettings>>>(SystemSettings.DefaultId);
+        var expiresIn = await settingsCache.GetExpirationAsync(SystemSettings.DefaultId);
+        await settingsService.UpdateAsync(TestConstants.UserId, settings => settings.EventSubmissionEnabled = false);
+        // A read that started before the last save stores the older settings after it.
+        await settingsCache.SetAsync(SystemSettings.DefaultId, outdatedEntry.Value, expiresIn);
+
+        // Act
+        await SendRequestAsync(request => request
+            .Put()
+            .AsGlobalAdminUser()
+            .AppendPaths("admin", "assistant-settings", "enabled")
+            .Content(new UpdateAssistantEnabledSettings { Enabled = true })
+            .StatusCodeShouldBeOk());
+
+        // Assert
+        Assert.True(outdatedEntry.HasValue);
+        var saved = await settingsRepository.GetByIdAsync(SystemSettings.DefaultId);
+        Assert.NotNull(saved);
+        Assert.False(saved.EventSubmissionEnabled);
+        Assert.True(saved.AssistantEnabled);
     }
 
     [Fact]
