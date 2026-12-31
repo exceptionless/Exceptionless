@@ -16,7 +16,7 @@ public sealed class JobRegistrationTests(ITestOutputHelper output) : TestWithLog
     private static readonly Dictionary<string, string> _schedules = new()
     {
         [nameof(CleanupDataJob)] = "30 */4 * * *",
-        [nameof(CleanupOrphanedDataJob)] = "45 */8 * * *",
+        [nameof(CleanupOrphanedDataJob)] = "45 8 * * *",
         [nameof(DownloadGeoIPDatabaseJob)] = "0 1 * * *",
         [nameof(MaintainIndexesJob)] = "10 */2 * * *",
         [nameof(TrialExpirationJob)] = "15 * * * *"

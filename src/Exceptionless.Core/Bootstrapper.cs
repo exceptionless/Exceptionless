@@ -533,7 +533,7 @@ public class Bootstrapper
 
         services.AddDistributedCronJob<EventUsageJob>(Cron.Minutely());
         services.AddDistributedCronJob<CleanupDataJob>("30 */4 * * *");
-        services.AddDistributedCronJob<CleanupOrphanedDataJob>("45 */8 * * *");
+        services.AddDistributedCronJob<CleanupOrphanedDataJob>("45 8 * * *");
         services.AddDistributedCronJob<DownloadGeoIPDatabaseJob>(Cron.Daily(1));
         services.AddDistributedCronJob<MaintainIndexesJob>("10 */2 * * *");
         services.AddDistributedCronJob<TrialExpirationJob>("15 * * * *");
