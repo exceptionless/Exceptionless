@@ -229,6 +229,25 @@ public sealed class StackRepositoryTests : IntegrationTestsBase
         Assert.False(saved.IsRegressionNotificationPending);
     }
 
+    [Fact]
+    public async Task TryClaimNotificationAsync_CachedStackStillPending_ReloadsStack()
+    {
+        // Arrange
+        var stack = await AddPendingStackAsync();
+        await _repository.GetStackBySignatureHashAsync(stack.ProjectId, stack.SignatureHash);
+        await _repository.PatchAsync(stack.Id, new PartialPatch(new { is_new_notification_pending = false }), o => o.ImmediateConsistency());
+        var cached = await _repository.GetStackBySignatureHashAsync(stack.ProjectId, stack.SignatureHash);
+
+        // Act
+        bool claimed = await _repository.TryClaimNotificationAsync(cached!, PendingStackNotification.New);
+
+        // Assert
+        Assert.True(cached!.IsNewNotificationPending);
+        Assert.False(claimed);
+        var reloaded = await _repository.GetStackBySignatureHashAsync(stack.ProjectId, stack.SignatureHash);
+        Assert.False(reloaded!.IsNewNotificationPending);
+    }
+
     private async Task<Stack> AddPendingStackAsync()
     {
         var stack = await _repository.AddAsync(_stackData.GenerateStack(projectId: TestConstants.ProjectId, organizationId: TestConstants.OrganizationId), o => o.ImmediateConsistency());

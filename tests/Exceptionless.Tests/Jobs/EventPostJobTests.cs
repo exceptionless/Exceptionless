@@ -630,6 +630,129 @@ public class EventPostJobTests : IntegrationTestsBase
         }
     }
 
+    [Fact]
+    public async Task RunAsync_NoisyProjectWithSampling_LeavesEventsForOtherProjects()
+    {
+        // Arrange
+        int windowEventLimit = await EnableEventSamplingAsync();
+        for (int i = 0; i < 10; i++)
+            await EnqueueEventPostAsync(GenerateLogEvents(40));
+
+        await _projectRepository.AddAsync(_projectData.GenerateProject(id: TestConstants.ProjectIdWithNoRoles, organizationId: TestConstants.OrganizationId), o => o.Cache().ImmediateConsistency());
+        await _eventPostService.EnqueueAsync(new EventPost(false)
+        {
+            OrganizationId = TestConstants.OrganizationId,
+            ProjectId = TestConstants.ProjectIdWithNoRoles,
+            ApiVersion = 2,
+            CharSet = "utf-8",
+            MediaType = "application/json"
+        }, new MemoryStream(_serializer.SerializeToBytes(GenerateLogEvents(4))), TestCancellationToken);
+
+        // Act
+        await _job.RunUntilEmptyAsync(TestCancellationToken);
+        await RefreshDataAsync();
+
+        // Assert
+        var noisyUsage = (await _usageService.GetUsageAsync(TestConstants.OrganizationId, TestConstants.ProjectId)).CurrentUsage;
+        var otherUsage = (await _usageService.GetUsageAsync(TestConstants.OrganizationId, TestConstants.ProjectIdWithNoRoles)).CurrentUsage;
+        Assert.InRange(noisyUsage.Total, windowEventLimit / 2, windowEventLimit * 3 / 4);
+        Assert.Equal(400, noisyUsage.Total + noisyUsage.Blocked);
+        Assert.Equal(4, otherUsage.Total);
+        Assert.Equal(noisyUsage.Total + otherUsage.Total, await _eventRepository.CountAsync());
+    }
+
+    [Fact]
+    public async Task RunAsync_ChosenEventsFail_SavesEveryRetriedEvent()
+    {
+        // Arrange
+        await EnableEventSamplingAsync();
+        await EnqueueEventPostAsync(GenerateLogEvents(1));
+        await _job.RunAsync(TestCancellationToken);
+        await EnqueueEventPostAsync(GenerateLogEvents(5));
+        var serviceProvider = GetService<IServiceProvider>();
+        var failingJob = CreateJob(new FailingPipeline(serviceProvider, _options, Log, typeof(SampleEventsAction)));
+
+        // Act
+        await failingJob.RunAsync(TestCancellationToken);
+        await UseUpSampleAsync();
+        await _job.RunUntilEmptyAsync(TestCancellationToken);
+        await RefreshDataAsync();
+
+        // Assert
+        Assert.Equal(6, await _eventRepository.CountAsync());
+    }
+
+    [Fact]
+    public async Task ProcessAsync_RedeliveredPost_SavesEveryEvent()
+    {
+        // Arrange
+        await EnableEventSamplingAsync();
+        await EnqueueEventPostAsync(GenerateLogEvents(1));
+        await _job.RunAsync(TestCancellationToken);
+        await UseUpSampleAsync();
+        await EnqueueEventPostAsync(GenerateLogEvents(5));
+        var entry = Assert.IsType<QueueEntry<EventPost>>(await _eventQueue.DequeueAsync(TestCancellationToken));
+        entry.Attempts = 2;
+
+        // Act
+        await _job.ProcessAsync(entry, TestCancellationToken);
+        await RefreshDataAsync();
+
+        // Assert
+        Assert.Equal(6, await _eventRepository.CountAsync());
+    }
+
+    [Fact]
+    public async Task RunAsync_BatchFailsBeforeSampling_SavesOnlyTheNewStacksEvent()
+    {
+        // Arrange
+        await EnableEventSamplingAsync();
+        await EnqueueEventPostAsync(GenerateLogEvents(1));
+        await _job.RunAsync(TestCancellationToken);
+        await UseUpSampleAsync();
+        var events = GenerateLogEvents(5);
+        events[0].Source = "new";
+        await EnqueueEventPostAsync(events);
+        var serviceProvider = GetService<IServiceProvider>();
+        var failingJob = CreateJob(new FailingPipeline(serviceProvider, _options, Log, typeof(AssignToStackAction)) { ThrowException = true });
+
+        // Act
+        await failingJob.RunAsync(TestCancellationToken);
+        await _job.RunUntilEmptyAsync(TestCancellationToken);
+        await RefreshDataAsync();
+
+        // Assert
+        var savedEvents = (await _eventRepository.GetAllAsync()).Documents;
+        Assert.Equal(["new", "spike"], savedEvents.Select(ev => ev.Source).Order());
+        var usage = await _usageService.GetUsageAsync(TestConstants.OrganizationId, TestConstants.ProjectId);
+        Assert.Equal(4, usage.CurrentUsage.Blocked);
+    }
+
+    [Fact]
+    public async Task RunAsync_SampledEventsAtProjectLimit_LeavesTheLimitToStoredEvents()
+    {
+        // Arrange
+        await EnableEventSamplingAsync();
+        await SetProjectEventLimitAsync(3);
+        await EnqueueEventPostAsync(GenerateLogEvents(1));
+        await _job.RunAsync(TestCancellationToken);
+        await UseUpSampleAsync();
+        await EnqueueEventPostAsync(GenerateLogEvents(5));
+        var criticalEvents = GenerateLogEvents(5);
+        criticalEvents.ForEach(ev => ev.MarkAsCritical());
+        await EnqueueEventPostAsync(criticalEvents);
+
+        // Act
+        await _job.RunUntilEmptyAsync(TestCancellationToken);
+        await RefreshDataAsync();
+
+        // Assert
+        Assert.Equal(3, await _eventRepository.CountAsync());
+        var usage = await _usageService.GetUsageAsync(TestConstants.OrganizationId, TestConstants.ProjectId);
+        Assert.Equal(3, usage.CurrentUsage.Total);
+        Assert.Equal(8, usage.CurrentUsage.Blocked);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -654,6 +777,38 @@ public class EventPostJobTests : IntegrationTestsBase
         Assert.Equal((2, 1), (usage.CurrentUsage.Total, usage.CurrentUsage.Blocked));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RunAsync_StackCounterFailsForPostWithSampledEvent_ReturnsOnlyTheSampledEventsPlace(bool throwException)
+    {
+        // Arrange
+        await EnableEventSamplingAsync();
+        await SetProjectEventLimitAsync(3);
+        await EnqueueEventPostAsync(GenerateLogEvents(1));
+        await _job.RunAsync(TestCancellationToken);
+        await UseUpSampleAsync();
+
+        // Sampling blocks the first event and saves the critical one, which then fails.
+        var events = GenerateLogEvents(2);
+        events[1].MarkAsCritical();
+        await EnqueueEventPostAsync(events);
+        var criticalEvents = GenerateLogEvents(2);
+        criticalEvents.ForEach(ev => ev.MarkAsCritical());
+        await EnqueueEventPostAsync(criticalEvents);
+        var failingJob = await CreateJobWithFailingStackCounterAsync(throwException);
+
+        // Act
+        await failingJob.RunAsync(TestCancellationToken);
+        await _job.RunUntilEmptyAsync(TestCancellationToken);
+        await RefreshDataAsync();
+
+        // Assert
+        Assert.Equal(3, await _eventRepository.CountAsync());
+        var usage = await _usageService.GetUsageAsync(TestConstants.OrganizationId, TestConstants.ProjectId);
+        Assert.Equal((3, 2), (usage.CurrentUsage.Total, usage.CurrentUsage.Blocked));
+    }
+
     private async Task<EventPostsJob> CreateJobWithFailingStackCounterAsync(bool throwException)
     {
         // Updating the stack counters adds the stack to this list, which fails while the key holds text.
@@ -673,30 +828,80 @@ public class EventPostJobTests : IntegrationTestsBase
             _organizationRepository, _projectRepository, _serializer, _options, TimeProvider, resiliencePolicyProvider, Log);
     }
 
-    private async Task SetProjectEventLimitAsync(int maxEventsPerMonth)
+    private Task SetProjectEventLimitAsync(int maxEventsPerMonth)
+    {
+        return UpdateProjectAsync(project => project.MaxEventsPerMonth = maxEventsPerMonth);
+    }
+
+    /// <summary>
+    /// Enables sampling early in a month, because throttling is off on its last day. Returns the event limit of the current window.
+    /// </summary>
+    private async Task<int> EnableEventSamplingAsync()
+    {
+        TimeProvider.SetUtcNow(DateTime.UtcNow.StartOfMonth());
+        await UpdateProjectAsync(project => project.EventSamplingEnabled = true);
+        var organization = await _organizationRepository.GetByIdAsync(TestConstants.OrganizationId);
+        Assert.NotNull(organization);
+        var bucket = _usageService.GetThrottledBucket(organization);
+        Assert.NotNull(bucket);
+        return bucket.Value.EventLimit;
+    }
+
+    /// <summary>
+    /// Makes sampling block every further event of the project that is not important, without storing any events.
+    /// </summary>
+    private async Task UseUpSampleAsync()
+    {
+        var organization = await _organizationRepository.GetByIdAsync(TestConstants.OrganizationId);
+        var project = await _projectRepository.GetByIdAsync(TestConstants.ProjectId);
+        Assert.NotNull(organization);
+        Assert.NotNull(project);
+
+        var sampleEventsAction = GetService<SampleEventsAction>();
+        await sampleEventsAction.ProcessBatchAsync(GenerateLogEvents(5000).Select(ev => new EventContext(ev, organization, project, new EventPost(false))).ToList());
+    }
+
+    private async Task UpdateProjectAsync(Action<Project> update)
     {
         var project = await _projectRepository.GetByIdAsync(TestConstants.ProjectId);
         Assert.NotNull(project);
-        project.MaxEventsPerMonth = maxEventsPerMonth;
+        update(project);
         await _projectRepository.SaveAsync(project, o => o.Cache().ImmediateConsistency());
     }
 
-    private sealed class FailingPipeline(IServiceProvider services, AppOptions options, ILoggerFactory loggerFactory)
+    private List<PersistentEvent> GenerateLogEvents(int count)
+    {
+        return Enumerable.Range(0, count).Select(_ => GenerateEvent(TimeProvider.GetUtcNow(), type: Event.KnownTypes.Log, source: "spike")).ToList();
+    }
+
+    /// <summary>
+    /// Fails every event after the last action has run, or before any action when there is none.
+    /// </summary>
+    private sealed class FailingPipeline(IServiceProvider services, AppOptions options, ILoggerFactory loggerFactory, Type? lastAction = null)
         : EventPipeline(services, options, loggerFactory)
     {
         public bool ThrowException { get; init; }
 
-        protected override IList<Type> GetActionTypes() => [];
-
-        public override Task<ICollection<EventContext>> RunAsync(ICollection<EventContext> contexts)
+        protected override IList<Type> GetActionTypes()
         {
+            var actionTypes = base.GetActionTypes();
+            return lastAction is null ? [] : actionTypes.Take(actionTypes.IndexOf(lastAction) + 1).ToList();
+        }
+
+        public override async Task<ICollection<EventContext>> RunAsync(ICollection<EventContext> contexts)
+        {
+            await base.RunAsync(contexts);
+            // The base run ends without an error and marks the events as processed, but this batch fails.
+            foreach (var context in contexts)
+                context.IsProcessed = false;
+
             if (ThrowException)
                 throw new InvalidOperationException("Simulated pipeline failure");
 
             foreach (var context in contexts)
                 context.SetError("Simulated transient batch failure", new InvalidOperationException("Retry this event"));
 
-            return Task.FromResult(contexts);
+            return contexts;
         }
     }
 
