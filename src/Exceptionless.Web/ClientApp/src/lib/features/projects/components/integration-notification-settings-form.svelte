@@ -12,13 +12,13 @@
     import { Switch } from '#comp/ui/switch/index.ts';
 
     interface Props {
-        hasPremiumFeatures?: boolean;
+        hasPremiumFeatures: boolean;
         save: (settings: NotificationSettings) => Promise<void>;
         settings?: NotificationSettings;
         upgrade: () => Promise<void> | void;
     }
 
-    let { hasPremiumFeatures = false, save, settings, upgrade }: Props = $props();
+    let { hasPremiumFeatures, save, settings, upgrade }: Props = $props();
     let toastId = $state<number | string>();
     let errorMessage = $state<string>();
 
@@ -74,7 +74,7 @@
             </Alert.Root>
         {/if}
 
-        <div class={['rounded-lg border p-4', !hasPremiumFeatures && 'opacity-60']}>
+        <div class="rounded-lg border p-4">
             <div class="flex items-center justify-between">
                 <div>
                     <div class="text-sm font-medium">New Errors</div>
@@ -84,7 +84,7 @@
             </div>
         </div>
 
-        <div class={['rounded-lg border p-4', !hasPremiumFeatures && 'opacity-60']}>
+        <div class="rounded-lg border p-4">
             <div class="flex items-center justify-between">
                 <div>
                     <div class="text-sm font-medium">Critical Errors</div>
@@ -94,7 +94,7 @@
             </div>
         </div>
 
-        <div class={['rounded-lg border p-4', !hasPremiumFeatures && 'opacity-60']}>
+        <div class="rounded-lg border p-4">
             <div class="flex items-center justify-between">
                 <div>
                     <div class="text-sm font-medium">Error Regressions</div>
@@ -104,7 +104,7 @@
             </div>
         </div>
 
-        <div class={['rounded-lg border p-4', !hasPremiumFeatures && 'opacity-60']}>
+        <div class="rounded-lg border p-4">
             <div class="flex items-center justify-between">
                 <div>
                     <div class="text-sm font-medium">New Events</div>
@@ -114,7 +114,7 @@
             </div>
         </div>
 
-        <div class={['rounded-lg border p-4', !hasPremiumFeatures && 'opacity-60']}>
+        <div class="rounded-lg border p-4">
             <div class="flex items-center justify-between">
                 <div>
                     <div class="text-sm font-medium">Critical Events</div>

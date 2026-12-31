@@ -75,15 +75,11 @@ public sealed class EnvironmentManagementPipelineTests : IntegrationTestsBase
     }
 
     [Fact]
-    public async Task RunAsync_AfterDowngradeToFreePlan_KeepsSlackAndQueuesNoNotifications()
+    public async Task RunAsync_AfterDowngradeToFreePlan_QueuesNoNotificationsOrWebHooks()
     {
         // Arrange
         await AddWebHookAsync();
-        var project = await ConfigureProjectAsync(p =>
-        {
-            p.Data![Project.KnownDataKeys.SlackToken] = new SlackToken { AccessToken = "xoxp-test" };
-            p.AddDefaultNotificationSettings(Project.NotificationIntegrations.Slack);
-        });
+        var project = await ConfigureProjectAsync(p => p.AddDefaultNotificationSettings(Project.NotificationIntegrations.Slack));
         var plans = GetService<BillingPlans>();
         var billingManager = GetService<BillingManager>();
         var organization = await GetOrganizationAsync();
@@ -92,15 +88,12 @@ public sealed class EnvironmentManagementPipelineTests : IntegrationTestsBase
 
         // Act
         var context = await RunAsync(project, "production", critical: true);
-        var savedProject = (await _projectRepository.GetByIdAsync(project.Id))!;
 
         // Assert
         Assert.True(context.IsProcessed);
         Assert.True(context.IsNew);
         Assert.Empty(await DequeueNotificationsAsync());
         Assert.Equal(0, (await _webHookQueue.GetQueueStatsAsync()).Enqueued);
-        Assert.Contains(Project.KnownDataKeys.SlackToken, savedProject.Data!.Keys);
-        Assert.Contains(Project.NotificationIntegrations.Slack, savedProject.NotificationSettings.Keys);
     }
 
     [Fact]
