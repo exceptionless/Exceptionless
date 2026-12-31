@@ -658,7 +658,8 @@ public class EventPostJobTests : IntegrationTestsBase
     {
         // Updating the stack counters adds the stack to this list, which fails while the key holds text.
         var cache = GetService<ICacheClient>();
-        await cache.SetAsync("usage:occurrences", "not a list");
+        string cacheKey = StackService.GetStackOccurrenceSetCacheKey();
+        await cache.SetAsync(cacheKey, "not a list");
         var serviceProvider = GetService<IServiceProvider>();
         return CreateJob(new RethrowingPipeline(serviceProvider, _options, Log, throwException));
     }

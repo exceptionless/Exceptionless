@@ -99,7 +99,7 @@ public class ProjectEventLimitService(UsageService usageService, ICacheClient ca
             // A worker whose clock is behind keeps using a month that another worker already started.
             var utcNow = timeProvider.GetUtcNow().UtcDateTime;
             var monthUtc = utcNow.StartOfMonth();
-            if (state is null || state.MonthUtc < monthUtc)
+            if (state is null || state.MonthUtc.IsBefore(monthUtc))
                 state = await CreateStateAsync(project, monthUtc, state?.Reservations ?? []);
 
             state.Reservations.RemoveAll(r => String.Equals(r.PostId, postId, StringComparison.Ordinal) || r.ExpiresUtc.IsBeforeOrEqual(utcNow));

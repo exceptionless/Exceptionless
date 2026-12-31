@@ -994,9 +994,9 @@ public sealed partial class ProjectEndpointTests : IntegrationTestsBase
         Assert.NotNull(organization);
 
         // Act
-        var limited = await PatchProjectAsync(project.Id, """{"max_events_per_month":25}""");
-        var renamed = await PatchProjectAsync(project.Id, """{"name":"Renamed Project"}""");
-        var cleared = await PatchProjectAsync(project.Id, """{"max_events_per_month":null}""");
+        var limited = await PatchProjectAsync(project.Id, /* language=json */ """{"max_events_per_month":25}""");
+        var renamed = await PatchProjectAsync(project.Id, /* language=json */ """{"name":"Renamed Project"}""");
+        var cleared = await PatchProjectAsync(project.Id, /* language=json */ """{"max_events_per_month":null}""");
 
         // Assert
         Assert.Equal(project.Name, limited.Name);
@@ -1043,7 +1043,7 @@ public sealed partial class ProjectEndpointTests : IntegrationTestsBase
         await _organizationRepository.SaveAsync(organization, o => o.ImmediateConsistency().Cache());
 
         // Act
-        var project = await PatchProjectAsync(SampleDataService.TEST_PROJECT_ID, """{"max_events_per_month":25}""");
+        var project = await PatchProjectAsync(SampleDataService.TEST_PROJECT_ID, /* language=json */ """{"max_events_per_month":25}""");
         var viewOrganization = await SendRequestAsAsync<ViewOrganization>(r => r
             .AsTestOrganizationUser()
             .AppendPaths("organizations", SampleDataService.TEST_ORG_ID)
