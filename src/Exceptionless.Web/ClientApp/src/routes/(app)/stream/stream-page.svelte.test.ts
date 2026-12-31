@@ -176,6 +176,22 @@ describe('Stream page', () => {
         expect(rows()).toEqual(['event-1', 'event-2', 'event-3']);
     });
 
+    it('shows the latest events when more arrive than fit on the page', async () => {
+        // Arrange
+        shallowRouting.reset('/stream?limit=2');
+        await renderPage();
+        for (const id of [3, 4, 5, 6, 7]) {
+            addEvent(id);
+        }
+
+        // Act
+        await notify(ChangeType.Added, 7);
+        await settle(NOTIFICATION_DELAY);
+
+        // Assert
+        expect(rows()).toEqual(['event-6', 'event-7']);
+    });
+
     it("ignores another organization's notifications", async () => {
         // Arrange
         await renderPage();
@@ -204,6 +220,36 @@ describe('Stream page', () => {
         // Assert
         expect(rows()).toEqual(['event-2']);
         expect(requests).toEqual([]);
+    });
+
+    it('keeps a deleted event out after a new event arrives', async () => {
+        // Arrange
+        await renderPage();
+        deleteEvent(1);
+        await notify(ChangeType.Removed, 1);
+        addEvent(3);
+
+        // Act
+        await notify(ChangeType.Added, 3);
+        await settle(NOTIFICATION_DELAY);
+
+        // Assert
+        expect(rows()).toEqual(['event-2', 'event-3']);
+    });
+
+    it('keeps an event deleted while paused out after it resumes', async () => {
+        // Arrange
+        await renderPage();
+        await clickToggle('Pause');
+        deleteEvent(1);
+        await notify(ChangeType.Removed, 1);
+        addEvent(3);
+
+        // Act
+        await clickToggle('Resume');
+
+        // Assert
+        expect(rows()).toEqual(['event-2', 'event-3']);
     });
 
     it('keeps its rows when an event it does not show is deleted', async () => {
@@ -401,22 +447,6 @@ describe('Stream page', () => {
 
         // Assert
         expect(queries.map((query) => query.get('before'))).toEqual(['2']);
-    });
-
-    it('shows the latest events when more arrive than fit on the page', async () => {
-        // Arrange
-        shallowRouting.reset('/stream?limit=2');
-        await renderPage();
-        for (const id of [3, 4, 5, 6, 7]) {
-            addEvent(id);
-        }
-
-        // Act
-        await notify(ChangeType.Added, 7);
-        await settle(NOTIFICATION_DELAY);
-
-        // Assert
-        expect(rows()).toEqual(['event-6', 'event-7']);
     });
 
     it('keeps the newest rows when the page gets smaller', async () => {
