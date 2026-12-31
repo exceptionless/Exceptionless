@@ -173,7 +173,7 @@ public static class OrganizationExtensions
         organization.RemoveEndedBonusFromNewestUsage(timeProvider);
 
         var currentMonthUtc = timeProvider.GetUtcNow().UtcDateTime.StartOfMonth();
-        var monthUtc = organization.Usage.Count > 0 ? organization.Usage.Max(u => u.Date).StartOfMonth().AddMonths(1) : currentMonthUtc.AddMonths(-1);
+        var monthUtc = organization.Usage.Count > 0 ? organization.Usage.Max(u => u.Date).StartOfMonth().AddMonths(1) : currentMonthUtc.SubtractMonths(1);
         for (; monthUtc.IsBefore(currentMonthUtc); monthUtc = monthUtc.AddMonths(1))
         {
             bool hasBonus = organization.MaxEventsPerMonth > 0 && organization.BonusExpiration is { } bonusExpirationUtc && bonusExpirationUtc.IsAfterOrEqual(monthUtc.AddMonths(1));

@@ -80,7 +80,7 @@ public static class ViewOrganizationExtensions
 
         // Start with the newest month, because an estimate looks at earlier months and must only find recorded limits there.
         for (int monthsAgo = 0; monthsAgo < 12; monthsAgo++)
-            organization.GetUsage(currentMonthUtc.AddMonths(-monthsAgo), timeProvider);
+            organization.GetUsage(currentMonthUtc.SubtractMonths(monthsAgo), timeProvider);
     }
 
     public static UsageInfo GetCurrentUsage(this ViewOrganization organization, TimeProvider timeProvider)
