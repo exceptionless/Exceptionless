@@ -4,6 +4,7 @@ using Exceptionless.Core.Jobs;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Repositories;
 using Exceptionless.Core.Repositories.Configuration;
+using Exceptionless.DateTimeExtensions;
 using Exceptionless.Tests.Utility;
 using Foundatio.Caching;
 using Foundatio.Jobs;
@@ -494,6 +495,42 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
         var allEvents = await _eventRepository.GetAllAsync();
         Assert.Equal(10, allEvents.Total);
         Assert.All(allEvents.Documents, e => Assert.Equal(activeStacks[0].Id, e.StackId));
+    }
+
+    [Fact]
+    public async Task FixDuplicateStacks_StacksHaveDifferentValues_KeepsTheMergedValues()
+    {
+        // Arrange - The duplicate has every value that must win
+        var (target, duplicate) = await AddDuplicateStacksAsync();
+        var utcNow = TimeProvider.GetUtcNow().UtcDateTime.Floor(TimeSpan.FromSeconds(1));
+        target.CreatedUtc = utcNow.SubtractDays(5);
+        target.LastOccurrence = utcNow.SubtractDays(3);
+        target.DateFixed = utcNow.SubtractDays(3);
+        target.SnoozeUntilUtc = utcNow.AddDays(1);
+        target.Tags = ["shared", "target"];
+        target.References = ["shared", "target"];
+        duplicate.CreatedUtc = utcNow.SubtractDays(10);
+        duplicate.LastOccurrence = utcNow.SubtractDays(2);
+        duplicate.DateFixed = utcNow.SubtractDays(2);
+        duplicate.SnoozeUntilUtc = utcNow.AddDays(2);
+        duplicate.Tags = ["shared", "duplicate"];
+        duplicate.References = ["shared", "duplicate"];
+        duplicate.OccurrencesAreCritical = true;
+        await _stackRepository.SaveAsync([target, duplicate], o => o.ImmediateConsistency());
+
+        // Act
+        await FixDuplicateStacksAsync();
+
+        // Assert
+        var stack = await _stackRepository.GetByIdAsync(target.Id);
+        Assert.NotNull(stack);
+        Assert.Equal(duplicate.CreatedUtc, stack.CreatedUtc);
+        Assert.Equal(duplicate.LastOccurrence, stack.LastOccurrence);
+        Assert.Equal(duplicate.DateFixed, stack.DateFixed);
+        Assert.Equal(duplicate.SnoozeUntilUtc, stack.SnoozeUntilUtc);
+        Assert.True(stack.OccurrencesAreCritical);
+        Assert.Equal(["duplicate", "shared", "target"], stack.Tags.Order());
+        Assert.Equal(["duplicate", "shared", "target"], stack.References.Order());
     }
 
     [Fact]
