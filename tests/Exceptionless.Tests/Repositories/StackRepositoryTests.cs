@@ -1,3 +1,4 @@
+using Exceptionless.Core;
 using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Messaging.Models;
 using Exceptionless.Core.Models;
@@ -5,12 +6,17 @@ using Exceptionless.Core.Repositories;
 using Exceptionless.Core.Repositories.Configuration;
 using Exceptionless.Core.Repositories.Queries;
 using Exceptionless.Core.Utility;
+using Exceptionless.Core.Validation;
 using Exceptionless.DateTimeExtensions;
 using Exceptionless.Tests.Utility;
 using Foundatio.Caching;
+using Foundatio.Jobs;
+using Foundatio.Messaging;
+using Foundatio.Queues;
 using Foundatio.Repositories;
 using Foundatio.Repositories.Models;
 using Foundatio.Repositories.Options;
+using Foundatio.Resilience;
 using Foundatio.Serializer;
 using Moq;
 using Xunit;
@@ -718,8 +724,13 @@ public sealed class StackRepositoryTests : IntegrationTestsBase
         var cache = new Mock<ICacheClient>();
         cache.Setup(c => c.SetAllAsync(It.IsAny<IDictionary<string, bool>>(), It.IsAny<TimeSpan?>())).ThrowsAsync(new InvalidOperationException("The cache is unavailable."));
         cache.Setup(c => c.RemoveAsync(It.IsAny<string>())).ThrowsAsync(new InvalidOperationException("The cache is unavailable."));
-        using var configuration = ActivatorUtilities.CreateInstance<ExceptionlessElasticConfiguration>(serviceProvider, cache.Object);
-        var repository = ActivatorUtilities.CreateInstance<StackRepository>(serviceProvider, configuration);
+        var options = GetService<AppOptions>();
+        var workItemQueue = GetService<IQueue<WorkItemData>>();
+        var messageBus = GetService<IMessageBus>();
+        var resiliencePolicyProvider = GetService<IResiliencePolicyProvider>();
+        var validator = GetService<MiniValidationValidator>();
+        using var configuration = new ExceptionlessElasticConfiguration(options, workItemQueue, cache.Object, messageBus, serviceProvider, _serializer, TimeProvider, resiliencePolicyProvider, Log);
+        var repository = new StackRepository(configuration, validator, options);
         var stack = _stackData.GenerateStack(generateId: true, projectId: TestConstants.ProjectId, organizationId: TestConstants.OrganizationId);
         stack.CreatedUtc = TimeProvider.GetUtcNow().UtcDateTime;
 

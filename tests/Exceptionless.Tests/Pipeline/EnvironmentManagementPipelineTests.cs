@@ -1,9 +1,11 @@
 using System.Reflection;
+using Exceptionless.Core;
 using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Models.Data;
 using Exceptionless.Core.Pipeline;
 using Exceptionless.Core.Plugins.EventProcessor;
+using Exceptionless.Core.Plugins.WebHook;
 using Exceptionless.Core.Queues.Models;
 using Exceptionless.Core.Repositories;
 using Exceptionless.Core.Services;
@@ -344,9 +346,7 @@ public sealed class EnvironmentManagementPipelineTests : IntegrationTestsBase
         organization.HasPremiumFeatures = false;
         var first = await _pipeline.RunAsync(NewEvent("Production", "test"), organization, project);
         organization.HasPremiumFeatures = true;
-        var repository = DispatchProxy.Create<IStackRepository, FailingReservationProxy>();
-        var serviceProvider = GetService<IServiceProvider>();
-        var action = ActivatorUtilities.CreateInstance<QueueNotificationAction>(serviceProvider, repository);
+        var action = CreateActionWithFailingReservation();
         await RefreshDataAsync();
 
         // Act
@@ -379,9 +379,7 @@ public sealed class EnvironmentManagementPipelineTests : IntegrationTestsBase
         organization.HasPremiumFeatures = true;
         // A regression can also take over as the first occurrence.
         regression.IsNew = isNew;
-        var repository = DispatchProxy.Create<IStackRepository, FailingReservationProxy>();
-        var serviceProvider = GetService<IServiceProvider>();
-        var action = ActivatorUtilities.CreateInstance<QueueNotificationAction>(serviceProvider, repository);
+        var action = CreateActionWithFailingReservation();
         await RefreshDataAsync();
 
         // Act
@@ -399,13 +397,24 @@ public sealed class EnvironmentManagementPipelineTests : IntegrationTestsBase
         Assert.Equal(1, (await _webHookQueue.GetQueueStatsAsync()).Enqueued);
     }
 
+    private QueueNotificationAction CreateActionWithFailingReservation()
+    {
+        var stackRepository = DispatchProxy.Create<IStackRepository, FailingReservationProxy>();
+        var webHookDataPluginManager = GetService<WebHookDataPluginManager>();
+        var semanticVersionParser = GetService<SemanticVersionParser>();
+        var options = GetService<AppOptions>();
+
+        return new QueueNotificationAction(_notificationQueue, _webHookQueue, _webHookRepository, stackRepository, webHookDataPluginManager, semanticVersionParser, options, Log);
+    }
+
     private class FailingReservationProxy : DispatchProxy
     {
         protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
         {
-            return String.Equals(targetMethod!.Name, nameof(IStackRepository.TryReserveNotificationAsync), StringComparison.Ordinal)
-                ? Task.FromException<bool>(new InvalidOperationException("The cache is unavailable."))
-                : throw new NotSupportedException(targetMethod.Name);
+            if (!String.Equals(targetMethod!.Name, nameof(IStackRepository.TryReserveNotificationAsync), StringComparison.Ordinal))
+                throw new NotSupportedException(targetMethod.Name);
+
+            return Task.FromException<bool>(new InvalidOperationException("The cache is unavailable."));
         }
     }
 

@@ -2,6 +2,7 @@ using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Repositories.Configuration;
 using Exceptionless.Core.Validation;
+using Exceptionless.DateTimeExtensions;
 using Foundatio.Repositories;
 using Foundatio.Repositories.Exceptions;
 using Foundatio.Repositories.Models;
@@ -239,7 +240,7 @@ if (ctx._source.{field} == true) {{
         ArgumentNullException.ThrowIfNull(stack);
 
         // Only new stacks can be released, so skip the cache call for all others.
-        if (_timeProvider.GetUtcNow().UtcDateTime - stack.CreatedUtc >= _firstOccurrenceExpiration)
+        if (stack.CreatedUtc.IsBeforeOrEqual(_timeProvider.GetUtcNow().UtcDateTime.SafeSubtract(_firstOccurrenceExpiration)))
             return false;
 
         try
@@ -284,10 +285,10 @@ if (updateLast) {
         };
 
         bool isOnlyOccurrence = stack.TotalOccurrences is 1;
-        if (isOnlyOccurrence || occurrenceDateUtc < stack.FirstOccurrence)
+        if (isOnlyOccurrence || occurrenceDateUtc.IsBefore(stack.FirstOccurrence))
             stack.FirstOccurrence = occurrenceDateUtc;
 
-        if (isOnlyOccurrence || occurrenceDateUtc > stack.LastOccurrence)
+        if (isOnlyOccurrence || occurrenceDateUtc.IsAfter(stack.LastOccurrence))
             stack.LastOccurrence = occurrenceDateUtc;
 
         try
@@ -499,7 +500,7 @@ ctx._source.is_regression_notification_pending = params.isRegressionNotification
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null)
     };
 
-    private static string GetFirstOccurrenceCacheKey(Stack stack) => String.Concat("first-occurrence-pending:", stack.Id);
+    private static string GetFirstOccurrenceCacheKey(Stack stack) => String.Concat("Project:", stack.ProjectId, ":first-occurrence-pending:", stack.Id);
 
     // A new notification is pending once per stack. A regression is pending once per fix (a stack regresses again only after it was fixed
     // again), so the fix date identifies the cycle and each cycle gets its own key.
