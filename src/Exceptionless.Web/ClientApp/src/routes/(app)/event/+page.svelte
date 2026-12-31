@@ -447,9 +447,9 @@
     let isInternalFilterUpdate = false;
     let keepSelectionOnInternalFilterUpdate = false;
     watch(
-        [() => page.url.pathname, () => getListFilterQueryParams(queryParams), () => savedViewsState.activeSavedView],
-        ([pathname, currentQueryParams, activeSavedView], [previousPathname, previousQueryParams, previousSavedView]) => {
-            const savedViewChanged = pathname !== previousPathname || activeSavedView?.id !== previousSavedView?.id;
+        [() => getListFilterQueryParams(queryParams), () => savedViewsState.activeSavedView],
+        ([currentQueryParams, activeSavedView], [previousQueryParams, previousSavedView]) => {
+            const savedViewChanged = activeSavedView?.id !== previousSavedView?.id;
             const queryChanged = JSON.stringify(currentQueryParams) !== JSON.stringify(previousQueryParams);
             const keepSelection = isInternalFilterUpdate && keepSelectionOnInternalFilterUpdate && !savedViewChanged;
             keepSelectionOnInternalFilterUpdate = false;

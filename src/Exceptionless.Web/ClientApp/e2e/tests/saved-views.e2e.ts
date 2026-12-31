@@ -1,11 +1,16 @@
-import type { Locator, Page, Request } from '@playwright/test';
+import type { APIRequestContext, Locator, Page, Request } from '@playwright/test';
 
-import { expect, test } from '../fixtures/e2e-test';
+import type { E2EApiClient } from '../fixtures/api-client';
+
+import { type E2EScenario, expect, test } from '../fixtures/e2e-test';
 import { isApplicationApiRequest, trackPendingApiRequests } from '../support/api-request-monitor';
 import { seedRepresentativeEvent } from '../support/event-data';
 import { ExceptionlessE2EJourney } from '../support/exceptionless-journey';
 import { getHistoryPageState, getVisibleText } from '../support/page-helpers';
+import { createSessionEvent } from '../support/synthetic-event';
 import { installWebSocketTestHarness, waitForWebSocketConnection } from '../support/web-socket';
+
+const savedViewPaths = { events: 'event', sessions: 'sessions', stacks: 'stack' };
 
 test('home navigation honors personal and organization saved views and survives deletion', async ({ e2eApi, e2eScenario, page, request }) => {
     // Arrange
@@ -399,6 +404,62 @@ test('events saved view can be saved, renamed, loaded, and deleted', async ({ e2
     });
 
     expect(failedApiRequests).toEqual([]);
+});
+
+// Each page has its own filter and selection handling.
+for (const view of ['events', 'stacks', 'sessions'] as const) {
+    test(`renaming an open ${view} view follows its new URL and keeps its filters, their order, and the selection`, async ({
+        e2eApi,
+        e2eScenario,
+        page,
+        request
+    }) => {
+        // Arrange
+        const renamedViewName = `E2E Renamed ${e2eScenario.run.slice(-28)}`;
+        await openSavedViewWithUnsavedFilters(page, request, e2eApi, e2eScenario, view);
+        const firstChip = page.locator('[data-filter-chip]').first();
+        await expect(firstChip).toContainText('Date');
+        await page
+            .getByRole('button', { name: /^Reference/ })
+            .filter({ visible: true })
+            .first()
+            .click();
+        await page.getByRole('button', { name: 'Move filter left' }).click();
+        await page.keyboard.press('Escape');
+        await expect(firstChip).toContainText('Reference');
+        const rowCheckbox = page.getByRole('checkbox', { name: 'Select row' }).filter({ visible: true }).first();
+        await rowCheckbox.click();
+        await expect(rowCheckbox).toBeChecked();
+
+        // Act
+        await renameOpenView(page, renamedViewName);
+
+        // Assert
+        await expect(page).toHaveURL(
+            (url) => url.pathname === `/${savedViewPaths[view]}/${savedViewSlug(renamedViewName)}` && url.searchParams.get('time') === '30d'
+        );
+        await expect(page.getByRole('heading', { name: renamedViewName })).toBeVisible();
+        await expect(getVisibleText(page, e2eScenario.message)).toBeVisible();
+        await expect(firstChip).toContainText('Reference');
+        await expect(rowCheckbox).toBeChecked();
+    });
+}
+
+test('a renamed saved view reloads its events when a filter changes', async ({ e2eApi, e2eScenario, page, request }) => {
+    // Arrange
+    const renamedViewName = `E2E Renamed ${e2eScenario.run.slice(-28)}`;
+    await openSavedViewWithUnsavedFilters(page, request, e2eApi, e2eScenario);
+    await renameOpenView(page, renamedViewName);
+    await expect(page).toHaveURL((url) => url.pathname === `/event/${savedViewSlug(renamedViewName)}`);
+    const reloaded = page.waitForResponse((response) => /\/events$/.test(new URL(response.url()).pathname) && response.url().includes('now-90d'));
+
+    // Act
+    await page.getByRole('button', { name: /^Date/ }).filter({ visible: true }).first().click();
+    await page.getByRole('button', { name: 'Last 90 days' }).click();
+
+    // Assert
+    expect((await reloaded).ok()).toBe(true);
+    await expect(getVisibleText(page, e2eScenario.message)).toBeVisible();
 });
 
 test('an open saved view deleted elsewhere returns to the page instead of showing not found', async ({ e2eScenario, page, request }) => {
@@ -1343,8 +1404,42 @@ async function navigateClientSide(page: Page, href: string): Promise<void> {
     }, href);
 }
 
+async function openSavedViewWithUnsavedFilters(
+    page: Page,
+    request: APIRequestContext,
+    e2eApi: E2EApiClient,
+    scenario: E2EScenario,
+    view: keyof typeof savedViewPaths = 'events'
+): Promise<void> {
+    if (view === 'sessions') {
+        const session = createSessionEvent({ identity: scenario.run, name: scenario.message, sessionId: scenario.referenceId });
+        await e2eApi.submitEvent(scenario.projectId, scenario.projectToken, session);
+        await e2eApi.pollForEventByReference(scenario.userToken, scenario.projectId, scenario.referenceId);
+    } else {
+        await seedRepresentativeEvent(e2eApi, scenario.userToken, scenario);
+    }
+
+    const name = `E2E Open ${scenario.run.slice(-28)}`;
+    const created = await request.post(`/api/v2/organizations/${scenario.organizationId}/saved-views`, {
+        data: { filter_definitions: '[]', name, organization_id: scenario.organizationId, view_type: view },
+        headers: { Authorization: `Bearer ${scenario.userToken}` }
+    });
+    expect(created.status()).toBe(201);
+    await page.goto(`/${savedViewPaths[view]}/${savedViewSlug(name)}?time=30d&reference=${encodeURIComponent(scenario.referenceId)}`);
+    await expect(getVisibleText(page, scenario.message)).toBeVisible({ timeout: 30_000 });
+}
+
 async function openViewMenu(page: Page): Promise<void> {
     await page.getByRole('button', { name: /^View/ }).filter({ visible: true }).first().click();
+}
+
+async function renameOpenView(page: Page, name: string): Promise<void> {
+    await openViewMenu(page);
+    await page.getByRole('menuitem', { exact: true, name: 'Rename' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Rename View' });
+    await dialog.getByLabel('Name', { exact: true }).fill(name);
+    await dialog.getByRole('button', { name: 'Rename' }).click();
+    await expect(dialog).toBeHidden({ timeout: 30_000 });
 }
 
 function savedViewSlug(value: string): string {
