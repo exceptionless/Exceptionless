@@ -10,8 +10,10 @@ using Foundatio.Caching;
 using Foundatio.Jobs;
 using Foundatio.Lock;
 using Foundatio.Repositories;
+using Foundatio.Repositories.Elasticsearch.Configuration;
 using Foundatio.Repositories.Elasticsearch.Extensions;
 using Foundatio.Repositories.Elasticsearch.Utility;
+using Foundatio.Repositories.Exceptions;
 using Foundatio.Repositories.Extensions;
 using Foundatio.Repositories.Models;
 using Foundatio.Resilience;
@@ -106,7 +108,7 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
 
             var stacks = await _stackRepository.GetByIdsAsync(stackIds, o => o.ImmediateConsistency());
             var foundStackIds = stacks.Select(stack => stack.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            string[] missingStackIds = stackIds.Where(stackId => !foundStackIds.Contains(stackId)).ToArray();
+            string[] missingStackIds = await GetMissingIdsAsync<Stack>(_config.Stacks, stackIds.Where(stackId => !foundStackIds.Contains(stackId)).ToArray());
 
             if (missingStackIds.Length == 0)
             {
@@ -163,7 +165,7 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
 
             var projects = await _projectRepository.GetByIdsAsync(projectIds, o => o.ImmediateConsistency());
             var foundProjectIds = projects.Select(project => project.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            string[] missingProjectIds = projectIds.Where(projectId => !foundProjectIds.Contains(projectId)).ToArray();
+            string[] missingProjectIds = await GetMissingIdsAsync<Project>(_config.Projects, projectIds.Where(projectId => !foundProjectIds.Contains(projectId)).ToArray());
 
             if (missingProjectIds.Length == 0)
             {
@@ -220,7 +222,7 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
 
             var organizations = await _organizationRepository.GetByIdsAsync(organizationIds, o => o.ImmediateConsistency());
             var foundOrganizationIds = organizations.Select(organization => organization.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            string[] missingOrganizationIds = organizationIds.Where(organizationId => !foundOrganizationIds.Contains(organizationId)).ToArray();
+            string[] missingOrganizationIds = await GetMissingIdsAsync<Organization>(_config.Organizations, organizationIds.Where(organizationId => !foundOrganizationIds.Contains(organizationId)).ToArray());
 
             if (missingOrganizationIds.Length == 0)
             {
@@ -237,6 +239,36 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
         }
 
         _logger.LogInformation("Found {OrphanedEventCount} orphaned events from missing organizations out of {OrganizationIdCount}", totalOrphanedEventCount, totalOrganizationIds);
+    }
+
+    // The repository skips a document it cannot read, and a reindex moves the alias before it copies the latest documents. So an ID that the
+    // repository did not return is only missing when a complete search finds no live document in any version of the index. The error index is
+    // left out, because it only has a record of each document a reindex could not copy.
+    private async Task<string[]> GetMissingIdsAsync<T>(IIndex index, string[] notFoundIds) where T : class, ISupportSoftDeletes
+    {
+        if (notFoundIds.Length == 0)
+            return [];
+
+        string versions = $"{index.Name}-v*,-{index.Name}-v*-error";
+        var refreshResponse = await _elasticClient.Indices.RefreshAsync(versions);
+        _logger.LogRequest(refreshResponse);
+
+        // Elasticsearch rejects a search for an empty ID, which no document can have.
+        string[] searchableIds = notFoundIds.Where(id => !String.IsNullOrEmpty(id)).ToArray();
+        var response = await _elasticClient.SearchAsync<T>(s => s
+            .Indices(versions)
+            .ExpandWildcards(ExpandWildcard.Open, ExpandWildcard.Closed)
+            .AllowPartialSearchResults(false)
+            .Size(10000)
+            .Source(false)
+            .Query(q => q.Bool(b => b
+                .Filter(f => f.Ids(i => i.Values(searchableIds)))
+                .MustNot(m => m.Term(t => t.Field(d => d.IsDeleted).Value(true))))));
+        _logger.LogRequest(response);
+        if (!response.IsValidResponse)
+            throw new DocumentException($"Elasticsearch could not confirm that {notFoundIds.Length} {typeof(T).Name} documents are missing.", response.ApiCallDetails.OriginalException);
+
+        return notFoundIds.Except(response.Hits.Select(h => h.Id!)).ToArray();
     }
 
     public async Task FixDuplicateStacks(JobContext context)
