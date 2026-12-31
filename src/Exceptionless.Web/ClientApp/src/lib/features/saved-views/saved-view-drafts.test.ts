@@ -47,6 +47,7 @@ describe('saved view drafts', () => {
             identity,
             {
                 autoFillColumnId: 'summary',
+                columnFormatChanges: { date: 'full', last: null },
                 columnOrder: ['date', 'summary'],
                 columnSizingChanges: { date: null, summary: 480 },
                 columnVisibilityChanges: { date: false },
@@ -68,6 +69,7 @@ describe('saved view drafts', () => {
 
         expect(getSavedViewDraft(identity, storage)).toEqual({
             autoFillColumnId: 'summary',
+            columnFormatChanges: { date: 'full', last: null },
             columnOrder: ['date', 'summary'],
             columnSizingChanges: { date: null, summary: 480 },
             columnVisibilityChanges: { date: false },
