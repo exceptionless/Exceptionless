@@ -314,6 +314,44 @@ public sealed class EnvironmentManagementPipelineTests : IntegrationTestsBase
     }
 
     [Fact]
+    public async Task ProcessAsync_WhenReservingTheNewNotificationFails_NotifiesAsNewExactlyOnce()
+    {
+        // Arrange
+        await AddWebHookAsync();
+        var project = await ConfigureProjectAsync(_ => { });
+        var organization = await GetOrganizationAsync();
+        // Without premium features the pipeline sends no notification, so the action below sends the first one.
+        organization.HasPremiumFeatures = false;
+        var first = await _pipeline.RunAsync(NewEvent("Production", "test"), organization, project);
+        organization.HasPremiumFeatures = true;
+        var repository = DispatchProxy.Create<IStackRepository, FailingReservationProxy>();
+        var serviceProvider = GetService<IServiceProvider>();
+        var action = ActivatorUtilities.CreateInstance<QueueNotificationAction>(serviceProvider, repository);
+        await RefreshDataAsync();
+
+        // Act
+        var error = await Record.ExceptionAsync(() => action.ProcessAsync(first));
+        await RunAsync(project, "Production");
+        var notifications = await DequeueNotificationsAsync();
+
+        // Assert
+        Assert.Null(error);
+        Assert.True(first.IsNew);
+        Assert.Equal(first.Event.Id, Assert.Single(notifications, n => n.IsNew).EventId);
+        Assert.Equal(1, (await _webHookQueue.GetQueueStatsAsync()).Enqueued);
+    }
+
+    private class FailingReservationProxy : DispatchProxy
+    {
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
+        {
+            return String.Equals(targetMethod!.Name, nameof(IStackRepository.TryReserveNotificationAsync), StringComparison.Ordinal)
+                ? Task.FromException<bool>(new InvalidOperationException("The cache is unavailable."))
+                : throw new NotSupportedException(targetMethod.Name);
+        }
+    }
+
+    [Fact]
     public async Task RunAsync_WhenNewStackStartsInNotifyingEnvironment_NotifiesOnceAndNeverMarksItPending()
     {
         // Arrange
