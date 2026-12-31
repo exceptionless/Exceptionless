@@ -7,11 +7,12 @@
     import { getSharedTableOptions, type TableMemoryPagingParameters, withClientSortedRowModel } from './table.svelte';
 
     interface Props {
+        clientSorting?: boolean;
         page?: number;
         rows: { id: string }[];
     }
 
-    let { page, rows }: Props = $props();
+    let { clientSorting = true, page, rows }: Props = $props();
 
     const queryParameters: TableMemoryPagingParameters = $state({
         limit: 5,
@@ -27,10 +28,13 @@
                     id: 'id'
                 }
             ],
-            configureOptions: (options) => ({
-                ...withClientSortedRowModel(options),
-                manualSorting: false
-            }),
+            configureOptions: (options) =>
+                untrack(() => clientSorting)
+                    ? {
+                          ...withClientSortedRowModel(options),
+                          manualSorting: false
+                      }
+                    : options,
             paginationStrategy: 'memory',
             get queryData() {
                 return rows;
