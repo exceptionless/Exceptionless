@@ -105,6 +105,9 @@ strings name a `provider`. If another connection string has the provider's name,
 | `EX_ConnectionStrings__OAuth`         | `GitHubId=...;GitHubSecret=...`             | Sign-in providers and Slack. See [Sign-in providers](#sign-in-providers).                                                                                                                            |
 | `EX_ConnectionStrings__LDAP`          | `LDAP://ad.example.com/DC=example,DC=com`   | Active Directory sign-in. See [Active Directory](#active-directory).                                                                                                                                 |
 
+Don't use a double quote (`"`) in the Redis password. Exceptionless can misread it, and then it doesn't start or can't
+connect to Redis.
+
 ### Elasticsearch options {#elasticsearch-options}
 
 Add these keys to the Elasticsearch connection string, for example
