@@ -774,9 +774,13 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
         // Arrange - A save fails when it contains the stack that is kept
         var (target, duplicate) = await AddDuplicateStacksAsync(duplicateEvents: 2, targetEvents: 3);
         var failedJob = await CreateJobAsync(_ => Task.FromResult(false), moveOptions);
-        using (_stackRepository.DocumentsSaving.AddHandler((_, args) => failSave && args.Documents.Any(d => String.Equals(d.Value.Id, target.Id, StringComparison.Ordinal))
-            ? throw new InvalidOperationException("The stack cannot be saved")
-            : Task.CompletedTask))
+        using (_stackRepository.DocumentsSaving.AddHandler((_, args) =>
+        {
+            if (failSave && args.Documents.Any(d => String.Equals(d.Value.Id, target.Id, StringComparison.Ordinal)))
+                throw new InvalidOperationException("The stack cannot be saved");
+
+            return Task.CompletedTask;
+        }))
         {
             await FixDuplicateStacksAsync(failedJob);
         }
