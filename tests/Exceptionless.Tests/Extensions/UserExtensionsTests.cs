@@ -62,20 +62,23 @@ public sealed class UserExtensionsTests(ITestOutputHelper output) : TestWithLogg
         Assert.Equal(expectedRemainingAccounts, user.OAuthAccounts.Count);
     }
 
-    [Fact]
-    public void RemoveOAuthAccount_AnotherActiveLoginRemains_RemovesAccount()
+    [Theory]
+    [InlineData("google", "microsoft")]
+    [InlineData("microsoft", "google")]
+    public void RemoveOAuthAccount_AnotherActiveLoginRemains_RemovesOnlyMatchingProvider(string providerName, string expectedRemainingProvider)
     {
         // Arrange
+        const string providerUserId = "shared-user-id";
         var user = new User();
-        user.AddOAuthAccount("google", "google-user", "user@example.com");
-        user.AddOAuthAccount("microsoft", "microsoft-user", "user@example.com");
+        user.AddOAuthAccount("google", providerUserId, "user@example.com");
+        user.AddOAuthAccount("microsoft", providerUserId, "user@example.com");
 
         // Act
-        bool removed = user.RemoveOAuthAccount("google", "google-user");
+        bool removed = user.RemoveOAuthAccount(providerName, providerUserId);
 
         // Assert
         Assert.True(removed);
-        Assert.Equal("microsoft", Assert.Single(user.OAuthAccounts).Provider);
+        Assert.Equal(expectedRemainingProvider, Assert.Single(user.OAuthAccounts).Provider);
     }
 
     [Fact]
