@@ -262,6 +262,7 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
         {
             _logger.LogInformation($"Found {buckets.Count} duplicate stacks in batch #{batch}.");
             await RenewLockAsync(context);
+            int processedBefore = processed;
 
             foreach (var duplicateSignature in buckets)
             {
@@ -304,23 +305,7 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
                         duplicateStacks = stacks.Documents.Where(d => d.Id != targetStackId).ToList();
                     }
 
-                    targetStack.CreatedUtc = stacks.Documents.Min(d => d.CreatedUtc);
-                    targetStack.SetStatus(stacks.Documents.FirstOrDefault(d => d.Status is not StackStatus.Open)?.Status ?? StackStatus.Open);
-                    targetStack.LastOccurrence = stacks.Documents.Max(d => d.LastOccurrence);
-                    targetStack.SnoozeUntilUtc = stacks.Documents.Max(d => d.SnoozeUntilUtc);
-                    targetStack.DateFixed = stacks.Documents.Max(d => d.DateFixed);
-                    targetStack.TotalOccurrences += duplicateStacks.Sum(d => d.TotalOccurrences);
-                    targetStack.Tags.AddRange(duplicateStacks.SelectMany(d => d.Tags));
-                    targetStack.References = stacks.Documents.SelectMany(d => d.References).Distinct().ToList();
-                    targetStack.OccurrencesAreCritical = stacks.Documents.Any(d => d.OccurrencesAreCritical);
-
-                    duplicateStacks.ForEach(s => s.IsDeleted = true);
-                    await _stackRepository.SaveAsync(duplicateStacks);
-                    await _stackRepository.SaveAsync(targetStack);
-                    processed++;
-
                     long eventsToMove = eventCountBuckets.Where(b => b.Key != targetStack.Id).Sum(b => b.Total) ?? 0;
-                    _logger.LogInformation("De-duped stack: Target={TargetId} Events={EventCount} Dupes={DuplicateIds} HasEvents={HasEvents}", targetStack.Id, eventsToMove, duplicateStacks.Select(s => s.Id), shouldUpdateEvents);
 
                     if (shouldUpdateEvents)
                     {
@@ -331,6 +316,7 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
                             )))
                             .Script(s => s.Source($"ctx._source.stack_id = '{targetStack.Id}'").Lang(ScriptLanguage.Painless))
                             .Conflicts(Conflicts.Proceed)
+                            .Refresh() // The counts after the move must see the moved events.
                             .WaitForCompletion(false));
                         _logger.LogRequest(response, LogLevel.Trace);
 
@@ -345,7 +331,6 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
                             var status = taskStatus.Task.Status as ReindexStatus;
                             if (taskStatus.Completed)
                             {
-                                // TODO: need to check to see if the task failed or completed successfully. Throw if it failed.
                                 if (_timeProvider.GetUtcNow().UtcDateTime.Subtract(taskStartedTime) > TimeSpan.FromSeconds(30))
                                     _logger.LogInformation("Script operation task ({TaskId}) completed: Created: {Created} Updated: {Updated} Deleted: {Deleted} Conflicts: {Conflicts} Total: {Total}", taskId, status?.Created, status?.Updated, status?.Deleted, status?.VersionConflicts, status?.Total);
 
@@ -373,7 +358,33 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
                         _logger.LogInformation("Migrated stack events: Target={TargetId} Events={UpdatedEvents} Dupes={DuplicateIds}", targetStack.Id, affectedRecords, duplicateStacks.Select(s => s.Id));
 
                         totalUpdatedEventCount += affectedRecords;
+
+                        // The cleanup deletes the events of a deleted stack, so all of them must be moved first. A count skips unavailable shards, which shows as a lower total.
+                        long remainingEventCount = await _eventRepository.CountAsync(q => q.Stack(duplicateStacks.Select(s => s.Id)));
+                        long totalEventCount = await _eventRepository.CountAsync(q => q.Stack(stacks.Documents.Select(s => s.Id)));
+                        if (remainingEventCount > 0 || totalEventCount < eventCounts.Total)
+                            throw new InvalidOperationException($"Could not move all events: {remainingEventCount} are left on the duplicate stacks, and {totalEventCount} of {eventCounts.Total} were found");
                     }
+
+                    // The move can take minutes, so merge the stacks as they are now.
+                    var currentStacks = await _stackRepository.GetByIdsAsync(stacks.Documents.Select(s => s.Id).ToArray());
+                    targetStack = currentStacks.Single(s => String.Equals(s.Id, targetStack.Id, StringComparison.Ordinal));
+                    duplicateStacks = currentStacks.Where(s => !String.Equals(s.Id, targetStack.Id, StringComparison.Ordinal)).ToList();
+
+                    targetStack.CreatedUtc = currentStacks.Min(d => d.CreatedUtc);
+                    targetStack.SetStatus(currentStacks.FirstOrDefault(d => d.Status is not StackStatus.Open)?.Status ?? StackStatus.Open);
+                    targetStack.LastOccurrence = currentStacks.Max(d => d.LastOccurrence);
+                    targetStack.SnoozeUntilUtc = currentStacks.Max(d => d.SnoozeUntilUtc);
+                    targetStack.DateFixed = currentStacks.Max(d => d.DateFixed);
+                    targetStack.TotalOccurrences += duplicateStacks.Sum(d => d.TotalOccurrences);
+                    targetStack.Tags.AddRange(duplicateStacks.SelectMany(d => d.Tags));
+                    targetStack.References = currentStacks.SelectMany(d => d.References).Distinct().ToList();
+                    targetStack.OccurrencesAreCritical = currentStacks.Any(d => d.OccurrencesAreCritical);
+
+                    duplicateStacks.ForEach(s => s.IsDeleted = true);
+                    await _stackRepository.SaveAsync([targetStack, .. duplicateStacks]);
+                    processed++;
+                    _logger.LogInformation("De-duped stack: Target={TargetId} Events={EventCount} Dupes={DuplicateIds} HasEvents={HasEvents}", targetStack.Id, eventsToMove, duplicateStacks.Select(s => s.Id), shouldUpdateEvents);
 
                     if (_timeProvider.GetUtcNow().UtcDateTime.Subtract(lastStatus) > TimeSpan.FromSeconds(5))
                     {
@@ -387,6 +398,12 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
                     error++;
                     _logger.LogError(ex, "Error fixing duplicate stack {ProjectId} {SignatureHash}", projectId, signature);
                 }
+            }
+
+            if (processed == processedBefore)
+            {
+                _logger.LogWarning("Could not de-dupe any stacks, trying again on the next run: Total={Processed}/{Total} Errors={ErrorCount}", processed, total, error);
+                break;
             }
 
             await _elasticClient.Indices.RefreshAsync(_config.Stacks.VersionedName);
