@@ -1,22 +1,26 @@
 {
-  "version": 1,
   "skills": {
     "dogfood": {
+      "commit": "e8d8cd2531f4b945c2d442b23cdadad7f80d3b80",
+      "computedHash": "098f814c7985901a6aaa8ee3863d9dc8dca5b28d4f83612e8d24f644cb2227b0",
+      "skillPath": "skill-data/dogfood/SKILL.md",
       "source": "vercel-labs/agent-browser",
-      "sourceType": "github",
-      "computedHash": "17a3fc2c1a49df9debce572c7b47521caa96f793597d944c4e648b3aa90738cf"
+      "sourceType": "github"
     },
     "emil-design-eng": {
-      "source": "emilkowalski/skill",
-      "sourceType": "github",
+      "commit": "3ee2f065beba5b627beba0217d79d17b9c2a8423",
+      "computedHash": "cfc88d582afa9fc5bce16699a4f7c1cee1728e278cd433e6852f8164650e57ba",
       "skillPath": "skills/emil-design-eng/SKILL.md",
-      "computedHash": "41b0a4dc1a27164fe297845a6c6850a39e9242c42c9be999967fcee9df2c5974"
+      "source": "emilkowalski/skill",
+      "sourceType": "github"
     },
     "shadcn-svelte": {
-      "source": "huntabyte/shadcn-svelte",
-      "sourceType": "github",
+      "commit": "664e76ca6241483bbc93c86dde2cf118e0b93f39",
+      "computedHash": "22a09d8fa8f7278d23467b167aed562b24810e1fee34da9cb2955375f8613cbf",
       "skillPath": "skills/shadcn-svelte/SKILL.md",
-      "computedHash": "d4f3f983a71466a86649985a8a7fbce47da29f44de3a9d02540bbcf3167134e0"
+      "source": "huntabyte/shadcn-svelte",
+      "sourceType": "github"
     }
-  }
+  },
+  "version": 2
 }
