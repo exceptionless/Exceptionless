@@ -22,5 +22,5 @@ One sentence on what this PR does and why.
 
 - Tests for today's behavior on `main`: link the PR, or say why none are needed
 - Screenshots from before and after, for a visible change
-- Review by a fresh agent session: what it found, and what you did not change
+- Review by someone, or a fresh agent session, that did not write the code: what is still open and why, or None
 -

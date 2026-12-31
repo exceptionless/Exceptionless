@@ -21,8 +21,8 @@ Meet the scope, approach, and proof points before you mark a PR ready for review
 - Fix the root cause. Compare the real options from first principles, and say in a sentence or two why this one is best.
 - Search for an existing helper, base class, repository method, cache pattern, or UI component before you write one.
 - Write the simplest code that is idiomatic and matches the code around it.
-- Prevent a bad state instead of adding code that copes with it. For example, a job that deletes data checks the lock of a running migration or reindex. If nothing we ship can cause the state, leave the code out, or document the limit when a user can cause it. Still handle failed calls to Elasticsearch, Redis, and other services.
-- Say in one short code comment why an extra guard, an explicit exclude, or an unusual value is there.
+- Prevent a bad state instead of adding code that copes with it. For example, a job that deletes data does not run while a migration or reindex holds its lock. Do not handle a state that no code, stored data, or user can cause. If only an unusual setup can cause it and the fix is not simple, document the limit. This never removes input validation, authorization checks, or the handling of old records and failed service calls.
+- When the code does not show why a guard, an excluded field, or an unusual value is needed, give the reason in one short comment.
 - Fail early on bad input or configuration, with a message that says how to fix it.
 
 **Proof**
@@ -31,7 +31,7 @@ Meet the scope, approach, and proof points before you mark a PR ready for review
 - When you say that code is needed, remove it and show what breaks. If nothing breaks, leave it out.
 - For a bug fix, add a test that fails on the PR's base branch and passes with the fix.
 - Before you change behavior that has no tests, cover it with tests on `main` in a separate PR. The change then shows which results differ.
-- For a performance change, give the numbers from before and after, for the sizes that production sees when you can. For a visible change, use it in the running app and add screenshots from before and after. If you cannot upload them, say so under Testing and give the files to the person you work for.
+- For a performance change, give the numbers from before and after. When you can, use synthetic data in the sizes that are typical in production. For a visible change, use it in the running app and add screenshots from before and after. If you cannot upload them, say so under Testing and give the files to the person you work for.
 - All checks pass, and the branch has no conflicts with its base.
 
 **Review**
@@ -39,7 +39,7 @@ Meet the scope, approach, and proof points before you mark a PR ready for review
 - Before each push, check every added line against this file and the skills for the changed code. Most repeated review comments are about rules that are already written here.
 - Ask a reviewer or a fresh agent session that did not write the code to check the diff against this list.
 - Apply each review comment to the whole PR and to related PRs. Then answer it in a sentence.
-- Record each decision that changes the approach in the PR description, also when it was made in a chat: what was decided, why, and what was rejected. Put the reason in the commit message too.
+- Record each decision that changes the approach in the PR description, even when it was made in a chat: what was decided, why, and what was rejected. Put the reason in the commit message too. Use your own words, and leave out security problems, customer data, and anything private.
 - When a review comment could apply to other code, find out why it was missed. Add or fix the rule in this file, the skill, or the agent that should have caught it, unless an open PR already does.
 
 **Working with people**
