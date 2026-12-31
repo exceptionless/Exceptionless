@@ -1173,6 +1173,24 @@ public sealed class UsageServiceTests : IntegrationTestsBase
         Assert.True(await MonthlySentMarkerExistsAsync(organization.Id));
     }
 
+    [Fact]
+    public async Task HandleOrganizationChangeAsync_LimitChanges_ReplacesCachedLimit()
+    {
+        // Arrange
+        var (organization, _) = await AddOrganizationAndProjectAsync();
+        int limitBeforeChange = await _usageService.GetMaxEventsPerMonthAsync(organization.Id);
+        var modified = await _organizationRepository.GetByIdAsync(organization.Id);
+        modified!.MaxEventsPerMonth = 1000;
+        await _organizationRepository.SaveAsync(modified, o => o.ImmediateConsistency().Cache());
+
+        // Act
+        await _usageService.HandleOrganizationChangeAsync(modified, organization);
+
+        // Assert
+        Assert.Equal(750, limitBeforeChange);
+        Assert.Equal(1000, await _usageService.GetMaxEventsPerMonthAsync(organization.Id));
+    }
+
     [Theory]
     [InlineData(750, 600, true)]
     [InlineData(-1, 600, true)]
@@ -1210,6 +1228,49 @@ public sealed class UsageServiceTests : IntegrationTestsBase
 
         // Assert
         Assert.Equal(expectedEventsLeft, eventsLeft);
+    }
+
+    [Fact]
+    public async Task GetEventsLeftAsync_MonthTotalNotCached_CountsSavedAndPendingEvents()
+    {
+        // Arrange
+        var (organization, project) = await AddOrganizationAndProjectAsync(750, 100);
+        await _usageService.IncrementTotalAsync(organization.Id, project.Id, 400);
+        TimeProvider.Advance(TimeSpan.FromMinutes(5));
+        await _usageService.IncrementTotalAsync(organization.Id, project.Id, 250);
+
+        // Act
+        int eventsLeft = await _usageService.GetEventsLeftAsync(organization.Id);
+
+        // Assert
+        Assert.Equal(0, eventsLeft);
+    }
+
+    [Fact]
+    public async Task GetEventsLeftAsync_WhenUsageIsSavedWhileLoadingOrganization_CountsEventsOnce()
+    {
+        // Arrange
+        var (organization, project) = await AddOrganizationAndProjectAsync();
+        await _usageService.IncrementTotalAsync(organization.Id, project.Id, 400);
+        TimeProvider.Advance(TimeSpan.FromMinutes(5));
+
+        var repository = new Mock<IOrganizationRepository>(MockBehavior.Strict);
+        repository.Setup(r => r.GetByIdAsync(It.IsAny<Id>(), It.IsAny<CommandOptionsDescriptor<Organization>>()))
+            .Returns(async (Id id, CommandOptionsDescriptor<Organization>? options) =>
+            {
+                await _usageService.SavePendingUsageAsync();
+                return await _organizationRepository.GetByIdAsync(id, options);
+            });
+        var cache = GetService<ICacheClient>();
+        var publisher = GetService<IMessagePublisher>();
+        var usageService = new UsageService(repository.Object, _projectRepository, cache, publisher, _notificationService, TimeProvider, Log);
+
+        // Act
+        int eventsLeft = await usageService.GetEventsLeftAsync(organization.Id);
+
+        // Assert
+        Assert.Equal(750, eventsLeft);
+        repository.VerifyAll();
     }
 
     [Fact]

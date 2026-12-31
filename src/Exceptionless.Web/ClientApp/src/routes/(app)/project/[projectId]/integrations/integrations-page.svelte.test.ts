@@ -1,6 +1,7 @@
 import { ProblemDetails } from '@foundatiofx/fetchclient';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
+import { flushSync } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { mocks, organizationId, projectId } = vi.hoisted(() => {
@@ -25,7 +26,8 @@ interface TestRequest {
 
 const pageState = $state({ params: { projectId } });
 const queryParams = $state<{ limit?: number }>({});
-let project = $state<{ has_slack_integration: boolean }>();
+let organization = $state<{ has_premium_features: boolean }>();
+let project = $state<{ has_slack_integration: boolean; organization_id: string }>();
 
 vi.mock('$app/env/public', async () => {
     const { variables } = await import('../../../../../env.ts');
@@ -40,6 +42,19 @@ vi.mock('$app/state', () => ({
 vi.mock('svelte-sonner', () => ({ toast: mocks.toast }));
 vi.mock('#shared/query-params/index.ts', () => ({ createQueryParameters: () => queryParams }));
 vi.mock('#features/auth/index.svelte.ts', () => ({ slackOAuthLogin: mocks.slackLogin }));
+vi.mock('#features/organizations/api.svelte.ts', () => ({
+    getOrganizationQuery: ({ route }: TestRequest) => {
+        const read = () => (route.id === project?.organization_id ? organization : undefined);
+        return {
+            get data() {
+                return read();
+            },
+            get isSuccess() {
+                return !!read();
+            }
+        };
+    }
+}));
 vi.mock('#features/organizations/context.svelte.ts', () => ({ organization: mocks.organization }));
 vi.mock('#features/projects/api.svelte.ts', () => ({
     deleteSlack: ({ route }: TestRequest) => ({ mutateAsync: () => mocks.removeSlack({ ...route }) }),
@@ -133,7 +148,8 @@ describe('Integrations page', () => {
         mocks.slackAppId = 'slack-app-id';
         mocks.slackLogin.mockResolvedValue('slack-code');
         pageState.params = { projectId };
-        project = { has_slack_integration: true };
+        organization = { has_premium_features: true };
+        project = { has_slack_integration: true, organization_id: organizationId };
         upgradeRequiredDialog.reset();
     });
 
@@ -214,5 +230,38 @@ describe('Integrations page', () => {
         expect(screen.queryAllByRole('button', { name: /Slack$/ }).map((button) => button.textContent?.trim())).toEqual(visible);
         expect(screen.queryAllByRole('switch')).toHaveLength(connected ? 5 : 0);
         expect(screen.getByText('https://example.com/listed')).toBeTruthy();
+    });
+
+    it('pauses the Slack settings only while the plan is known to be Free', () => {
+        // Arrange
+        const isPaused = () => screen.queryByText(/Notifications are paused/) !== null;
+        organization = undefined;
+        render(IntegrationsPage);
+        const pausedBeforeLoading = isPaused();
+
+        // Act
+        flushSync(() => (organization = { has_premium_features: false }));
+        const pausedOnFreePlan = isPaused();
+        flushSync(() => (organization = { has_premium_features: true }));
+
+        // Assert
+        expect(pausedBeforeLoading).toBe(false);
+        expect(pausedOnFreePlan).toBe(true);
+        expect(isPaused()).toBe(false);
+    });
+
+    it('offers to upgrade the organization of the project', async () => {
+        // Arrange
+        organization = { has_premium_features: false };
+        project!.organization_id = '3'.repeat(24);
+        render(IntegrationsPage);
+
+        // Act
+        await userEvent.click(screen.getByText('Upgrade now'));
+
+        // Assert
+        expect(upgradeRequiredDialog.open).toBe(true);
+        expect(upgradeRequiredDialog.organizationId).toBe('3'.repeat(24));
+        expect(upgradeRequiredDialog.message).toBe('Please upgrade your plan to resume Slack notifications.');
     });
 });

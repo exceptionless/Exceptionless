@@ -27,11 +27,12 @@ function getSwitchValues() {
     return Object.fromEntries(screen.queryAllByRole('switch').map((element) => [element.id, element.getAttribute('aria-checked') === 'true']));
 }
 
-function renderForm(initialSettings: NotificationSettings | undefined = settings) {
+function renderForm(initialSettings: NotificationSettings = settings, hasPremiumFeatures = true) {
     const save = vi.fn<(settings: NotificationSettings) => Promise<void>>().mockResolvedValue();
-    const { rerender } = render(IntegrationNotificationSettingsForm, { save, settings: initialSettings });
+    const upgrade = vi.fn();
+    const { rerender } = render(IntegrationNotificationSettingsForm, { hasPremiumFeatures, save, settings: initialSettings, upgrade });
 
-    return { rerender, save };
+    return { rerender, save, upgrade };
 }
 
 describe('IntegrationNotificationSettingsForm', () => {
@@ -92,6 +93,38 @@ describe('IntegrationNotificationSettingsForm', () => {
         expect(failure).not.toBeNull();
         expect(mocks.toast.error).toHaveBeenCalledExactlyOnceWith(message);
         expect(screen.queryByText(message)).toBeNull();
+    });
+
+    it.each([
+        { hasPremiumFeatures: false, name: 'pauses notifications but keeps their values on the Free plan' },
+        { hasPremiumFeatures: true, name: 'shows no notice on a paid plan' }
+    ])('$name', ({ hasPremiumFeatures }) => {
+        // Arrange
+        const getDisabledIds = () => screen.getAllByRole<HTMLButtonElement>('switch').flatMap((element) => (element.disabled ? [element.id] : []));
+
+        // Act
+        renderForm(settings, hasPremiumFeatures);
+
+        // Assert
+        expect(getDisabledIds()).toEqual(hasPremiumFeatures ? [] : switchIds);
+        expect({ ...getSwitchValues(), send_daily_summary: true }).toEqual(settings);
+        expect(screen.queryByText(/Notifications are paused/) !== null).toBe(!hasPremiumFeatures);
+    });
+
+    it('offers an upgrade on the Free plan', async () => {
+        // Arrange
+        const { upgrade } = renderForm(settings, false);
+
+        const button = screen.getByRole('button', { name: 'Upgrade now' });
+
+        // Act
+        button.focus();
+        const focused = document.activeElement;
+        await fireEvent.click(button);
+
+        // Assert
+        expect(focused).toBe(button);
+        expect(upgrade).toHaveBeenCalledOnce();
     });
 
     it('shows no switches until the settings are loaded and treats missing values as off', async () => {
