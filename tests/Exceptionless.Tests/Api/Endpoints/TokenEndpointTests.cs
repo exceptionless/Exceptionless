@@ -1111,6 +1111,22 @@ public sealed class TokenEndpointTests : IntegrationTestsBase
     }
 
     [Fact]
+    public async Task GetProjectConfigAsync_TokenIsRelativePath_ReturnsUnauthorized()
+    {
+        // Arrange
+        const string token = ".."; // Changes the path of the Elasticsearch request, so the answer is not about a token.
+
+        // Act
+        var response = await SendRequestAsync(r => r
+            .BearerToken(token)
+            .AppendPaths("projects", "config")
+            .StatusCodeShouldBeUnauthorized());
+
+        // Assert
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
     public async Task GetProjectConfigAsync_TokenUsedWhileIndexIsMissing_AcceptsTokenWhenIndexIsBack()
     {
         // Arrange

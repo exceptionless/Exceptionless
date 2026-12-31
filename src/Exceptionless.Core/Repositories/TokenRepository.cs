@@ -28,7 +28,7 @@ public class TokenRepository : RepositoryOwnedByOrganizationAndProject<Token>, I
         var cachedHit = cachedHits?.FirstOrDefault(h => String.Equals(h.Id, id, StringComparison.Ordinal));
 
         // GetByIdAsync also caches that a token does not exist when the index is missing. Only an answer from the index has an index name.
-        if (cachedHit is not null && (cachedHit.Document is not null || cachedHit.Data.ContainsKey("index")))
+        if (cachedHit is not null && (cachedHit.Document is not null || cachedHit.GetIndex() is not null))
             return cachedHit.Document;
 
         var response = await _client.GetAsync<Token>(new GetRequest(ElasticIndex.GetIndex(id), id));
@@ -37,7 +37,7 @@ public class TokenRepository : RepositoryOwnedByOrganizationAndProject<Token>, I
         // Only an answer from the index repeats the id. Without it the token may exist, so cache nothing.
         if (!String.Equals(response.Id, id, StringComparison.Ordinal))
         {
-            if (response.ApiCallDetails.HttpStatusCode is 404)
+            if (response.IsValidResponse || response.ApiCallDetails.HttpStatusCode is 404)
                 return null;
 
             throw new DocumentException($"Error getting token: {response.ElasticsearchServerError?.Error?.Reason ?? "No response"}", response.ApiCallDetails.OriginalException);
