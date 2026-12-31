@@ -65,7 +65,8 @@ public class StackService
             string projectId = usage.ProjectId;
             string stackId = usage.StackId;
 
-            var removeFromSetTask = _cache.ListRemoveAsync(occurrenceSetCacheKey, new StackUsageKey(organizationId, projectId, stackId));
+            // Take the stack off the list before its count is read. An event that is counted after the read then lists the stack again.
+            await _cache.ListRemoveAsync(occurrenceSetCacheKey, new StackUsageKey(organizationId, projectId, stackId));
             string countCacheKey = GetStackOccurrenceCountCacheKey(stackId);
             var countTask = _cache.GetAsync<long>(countCacheKey, 0);
             string minDateCacheKey = GetStackOccurrenceMinDateCacheKey(stackId);
@@ -74,7 +75,6 @@ public class StackService
             var maxDateTask = _cache.GetUnixTimeMillisecondsAsync(maxDateCacheKey, _timeProvider.GetUtcNow().UtcDateTime);
 
             await Task.WhenAll(
-                removeFromSetTask,
                 countTask,
                 minDateTask,
                 maxDateTask

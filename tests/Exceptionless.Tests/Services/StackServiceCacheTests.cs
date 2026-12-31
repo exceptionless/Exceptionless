@@ -161,6 +161,32 @@ public sealed class StackServiceCacheTests : TestWithServices
         Assert.InRange(saves[1].LastUtc, lateUtc, lastUtc);
     }
 
+    [Fact]
+    public async Task SaveStackUsagesAsync_EventArrivesWhileStackIsTakenOffList_CountsEvent()
+    {
+        // Arrange
+        var utcNow = DateTime.UtcNow;
+        await _stackService.IncrementStackUsageAsync(TestConstants.OrganizationId, TestConstants.ProjectId, TestConstants.StackId, utcNow, utcNow, 3);
+        int savedCount = 0;
+        var repository = new Mock<IStackRepository>();
+        repository.Setup(r => r.IncrementEventCounterAsync(TestConstants.OrganizationId, TestConstants.ProjectId, TestConstants.StackId, It.IsAny<DateTime>(), It.IsAny<DateTime>(), It.IsAny<int>(), false))
+            .Callback((string _, string _, string _, DateTime _, DateTime _, int count, bool _) => savedCount += count).ReturnsAsync(true);
+        var cache = DispatchProxy.Create<ICacheClient, HeldListRemoveProxy>();
+        var heldCache = (HeldListRemoveProxy)(object)cache;
+        heldCache.Inner = _cache;
+        var service = new StackService(repository.Object, cache, TimeProvider, Log);
+
+        // Act
+        var save = service.SaveStackUsagesAsync(false, TestCancellationToken);
+        await _stackService.IncrementStackUsageAsync(TestConstants.OrganizationId, TestConstants.ProjectId, TestConstants.StackId, utcNow, utcNow, 1);
+        heldCache.Release.SetResult();
+        await save;
+        await service.SaveStackUsagesAsync(false, TestCancellationToken);
+
+        // Assert
+        Assert.Equal(4, savedCount);
+    }
+
     /// <summary>
     /// Writes counts and the list of pending stacks to the real cache, so that a test can change one of the calls.
     /// </summary>
@@ -173,6 +199,29 @@ public sealed class StackServiceCacheTests : TestWithServices
             .Returns((string key, IEnumerable<StackUsageKey> values, TimeSpan? expiresIn) => _cache.ListAddAsync(key, values, expiresIn));
 
         return cache;
+    }
+
+    /// <summary>
+    /// Takes stacks off the list only after the test releases it.
+    /// </summary>
+    private class HeldListRemoveProxy : DispatchProxy
+    {
+        public ICacheClient Inner { get; set; } = null!;
+        public TaskCompletionSource Release { get; } = new();
+
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
+        {
+            if (String.Equals(targetMethod!.Name, nameof(ICacheClient.ListRemoveAsync), StringComparison.Ordinal))
+                return RemoveAsync(() => (Task<long>)targetMethod.Invoke(Inner, args)!);
+
+            return targetMethod.Invoke(Inner, args);
+        }
+
+        private async Task<long> RemoveAsync(Func<Task<long>> remove)
+        {
+            await Release.Task;
+            return await remove();
+        }
     }
 
     /// <summary>
