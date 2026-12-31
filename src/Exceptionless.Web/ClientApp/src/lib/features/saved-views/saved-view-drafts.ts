@@ -15,11 +15,12 @@ const MULTISET_FILTER_TYPES = new Set(['keyword']);
 export interface PendingSavedViewDraftTouches {
     fields?: Array<'autoFillColumnId' | 'columnOrder' | 'filterOrder' | 'showChart' | 'showStats' | 'sort'>;
     filterKeys?: string[];
-    recordKeys?: Partial<Record<'columnSizingChanges' | 'columnVisibilityChanges' | 'wrappedColumnChanges', string[]>>;
+    recordKeys?: Partial<Record<'columnFormatChanges' | 'columnSizingChanges' | 'columnVisibilityChanges' | 'wrappedColumnChanges', string[]>>;
 }
 
 export interface SavedViewDraft {
     autoFillColumnId?: AutoFillColumnSelection;
+    columnFormatChanges?: Record<string, null | string>;
     columnOrder?: string[];
     columnSizingChanges?: Record<string, null | number>;
     columnVisibilityChanges?: Record<string, boolean | null>;
@@ -371,6 +372,7 @@ export function mergePendingSavedViewDraftEdits(
         return result && Object.keys(result).length > 0 ? result : undefined;
     };
 
+    merged.columnFormatChanges = mergeChanges(storedDraft?.columnFormatChanges, pending.columnFormatChanges, touches?.recordKeys?.columnFormatChanges);
     merged.columnSizingChanges = mergeChanges(storedDraft?.columnSizingChanges, pending.columnSizingChanges, touches?.recordKeys?.columnSizingChanges);
     merged.columnVisibilityChanges = mergeChanges(
         storedDraft?.columnVisibilityChanges,
@@ -532,6 +534,10 @@ function isNullableNumberRecord(value: unknown): value is Record<string, null | 
     return isRecord(value) && Object.values(value).every((item) => item === null || (typeof item === 'number' && Number.isFinite(item)));
 }
 
+function isNullableStringRecord(value: unknown): value is Record<string, null | string> {
+    return isRecord(value) && Object.values(value).every((item) => item === null || typeof item === 'string');
+}
+
 function isOptionalBoolean(value: unknown): value is boolean | undefined {
     return value === undefined || typeof value === 'boolean';
 }
@@ -554,6 +560,7 @@ function isSavedViewDraft(value: unknown): value is SavedViewDraft {
         isOptionalBoolean(value.showChart) &&
         isOptionalBoolean(value.showStats) &&
         (value.autoFillColumnId === undefined || value.autoFillColumnId === null || typeof value.autoFillColumnId === 'string') &&
+        (value.columnFormatChanges === undefined || isNullableStringRecord(value.columnFormatChanges)) &&
         (value.columnOrder === undefined || isStringArray(value.columnOrder)) &&
         (value.columnSizingChanges === undefined || isNullableNumberRecord(value.columnSizingChanges)) &&
         (value.columnVisibilityChanges === undefined || isNullableBooleanRecord(value.columnVisibilityChanges)) &&

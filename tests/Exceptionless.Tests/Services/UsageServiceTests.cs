@@ -1249,6 +1249,43 @@ public sealed class UsageServiceTests : IntegrationTestsBase
     }
 
     [Fact]
+    public async Task IncrementAsync_WithoutProject_CountsOrganizationOnce()
+    {
+        // Arrange
+        var (organization, _) = await AddOrganizationAndProjectAsync();
+
+        // Act
+        await _usageService.IncrementBlockedAsync(organization.Id, null, 2);
+        await _usageService.IncrementTooBigAsync(organization.Id, null);
+
+        // Assert
+        var usage = await _usageService.GetUsageAsync(organization.Id);
+        Assert.Equal((2, 1), (usage.CurrentUsage.Blocked, usage.CurrentUsage.TooBig));
+    }
+
+    [Fact]
+    public async Task SavePendingUsageAsync_MissingOrganization_SavesProjectUsage()
+    {
+        // Arrange
+        var project = await _projectRepository.AddAsync(new Project
+        {
+            Name = "Test",
+            OrganizationId = TestConstants.OrganizationId,
+            NextSummaryEndOfDayTicks = TimeProvider.GetUtcNow().UtcDateTime.Ticks
+        }, o => o.ImmediateConsistency().Cache());
+        await _usageService.IncrementTotalAsync(project.OrganizationId, project.Id, 10);
+        TimeProvider.Advance(TimeSpan.FromMinutes(5));
+
+        // Act
+        await _usageService.SavePendingUsageAsync();
+
+        // Assert
+        project = await _projectRepository.GetByIdAsync(project.Id);
+        Assert.NotNull(project);
+        Assert.Equal(10, Assert.Single(project.Usage).Total);
+    }
+
+    [Fact]
     public async Task SavePendingUsageAsync_AlreadySavedUsage_AddsToCurrentMonthOnly()
     {
         // Arrange

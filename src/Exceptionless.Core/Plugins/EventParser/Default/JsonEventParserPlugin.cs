@@ -41,6 +41,7 @@ public class JsonEventParserPlugin : PluginBase, IEventParserPlugin
                     // to PersistentEvent (e.g. unexpected structure from an unknown SDK version).
                     _logger.LogDebug(ex, "Failed to deserialize event object from input");
                 }
+
                 break;
             }
             case JsonType.Array:
@@ -57,6 +58,7 @@ public class JsonEventParserPlugin : PluginBase, IEventParserPlugin
                     // to PersistentEvent[] (e.g. unexpected structure from an unknown SDK version).
                     _logger.LogDebug(ex, "Failed to deserialize event array from input");
                 }
+
                 break;
             }
         }

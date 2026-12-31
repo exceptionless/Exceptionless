@@ -10,11 +10,14 @@ using Exceptionless.Core.Pipeline;
 using Exceptionless.Core.Plugins.EventProcessor;
 using Exceptionless.Core.Queues.Models;
 using Exceptionless.Core.Repositories;
+using Exceptionless.Core.Repositories.Configuration;
 using Exceptionless.Core.Services;
+using Exceptionless.Core.Validation;
 using Exceptionless.DateTimeExtensions;
 using Exceptionless.Tests.Utility;
 using Foundatio.Caching;
 using Foundatio.Jobs;
+using Foundatio.Lock;
 using Foundatio.Queues;
 using Foundatio.Repositories;
 using Foundatio.Serializer;
@@ -72,6 +75,9 @@ public class EventPostJobTests : IntegrationTestsBase
 
     protected override async Task ResetDataAsync()
     {
+        // The queue retries an abandoned post after a minute, even when the queue was deleted since. Freeze time so that a later test does not get the post.
+        TimeProvider.SetUtcNow(TimeProvider.GetUtcNow());
+
         await base.ResetDataAsync();
         await _eventQueue.DeleteQueueAsync();
         await CreateDataAsync();
@@ -281,6 +287,291 @@ public class EventPostJobTests : IntegrationTestsBase
         await Assert.ThrowsAsync<InvalidOperationException>(() => _usageService.IncrementTotalAsync(TestConstants.OrganizationId, TestConstants.ProjectId));
     }
 
+    [Theory]
+    [InlineData("reference-")]
+    [InlineData("invalid reference ")]
+    public async Task RunAsync_BatchThrows_SavesOtherEventsOnRetry(string referenceIdPrefix)
+    {
+        // Arrange
+        var events = Enumerable.Range(1, 5).Select(number => GenerateLogEvent($"{referenceIdPrefix}{number}", $"event {number}")).ToList();
+        // The stack for this event fails validation, which fails the whole batch.
+        events[2].Type = new string('a', 101);
+        await EnqueueEventPostAsync(events);
+
+        // Act
+        await _job.RunUntilEmptyAsync(TestCancellationToken);
+        await RefreshDataAsync();
+        var savedEvents = (await _eventRepository.GetAllAsync()).Documents;
+
+        // Assert
+        Assert.Equal(["event 1", "event 2", "event 4", "event 5"], savedEvents.Select(ev => ev.Message).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task RunAsync_SavingBatchFailsOnce_SavesEventsOnRetry()
+    {
+        // Arrange
+        using var handler = FailFirstSave();
+        await EnqueueEventPostAsync([GenerateLogEvent("reference-1"), GenerateLogEvent("reference-2")]);
+
+        // Act
+        await _job.RunUntilEmptyAsync(TestCancellationToken);
+        await RefreshDataAsync();
+
+        // Assert
+        Assert.Equal(2, await _eventRepository.CountAsync());
+    }
+
+    [Fact]
+    public async Task RunAsync_SavingSingleEventFailsOnce_SavesEventWhenQueueRedeliversPost()
+    {
+        // Arrange
+        using var handler = FailFirstSave();
+        await EnqueueEventPostAsync(GenerateLogEvent("reference-1"));
+
+        // Act
+        await _job.RunAsync(TestCancellationToken);
+        var failedStats = await _eventQueue.GetQueueStatsAsync();
+        await AdvanceUntilPostIsRequeuedAsync();
+        await _job.RunAsync(TestCancellationToken);
+        await RefreshDataAsync();
+
+        // Assert
+        Assert.Equal(1, failedStats.Abandoned);
+        Assert.Equal(1, await _eventRepository.CountAsync());
+    }
+
+    [Fact]
+    public async Task RunAsync_PipelineThrowsForSingleEvent_ReleasesReferenceId()
+    {
+        // Arrange
+        var failing = GenerateLogEvent("reference-1", "failing");
+        // The stack for this event fails validation, which makes the pipeline throw.
+        failing.Type = new string('a', 101);
+        await EnqueueEventPostAsync(failing);
+        await EnqueueEventPostAsync(GenerateLogEvent("reference-1", "valid"));
+
+        // Act
+        await _job.RunAsync(TestCancellationToken);
+        var failedStats = await _eventQueue.GetQueueStatsAsync();
+        await _job.RunAsync(TestCancellationToken);
+        await RefreshDataAsync();
+        var savedEvents = (await _eventRepository.GetAllAsync()).Documents;
+
+        // Assert
+        Assert.Equal(1, failedStats.Abandoned);
+        Assert.Equal(2, failedStats.Enqueued);
+        Assert.Equal("valid", Assert.Single(savedEvents).Message);
+    }
+
+    [Fact]
+    public async Task ProcessBatchAsync_SavedEventsCannotBeChecked_FailsEventsSoTheyAreRetried()
+    {
+        // Arrange
+        var configuration = GetService<ExceptionlessElasticConfiguration>();
+        var validator = GetService<MiniValidationValidator>();
+        var repository = new FailingLookupEventRepository(configuration, _options, validator);
+        using var handler = repository.DocumentsAdding.AddSyncHandler((_, _) => throw new InvalidOperationException("Simulated save failure"));
+        var action = new SaveEventAction(repository, _options, Log);
+        var organization = await _organizationRepository.GetByIdAsync(TestConstants.OrganizationId);
+        var project = await _projectRepository.GetByIdAsync(TestConstants.ProjectId);
+        Assert.NotNull(organization);
+        Assert.NotNull(project);
+        var context = new EventContext(GenerateLogEvent("reference-1"), organization, project);
+
+        // Act
+        await action.ProcessBatchAsync([context]);
+
+        // Assert
+        Assert.True(repository.IsLookupAttempted);
+        Assert.False(context.IsSaved);
+        Assert.Equal("Simulated save failure", context.ErrorMessage);
+    }
+
+    [Fact]
+    public async Task ProcessBatchAsync_ElasticsearchRejectsOneEvent_OnlyFailsRejectedEvent()
+    {
+        // Arrange
+        var action = GetService<SaveEventAction>();
+        var organization = await _organizationRepository.GetByIdAsync(TestConstants.OrganizationId);
+        var project = await _projectRepository.GetByIdAsync(TestConstants.ProjectId);
+        Assert.NotNull(organization);
+        Assert.NotNull(project);
+        var valid = GenerateLogEvent("reference-1");
+        var rejected = GenerateLogEvent("reference-2");
+        // The version is mapped as text, so Elasticsearch rejects an object.
+        rejected.Data = new DataDictionary { [Event.KnownDataKeys.Version] = new Dictionary<string, object> { ["major"] = 1 } };
+        PersistentEvent[] events = [valid, rejected];
+        foreach (var ev in events)
+        {
+            ev.OrganizationId = TestConstants.OrganizationId;
+            ev.ProjectId = TestConstants.ProjectId;
+            ev.StackId = TestConstants.StackId;
+        }
+
+        var contexts = events.Select(ev => new EventContext(ev, organization, project)).ToList();
+
+        // Act
+        await action.ProcessBatchAsync(contexts);
+
+        // Assert
+        Assert.Equal([true, false], contexts.Select(c => c.IsSaved));
+        Assert.Equal([false, true], contexts.Select(c => c.HasError));
+    }
+
+    [Fact]
+    public async Task RunAsync_ElasticsearchRejectsOneEvent_SavesOtherEventsOnce()
+    {
+        // Arrange
+        var rejected = GenerateLogEvent("reference-2");
+        // The version is mapped as text, so Elasticsearch rejects an object.
+        rejected.Data = new DataDictionary { [Event.KnownDataKeys.Version] = new Dictionary<string, object> { ["major"] = 1 } };
+        await EnqueueEventPostAsync([GenerateLogEvent("reference-1"), rejected, GenerateLogEvent(null, "no reference")]);
+
+        // Act
+        await _job.RunUntilEmptyAsync(TestCancellationToken);
+        await RefreshDataAsync();
+        var savedEvents = (await _eventRepository.GetAllAsync()).Documents;
+
+        // Assert
+        Assert.Equal(["no reference", "reference-1"], savedEvents.Select(ev => ev.Message).Order(StringComparer.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task RunAsync_StepAfterSavingFails_DoesNotSaveEventsTwice(int eventCount)
+    {
+        // Arrange
+        await EnqueueEventPostAsync(GenerateLogEvent("reference-0"));
+        await _job.RunAsync(TestCancellationToken);
+        // Updating the stack counters adds the stack to this list, which fails while the key holds text.
+        var cache = GetService<ICacheClient>();
+        await cache.SetAsync("usage:occurrences", "not a list");
+        string?[] referenceIds = [null, "reference-1"];
+        await EnqueueEventPostAsync(referenceIds.Take(eventCount).Select(referenceId => GenerateLogEvent(referenceId)).ToList());
+
+        // Act
+        await _job.RunUntilEmptyAsync(TestCancellationToken);
+        await RefreshDataAsync();
+        var queueStats = await _eventQueue.GetQueueStatsAsync();
+        var usage = await _usageService.GetUsageAsync(TestConstants.OrganizationId, TestConstants.ProjectId);
+
+        // Assert
+        Assert.Equal(0, queueStats.Abandoned);
+        Assert.Equal(1 + eventCount, await _eventRepository.CountAsync());
+        Assert.Equal(1 + eventCount, usage.CurrentUsage.Total);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task RunAsync_SavingThrowsAfterEventsAreStored_DoesNotSaveEventsTwice(int eventCount)
+    {
+        // Arrange
+        using var handler = _eventRepository.DocumentsAdded.AddHandler((_, _) => throw new InvalidOperationException("Simulated failure after indexing"));
+        string?[] referenceIds = [null, "reference-1"];
+        await EnqueueEventPostAsync(referenceIds.Take(eventCount).Select(referenceId => GenerateLogEvent(referenceId)).ToList());
+
+        // Act
+        await _job.RunUntilEmptyAsync(TestCancellationToken);
+        var queueStats = await _eventQueue.GetQueueStatsAsync();
+        await RefreshDataAsync();
+
+        // Assert
+        Assert.Equal(0, queueStats.Abandoned);
+        Assert.Equal(eventCount, await _eventRepository.CountAsync());
+    }
+
+    [Theory]
+    [InlineData(20, 2)]
+    [InlineData(101, 4)]
+    public async Task RunAsync_DuplicateReferenceIds_SavesOnlyTheFirstEvent(int lastEventTypeLength, int expectedPosts)
+    {
+        // Arrange
+        await EnqueueEventPostAsync(GenerateLogEvent("already-saved"));
+        await _job.RunAsync(TestCancellationToken);
+        var last = GenerateLogEvent("last-event");
+        // A type longer than 100 characters fails the whole batch, so every event that is not a duplicate is retried.
+        last.Type = new string('a', lastEventTypeLength);
+        await EnqueueEventPostAsync([GenerateLogEvent("already-saved", "duplicate"), GenerateLogEvent("same-post"), GenerateLogEvent("same-post", "duplicate"), last]);
+
+        // Act
+        await _job.RunUntilEmptyAsync(TestCancellationToken);
+        await RefreshDataAsync();
+        var savedEvents = (await _eventRepository.GetAllAsync()).Documents;
+        var queueStats = await _eventQueue.GetQueueStatsAsync();
+
+        // Assert
+        Assert.Equal("already-saved", Assert.Single(savedEvents, ev => String.Equals(ev.ReferenceId, "already-saved", StringComparison.Ordinal)).Message);
+        Assert.Equal("same-post", Assert.Single(savedEvents, ev => String.Equals(ev.ReferenceId, "same-post", StringComparison.Ordinal)).Message);
+        // Another worker could save a retried duplicate before the original, so duplicates must not be retried.
+        Assert.Equal(expectedPosts, queueStats.Enqueued);
+    }
+
+    [Fact]
+    public async Task RunAsync_BatchThrowsWithDiscardedEvent_CountsDiscardedEventOnce()
+    {
+        // Arrange
+        var discarded = GenerateLogEvent("discarded");
+        discarded.Date = TimeProvider.GetUtcNow().AddYears(-20);
+        var invalid = GenerateLogEvent("invalid");
+        // A type longer than 100 characters fails the whole batch.
+        invalid.Type = new string('a', 101);
+        await EnqueueEventPostAsync([discarded, GenerateLogEvent("valid"), invalid]);
+
+        // Act
+        await _job.RunUntilEmptyAsync(TestCancellationToken);
+        await RefreshDataAsync();
+        var queueStats = await _eventQueue.GetQueueStatsAsync();
+        var usage = await _usageService.GetUsageAsync(TestConstants.OrganizationId, TestConstants.ProjectId);
+
+        // Assert
+        Assert.Equal(3, queueStats.Enqueued);
+        Assert.Equal(1, usage.CurrentUsage.Discarded);
+        Assert.Equal(1, usage.CurrentUsage.Total);
+    }
+
+    [Fact]
+    public async Task RunAsync_TwoWorkersWithSameReferenceId_SavesEventOnce()
+    {
+        // Arrange
+        await EnqueueEventPostAsync(GenerateLogEvent("same-reference"));
+        await EnqueueEventPostAsync(GenerateLogEvent("same-reference"));
+        var secondWorker = GetService<EventPostsJob>();
+        bool isSecondWorkerStarted = false;
+        using var handler = _eventRepository.DocumentsAdding.AddHandler(async (_, _) =>
+        {
+            if (isSecondWorkerStarted)
+                return;
+
+            // Process the second post while the first event is accepted but not saved yet.
+            isSecondWorkerStarted = true;
+            await secondWorker.RunAsync(TestCancellationToken);
+        });
+
+        // Act
+        await _job.RunAsync(TestCancellationToken);
+        var queueStats = await _eventQueue.GetQueueStatsAsync();
+        await RefreshDataAsync();
+
+        // Assert
+        Assert.Equal(2, queueStats.Completed);
+        Assert.Equal(1, await _eventRepository.CountAsync());
+    }
+
+    private sealed class FailingLookupEventRepository(ExceptionlessElasticConfiguration configuration, AppOptions options, MiniValidationValidator validator)
+        : EventRepository(configuration, options, validator)
+    {
+        public bool IsLookupAttempted { get; private set; }
+
+        public override Task<IReadOnlyCollection<PersistentEvent>> GetByIdsAsync(Ids ids, ICommandOptions? options)
+        {
+            IsLookupAttempted = true;
+            throw new InvalidOperationException("Simulated lookup failure");
+        }
+    }
+
     private sealed class FailingPipeline(IServiceProvider services, AppOptions options, ILoggerFactory loggerFactory)
         : EventPipeline(services, options, loggerFactory)
     {
@@ -374,20 +665,19 @@ public class EventPostJobTests : IntegrationTestsBase
     }
 
     [Fact]
-    public async Task CanRunJobWithNonExistingEventDataAsync()
+    public async Task RunAsync_MissingPayload_AbandonsPost()
     {
-        var ev = GenerateEvent();
-        Assert.NotNull(await EnqueueEventPostAsync(ev));
-        Assert.Equal(1, (await _eventQueue.GetQueueStatsAsync()).Enqueued);
-
+        // Arrange
+        await EnqueueEventPostAsync(GenerateEvent());
         await _storage.DeleteFilesAsync(await _storage.GetFileListAsync(cancellationToken: TestCancellationToken));
 
+        // Act
         var result = await _job.RunAsync(TestCancellationToken);
-        Assert.False(result.IsSuccess);
-
         var stats = await _eventQueue.GetQueueStatsAsync();
-        Assert.Equal(1, stats.Dequeued);
-        Assert.Equal(1, stats.Abandoned);
+
+        // Assert
+        Assert.False(result.IsSuccess);
+        Assert.Equal((1, 1, 1), (stats.Enqueued, stats.Dequeued, stats.Abandoned));
     }
 
     [Theory]
@@ -516,6 +806,31 @@ public class EventPostJobTests : IntegrationTestsBase
         // Assert
         Assert.True(result.IsSuccess);
         Assert.Equal((3, 1, 0), (stats.Enqueued, stats.Completed, stats.Abandoned));
+    }
+
+    [Fact]
+    public async Task RunAsync_NewStackIsLocked_SavesEveryEventOnceAfterLockIsReleased()
+    {
+        // Arrange
+        await EnqueueEventPostAsync([GenerateEvent(type: Event.KnownTypes.Log, source: "unlocked"), GenerateEvent(type: Event.KnownTypes.Log, source: "locked")]);
+        string signatureHash = new[] { Event.KnownTypes.Log, "locked" }.ToSHA1();
+        var lockProvider = GetService<ILockProvider>();
+        await using var stackLock = await lockProvider.AcquireAsync(AssignToStackAction.GetNewStackLockKey(TestConstants.ProjectId, signatureHash), TimeSpan.FromMinutes(1), cancellationToken: TestCancellationToken);
+
+        // Act
+        await _job.RunAsync(TestCancellationToken);
+        var lockedStats = await _eventQueue.GetQueueStatsAsync();
+        await stackLock.ReleaseAsync();
+        await _job.RunUntilEmptyAsync(TestCancellationToken);
+        await RefreshDataAsync();
+
+        // Assert
+        Assert.True(lockedStats.Queued > 0);
+        var events = await _eventRepository.GetAllAsync();
+        Assert.Equal(["locked", "unlocked"], events.Documents.Select(e => e.Source).Order(StringComparer.Ordinal));
+        var stacks = await _stackRepository.GetAllAsync();
+        Assert.Equal(2, stacks.Total);
+        Assert.Contains(stacks.Documents, s => String.Equals(s.SignatureHash, signatureHash, StringComparison.Ordinal));
     }
 
     [Fact]
@@ -672,6 +987,41 @@ public class EventPostJobTests : IntegrationTestsBase
         };
 
         return _eventPostService.EnqueueAsync(eventPostInfo, new MemoryStream(payload));
+    }
+
+    private IDisposable FailFirstSave()
+    {
+        bool hasFailed = false;
+        return _eventRepository.DocumentsAdding.AddSyncHandler((_, _) =>
+        {
+            if (hasFailed)
+                return;
+
+            hasFailed = true;
+            throw new InvalidOperationException("Simulated save failure");
+        });
+    }
+
+    private async Task AdvanceUntilPostIsRequeuedAsync()
+    {
+        // The queue starts the retry delay on a background task, so the clock can advance before the delay is registered.
+        // Within the timeout the clock moves less than 7 hours, so reference ids, which are kept for a day, do not expire.
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestCancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(10));
+
+        while ((await _eventQueue.GetQueueStatsAsync()).Queued is 0)
+        {
+            TimeProvider.Advance(TimeSpan.FromMinutes(1));
+            await Task.Delay(TimeSpan.FromMilliseconds(25), timeout.Token);
+        }
+    }
+
+    private PersistentEvent GenerateLogEvent(string? referenceId, string? message = null)
+    {
+        var ev = GenerateEvent(type: Event.KnownTypes.Log, source: "test");
+        ev.ReferenceId = referenceId;
+        ev.Message = message ?? referenceId;
+        return ev;
     }
 
     private PersistentEvent GenerateEvent(DateTimeOffset? occurrenceDate = null, string? userIdentity = null, string? type = null, string? source = null, string? sessionId = null)

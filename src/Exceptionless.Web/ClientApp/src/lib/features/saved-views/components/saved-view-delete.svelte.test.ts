@@ -33,14 +33,19 @@ describe('deleting the open saved view', () => {
         organization.current = 'organization-1';
         // Deleted view IDs are remembered for the life of the app, so each test needs its own view.
         savedView = {
+            columns: { user: { visible: false } },
+            created_by_user_id: 'user-1',
+            created_utc: '2026-01-01T00:00:00Z',
             id: `view-${++viewNumber}`,
             name: 'Errors',
             organization_id: 'organization-1',
             show_chart: false,
             show_stats: false,
             slug: 'errors',
+            updated_utc: '2026-01-01T00:00:00Z',
+            version: 1,
             view_type: 'events'
-        } as SavedView;
+        };
         savedViews = [savedView];
         mocks.getJSON.mockImplementation(async (url: string) => ({
             data: url === 'users/me' ? { id: 'user-1' } : url.endsWith('/saved-views/events') ? savedViews : []
@@ -65,6 +70,7 @@ describe('deleting the open saved view', () => {
         client = render(SavedViewDeleteTestHarness, { baseHref }).component.client;
         await vi.waitFor(() => expect(screen.getByLabelText('Open view')).toHaveTextContent('Errors'));
         await vi.waitFor(() => expect(screen.getByLabelText('Panels')).toHaveTextContent('No chart, no stats'));
+        await vi.waitFor(() => expect(screen.getByLabelText('User column')).toHaveTextContent('Hidden'));
     }
 
     async function deleteView(): Promise<void> {
@@ -83,7 +89,7 @@ describe('deleting the open saved view', () => {
         } as Parameters<typeof invalidateSavedViewQueries>[1]);
     }
 
-    it('opens the list with the default panels', async () => {
+    it('opens the list with the default panels and columns', async () => {
         // Arrange
         await openView('/event/errors', '/event');
 
@@ -95,9 +101,10 @@ describe('deleting the open saved view', () => {
         expect(mocks.deleteJSON).toHaveBeenCalledExactlyOnceWith(`saved-views/${savedView.id}`);
         expect(shallowRouting.goto).toHaveBeenCalledExactlyOnceWith('/event', undefined);
         expect(screen.getByLabelText('Panels')).toHaveTextContent('Chart, stats');
+        expect(screen.getByLabelText('User column')).toHaveTextContent('Visible');
     });
 
-    it('opens the view again when the delete fails', async () => {
+    it('opens the view again with the changed filters when the delete fails', async () => {
         // Arrange
         await openView('/event/errors', '/event');
         mocks.deleteJSON.mockRejectedValueOnce(new Error('delete failed'));
@@ -108,6 +115,7 @@ describe('deleting the open saved view', () => {
         // Assert
         await vi.waitFor(() => expect(mocks.toast.error).toHaveBeenCalledExactlyOnceWith('Failed to delete view. Please try again.'));
         expect(shallowRouting.goto).toHaveBeenLastCalledWith('/event/errors');
+        expect(JSON.parse(screen.getByLabelText('Query parameters').textContent ?? '')).toEqual({ filter: 'level:error', saved: null });
         await vi.waitFor(() => expect(screen.getByLabelText('Open view')).toHaveTextContent('Errors'));
     });
 
@@ -124,9 +132,9 @@ describe('deleting the open saved view', () => {
     });
 
     it.each([
-        { act: deleteView, reason: 'the user deletes the view' },
-        { act: removeViewElsewhere, reason: 'the view is deleted elsewhere' }
-    ])('clears the query parameters on a page without view addresses when $reason', async ({ act }) => {
+        { act: deleteView, expectedHistory: 'default', reason: 'the user deletes the view' },
+        { act: removeViewElsewhere, expectedHistory: 'replace', reason: 'the view is deleted elsewhere' }
+    ])('clears the query parameters on a page without view addresses when $reason', async ({ act, expectedHistory }) => {
         // Arrange
         await openView(`/stream?saved=${savedView.id}`);
 
@@ -135,6 +143,7 @@ describe('deleting the open saved view', () => {
 
         // Assert
         await vi.waitFor(() => expect(JSON.parse(screen.getByLabelText('Query parameters').textContent ?? '')).toEqual({ filter: null, saved: null }));
+        expect(screen.getByLabelText('Query parameters history')).toHaveTextContent(expectedHistory);
         expect(shallowRouting.goto).not.toHaveBeenCalled();
         expect(screen.getByLabelText('Open view')).toHaveTextContent('None');
         expect(screen.getByLabelText('Panels')).toHaveTextContent('Chart, stats');

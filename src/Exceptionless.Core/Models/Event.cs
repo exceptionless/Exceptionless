@@ -169,6 +169,7 @@ public partial class Event : IData, IJsonOnDeserialized
             {
                 hashCode = (hashCode * 397) ^ Environment.GetHashCode();
             }
+
             return hashCode;
         }
     }
