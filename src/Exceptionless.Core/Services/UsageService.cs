@@ -376,7 +376,7 @@ public class UsageService : IAssistantUsageRecorder
     {
         var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
 
-        await _cache.RemoveAsync($"usage:limits:{modified.Id}");
+        await _cache.RemoveAsync(GetLimitCacheKey(modified.Id));
 
         int modifiedMaxEvents = modified.GetMaxEventsPerMonthWithBonus(_timeProvider);
         int originalMaxEvents = original.GetMaxEventsPerMonthWithBonus(_timeProvider);
@@ -430,7 +430,7 @@ public class UsageService : IAssistantUsageRecorder
     {
         // maybe use an in memory cache for this
         int maxEventsPerMonth = 0;
-        var maxEventsPerMonthCache = await _cache.GetAsync<int>($"usage:limits:{context.OrganizationId}");
+        var maxEventsPerMonthCache = await _cache.GetAsync<int>(GetLimitCacheKey(context.OrganizationId));
         if (maxEventsPerMonthCache.HasValue)
         {
             maxEventsPerMonth = maxEventsPerMonthCache.Value;
@@ -443,7 +443,7 @@ public class UsageService : IAssistantUsageRecorder
             if (context.Organization is not null)
             {
                 maxEventsPerMonth = context.Organization.GetMaxEventsPerMonthWithBonus(_timeProvider);
-                await _cache.SetAsync($"usage:limits:{context.OrganizationId}", maxEventsPerMonth, TimeSpan.FromDays(1));
+                await _cache.SetAsync(GetLimitCacheKey(context.OrganizationId), maxEventsPerMonth, TimeSpan.FromDays(1));
             }
         }
 
@@ -532,30 +532,39 @@ public class UsageService : IAssistantUsageRecorder
     public async Task<int> GetEventsLeftAsync(string organizationId)
     {
         var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
+        var previousBucketUtc = utcNow.Subtract(_bucketSize);
 
-        (string OrganizationId, Organization? Organization) context = (OrganizationId: organizationId, Organization: null);
-        int maxEventsPerMonth = await GetMaxEventsPerMonthAsync(context);
+        // This runs for every event post, so read everything with one request.
+        string limitCacheKey = GetLimitCacheKey(organizationId);
+        string totalCacheKey = GetTotalCacheKey(utcNow, organizationId);
+        string bucketTotalCacheKey = GetBucketTotalCacheKey(utcNow, organizationId);
+        string previousBucketTotalCacheKey = GetBucketTotalCacheKey(previousBucketUtc, organizationId);
+        var cachedValues = await _cache.GetAllAsync<int>([limitCacheKey, totalCacheKey, bucketTotalCacheKey, previousBucketTotalCacheKey]);
+
+        var maxEventsPerMonthCache = cachedValues[limitCacheKey];
+        int maxEventsPerMonth = maxEventsPerMonthCache.HasValue ? maxEventsPerMonthCache.Value : await GetMaxEventsPerMonthAsync(organizationId);
 
         // check for unlimited (-1) events
         if (maxEventsPerMonth < 0)
             return Int32.MaxValue;
 
         int currentTotal;
-        var currentTotalCache = await _cache.GetAsync<int>(GetTotalCacheKey(utcNow, organizationId));
+        var currentTotalCache = cachedValues[totalCacheKey];
         if (currentTotalCache.HasValue)
         {
             currentTotal = currentTotalCache.Value;
         }
         else
         {
-            if (context.Organization is null)
-                context.Organization = await _organizationRepository.GetByIdAsync(organizationId, o => o.Cache());
-
-            if (context.Organization is null)
+            var organization = await _organizationRepository.GetByIdAsync(organizationId, o => o.Cache());
+            if (organization is null)
                 throw new UsageServiceException($"Organization '{organizationId}' not found.");
 
-            currentTotal = context.Organization.GetCurrentUsage(_timeProvider).Total;
-            await _cache.SetAsync(GetTotalCacheKey(utcNow, organizationId), currentTotal, TimeSpan.FromHours(8));
+            currentTotal = organization.GetCurrentUsage(_timeProvider).Total;
+            await _cache.SetAsync(totalCacheKey, currentTotal, TimeSpan.FromHours(8));
+
+            // A save that finished after the first read has moved its counters into this total, so read the counters again to not count them twice.
+            cachedValues = await _cache.GetAllAsync<int>([bucketTotalCacheKey, previousBucketTotalCacheKey]);
         }
 
         // if already over limit, return
@@ -563,18 +572,14 @@ public class UsageService : IAssistantUsageRecorder
             return 0;
 
         // get current bucket counter and add it to total
-        var bucketTotal = await _cache.GetAsync<int>(GetBucketTotalCacheKey(utcNow, organizationId));
+        var bucketTotal = cachedValues[bucketTotalCacheKey];
         if (bucketTotal.HasValue)
             currentTotal += bucketTotal.Value;
 
         // get previous bucket counter and add it to total since it might not be saved yet, unless it belongs to the previous month
-        var previousBucketUtc = utcNow.Subtract(_bucketSize);
-        if (previousBucketUtc.IsAfterOrEqual(utcNow.StartOfMonth()))
-        {
-            var previousBucketTotal = await _cache.GetAsync<int>(GetBucketTotalCacheKey(previousBucketUtc, organizationId));
-            if (previousBucketTotal.HasValue)
-                currentTotal += previousBucketTotal.Value;
-        }
+        var previousBucketTotal = cachedValues[previousBucketTotalCacheKey];
+        if (previousBucketTotal.HasValue && previousBucketUtc.IsAfterOrEqual(utcNow.StartOfMonth()))
+            currentTotal += previousBucketTotal.Value;
 
         // check to see if adding this bucket puts the org over the limit
         if (currentTotal >= maxEventsPerMonth)
@@ -582,7 +587,7 @@ public class UsageService : IAssistantUsageRecorder
 
         // get a bucket level limit to help spread the events out more evenly (allows bursting)
         int bucketLimit = GetBucketEventLimit(maxEventsPerMonth);
-        int eventsLeftInBucket = bucketLimit - (bucketTotal?.Value ?? 0);
+        int eventsLeftInBucket = bucketLimit - (bucketTotal.HasValue ? bucketTotal.Value : 0);
 
         return Math.Max(eventsLeftInBucket, 0);
     }
@@ -594,11 +599,14 @@ public class UsageService : IAssistantUsageRecorder
 
         var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
 
-        long bucketTotal = await _cache.IncrementAsync(GetBucketTotalCacheKey(utcNow, organizationId), eventCount, TimeSpan.FromHours(8));
-        await _cache.IncrementAsync(GetBucketTotalCacheKey(utcNow, organizationId, projectId), eventCount, TimeSpan.FromHours(8));
-
-        await _cache.ListAddAsync(GetOrganizationSetKey(utcNow), organizationId, TimeSpan.FromHours(8));
-        await _cache.ListAddAsync(GetProjectSetKey(utcNow), projectId, TimeSpan.FromHours(8));
+        var bucketTotalTask = _cache.IncrementAsync(GetBucketTotalCacheKey(utcNow, organizationId), eventCount, TimeSpan.FromHours(8));
+        await Task.WhenAll(
+            bucketTotalTask,
+            _cache.IncrementAsync(GetBucketTotalCacheKey(utcNow, organizationId, projectId), eventCount, TimeSpan.FromHours(8)),
+            _cache.ListAddAsync(GetOrganizationSetKey(utcNow), organizationId, TimeSpan.FromHours(8)),
+            _cache.ListAddAsync(GetProjectSetKey(utcNow), projectId, TimeSpan.FromHours(8))
+        );
+        long bucketTotal = bucketTotalTask.Result;
 
         int maxEventsPerMonth = await GetMaxEventsPerMonthAsync(organizationId);
         int bucketLimit = GetBucketEventLimit(maxEventsPerMonth);
@@ -639,14 +647,12 @@ public class UsageService : IAssistantUsageRecorder
 
         var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
 
-        await _cache.IncrementAsync(GetBucketBlockedCacheKey(utcNow, organizationId), eventCount, TimeSpan.FromHours(8));
-        await _cache.ListAddAsync(GetOrganizationSetKey(utcNow), organizationId, TimeSpan.FromHours(8));
-
-        if (!String.IsNullOrEmpty(projectId))
-        {
-            await _cache.IncrementAsync(GetBucketBlockedCacheKey(utcNow, organizationId, projectId), eventCount, TimeSpan.FromHours(8));
-            await _cache.ListAddAsync(GetProjectSetKey(utcNow), projectId, TimeSpan.FromHours(8));
-        }
+        await Task.WhenAll(
+            _cache.IncrementAsync(GetBucketBlockedCacheKey(utcNow, organizationId), eventCount, TimeSpan.FromHours(8)),
+            _cache.ListAddAsync(GetOrganizationSetKey(utcNow), organizationId, TimeSpan.FromHours(8)),
+            !String.IsNullOrEmpty(projectId) ? _cache.IncrementAsync(GetBucketBlockedCacheKey(utcNow, organizationId, projectId), eventCount, TimeSpan.FromHours(8)) : Task.CompletedTask,
+            !String.IsNullOrEmpty(projectId) ? _cache.ListAddAsync(GetProjectSetKey(utcNow), projectId, TimeSpan.FromHours(8)) : Task.CompletedTask
+        );
 
         AppDiagnostics.EventsBlocked.Add(eventCount);
     }
@@ -660,11 +666,12 @@ public class UsageService : IAssistantUsageRecorder
 
         var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
 
-        await _cache.IncrementAsync(GetBucketDiscardedCacheKey(utcNow, organizationId), eventCount, TimeSpan.FromHours(8));
-        await _cache.IncrementAsync(GetBucketDiscardedCacheKey(utcNow, organizationId, projectId), eventCount, TimeSpan.FromHours(8));
-
-        await _cache.ListAddAsync(GetOrganizationSetKey(utcNow), organizationId, TimeSpan.FromHours(8));
-        await _cache.ListAddAsync(GetProjectSetKey(utcNow), projectId, TimeSpan.FromHours(8));
+        await Task.WhenAll(
+            _cache.IncrementAsync(GetBucketDiscardedCacheKey(utcNow, organizationId), eventCount, TimeSpan.FromHours(8)),
+            _cache.IncrementAsync(GetBucketDiscardedCacheKey(utcNow, organizationId, projectId), eventCount, TimeSpan.FromHours(8)),
+            _cache.ListAddAsync(GetOrganizationSetKey(utcNow), organizationId, TimeSpan.FromHours(8)),
+            _cache.ListAddAsync(GetProjectSetKey(utcNow), projectId, TimeSpan.FromHours(8))
+        );
 
         AppDiagnostics.EventsDiscarded.Add(eventCount);
     }
@@ -673,14 +680,12 @@ public class UsageService : IAssistantUsageRecorder
     {
         var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
 
-        await _cache.IncrementAsync(GetBucketTooBigCacheKey(utcNow, organizationId), 1, TimeSpan.FromHours(8));
-        await _cache.ListAddAsync(GetOrganizationSetKey(utcNow), organizationId, TimeSpan.FromHours(8));
-
-        if (!String.IsNullOrEmpty(projectId))
-        {
-            await _cache.IncrementAsync(GetBucketTooBigCacheKey(utcNow, organizationId, projectId), 1, TimeSpan.FromHours(8));
-            await _cache.ListAddAsync(GetProjectSetKey(utcNow), projectId, TimeSpan.FromHours(8));
-        }
+        await Task.WhenAll(
+            _cache.IncrementAsync(GetBucketTooBigCacheKey(utcNow, organizationId), 1, TimeSpan.FromHours(8)),
+            _cache.ListAddAsync(GetOrganizationSetKey(utcNow), organizationId, TimeSpan.FromHours(8)),
+            !String.IsNullOrEmpty(projectId) ? _cache.IncrementAsync(GetBucketTooBigCacheKey(utcNow, organizationId, projectId), 1, TimeSpan.FromHours(8)) : Task.CompletedTask,
+            !String.IsNullOrEmpty(projectId) ? _cache.ListAddAsync(GetProjectSetKey(utcNow), projectId, TimeSpan.FromHours(8)) : Task.CompletedTask
+        );
 
         AppDiagnostics.PostTooBig.Add(1);
     }
@@ -790,6 +795,11 @@ public class UsageService : IAssistantUsageRecorder
 
         // allow boosting to 10x the max / bucket if the events were divided evenly
         return (int)Math.Ceiling((maxEventsPerMonth / bucketsLeftInMonth) * 10);
+    }
+
+    private static string GetLimitCacheKey(string organizationId)
+    {
+        return $"usage:limits:{organizationId}";
     }
 
     private string GetTotalCacheKey(DateTime utcTime, string organizationId, string? projectId = null)
