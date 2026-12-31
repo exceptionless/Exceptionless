@@ -163,10 +163,10 @@ public class UsageService : IAssistantUsageRecorder
                     {
                         var usage = organization.GetUsage(bucketUtc, _timeProvider);
                         // The plan or bonus may have changed since a finished month ended, so keep the limit recorded for it.
-                        if (bucketUtc.StartOfMonth() == utcNow.StartOfMonth())
-                            usage.Limit = organization.GetMaxEventsPerMonthWithBonus(_timeProvider);
-                        else
+                        if (bucketUtc.IsBefore(utcNow.StartOfMonth()))
                             organization.RemoveEndedBonusFromNewestUsage(_timeProvider);
+                        else
+                            usage.Limit = organization.GetMaxEventsPerMonthWithBonus(_timeProvider);
 
                         usage.Total += bucketTotal?.Value ?? 0;
                         usage.Blocked += bucketBlocked?.Value ?? 0;
@@ -335,7 +335,7 @@ public class UsageService : IAssistantUsageRecorder
                         project.LastEventDateUtc = _timeProvider.GetUtcNow().UtcDateTime;
 
                     var usage = project.GetUsage(bucketUtc);
-                    if (bucketUtc.StartOfMonth() == utcNow.StartOfMonth())
+                    if (bucketUtc.IsAfterOrEqual(utcNow.StartOfMonth()))
                     {
                         usage.Limit = await GetMaxEventsPerMonthAsync((project.OrganizationId, null));
                     }
