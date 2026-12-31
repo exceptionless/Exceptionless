@@ -660,7 +660,7 @@ public sealed class UsageServiceTests : IntegrationTestsBase
         Assert.NotNull(project);
         foreach (var usage in new[] { organization.Usage, project.Usage })
         {
-            var mayUsage = Assert.Single(usage, u => u.Date == mayUtc);
+            var mayUsage = Assert.Single(usage, u => u.Date.Equals(mayUtc));
             Assert.Equal((_plans.SmallPlan.MaxEventsPerMonth, 1), (mayUsage.Limit, mayUsage.Total));
         }
     }
@@ -688,7 +688,7 @@ public sealed class UsageServiceTests : IntegrationTestsBase
         // Assert
         project = await _projectRepository.GetByIdAsync(project.Id);
         Assert.NotNull(project);
-        var mayUsage = Assert.Single(project.Usage, u => u.Date == mayUtc);
+        var mayUsage = Assert.Single(project.Usage, u => u.Date.Equals(mayUtc));
         Assert.Equal((15_000, 11), (mayUsage.Limit, mayUsage.Total));
     }
 
@@ -1412,6 +1412,21 @@ public sealed class UsageServiceTests : IntegrationTestsBase
         var savedOrganization = await _organizationRepository.GetByIdAsync(organization.Id);
         Assert.Empty(savedOrganization!.Usage);
         Assert.Empty(savedOrganization.AssistantUsage);
+    }
+
+    [Fact]
+    public async Task IncrementAsync_WithoutProject_CountsOrganizationOnce()
+    {
+        // Arrange
+        var (organization, _) = await AddOrganizationAndProjectAsync();
+
+        // Act
+        await _usageService.IncrementBlockedAsync(organization.Id, null, 2);
+        await _usageService.IncrementTooBigAsync(organization.Id, null);
+
+        // Assert
+        var usage = await _usageService.GetUsageAsync(organization.Id);
+        Assert.Equal((2, 1), (usage.CurrentUsage.Blocked, usage.CurrentUsage.TooBig));
     }
 
     [Fact]

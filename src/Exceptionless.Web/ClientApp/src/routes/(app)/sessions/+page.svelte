@@ -794,7 +794,7 @@
         getSharedTableOptions<EventSummaryModel<SummaryTemplateKeys>>({
             columnPersistenceKey: 'sessions-column-visibility',
             get columns() {
-                return getSessionColumns();
+                return getSessionColumns(savedViewsState.columnFormats);
             },
             defaultColumnVisibility: defaultSessionColumnVisibility,
             enableColumnResizing: true,
@@ -967,6 +967,8 @@
                     onSavedViewUpdated={savedViewsState.handleSavedViewUpdated}
                     savedViews={savedViewsState.savedViews}
                     setAutoFillColumnId={savedViewsState.setAutoFillColumnId}
+                    columnFormats={savedViewsState.columnFormats}
+                    setColumnFormats={savedViewsState.setColumnFormats}
                     setWrappedColumnIds={savedViewsState.setWrappedColumnIds}
                     {showChart}
                     {showStats}
