@@ -236,6 +236,7 @@ public class Bootstrapper
                 UseCookies = false,
                 ActivityHeadersPropagator = WebHookDelivery.ContextPropagator
             });
+        services.AddSingleton<WebHookTestService>();
         services.AddSingleton<OAuthService>();
         services.AddSingleton<UsageService>();
         services.AddSingleton<EventDeletionService>();

@@ -9,6 +9,7 @@ using Exceptionless.Core.Utility;
 using Exceptionless.Tests.Extensions;
 using Exceptionless.Web.Models;
 using FluentRest;
+using Foundatio.Caching;
 using Foundatio.Repositories;
 using Foundatio.Xunit;
 using Microsoft.AspNetCore.Mvc;
@@ -542,6 +543,90 @@ public sealed class WebHookEndpointTests : IntegrationTestsBase
         var persistedHook = await _webHookRepository.GetByIdAsync(webHook.Id);
         Assert.NotNull(persistedHook);
         Assert.Equal(3, persistedHook.EventTypes.Length);
+    }
+
+    [Theory]
+    [InlineData(SampleDataService.TEST_ORG_ID, SampleDataService.TEST_PROJECT_ID, HttpStatusCode.NotFound)]
+    [InlineData(SampleDataService.FREE_ORG_ID, SampleDataService.FREE_PROJECT_ID, HttpStatusCode.UpgradeRequired)]
+    public async Task SendTestAsync_FreeOrganizationUser_RequiresAccessAndPremiumPlan(string organizationId, string projectId, HttpStatusCode expectedStatusCode)
+    {
+        // Arrange
+        var webHook = await _webHookRepository.AddAsync(new WebHook
+        {
+            OrganizationId = organizationId,
+            ProjectId = projectId,
+            Url = "https://localhost/test",
+            EventTypes = [WebHook.KnownEventTypes.NewError],
+            Version = WebHook.KnownVersions.Version2
+        }, o => o.ImmediateConsistency());
+
+        // Act
+        using var response = await SendRequestAsync(r => r
+            .Post()
+            .AsFreeOrganizationUser()
+            .AppendPaths("webhooks", webHook.Id, "test")
+            .ExpectedStatus(expectedStatusCode)
+        );
+
+        // Assert
+        Assert.Equal(expectedStatusCode, response.StatusCode);
+    }
+
+    [Theory]
+    [InlineData(null, true, "Only web hooks that belong to a project can be tested.")]
+    [InlineData(SampleDataService.TEST_PROJECT_ID, false, "This web hook is disabled. To turn it back on, delete it and add it again.")]
+    public async Task SendTestAsync_WebHookThatCannotBeTested_ReturnsBadRequest(string? projectId, bool isEnabled, string expectedMessage)
+    {
+        // Arrange
+        var webHook = await _webHookRepository.AddAsync(new WebHook
+        {
+            OrganizationId = SampleDataService.TEST_ORG_ID,
+            ProjectId = projectId!,
+            Url = "http://localhost:1/test",
+            EventTypes = [WebHook.KnownEventTypes.NewError],
+            IsEnabled = isEnabled,
+            Version = WebHook.KnownVersions.Version2
+        }, o => o.ImmediateConsistency());
+
+        // Act
+        var problemDetails = await SendRequestAsAsync<ProblemDetails>(r => r
+            .Post()
+            .AsTestOrganizationUser()
+            .AppendPaths("webhooks", webHook.Id, "test")
+            .StatusCodeShouldBeBadRequest()
+        );
+
+        // Assert
+        Assert.NotNull(problemDetails);
+        Assert.Equal(expectedMessage, problemDetails.Title);
+    }
+
+    [Fact]
+    public async Task SendTestAsync_UnreachableUrl_ReturnsOkWithoutCountingFailure()
+    {
+        // Arrange
+        var webHook = await _webHookRepository.AddAsync(new WebHook
+        {
+            OrganizationId = SampleDataService.TEST_ORG_ID,
+            ProjectId = SampleDataService.TEST_PROJECT_ID,
+            Url = "http://localhost:1/test",
+            EventTypes = [WebHook.KnownEventTypes.NewError],
+            Version = WebHook.KnownVersions.Version2
+        }, o => o.ImmediateConsistency());
+
+        // Act
+        var result = await SendRequestAsAsync<WebHookTestResult>(r => r
+            .Post()
+            .AsTestOrganizationUser()
+            .AppendPaths("webhooks", webHook.Id, "test")
+            .StatusCodeShouldBeOk()
+        );
+
+        // Assert
+        Assert.NotNull(result);
+        Assert.Null(result.StatusCode);
+        var cache = GetService<ICacheClient>();
+        Assert.False(await cache.ExistsAsync($"Project:{webHook.ProjectId}:webhook:{webHook.Id}:errors"));
     }
 
     [Fact]

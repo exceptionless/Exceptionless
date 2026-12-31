@@ -86,6 +86,29 @@ public static class WebHookEndpoints
             }
         });
 
+        group.MapPost("webhooks/{id:objectid}/test", async (string id, IMediator mediator, IMediatorResultMapper<HttpIResult> resultMapper)
+            => (await mediator.InvokeAsync<Result<WebHookTestResult>>(new WebHookMessages.SendTestWebHook(id))).ToHttpResult(resultMapper))
+        .RequireAuthorization(AuthorizationRoles.UserPolicy)
+        .Produces<WebHookTestResult>()
+        .ProducesProblem(StatusCodes.Status400BadRequest)
+        .ProducesProblem(StatusCodes.Status404NotFound)
+        .ProducesProblem(StatusCodes.Status426UpgradeRequired)
+        .WithSummary("Send test")
+        .WithMetadata(new EndpointDocumentation
+        {
+            ParameterDescriptions = new()
+            {
+                ["id"] = "The identifier of the web hook.",
+            },
+            ResponseDescriptions = new()
+            {
+                ["200"] = "The test was sent. The status code is null if the endpoint did not respond.",
+                ["400"] = "The web hook is disabled, does not belong to a project, or never sends a payload for its URL and event types.",
+                ["404"] = "The web hook could not be found.",
+                ["426"] = "The organization's plan does not include web hooks.",
+            }
+        });
+
         group.MapDelete("webhooks/{ids:objectids}", async (string ids, IMediator mediator, IMediatorResultMapper<HttpIResult> resultMapper)
             => (await mediator.InvokeAsync<Result<ModelActionResults>>(new WebHookMessages.DeleteWebHooks(ids.FromDelimitedString()))).ToHttpResult(resultMapper))
         .RequireAuthorization(AuthorizationRoles.UserPolicy)

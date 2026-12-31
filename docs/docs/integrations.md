@@ -16,6 +16,7 @@ sources:
   - src/Exceptionless.Core/Pipeline/070_QueueNotificationAction.cs
   - src/Exceptionless.Core/Jobs/WebHooksJob.cs
   - src/Exceptionless.Core/Services/WebHookDelivery.cs
+  - src/Exceptionless.Core/Services/WebHookTestService.cs
   - src/Exceptionless.Core/Serialization/JsonSerializerOptionsExtensions.cs
   - src/Exceptionless.Web/Api/Handlers/WebHookHandler.cs
   - src/Exceptionless.Web/Api/Handlers/StackHandler.cs
@@ -62,7 +63,11 @@ feed your own tools.
 
 ![Add New Webhook dialog with a URL and event types selected](/assets/img/docs/integrations-add-webhook-light.webp)
 
-To remove a webhook, open its menu (**...**) in the list and click **Delete**.
+To check that your endpoint works, open the webhook's menu (**...**) in the list and click **Send Test**. Exceptionless
+sends a made-up payload to the URL and shows the status code your endpoint responded with. The links and IDs in it don't
+exist, and a failed test never disables the webhook.
+
+To remove a webhook, open the same menu and click **Delete**.
 
 ### Event types
 
@@ -95,7 +100,8 @@ the **Integrations** tab. See [Stacks](/docs/managing-stacks/).
 - After more than 10 failed deliveries in a row, Exceptionless tries at most once every 15 minutes and skips the calls
   in between. If deliveries keep failing for more than two days, it disables the webhook.
 
-A disabled webhook stays in the list but isn't called. To turn it back on, delete it and add it again.
+A disabled webhook stays in the list but isn't called, and you can't send a test to it. To turn it back on, delete it and
+add it again.
 
 ### Event payload
 

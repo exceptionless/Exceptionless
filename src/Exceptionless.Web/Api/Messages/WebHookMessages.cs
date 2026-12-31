@@ -10,3 +10,4 @@ public record DeleteWebHooks(string[] Ids);
 public record SubscribeWebHook(JsonDocument Data, int ApiVersion);
 public record UnsubscribeWebHook(JsonDocument Data);
 public record TestWebHook;
+public record SendTestWebHook(string Id);

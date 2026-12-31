@@ -89,18 +89,7 @@ public class WebHooksJob : QueueJobBase<WebHookNotification>
                 using var timeoutCancellationTokenSource = new CancellationTokenSource(TimeSpan.FromSeconds(5));
                 using var postCancellationTokenSource = CancellationTokenSource.CreateLinkedTokenSource(context.CancellationToken, timeoutCancellationTokenSource.Token);
 
-                var jsonOptions = body.Data switch
-                {
-                    VersionOnePlugin.VersionOneWebHookEvent or VersionOnePlugin.VersionOneWebHookStack => _versionOneJsonOptions,
-                    _ => _jsonOptions
-                };
-
-                using var request = new HttpRequestMessage(HttpMethod.Post, body.Url)
-                {
-                    Content = JsonContent.Create(body.Data, options: jsonOptions)
-                };
-                // Mark this request so shared HTTP instrumentation redacts webhook URLs only.
-                request.Options.Set(WebHookDelivery.DeliveryRequest, true);
+                using var request = WebHookDelivery.CreateRequest(body.Url, body.Data, _jsonOptions, _versionOneJsonOptions);
                 using var client = _httpClientFactory.CreateClient(WebHookDelivery.HttpClientName);
                 response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, postCancellationTokenSource.Token);
                 if (!response.IsSuccessStatusCode)

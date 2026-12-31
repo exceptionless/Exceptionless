@@ -1398,6 +1398,11 @@ export const WebHookSchema = object({
 });
 export type WebHookFormData = Infer<typeof WebHookSchema>;
 
+export const WebHookTestResultSchema = object({
+  status_code: int32().nullable().optional(),
+});
+export type WebHookTestResultFormData = Infer<typeof WebHookTestResultSchema>;
+
 export const WorkInProgressResultSchema = object({
   workers: array(string()),
 });

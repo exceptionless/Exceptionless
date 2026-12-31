@@ -1,7 +1,7 @@
 import { type FetchClientResponse, type ProblemDetails, useFetchClient } from '@foundatiofx/fetchclient';
 import { createMutation, createQuery, QueryClient, useQueryClient } from '@tanstack/svelte-query';
 
-import type { NewWebhook, Webhook } from '#features/webhooks/models.ts';
+import type { NewWebhook, Webhook, WebhookTestResult } from '#features/webhooks/models.ts';
 import type { WebSocketMessageValue } from '#features/websockets/models.ts';
 
 import { accessToken } from '#features/auth/index.svelte.ts';
@@ -39,6 +39,7 @@ export const queryKeys = {
     ids: (ids: string[] | undefined) => [...queryKeys.type, ...(ids ?? [])] as const,
     postWebhook: () => [...queryKeys.type, 'post'] as const,
     project: (id: string | undefined) => [...queryKeys.type, 'project', id] as const,
+    testWebhook: (id: string | undefined) => [...queryKeys.id(id), 'test'] as const,
     type: ['Webhook'] as const
 };
 
@@ -57,6 +58,12 @@ export interface GetProjectWebhooksRequest {
     params: GetProjectWebhooksParams;
     route: {
         projectId: string | undefined;
+    };
+}
+
+export interface TestWebhookRequest {
+    route: {
+        id: string | undefined;
     };
 }
 
@@ -140,5 +147,17 @@ export function postWebhook() {
             });
             queryClient.setQueryData(queryKeys.id(webhook.id), webhook);
         }
+    }));
+}
+
+export function testWebhook(request: TestWebhookRequest) {
+    return createMutation<WebhookTestResult, ProblemDetails, void>(() => ({
+        enabled: () => !!accessToken.current && !!request.route.id,
+        mutationFn: async () => {
+            const client = useFetchClient();
+            const response = await client.postJSON<WebhookTestResult>(`webhooks/${request.route.id}/test`);
+            return response.data!;
+        },
+        mutationKey: queryKeys.testWebhook(request.route.id)
     }));
 }

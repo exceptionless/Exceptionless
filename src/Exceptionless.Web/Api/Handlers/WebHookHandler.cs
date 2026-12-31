@@ -3,6 +3,7 @@ using Exceptionless.Core.Billing;
 using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Repositories;
+using Exceptionless.Core.Services;
 using Exceptionless.Web.Api.Infrastructure;
 using Exceptionless.Web.Api.Messages;
 using Exceptionless.Web.Api.Results;
@@ -16,7 +17,9 @@ namespace Exceptionless.Web.Api.Handlers;
 
 public class WebHookHandler(
     IWebHookRepository repository,
+    IOrganizationRepository organizationRepository,
     IProjectRepository projectRepository,
+    WebHookTestService webHookTestService,
     BillingManager billingManager,
     ApiMapper mapper,
     LinkGenerator linkGenerator,
@@ -150,6 +153,33 @@ public class WebHookHandler(
             new { id = 1, Message = "Test message 1." },
             new { id = 2, Message = "Test message 2." }
         };
+    }
+
+    public async Task<Result<WebHookTestResult>> Handle(SendTestWebHook message)
+    {
+        var webHook = await GetModelAsync(message.Id);
+        if (webHook is null)
+            return Result.NotFound("Web hook not found.");
+
+        if (String.IsNullOrEmpty(webHook.ProjectId))
+            return Result.BadRequest("Only web hooks that belong to a project can be tested.");
+
+        var project = await GetProjectAsync(webHook.ProjectId);
+        if (project is null)
+            return Result.NotFound("Project not found.");
+
+        var organization = await organizationRepository.GetByIdAsync(project.OrganizationId, o => o.Cache());
+        if (organization is null)
+            return Result.NotFound("Organization not found.");
+
+        if (!organization.HasPremiumFeatures)
+            return Result.Invalid(ValidationError.Create(ApiValidationErrorIdentifiers.PlanLimit, "Please upgrade your plan to send web hooks."));
+
+        if (!webHook.IsEnabled)
+            return Result.BadRequest("This web hook is disabled. To turn it back on, delete it and add it again.");
+
+        var result = await webHookTestService.SendAsync(webHook, organization, project, HttpContext.RequestAborted);
+        return result is null ? Result.BadRequest("Slack web hooks do not support the promoted event type.") : result;
     }
 
     private async Task<Result<Exceptionless.Core.Models.WebHook>> PostImplAsync(NewWebHook value)
