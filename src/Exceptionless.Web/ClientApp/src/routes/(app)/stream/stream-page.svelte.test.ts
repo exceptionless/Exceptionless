@@ -324,6 +324,20 @@ describe('Stream page', () => {
         expect(rows()).toContain('event-3');
     });
 
+    it('stops loading once events stop arriving', async () => {
+        // Arrange
+        await renderPage();
+        await notify(ChangeType.Added, 3);
+        await settle(NOTIFICATION_DELAY);
+        requests = [];
+
+        // Act
+        await settle(3 * NOTIFICATION_DELAY);
+
+        // Assert
+        expect(requests).toEqual([]);
+    });
+
     it('keeps the same rows while paused', async () => {
         // Arrange
         await renderPage();
