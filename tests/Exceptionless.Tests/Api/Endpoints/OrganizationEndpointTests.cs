@@ -3008,12 +3008,12 @@ public sealed class OrganizationEndpointTests : IntegrationTestsBase
     public async Task PatchAsync_BudgetAlertThresholds_ChangesThemOnlyWhenGivenAList()
     {
         // Arrange
-        var set = await PatchAsync("""{"budget_alert_thresholds":[80,50,80]}""");
+        var set = await PatchAsync(/* language=json */ """{"budget_alert_thresholds":[80,50,80]}""");
 
         // Act
-        var renamed = await PatchAsync("""{"name":"Renamed Organization"}""");
-        var setToNull = await PatchAsync("""{"budget_alert_thresholds":null}""");
-        var cleared = await PatchAsync("""{"budget_alert_thresholds":[]}""");
+        var renamed = await PatchAsync(/* language=json */ """{"name":"Renamed Organization"}""");
+        var setToNull = await PatchAsync(/* language=json */ """{"budget_alert_thresholds":null}""");
+        var cleared = await PatchAsync(/* language=json */ """{"budget_alert_thresholds":[]}""");
 
         // Assert
         Assert.Equal([50, 80], set?.BudgetAlertThresholds);
