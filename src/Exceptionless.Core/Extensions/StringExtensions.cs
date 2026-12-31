@@ -175,6 +175,7 @@ public static class StringExtensions
                 Buffer.BlockCopy(saltBytes, 0, keyBytes, i, len);
                 i += len;
             }
+
             hashStrategy.Key = keyBytes;
         }
 
@@ -421,6 +422,7 @@ public static class StringExtensions
                 break;
             }
         }
+
         return num;
     }
 
@@ -1186,6 +1188,7 @@ public static class StringExtensions
                 str = Convert.ToChar(8204).ToString();
                 break;
         }
+
         return str;
     }
 }
