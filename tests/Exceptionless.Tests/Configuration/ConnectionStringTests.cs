@@ -159,13 +159,17 @@ public class ConnectionStringTests(ITestOutputHelper output) : TestWithLoggingBa
     private ServiceProvider CreateServiceProvider(Dictionary<string, string?> settings)
     {
         settings["BaseURL"] = "http://localhost";
-        var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
+        return CreateServiceProvider(new ConfigurationBuilder().AddInMemoryCollection(settings).Build(), Log);
+    }
+
+    internal static ServiceProvider CreateServiceProvider(IConfiguration configuration, ILoggerFactory loggerFactory)
+    {
         var options = AppOptions.ReadFromConfiguration(configuration);
 
         var services = new ServiceCollection();
-        services.AddSingleton<ILoggerFactory>(Log);
+        services.AddSingleton<ILoggerFactory>(loggerFactory);
         services.AddSingleton(typeof(ILogger<>), typeof(Logger<>));
-        services.AddSingleton<IConfiguration>(configuration);
+        services.AddSingleton(configuration);
         services.AddAppOptions(options);
         Core.Bootstrapper.RegisterServices(services, options);
         Insulation.Bootstrapper.RegisterServices(services, options, runMaintenanceTasks: false);

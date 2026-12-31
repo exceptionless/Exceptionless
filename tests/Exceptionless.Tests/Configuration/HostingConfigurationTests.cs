@@ -1,7 +1,6 @@
 using System.Net;
 using Exceptionless.Core;
 using Exceptionless.Core.Configuration;
-using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Queues.Models;
 using Foundatio.Caching;
 using Foundatio.Messaging;
@@ -230,17 +229,7 @@ public class HostingConfigurationTests(ITestOutputHelper output) : TestWithLoggi
     {
         var offline = environment.ToDictionary(v => v.Key, v => v.Value.Replace(RedisHost, OfflineRedis).Replace(RedisWithoutPort, $"{OfflineRedis},abortConnect=false")
             .Replace("/app/storage", Path.Combine(AppContext.BaseDirectory, "storage")));
-        var configuration = CreateConfiguration(offline);
-        var options = AppOptions.ReadFromConfiguration(configuration);
-
-        var services = new ServiceCollection();
-        services.AddSingleton<ILoggerFactory>(Log);
-        services.AddSingleton(typeof(ILogger<>), typeof(Logger<>));
-        services.AddSingleton<IConfiguration>(configuration);
-        services.AddAppOptions(options);
-        Core.Bootstrapper.RegisterServices(services, options);
-        Insulation.Bootstrapper.RegisterServices(services, options, runMaintenanceTasks: false);
-        return services.BuildServiceProvider();
+        return ConnectionStringTests.CreateServiceProvider(CreateConfiguration(offline), Log);
     }
 
     private static IConfiguration CreateConfiguration(IReadOnlyDictionary<string, string> environment)
