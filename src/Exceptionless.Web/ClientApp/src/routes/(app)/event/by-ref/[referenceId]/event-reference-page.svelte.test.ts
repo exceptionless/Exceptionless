@@ -57,7 +57,7 @@ it('opens the event when only one has the reference ID', async () => {
     // Assert
     await vi.waitFor(() => expect(mocks.goto).toHaveBeenCalledExactlyOnceWith('/event/only-event', { replace: true }));
     expect(mocks.getJSON).toHaveBeenCalledExactlyOnceWith('events/by-ref/reference-id', {
-        params: { limit: 20, mode: 'summary', page: 1 }
+        params: { limit: 20, mode: 'summary' }
     });
 });
 
@@ -83,7 +83,7 @@ it('lists the events when several have the reference ID', async () => {
     // Assert
     await screen.findByText('Found 2 events for this reference.');
     expect(screen.getAllByRole('link', { name: 'Open Event' }).map((link) => link.getAttribute('href'))).toEqual(['/event/first-event', '/event/second-event']);
-    expect(getLinkQuery('View In Events')).toEqual({ filter: 'reference:reference-id', limit: '20' });
+    expect(getLinkQuery('View In Events')).toEqual({ filter: 'reference:"reference-id"', limit: '20', time: 'all' });
     expect(mocks.goto).not.toHaveBeenCalled();
 });
 
@@ -96,7 +96,7 @@ it('offers an event search when nothing has the reference ID', async () => {
 
     // Assert
     await screen.findByText('No events were found for this reference.');
-    expect(getLinkQuery('Search Events')).toEqual({ filter: 'reference:reference-id', limit: '20' });
+    expect(getLinkQuery('Search Events')).toEqual({ filter: 'reference:"reference-id"', limit: '20', time: 'all' });
     expect(mocks.goto).not.toHaveBeenCalled();
 });
 
@@ -109,6 +109,27 @@ it('shows an error when the events cannot be loaded', async () => {
 
     // Assert
     await screen.findByText('Unable to load events for this reference.');
+});
+
+it.each([
+    { shown: 'events', total: 1 },
+    { shown: 'the latest 1 of 21 events', total: 21 }
+])('lists $shown that name the ID as their parent when no event has it', async ({ shown, total }) => {
+    // Arrange
+    mocks.getJSON.mockResolvedValueOnce({ data: [], meta: {} }).mockResolvedValueOnce({ data: [{ id: 'child-event' }], meta: { total } });
+
+    // Act
+    render(EventReferencePage);
+
+    // Assert
+    await screen.findByText(`No event has this reference ID. Showing ${shown} that name it as their parent.`);
+    expect(mocks.getJSON).toHaveBeenLastCalledWith('events', {
+        params: { filter: 'ref.parent:"reference-id"', include: 'total', limit: 20, mode: 'summary' }
+    });
+    // Opening the only child would send people back to the event they came from.
+    expect(mocks.goto).not.toHaveBeenCalled();
+    expect(screen.getByRole('link', { name: 'Open Event' }).getAttribute('href')).toBe('/event/child-event');
+    expect(getLinkQuery('View In Events')).toEqual({ filter: 'ref.parent:"reference-id"', limit: '20', time: 'all' });
 });
 
 function getLinkQuery(name: string) {

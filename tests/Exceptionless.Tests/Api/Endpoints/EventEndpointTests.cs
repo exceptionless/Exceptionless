@@ -225,7 +225,7 @@ public partial class EventEndpointTests : IntegrationTestsBase
     }
 
     [Fact]
-    public async Task GetAll_WithParentReferenceFilterOnFreePlan_ReturnsUpgradeRequired()
+    public async Task GetAll_WithParentReferenceFilterOnFreePlan_ReturnsChildren()
     {
         // Arrange
         string parentId = Guid.NewGuid().ToString();
@@ -233,14 +233,17 @@ public partial class EventEndpointTests : IntegrationTestsBase
         await RefreshDataAsync();
 
         // Act
-        using var response = await SendRequestAsync(r => r
+        var events = await SendRequestAsAsync<IReadOnlyCollection<PersistentEvent>>(r => r
             .AsFreeOrganizationUser()
             .AppendPath("events")
             .QueryString("filter", $"ref.parent:\"{parentId}\"")
-            .StatusCodeShouldBeUpgradeRequired());
+            .StatusCodeShouldBeOk()
+        );
 
         // Assert
-        Assert.Equal(HttpStatusCode.UpgradeRequired, response.StatusCode);
+        Assert.NotNull(events);
+        var ev = Assert.Single(events);
+        Assert.Equal("child", ev.Message);
     }
 
     [Fact]

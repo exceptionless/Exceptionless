@@ -207,10 +207,10 @@ as `2025` or `2025-01`, covers the whole year or month.
 
 ## Free plan searches {#free-plan-searches}
 
-On the Free plan, filters can use only these fields: `type`, `environment`, `status`, `date`, `reference`, `project`,
-`stack`, and `organization`. Stack lists also allow `critical`, `first_occurrence`, `last`, and `last_occurrence`. Any
-other field, a term without a field, or a `data.*` field needs a paid plan or an active trial, and the app offers to
-upgrade when you use one on the Free plan.
+On the Free plan, filters can use only these fields: `type`, `environment`, `status`, `date`, `reference`, `ref.parent`,
+`project`, `stack`, and `organization`. Stack lists also allow `critical`, `first_occurrence`, `last`, and
+`last_occurrence`. Any other field, a term without a field, or a `data.*` field needs a paid plan or an active trial, and
+the app offers to upgrade when you use one on the Free plan.
 
 ## Exie and the MCP server
 

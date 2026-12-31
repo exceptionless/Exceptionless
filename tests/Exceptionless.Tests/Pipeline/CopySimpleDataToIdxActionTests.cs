@@ -11,9 +11,9 @@ namespace Exceptionless.Tests.Pipeline;
 public sealed class CopySimpleDataToIdxActionTests(ITestOutputHelper output) : TestWithLoggingBase(output)
 {
     [Theory]
-    [InlineData(false, null)]
+    [InlineData(false, new[] { "parent-r" })]
     [InlineData(true, new[] { "order-s", "parent-r", "session-r" })]
-    public async Task ProcessAsync_WithReferencesAndCustomData_IndexesFieldsAllowedByPlan(bool hasPremiumFeatures, string[]? expectedFields)
+    public async Task ProcessAsync_WithReferencesAndCustomData_IndexesFieldsAllowedByPlan(bool hasPremiumFeatures, string[] expectedFields)
     {
         // Arrange
         var data = new DataDictionary { ["@ref:parent"] = "63cb4802-3e26-48ee-b4b6-3b1a386e83e3", ["@ref:session"] = "12345678", ["order"] = "custom value" };

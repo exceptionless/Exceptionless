@@ -179,7 +179,8 @@ only applies to a user description included in the event itself.
 ## Find an event by reference ID
 
 - **Link:** open `https://be.exceptionless.io/event/by-ref/YOUR_REFERENCE_ID`. If one event matches, the app opens it.
-  If several match, it lists them with **View In Events**. Your app or logs can print this link next to the error.
+  If several match, it lists them with **View In Events**. If none match, it lists the events that name the ID as their
+  parent, such as the entries of a .NET logging scope. Your app or logs can print this link next to the error.
 - **Search:** filter the **Events** view with `reference:YOUR_REFERENCE_ID`. See
   [Filtering and searching](/docs/filtering-and-searching/).
 - **Command palette:** press <kbd>/</kbd> and type the reference ID to search events from the last 7 days.
