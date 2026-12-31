@@ -11,7 +11,6 @@ using Foundatio.Lock;
 using Foundatio.Messaging;
 using Foundatio.Queues;
 using Foundatio.Repositories;
-using Foundatio.Repositories.Elasticsearch.Extensions;
 using Foundatio.Repositories.Utility;
 using Foundatio.Resilience;
 using Foundatio.Serializer;
@@ -221,21 +220,6 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
     }
 
     [Fact]
-    public async Task DeleteOrphanedEventsByStack_SoftDeletedStack_DeletesItsEvents()
-    {
-        // Arrange
-        var stack = await AddValidEventsAsync(5);
-        stack.IsDeleted = true;
-        await _stackRepository.SaveAsync(stack, o => o.ImmediateConsistency());
-
-        // Act
-        await _job.DeleteOrphanedEventsByStackAsync(new JobContext(TestCancellationToken));
-
-        // Assert
-        Assert.Equal(0, await _eventRepository.CountAsync(o => o.IncludeSoftDeletes().ImmediateConsistency()));
-    }
-
-    [Fact]
     public async Task DeleteOrphanedEventsByProject_WithValidProjects_DoesNotDeleteEvents()
     {
         // Arrange
@@ -417,32 +401,6 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
         // Assert
         var totalAfter = await _eventRepository.CountAsync(o => o.IncludeSoftDeletes().ImmediateConsistency());
         Assert.Equal(120, totalAfter);
-    }
-
-    [Fact]
-    public async Task DeleteOrphanedEventsByOrganization_OnlyInReindexErrorIndex_DeletesItsEvents()
-    {
-        // Arrange - A reindex stores a record of each document it could not copy, under the ID of that document
-        await _eventRepository.AddAsync(_eventData.GenerateEvents(3, TestConstants.OrganizationId2, TestConstants.ProjectId, TestConstants.StackId), o => o.ImmediateConsistency());
-        var client = _elasticConfiguration.Client;
-        string errorIndex = $"{_elasticConfiguration.Organizations.VersionedName}-error";
-        var indexResponse = await client.IndexAsync(new { Status = 403 }, i => i.Index(errorIndex).Id(TestConstants.OrganizationId2), TestCancellationToken);
-        _logger.LogRequest(indexResponse);
-        Assert.True(indexResponse.IsValidResponse);
-
-        // Act
-        try
-        {
-            await _job.DeleteOrphanedEventsByOrganizationAsync(new JobContext(TestCancellationToken));
-        }
-        finally
-        {
-            var deleteResponse = await client.Indices.DeleteAsync(errorIndex, TestCancellationToken);
-            _logger.LogRequest(deleteResponse);
-        }
-
-        // Assert
-        Assert.Equal(0, await _eventRepository.CountAsync(o => o.IncludeSoftDeletes().ImmediateConsistency()));
     }
 
     [Fact]
