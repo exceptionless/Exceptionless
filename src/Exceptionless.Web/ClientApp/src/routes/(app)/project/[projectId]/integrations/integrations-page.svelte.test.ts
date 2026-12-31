@@ -189,7 +189,7 @@ describe('Integrations page', () => {
 
     it.each(
         actions
-            .filter(({ send }) => send !== mocks.removeSlack)
+            .filter(({ send }) => send !== mocks.removeSlack && send !== mocks.addSlack)
             .flatMap((action) => [
                 { ...action, name: `retries ${action.name}`, requests: 2, retryProjectId: projectId },
                 { ...action, name: `does not retry ${action.name} in another project`, requests: 1, retryProjectId: 'other-project-id' }
@@ -212,6 +212,38 @@ describe('Integrations page', () => {
         expect(upgradeRequiredDialog.organizationId).toBe(organizationId);
         expect(send).toHaveBeenCalledTimes(requests);
         expect(mocks.toast.error).not.toHaveBeenCalled();
+    });
+
+    it('offers an upgrade without a retry when connecting Slack reaches the plan limit', async () => {
+        // Arrange
+        project!.has_slack_integration = false;
+        mocks.addSlack.mockRejectedValueOnce(Object.assign(new ProblemDetails(), { status: 426, title: 'Please upgrade.' }));
+        render(IntegrationsPage);
+
+        // Act
+        await connectSlack();
+
+        // Assert
+        await waitFor(() => expect(upgradeRequiredDialog.open).toBe(true));
+        expect(upgradeRequiredDialog.organizationId).toBe(organizationId);
+        expect(upgradeRequiredDialog.retryCallback).toBeUndefined();
+        expect(mocks.toast.error).not.toHaveBeenCalled();
+    });
+
+    it('offers an upgrade before the Slack login on the Free plan', async () => {
+        // Arrange
+        organization = { has_premium_features: false };
+        project = { has_slack_integration: false, organization_id: '3'.repeat(24) };
+        render(IntegrationsPage);
+
+        // Act
+        await connectSlack();
+
+        // Assert
+        expect(mocks.slackLogin).not.toHaveBeenCalled();
+        expect(upgradeRequiredDialog.open).toBe(true);
+        expect(upgradeRequiredDialog.organizationId).toBe('3'.repeat(24));
+        expect(upgradeRequiredDialog.message).toBe('Please upgrade your plan to enable Slack integration.');
     });
 
     it.each([

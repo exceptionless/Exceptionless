@@ -97,7 +97,11 @@
 
     async function addSlack() {
         toast.dismiss(toastId);
-        const requestProjectId = projectId;
+        if (!hasPremiumFeatures) {
+            upgradeForSlack('Please upgrade your plan to enable Slack integration.');
+            return;
+        }
+
         const requestOrganizationId = organization.current;
 
         try {
@@ -105,7 +109,8 @@
             await addSlackMutation.mutateAsync(code);
             toastId = toast.success('Successfully connected Slack integration.');
         } catch (error) {
-            if (showUpgradeDialogForProject(error, requestProjectId, requestOrganizationId, () => addSlack())) {
+            // No retry after the upgrade: browsers block the Slack popup when it does not follow a click.
+            if (showBillingDialogOnUpgradeProblem(error, requestOrganizationId)) {
                 return;
             }
 
@@ -172,9 +177,9 @@
         }
     }
 
-    function upgradeForSlack() {
+    function upgradeForSlack(message: string) {
         if (projectQuery.data) {
-            showUpgradeDialog(projectQuery.data.organization_id, 'Please upgrade your plan to resume Slack notifications.');
+            showUpgradeDialog(projectQuery.data.organization_id, message);
         }
     }
 
@@ -242,7 +247,7 @@
                     {hasPremiumFeatures}
                     save={updateSlackNotificationSettings}
                     settings={slackNotificationSettingsQuery.data}
-                    upgrade={upgradeForSlack}
+                    upgrade={() => upgradeForSlack('Please upgrade your plan to resume Slack notifications.')}
                 />
 
                 <Button onclick={() => (showRemoveSlackDialog = true)}><SlackIcon class="mr-2 size-4" /> Remove Slack</Button>
