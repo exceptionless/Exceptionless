@@ -1002,11 +1002,11 @@ public sealed partial class ProjectEndpointTests : IntegrationTestsBase
     public async Task PatchAsync_EventSamplingEnabled_KeepsOtherSettings()
     {
         // Arrange
-        var original = await PatchProjectAsync(SampleDataService.TEST_PROJECT_ID, """{"max_events_per_month":25}""");
+        var original = await PatchProjectAsync(SampleDataService.TEST_PROJECT_ID, /* language=json */ """{"max_events_per_month":25}""");
 
         // Act
-        var enabled = await PatchProjectAsync(SampleDataService.TEST_PROJECT_ID, """{"event_sampling_enabled":true}""");
-        var unchanged = await PatchProjectAsync(SampleDataService.TEST_PROJECT_ID, """{"name":"Renamed Project","event_sampling_enabled":null}""");
+        var enabled = await PatchProjectAsync(SampleDataService.TEST_PROJECT_ID, /* language=json */ """{"event_sampling_enabled":true}""");
+        var unchanged = await PatchProjectAsync(SampleDataService.TEST_PROJECT_ID, /* language=json */ """{"name":"Renamed Project","event_sampling_enabled":null}""");
 
         // Assert
         Assert.False(original.EventSamplingEnabled);
