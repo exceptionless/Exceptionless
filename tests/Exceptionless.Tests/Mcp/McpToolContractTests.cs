@@ -1,7 +1,6 @@
 using System.Text.Json;
 using Exceptionless.Web.Mcp;
 using Foundatio.Xunit;
-using Microsoft.Extensions.Logging;
 using ModelContextProtocol.Server;
 using Xunit;
 

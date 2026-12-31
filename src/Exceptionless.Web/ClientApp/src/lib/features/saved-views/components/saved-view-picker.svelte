@@ -33,7 +33,7 @@
     import { supportsColumnWrapping } from '#features/shared/components/data-table/column-meta.ts';
     import { getMeQuery } from '#features/users/api.svelte.ts';
 
-    import type { AutoFillColumnSelection, WrappedColumnIds } from '../column-settings';
+    import type { AutoFillColumnSelection, ColumnFormats, WrappedColumnIds } from '../column-settings';
     import type { NewSavedView, SavedView, UpdateSavedView } from '../models';
 
     import {
@@ -56,6 +56,7 @@
         activeSavedView?: SavedView;
         autoFillColumnId: AutoFillColumnSelection;
         canModifySavedView?: boolean;
+        columnFormats: ColumnFormats;
         columnOrder?: string[];
         columnSizing?: Record<string, number>;
         columnVisibility?: Record<string, boolean>;
@@ -68,6 +69,7 @@
         onSavedViewUpdated: (view: SavedView) => void;
         savedViews: SavedView[];
         setAutoFillColumnId: (columnId: AutoFillColumnSelection) => void;
+        setColumnFormats: (columnFormats: ColumnFormats) => void;
         setShowChart?: (show: boolean) => void;
         setShowStats?: (show: boolean) => void;
         setWrappedColumnIds: (columnIds: WrappedColumnIds) => void;
@@ -94,6 +96,7 @@
         activeSavedView,
         autoFillColumnId,
         canModifySavedView = true,
+        columnFormats,
         columnOrder,
         columnSizing,
         columnVisibility,
@@ -106,6 +109,7 @@
         onSavedViewUpdated,
         savedViews,
         setAutoFillColumnId,
+        setColumnFormats,
         setShowChart,
         setShowStats,
         setWrappedColumnIds,
@@ -230,7 +234,8 @@
             columnSizing ?? {},
             autoFillColumnId,
             defaultAutoFillColumnId,
-            supportedWrappedColumnIds
+            supportedWrappedColumnIds,
+            columnFormats
         );
     }
 
@@ -557,7 +562,9 @@
         bind:open={isColumnDialogOpen}
         {autoFillColumnId}
         {defaultAutoFillColumnId}
+        {columnFormats}
         {setAutoFillColumnId}
+        {setColumnFormats}
         {setWrappedColumnIds}
         {table}
         {wrappedColumnIds}

@@ -95,4 +95,23 @@ public sealed class EventPostServiceTests : IntegrationTestsBase
         Assert.Null(result);
         storage.VerifyAll();
     }
+
+    [Fact]
+    public async Task GetEventPostPayloadAsync_StorageDoesNotKnowSize_ReturnsSavedBytes()
+    {
+        // Arrange
+        byte[] payload = Encoding.UTF8.GetBytes("123456");
+        // This stream cannot seek, like a download.
+        var stream = new EventPostRequestBodyStream(new MemoryStream(payload), payload.Length);
+        var storage = new Mock<IFileStorage>();
+        storage.Setup(s => s.GetFileStreamAsync("download.payload", StreamMode.Read, It.IsAny<CancellationToken>())).ReturnsAsync(stream);
+        var service = new EventPostService(_eventQueue, storage.Object, TimeProvider, Log);
+
+        // Act
+        byte[]? result = await service.GetEventPostPayloadAsync("download.payload");
+
+        // Assert
+        Assert.False(stream.CanSeek);
+        Assert.Equal(payload, result);
+    }
 }
