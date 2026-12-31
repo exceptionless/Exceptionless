@@ -6,8 +6,9 @@
     import type { NotificationSettings } from '#features/projects/models.ts';
 
     import ErrorMessage from '#comp/error-message.svelte';
-    import { A, Muted } from '#comp/typography/index.ts';
+    import { Muted } from '#comp/typography/index.ts';
     import * as Alert from '#comp/ui/alert/index.ts';
+    import { Button } from '#comp/ui/button/index.ts';
     import { Skeleton } from '#comp/ui/skeleton/index.ts';
     import { Switch } from '#comp/ui/switch/index.ts';
 
@@ -69,7 +70,11 @@
             <Alert.Root variant="information">
                 <InfoIcon />
                 <Alert.Title>
-                    Notifications are paused on the Free plan. <A onclick={upgrade}>Upgrade now</A> to resume them.
+                    Notifications are paused on the Free plan.
+                    <Button type="button" variant="link" class="hover:text-foreground h-auto p-0 text-inherit underline underline-offset-3" onclick={upgrade}>
+                        Upgrade now
+                    </Button>
+                    to resume them.
                 </Alert.Title>
             </Alert.Root>
         {/if}

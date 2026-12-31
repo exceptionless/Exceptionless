@@ -115,10 +115,15 @@ describe('IntegrationNotificationSettingsForm', () => {
         // Arrange
         const { upgrade } = renderForm(settings, false);
 
+        const button = screen.getByRole('button', { name: 'Upgrade now' });
+
         // Act
-        await fireEvent.click(screen.getByText('Upgrade now'));
+        button.focus();
+        const focused = document.activeElement;
+        await fireEvent.click(button);
 
         // Assert
+        expect(focused).toBe(button);
         expect(upgrade).toHaveBeenCalledOnce();
     });
 
