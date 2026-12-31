@@ -44,7 +44,7 @@ public class EventRepository : RepositoryOwnedByOrganizationAndProject<Persisten
         var query = new RepositoryQuery<PersistentEvent>()
             .FieldEquals(e => e.Type, Event.KnownTypes.Session)
             .ElasticFilter(new BoolQuery { MustNot = [new ExistsQuery { Field = $"idx.{Event.KnownDataKeys.SessionEnd}-d" }] })
-            .Exclude(EventIndex.Alias.Error); // Replaces the default excludes, so the sessions can be saved without losing their search fields.
+            .Exclude(EventIndex.Alias.Error); // Any explicit exclude turns off the defaults. This loads idx, which the save must keep, and still leaves out error.
 
         if (createdBeforeUtc.Ticks > 0)
             query = query.DateRange(null, createdBeforeUtc, (PersistentEvent e) => e.Date); // No lower bound, upper bound is exclusive
