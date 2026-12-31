@@ -151,6 +151,7 @@ public sealed class SourceMapDocument
             if (character == ';' && ++lineCount > maximumLines)
                 throw new JsonException("The source map contains too many generated lines.");
         }
+
         if (hasEncodedSegment && ++encodedSegmentCount > maximumSegments)
             throw new JsonException("The source map contains too many mapping segments.");
 
