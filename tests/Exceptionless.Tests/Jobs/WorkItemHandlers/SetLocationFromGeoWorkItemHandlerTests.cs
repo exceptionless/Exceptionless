@@ -1,5 +1,6 @@
 using Exceptionless.Core.Geo;
 using Exceptionless.Core.Jobs.WorkItemHandlers;
+using Exceptionless.Core.Models;
 using Exceptionless.Core.Models.Data;
 using Exceptionless.Core.Models.WorkItems;
 using Exceptionless.Core.Repositories;
@@ -47,6 +48,32 @@ public sealed class SetLocationFromGeoWorkItemHandlerTests : IntegrationTestsBas
         Assert.NotNull(ev);
         Assert.Equal("Green Bay", ev.GetLocation(_serializer, _logger)?.Locality);
         Assert.Equal(0, _geocodeService.CallCount);
+    }
+
+    [Fact]
+    public async Task HandleItemAsync_WithSearchFields_KeepsEventSearchable()
+    {
+        // Arrange
+        const string parentId = "parent-event";
+        var (_, events) = await CreateDataAsync(d => d.Event().TestProject().Geo(Geo).Reference("parent", parentId).Mutate(e =>
+        {
+            e.Data!["plan"] = "enterprise";
+            e.Data[Event.KnownDataKeys.Error] = new Error { Type = "System.TimeoutException", Message = "Timed out" };
+        }));
+        await _geoCache.SetAsync(Geo, new Location { Country = "US", Level1 = "WI", Locality = "Green Bay" });
+        var context = await CreateContextAsync(events.Single().Id, Geo);
+
+        // Act
+        await _handler.HandleItemAsync(context);
+        await RefreshDataAsync();
+
+        // Assert
+        var results = await _eventRepository.FindAsync(q => q.FilterExpression($"ref.parent:{parentId} data.plan:enterprise error.type:TimeoutException"));
+        var ev = Assert.Single(results.Documents);
+        Assert.Equal("Green Bay", ev.GetLocation(_serializer, _logger)?.Locality);
+
+        // The ingest pipeline derives a root level error field that must not end up in the custom data.
+        Assert.False(ev.Data!.ContainsKey("error"));
     }
 
     [Theory]
