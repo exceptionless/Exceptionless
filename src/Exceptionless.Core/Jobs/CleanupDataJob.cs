@@ -336,7 +336,7 @@ public class CleanupDataJob : JobWithLockBase, IHealthCheck
         {
             try
             {
-                await RemoveStacksAsync(await RestoreUnfinishedMergesAsync(stackResults.Documents), context, trackDeletedUsage: true);
+                await RemoveStacksAsync(stackResults.Documents, context, trackDeletedUsage: true);
             }
             catch (Exception ex)
             {
@@ -346,23 +346,6 @@ public class CleanupDataJob : JobWithLockBase, IHealthCheck
             if (context.CancellationToken.IsCancellationRequested || !await stackResults.NextPageAsync())
                 break;
         }
-    }
-
-    // A merge that was interrupted leaves events on a deleted duplicate. The orphan cleanup merges it again once it is restored.
-    private async Task<IReadOnlyCollection<Stack>> RestoreUnfinishedMergesAsync(IReadOnlyCollection<Stack> stacks)
-    {
-        string[] mergedIds = await _stackRepository.GetMergedDuplicateIdsAsync(stacks.Select(s => s.Id).ToArray());
-        if (mergedIds.Length is 0)
-            return stacks;
-
-        var unfinished = await _eventRepository.GetStackIdPageAsync(new RepositoryQuery<PersistentEvent>().Stack(mergedIds), null, mergedIds.Length);
-        if (unfinished.Ids.Count is 0)
-            return stacks;
-
-        await _stackRepository.PatchAsync(unfinished.Ids.ToArray(), new PartialPatch(new { is_deleted = false }), o => o.ImmediateConsistency());
-        _logger.LogWarning("Restored duplicate stacks {DuplicateIds}: their merge did not move every event", unfinished.Ids);
-
-        return stacks.Where(s => !unfinished.Ids.Contains(s.Id)).ToList();
     }
 
     private async Task RemoveOrganizationAsync(Organization organization, JobContext context)

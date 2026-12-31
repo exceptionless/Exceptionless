@@ -82,11 +82,6 @@ public class Stack : IOwnedByOrganizationAndProjectWithIdentity, IHaveDates, ISu
     public int TotalOccurrences { get; set; }
 
     /// <summary>
-    /// How many of the total occurrences came from each duplicate stack that was merged into this one, by stack id.
-    /// </summary>
-    public Dictionary<string, int>? MergedOccurrences { get; set; }
-
-    /// <summary>
     /// The date of the 1st occurrence of this stack in UTC time.
     /// </summary>
     public DateTime FirstOccurrence { get; set; }
@@ -119,6 +114,13 @@ public class Stack : IOwnedByOrganizationAndProjectWithIdentity, IHaveDates, ISu
     /// Changing the stack's status clears it.
     /// </summary>
     public bool IsRegressionNotificationPending { get; set; }
+
+    /// <summary>
+    /// The stack of an earlier stacking version this one took its status from, such as ignored or discarded. When an error that
+    /// belonged to a different stack with another status arrives, this stack reopens. Changing the stack's status clears it.
+    /// </summary>
+    [ObjectId]
+    public string? PreviousStackId { get; set; }
 
     /// <summary>
     /// A list of references.

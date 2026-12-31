@@ -54,6 +54,7 @@ public partial class EventEndpointTests
         {
             Assert.True(JsonElement.DeepEquals(JsonSerializer.Deserialize<JsonElement>(environment), JsonSerializer.SerializeToElement(ev.Data["environment"])));
         }
+
         Assert.False(ev.Data.ContainsKey("environment1"));
     }
 
@@ -92,6 +93,7 @@ public partial class EventEndpointTests
         {
             Assert.Equal(environment, ev.Data[propertyName]);
         }
+
         Assert.False(ev.Data.ContainsKey("environment1"));
     }
 
@@ -107,6 +109,7 @@ public partial class EventEndpointTests
                 string identity = $"production-{i}";
                 data.Event().FreeProject().Type(Event.KnownTypes.Error).Stack(first).Mutate(ev => { ev.Environment = "production"; ev.SetUserIdentity(identity); });
             }
+
             data.Event().FreeProject().Type(Event.KnownTypes.Error).Stack(first).Mutate(ev => { ev.Environment = "staging"; ev.SetUserIdentity("staging-user"); });
             data.Event().FreeProject().Type(Event.KnownTypes.Log).Mutate(ev => { ev.Environment = "production"; ev.SetUserIdentity("unaffected-production-user"); });
             data.Event().FreeProject().Type(Event.KnownTypes.Error).Stack(first).Mutate(ev => { ev.Environment = "development"; ev.SetUserIdentity("development-user"); });

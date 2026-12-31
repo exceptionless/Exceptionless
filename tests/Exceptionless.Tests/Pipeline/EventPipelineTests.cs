@@ -966,6 +966,35 @@ public sealed class EventPipelineTests : IntegrationTestsBase
         Assert.Equal(knownContexts.Select(c => c.Event.StackId), contexts.Select(c => c.Event.StackId));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task RunAsync_SameEventAfterStackWasDeleted_CreatesOneNewStack(bool softDelete)
+    {
+        // Arrange
+        var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
+        var project = _projectData.GenerateSampleProject();
+        PersistentEvent CreateEvent() => _eventData.GenerateEvent(organizationId: organization.Id, projectId: project.Id, occurrenceDate: TimeProvider.GetUtcNow(), generateTags: false, generateData: false, type: Event.KnownTypes.Log, source: "deleted-stack");
+        var deletedStack = (await _pipeline.RunAsync(CreateEvent(), organization, project)).Stack!;
+        if (softDelete)
+            await _stackRepository.SoftDeleteAsync([deletedStack]);
+        else
+            await _stackRepository.RemoveAsync(deletedStack, o => o.ImmediateConsistency());
+
+        // Act
+        var firstContext = await _pipeline.RunAsync(CreateEvent(), organization, project);
+        var secondContext = await _pipeline.RunAsync(CreateEvent(), organization, project);
+
+        // Assert
+        Assert.False(firstContext.HasError, firstContext.ErrorMessage);
+        Assert.False(secondContext.HasError, secondContext.ErrorMessage);
+        Assert.Equal(deletedStack.SignatureHash, firstContext.Stack!.SignatureHash);
+        Assert.NotEqual(deletedStack.Id, firstContext.Stack.Id);
+        Assert.True(firstContext.IsNew);
+        Assert.False(secondContext.IsNew);
+        Assert.Equal(firstContext.Stack.Id, secondContext.Stack!.Id);
+    }
+
     [Fact]
     public async Task RunAsync_StackOfAnotherProject_OnlyFailsThatEvent()
     {
@@ -1947,6 +1976,59 @@ public sealed class EventPipelineTests : IntegrationTestsBase
         Assert.NotNull(error?.StackTrace);
         Assert.Equal(expectedTargetFrame is 0, error.StackTrace[0].IsSignatureTarget);
         Assert.Equal(expectedTargetFrame is 1, error.StackTrace[1].IsSignatureTarget);
+    }
+
+    [Fact]
+    public async Task RunAsync_LegacyStacking_KeepsTheSignatureHashOfEachKindOfEvent()
+    {
+        // Arrange - these hashes find the stacks of every existing project, so they must never change.
+        var error = GenerateEvent(type: Event.KnownTypes.Error);
+        error.Data = new DataDictionary
+        {
+            [Event.KnownDataKeys.Error] = new Error
+            {
+                Type = "System.InvalidOperationException",
+                Message = "The order failed",
+                StackTrace = [new Exceptionless.Core.Models.Data.StackFrame { DeclaringNamespace = "Acme.Orders", DeclaringType = "OrderService", Name = "PlaceOrder" }]
+            }
+        };
+        var simpleError = GenerateEvent(type: Event.KnownTypes.Error);
+        simpleError.Data = new DataDictionary
+        {
+            [Event.KnownDataKeys.SimpleError] = new SimpleError { Type = "TypeError", Message = "x is undefined", StackTrace = "at run (https://app.example.com/app.js:1:2)" }
+        };
+        var log = GenerateEvent(type: Event.KnownTypes.Log);
+        log.Source = "Acme.Orders";
+        log.Message = "Order 1 failed";
+        var otherLog = GenerateEvent(type: Event.KnownTypes.Log);
+        otherLog.Source = "Acme.Orders";
+        otherLog.Message = "The cart is empty";
+        var notFound = GenerateEvent(type: Event.KnownTypes.NotFound);
+        notFound.Source = "/orders/1";
+        var usage = GenerateEvent(type: Event.KnownTypes.FeatureUsage);
+        usage.Source = "Checkout";
+        var manual = GenerateEvent(type: Event.KnownTypes.Log);
+        manual.Source = "Acme.Orders";
+        manual.SetManualStackingInfo(new Dictionary<string, string> { ["Feature"] = "Checkout" });
+        PersistentEvent[] events = [error, simpleError, log, otherLog, notFound, usage, manual];
+
+        // Act
+        var contexts = await _pipeline.RunAsync(events, _organizationData.GenerateSampleOrganization(_billingManager, _plans), _projectData.GenerateSampleProject());
+
+        // Assert
+        Assert.All(contexts, c => Assert.False(c.HasError, c.ErrorMessage));
+        string[] expected =
+        [
+            "5f0992c113ad969da3bd19453779b6cda481894b",
+            "5e7e2e9c56724f580d176341568858998e3b605c",
+            "31761c182353b168f9a6f4173c95c7e16b564a6f",
+            "31761c182353b168f9a6f4173c95c7e16b564a6f",
+            "38d19a2109d59085075eb7d63ea969ef61508db4",
+            "d87534de89fad0b296bc4f68dc4d6c95f659533c",
+            "c70f6750cb02f0d39d76a6d00c754cd2edcb5c9e"
+        ];
+        Assert.Equal(expected, contexts.Select(c => c.Stack!.SignatureHash));
+        Assert.Equal(log.StackId, otherLog.StackId);
     }
 
     private PersistentEvent GenerateEvent(DateTimeOffset? occurrenceDate = null, string? userIdentity = null, string? type = null, string? sessionId = null)

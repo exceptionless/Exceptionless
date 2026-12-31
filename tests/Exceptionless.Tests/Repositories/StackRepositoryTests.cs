@@ -2,14 +2,12 @@ using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Messaging.Models;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Repositories;
-using Exceptionless.Core.Repositories.Configuration;
 using Exceptionless.Core.Repositories.Queries;
 using Exceptionless.Core.Utility;
 using Exceptionless.DateTimeExtensions;
 using Exceptionless.Tests.Utility;
 using Foundatio.Caching;
 using Foundatio.Repositories;
-using Foundatio.Repositories.Exceptions;
 using Foundatio.Repositories.Models;
 using Foundatio.Repositories.Options;
 using Foundatio.Serializer;
@@ -20,6 +18,7 @@ namespace Exceptionless.Tests.Repositories;
 public sealed class StackRepositoryTests : IntegrationTestsBase
 {
     private readonly InMemoryCacheClient _cache;
+    private readonly ScopedCacheClient _stackCache;
     private readonly ITextSerializer _serializer;
     private readonly StackData _stackData;
     private readonly IStackRepository _repository;
@@ -27,6 +26,7 @@ public sealed class StackRepositoryTests : IntegrationTestsBase
     public StackRepositoryTests(ITestOutputHelper output, AppWebHostFactory factory) : base(output, factory)
     {
         _cache = GetService<ICacheClient>() as InMemoryCacheClient ?? throw new InvalidOperationException();
+        _stackCache = new ScopedCacheClient(_cache, nameof(Stack));
         _serializer = GetService<ITextSerializer>();
         _stackData = GetService<StackData>();
         _repository = GetService<IStackRepository>();
@@ -37,61 +37,6 @@ public sealed class StackRepositoryTests : IntegrationTestsBase
         await base.ResetDataAsync();
         var service = GetService<SampleDataService>();
         await service.CreateDataAsync();
-    }
-
-    [Fact]
-    public async Task GetMergedDuplicateIdsAsync_TargetsLiveAndDeleted_ReturnsOnlyDuplicatesOfLiveTargets()
-    {
-        // Arrange
-        Stack GenerateStack(string signatureHash, bool isDeleted, params Stack[] mergedStacks)
-        {
-            var stack = _stackData.GenerateStack(generateId: true, projectId: TestConstants.ProjectId, signatureHash: signatureHash);
-            stack.IsDeleted = isDeleted;
-            stack.MergedOccurrences = mergedStacks.ToDictionary(s => s.Id, _ => 1);
-            return stack;
-        }
-
-        var merged = GenerateStack("live", isDeleted: true);
-        var notMerged = GenerateStack("live", isDeleted: true);
-        var liveTarget = GenerateStack("live", isDeleted: false, merged);
-        var mergedIntoDeleted = GenerateStack("deleted", isDeleted: true);
-        var deletedTarget = GenerateStack("deleted", isDeleted: true, mergedIntoDeleted);
-        await _repository.AddAsync([merged, notMerged, liveTarget, mergedIntoDeleted, deletedTarget], o => o.ImmediateConsistency());
-
-        // Act
-        string[] mergedIds = await _repository.GetMergedDuplicateIdsAsync([merged.Id, notMerged.Id, mergedIntoDeleted.Id, deletedTarget.Id]);
-
-        // Assert
-        Assert.Equal([merged.Id], mergedIds);
-    }
-
-    [Fact]
-    public async Task GetMergedDuplicateIdsAsync_SearchIncomplete_Throws()
-    {
-        // Arrange - An index that cannot be searched by signature fails its shard while the others answer
-        var stack = _stackData.GenerateStack(generateId: true, projectId: TestConstants.ProjectId);
-        stack.IsDeleted = true;
-        await _repository.AddAsync(stack, o => o.ImmediateConsistency());
-        var configuration = GetService<ExceptionlessElasticConfiguration>();
-        string brokenIndex = $"{configuration.Stacks.Name}-broken";
-        await configuration.Client.Indices.CreateAsync(brokenIndex, c => c
-            .Mappings(m => m.Properties<Stack>(p => p.Date(s => s.DuplicateSignature).Boolean(s => s.IsDeleted)))
-            .Aliases(a => a.Add(configuration.Stacks.Name, _ => { })), TestCancellationToken);
-
-        // Act
-        Exception? exception;
-        try
-        {
-            exception = await Record.ExceptionAsync(async () => await _repository.GetMergedDuplicateIdsAsync([stack.Id]));
-        }
-        finally
-        {
-            await configuration.Client.Indices.DeleteAsync(brokenIndex, TestCancellationToken);
-        }
-
-        // Assert
-        Assert.IsType<DocumentException>(exception);
-        Assert.Contains("shards failed", exception.Message);
     }
 
     [Fact]
@@ -139,15 +84,154 @@ public sealed class StackRepositoryTests : IntegrationTestsBase
 
         var stack = await _repository.AddAsync(_stackData.GenerateStack(projectId: TestConstants.ProjectId, organizationId: TestConstants.OrganizationId, dateFixed: DateTime.UtcNow.SubtractMonths(1)), o => o.Cache());
         Assert.NotNull(stack?.Id);
-        Assert.Equal(count + 2, _cache.Count);
+        Assert.Equal(count + 3, _cache.Count);
         Assert.Equal(hits, _cache.Hits);
         Assert.Equal(misses, _cache.Misses);
 
         var result = await _repository.GetStackBySignatureHashAsync(stack.ProjectId, stack.SignatureHash);
         JsonAssert.AssertJsonEquivalent(_serializer.SerializeToString(stack), _serializer.SerializeToString(result));
-        Assert.Equal(count + 2, _cache.Count);
+        Assert.Equal(count + 3, _cache.Count);
         Assert.Equal(hits + 1, _cache.Hits);
         Assert.Equal(misses, _cache.Misses);
+    }
+
+    [Fact]
+    public async Task GetStackBySignatureHashAsync_AnotherWorkerCachedThatThereIsNoStack_ReturnsNewStack()
+    {
+        // Arrange
+        var stack = await _repository.AddAsync(_stackData.GenerateStack(projectId: TestConstants.ProjectId, organizationId: TestConstants.OrganizationId), o => o.Cache());
+        bool replaced = await _stackCache.ReplaceAsync<ICollection<FindHit<Stack>>>(StackRepository.GetStackSignatureCacheKey(stack), []);
+
+        // Act
+        var result = await _repository.GetStackBySignatureHashAsync(stack.ProjectId, stack.SignatureHash);
+
+        // Assert
+        Assert.True(replaced);
+        Assert.Equal(stack.Id, result?.Id);
+    }
+
+    [Fact]
+    public async Task GetStackBySignatureHashAsync_TagsChangedBeforeStackIsSearchable_ReturnsNewStack()
+    {
+        // Arrange
+        var stack = await _repository.AddAsync(_stackData.GenerateStack(projectId: TestConstants.ProjectId, organizationId: TestConstants.OrganizationId), o => o.Cache());
+        string cacheKey = StackRepository.GetStackSignatureCacheKey(stack);
+        stack.Tags.Add("new-tag");
+        await _repository.UpdateTagsAsync(stack);
+        bool isStackCached = await _stackCache.ExistsAsync(cacheKey);
+
+        // Same as a search that does not find the stack yet.
+        await _stackCache.SetAsync<ICollection<FindHit<Stack>>>(cacheKey, []);
+
+        // Act
+        var result = await _repository.GetStackBySignatureHashAsync(stack.ProjectId, stack.SignatureHash);
+
+        // Assert
+        Assert.False(isStackCached);
+        Assert.Equal(stack.Id, result?.Id);
+        Assert.Contains("new-tag", result!.Tags);
+    }
+
+    [Fact]
+    public async Task GetStackBySignatureHashAsync_CachedMissOutlivesSignatureEntry_ReturnsNewStack()
+    {
+        // Arrange
+        var stack = _stackData.GenerateStack(projectId: TestConstants.ProjectId, organizationId: TestConstants.OrganizationId);
+        string cacheKey = StackRepository.GetStackSignatureCacheKey(stack);
+        await _repository.GetStackBySignatureHashAsync(stack.ProjectId, stack.SignatureHash);
+        var cachedMiss = await _stackCache.GetAsync<ICollection<FindHit<Stack>>>(cacheKey);
+        var expiresIn = await _stackCache.GetExpirationAsync(cacheKey);
+        await _repository.AddAsync(stack, o => o.Cache());
+
+        // Same as another worker that searched before the stack existed and caches its result last.
+        TimeProvider.Advance(TimeSpan.FromSeconds(2));
+        await _stackCache.SetAsync(cacheKey, cachedMiss.Value, expiresIn);
+        TimeProvider.Advance(expiresIn!.Value - TimeSpan.FromSeconds(1));
+        bool isMissCached = await _stackCache.ExistsAsync(cacheKey);
+
+        // Act
+        var result = await _repository.GetStackBySignatureHashAsync(stack.ProjectId, stack.SignatureHash);
+
+        // Assert
+        Assert.True(isMissCached);
+        Assert.Equal(stack.Id, result?.Id);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task GetStackBySignatureHashAsync_NewStackWasDeleted_ReturnsNull(bool softDelete)
+    {
+        // Arrange
+        var stack = await _repository.AddAsync(_stackData.GenerateStack(projectId: TestConstants.ProjectId, organizationId: TestConstants.OrganizationId), o => o.Cache());
+        if (softDelete)
+            await _repository.SoftDeleteAsync([stack]);
+        else
+            await _repository.RemoveAsync(stack, o => o.ImmediateConsistency());
+
+        // Act
+        var result = await _repository.GetStackBySignatureHashAsync(stack.ProjectId, stack.SignatureHash);
+        var secondResult = await _repository.GetStackBySignatureHashAsync(stack.ProjectId, stack.SignatureHash);
+
+        // Assert
+        Assert.Null(result);
+        Assert.Null(secondResult);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task GetStackBySignatureHashAsync_DeletedStackWasCachedAgain_ReturnsNullAfterCacheExpires(bool softDelete)
+    {
+        // Arrange
+        var stack = await _repository.AddAsync(_stackData.GenerateStack(projectId: TestConstants.ProjectId, organizationId: TestConstants.OrganizationId), o => o.Cache());
+        string cacheKey = StackRepository.GetStackSignatureCacheKey(stack);
+        var cachedBySignature = await _stackCache.GetAsync<ICollection<FindHit<Stack>>>(cacheKey);
+        var cachedById = await _stackCache.GetAsync<ICollection<FindHit<Stack>>>(stack.Id);
+        var expiresIn = await _stackCache.GetExpirationAsync(cacheKey);
+        if (softDelete)
+            await _repository.SoftDeleteAsync([stack]);
+        else
+            await _repository.RemoveAsync(stack, o => o.ImmediateConsistency());
+
+        // Same as another worker that read the stack before it was deleted and caches its result last.
+        TimeProvider.Advance(TimeSpan.FromSeconds(30));
+        await _stackCache.SetAsync(cacheKey, cachedBySignature.Value, expiresIn);
+        await _stackCache.SetAsync(stack.Id, cachedById.Value, expiresIn);
+
+        // The entry with the id of the new stack still exists at this time.
+        TimeProvider.Advance(expiresIn!.Value + TimeSpan.FromSeconds(1));
+        bool isNewStackIdCached = await _stackCache.ExistsAsync($"{cacheKey}:new-stack-id");
+
+        // Act
+        var result = await _repository.GetStackBySignatureHashAsync(stack.ProjectId, stack.SignatureHash);
+
+        // Assert
+        Assert.True(cachedBySignature.HasValue);
+        Assert.True(cachedById.HasValue);
+        Assert.True(isNewStackIdCached);
+        Assert.Null(result);
+    }
+
+    [Fact]
+    public async Task GetStackBySignatureHashAsync_OldDeletedStackWithSameSignatureIsRemoved_ReturnsNewStack()
+    {
+        // Arrange
+        var deletedStack = await _repository.AddAsync(_stackData.GenerateStack(projectId: TestConstants.ProjectId, organizationId: TestConstants.OrganizationId), o => o.Cache());
+        await _repository.SoftDeleteAsync([deletedStack]);
+        var newStack = _stackData.GenerateStack(projectId: TestConstants.ProjectId, organizationId: TestConstants.OrganizationId);
+        newStack.SignatureHash = deletedStack.SignatureHash;
+        await _repository.AddAsync(newStack, o => o.Cache());
+
+        // Same as the cleanup job, which removes deleted stacks later.
+        await _repository.RemoveAsync(deletedStack);
+
+        // Act
+        var result = await _repository.GetStackBySignatureHashAsync(newStack.ProjectId, newStack.SignatureHash);
+
+        // Assert
+        Assert.NotEqual(deletedStack.Id, newStack.Id);
+        Assert.Equal(newStack.Id, result?.Id);
     }
 
     [Fact]
@@ -631,6 +715,27 @@ public sealed class StackRepositoryTests : IntegrationTestsBase
         var counted = await _repository.GetByIdAsync(stacks[0].Id, o => o.Cache(false));
         Assert.NotNull(counted);
         Assert.Equal(stacks[0].TotalOccurrences + 5, counted.TotalOccurrences);
+    }
+
+    [Fact]
+    public async Task UpdateStateAsync_WhenStatusCameFromAnEarlierStack_ClearsThePreviousStackId()
+    {
+        // Arrange
+        var stack = _stackData.GenerateStack(projectId: TestConstants.ProjectId, organizationId: TestConstants.OrganizationId, status: StackStatus.Ignored);
+        stack.PreviousStackId = TestConstants.StackId2;
+        await _repository.AddAsync(stack, o => o.ImmediateConsistency());
+        var added = await _repository.GetByIdAsync(stack.Id, o => o.Cache(false));
+
+        // Act
+        stack.SetStatus(StackStatus.Discarded);
+        await _repository.UpdateStateAsync([stack]);
+
+        // Assert
+        Assert.Equal(TestConstants.StackId2, added?.PreviousStackId);
+        var saved = await _repository.GetByIdAsync(stack.Id, o => o.Cache(false));
+        Assert.NotNull(saved);
+        Assert.Equal(StackStatus.Discarded, saved.Status);
+        Assert.Null(saved.PreviousStackId);
     }
 
     [Fact]
