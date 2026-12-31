@@ -536,7 +536,7 @@ public sealed class UsageServiceTests : IntegrationTestsBase
         // Arrange
         var mayUtc = new DateTime(2015, 5, 1, 0, 0, 0, DateTimeKind.Utc);
         var juneUtc = mayUtc.AddMonths(1);
-        TimeProvider.SetUtcNow(juneUtc.AddMinutes(-5));
+        TimeProvider.SetUtcNow(juneUtc.SubtractMinutes(5));
         var organization = new Organization { Name = "Test", CreatedUtc = mayUtc };
         _billingManager.ApplyBillingPlan(organization, _plans.SmallPlan, new User { Id = TestConstants.UserId });
         _billingManager.ApplyBonus(organization, 5_000, juneUtc);
@@ -599,7 +599,7 @@ public sealed class UsageServiceTests : IntegrationTestsBase
         }, o => o.ImmediateConsistency().Cache());
 
         // A bucket can only be saved once its five minutes are over, so the event before midnight is one bucket earlier.
-        TimeProvider.SetUtcNow(juneUtc.AddMinutes(savedMinutesAfterMonthEnd < 0 ? -10 : -5));
+        TimeProvider.SetUtcNow(juneUtc.SubtractMinutes(savedMinutesAfterMonthEnd < 0 ? 10 : 5));
         await _usageService.IncrementTotalAsync(organization.Id, project.Id);
         TimeProvider.SetUtcNow(juneUtc.AddMinutes(savedMinutesAfterMonthEnd));
         if (planChangesFirst)
@@ -629,7 +629,7 @@ public sealed class UsageServiceTests : IntegrationTestsBase
         // Arrange
         var mayUtc = new DateTime(2015, 5, 1, 0, 0, 0, DateTimeKind.Utc);
         var juneUtc = mayUtc.AddMonths(1);
-        TimeProvider.SetUtcNow(juneUtc.AddMinutes(-5));
+        TimeProvider.SetUtcNow(juneUtc.SubtractMinutes(5));
         var project = await _projectRepository.AddAsync(new Project
         {
             Name = "Test",
