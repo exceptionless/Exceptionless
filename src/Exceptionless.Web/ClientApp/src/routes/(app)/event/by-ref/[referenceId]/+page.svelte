@@ -68,11 +68,11 @@
                 {#if isParentReference}
                     No event has this reference ID. Showing
                     {#if total > events.length}
-                        the latest <Number value={events.length} /> of <Number value={total} />
+                        the latest {events.length} of <Number value={total} />
                     {/if}
                     events that name it as their parent.
                 {:else}
-                    Found <Number value={events.length} /> events for this reference.
+                    Found {events.length} events for this reference.
                 {/if}
             </Muted>
             <Button variant="secondary" href={eventListHref}>View In Events</Button>

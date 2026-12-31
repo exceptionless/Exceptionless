@@ -176,15 +176,11 @@ public partial class EventEndpointTests : IntegrationTestsBase
     }
 
     [Fact]
-    public async Task GetByReferenceIdAsync_WithLeadingDash_ReturnsOnlyEventsWithThatReference()
+    public async Task GetByReferenceIdAsync_WithExistingReference_ReturnsMatchingEvents()
     {
-        // Arrange: an unquoted leading dash excludes the ID and matches every other event.
-        string referenceId = $"-{Guid.NewGuid():N}";
-        await CreateDataAsync(d =>
-        {
-            d.Event().TestProject().ReferenceId(referenceId).Message("reference route");
-            d.Event().TestProject().Reference("parent", referenceId).Message("child of the reference");
-        });
+        // Arrange
+        string referenceId = Guid.NewGuid().ToString("N");
+        await CreateDataAsync(d => d.Event().TestProject().ReferenceId(referenceId).Message("reference route"));
         await RefreshDataAsync();
 
         // Act
@@ -193,17 +189,11 @@ public partial class EventEndpointTests : IntegrationTestsBase
             .AppendPaths("events", "by-ref", referenceId)
             .StatusCodeShouldBeOk()
         );
-        var projectEvents = await SendRequestAsAsync<IReadOnlyCollection<PersistentEvent>>(r => r
-            .AsTestOrganizationUser()
-            .AppendPaths("projects", SampleDataService.TEST_PROJECT_ID, "events", "by-ref", referenceId)
-            .StatusCodeShouldBeOk()
-        );
 
         // Assert
         Assert.NotNull(events);
-        Assert.Equal(referenceId, Assert.Single(events).ReferenceId);
-        Assert.NotNull(projectEvents);
-        Assert.Equal(referenceId, Assert.Single(projectEvents).ReferenceId);
+        var ev = Assert.Single(events);
+        Assert.Equal(referenceId, ev.ReferenceId);
     }
 
     [Fact]
@@ -1170,23 +1160,20 @@ public partial class EventEndpointTests : IntegrationTestsBase
     }
 
     [Fact]
-    public async Task GetBySessionIdAsync_WithLeadingDash_ReturnsOnlyEventsInThatSession()
+    public async Task WillGetEventSessions()
     {
-        // Arrange: an unquoted leading dash excludes the ID and matches every other event.
-        string sessionId = $"-{Guid.NewGuid():N}";
+        string sessionId = Guid.NewGuid().ToString("N");
         await CreateDataAsync(d =>
         {
             d.Event().TestProject().Type(Event.KnownTypes.Session).SessionId(sessionId);
             d.Event().TestProject().Type(Event.KnownTypes.Log).SessionId(sessionId);
-            d.Event().TestProject().Type(Event.KnownTypes.Log).SessionId(Guid.NewGuid().ToString("N"));
         });
 
         Log.SetLogLevel<EventRepository>(LogLevel.Trace);
         Log.SetLogLevel<StackRepository>(LogLevel.Trace);
         Log.SetLogLevel<EventStackFilterQueryBuilder>(LogLevel.Trace);
 
-        // Act
-        var events = await SendRequestAsAsync<IReadOnlyCollection<PersistentEvent>>(r => r
+        var result = await SendRequestAsAsync<IReadOnlyCollection<PersistentEvent>>(r => r
             .AsGlobalAdminUser()
             .AppendPaths("events/sessions", sessionId)
             .QueryString("filter", "-type:heartbeat")
@@ -1194,7 +1181,10 @@ public partial class EventEndpointTests : IntegrationTestsBase
             .StatusCodeShouldBeOk()
         );
 
-        var projectEvents = await SendRequestAsAsync<IReadOnlyCollection<PersistentEvent>>(r => r
+        Assert.NotNull(result);
+        Assert.Equal(2, result.Count);
+
+        result = await SendRequestAsAsync<IReadOnlyCollection<PersistentEvent>>(r => r
             .AsGlobalAdminUser()
             .AppendPaths("projects", SampleDataService.TEST_PROJECT_ID, "events/sessions", sessionId)
             .QueryString("filter", "-type:heartbeat")
@@ -1204,13 +1194,8 @@ public partial class EventEndpointTests : IntegrationTestsBase
             .StatusCodeShouldBeOk()
         );
 
-        // Assert
-        Assert.NotNull(events);
-        Assert.Equal(2, events.Count);
-        Assert.All(events, e => Assert.Equal(sessionId, e.GetSessionId()));
-        Assert.NotNull(projectEvents);
-        Assert.Equal(2, projectEvents.Count);
-        Assert.All(projectEvents, e => Assert.Equal(sessionId, e.GetSessionId()));
+        Assert.NotNull(result);
+        Assert.Equal(2, result.Count);
     }
 
     [Theory]

@@ -142,7 +142,7 @@ export interface EventsByReference {
     events: EventSummaryModel<SummaryTemplateKeys>[];
     /** True when no event has the reference ID, so these are the events that name it as their parent. */
     isParentReference: boolean;
-    total: number;
+    total?: number;
 }
 
 export interface EventWithNavigation {
@@ -417,8 +417,7 @@ export function getEventsByReferenceQuery(request: GetEventsByReferenceRequest) 
             if (events.length > 0) {
                 return {
                     events,
-                    isParentReference: false,
-                    total: events.length
+                    isParentReference: false
                 };
             }
 
@@ -435,7 +434,7 @@ export function getEventsByReferenceQuery(request: GetEventsByReferenceRequest) 
             return {
                 events: childEvents,
                 isParentReference: childEvents.length > 0,
-                total: (childResponse.meta.total as number | undefined) ?? childEvents.length
+                total: childResponse.meta.total as number | undefined
             };
         },
         queryKey: queryKeys.eventsByReference(request.route.referenceId)
