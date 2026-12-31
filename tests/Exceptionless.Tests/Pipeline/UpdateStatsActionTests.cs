@@ -1,8 +1,11 @@
+using System.Reflection;
 using Exceptionless.Core;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Pipeline;
 using Exceptionless.Core.Plugins.EventProcessor;
+using Exceptionless.Core.Repositories;
 using Exceptionless.Core.Services;
+using Exceptionless.Tests.Services;
 using Exceptionless.Tests.Utility;
 using Foundatio.Caching;
 using Foundatio.Repositories.Utility;
@@ -67,6 +70,21 @@ public sealed class UpdateStatsActionTests : TestWithServices
     }
 
     [Fact]
+    public async Task ProcessBatchAsync_OnlyNewStacks_DoesNotCallCache()
+    {
+        // Arrange
+        var cache = Assert.IsType<InMemoryCacheClient>(_cache);
+        var stack = new Stack { Id = ObjectId.GenerateNewId().ToString(), TotalOccurrences = 1 };
+        long calls = cache.Calls;
+
+        // Act
+        await _action.ProcessBatchAsync([CreateContext(stack, new DateTimeOffset(2026, 1, 15, 12, 0, 0, TimeSpan.Zero), isNew: true)]);
+
+        // Assert
+        Assert.Equal(calls, cache.Calls);
+    }
+
+    [Fact]
     public async Task ProcessBatchAsync_StacksCannotBeListedForSave_FailsTheirEvents()
     {
         // Arrange
@@ -105,6 +123,50 @@ public sealed class UpdateStatsActionTests : TestWithServices
         logger.VerifyAll();
         Assert.IsType<ArgumentException>(context.Exception);
         Assert.Equal(5, stack.TotalOccurrences);
+    }
+
+    [Fact]
+    public async Task ProcessBatchAsync_SaveRunsBeforeEventIsCounted_NextSaveCountsEvent()
+    {
+        // Arrange
+        var startUtc = new DateTimeOffset(2026, 1, 15, 12, 0, 0, TimeSpan.Zero);
+        var stack = new Stack { Id = ObjectId.GenerateNewId().ToString(), TotalOccurrences = 5 };
+        var stackRepository = new Mock<IStackRepository>();
+        stackRepository.Setup(r => r.IncrementEventCounterAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<DateTime>(), It.IsAny<DateTime>(), It.IsAny<int>(), It.IsAny<bool>())).ReturnsAsync(true);
+        var saver = new StackService(stackRepository.Object, _cache, TimeProvider, Log);
+        var cache = DispatchProxy.Create<ICacheClient, StackServiceCacheTests.BeforeCallProxy>();
+        ((StackServiceCacheTests.BeforeCallProxy)(object)cache).Configure(_cache, nameof(ICacheClient.IncrementAsync), () => saver.SaveStackUsagesAsync(cancellationToken: TestCancellationToken));
+        var options = GetService<AppOptions>();
+        var action = new UpdateStatsAction(new StackService(stackRepository.Object, cache, TimeProvider, Log), options, Log);
+        await action.ProcessBatchAsync([CreateContext(stack, startUtc)]);
+
+        // Act
+        await saver.SaveStackUsagesAsync(cancellationToken: TestCancellationToken);
+
+        // Assert
+        stackRepository.Verify(r => r.IncrementEventCounterAsync(_organization.Id, _project.Id, stack.Id, startUtc.UtcDateTime, startUtc.UtcDateTime, 1, true), Times.Once);
+    }
+
+    [Fact]
+    public async Task ProcessBatchAsync_DateCannotBeWritten_NextSaveCountsEvent()
+    {
+        // Arrange
+        var startUtc = new DateTimeOffset(2026, 1, 15, 12, 0, 0, TimeSpan.Zero);
+        var stack = new Stack { Id = ObjectId.GenerateNewId().ToString(), TotalOccurrences = 5 };
+        var stackRepository = new Mock<IStackRepository>();
+        stackRepository.Setup(r => r.IncrementEventCounterAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<DateTime>(), It.IsAny<DateTime>(), It.IsAny<int>(), It.IsAny<bool>())).ReturnsAsync(true);
+        var cache = DispatchProxy.Create<ICacheClient, StackServiceCacheTests.BeforeCallProxy>();
+        ((StackServiceCacheTests.BeforeCallProxy)(object)cache).Configure(_cache, nameof(ICacheClient.SetIfLowerAsync), () => throw new InvalidOperationException("Not available"));
+        var options = GetService<AppOptions>();
+        var stackService = new StackService(stackRepository.Object, cache, TimeProvider, Log);
+        var action = new UpdateStatsAction(stackService, options, Log);
+        await action.ProcessBatchAsync([CreateContext(stack, startUtc)]);
+
+        // Act
+        await stackService.SaveStackUsagesAsync(cancellationToken: TestCancellationToken);
+
+        // Assert
+        stackRepository.Verify(r => r.IncrementEventCounterAsync(_organization.Id, _project.Id, stack.Id, It.IsAny<DateTime>(), startUtc.UtcDateTime, 1, true), Times.Once);
     }
 
     private EventContext CreateContext(Stack stack, DateTimeOffset date, bool isNew = false)

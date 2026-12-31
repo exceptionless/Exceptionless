@@ -104,6 +104,26 @@ public sealed class StackServiceCacheTests : TestWithServices
         repository.Verify(r => r.IncrementEventCounterAsync(TestConstants.OrganizationId, TestConstants.ProjectId, TestConstants.StackId, It.IsAny<DateTime>(), It.IsAny<DateTime>(), 1, false), Times.Once);
     }
 
+    [Fact]
+    public async Task IncrementStackUsageAsync_DateCannotBeWritten_StillListsStack()
+    {
+        // Arrange
+        var utcNow = DateTime.UtcNow;
+        var repository = new Mock<IStackRepository>();
+        var cache = DispatchProxy.Create<ICacheClient, BeforeCallProxy>();
+        ((BeforeCallProxy)(object)cache).Configure(_cache, nameof(ICacheClient.SetIfLowerAsync), () => throw new InvalidOperationException("Not available"));
+        var service = new StackService(repository.Object, cache, TimeProvider, Log);
+
+        // Act
+        var exception = await Record.ExceptionAsync(() => service.IncrementStackUsageAsync(TestConstants.OrganizationId, TestConstants.ProjectId, TestConstants.StackId, utcNow, utcNow, 1));
+
+        // Assert
+        Assert.IsType<InvalidOperationException>(exception);
+        Assert.Equal(1, await _cache.GetAsync<long>(StackService.GetStackOccurrenceCountCacheKey(TestConstants.StackId), 0));
+        var pendingStacks = await _cache.GetListAsync<StackUsageKey>(StackService.GetStackOccurrenceSetCacheKey());
+        Assert.Equal(TestConstants.StackId, Assert.Single(pendingStacks.Value!).StackId);
+    }
+
     [Theory]
     [InlineData(-90, true)] // Older than the pending events.
     [InlineData(-90, false)]
@@ -166,7 +186,7 @@ public sealed class StackServiceCacheTests : TestWithServices
     /// <summary>
     /// Runs a task before every call of one method.
     /// </summary>
-    private class BeforeCallProxy : DispatchProxy
+    internal class BeforeCallProxy : DispatchProxy
     {
         private ICacheClient _inner = null!;
         private string _methodName = null!;
