@@ -228,6 +228,7 @@ if (params.savedViewIds.contains(ctx._source[params.field])) {
                     yearlyTotalPaid += activePrice;
                 }
             }
+
             hasNextPage = await page.NextPageAsync();
         } while (hasNextPage);
 

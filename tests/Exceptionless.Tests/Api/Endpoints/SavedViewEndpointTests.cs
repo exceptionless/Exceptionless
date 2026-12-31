@@ -499,6 +499,7 @@ public sealed class SavedViewEndpointTests : IntegrationTestsBase
         {
             ["summary"] = new() { AutoFill = true, Position = 0, Visible = true, Wrap = true },
             ["project"] = new() { Position = 1, Visible = true, Width = 240 },
+            ["date"] = new() { Format = "date_time", Position = 2, Visible = true },
             ["environment"] = new() { Visible = false }
         };
 
@@ -525,6 +526,7 @@ public sealed class SavedViewEndpointTests : IntegrationTestsBase
         Assert.Equal(1, result.Columns?["project"].Position);
         Assert.True(result.Columns?["summary"].AutoFill);
         Assert.True(result.Columns?["summary"].Wrap);
+        Assert.Equal("date_time", result.Columns?["date"].Format);
 
         var savedView = await _savedViewRepository.GetByIdAsync(result.Id);
         Assert.NotNull(savedView);
@@ -533,6 +535,7 @@ public sealed class SavedViewEndpointTests : IntegrationTestsBase
         Assert.Equal(1, savedView.Columns?["project"].Position);
         Assert.True(savedView.Columns?["summary"].AutoFill);
         Assert.True(savedView.Columns?["summary"].Wrap);
+        Assert.Equal("date_time", savedView.Columns?["date"].Format);
     }
 
     [Fact]
@@ -2327,6 +2330,7 @@ public sealed class SavedViewEndpointTests : IntegrationTestsBase
                 UpdatedUtc = DateTime.UtcNow
             });
         }
+
         await _savedViewRepository.AddAsync(filters, o => o.ImmediateConsistency());
 
         // Act - try to add one more
@@ -3106,6 +3110,35 @@ public sealed class SavedViewEndpointTests : IntegrationTestsBase
             })
             .StatusCodeShouldBeUnprocessableEntity()
         );
+    }
+
+    [Fact]
+    public async Task PostAsync_UnknownColumnFormat_ReturnsUnprocessableEntity()
+    {
+        // Arrange
+        var newView = new NewSavedView
+        {
+            OrganizationId = SampleDataService.TEST_ORG_ID,
+            Name = "Unknown Column Format",
+            ViewType = "events",
+            Columns = new Dictionary<string, SavedViewColumnSettings>
+            {
+                ["date"] = new() { Format = "MM/dd/yyyy" }
+            }
+        };
+
+        // Act
+        var response = await SendRequestAsync(r => r
+            .Post()
+            .AsGlobalAdminUser()
+            .AppendPaths("organizations", SampleDataService.TEST_ORG_ID, "saved-views")
+            .Content(newView)
+            .StatusCodeShouldBeUnprocessableEntity()
+        );
+
+        // Assert
+        string content = await response.Content.ReadAsStringAsync(TestCancellationToken);
+        Assert.Contains("must be one of: auto, date_time, full", content);
     }
 
     [Fact]

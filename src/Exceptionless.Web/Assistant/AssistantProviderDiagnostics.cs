@@ -57,6 +57,7 @@ internal sealed class AssistantProviderDiagnostics(
                 && GetTokenCount(details, "reasoning_tokens") is { } value)
                 ReasoningTokens = value;
         }
+
         if (chunk.TryGetProperty("choices", out var choices) && choices.ValueKind == JsonValueKind.Array && choices.GetArrayLength() > 0)
         {
             string? reason = GetMetadata(choices[0], "finish_reason");

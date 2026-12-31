@@ -67,6 +67,22 @@ public sealed class OrganizationRepositoryTests : IntegrationTestsBase
         Assert.Equal(0, _cache.Count);
     }
 
+    [Fact]
+    public async Task GetByIdAsync_IncludeWithoutIsDeleted_DoesNotReturnOrCacheDeletedOrganization()
+    {
+        // Arrange
+        var organization = new Organization { Name = "Test Organization", PlanId = _plans.FreePlan.Id, IsDeleted = true };
+        await _repository.AddAsync(organization, o => o.ImmediateConsistency());
+
+        // Act
+        var partialOrganization = await _repository.GetByIdAsync(organization.Id, o => o.Cache().Include(m => m.Name));
+        var cachedOrganization = await _repository.GetByIdAsync(organization.Id, o => o.Cache());
+
+        // Assert
+        Assert.Null(partialOrganization);
+        Assert.Null(cachedOrganization);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

@@ -868,6 +868,7 @@ public sealed class UserEndpointTests : IntegrationTestsBase
         {
             pause.ResumeRead.TrySetResult();
         }
+
         var response = await update;
         var persisted = await _userRepository.GetByIdAsync(user.Id, o => o.Cache(false));
         var byId = await _userRepository.GetByIdAsync(user.Id, o => o.Cache());
@@ -1325,6 +1326,7 @@ public sealed class UserEndpointTests : IntegrationTestsBase
                 pause.SnapshotRead.TrySetResult();
                 await pause.ResumeRead.Task;
             }
+
             return user;
         }
     }

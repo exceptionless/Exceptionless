@@ -15,6 +15,7 @@
     import Search from '@lucide/svelte/icons/search';
     import X from '@lucide/svelte/icons/x';
 
+    import { Muted } from '#comp/typography/index.ts';
     import { Badge } from '#comp/ui/badge/index.ts';
     import { Button } from '#comp/ui/button/index.ts';
     import { Checkbox } from '#comp/ui/checkbox/index.ts';
@@ -22,27 +23,61 @@
     import * as InputGroup from '#comp/ui/input-group/index.ts';
     import { Label } from '#comp/ui/label/index.ts';
     import * as RadioGroup from '#comp/ui/radio-group/index.ts';
+    import * as Select from '#comp/ui/select/index.ts';
     import { Separator } from '#comp/ui/separator/index.ts';
-    import { supportsColumnWrapping } from '#features/shared/components/data-table/column-meta.ts';
+    import { supportsColumnDateFormat, supportsColumnWrapping } from '#features/shared/components/data-table/column-meta.ts';
+    import { DATE_FORMATS, type DateFormat, formatCompactDateTime, formatFullDateTime, parseDateFormat } from '#shared/dates.ts';
 
-    import type { AutoFillColumnSelection, WrappedColumnIds } from '../column-settings';
+    import type { AutoFillColumnSelection, ColumnFormats, WrappedColumnIds } from '../column-settings';
 
     interface Props {
         autoFillColumnId: AutoFillColumnSelection;
+        columnFormats: ColumnFormats;
         defaultAutoFillColumnId?: string;
         open: boolean;
         setAutoFillColumnId: (columnId: AutoFillColumnSelection) => void;
+        setColumnFormats: (columnFormats: ColumnFormats) => void;
         setWrappedColumnIds: (columnIds: WrappedColumnIds) => void;
         table: Table<StockFeatures, TData>;
         wrappedColumnIds: WrappedColumnIds;
     }
 
-    let { autoFillColumnId, defaultAutoFillColumnId, open = $bindable(), setAutoFillColumnId, setWrappedColumnIds, table, wrappedColumnIds }: Props = $props();
+    let {
+        autoFillColumnId,
+        columnFormats,
+        defaultAutoFillColumnId,
+        open = $bindable(),
+        setAutoFillColumnId,
+        setColumnFormats,
+        setWrappedColumnIds,
+        table,
+        wrappedColumnIds
+    }: Props = $props();
 
     let draggedColumnId = $state<null | string>(null);
     let search = $state('');
 
     const AUTO_FILL_NONE_VALUE = '__none__';
+
+    const now = new Date();
+    const dateFormatOptions: Record<DateFormat, { example: string; label: string }> = {
+        auto: {
+            example: 'Relative, then the date after 30 minutes',
+            label: 'Auto'
+        },
+        date_time: {
+            example: formatCompactDateTime(now, now),
+            label: 'Date & time'
+        },
+        full: {
+            example: formatFullDateTime(now),
+            label: 'Full'
+        },
+        relative: {
+            example: '3 hours ago',
+            label: 'Relative'
+        }
+    };
 
     const allColumns = $derived(table.getAllLeafColumns().filter((column) => column.id !== 'select'));
     const visibleColumns = $derived(allColumns.filter((column) => column.getIsVisible()));
@@ -156,6 +191,7 @@
         } else {
             setAutoFillColumnId(null);
         }
+        setColumnFormats({});
         setWrappedColumnIds([]);
         search = '';
     }
@@ -172,6 +208,20 @@
         }
 
         setAutoFillColumnId(columnId);
+    }
+
+    function setColumnDateFormat(columnId: string, value: string): void {
+        const formats = {
+            ...columnFormats
+        };
+        const format = parseDateFormat(value);
+        if (format === 'relative') {
+            delete formats[columnId];
+        } else {
+            formats[columnId] = format;
+        }
+
+        setColumnFormats(formats);
     }
 
     function setColumnWrapped(columnId: string, wrapped: boolean): void {
@@ -195,7 +245,7 @@
     >
         <Dialog.Header class="border-b px-6 py-5 pr-14">
             <Dialog.Title>Column Picker</Dialog.Title>
-            <Dialog.Description>Select, reorder, wrap text, and choose which column fills the available table width.</Dialog.Description>
+            <Dialog.Description>Select, reorder, wrap text, format dates, and choose which column fills the available table width.</Dialog.Description>
         </Dialog.Header>
 
         <div class="grid min-h-0 gap-0 lg:grid-cols-[minmax(0,1fr)_5rem_minmax(0,1fr)]">
@@ -262,7 +312,9 @@
                             <h3 id="selected-columns-heading" class="text-sm font-semibold">Selected Columns</h3>
                             <Badge variant="secondary">{visibleColumns.length}</Badge>
                         </div>
-                        <p class="text-muted-foreground text-sm">Drag to reorder, wrap text, or mark one column to auto fill the available width.</p>
+                        <p class="text-muted-foreground text-sm">
+                            Drag to reorder, wrap text, format dates, or mark one column to auto fill the available width.
+                        </p>
                     </div>
                 </div>
 
@@ -285,6 +337,7 @@
                             <div
                                 class={[
                                     'bg-background flex min-h-11 cursor-grab items-stretch rounded-lg border text-sm shadow-xs transition-colors active:cursor-grabbing',
+                                    supportsColumnDateFormat(column.columnDef.meta) && 'max-sm:flex-wrap',
                                     draggedColumnId === column.id && 'bg-muted ring-ring/40 ring-2'
                                 ]}
                                 draggable="true"
@@ -317,6 +370,30 @@
                                         />
                                         Wrap
                                     </Label>
+                                {:else if supportsColumnDateFormat(column.columnDef.meta)}
+                                    <Select.Root
+                                        type="single"
+                                        value={parseDateFormat(columnFormats[column.id])}
+                                        onValueChange={(value) => setColumnDateFormat(column.id, value)}
+                                    >
+                                        <Select.Trigger
+                                            aria-label={`${getColumnLabel(column)} format`}
+                                            class="w-28 self-center text-xs max-sm:order-last max-sm:mx-2 max-sm:mb-2 max-sm:w-[calc(100%-1rem)]"
+                                            size="sm"
+                                        >
+                                            {dateFormatOptions[parseDateFormat(columnFormats[column.id])].label}
+                                        </Select.Trigger>
+                                        <Select.Content align="end">
+                                            {#each DATE_FORMATS as option (option)}
+                                                <Select.Item value={option} label={dateFormatOptions[option].label}>
+                                                    <div>
+                                                        {dateFormatOptions[option].label}
+                                                        <Muted class="text-xs">{dateFormatOptions[option].example}</Muted>
+                                                    </div>
+                                                </Select.Item>
+                                            {/each}
+                                        </Select.Content>
+                                    </Select.Root>
                                 {:else}
                                     <span class="w-16 shrink-0" aria-hidden="true"></span>
                                 {/if}
