@@ -7,6 +7,7 @@ using Exceptionless.Core.Stacking;
 using Exceptionless.DateTimeExtensions;
 using Exceptionless.Tests.Utility;
 using Foundatio.Caching;
+using Foundatio.Jobs;
 using Foundatio.Queues;
 using Foundatio.Repositories;
 using Xunit;
@@ -310,6 +311,68 @@ public sealed partial class EventPipelineTests
         Assert.Equal(events[0].StackId, events[1].StackId);
         Assert.Equal(events[2].StackId, events[3].StackId);
         Assert.NotEqual(events[0].StackId, events[2].StackId);
+    }
+
+    [Fact]
+    public async Task RunAsync_LogSourceThatLogsNames_LearnsToPutItsMessagesInOneStack()
+    {
+        // Arrange
+        var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
+        var project = _projectData.GenerateSampleProject();
+        await _projectRepository.SaveAsync(project, o => o.ImmediateConsistency());
+        string[] names = ["anna", "bob", "carlos", "dewei", "emma", "farid", "grace", "hiro", "ines"];
+        var events = names.Select(n => CreateLog("Acme.Auth", "Info", $"Customer {n} signed in")).Append(CreateLog("Acme.Auth", "Info", "Signing keys were rotated")).ToList();
+        await _pipeline.RunAsync(events, organization, project);
+        await RefreshDataAsync();
+        var workItemJob = GetService<WorkItemJob>();
+
+        // Act
+        await workItemJob.RunUntilEmptyAsync(TestCancellationToken);
+        await RefreshDataAsync();
+        project = await _projectRepository.GetByIdAsync(project.Id, o => o.Cache(false));
+        var later = new List<PersistentEvent> { CreateLog("Acme.Auth", "Info", "Customer jonas signed in"), CreateLog("Acme.Mail", "Info", "Customer jonas signed in") };
+        await _pipeline.RunAsync(later, organization, project!);
+
+        // Assert
+        await RefreshDataAsync();
+        Assert.Equal("source:Acme.Auth message:\"Customer * signed in\" -> group customer-signed-in", project!.StackingRules);
+        var stack = await _stackRepository.GetByIdAsync(later[0].StackId, o => o.Cache(false));
+        Assert.Equal("Customer * signed in", stack?.Title);
+        Assert.Equal("Customer * signed in", stack?.SignatureInfo["Message"]);
+        Assert.Contains(stack!.Id, events.Select(e => e.StackId));
+        var stored = await _eventRepository.GetByIdsAsync(events.Select(e => e.Id).ToArray(), o => o.Cache(false));
+        Assert.Equal(names.Length, stored.Count(e => String.Equals(e.StackId, stack.Id, StringComparison.Ordinal)));
+        Assert.NotEqual(later[0].StackId, later[1].StackId);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task RunAsync_LogSourceSomeoneDecidedAbout_IsLeftAlone(bool isRuleTurnedOff)
+    {
+        // Arrange
+        var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
+        var project = _projectData.GenerateSampleProject();
+        project.StackingRules = isRuleTurnedOff ? "# message:\"Customer * signed in\" -> group customer-signed-in" : null;
+        await _projectRepository.SaveAsync(project, o => o.ImmediateConsistency());
+        var events = Enumerable.Range(0, 10).Select(i => CreateLog("Acme.Auth", "Info", $"Customer {(char)('a' + i)}nna signed in")).ToList();
+        await _pipeline.RunAsync(events, organization, project);
+        if (!isRuleTurnedOff)
+        {
+            var ignored = await _stackRepository.GetByIdAsync(events[0].StackId);
+            ignored!.Status = StackStatus.Ignored;
+            await _stackRepository.SaveAsync(ignored);
+        }
+
+        await RefreshDataAsync();
+        var workItemJob = GetService<WorkItemJob>();
+
+        // Act
+        await workItemJob.RunUntilEmptyAsync(TestCancellationToken);
+
+        // Assert
+        var saved = await _projectRepository.GetByIdAsync(project.Id, o => o.Cache(false));
+        Assert.Equal(project.StackingRules, saved!.StackingRules);
     }
 
     [Fact]

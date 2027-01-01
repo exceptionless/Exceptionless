@@ -101,7 +101,11 @@ public sealed partial class StackMergeService
 
         // The stack knows the rule's signature before events can have it.
         if (rule is not null && await _stackRepository.AddSignatureAliasAsync(target, rule.SignatureHash))
+        {
             await _projectRepository.SetStackingSettingsAsync(rule.Project, rule.Rules);
+            if (IsLog(target))
+                await _stackRepository.SetMessagePatternAsync(target, messagePattern!.Trim());
+        }
 
         foreach (var source in sources)
         {
@@ -165,6 +169,14 @@ public sealed partial class StackMergeService
             matcher = $"type:{StackingRuleParser.Quote(type)} {matcher}";
         }
 
+        // Another source can log the same words about something else.
+        if (IsLog(target))
+        {
+            var sources = stacks.Select(s => s.SignatureInfo.GetString("Source")).Distinct(StringComparer.Ordinal).ToList();
+            if (sources is [{ Length: > 0 } source])
+                matcher = $"source:{StackingRuleParser.Quote(source)} {matcher}";
+        }
+
         var words = WordRegex().Matches(messagePattern).Select(m => m.Value.ToLowerInvariant()).ToList();
         if (words.Count < 2)
             return "The message pattern needs at least two words that are always the same.";
@@ -203,6 +215,8 @@ public sealed partial class StackMergeService
         if (remaining.Count < lines.Length)
             await _projectRepository.SetStackingSettingsAsync(project, String.Join('\n', remaining));
     }
+
+    private static bool IsLog(Stack stack) => String.Equals(stack.Type, Stack.KnownTypes.Log, StringComparison.OrdinalIgnoreCase);
 
     private sealed record GroupRule(Project Project, string Rules, string SignatureHash);
 

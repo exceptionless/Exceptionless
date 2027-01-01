@@ -328,6 +328,14 @@ ctx._source.is_regression_notification_pending = params.notificationPending;";
         return true;
     }
 
+    public async Task SetMessagePatternAsync(Stack stack, string messagePattern)
+    {
+        stack.Title = messagePattern;
+        stack.SignatureInfo["Message"] = messagePattern;
+        await PatchAsync(stack.Id, new PartialPatch(new { title = stack.Title, signature_info = new Dictionary<string, string>(1) { ["Message"] = messagePattern } }), o => o.ImmediateConsistency(shouldWait: true));
+        await InvalidateStackCacheAsync(stack);
+    }
+
     public async Task<Stack?> GetByIdOrMergeTargetAsync(string id, bool useCache = true)
     {
         var stack = await GetByIdAsync(id, o => o.Cache(useCache));
@@ -344,7 +352,7 @@ ctx._source.is_regression_notification_pending = params.notificationPending;";
             .Organization(organizationId)
             .DateRange(sinceUtc, null, (Stack s) => s.LastOccurrence)
             .SortDescending(s => s.LastOccurrence)
-            .Include(s => s.Id, s => s.OrganizationId, s => s.ProjectId, s => s.Type, s => s.Status, s => s.Title, s => s.SignatureInfo, s => s.NotDuplicateStackIds!)
+            .Include(s => s.Id, s => s.OrganizationId, s => s.ProjectId, s => s.Type, s => s.Status, s => s.Title, s => s.SignatureInfo, s => s.OccurrencesAreCritical, s => s.NotDuplicateStackIds!)
             .Include(s => s.TotalOccurrences, s => s.FirstOccurrence, s => s.LastOccurrence);
 
         if (projectId is not null)

@@ -88,6 +88,10 @@ public sealed class StackingRule
     public GlobSet? File { get; init; }
     public GlobSet? Type { get; init; }
     public IReadOnlyList<MessageGlob> Message { get; init; } = [];
+
+    /// <summary>The log source. A rule with one only applies to log messages.</summary>
+    public GlobSet? Source { get; init; }
+
     public IReadOnlyList<string> Properties { get; init; } = [];
     public GlobSet? Value { get; init; }
     public IReadOnlyList<string> Submissions { get; init; } = [];
@@ -227,8 +231,8 @@ public static class StackingRuleParser
     private static readonly HashSet<string> _reservedKeys = new(["ExceptionType", "AggregateType", "Method", "Message", "Component", "TraceShape", "Rule", StackingResult.TitleKey], StringComparer.OrdinalIgnoreCase);
 
     private static readonly string[] _frameFields = ["function", "namespace", "path", "file"];
-    private static readonly string[] _errorFields = ["type", "message"];
-    private static readonly string[] _fields = ["function", "namespace", "path", "file", "type", "message", "property", "value", "submission", "data"];
+    private static readonly string[] _groupFields = ["type", "message", "source"];
+    private static readonly string[] _fields = ["function", "namespace", "path", "file", "type", "message", "source", "property", "value", "submission", "data"];
 
     /// <summary>A parsed line, with the line number it came from.</summary>
     public sealed record ParsedLine(int Line, StackingRule Rule);
@@ -317,6 +321,7 @@ public static class StackingRuleParser
                     File = parsed.File,
                     Type = parsed.Type,
                     Message = parsed.Message,
+                    Source = parsed.Source,
                     Properties = parsed.Properties,
                     Value = parsed.Value,
                     Submissions = parsed.Submissions,
@@ -449,6 +454,7 @@ public static class StackingRuleParser
             File = values.TryGetValue("file", out var files) ? new GlobSet(files) : null,
             Type = values.TryGetValue("type", out var types) ? new GlobSet(types) : null,
             Message = message,
+            Source = values.TryGetValue("source", out var sources) ? new GlobSet(sources) : null,
             Properties = values.TryGetValue("property", out var properties) ? properties : [],
             Value = values.TryGetValue("value", out var codes) ? new GlobSet(codes) : null,
             Submissions = values.TryGetValue("submission", out var submissions) ? submissions : [],
@@ -475,7 +481,7 @@ public static class StackingRuleParser
             StackingRuleAction.Code => ["type", "message", "property", "value"],
             StackingRuleAction.Message => ["type", "message", "value", "submission"],
             StackingRuleAction.Component => ["data"],
-            StackingRuleAction.Group or StackingRuleAction.Split => _errorFields,
+            StackingRuleAction.Group or StackingRuleAction.Split => _groupFields,
             StackingRuleAction.Parameterize => ["type"],
             _ => []
         };
@@ -521,7 +527,7 @@ public static class StackingRuleParser
             StackingRuleAction.Unwrap or StackingRuleAction.UseWrapper or StackingRuleAction.IncludeMessage when !values.ContainsKey("type") => $"add the error types before ->, such as 'type:Acme.WrapperException -> {name}'.",
             StackingRuleAction.Message when !values.ContainsKey("message") => "add the messages to replace before ->, such as 'message:\"Request failed*\" -> message \"Request failed\"'.",
             StackingRuleAction.Component when !values.TryGetValue("data", out var data) || data.Count != 1 || data[0].Length == 0 => "add the one data key that holds the component stack, such as 'data:@component_stack -> component'.",
-            StackingRuleAction.Group or StackingRuleAction.Split when values.Count == 0 => $"add type: or message: before ->, such as 'type:*TimeoutException -> {name} timeouts'.",
+            StackingRuleAction.Group or StackingRuleAction.Split when values.Count == 0 => $"add type:, message: or source: before ->, such as 'type:*TimeoutException -> {name} timeouts'.",
             _ => null
         };
     }

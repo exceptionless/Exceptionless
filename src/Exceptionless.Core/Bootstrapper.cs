@@ -99,6 +99,7 @@ public class Bootstrapper
             handlers.Register<BulkOperationWorkItem>(s.GetRequiredService<BulkOperationWorkItemHandler>);
             handlers.Register<FixStackStatsWorkItem>(s.GetRequiredService<FixStackStatsWorkItemHandler>);
             handlers.Register<ForcePredefinedSavedViewsWorkItem>(s.GetRequiredService<ForcePredefinedSavedViewsWorkItemHandler>);
+            handlers.Register<LearnLogMessagesWorkItem>(s.GetRequiredService<LearnLogMessagesWorkItemHandler>);
             handlers.Register<MergeStacksWorkItem>(s.GetRequiredService<MergeStacksWorkItemHandler>);
             handlers.Register<MoveStackEventsWorkItem>(s.GetRequiredService<MoveStackEventsWorkItemHandler>);
             handlers.Register<OrganizationMaintenanceWorkItem>(s.GetRequiredService<OrganizationMaintenanceWorkItemHandler>);

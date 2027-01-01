@@ -139,6 +139,7 @@ public sealed class StackGroupingEndpointTests : IntegrationTestsBase
         await MergeAsync(alice.Id, [bob.Id], "User * signed in");
         var carol = await RunAsync(CreateLog("User carol signed in"));
         var locked = await RunAsync(CreateLog("User carol locked out"));
+        var renamed = await _stackRepository.GetByIdAsync(alice.Id, o => o.Cache(false));
         string? rules = (await _projectRepository.GetByIdAsync(TestConstants.ProjectId, o => o.Cache(false)))?.StackingRules;
         await SendRequestAsync(r => r.Post().AsTestOrganizationUser().AppendPath($"stacks/{alice.Id}/separate").Content(new SeparateStackRequest { StackId = bob.Id }).StatusCodeShouldBeOk());
         var project = await _projectRepository.GetByIdAsync(TestConstants.ProjectId, o => o.Cache(false));
@@ -148,7 +149,8 @@ public sealed class StackGroupingEndpointTests : IntegrationTestsBase
         Assert.NotEqual(alice.Id, bob.Id);
         Assert.Equal(alice.Id, carol.Stack?.Id);
         Assert.NotEqual(alice.Id, locked.Stack?.Id);
-        Assert.Equal("message:\"User * signed in\" -> group user-signed-in", rules);
+        Assert.EndsWith("message:\"User * signed in\" -> group user-signed-in", rules);
+        Assert.Equal("User * signed in", renamed?.Title);
         Assert.Null(project?.StackingRules);
         Assert.Equal(bob.Id, bobAgain.Stack?.Id);
     }

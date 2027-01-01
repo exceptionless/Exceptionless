@@ -29,6 +29,9 @@ public interface IStackRepository : IRepositoryOwnedByOrganizationAndProject<Sta
     /// <param name="stackId">The stack the events go to, when the stack was merged into it.</param>
     Task<bool> AddSignatureAliasAsync(Stack stack, string signatureHash, string? stackId = null);
 
+    /// <summary>Titles a log stack by the pattern its messages have in common, once it holds more than one message.</summary>
+    Task SetMessagePatternAsync(Stack stack, string messagePattern);
+
     /// <summary>The stack, or the one it was merged into, so links to a merged stack still work.</summary>
     Task<Stack?> GetByIdOrMergeTargetAsync(string id, bool useCache = true);
 

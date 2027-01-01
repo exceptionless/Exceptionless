@@ -1,4 +1,5 @@
-﻿using Exceptionless.Core.Extensions;
+﻿using System.Collections.Frozen;
+using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Messaging.Models;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Models.WorkItems;
@@ -30,6 +31,12 @@ public class AssignToStackAction : EventPipelineActionBase
 
     /// <summary>A source can start stacks by message again when it hasn't started one for this long.</summary>
     private static readonly TimeSpan _logMessageStacksExpiration = TimeSpan.FromDays(30);
+
+    /// <summary>
+    /// How many stacks a log source has started when its messages are compared, to find the parts that vary. Often enough to
+    /// learn before the source reaches its limit, and seldom enough to cost nothing.
+    /// </summary>
+    private static readonly FrozenSet<long> _learnLogMessagesAt = new[] { 10L, 20, 40, 80, MaximumLogMessageStacks }.ToFrozenSet();
 
     /// <summary>How many of an old stack's latest errors say whether it's still one problem.</summary>
     private const int RestackSampleSize = 10;
@@ -159,7 +166,11 @@ public class AssignToStackAction : EventPipelineActionBase
                         await _stackRepository.AddAsync(stack, o => o.Cache());
 
                         if (ctx.IsLogMessageSignature)
-                            await _cache.IncrementAsync(GetLogMessageStacksKey(ctx.Project, ctx.Event.Source), 1L, _logMessageStacksExpiration);
+                        {
+                            long count = await _cache.IncrementAsync(GetLogMessageStacksKey(ctx.Project, ctx.Event.Source), 1L, _logMessageStacksExpiration);
+                            if (_learnLogMessagesAt.Contains(count))
+                                await _workItemQueue.EnqueueAsync(new LearnLogMessagesWorkItem { OrganizationId = ctx.Event.OrganizationId, ProjectId = ctx.Event.ProjectId, Source = ctx.Event.Source });
+                        }
                     }, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(10));
 
                     if (!success)

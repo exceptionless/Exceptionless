@@ -313,7 +313,7 @@ public sealed class StackingEngine
 
         foreach (var rule in rules.GroupingRules)
         {
-            if (rule.Type is not null || rule.MatchMessage(message) is null)
+            if (rule.Type is not null || rule.Source is not null && !rule.Source.IsMatch(source?.Trim()) || rule.MatchMessage(message) is null)
                 continue;
 
             options.MatchedRules?.Add(rule.Id);
@@ -382,7 +382,7 @@ public sealed class StackingEngine
         var tree = GetErrorTree(error, platform, options.Version, ref remainingChildren);
         foreach (var rule in rules.GroupingRules)
         {
-            if (!MatchesGroupingRule(tree, rule))
+            if (rule.Source is not null || !MatchesGroupingRule(tree, rule))
                 continue;
 
             options.MatchedRules?.Add(rule.Id);
