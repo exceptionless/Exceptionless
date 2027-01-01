@@ -23,8 +23,9 @@ agents connect to. Both read the same stacks and events you see in the app, and 
 [Exie](/docs/ai/exie/) is the assistant built into the Exceptionless app. Open it from any page, ask a question in plain
 words, and it looks up stacks and events to answer: which errors are new, how often a stack happens, what an event's
 stack trace and request show, and how to fix it. When you ask for a change, Exie can mark a stack fixed, snooze or
-ignore it, set it critical, and add or remove reference links. It can also create, update, and delete saved views, with
-an extra confirmation before deleting a view or changing a shared one.
+ignore it, set it critical, merge it with its duplicates, and add or remove reference links. It can also change a
+project's stacking rules, and create, update, and delete saved views. It asks you to confirm before it changes stacking
+rules, deletes a view, or changes a shared one.
 
 Exie is included with the Medium plan and up. Eligible accounts can also use it during an active
 [free trial](/docs/organizations/#free-trial), after verifying their email.

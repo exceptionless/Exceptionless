@@ -923,7 +923,7 @@ public sealed class StackingEngineTests : TestWithLoggingBase
     public void GetRules_UserNamespaces_MarkThemAsAppCodeAndOtherNamespacesAsLibraryCode()
     {
         // Arrange
-        const string userNamespaces = "Acme.,\r\nContoso";
+        const string userNamespaces = "Acme.\r\nContoso";
 
         // Act
         var rules = LegacyStackingSettings.GetRules(userNamespaces, null);

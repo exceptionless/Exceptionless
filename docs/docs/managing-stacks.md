@@ -161,18 +161,18 @@ Promoting a stack needs a paid plan or an active trial.
 Exceptionless [groups events](/docs/concepts/stacking/) on its own. When two stacks still turn out to be one problem,
 merge them:
 
-- **From a suggestion.** A stack that looks like a duplicate of another says **This might be the same problem**, with the
-  reasons. Select **Merge**, or **Different** if it isn't.
-- **From the list.** **Duplicates** above the **Stacks** list shows how many groups of likely duplicates there are. Select
-  it to review them and merge a group at a time. It's only there when something was found.
+- **From a suggestion.** A stack that looks like a duplicate of another says **This might be the same problem**, with
+  the reasons. Select **Merge**, or **Different** if it isn't.
+- **From the list.** **Duplicates** above the **Stacks** list shows how many groups of likely duplicates there are.
+  Select it to review them and merge a group at a time. It's only there when something was found.
 - **By hand.** Select the stacks in the list, then **Actions** > **Merge**, and choose the one to keep.
 
 All their events, and new ones like them, go to the stack you keep. It keeps its status. Links to the other stacks open
 the one you kept. Only stacks of the same project and type can be merged, up to 50 at a time.
 
 When you merge log messages that differ in a few words, select **Also group every new message like** to send every new
-message with the same wording to the stack too. This adds a [stacking rule](/docs/concepts/stacking/#stacking-rules) to the
-project.
+message with the same wording to the stack too. This adds a [stacking rule](/docs/concepts/stacking/#stacking-rules) to
+the project.
 
 ### Separate stacks {#separate-stacks}
 
@@ -180,10 +180,14 @@ Select **Undo** right after a merge, or later open **Stack options** > **Groupin
 stack under **Merged Into This Stack**. It comes back with its events and the status it had, and the stacks aren't
 suggested as duplicates again.
 
+When the stack was merged by its wording, its own messages go back to it and every other message with that wording still
+goes to the stack you kept. Separating the last of the merged stacks also removes the rule and gives the stack its old
+title back. Messages that arrived in the meantime stay where they are.
+
 ## See why events are together
 
-Open **Stack options** > **Grouping**. It says which events belong to the stack, and lists the stacks that were merged into
-it or look like duplicates. See [Stacking](/docs/concepts/stacking/#see-why-events-were-grouped).
+Open **Stack options** > **Grouping**. It says which events belong to the stack, and lists the stacks that were merged
+into it or look like duplicates. See [Stacking](/docs/concepts/stacking/#see-why-events-were-grouped).
 
 ## Delete a stack {#delete-a-stack}
 
@@ -200,8 +204,8 @@ the page. Then open **Actions** above the list.
 ![Stacks list with three stacks selected and the Actions menu open](/assets/img/docs/bulk-actions-menu-light.webp)
 
 In a stack list, **Actions** has **Mark Open**, **Mark Fixed**, **Mark Snoozed**, **Mark Ignored**, **Mark Discarded**,
-**Merge**, and **Delete**. They work like the single-stack actions above. **Mark Fixed** asks for one version for all the selected
-stacks, and **Mark Discarded** and **Delete** ask you to confirm.
+**Merge**, and **Delete**. They work like the single-stack actions above. **Mark Fixed** asks for one version for all
+the selected stacks, and **Mark Discarded** and **Delete** ask you to confirm.
 
 In an **Events** view, **Actions** has **Delete**, which deletes the selected events or every event that matches the
 view's filters. See [Delete events](/docs/events/#delete-events).
@@ -211,8 +215,8 @@ view's filters. See [Delete events](/docs/events/#delete-events).
 ### Act on every matching stack {#act-on-every-matching-stack}
 
 When you select every stack on the page and more stacks match the list's filters and date range, the toolbar above the
-list offers **Select all ~**_N_ **matching** next to **Actions**. Select it to include all of them, or **Clear selection**
-to go back.
+list offers **Select all ~** _N_ **matching** next to **Actions**. Select it to include all of them, or **Clear
+selection** to go back.
 
 Then pick an action from **Actions**. A dialog such as **Mark Matching Stacks Ignored**, **Snooze Matching Stacks**, or
 **Delete Matching Stacks** shows about how many stacks match; the final count can differ. Confirm to start. The action

@@ -52,7 +52,7 @@ describe('DuplicateStacksDialog', () => {
         render(DuplicateStacksDialog, { groups: [createGroup(['Checkout failed', 'Payment timed out'])], open: true });
 
         // Act
-        await fireEvent.click(screen.getByRole('button', { name: 'Merge 2' }));
+        await fireEvent.click(screen.getByRole('button', { name: /^Merge 2/ }));
 
         // Assert
         expect(screen.getByText('Same message')).toBeTruthy();
@@ -76,7 +76,7 @@ describe('DuplicateStacksDialog', () => {
         await fireEvent.click(screen.getByRole('checkbox', { name: 'Also group every new message like User * signed in from web' }));
 
         // Act
-        await fireEvent.click(screen.getByRole('button', { name: 'Merge 2' }));
+        await fireEvent.click(screen.getByRole('button', { name: /^Merge 2/ }));
 
         // Assert
         expect(screen.getByText('Acme Web')).toBeTruthy();
@@ -86,7 +86,7 @@ describe('DuplicateStacksDialog', () => {
     it('separates the stacks again when the merge is undone', async () => {
         // Arrange
         render(DuplicateStacksDialog, { groups: [createGroup(['Checkout failed', 'Payment timed out'])], open: true });
-        await fireEvent.click(screen.getByRole('button', { name: 'Merge 2' }));
+        await fireEvent.click(screen.getByRole('button', { name: /^Merge 2/ }));
         await waitFor(() => expect(toast.success).toHaveBeenCalledOnce());
 
         // Act
@@ -96,17 +96,21 @@ describe('DuplicateStacksDialog', () => {
         await waitFor(() => expect(mocks.separate).toHaveBeenCalledExactlyOnceWith({ id: '507f1f77bcf86cd799439010', stackId: '507f1f77bcf86cd799439011' }));
     });
 
-    it('stops suggesting stacks someone says are different', async () => {
+    it('stops suggesting any two of the stacks someone says are different', async () => {
         // Arrange
-        render(DuplicateStacksDialog, { groups: [createGroup(['Checkout failed', 'Payment timed out'])], open: true });
+        const group = createGroup(['Checkout failed', 'Payment timed out']);
+        group.duplicates.push({ ...group.duplicates[0]!, id: '507f1f77bcf86cd799439012' });
+        render(DuplicateStacksDialog, { groups: [group], open: true });
 
         // Act
-        await fireEvent.click(screen.getByRole('button', { name: 'Different' }));
+        await fireEvent.click(screen.getByRole('button', { name: /^Different/ }));
 
         // Assert
-        await waitFor(() =>
-            expect(mocks.notDuplicates).toHaveBeenCalledExactlyOnceWith({ id: '507f1f77bcf86cd799439010', stackIds: ['507f1f77bcf86cd799439011'] })
-        );
+        await waitFor(() => expect(toast.success).toHaveBeenCalledOnce());
+        expect(mocks.notDuplicates.mock.calls).toEqual([
+            [{ id: '507f1f77bcf86cd799439010', stackIds: ['507f1f77bcf86cd799439011', '507f1f77bcf86cd799439012'] }],
+            [{ id: '507f1f77bcf86cd799439011', stackIds: ['507f1f77bcf86cd799439012'] }]
+        ]);
         expect(mocks.merge).not.toHaveBeenCalled();
     });
 });

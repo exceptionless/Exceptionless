@@ -100,9 +100,9 @@ Exie answers from your live data with these tools:
 Every tool call appears as a step above the answer, with the project, filter, and time range it used. Expand a step to
 see its request and response.
 
-Exie can't see data outside the current organization, delete events, stacks, projects, or organizations, change
-project or organization settings other than stacking rules, or read your source code. To work with your code, connect a
-coding agent to the [MCP server](/docs/ai/mcp-server/).
+Exie can't see data outside the current organization, delete events, stacks, projects, or organizations, change project
+or organization settings other than stacking rules, or read your source code. To work with your code, connect a coding
+agent to the [MCP server](/docs/ai/mcp-server/).
 
 ## What Exie can change
 
@@ -115,20 +115,21 @@ When you ask, Exie can:
 | `set_stack_critical`          | Mark future occurrences of a stack critical, or stop marking them                            |
 | `add_stack_reference_link`    | Add a link to an issue, pull request, deployment, or incident                                |
 | `remove_stack_reference_link` | Remove a reference link                                                                      |
-| `merge_stacks`                | Put stacks that are the same problem in one stack                                            |
+| `merge_stacks`                | Put stacks in one stack. Asks you first if new messages like theirs should follow            |
 | `separate_stack`              | Undo a merge                                                                                 |
 | `update_stacking_rules`       | Add or remove a project's own stacking rules, after you confirm                              |
 | `create_saved_view`           | Create a private or shared view with projects, filters, a time range, and sort               |
 | `update_saved_view`           | Rename a view or change its projects, filters, time range, or sort; its URL stays the same   |
 | `delete_saved_view`           | Permanently delete a saved view; deleting a shared view removes it for everyone              |
 
-Exie is instructed to make only the change your message asks for. Stack changes, creating a private or shared view, and
-updating a private view don't require a separate confirmation. After a change, Exie says what changed, or that nothing
-needed to change, and the change appears as a step above the answer.
+Exie is instructed to make only the change your message asks for. Stack changes that don't add a stacking rule, creating
+a private or shared view, and updating a private view don't require a separate confirmation. After a change, Exie says
+what changed, or that nothing needed to change, and the change appears as a step above the answer.
 
-Before deleting any saved view, changing a shared view, or changing stacking rules, Exie asks you to confirm in the chat.
-Select **Yes, continue** or reply with a plain "yes" in your next message. The server checks that the tool repeats the same action; one reply can
-confirm several named views from the same request. Creating a shared view does not require this extra confirmation.
+Before deleting any saved view, changing a shared view, changing stacking rules, or merging log stacks by their wording,
+Exie asks you to confirm in the chat. Select **Yes, continue** or reply with a plain "yes" in your next message. The
+server checks that the tool repeats the same action; one reply can confirm several named views from the same request.
+Creating a shared view does not require this extra confirmation.
 
 New views default to private; ask Exie to share one with the organization when creating it. Exie uses the current
 project unless you request another project or all projects. Visibility can't be changed after creation; ask for a new

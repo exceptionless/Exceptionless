@@ -9,7 +9,7 @@
     import Users from '@lucide/svelte/icons/users';
 
     import type { AssistantFixResource } from '#features/assistant/controls.svelte.ts';
-    import type { SimilarStack, Stack } from '#features/stacks/models.ts';
+    import type { RelatedStack, SimilarStack, Stack } from '#features/stacks/models.ts';
 
     import { type IFilter } from '#comp/faceted-filter/index.ts';
     import DateTime from '#comp/formatters/date-time.svelte';
@@ -79,7 +79,7 @@
 
     let isGroupingOpen = $state(false);
     let isMergeOpen = $state(false);
-    let mergeCandidate = $state<SimilarStack>();
+    let stacksToMerge = $state.raw<RelatedStack[]>([]);
 
     const projectCountQuery = getProjectCountQuery({
         params: {
@@ -180,7 +180,8 @@
     });
 
     function openMerge(duplicate: SimilarStack): void {
-        mergeCandidate = duplicate;
+        // Keeping the other stack makes this page show that one before the dialog closes. Merge what the user was shown.
+        stacksToMerge = [stack, duplicate];
         isGroupingOpen = false;
         isMergeOpen = true;
     }
@@ -424,8 +425,8 @@
     {#if isGroupingOpen}
         <StackGroupingDialog bind:open={isGroupingOpen} merge={openMerge} {stack} />
     {/if}
-    {#if isMergeOpen && mergeCandidate}
-        <MergeStacksDialog bind:open={isMergeOpen} keepId={stack.id} stacks={[stack, mergeCandidate]} />
+    {#if isMergeOpen}
+        <MergeStacksDialog bind:open={isMergeOpen} keepId={stacksToMerge[0]?.id} stacks={stacksToMerge} />
     {/if}
 {:else}
     <Card.Root class="bg-background">

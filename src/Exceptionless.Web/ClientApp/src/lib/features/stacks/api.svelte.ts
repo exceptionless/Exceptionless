@@ -57,6 +57,13 @@ export function createProjectStackNotificationRefresher(queryClient: QueryClient
 
 export async function invalidateStackQueries(queryClient: QueryClient, message: WebSocketMessageValue<'StackChanged'>) {
     const { id } = message;
+
+    // Every event changes its stack, and finding similar stacks is a lot of work. They're read again when someone looks at them.
+    await queryClient.invalidateQueries({
+        queryKey: queryKeys.groupings,
+        refetchType: 'none'
+    });
+
     if (id) {
         await queryClient.invalidateQueries({
             queryKey: queryKeys.id(id)

@@ -24,11 +24,18 @@
         }
     });
 
+    function openDialog(): void {
+        open = true;
+        if (duplicatesQuery.isStale) {
+            void duplicatesQuery.refetch();
+        }
+    }
+
     const groups = $derived((duplicatesQuery.data ?? []).filter((group) => projectIds.length === 0 || projectIds.includes(group.project_id)));
 </script>
 
 {#if groups.length > 0}
-    <Button class="h-9" onclick={() => (open = true)} title="Review stacks that look like the same problem" variant="outline">
+    <Button class="h-9" onclick={openDialog} title="Review stacks that look like the same problem" variant="outline">
         <Layers aria-hidden="true" data-icon="inline-start" />
         Duplicates
         <Badge variant="secondary">{groups.length}</Badge>

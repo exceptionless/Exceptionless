@@ -9,7 +9,7 @@
     import { onDestroy, untrack } from 'svelte';
     import { debounce } from 'throttle-debounce';
 
-    import type { EventSummaryModel, StackSummaryModel, SummaryTemplateKeys } from '#features/events/components/summary/index.ts';
+    import type { EventSummaryModel, StackSummaryData, StackSummaryModel, SummaryTemplateKeys } from '#features/events/components/summary/index.ts';
 
     import * as DataTable from '#comp/data-table/index.ts';
     import * as FacetedFilter from '#comp/faceted-filter/index.ts';
@@ -111,13 +111,22 @@
         });
     }
 
+    /** An error's summary has the name of its exception as its type. */
+    const STACK_TYPES: Partial<Record<SummaryTemplateKeys, string>> = {
+        'stack-error-summary': 'error',
+        'stack-feature-summary': 'usage',
+        'stack-log-summary': 'log',
+        'stack-notfound-summary': '404',
+        'stack-simple-summary': 'error'
+    };
+
     function toRelatedStack(row: EventSummaryModel<SummaryTemplateKeys>) {
         // In stack mode, which this page uses, the rows are stacks.
         const stack = row as unknown as StackSummaryModel<SummaryTemplateKeys>;
         return {
             ...stack,
             total_occurrences: stack.total,
-            type: stack.template_key === 'stack-log-summary' ? 'log' : ((stack.data as { Type?: string }).Type ?? '')
+            type: STACK_TYPES[stack.template_key] ?? (stack.data as StackSummaryData).Type ?? ''
         };
     }
 

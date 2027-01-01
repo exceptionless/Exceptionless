@@ -377,13 +377,15 @@ ctx._source.is_regression_notification_pending = params.notificationPending;";
         var query = new RepositoryQuery<Stack>()
             .Organization(organizationId)
             .FieldEquals(s => s.Type, types)
-            .DateRange(sinceUtc, untilUtc, (Stack s) => s.LastOccurrence)
             .SortDescending(s => s.LastOccurrence)
             .Include(s => s.Id, s => s.OrganizationId, s => s.ProjectId, s => s.Type, s => s.Status, s => s.Title, s => s.SignatureInfo, s => s.OccurrencesAreCritical, s => s.NotDuplicateStackIds!)
             .Include(s => s.TotalOccurrences, s => s.FirstOccurrence, s => s.LastOccurrence);
 
         if (projectId is not null)
             query.Project(projectId);
+
+        if (sinceUtc is not null || untilUtc is not null)
+            query.DateRange(sinceUtc, untilUtc, (Stack s) => s.LastOccurrence);
 
         if (statuses is not null)
             query.FieldEquals(s => s.Status, statuses.Select(s => s.ToString().ToLowerInvariant()).ToList());

@@ -29,6 +29,9 @@
         table: Table<StockFeatures, TData>;
     }
 
+    /** One stack to keep, and as many as the API merges into it at a time. */
+    const MAXIMUM_MERGED_STACKS = 51;
+
     let { allMatching, getStack, onAllMatchingStarted, table }: Props = $props();
     const componentId = $props.id();
     const bulkActionsDescriptionId = `${componentId}-bulk-actions-description`;
@@ -57,11 +60,23 @@
                   .filter((stack) => !!stack)
     );
     const mergeProblem = $derived.by(() => {
-        if (selectedStacks.length < 2) {
-            return 'Select two or more stacks to merge them';
+        if (allMatching) {
+            return 'Select the stacks to merge';
         }
 
-        return new Set(selectedStacks.map((stack) => stack.project_id)).size > 1 ? 'Only stacks of the same project can be merged' : undefined;
+        if (selectedStacks.length < 2) {
+            return 'Select two or more stacks';
+        }
+
+        if (selectedStacks.length > MAXIMUM_MERGED_STACKS) {
+            return `Select at most ${MAXIMUM_MERGED_STACKS} stacks`;
+        }
+
+        if (new Set(selectedStacks.map((stack) => stack.project_id)).size > 1) {
+            return 'Select stacks of one project';
+        }
+
+        return new Set(selectedStacks.map((stack) => stack.type)).size > 1 ? 'Select stacks of one type' : undefined;
     });
 
     function openMerge(): void {
@@ -94,9 +109,12 @@
     <DropdownMenu.Content>
         <DropdownMenu.Group>
             {#if getStack}
-                <DropdownMenu.Item disabled={!!mergeProblem} onclick={openMerge} title={mergeProblem ?? 'Put the events of these stacks in one stack'}>
+                <DropdownMenu.Item disabled={!!mergeProblem} onclick={openMerge}>
                     <Merge aria-hidden="true" class="text-muted-foreground" />
-                    Merge
+                    <span>
+                        Merge
+                        {#if mergeProblem}<span class="block text-xs">{mergeProblem}</span>{/if}
+                    </span>
                 </DropdownMenu.Item>
                 <DropdownMenu.Separator />
             {/if}

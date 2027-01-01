@@ -272,12 +272,10 @@ describe('StacksBulkActionsDropdownMenu', () => {
     });
 
     it.each([
-        ['one stack', [createStackRow('a', 'A', 1)], 'Select two or more stacks to merge them'],
-        [
-            'stacks of two projects',
-            [createStackRow('a', 'A', 1), createStackRow('b', 'B', 1, 'other-project-id')],
-            'Only stacks of the same project can be merged'
-        ]
+        ['one stack', [createStackRow('a', 'A', 1)], 'Select two or more stacks'],
+        ['stacks of two projects', [createStackRow('a', 'A', 1), createStackRow('b', 'B', 1, 'other-project-id')], 'Select stacks of one project'],
+        ['stacks of two types', [createStackRow('a', 'A', 1), { ...createStackRow('b', 'B', 1), type: 'error' }], 'Select stacks of one type'],
+        ['too many stacks', Array.from({ length: 52 }, (_, index) => createStackRow(`stack-${index}`, 'A', 1)), 'Select at most 51 stacks']
     ])('says why %s can not be merged', async (_, rows, reason) => {
         // Arrange
         renderStacks(rows);
@@ -286,8 +284,7 @@ describe('StacksBulkActionsDropdownMenu', () => {
         await fireEvent.click(screen.getByRole('button', { name: 'Actions' }));
 
         // Assert
-        const item = screen.getByRole('menuitem', { name: 'Merge' });
+        const item = screen.getByRole('menuitem', { name: `Merge ${reason}` });
         expect(item.getAttribute('aria-disabled')).toBe('true');
-        expect(item.title).toBe(reason);
     });
 });

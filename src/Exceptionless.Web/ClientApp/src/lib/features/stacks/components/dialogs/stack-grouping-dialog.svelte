@@ -37,7 +37,7 @@
 
     const grouping = $derived(groupingQuery.data);
     const mergedStacks = $derived(showAllMerged ? grouping?.merged_stacks : grouping?.merged_stacks.slice(0, COLLAPSED_MERGED_STACKS));
-    const signatureEntries = $derived(Object.entries(stack.signature_info ?? {}));
+    const signatureEntries = $derived(Object.entries(stack.signature_info ?? {}).filter(([key]) => !key.endsWith('BeforeMerge')));
 </script>
 
 <Dialog.Root bind:open>
@@ -63,7 +63,13 @@
                         <li class="p-3">
                             <RelatedStackItem plain stack={merged}>
                                 {#snippet actions()}
-                                    <Button disabled={mergeActions.isPending} onclick={() => mergeActions.separate(stack, merged)} size="sm" variant="outline">
+                                    <Button
+                                        aria-label={`Separate ${merged.title}`}
+                                        disabled={mergeActions.isPending}
+                                        onclick={() => mergeActions.separate(stack, merged)}
+                                        size="sm"
+                                        variant="outline"
+                                    >
                                         Separate
                                     </Button>
                                 {/snippet}
@@ -88,6 +94,7 @@
                             <RelatedStackItem reasons={duplicate.reasons} stack={duplicate}>
                                 {#snippet actions()}
                                     <Button
+                                        aria-label={`Different from ${duplicate.title}`}
                                         disabled={mergeActions.isPending}
                                         onclick={() => mergeActions.notDuplicates(stack, [duplicate])}
                                         size="sm"
@@ -95,7 +102,15 @@
                                     >
                                         Different
                                     </Button>
-                                    <Button disabled={mergeActions.isPending} onclick={() => merge(duplicate)} size="sm" variant="outline">Merge</Button>
+                                    <Button
+                                        aria-label={`Merge with ${duplicate.title}`}
+                                        disabled={mergeActions.isPending}
+                                        onclick={() => merge(duplicate)}
+                                        size="sm"
+                                        variant="outline"
+                                    >
+                                        Merge
+                                    </Button>
                                 {/snippet}
                             </RelatedStackItem>
                         </li>

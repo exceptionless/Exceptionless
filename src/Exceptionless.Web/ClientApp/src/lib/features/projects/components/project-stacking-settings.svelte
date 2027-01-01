@@ -496,8 +496,8 @@
             <AlertDialog.Title>Save stacking changes?</AlertDialog.Title>
             <AlertDialog.Description>
                 {#if saveCheck?.preview}
-                    These changes would group some of your recent errors differently. Stacks keep their status, and the events you already have stay in the
-                    stack they're in.
+                    These changes would group some of your recent errors differently. Stacks that become one problem are merged, and you can separate them
+                    again. Nothing else moves, and stacks keep their status.
                 {:else}
                     We couldn't test these changes against your recent errors, so we can't tell what they will change. You can still save them.
                 {/if}

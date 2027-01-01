@@ -45,6 +45,7 @@
                         <Muted class="min-w-48 flex-1 text-xs wrap-anywhere">{group.duplicates[0]?.reasons.join(' · ')}</Muted>
                         <div class="flex shrink-0 items-center gap-2">
                             <Button
+                                aria-label={`Different: ${group.stack.title}`}
                                 disabled={mergeActions.isPending}
                                 onclick={() => mergeActions.notDuplicates(group.stack, group.duplicates)}
                                 size="sm"
@@ -53,6 +54,7 @@
                                 Different
                             </Button>
                             <Button
+                                aria-label={`Merge ${group.duplicates.length + 1}: ${group.stack.title}`}
                                 disabled={mergeActions.isPending}
                                 onclick={() => mergeActions.merge(group.stack, group.duplicates, withoutPattern[group.stack.id] ? undefined : pattern)}
                                 size="sm"

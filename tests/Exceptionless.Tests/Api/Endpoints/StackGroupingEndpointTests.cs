@@ -277,9 +277,10 @@ public sealed class StackGroupingEndpointTests : IntegrationTestsBase
     }
 
     [Theory]
-    [InlineData(StackStatus.Discarded, null)]
-    [InlineData(StackStatus.Open, "Warn")]
-    public async Task LearnLogMessages_MessagesThatShouldStayApart_AddsNoRule(StackStatus status, string? level)
+    [InlineData(StackStatus.Open, null, true)]
+    [InlineData(StackStatus.Discarded, null, false)]
+    [InlineData(StackStatus.Open, "Warn", false)]
+    public async Task LearnLogMessages_OneMessageStandsOut_LearnsOnlyWhenItDoesNotMatter(StackStatus status, string? level, bool expected)
     {
         // Arrange
         string[] names = ["anna", "bob", "carlos", "dewei", "emma", "farid", "grace", "hiro"];
@@ -301,7 +302,7 @@ public sealed class StackGroupingEndpointTests : IntegrationTestsBase
         await RunWorkItemsAsync();
 
         // Assert
-        Assert.Null(await GetRulesAsync());
+        Assert.Equal(expected, await GetRulesAsync() is not null);
         Assert.Equal(StackStatus.Open, (await RunAsync(CreateLog("User jonas signed in"))).Stack?.Status);
     }
 

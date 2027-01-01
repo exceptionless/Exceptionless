@@ -42,13 +42,19 @@ export class StackMergeActions {
         return true;
     }
 
-    /** Stops suggesting the stacks as duplicates of each other. Returns whether it worked. */
+    /** Stops suggesting any of the stacks as a duplicate of another one of them. Returns whether it worked. */
     public async notDuplicates(stack: Pick<RelatedStack, 'id'>, others: Pick<RelatedStack, 'id'>[]): Promise<boolean> {
         try {
-            await this.#notDuplicates.mutateAsync({
-                id: stack.id,
-                stackIds: others.map((other) => other.id)
-            });
+            // Either stack of a pair can remember it, so the last one has nothing left to say.
+            const ids = [stack, ...others].map((item) => item.id);
+            for (let index = 0; index < ids.length - 1; index++) {
+                await this.#notDuplicates.mutateAsync({
+                    id: ids[index]!,
+                    stackIds: ids.slice(index + 1)
+                });
+            }
+
+            toast.success("These stacks won't be suggested as duplicates again.");
             return true;
         } catch (error) {
             toast.error(getProblemMessage(error, 'Unable to save that these stacks are different.'));
