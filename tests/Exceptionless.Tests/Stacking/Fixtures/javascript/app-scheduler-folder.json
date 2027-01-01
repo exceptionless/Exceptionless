@@ -1,0 +1,16 @@
+{
+  "description": "An app folder named scheduler isn't React's scheduler package.",
+  "error": {
+    "type": "TypeError",
+    "message": "Cannot read properties of undefined (reading 'id')",
+    "raw_stack_trace": "TypeError: Cannot read properties of undefined (reading 'id')\n    at runJob (https://app.example.com/src/scheduler/jobs.ts:27:19)\n    at main (https://app.example.com/src/main.ts:3:1)"
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "app-scheduler-folder",
+    "signature": {
+      "ExceptionType": "TypeError",
+      "Method": "src/scheduler/jobs.ts:runJob"
+    }
+  }
+}

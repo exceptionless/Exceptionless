@@ -26,7 +26,7 @@ public sealed partial class DotNetPlatform : StackingPlatform
     public override int CountFrameLines(IReadOnlyList<string> lines, int version)
     {
         int count = 0;
-        for (int i = 0; i < Math.Min(lines.Count, 20); i++)
+        for (int i = 0; i < lines.Count; i++)
         {
             string line = lines[i];
             if (IsDetectableFrame(line))
@@ -67,36 +67,16 @@ public sealed partial class DotNetPlatform : StackingPlatform
 
     public override ParsedStackTrace Parse(string rawStackTrace, int version)
     {
-        var result = new ParsedStackTrace();
-        var sections = new List<List<StackFrame>> { new() };
-        var innerHeaders = new List<ParsedError>();
-        ParsedError? aggregateChild = null;
-        bool hasFirstAggregateChild = false;
-        int aggregateSection = -1;
-        bool seenFrame = false;
+        // The trace, then the aggregate child being read and the children it's nested in.
+        var root = new ErrorSection(new ParsedError(), index: 0);
+        var open = new Stack<ErrorSection>();
+        open.Push(root);
         int frameCount = 0;
 
         foreach (string rawLine in EnumerateLines(rawStackTrace))
         {
             string line = rawLine;
-
-            if (aggregateChild is not null)
-            {
-                bool ends = line.TrimEnd().EndsWith("<---", StringComparison.Ordinal);
-                if (ends)
-                    line = line.TrimEnd()[..^4];
-
-                if (frameCount < MaximumFrames && TryParseFrame(line, out var childFrame))
-                {
-                    AddFrame(aggregateChild.Frames, childFrame);
-                    frameCount++;
-                }
-
-                if (ends)
-                    aggregateChild = null;
-
-                continue;
-            }
+            var section = open.Peek();
 
             var aggregateMatch = SafeMatch(AggregateHeaderRegex(), line);
             if (aggregateMatch.Success)
@@ -107,70 +87,119 @@ public sealed partial class DotNetPlatform : StackingPlatform
                 if (closed)
                     message = message[..^4].TrimEnd();
 
-                var child = new ParsedError { Type = aggregateMatch.Groups["type"].Value, Message = NullIfEmpty(message) };
-                result.AggregateErrors.Add(child);
-                hasFirstAggregateChild |= aggregateMatch.Groups["index"].ValueSpan is "0";
+                var child = new ErrorSection(new ParsedError { Type = aggregateMatch.Groups["type"].Value }, ParseIndex(aggregateMatch.Groups["index"].ValueSpan));
 
-                // The children follow the aggregate's own frames, so the section they're in tells which error is the aggregate.
-                if (aggregateSection < 0)
-                    aggregateSection = sections.Count - 1;
-                aggregateChild = closed ? null : child;
+                // .NET Framework prints the child's own inner errors on its header line.
+                if (TryAddInnerHeaders(message, child.InnerHeaders))
+                    message = message[..message.IndexOf("--->", StringComparison.Ordinal)].TrimEnd();
+
+                child.Error.Message = NullIfEmpty(message);
+                section.AddChild(child);
+                if (closed)
+                    child.Complete();
+                else
+                    open.Push(child);
+
                 continue;
             }
 
-            if (!seenFrame && TryAddInnerHeaders(line, innerHeaders))
-                continue;
+            bool ends = open.Count > 1 && line.AsSpan().TrimEnd().EndsWith("<---", StringComparison.Ordinal);
+            if (ends)
+                line = line.TrimEnd()[..^4];
 
-            if (IsInnerExceptionEndMarker(line))
+            if (!section.HasFrame && TryAddInnerHeaders(line, section.InnerHeaders))
             {
-                sections.Add([]);
-                continue;
+                // A header, not a frame.
             }
-
-            if (frameCount < MaximumFrames && TryParseFrame(line, out var frame))
+            else if (IsInnerExceptionEndMarker(line))
             {
-                AddFrame(sections[^1], frame);
+                section.Frames.Add([]);
+            }
+            else if (frameCount < MaximumFrames && TryParseFrame(line, out var frame))
+            {
+                AddFrame(section.Frames[^1], frame);
+                section.HasFrame = true;
                 frameCount++;
-                seenFrame = true;
             }
+
+            if (ends)
+                open.Pop().Complete();
         }
 
-        // Exception.ToString() prints the innermost exception's frames first, each followed by an end marker, and the
-        // outer exception's own frames last. Level 0 is the outer exception; level n is the nth inner exception.
-        int innerSections = sections.Count - 1;
-        var levels = new List<ParsedError> { new() };
-        levels[0].Frames.AddRange(sections[^1]);
-        for (int level = 1; level <= innerSections; level++)
-        {
-            var header = level - 1 < innerHeaders.Count ? innerHeaders[level - 1] : new ParsedError();
-            header.Frames.AddRange(sections[innerSections - level]);
-            levels.Add(header);
-        }
+        while (open.TryPop(out var unfinished))
+            unfinished.Complete();
 
-        result.Frames.AddRange(levels[0].Frames);
-        var children = result.AggregateErrors.ToList();
-        result.AggregateErrors.Clear();
-        if (children.Count == 0)
-        {
-            result.InnerErrors.AddRange(levels.Skip(1));
-            return result;
-        }
-
-        // AggregateException.ToString() on .NET prints child #0 as the aggregate's inner exception and the others as
-        // "(Inner Exception #n)" sections after the aggregate's own frames; .NET Framework prints every child, #0
-        // included, that way. The aggregate may itself be nested in another exception.
-        int aggregateLevel = innerSections - aggregateSection;
-        if (!hasFirstAggregateChild && aggregateLevel + 1 < levels.Count)
-        {
-            var first = levels[aggregateLevel + 1];
-            first.InnerErrors.AddRange(levels.Skip(aggregateLevel + 2));
-            children.Insert(0, first);
-        }
-
-        var aggregateChildren = aggregateLevel == 0 ? result.AggregateErrors : levels[aggregateLevel].AggregateErrors;
-        aggregateChildren.AddRange(children);
-        result.InnerErrors.AddRange(levels.Skip(1).Take(aggregateLevel));
+        var result = new ParsedStackTrace();
+        result.Frames.AddRange(root.Error.Frames);
+        result.InnerErrors.AddRange(root.Error.InnerErrors);
+        result.AggregateErrors.AddRange(root.Error.AggregateErrors);
         return result;
+    }
+
+    private static int ParseIndex(ReadOnlySpan<char> value) => Int32.TryParse(value, out int index) ? index : Int32.MaxValue;
+
+    /// <summary>
+    /// One error in <c>Exception.ToString()</c> output while it's being read: the whole trace, or one of an aggregate's
+    /// children, which .NET prints the same way inside it.
+    /// </summary>
+    private sealed class ErrorSection(ParsedError error, int index)
+    {
+        private readonly List<ErrorSection> _children = [];
+        private int _aggregateSection = -1;
+
+        public ParsedError Error { get; } = error;
+        private int Index { get; } = index;
+        public List<ParsedError> InnerHeaders { get; } = [];
+
+        /// <summary>The frames between the inner exception end markers.</summary>
+        public List<List<StackFrame>> Frames { get; } = [[]];
+        public bool HasFrame { get; set; }
+
+        public void AddChild(ErrorSection child)
+        {
+            // The children follow the aggregate's own frames, so the section they're in tells which error is the aggregate.
+            if (_aggregateSection < 0)
+                _aggregateSection = Frames.Count - 1;
+
+            _children.Add(child);
+        }
+
+        /// <summary>Puts the frames, inner errors and children on the error they belong to.</summary>
+        public void Complete()
+        {
+            // Exception.ToString() prints the innermost exception's frames first, each followed by an end marker, and the
+            // outer exception's own frames last. Level 0 is the outer exception; level n is the nth inner exception.
+            int innerSections = Frames.Count - 1;
+            var levels = new List<ParsedError>(innerSections + 1) { Error };
+            Error.Frames.AddRange(Frames[^1]);
+            for (int level = 1; level <= innerSections; level++)
+            {
+                var header = level - 1 < InnerHeaders.Count ? InnerHeaders[level - 1] : new ParsedError();
+                header.Frames.AddRange(Frames[innerSections - level]);
+                levels.Add(header);
+            }
+
+            if (_children.Count == 0)
+            {
+                Error.InnerErrors.AddRange(levels.Skip(1));
+                return;
+            }
+
+            // AggregateException.ToString() on .NET prints child #0 as the aggregate's inner exception and the others as
+            // "(Inner Exception #n)" sections after the aggregate's own frames; .NET Framework prints every child, #0
+            // included, that way. The aggregate may itself be nested in another exception.
+            int aggregateLevel = innerSections - _aggregateSection;
+            var aggregate = levels[aggregateLevel];
+            if (!_children.Exists(c => c.Index == 0) && aggregateLevel + 1 < levels.Count)
+            {
+                var first = levels[aggregateLevel + 1];
+                first.InnerErrors.AddRange(levels.Skip(aggregateLevel + 2));
+                aggregate.AggregateErrors.Add(first);
+            }
+
+            aggregate.AggregateErrors.AddRange(_children.Select(c => c.Error));
+            Error.InnerErrors.AddRange(levels.Skip(1).Take(aggregateLevel));
+        }
     }
 
     private static void AddFrame(List<StackFrame> frames, StackFrame frame)
@@ -247,9 +276,15 @@ public sealed partial class DotNetPlatform : StackingPlatform
     public override FrameKey GetKey(Method method, in FrameDescription description, int version)
     {
         string key = NormalizeMethodName(description.QualifiedName!);
+        bool isTopLevel = description.QualifiedName!.Contains("<<Main>$>b__", StringComparison.Ordinal);
+
+        // The .NET client sends an async lambda's closure without the type around it, so the Get lambdas of two
+        // controllers have one key; the message has to tell them apart.
+        if (!isTopLevel && method.DeclaringType is { } type && (type.StartsWith("<>c", StringComparison.Ordinal) || type.StartsWith("_Closure$__", StringComparison.Ordinal)))
+            return new FrameKey(key, false);
 
         // Every minimal API handler and top-level lambda folds to Program.Main.lambda; their parameters tell them apart.
-        if (!description.QualifiedName!.Contains("<<Main>$>b__", StringComparison.Ordinal))
+        if (!isTopLevel)
             return new FrameKey(key, true);
 
         string withParameters = method.Parameters is { Count: > 0 } parameters ? AppendParameterTypes(key, parameters) : key;
@@ -317,7 +352,9 @@ public sealed partial class DotNetPlatform : StackingPlatform
         if (qualifiedName.IndexOfAny(['<', '`', '@', '$', '_']) < 0)
             return qualifiedName;
 
-        string name = GenericArityRegex().Replace(qualifiedName, String.Empty);
+        // The patterns below look for a compiler-generated name after a dot; without a namespace, the name starts with it.
+        bool startsWithGeneratedName = qualifiedName[0] is '<' or '_';
+        string name = GenericArityRegex().Replace(startsWithGeneratedName ? "." + qualifiedName : qualifiedName, String.Empty);
         name = TopLevelMainRegex().Replace(name, "Main");
         name = AsyncLambdaRegex().Replace(name, ".${method}.lambda");
         name = AsyncLocalFunctionRegex().Replace(name, "${method}.${local}");
@@ -331,7 +368,7 @@ public sealed partial class DotNetPlatform : StackingPlatform
         name = VisualBasicStateMachineRegex().Replace(name, ".${method}");
         name = VisualBasicClosureRegex().Replace(name, String.Empty);
         name = VisualBasicLambdaRegex().Replace(name, "lambda");
-        return name;
+        return startsWithGeneratedName ? name[1..] : name;
     }
 
     /// <summary>The namespace, type and method joined with dots; .NET prints nested types with a +.</summary>
@@ -832,7 +869,12 @@ public sealed partial class DotNetPlatform : StackingPlatform
     /// </summary>
     private static bool IsJvmFrame(in FrameParts parts)
         => parts.Parameters.EndsWith("Native Method", StringComparison.Ordinal) || parts.Parameters.EndsWith("Unknown Source", StringComparison.Ordinal)
-            || IsFileAndLine(parts.Parameters) || parts.Method.StartsWith("java.base/", StringComparison.Ordinal);
+            || IsFileAndLine(parts.Parameters) || IsJvmSourceFile(parts.Parameters) || parts.Method.StartsWith("java.base/", StringComparison.Ordinal);
+
+    /// <summary>"Orders.java", from a JVM app built without line numbers.</summary>
+    private static bool IsJvmSourceFile(ReadOnlySpan<char> parameters)
+        => parameters.EndsWith(".java", StringComparison.Ordinal) || parameters.EndsWith(".kt", StringComparison.Ordinal)
+            || parameters.EndsWith(".scala", StringComparison.Ordinal) || parameters.EndsWith(".groovy", StringComparison.Ordinal);
 
     /// <summary>"Orders.java:42". A .NET parameter list never ends with a colon and a number.</summary>
     private static bool IsFileAndLine(ReadOnlySpan<char> parameters)

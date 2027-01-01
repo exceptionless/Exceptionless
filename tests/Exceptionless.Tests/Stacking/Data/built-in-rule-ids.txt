@@ -36,7 +36,11 @@ dotnet/cloud:use-wrapper-http-error-response-exception
 dotnet/data
 dotnet/data:code-postgres-exception
 dotnet/data:code-sqlite-exception
+dotnet/data:include-message-sqlite-error
 dotnet/data:library-npgsql
+dotnet/data:message-redis-no-connection
+dotnet/data:message-redis-timeout-awaiting
+dotnet/data:message-redis-timeout-performing
 dotnet/di
 dotnet/di:code-invalid-operation-exception
 dotnet/di:library-proxies
@@ -291,11 +295,14 @@ python/base:code-errno
 python/base:code-http-status
 python/base:code-sql-state
 python/base:library-2
+python/base:library-console-script
 python/base:library-dotted-function
 python/base:library-lib
 python/base:library-listcomp
+python/base:library-pyexpat
 python/base:library-pyx
 python/base:library-site-packages
+python/base:library-windows-lib
 python/base:parameterize-value-error
 python/base:parameterize-value-error-2
 python/data

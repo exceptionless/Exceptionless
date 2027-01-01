@@ -10,7 +10,15 @@ public interface IEventRepository : IRepositoryOwnedByOrganizationAndProject<Per
     Task<FindResults<PersistentEvent>> GetByReferenceIdAsync(string projectId, string referenceId);
 
     /// <summary>The project's most recent error events, newest first.</summary>
-    Task<IReadOnlyCollection<PersistentEvent>> GetRecentErrorsAsync(string projectId, int limit);
+
+    /// <summary>
+    /// The project's most recent errors, newest first, one page at a time, because an event can be large. The events only
+    /// have the given data and what stacking them needs: their id, stack, type, message and date.
+    /// </summary>
+    /// <param name="projectId">The project.</param>
+    /// <param name="limit">The most errors to read.</param>
+    /// <param name="dataKeys">The event data to read, as keys or paths such as <c>@error.platform</c>.</param>
+    IAsyncEnumerable<IReadOnlyCollection<PersistentEvent>> GetRecentErrorsAsync(string projectId, int limit, IReadOnlyCollection<string> dataKeys);
     Task<PreviousAndNextEventIdResult> GetPreviousAndNextEventIdsAsync(PersistentEvent ev, AppFilter? systemFilter = null, DateTime? utcStart = null, DateTime? utcEnd = null);
     Task<FindResults<PersistentEvent>> GetOpenSessionsAsync(DateTime createdBeforeUtc, CommandOptionsDescriptor<PersistentEvent>? options = null);
     Task<bool> UpdateSessionStartLastActivityAsync(string id, DateTime lastActivityUtc, bool isSessionEnd = false, bool hasError = false, bool sendNotifications = true);

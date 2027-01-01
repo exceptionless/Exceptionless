@@ -663,7 +663,7 @@ public class ProjectHandler(
         return await stackingPreviewService.TestRulesAsync(project, organization, request.Rules, request.DisabledRules ?? []);
     }
 
-    private List<ValidationError> ValidateRules(string? rules, List<string>? disabledRules)
+    private List<ValidationError> ValidateRules(string? rules, IReadOnlyCollection<string>? disabledRules)
     {
         var errors = new List<ValidationError>();
         if (rules is not null)
@@ -706,14 +706,14 @@ public class ProjectHandler(
             Rules = project.StackingRules,
             DisabledRules = project.DisabledStackingRules?.Where(stackingEngine.IsKnownBuiltInRuleId).ToList() ?? [],
             RuleSets = GetRuleSetInfos(),
-            RenamedRules = new Dictionary<string, string?>(stackingEngine.RenamedRules, StringComparer.Ordinal),
-            Platforms = [.. await stackingPreviewService.GetRecentPlatformsAsync(project)],
+            RenamedRules = stackingEngine.RenamedRules,
+            Platforms = await stackingPreviewService.GetRecentPlatformsAsync(project),
             UpgradeRules = upgradeRules,
             Versions = StackingVersions.Descriptions.Select(v => new StackingVersionInfo { Version = v.Version, Name = v.Name, Description = v.Description }).ToList()
         };
     }
 
-    private List<StackingRuleSetInfo> GetRuleSetInfos()
+    private IReadOnlyList<StackingRuleSetInfo> GetRuleSetInfos()
         => stackingEngine.RuleSets.Select(set => new StackingRuleSetInfo
         {
             Id = set.Id,

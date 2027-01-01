@@ -5,7 +5,7 @@
 namespace:System,Microsoft,Windows,Mono,MS.Internal,Internal.Runtime -> library
 # Expression trees, dynamic methods and P/Invoke glue.
 # id library-lambda-method
-function:lambda_method*,DynamicClass.*,Interop.* -> library
+function:lambda_method*,DynamicClass.*,Interop.*,CallSite.Target,InvokeStub_* -> library
 # id unwrap-target-invocation-exception
 type:System.Reflection.TargetInvocationException,System.TypeInitializationException,System.AggregateException -> unwrap
 # A timeout wraps the TimeoutException that says so; a plain cancellation has no inner error and stays as it is.

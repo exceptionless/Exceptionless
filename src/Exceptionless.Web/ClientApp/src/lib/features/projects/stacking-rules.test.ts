@@ -17,13 +17,16 @@ const revisions = new Map([
 ]);
 
 describe('stacking rules', () => {
-    it.each([
+    it.each<[string, { id: string; revision?: string }]>([
         ['dotnet/aspnet:unwrap-http-unhandled@1a2b3c4d', { id: 'dotnet/aspnet:unwrap-http-unhandled', revision: '1a2b3c4d' }],
         ['dotnet/aspnet', { id: 'dotnet/aspnet' }]
     ])('parses and formats the reference %s', (ref, expected) => {
+        // Arrange
+        const { id, revision } = expected;
+
         // Act
         const parsed = parseRuleRef(ref);
-        const formatted = formatRuleRef(parsed.id, parsed.revision);
+        const formatted = formatRuleRef(id, revision);
 
         // Assert
         expect(parsed).toEqual(expected);
@@ -48,24 +51,32 @@ describe('stacking rules', () => {
         expect(refs).toEqual(['dotnet/efcore:save@1a2b3c4d', 'dotnet/polly:retry']);
     });
 
-    it('appends a rule with its comment and no overrides line', () => {
+    it.each([
+        ['to empty rules', '', undefined, 'type:X -> unwrap'],
+        ['with its comment after the existing rules', 'path:a -> library\n\n', 'Why\nit exists', 'path:a -> library\n\n# Why\n# it exists\ntype:X -> unwrap']
+    ])('appends a rule %s, with no overrides line', (_scenario, rules, comment, expected) => {
+        // Arrange
+        const text = 'type:X -> unwrap';
+
         // Act
-        const first = appendRule('', 'type:X -> unwrap');
-        const next = appendRule('path:a -> library\n\n', 'type:X -> unwrap', 'Why\nit exists');
+        const updated = appendRule(rules, text, comment);
 
         // Assert
-        expect(first).toBe('type:X -> unwrap');
-        expect(next).toBe('path:a -> library\n\n# Why\n# it exists\ntype:X -> unwrap');
+        expect(updated).toBe(expected);
     });
 
-    it('appends an override after the existing rules', () => {
+    it.each([
+        ['to empty rules', '', '# overrides dotnet/efcore:save@5e6f7a8b\ntype:X -> unwrap'],
+        ['after the existing rules', 'path:a -> library\n\n', 'path:a -> library\n\n# overrides dotnet/efcore:save@5e6f7a8b\ntype:X -> unwrap']
+    ])('appends an override %s', (_scenario, rules, expected) => {
+        // Arrange
+        const ref = 'dotnet/efcore:save@5e6f7a8b';
+
         // Act
-        const first = appendOverride('', 'dotnet/efcore:save@5e6f7a8b', 'type:X -> unwrap');
-        const next = appendOverride('path:a -> library\n\n', 'dotnet/efcore:save@5e6f7a8b', 'type:X -> unwrap');
+        const updated = appendOverride(rules, ref, 'type:X -> unwrap');
 
         // Assert
-        expect(first).toBe('# overrides dotnet/efcore:save@5e6f7a8b\ntype:X -> unwrap');
-        expect(next).toBe('path:a -> library\n\n# overrides dotnet/efcore:save@5e6f7a8b\ntype:X -> unwrap');
+        expect(updated).toBe(expected);
     });
 
     it('resolves saved references through renames, ignoring the revision, and null for removed rules', () => {
@@ -112,28 +123,28 @@ describe('stacking rules', () => {
     });
 
     it('does not flag references whose revision matches, or bare ids that were not renamed', () => {
+        // Arrange
+        const disabled = ['dotnet/efcore:save@5e6f7a8b', 'dotnet/efcore:save', 'dotnet/efcore'];
+        const rules = '# overrides dotnet/aspnet:unwrap-http-unhandled\ntype:X -> app';
+
         // Act
-        const changed = getChangedBuiltInRules(
-            ['dotnet/efcore:save@5e6f7a8b', 'dotnet/efcore:save', 'dotnet/efcore'],
-            '# overrides dotnet/aspnet:unwrap-http-unhandled\ntype:X -> app',
-            {},
-            revisions
-        );
+        const changed = getChangedBuiltInRules(disabled, rules, {}, revisions);
 
         // Assert
         expect(changed).toEqual([]);
     });
 
-    it('points an override at the current reference, or drops the link when the rule was removed', () => {
+    it.each([
+        ['points an override at the current reference', 'dotnet/efcore:save@5e6f7a8b', '# overrides dotnet/efcore:save@5e6f7a8b\ntype:X -> unwrap'],
+        ['drops the override link when the rule was removed', null, 'type:X -> unwrap']
+    ])('%s', (_scenario, currentRef, expected) => {
         // Arrange
         const rules = '# overrides dotnet/efcore:old@00000000\ntype:X -> unwrap';
 
         // Act
-        const updated = replaceOverride(rules, 'dotnet/efcore:old@00000000', 'dotnet/efcore:save@5e6f7a8b');
-        const unlinked = replaceOverride(rules, 'dotnet/efcore:old@00000000', null);
+        const updated = replaceOverride(rules, 'dotnet/efcore:old@00000000', currentRef);
 
         // Assert
-        expect(updated).toBe('# overrides dotnet/efcore:save@5e6f7a8b\ntype:X -> unwrap');
-        expect(unlinked).toBe('type:X -> unwrap');
+        expect(updated).toBe(expected);
     });
 });

@@ -89,6 +89,10 @@ public sealed class JavaScriptPlatformTests : TestWithLoggingBase
     [InlineData("/repo/apps/api/src/main.ts", "apps/api/src/main.ts")]
     [InlineData("/ghostfolio/apps/api/main.js", "apps/api/main.js")]
     [InlineData("node_modules/express/lib/response.js", "node_modules/express/lib/response.js")]
+    [InlineData("/app/src/hooks/use-cart-api.js", "src/hooks/use-cart-api.js")]
+    [InlineData("/app/src/form-Password.js", "src/form-Password.js")]
+    [InlineData("/app/src/Step1Tab.tsx", "src/Step1Tab.tsx")]
+    [InlineData("https://shop.example.com/assets/barn-BUEK-hVN.js", "assets/barn.js")]
     public void NormalizePath_PagesDeploysAndRuntimes_KeepOnlyTheStableParts(string fileName, string expected)
     {
         // Arrange is provided by the theory data.
@@ -98,6 +102,19 @@ public sealed class JavaScriptPlatformTests : TestWithLoggingBase
 
         // Assert
         Assert.Equal(expected, normalized);
+    }
+
+    [Fact]
+    public void NormalizePath_SourceMappedFile_KeepsItsWholeName()
+    {
+        // Arrange
+        const string SourceFile = "webpack:///src/checkout/Step1Tab.js";
+
+        // Act
+        string? normalized = JavaScriptPlatform.NormalizePath(SourceFile, isSourceMapped: true);
+
+        // Assert
+        Assert.Equal("src/checkout/Step1Tab.js", normalized);
     }
 
     [Theory]

@@ -86,15 +86,13 @@ public sealed class StackSignatureCalculator
         return hashes;
     }
 
-    /// <summary>The platform the event's error stacks with, or null when it has no error.</summary>
+    /// <summary>The platform the event's error stacks with, or null when nothing in the event says.</summary>
     public string? GetPlatform(PersistentEvent ev)
     {
         var error = ev.GetError(_serializer, _logger) ?? ev.GetSimpleError(_serializer, _logger)?.ToError();
-        if (error is null)
-            return null;
-
         string? userAgent = ev.GetSubmissionClient(_serializer, _logger)?.UserAgent;
-        return _engine.DetectPlatform(error, StackingVersions.Latest, userAgent).Name;
+        var platform = _engine.DetectPlatform(error ?? new Error(), StackingVersions.Latest, userAgent);
+        return error is null && ReferenceEquals(platform, _engine.FallbackPlatform) ? null : platform.Name;
     }
 
     /// <summary>A copy to parse, so the event's own error isn't changed when it holds an <see cref="Error"/> instance.</summary>
@@ -125,13 +123,16 @@ public sealed class StackSignatureCalculator
 /// </summary>
 public sealed record StackingSettings(string? UserNamespaces, string? CommonMethods, string? Rules = null, IReadOnlyCollection<string>? DisabledRules = null)
 {
+    /// <summary>Rules being tested, used instead of <see cref="Rules"/>.</summary>
+    public ProjectStackingRules? DraftRules { get; init; }
+
     public StackingOptions ToOptions(int version, string? platform, string? submissionMethod, string? eventMessage, bool flagSignatureTarget) => new()
     {
         Version = version,
         Platform = platform,
         SubmissionMethod = submissionMethod,
         EventMessage = eventMessage,
-        ProjectRules = ProjectStackingRules.Get(Rules),
+        ProjectRules = DraftRules ?? ProjectStackingRules.Get(Rules),
         NamespaceRules = LegacyStackingSettings.GetNamespaceRules(UserNamespaces),
         DisabledRules = DisabledRules ?? [],
         FlagSignatureTarget = flagSignatureTarget

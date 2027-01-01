@@ -165,7 +165,7 @@ public sealed class StackingEngine
         return inputs;
     }
 
-    private static int Score(StackingPlatform platform, List<DetectionInput> inputs, int version)
+    private static int Score(StackingPlatform platform, IReadOnlyList<DetectionInput> inputs, int version)
     {
         int score = 0;
         foreach (var input in inputs)
@@ -174,7 +174,7 @@ public sealed class StackingEngine
         return score;
     }
 
-    private (StackingPlatform? Platform, int Score) Detect(List<DetectionInput> inputs, int version)
+    private (StackingPlatform? Platform, int Score) Detect(IReadOnlyList<DetectionInput> inputs, int version)
     {
         StackingPlatform? best = null;
         int bestScore = 0;
@@ -389,10 +389,10 @@ public sealed class StackingEngine
             return result;
 
         int remainingChildren = ErrorExtensions.MaximumErrors;
-        var tree = GetErrorTree(error, ref remainingChildren);
+        var tree = GetErrorTree(error, platform, options.Version, ref remainingChildren);
         foreach (var rule in rules.GroupingRules)
         {
-            if (!MatchesGroupingRule(tree, rule, platform, options))
+            if (!MatchesGroupingRule(tree, rule))
                 continue;
 
             options.MatchedRules?.Add(rule.Id);
@@ -411,11 +411,11 @@ public sealed class StackingEngine
     /// split rule also matches when any child does, but a group rule only when every child does, so an unrelated child
     /// isn't hidden in the rule's stack.
     /// </summary>
-    private static bool MatchesGroupingRule(ErrorTree tree, StackingRule rule, StackingPlatform platform, StackingOptions options)
+    private static bool MatchesGroupingRule(ErrorTree tree, StackingRule rule)
     {
-        foreach (var current in tree.Chain)
+        foreach (var (type, message) in tree.Chain)
         {
-            if (rule.MatchesType(NormalizeType(platform, current.Type, options.Version)) && rule.MatchMessage(current.Message) is not null)
+            if (rule.MatchesType(type) && rule.MatchMessage(message) is not null)
                 return true;
         }
 
@@ -423,14 +423,15 @@ public sealed class StackingEngine
             return false;
 
         return rule.Action == StackingRuleAction.Split
-            ? tree.Children.Any(c => MatchesGroupingRule(c, rule, platform, options))
-            : tree.Children.All(c => MatchesGroupingRule(c, rule, platform, options));
+            ? tree.Children.Any(c => MatchesGroupingRule(c, rule))
+            : tree.Children.All(c => MatchesGroupingRule(c, rule));
     }
 
-    private static ErrorTree GetErrorTree(InnerError error, ref int remainingChildren)
+    private static ErrorTree GetErrorTree(InnerError error, StackingPlatform platform, int version, ref int remainingChildren)
     {
-        var chain = GetChain(error);
-        if (chain[^1].InnerErrors is not { Count: > 1 } innerErrors)
+        var errors = GetChain(error);
+        var chain = errors.Select(e => (NormalizeType(platform, e.Type, version), e.Message)).ToList();
+        if (errors[^1].InnerErrors is not { Count: > 1 } innerErrors)
             return new ErrorTree(chain, []);
 
         var children = new List<ErrorTree>(Math.Min(innerErrors.Count, ErrorExtensions.MaximumErrors));
@@ -439,7 +440,7 @@ public sealed class StackingEngine
             if (remainingChildren-- <= 0)
                 break;
 
-            children.Add(GetErrorTree(child, ref remainingChildren));
+            children.Add(GetErrorTree(child, platform, version, ref remainingChildren));
         }
 
         return new ErrorTree(chain, children);
@@ -464,7 +465,8 @@ public sealed class StackingEngine
             isAppFrame = true;
         }
 
-        // No app code anywhere: fall back to where the innermost error with frames was thrown, preferring a library
+        // No app code anywhere: fall back to where the innermost error with frames was thrown (the outermost on a
+        // platform with implicit causes, as above), preferring a library
         // frame over the runtime's own (such as node:internal or a PHP internal function), which changes with upgrades
         // and is shared by unrelated errors, and over frames that can't be the cause (Go's recover handler). Errors too
         // general to name the problem (a refused connection) are passed over for the error around them, which says what
@@ -477,13 +479,14 @@ public sealed class StackingEngine
             if (skipWrapped && usesWrapper is null)
                 continue;
 
-            for (int index = chain.Count - 1; index >= 0 && targetMethod is null; index--)
+            for (int step = 0; step < chain.Count && targetMethod is null; step++)
             {
+                int index = platform.ImplicitCauses ? step : chain.Count - 1 - step;
                 var frames = chain[index].StackTrace;
                 if (frames is null || skipWrapped && usesWrapper![index])
                     continue;
 
-                foreach (var frame in frames)
+                foreach (var frame in frames.Take(StackingPlatform.MaximumFrames))
                 {
                     var description = Describe(platform, frame, options.Version);
                     if (!description.IsUsable || skipRuntime && (platform.IsRuntimeFrame(frame, description, options.Version) || platform.IsSkippedFrame(frame, options.Version)))
@@ -562,8 +565,10 @@ public sealed class StackingEngine
         return new StackingResult(data, platform.Name, chain[targetIndex], targetMethod, typeError) { HasAppFrame = isAppFrame };
     }
 
+    private const int MaximumComponentLines = 100;
+
     /// <summary>The first component in the app's own code, or the first component when none is.</summary>
-    private static string? GetComponent(List<InnerError> chain, StackingPlatform platform, CompiledStackingRules rules, FrameClassifier classifier, StackingOptions options)
+    private static string? GetComponent(IReadOnlyList<InnerError> chain, StackingPlatform platform, CompiledStackingRules rules, FrameClassifier classifier, StackingOptions options)
     {
         foreach (var rule in rules.ComponentRules)
         {
@@ -572,13 +577,11 @@ public sealed class StackingEngine
                 if (error.Data is null || !error.Data.TryGetValue(rule.Data!, out object? value) || value?.ToString() is not { Length: > 0 } componentStack)
                     continue;
 
+                StackingRuleWork.Start(rule);
+                StackingRuleWork.Add(componentStack.Length);
                 string? first = null;
-                int lines = 0;
-                foreach (string line in componentStack.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+                foreach (string line in StackingPlatform.EnumerateLines(componentStack).Select(l => l.Trim()).Where(l => l.Length > 0).Take(MaximumComponentLines))
                 {
-                    if (++lines > 100)
-                        break;
-
                     if (platform.GetComponentName(line) is not { } component)
                         continue;
 
@@ -609,7 +612,7 @@ public sealed class StackingEngine
     /// Which errors a use-wrapper rule names, or null when none does. The outermost error has nothing around it, so it's
     /// never passed over.
     /// </summary>
-    private static bool[]? GetUsesWrapper(List<InnerError> chain, StackingPlatform platform, CompiledStackingRules rules, StackingOptions options)
+    private static bool[]? GetUsesWrapper(IReadOnlyList<InnerError> chain, StackingPlatform platform, CompiledStackingRules rules, StackingOptions options)
     {
         if (rules.UseWrapperRules.Length == 0 || chain.Count < 2)
             return null;
@@ -646,7 +649,7 @@ public sealed class StackingEngine
         return false;
     }
 
-    private StackingResult? GetAggregateSignature(List<InnerError> chain, List<InnerError> children, StackingPlatform platform, CompiledStackingRules rules, FrameClassifier classifier, StackingOptions options)
+    private StackingResult? GetAggregateSignature(IReadOnlyList<InnerError> chain, IReadOnlyList<InnerError> children, StackingPlatform platform, CompiledStackingRules rules, FrameClassifier classifier, StackingOptions options)
     {
         // An aggregate stacks with the child whose signature sorts first, so the order the children arrive in doesn't matter.
         StackingResult? first = null;
@@ -699,7 +702,7 @@ public sealed class StackingEngine
     /// are closest to the cause, except on platforms where any error raised while handling another gets it as its cause
     /// (Ruby): there the outer error is the problem and the inner one is often unrelated.
     /// </summary>
-    private static AppFrame? FindAppFrame(List<InnerError> chain, StackingPlatform platform, FrameClassifier classifier, StackingOptions options)
+    private static AppFrame? FindAppFrame(IReadOnlyList<InnerError> chain, StackingPlatform platform, FrameClassifier classifier, StackingOptions options)
     {
         for (int step = 0; step < chain.Count; step++)
         {
@@ -708,7 +711,7 @@ public sealed class StackingEngine
             if (frames is null)
                 continue;
 
-            foreach (var frame in frames)
+            foreach (var frame in frames.Take(StackingPlatform.MaximumFrames))
             {
                 var description = Describe(platform, frame, options.Version);
                 if (description.IsUsable && classifier.Classify(frame, description) == FrameKind.App)
@@ -746,7 +749,7 @@ public sealed class StackingEngine
         return null;
     }
 
-    private void AddCodes(List<KeyValuePair<string, string>> data, List<InnerError> chain, int innermostIndex, int outermostIndex, StackingPlatform platform, CompiledStackingRules rules, StackingOptions options)
+    private void AddCodes(List<KeyValuePair<string, string>> data, IReadOnlyList<InnerError> chain, int innermostIndex, int outermostIndex, StackingPlatform platform, CompiledStackingRules rules, StackingOptions options)
     {
         int count = data.Count;
         AddRuleCodes(data, chain, innermostIndex, outermostIndex, platform, rules, options);
@@ -765,7 +768,7 @@ public sealed class StackingEngine
         }
     }
 
-    private void AddRuleCodes(List<KeyValuePair<string, string>> data, List<InnerError> chain, int innermostIndex, int outermostIndex, StackingPlatform platform, CompiledStackingRules rules, StackingOptions options)
+    private void AddRuleCodes(List<KeyValuePair<string, string>> data, IReadOnlyList<InnerError> chain, int innermostIndex, int outermostIndex, StackingPlatform platform, CompiledStackingRules rules, StackingOptions options)
     {
         if (rules.CodeRules.Length == 0)
             return;
@@ -836,8 +839,9 @@ public sealed class StackingEngine
             if (!rule.MatchesSubmission(options.SubmissionMethod) || !rule.MatchesType(type) || rule.MatchMessage(message) is not { } code)
                 continue;
 
+            // The code is what the rule keeps, so it goes in after the variable parts are replaced.
             options.MatchedRules?.Add(rule.Id);
-            return MessageParameterizer.Parameterize(rule.Argument!.Replace(MessageGlob.CodeToken, code, StringComparison.OrdinalIgnoreCase), options.Version);
+            return MessageParameterizer.Parameterize(rule.Argument, options.Version)?.Replace(MessageGlob.CodeToken, code, StringComparison.OrdinalIgnoreCase);
         }
 
         // Only the start of the first line reaches the signature, so patterns never run on more than that.
@@ -877,9 +881,13 @@ public sealed class StackingEngine
         }
     }
 
+    /// <summary>What reading one property counts as, compared with matching one character.</summary>
+    private const int WorkPerProperty = 32;
+
     /// <summary>A property by name, or by a dotted path into nested objects such as <c>response.status</c>.</summary>
     private static bool TryGetProperty(Dictionary<string, object?> properties, string name, out object? value)
     {
+        StackingRuleWork.Add(WorkPerProperty);
         if (properties.TryGetValue(name, out value))
             return true;
 
@@ -895,6 +903,7 @@ public sealed class StackingEngine
                     current = null;
                     foreach (var property in element.EnumerateObject())
                     {
+                        StackingRuleWork.Add(WorkPerProperty);
                         if (String.Equals(property.Name, part, StringComparison.OrdinalIgnoreCase))
                         {
                             current = property.Value;
@@ -904,6 +913,7 @@ public sealed class StackingEngine
 
                     break;
                 case IDictionary<string, object?> dictionary:
+                    StackingRuleWork.Add((long)dictionary.Count * WorkPerProperty);
                     current = dictionary.FirstOrDefault(p => String.Equals(p.Key, part, StringComparison.OrdinalIgnoreCase)).Value;
                     break;
                 default:
@@ -933,6 +943,7 @@ public sealed class StackingEngine
             _ => value.ToString()
         };
 
+        StackingRuleWork.Add(text?.Length ?? 0);
         if (String.IsNullOrWhiteSpace(text) || text.Length > 100)
             return null;
 
@@ -947,7 +958,7 @@ public sealed class StackingEngine
     {
         var disabled = GetTurnedOffRules(options);
         string disabledKey = disabled.Count == 0 ? String.Empty : String.Join('\n', disabled.Order(StringComparer.Ordinal));
-        return _compiledRules.GetOrAdd(options.ProjectRules, options.NamespaceRules, platform.Name, disabledKey,
+        return (options.ProjectRules.DraftCache ?? _compiledRules).GetOrAdd(options.ProjectRules, options.NamespaceRules, platform.Name, disabledKey,
             () => new CompiledStackingRules(options.ProjectRules.Rules, GetEnabledRules(platform.Name, disabled), options.NamespaceRules.Rules));
     }
 
@@ -1026,8 +1037,11 @@ public sealed class StackingEngine
             .Where(t => t is { IsAbstract: false, IsClass: true } && typeof(T).IsAssignableFrom(t) && t.GetConstructor(Type.EmptyTypes) is not null)
             .Select(t => (T)Activator.CreateInstance(t)!);
 
-    /// <summary>A chain of errors, and the children of the aggregate it ends in when that has several.</summary>
-    private sealed record ErrorTree(IReadOnlyList<InnerError> Chain, IReadOnlyList<ErrorTree> Children);
+    /// <summary>
+    /// The normalized type and message of each error in a chain, and the children of the aggregate it ends in when that
+    /// has several.
+    /// </summary>
+    private sealed record ErrorTree(IReadOnlyList<(string? Type, string? Message)> Chain, IReadOnlyList<ErrorTree> Children);
 
     private sealed class FrameClassifier(StackingPlatform platform, CompiledStackingRules rules, StackingOptions options)
     {

@@ -1,0 +1,13 @@
+{
+  "description": "An aggregate's later child prints its own cause inside it. The stack doesn't depend on the order of the children.",
+  "error": {
+    "type": "System.AggregateException",
+    "message": "One or more errors occurred.",
+    "raw_stack_trace": "System.AggregateException: One or more errors occurred.\n ---> System.InvalidOperationException: Price sync failed\n ---> System.Net.Http.HttpRequestException: Connection refused\n   at Acme.Sync.PriceApi.GetAsync() in /src/PriceApi.cs:line 11\n   --- End of inner exception stack trace ---\n   at Acme.Sync.PriceSync.PullAsync() in /src/PriceSync.cs:line 31\n   --- End of inner exception stack trace ---\n   at System.Threading.Tasks.Task.WaitAll(Task[] tasks)\n ---> (Inner Exception #1) System.TimeoutException: The operation has timed out.\n   at Acme.Sync.InventorySync.PullAsync() in /src/InventorySync.cs:line 20<---\n"
+  },
+  "expected": {
+    "platform": "dotnet",
+    "group": "aggregate-child-with-cause",
+    "inner_error_count": 2
+  }
+}

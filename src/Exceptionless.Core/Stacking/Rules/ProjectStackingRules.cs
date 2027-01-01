@@ -45,6 +45,11 @@ public sealed class ProjectStackingRules
     public bool IsEmpty => Rules.Count == 0;
 
     /// <summary>
+    /// Where a draft's compiled rules go. They're only used by one test, so they don't push out rules that events use.
+    /// </summary>
+    internal CompiledStackingRulesCache? DraftCache { get; private init; }
+
+    /// <summary>
     /// Parses rules, ignoring invalid lines. Parsed rules are cached by their text, since every event in a project
     /// uses the same rules.
     /// </summary>
@@ -69,6 +74,9 @@ public sealed class ProjectStackingRules
         // Lazy, so events arriving together for a project parse its rules once.
         return _cache.GetOrAdd(text, static t => new Lazy<ProjectStackingRules>(() => Parse(t, out _))).Value;
     }
+
+    /// <summary>Parses rules someone is trying out, which aren't kept after the test.</summary>
+    public static ProjectStackingRules CreateDraft(string? text) => new(Parse(text, out _).Rules) { DraftCache = new CompiledStackingRulesCache() };
 
     /// <summary>Parses rules and reports each invalid line.</summary>
     public static ProjectStackingRules Parse(string? text, out IReadOnlyList<string> errors)

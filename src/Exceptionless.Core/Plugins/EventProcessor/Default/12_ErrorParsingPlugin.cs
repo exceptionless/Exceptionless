@@ -51,7 +51,9 @@ public sealed class ErrorParsingPlugin : EventProcessorPluginBase
         var platform = _engine.DetectPlatform(error, version, userAgent);
         modified |= _engine.ParseRawStackTraces(error, platform, version);
 
-        if (error.Platform is null && !ReferenceEquals(platform, _engine.FallbackPlatform))
+        // Saved also when the trace turned out to be another platform's than the client named, so a preview reads the
+        // parsed frames the same way.
+        if (!ReferenceEquals(platform, _engine.FallbackPlatform) && !ReferenceEquals(platform, _engine.GetPlatform(error.Platform)))
         {
             error.Platform = platform.Name;
             modified = true;

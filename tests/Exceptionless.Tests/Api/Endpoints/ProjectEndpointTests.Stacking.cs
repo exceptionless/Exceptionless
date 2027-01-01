@@ -437,6 +437,51 @@ public sealed partial class ProjectEndpointTests
     }
 
     [Fact]
+    public async Task TestStackingRulesAsync_RulesSavedAfterTheErrors_OnlyReportsWhatTheDraftChanges()
+    {
+        // Arrange
+        const string SavedRules = "type:NullReferenceException -> group null-reference";
+        var project = await _projectRepository.GetByIdAsync(SampleDataService.TEST_PROJECT_ID);
+        var organization = await _organizationRepository.GetByIdAsync(project!.OrganizationId);
+        var events = new[] { "Save", "Cancel" }.Select(method => new PersistentEvent
+        {
+            Type = Event.KnownTypes.Error,
+            Date = TimeProvider.GetUtcNow(),
+            Data = new DataDictionary
+            {
+                [Event.KnownDataKeys.Error] = new Error
+                {
+                    Type = "System.NullReferenceException",
+                    Message = "Object reference not set to an instance of an object.",
+                    RawStackTrace = $"   at Acme.Orders.OrderService.{method}() in /src/Acme.Orders/OrderService.cs:line 42",
+                    StackTrace = []
+                }
+            }
+        }).ToList();
+        await _pipeline.RunAsync(events, organization!, project);
+        await RefreshDataAsync();
+        await _projectRepository.SetStackingSettingsAsync(project, null, SavedRules);
+
+        // Act
+        var preview = await SendRequestAsAsync<StackingPreview>(r => r
+            .AsTestOrganizationUser()
+            .Post()
+            .AppendPaths("projects", SampleDataService.TEST_PROJECT_ID, StackingPath, "test")
+            .Content(new TestStackingRules { Rules = $"# A comment\n{SavedRules}", DisabledRules = [] })
+            .StatusCodeShouldBeOk()
+        );
+
+        // Assert
+        Assert.NotNull(preview);
+        Assert.NotEqual(events[0].StackId, events[1].StackId);
+        Assert.Equal(2, preview.EventsSampled);
+        Assert.Equal(1, preview.StacksBefore);
+        Assert.Equal(1, preview.StacksAfter);
+        Assert.Equal(0, preview.MergedStacks);
+        Assert.Equal(0, preview.SplitStacks);
+    }
+
+    [Fact]
     public async Task ChangeStackingSettingsAsync_WithOverridesDirective_SavesKnownBuiltInIdsAndRejectsUnknownOnes()
     {
         // Arrange

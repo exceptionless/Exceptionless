@@ -149,6 +149,7 @@ public sealed class StackingEngineTests : TestWithLoggingBase
     [InlineData("Record {0f8fad5b-d9cb-469f-a165-70867728950e} not found", "Record <guid> not found")]
     [InlineData("Exception from HRESULT: 0x800A03EC", "Exception from HRESULT: 0x800A03EC")]
     [InlineData("Bad pointer 0x7ffd5e8c", "Bad pointer <hex>")]
+    [InlineData("Call failed with error code 0x80070005", "Call failed with error code 0x80070005")]
     [InlineData("Build failed at commit 3f9a2c1", "Build failed at commit <hex>")]
     [InlineData("Pod api-7d9f8c6b5-x2kqz was OOMKilled", "Pod api-<hex>-<id> was OOMKilled")]
     [InlineData(@"Access to the path 'C:\Users\app\AppData\Local\Temp\tmp4F2A.tmp' is denied.", "Access to the path '<path>/tmp<hex>.tmp' is denied.")]
@@ -611,6 +612,36 @@ public sealed class StackingEngineTests : TestWithLoggingBase
         Assert.Equal(JavaScriptPlatform.PlatformName, tracePlatform.Name);
     }
 
+    [Theory]
+    [InlineData("dotnet", "   at Acme.Orders.OrderService.Save() in /src/OrderService.cs:line 42")]
+    [InlineData("javascript", "    at submitOrder (https://app.example.com/assets/app.js:1:2)")]
+    [InlineData("java", "\tat com.acme.orders.OrderService.save(OrderService.java:42)")]
+    public void DetectPlatform_MessageWithManyLines_StillFindsTheFrames(string platformName, string frame)
+    {
+        // Arrange
+        string message = String.Join('\n', Enumerable.Range(0, 25).Select(line => $"- field {line} is required"));
+        var error = new Error { RawStackTrace = $"Error: The order is not valid\n{message}\n{frame}" };
+
+        // Act
+        var platform = _engine.DetectPlatform(error, StackingVersions.Latest);
+
+        // Assert
+        Assert.Equal(platformName, platform.Name);
+    }
+
+    [Fact]
+    public void DetectPlatform_JavaTraceWithoutLineNumbers_IsJava()
+    {
+        // Arrange
+        var error = new Error { RawStackTrace = "java.lang.IllegalStateException: Closed\n\tat com.acme.orders.OrderService.save(OrderService.java)\n\tat com.acme.orders.OrderController.post(OrderController.java)" };
+
+        // Act
+        var platform = _engine.DetectPlatform(error, StackingVersions.Latest);
+
+        // Assert
+        Assert.Equal("java", platform.Name);
+    }
+
     [Fact]
     public void ParseProjectRules_InvalidLines_ReportsEachOneAndKeepsTheValidRules()
     {
@@ -656,6 +687,8 @@ public sealed class StackingEngineTests : TestWithLoggingBase
     [InlineData("type:Acme.Error path:**/vendor/** -> use-wrapper", "can't use path:")]
     [InlineData("-> library", "add a frame matcher")]
     [InlineData("type:Acme.Error -> unwrap now", "takes nothing after it")]
+    [InlineData("type:Acme.Error, -> unwrap", "'type:' has an empty value")]
+    [InlineData("message: -> group unknown", "'message:' has an empty value")]
     [InlineData("data:a,b -> component", "one data key")]
     [InlineData("-> parameterize \"* *\"", "*")]
     public void ParseProjectRules_InvalidRule_ExplainsTheFix(string line, string expectedError)
@@ -997,6 +1030,59 @@ public sealed class StackingEngineTests : TestWithLoggingBase
         Assert.Equal(1, skipped);
     }
 
+    /// <summary>Each of these rules reads something large in the event, which counts toward the limit like matching text does.</summary>
+    [Theory]
+    [InlineData("data:@component_stack -> component")]
+    [InlineData("property:details.missing -> code Detail")]
+    [InlineData("property:text -> code Text")]
+    public void GetSignature_ProjectRulesThatReadLargeEventData_ReachTheWorkLimit(string rule)
+    {
+        // Arrange
+        var details = Enumerable.Range(0, 20_000).ToDictionary(index => $"key{index}", object? (_) => "value");
+        var error = new Error
+        {
+            Type = "Error",
+            Message = "Failed",
+            Data = new Exceptionless.Core.Models.DataDictionary
+            {
+                ["@component_stack"] = String.Concat(Enumerable.Repeat("no component here\n", 20_000)),
+                [Error.KnownDataKeys.ExtraProperties] = new Dictionary<string, object?> { ["details"] = details, ["text"] = new string('a', 400_000) }
+            }
+        };
+        int skipped = 0;
+        var options = new StackingOptions
+        {
+            Platform = JavaScriptPlatform.PlatformName,
+            ProjectRules = ProjectStackingRules.Get(String.Join('\n', Enumerable.Repeat(rule, ProjectStackingRules.MaximumRules))),
+            ProjectRulesSkipped = () => skipped++,
+            MaximumRuleWork = StackingRuleWork.MaximumPerEvent / 2
+        };
+
+        // Act
+        var result = _engine.GetSignature(error, options);
+
+        // Assert
+        Assert.NotNull(result);
+        Assert.Equal(1, skipped);
+    }
+
+    [Fact]
+    public void CreateDraft_SameText_IsNotSharedWithTheRulesEventsUse()
+    {
+        // Arrange
+        const string Rules = "type:Acme.DraftError -> group draft";
+        var saved = ProjectStackingRules.Get(Rules);
+
+        // Act
+        var draft = ProjectStackingRules.CreateDraft(Rules);
+
+        // Assert
+        Assert.NotSame(saved, draft);
+        Assert.NotNull(draft.DraftCache);
+        Assert.Null(saved.DraftCache);
+        Assert.Equal(saved.Rules.Select(r => r.Id), draft.Rules.Select(r => r.Id));
+    }
+
     [Fact]
     public void GetSignature_UserNamespaces_ApplyAfterTheBuiltInRules()
     {
@@ -1025,6 +1111,7 @@ public sealed class StackingEngineTests : TestWithLoggingBase
     [InlineData("* not found", "File /tmp/a.txt not found", "File <param> not found")]
     [InlineData("\"user * locked\"", "user bob locked", "user <param> locked")]
     [InlineData("tenant *", "No tenants were found", "No tenants were found")]
+    [InlineData("id *", "Invoice paid late, id 7", "Invoice paid late, id <param>")]
     public void MessagePattern_Messages_ReplaceTheWildcardWords(string pattern, string message, string expected)
     {
         // Arrange

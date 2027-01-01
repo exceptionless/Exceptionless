@@ -16,6 +16,7 @@ namespace Exceptionless.Core.Repositories;
 
 public class EventRepository : RepositoryOwnedByOrganizationAndProject<PersistentEvent>, IEventRepository
 {
+    private const int RecentErrorsPageSize = 100;
     private const string StackIdsAggregation = "stack_ids";
     private const string CompositeStackIdSource = "stack_id";
     private const string StackCountAggregation = "stack_count";
@@ -108,10 +109,24 @@ public class EventRepository : RepositoryOwnedByOrganizationAndProject<Persisten
         return FindAsync(q => q.Project(projectId).FieldEquals(e => e.ReferenceId, referenceId).SortDescending(e => e.Date), o => o.PageLimit(10));
     }
 
-    public async Task<IReadOnlyCollection<PersistentEvent>> GetRecentErrorsAsync(string projectId, int limit)
+    public async IAsyncEnumerable<IReadOnlyCollection<PersistentEvent>> GetRecentErrorsAsync(string projectId, int limit, IReadOnlyCollection<string> dataKeys)
     {
-        var results = await FindAsync(q => q.Project(projectId).FieldEquals(e => e.Type, Event.KnownTypes.Error).SortDescending(e => e.Date), o => o.PageLimit(limit));
-        return results.Documents;
+        int remaining = limit;
+        var results = await FindAsync(q => q
+            .Project(projectId)
+            .FieldEquals(e => e.Type, Event.KnownTypes.Error)
+            .SortDescending(e => e.Date)
+            .Include(e => e.Id, e => e.OrganizationId, e => e.ProjectId, e => e.StackId, e => e.Type, e => e.Message, e => e.Date)
+            .Include(dataKeys.Select(key => new Field($"data.{key}"))), o => o.SearchAfterPaging().PageLimit(Math.Min(limit, RecentErrorsPageSize)));
+
+        while (results.Documents.Count > 0)
+        {
+            yield return results.Documents.Count <= remaining ? results.Documents : results.Documents.Take(remaining).ToList();
+
+            remaining -= results.Documents.Count;
+            if (remaining <= 0 || !await results.NextPageAsync())
+                yield break;
+        }
     }
 
     public async Task<PreviousAndNextEventIdResult> GetPreviousAndNextEventIdsAsync(PersistentEvent ev, AppFilter? systemFilter = null, DateTime? utcStart = null, DateTime? utcEnd = null)

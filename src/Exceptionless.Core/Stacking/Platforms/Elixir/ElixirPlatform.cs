@@ -19,7 +19,7 @@ public sealed partial class ElixirPlatform : StackingPlatform
     public override int CountFrameLines(IReadOnlyList<string> lines, int version)
     {
         int count = 0;
-        for (int i = 0; i < Math.Min(lines.Count, 40); i++)
+        for (int i = 0; i < lines.Count; i++)
         {
             string line = lines[i];
             if (SafeMatch(ElixirFrameRegex(), line) is { Success: true } elixir && (elixir.Groups["file"].Success || elixir.Groups["app"].Success)

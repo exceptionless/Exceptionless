@@ -7,6 +7,11 @@ namespace Exceptionless.Core.Repositories;
 public interface IStackRepository : IRepositoryOwnedByOrganizationAndProject<Stack>
 {
     Task<Stack?> GetStackBySignatureHashAsync(string projectId, string signatureHash);
+
+    /// <summary>
+    /// Which of the signature hashes have a stack, in one search. A stack started in the last second may be missing.
+    /// </summary>
+    Task<IReadOnlySet<string>> GetExistingSignatureHashesAsync(string projectId, IReadOnlyCollection<string> signatureHashes);
     Task<FindResults<Stack>> GetIdsByQueryAsync(RepositoryQueryDescriptor<Stack> query, CommandOptionsDescriptor<Stack>? options = null);
     Task<FindResults<Stack>> GetExpiredSnoozedStatuses(DateTime utcNow, CommandOptionsDescriptor<Stack>? options = null);
     /// <summary>

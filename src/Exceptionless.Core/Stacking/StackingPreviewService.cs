@@ -8,7 +8,7 @@ namespace Exceptionless.Core.Stacking;
 
 /// <summary>
 /// Shows what changing a project's stacking version or rules would do, by restacking its most recent errors and
-/// comparing the result with the stacks they are in now.
+/// comparing the result with how they stack now.
 /// </summary>
 public sealed class StackingPreviewService
 {
@@ -17,6 +17,16 @@ public sealed class StackingPreviewService
     /// <summary>How many recent errors <see cref="GetRecentPlatformsAsync"/> looks at.</summary>
     public const int PlatformSampleSize = 200;
     private const int MaximumExamples = 5;
+
+    /// <summary>The event data a signature is computed from.</summary>
+    private static readonly string[] _stackingDataKeys =
+    [
+        Event.KnownDataKeys.Error, Event.KnownDataKeys.SimpleError, Event.KnownDataKeys.SubmissionMethod, Event.KnownDataKeys.SubmissionClient,
+        Event.KnownDataKeys.ManualStackingInfo
+    ];
+
+    /// <summary>What says an event's platform: ingestion saves it on the error, and clients send their name.</summary>
+    private static readonly string[] _platformDataKeys = [$"{Event.KnownDataKeys.Error}.platform", Event.KnownDataKeys.SubmissionClient];
 
     /// <summary>A preview restacks events for this long and reports on the ones it got to.</summary>
     private static readonly TimeSpan _maximumDuration = TimeSpan.FromSeconds(10);
@@ -47,9 +57,11 @@ public sealed class StackingPreviewService
     /// <summary>The platforms of the project's recent errors, most common first, so settings can show their rules first.</summary>
     public async Task<IReadOnlyList<string>> GetRecentPlatformsAsync(Project project)
     {
-        var events = await _eventRepository.GetRecentErrorsAsync(project.Id, PlatformSampleSize);
-        return events.Select(GetPlatform)
-            .OfType<string>()
+        var platforms = new List<string>(PlatformSampleSize);
+        await foreach (var events in _eventRepository.GetRecentErrorsAsync(project.Id, PlatformSampleSize, _platformDataKeys))
+            platforms.AddRange(events.Select(GetPlatform).OfType<string>());
+
+        return platforms
             .CountBy(platform => platform, StringComparer.OrdinalIgnoreCase)
             .OrderByDescending(p => p.Value)
             .ThenBy(p => p.Key, StringComparer.Ordinal)
@@ -58,66 +70,90 @@ public sealed class StackingPreviewService
     }
 
     /// <summary>
-    /// Restacks recent errors with draft rules and reports how often each rule matched. A project still on legacy
-    /// stacking is tested with platform-aware stacking, which rules apply to.
+    /// Restacks recent errors with draft rules, compares that with how the saved rules stack them, and reports how often
+    /// each rule matched. A project still on legacy stacking is tested with platform-aware stacking, which rules apply to,
+    /// and compared with the stacks its errors are in now.
     /// </summary>
     public Task<StackingPreview> TestRulesAsync(Project project, Organization? organization, string? rules, IReadOnlyCollection<string> disabledRules)
     {
         int version = Math.Max(project.GetStackingVersion(), StackingVersions.Platform);
-        var settings = StackSignatureCalculator.GetSettings(organization, project) with { Rules = rules, DisabledRules = disabledRules };
-        return PreviewAsync(project, version, settings, collectRuleHits: true);
+        var saved = StackSignatureCalculator.GetSettings(organization, project);
+        var draft = saved with { DraftRules = ProjectStackingRules.CreateDraft(rules), DisabledRules = disabledRules };
+
+        // Errors stay in the stack they were put in, so after an earlier change the stacks they're in don't show what the
+        // saved rules do; comparing with those would blame this change for that one.
+        return PreviewAsync(project, version, draft, collectRuleHits: true, project.GetStackingVersion() >= StackingVersions.Platform ? saved : null);
     }
 
-    private async Task<StackingPreview> PreviewAsync(Project project, int version, StackingSettings settings, bool collectRuleHits)
+    private async Task<StackingPreview> PreviewAsync(Project project, int version, StackingSettings settings, bool collectRuleHits, StackingSettings? currentSettings = null)
     {
-        var events = await _eventRepository.GetRecentErrorsAsync(project.Id, SampleSize);
         var hits = new Dictionary<string, int>(StringComparer.Ordinal);
         var matched = collectRuleHits ? new HashSet<string>(StringComparer.Ordinal) : null;
 
-        // Events whose stack doesn't come from the error signature (manual stacking) keep their stack.
-        var newStackByEvent = new List<(string StackId, string NewStack)>(events.Count);
+        // Which stack each event is in and would be in. The current one is its saved stack, or its signature with the
+        // current settings. Events whose stack doesn't come from the error signature (manual stacking) keep their stack.
+        var stackedEvents = new List<(string CurrentStack, string NewStack)>(SampleSize);
+        var stackIds = new Dictionary<string, string>(StringComparer.Ordinal);
         long started = Stopwatch.GetTimestamp();
-        foreach (var ev in events)
+        await foreach (var events in _eventRepository.GetRecentErrorsAsync(project.Id, SampleSize, _stackingDataKeys))
         {
-            if (Stopwatch.GetElapsedTime(started) > _maximumDuration)
+            foreach (var ev in events)
+            {
+                if (IsOutOfTime())
+                    break;
+
+                if (String.IsNullOrEmpty(ev.StackId))
+                    continue;
+
+                bool isManuallyStacked = ev.Data?.ContainsKey(Event.KnownDataKeys.ManualStackingInfo) == true;
+                matched?.Clear();
+                string savedStack = $"stack:{ev.StackId}";
+                string currentStack = savedStack;
+                string? hash = null;
+                try
+                {
+                    if (!isManuallyStacked)
+                    {
+                        hash = _calculator.GetErrorSignatureHash(ev, version, settings, matched);
+                        if (currentSettings is not null)
+                            currentStack = _calculator.GetErrorSignatureHash(ev, version, currentSettings) ?? savedStack;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    // One event the engine can't read doesn't take the preview down.
+                    LogUnreadable(ev, ex);
+                    continue;
+                }
+
+                stackedEvents.Add((currentStack, hash ?? savedStack));
+
+                // Events are newest first, so a current stack is shown as the one its latest event is in.
+                stackIds.TryAdd(currentStack, ev.StackId);
+                if (matched is not null)
+                {
+                    foreach (string id in matched)
+                        hits[id] = hits.GetValueOrDefault(id) + 1;
+                }
+            }
+
+            if (IsOutOfTime())
                 break;
-
-            if (String.IsNullOrEmpty(ev.StackId))
-                continue;
-
-            bool isManuallyStacked = ev.Data?.ContainsKey(Event.KnownDataKeys.ManualStackingInfo) == true;
-            matched?.Clear();
-            string? hash;
-            try
-            {
-                hash = isManuallyStacked ? null : _calculator.GetErrorSignatureHash(ev, version, settings, matched);
-            }
-            catch (Exception ex)
-            {
-                // One event the engine can't read doesn't take the preview down.
-                LogUnreadable(ev, ex);
-                continue;
-            }
-
-            newStackByEvent.Add((ev.StackId, hash ?? $"stack:{ev.StackId}"));
-            if (matched is not null)
-            {
-                foreach (string id in matched)
-                    hits[id] = hits.GetValueOrDefault(id) + 1;
-            }
         }
 
-        var merges = newStackByEvent.GroupBy(e => e.NewStack)
-            .Select(g => g.Select(e => e.StackId).Distinct().ToList())
-            .Where(stackIds => stackIds.Count > 1)
+        var merges = stackedEvents.GroupBy(e => e.NewStack)
+            .Select(g => g.Select(e => e.CurrentStack).Distinct().ToList())
+            .Where(stacks => stacks.Count > 1)
             .ToList();
 
-        var splits = newStackByEvent.GroupBy(e => e.StackId)
-            .Select(g => (StackId: g.Key, NewStacks: g.Select(e => e.NewStack).Distinct().Count()))
+        var splits = stackedEvents.GroupBy(e => e.CurrentStack)
+            .Select(g => (CurrentStack: g.Key, NewStacks: g.Select(e => e.NewStack).Distinct().Count()))
             .Where(s => s.NewStacks > 1)
             .ToList();
 
-        var exampleStackIds = merges.Take(MaximumExamples).SelectMany(m => m).Concat(splits.Take(MaximumExamples).Select(s => s.StackId)).Distinct().ToArray();
+        var mergeExamples = merges.Take(MaximumExamples).Select(m => m.Select(stack => stackIds[stack]).Distinct().ToList()).ToList();
+        var splitExamples = splits.Take(MaximumExamples).Select(s => (StackId: stackIds[s.CurrentStack], s.NewStacks)).DistinctBy(s => s.StackId).ToList();
+        var exampleStackIds = mergeExamples.SelectMany(m => m).Concat(splitExamples.Select(s => s.StackId)).Distinct().ToArray();
         var titles = exampleStackIds.Length > 0
             ? (await _stackRepository.GetByIdsAsync(exampleStackIds)).ToDictionary(s => s.Id, s => s.Title)
             : [];
@@ -125,15 +161,17 @@ public sealed class StackingPreviewService
         return new StackingPreview
         {
             Version = version,
-            EventsSampled = newStackByEvent.Count,
-            StacksBefore = newStackByEvent.Select(e => e.StackId).Distinct().Count(),
-            StacksAfter = newStackByEvent.Select(e => e.NewStack).Distinct().Count(),
+            EventsSampled = stackedEvents.Count,
+            StacksBefore = stackIds.Count,
+            StacksAfter = stackedEvents.Select(e => e.NewStack).Distinct().Count(),
             MergedStacks = merges.SelectMany(m => m).Distinct().Count(),
             SplitStacks = splits.Count,
-            Merges = merges.Take(MaximumExamples).Select(m => m.Select(id => new StackingPreviewStack(id, titles.GetValueOrDefault(id))).ToList()).ToList(),
-            Splits = splits.Take(MaximumExamples).Select(s => new StackingPreviewSplit(new StackingPreviewStack(s.StackId, titles.GetValueOrDefault(s.StackId)), s.NewStacks)).ToList(),
+            Merges = mergeExamples.Select(m => m.Select(id => new StackingPreviewStack(id, titles.GetValueOrDefault(id))).ToList()).ToList(),
+            Splits = splitExamples.Select(s => new StackingPreviewSplit(new StackingPreviewStack(s.StackId, titles.GetValueOrDefault(s.StackId)), s.NewStacks)).ToList(),
             RuleHits = hits.OrderBy(h => h.Key, StringComparer.Ordinal).Select(h => new StackingRuleHits(h.Key, h.Value)).ToList()
         };
+
+        bool IsOutOfTime() => Stopwatch.GetElapsedTime(started) > _maximumDuration;
     }
 
     private string? GetPlatform(PersistentEvent ev)
@@ -161,7 +199,7 @@ public sealed record StackingPreview
     /// <summary>How many recent errors were restacked.</summary>
     public int EventsSampled { get; init; }
 
-    /// <summary>How many stacks the sampled errors are in now.</summary>
+    /// <summary>How many stacks the sampled errors are in now, or would be in with the saved rules when testing rules.</summary>
     public int StacksBefore { get; init; }
 
     /// <summary>How many stacks the sampled errors would be in.</summary>

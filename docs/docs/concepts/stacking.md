@@ -269,8 +269,11 @@ as many wildcards against thousands of long frames, that event is stacked withou
 
 Choose **Test rules** to restack your project's 1,000 most recent errors with the draft rules and built-in changes,
 without saving them. The results list the stacks that would be combined or divided and how many errors each rule
-matched. Rules that match nothing say **No matches**. Saving runs the same test first, and asks before saving changes
-that would combine or divide stacks.
+matched, compared with what your saved rules do. Rules that match nothing say **No matches**. Saving runs the same test
+first, and asks before saving changes that would combine or divide stacks.
+
+Errors that move to a new stack start open, even if their old stack was ignored, snoozed, fixed or discarded. Errors
+that move to an existing stack take that stack's status.
 
 ## Stacking versions {#stacking-versions}
 

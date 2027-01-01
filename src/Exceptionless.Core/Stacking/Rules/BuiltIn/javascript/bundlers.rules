@@ -3,8 +3,9 @@
 
 # id library-bootstrap
 path:**/webpack/bootstrap**,**webpack/runtime/**,**/@vite/client**,**/.vite/deps/**,**/@react-refresh**,**/__vite**,**/turbopack**,**/@parcel/**,**/parcel-runtime**,**/@hmr** -> library
+# Only scripts served from a URL: src/vendor.service.ts is the app's own code.
 # id library-vendor
-file:vendor.*,vendor-*,vendors~*,vendors-*,vendors.*,vendors_* -> library
+path:**://**/vendor.js*,**://**/vendor.*.js*,**://**/vendor-*.js*,**://**/vendors~*.js*,**://**/vendors-*.js*,**://**/vendors.*js*,**://**/vendors_*.js* -> library
 
 # A chunk that's gone after a deploy, or that the network dropped: one stack however each browser words it.
 # id group-chunk-load-error

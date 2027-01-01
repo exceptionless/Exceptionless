@@ -49,6 +49,7 @@ public class AssignToStackAction : EventPipelineActionBase
     {
         var stacksBySignatureHash = new Dictionary<string, StackInfo>();
         var stacksById = new Dictionary<string, StackInfo>();
+        var hashesWithoutStack = await GetLogHashesWithoutStackAsync(contexts);
 
         foreach (var ctx in contexts)
         {
@@ -70,7 +71,7 @@ public class AssignToStackAction : EventPipelineActionBase
                     ctx.SignatureHash = signatureHash;
                 }
 
-                ctx.Stack = await GetStackAsync(signatureHash);
+                ctx.Stack = hashesWithoutStack.Contains(signatureHash) ? null : await GetStackAsync(signatureHash);
 
                 if (ctx is { Stack: null, IsLogMessageSignature: true } && await _cache.GetAsync(GetLogMessageStacksKey(ctx.Project, ctx.Event.Source), 0L) >= MaximumLogMessageStacks)
                 {
@@ -209,6 +210,29 @@ public class AssignToStackAction : EventPipelineActionBase
 
         // Only the tags changed, so update just those. Saving the whole stack could overwrite a notification another batch just claimed.
         await Task.WhenAll(stacksById.Values.Where(s => s.ShouldSave).Select(s => _stackRepository.UpdateTagsAsync(s.Stack)));
+    }
+
+    /// <summary>
+    /// The signature hashes of log messages that have no stack, for sources that can't start more stacks by message. Nearly
+    /// every message such a source logs is new, so they're looked up together instead of one search for each event.
+    /// </summary>
+    private async Task<IReadOnlySet<string>> GetLogHashesWithoutStackAsync(ICollection<EventContext> contexts)
+    {
+        var hashesWithoutStack = new HashSet<string>(StringComparer.Ordinal);
+        var sources = contexts
+            .Where(c => c.IsLogMessageSignature && String.IsNullOrEmpty(c.Event.StackId) && !String.IsNullOrEmpty(c.SignatureHash))
+            .GroupBy(c => (c.Project.Id, CacheKey: GetLogMessageStacksKey(c.Project, c.Event.Source)));
+
+        foreach (var source in sources)
+        {
+            var hashes = source.Select(c => c.SignatureHash!).ToHashSet(StringComparer.Ordinal);
+            if (hashes.Count < 2 || await _cache.GetAsync(source.Key.CacheKey, 0L) < MaximumLogMessageStacks)
+                continue;
+
+            hashesWithoutStack.UnionWith(hashes.Except(await _stackRepository.GetExistingSignatureHashesAsync(source.Key.Id, hashes)));
+        }
+
+        return hashesWithoutStack;
     }
 
     /// <summary>

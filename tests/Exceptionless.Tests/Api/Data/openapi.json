@@ -15126,7 +15126,7 @@
           },
           "stacks_before": {
             "type": "integer",
-            "description": "How many stacks the sampled errors are in now.",
+            "description": "How many stacks the sampled errors are in now, or would be in with the saved rules when testing rules.",
             "format": "int32"
           },
           "stacks_after": {

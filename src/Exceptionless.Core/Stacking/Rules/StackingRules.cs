@@ -449,7 +449,9 @@ public static class StackingRuleParser
             if (values.ContainsKey(field))
                 return $"'{field}' appears more than once. Separate values with commas instead.";
 
-            var alternatives = SplitAlternatives(token[(colon + 1)..]);
+            if (!TrySplitAlternatives(token[(colon + 1)..], out var alternatives))
+                return $"'{field}:' has an empty value. Remove the extra comma, or write \"\" to match a missing value.";
+
             foreach (string alternative in alternatives)
             {
                 if (alternative.Length > MaximumValueLength)
@@ -682,10 +684,13 @@ public static class StackingRuleParser
         return tokens;
     }
 
-    /// <summary>Splits a matcher's value on commas outside quotes, and unquotes each alternative.</summary>
-    private static List<string> SplitAlternatives(string value)
+    /// <summary>
+    /// Splits a matcher's value on commas outside quotes, and unquotes each alternative. False when one is empty without
+    /// quotes: it would match every missing value, which a comma left at the end doesn't mean.
+    /// </summary>
+    private static bool TrySplitAlternatives(string value, out List<string> alternatives)
     {
-        var alternatives = new List<string>();
+        alternatives = [];
         var current = new StringBuilder();
         bool quoted = false;
         for (int index = 0; index < value.Length; index++)
@@ -696,6 +701,9 @@ public static class StackingRuleParser
 
             if (c == ',' && !quoted)
             {
+                if (current.Length == 0)
+                    return false;
+
                 alternatives.Add(Unquote(current.ToString()));
                 current.Clear();
                 continue;
@@ -704,8 +712,11 @@ public static class StackingRuleParser
             current.Append(c);
         }
 
+        if (current.Length == 0)
+            return false;
+
         alternatives.Add(Unquote(current.ToString()));
-        return alternatives;
+        return true;
     }
 
     /// <summary>Removes surrounding quotes, and turns <c>\"</c> inside them into a quote.</summary>

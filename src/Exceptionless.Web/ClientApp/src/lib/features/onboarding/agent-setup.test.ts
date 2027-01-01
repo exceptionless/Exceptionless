@@ -60,12 +60,16 @@ describe('agent setup', () => {
     });
 
     it('tells agents to send @error with the raw stack trace', () => {
+        // Arrange
+        const rawStackTraceField = 'raw_stack_trace';
+        const simpleErrorStep = 'In `@simple_error`';
+
         // Act
         const markdown = buildAgentSetupMarkdown();
 
         // Assert
-        expect(markdown).toContain('raw_stack_trace');
-        expect(markdown).not.toContain('In `@simple_error`');
+        expect(markdown).toContain(rawStackTraceField);
+        expect(markdown).not.toContain(simpleErrorStep);
     });
 
     // The website publishes docs/public/setup.md.txt at AGENT_SETUP_URL. Run `npx vitest run -u` after changing platform steps.

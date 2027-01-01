@@ -1,0 +1,16 @@
+{
+  "description": "Hooks named use-cart-api and use-user-api are different files, not one name with two hashes.",
+  "error": {
+    "type": "TypeError",
+    "message": "Cannot read properties of undefined (reading 'id')",
+    "raw_stack_trace": "TypeError: Cannot read properties of undefined (reading 'id')\n    at loadData (/app/src/hooks/use-cart-api.ts:27:19)"
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "hook-file-cart",
+    "signature": {
+      "ExceptionType": "TypeError",
+      "Method": "src/hooks/use-cart-api.ts:loadData"
+    }
+  }
+}

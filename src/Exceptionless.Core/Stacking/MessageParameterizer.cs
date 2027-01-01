@@ -229,9 +229,9 @@ public static partial class MessageParameterizer
     [GeneratedRegex(@"(?<=[\w$\]>)]@)[0-9a-fA-F]{1,8}\b|(?<=\{)[0-9a-f]{6,8}(?=\su\d)|(?<=#)(?=[0-9a-f]*[a-f])[0-9a-f]{5}\b", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 250)]
     private static partial Regex ShortHexRegex();
 
-    // 0x1F3A (but not an HRESULT, which names the error), and hex runs of 8+ with at least one digit (hashes,
+    // 0x1F3A (but not an HRESULT or an error code, which name the error), and hex runs of 8+ with at least one digit (hashes,
     // ObjectIds, tokens).
-    [GeneratedRegex(@"(?<!(?i:hresult)[:=]?\s{0,2})\b0x[0-9a-fA-F]+\b|\b(?=[0-9a-fA-F]*\d)(?=[0-9a-fA-F]*[a-fA-F])[0-9a-fA-F]{8,}\b", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 250)]
+    [GeneratedRegex(@"(?<!(?i:hresult|\bcode|\berror)[:=]?\s{0,2})\b0x[0-9a-fA-F]+\b|\b(?=[0-9a-fA-F]*\d)(?=[0-9a-fA-F]*[a-fA-F])[0-9a-fA-F]{8,}\b", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 250)]
     private static partial Regex HexRegex();
 
     // A short commit hash after "commit" or "revision" (abc1234), which changes with every deploy.

@@ -417,6 +417,55 @@ public sealed partial class EventPipelineTests
     }
 
     [Fact]
+    public async Task RunAsync_LogSourceWithTooManyMessageStacks_KeepsUsingTheMessageStacksItHas()
+    {
+        // Arrange
+        var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
+        var project = CreateProject(StackingVersions.Platform);
+        var first = CreateLog("Acme.Search", "Info", "Search for apples");
+        await _pipeline.RunAsync(first, organization, project);
+        await RefreshDataAsync();
+        var cache = GetService<ICacheClient>();
+        await cache.SetAsync(AssignToStackAction.GetLogMessageStacksKey(project, first.Source), (long)AssignToStackAction.MaximumLogMessageStacks);
+        var again = CreateLog("Acme.Search", "Info", "Search for apples");
+        var pears = CreateLog("Acme.Search", "Info", "Search for pears");
+        var plums = CreateLog("Acme.Search", "Info", "Search for plums");
+
+        // Act
+        var contexts = await _pipeline.RunAsync([again, pears, plums], organization, project);
+
+        // Assert
+        Assert.All(contexts, c => Assert.False(c.HasError, c.ErrorMessage));
+        Assert.Equal(first.StackId, again.StackId);
+        Assert.NotEqual(first.StackId, pears.StackId);
+        Assert.Equal(pears.StackId, plums.StackId);
+    }
+
+    [Fact]
+    public async Task RunAsync_TraceFromAnotherPlatformThanTheHint_RestacksTheSavedEventTheSameWay()
+    {
+        // Arrange
+        var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
+        var project = CreateProject(StackingVersions.Platform);
+        var ev = CreateRawError("TypeError", "Cannot read properties of null (reading 'id')", """
+            TypeError: Cannot read properties of null (reading 'id')
+                at loadCart (https://app.example.com/main.dart.js:4821:19)
+                at submitOrder (https://app.example.com/main.dart.js:5120:7)
+                at main (https://app.example.com/main.dart.js:9001:3)
+            """);
+        ((Error)ev.Data![Event.KnownDataKeys.Error]!).Platform = "elixir";
+        var calculator = GetService<StackSignatureCalculator>();
+
+        // Act
+        var context = await _pipeline.RunAsync(ev, organization, project);
+
+        // Assert
+        Assert.False(context.HasError, context.ErrorMessage);
+        Assert.Equal(context.Stack!.SignatureHash, calculator.GetErrorSignatureHash(context.Event, StackingVersions.Platform, StackSignatureCalculator.GetSettings(organization, project)));
+        Assert.Equal("javascript", calculator.GetPlatform(context.Event));
+    }
+
+    [Fact]
     public async Task RunAsync_RuleAddedForALogSourceWithTooManyMessageStacks_StacksByMessageAgain()
     {
         // Arrange

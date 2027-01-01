@@ -198,7 +198,7 @@ public abstract class StackingPlatform
         return start < 0 ? [] : EnumerateLines(rawStackTrace[(start + 1)..]);
     }
 
-    protected static IEnumerable<string> EnumerateLines(string rawStackTrace)
+    protected internal static IEnumerable<string> EnumerateLines(string rawStackTrace)
     {
         int length = Math.Min(rawStackTrace.Length, MaximumRawLength);
         int start = 0;

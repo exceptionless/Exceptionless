@@ -1,0 +1,17 @@
+{
+  "description": "SQLite error 1 covers every SQL mistake, so the message tells them apart.",
+  "error": {
+    "type": "Microsoft.Data.Sqlite.SqliteException",
+    "message": "SQLite Error 1: 'near \"FROM\": syntax error'.",
+    "raw_stack_trace": "   at Microsoft.Data.Sqlite.SqliteException.ThrowExceptionForRC(Int32 rc, sqlite3 db)\n   at Microsoft.Data.Sqlite.SqliteCommand.ExecuteReader(CommandBehavior behavior)\n   at Acme.Reports.ReportRunner.Run(String sql) in /src/ReportRunner.cs:line 41"
+  },
+  "expected": {
+    "platform": "dotnet",
+    "group": "sqlite-error-1-syntax",
+    "signature": {
+      "ExceptionType": "Microsoft.Data.Sqlite.SqliteException",
+      "Method": "Acme.Reports.ReportRunner.Run",
+      "Message": "SQLite Error 1: 'near \"FROM\": syntax error'."
+    }
+  }
+}

@@ -251,6 +251,16 @@ if (ctx._source.{field} == true) {{
         return await GetByIdAsync(newStackId, o => o.Cache());
     }
 
+    public async Task<IReadOnlySet<string>> GetExistingSignatureHashesAsync(string projectId, IReadOnlyCollection<string> signatureHashes)
+    {
+        var results = await FindAsync(q => q
+            .Project(projectId)
+            .FieldEquals(s => s.SignatureHash, signatureHashes)
+            .Include(s => s.Id, s => s.SignatureHash), o => o.PageLimit(signatureHashes.Count));
+
+        return results.Documents.Select(s => s.SignatureHash).ToHashSet(StringComparer.Ordinal);
+    }
+
     public Task<FindResults<Stack>> GetIdsByQueryAsync(RepositoryQueryDescriptor<Stack> query, CommandOptionsDescriptor<Stack>? options = null)
     {
         return FindAsync(q => query.Configure().OnlyIds(), options);

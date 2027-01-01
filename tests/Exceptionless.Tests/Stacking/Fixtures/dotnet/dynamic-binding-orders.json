@@ -1,0 +1,16 @@
+{
+  "description": "The generated frames of a dynamic call (CallSite.Target) and of a reflected one (InvokeStub_) aren't where the app failed.",
+  "error": {
+    "type": "Microsoft.CSharp.RuntimeBinder.RuntimeBinderException",
+    "message": "'object' does not contain a definition for 'Total'",
+    "raw_stack_trace": "   at CallSite.Target(Closure, CallSite, Object)\n   at System.Dynamic.UpdateDelegates.UpdateAndExecute1[T0,TRet](CallSite site, T0 arg0)\n   at InvokeStub_OrdersReport.Render(Object, Object, IntPtr*)\n   at Acme.Reports.OrdersReport.Render() in /src/OrdersReport.cs:line 12"
+  },
+  "expected": {
+    "platform": "dotnet",
+    "group": "dynamic-binding-orders",
+    "signature": {
+      "ExceptionType": "Microsoft.CSharp.RuntimeBinder.RuntimeBinderException",
+      "Method": "Acme.Reports.OrdersReport.Render"
+    }
+  }
+}

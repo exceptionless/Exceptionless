@@ -2,7 +2,7 @@
 # The JDK, the JVM languages' runtimes and Android, generated classes, the exceptions that only wrap the real error, and the properties that classify an error.
 
 # id library-java
-namespace:java,javax,jakarta,jdk,sun,com.sun,kotlin,kotlinx,scala,groovy,org.codehaus.groovy,clojure,android,androidx,com.android,dalvik,libcore,org.jetbrains,com.oracle.svm,org.graalvm -> library
+namespace:java,j$,javax,jakarta,jdk,sun,com.sun,kotlin,kotlinx,scala,groovy,org.codehaus.groovy,clojure,android,androidx,com.android,dalvik,libcore,org.jetbrains,com.oracle.svm,org.graalvm -> library
 # Kotlin's stack trace recovery marks where a coroutine resumed with _COROUTINE._BOUNDARY._
 # id library-coroutine
 namespace:_COROUTINE -> library

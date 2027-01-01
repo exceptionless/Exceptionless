@@ -51,7 +51,7 @@ public sealed partial class JavaScriptPlatform : StackingPlatform
     public override int CountFrameLines(IReadOnlyList<string> lines, int version)
     {
         int count = 0;
-        for (int i = 0; i < Math.Min(lines.Count, 20); i++)
+        for (int i = 0; i < lines.Count; i++)
         {
             string line = lines[i];
             // A V8 frame with a function is unmistakable; other forms ("fn@location", "at location") are counted only
@@ -222,8 +222,8 @@ public sealed partial class JavaScriptPlatform : StackingPlatform
         // "submitOrder@"), and older clients sent it as part of the name ("Object.submitOrder").
         string? function = GetFunctionKey(method.Name);
         string? projectRoot = method.Data is { Count: > 0 } data && data.TryGetValue(ProjectRootDataKey, out object? value) ? value as string : null;
-        string? path = NormalizePath(description.FileName, projectRoot);
         bool isSourceMapped = method.Data?.ContainsKey(StackFrame.KnownDataKeys.SourceMap) == true;
+        string? path = NormalizePath(description.FileName, projectRoot, isSourceMapped);
         bool isMinified = !isSourceMapped && method is StackFrame frame && IsMinified(frame);
 
         // esbuild renames a second "loader" in one bundle "loader2": every route's loader is one name, told apart by
@@ -467,7 +467,7 @@ public sealed partial class JavaScriptPlatform : StackingPlatform
     /// <c>releases/20240311094512</c>), and at most the last three path segments (or the package path under
     /// node_modules). A web page's own URL is <see cref="PagePath"/>.
     /// </summary>
-    public static string? NormalizePath(string? fileName, string? projectRoot = null)
+    public static string? NormalizePath(string? fileName, string? projectRoot = null, bool isSourceMapped = false)
     {
         if (String.IsNullOrWhiteSpace(fileName))
             return null;
@@ -554,7 +554,8 @@ public sealed partial class JavaScriptPlatform : StackingPlatform
 
             if (isFile)
             {
-                kept.Add(NormalizeFileSegment(segment));
+                // Only bundlers put hashes in file names. In a source file's name, what looks like one is a word.
+                kept.Add(isSourceMapped || SourceFileRegex().IsMatch(segment) ? segment : NormalizeFileSegment(segment));
                 continue;
             }
 
@@ -774,7 +775,8 @@ public sealed partial class JavaScriptPlatform : StackingPlatform
     /// <summary>
     /// Vite, Rollup and esbuild name chunks <c>[name]-[hash]</c> with an 8-character hash that can contain <c>-</c> and
     /// <c>_</c> and need not look random (<c>barn-BUEK-hVN.js</c>, <c>chunk-FOHPRMQF.js</c>), so the last 8 characters
-    /// after a separator are removed by position. An all-lowercase word (<c>user-settings.js</c>) is kept.
+    /// after a separator are removed by position. Words (<c>user-settings.js</c>, <c>use-cart-api.js</c>,
+    /// <c>Order-PriceTag.js</c>) are kept.
     /// </summary>
     private static string RemoveTrailingHash(string segment)
     {
@@ -788,7 +790,7 @@ public sealed partial class JavaScriptPlatform : StackingPlatform
             return segment;
 
         var hash = segment.AsSpan(hashStart, hashLength);
-        if (hash.ContainsAnyExcept(_hashCharacters) || !hash.ContainsAnyExceptInRange('a', 'z'))
+        if (hash.ContainsAnyExcept(_hashCharacters) || !hash.ContainsAnyInRange('A', 'Z') && !hash.ContainsAnyInRange('0', '9') || WordsRegex().IsMatch(hash))
             return segment;
 
         return String.Concat(segment.AsSpan(0, hashStart - 1), segment.AsSpan(extension));
@@ -1242,6 +1244,14 @@ public sealed partial class JavaScriptPlatform : StackingPlatform
         frame.Column = column;
         return frame;
     }
+
+    // A file a developer wrote, which a bundler never serves under this extension.
+    [GeneratedRegex(@"\.(?:tsx?|jsx|mts|cts|vue|svelte)$", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    private static partial Regex SourceFileRegex();
+
+    // Words in camel or Pascal case: "PriceTag", "Settings".
+    [GeneratedRegex(@"^(?:[A-Z]?[a-z]{3,})+$", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking)]
+    private static partial Regex WordsRegex();
 
     [GeneratedRegex(@"^(?<type>[A-Za-z_$][\w$.]*)(?:: (?<message>.*))?$", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, matchTimeoutMilliseconds: 250)]
     private static partial Regex ErrorHeaderRegex();

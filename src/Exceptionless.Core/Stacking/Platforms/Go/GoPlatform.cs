@@ -20,7 +20,7 @@ public sealed partial class GoPlatform : StackingPlatform
     public override int CountFrameLines(IReadOnlyList<string> lines, int version)
     {
         int count = 0;
-        for (int i = 0; i < Math.Min(lines.Count, 40); i++)
+        for (int i = 0; i < lines.Count; i++)
         {
             string line = lines[i];
             if (IsIndented(line) ? SafeIsMatch(LocationRegex(), line) : IsGinLocation(line))

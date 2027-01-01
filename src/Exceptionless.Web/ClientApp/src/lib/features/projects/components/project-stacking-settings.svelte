@@ -44,6 +44,7 @@
     }
 
     const MAX_EXAMPLES = 5;
+    const MAX_STACKS_PER_EXAMPLE = 5;
     const PLATFORM_AWARE_VERSION = 2;
     const RULES_DOCS_URL = 'https://exceptionless.com/docs/concepts/stacking/#stacking-rules';
     const RULES_PLACEHOLDER = [
@@ -424,9 +425,11 @@
             <ul class="list-disc space-y-1 pl-5" data-slot="stacking-merges">
                 {#each shownMerges as group, index (index)}
                     <li>
-                        {#each group as stack, stackIndex (stack.id)}{#if stackIndex > 0}<span class="text-muted-foreground">
+                        {#each group.slice(0, MAX_STACKS_PER_EXAMPLE) as stack, stackIndex (stack.id)}{#if stackIndex > 0}<span class="text-muted-foreground">
                                     &#32;and&#32;
-                                </span>{/if}{@render stackLink(stack)}{/each}
+                                </span>{/if}{@render stackLink(stack)}{/each}{#if group.length > MAX_STACKS_PER_EXAMPLE}<span class="text-muted-foreground">
+                                {` and ${(group.length - MAX_STACKS_PER_EXAMPLE).toLocaleString()} more`}
+                            </span>{/if}
                     </li>
                 {/each}
             </ul>
@@ -634,7 +637,7 @@
             >
                 <span class="text-sm font-medium">You have unsaved stacking changes</span>
                 <div class="flex gap-2">
-                    <Button disabled={update.isPending} onclick={discardChanges} size="sm" variant="outline">Discard</Button>
+                    <Button disabled={update.isPending || test.isPending} onclick={discardChanges} size="sm" variant="outline">Discard</Button>
                     <Button disabled={update.isPending || test.isPending} onclick={saveRules} size="sm">Save</Button>
                 </div>
             </div>
@@ -649,6 +652,8 @@
             <AlertDialog.Description>
                 {#if saveCheck?.preview}
                     Tested against your recent errors, these changes would restack some of them. New events use the new rules; existing stacks are not changed.
+                    Errors that move to a new stack start open, even if their old stack was ignored, snoozed, fixed or discarded. Errors that move to an
+                    existing stack take that stack's status.
                 {:else}
                     We couldn't test these changes against your recent errors, so we can't tell what they will change. You can still save them.
                 {/if}

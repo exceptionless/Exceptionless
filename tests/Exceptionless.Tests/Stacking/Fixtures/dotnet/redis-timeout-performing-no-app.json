@@ -1,0 +1,17 @@
+{
+  "description": "A synchronous Redis timeout with no app frame stacks without its key and connection state.",
+  "error": {
+    "type": "StackExchange.Redis.RedisTimeoutException",
+    "message": "Timeout performing GET session:abcdef (5000ms), inst: 1, queue: 2, qu: 0, qs: 2, serverEndpoint: redis:6379",
+    "raw_stack_trace": "   at StackExchange.Redis.ConnectionMultiplexer.ExecuteSyncImpl[T](Message message, ResultProcessor`1 processor, ServerEndPoint server)\n   at StackExchange.Redis.RedisDatabase.StringGet(RedisKey key, CommandFlags flags)"
+  },
+  "expected": {
+    "platform": "dotnet",
+    "group": "redis-timeout-performing-no-app",
+    "signature": {
+      "ExceptionType": "StackExchange.Redis.RedisTimeoutException",
+      "Method": "StackExchange.Redis.ConnectionMultiplexer.ExecuteSyncImpl",
+      "Message": "Timeout performing command"
+    }
+  }
+}

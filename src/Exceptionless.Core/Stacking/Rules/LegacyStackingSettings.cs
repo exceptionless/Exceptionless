@@ -103,5 +103,5 @@ public static class LegacyStackingSettings
     }
 
     private static string Quote(string value)
-        => value.Any(c => Char.IsWhiteSpace(c) || c is ',' or '"') ? $"\"{value.Replace("\"", "\\\"")}\"" : value;
+        => value.Any(c => Char.IsWhiteSpace(c) || c is ',' or '"') || value.Contains("->", StringComparison.Ordinal) ? $"\"{value.Replace("\"", "\\\"")}\"" : value;
 }

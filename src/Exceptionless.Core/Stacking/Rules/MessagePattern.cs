@@ -113,6 +113,10 @@ public sealed class MessagePattern
     {
         spans.Clear();
 
+        // "id *" doesn't match the end of "paid 5".
+        if (_tokens[0] is { } first && Char.IsLetterOrDigit(first[0]) && start > 0 && Char.IsLetterOrDigit(message[start - 1]))
+            return -1;
+
         // A leading wildcard is a whole word, so it starts at the beginning of one.
         if (_tokens[0] is null && start > 0 && !Char.IsWhiteSpace(message[start - 1]))
             return -1;

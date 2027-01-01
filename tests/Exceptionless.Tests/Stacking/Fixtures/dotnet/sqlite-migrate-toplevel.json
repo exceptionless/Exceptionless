@@ -10,7 +10,8 @@
     "group": "sqlite-migrate-main",
     "signature": {
       "ExceptionType": "Microsoft.Data.Sqlite.SqliteException",
-      "Method": "Program.Main"
+      "Method": "Program.Main",
+      "Message": "SQLite Error 1: 'foreign key mismatch - \"ef_temp_Children\" referencing \"Parents\"'."
     }
   }
 }

@@ -25,7 +25,7 @@ public sealed partial class RustPlatform : StackingPlatform
         // "at file:line:col" lines (JavaScript).
         int count = 0;
         bool afterSymbol = false;
-        for (int i = 0; i < Math.Min(lines.Count, 40); i++)
+        for (int i = 0; i < lines.Count; i++)
         {
             string line = lines[i];
             if (IsSymbolLine(line, out _))

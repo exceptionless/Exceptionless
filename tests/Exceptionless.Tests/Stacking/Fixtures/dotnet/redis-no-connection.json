@@ -1,0 +1,17 @@
+{
+  "description": "A missing Redis connection with no app frame stacks without the command, key and connection state.",
+  "error": {
+    "type": "StackExchange.Redis.RedisConnectionException",
+    "message": "No connection (requires writable - not eligible for replica) is active/available to service this operation: SET session:abcdef; UnableToConnect on redis:6379/Interactive, Initializing/NotStarted, last: NONE, origin: BeginConnectAsync",
+    "raw_stack_trace": "   at StackExchange.Redis.ConnectionMultiplexer.ExecuteSyncImpl[T](Message message, ResultProcessor`1 processor, ServerEndPoint server)\n   at StackExchange.Redis.RedisDatabase.StringSet(RedisKey key, RedisValue value)"
+  },
+  "expected": {
+    "platform": "dotnet",
+    "group": "redis-no-connection",
+    "signature": {
+      "ExceptionType": "StackExchange.Redis.RedisConnectionException",
+      "Method": "StackExchange.Redis.ConnectionMultiplexer.ExecuteSyncImpl",
+      "Message": "No connection is active/available to service this operation"
+    }
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "description": "Python 3.10 and older on Windows print the standard library's folder in lowercase.",
+  "error": {
+    "type": "json.decoder.JSONDecodeError",
+    "message": "Expecting value: line 1 column 1 (char 0)",
+    "raw_stack_trace": "Traceback (most recent call last):\n  File \"C:\\shop\\export.py\", line 12, in export_orders\n    data = json.loads(text)\n  File \"C:\\Users\\dev\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\json\\__init__.py\", line 346, in loads\n    return _default_decoder.decode(s)\njson.decoder.JSONDecodeError: Expecting value: line 1 column 1 (char 0)"
+  },
+  "expected": {
+    "platform": "python",
+    "group": "windows-stdlib-export"
+  }
+}

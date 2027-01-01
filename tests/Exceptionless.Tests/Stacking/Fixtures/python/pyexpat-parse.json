@@ -1,0 +1,12 @@
+{
+  "description": "The standard library's C source (pyexpat.c) isn't app code.",
+  "error": {
+    "type": "xml.etree.ElementTree.ParseError",
+    "message": "no element found: line 1, column 0",
+    "raw_stack_trace": "Traceback (most recent call last):\n  File \"/srv/shop/feeds.py\", line 9, in read_feed\n    parser.Parse(data, True)\n  File \"/usr/src/python/Modules/pyexpat.c\", line 416, in StartElement\nxml.etree.ElementTree.ParseError: no element found: line 1, column 0"
+  },
+  "expected": {
+    "platform": "python",
+    "group": "pyexpat-parse"
+  }
+}

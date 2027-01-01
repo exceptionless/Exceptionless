@@ -6,6 +6,15 @@ path:**/site-packages/**,**/dist-packages/**,**/lib/python**,**/.venv/**,**/venv
 # The standard library on Windows (python.org, Microsoft Store and conda installs): Lib with a capital L.
 # id library-lib
 path:**/Lib/** -> library
+# Python 3.10 and older on Windows print it in lowercase.
+# id library-windows-lib
+path:?:/**/Python3*/lib/**,?:/**/Python2*/lib/**,?:/Python3*/lib/**,?:/Python2*/lib/**,?:/python3*/lib/**,?:/python2*/lib/**,?:/**/Python/3.*/*/lib/**,?:/**/PythonSoftwareFoundation.*/lib/**,?:/**conda3/lib/**,?:/**conda3/envs/*/lib/** -> library
+# The C source of the standard library's own modules (pyexpat), which Python prints as a file name.
+# id library-pyexpat
+path:**/pyexpat.c,pyexpat.c -> library
+# The script pip installs for a console command, which only calls the package.
+# id library-console-script
+path:**/bin/*,**/*.exe/__main__.py function:<module> -> library
 # Cython-compiled packages (pandas, asyncpg, pydantic 1, lxml, uvloop) print relative .pyx/.pxi paths or the dotted
 # Cython name of the function; a Python function's own name never has a dot.
 # id library-pyx
