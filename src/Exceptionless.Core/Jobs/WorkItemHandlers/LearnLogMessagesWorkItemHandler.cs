@@ -22,9 +22,6 @@ public sealed class LearnLogMessagesWorkItemHandler : WorkItemHandlerBase
     /// <summary>Leaves room for the project's own rules.</summary>
     internal const int MaximumRules = ProjectStackingRules.MaximumRules / 2;
 
-    private const int MaximumDecidedStacks = 5000;
-    private static readonly IReadOnlyCollection<StackStatus> _decidedStatuses = Enum.GetValues<StackStatus>().Where(s => s is not StackStatus.Open).ToList();
-
     private static readonly TimeSpan _recent = TimeSpan.FromDays(30);
 
     /// <summary>Events that were being processed when a rule was added still start stacks without it.</summary>
@@ -59,7 +56,7 @@ public sealed class LearnLogMessagesWorkItemHandler : WorkItemHandlerBase
             return;
 
         // However long ago it was: a rule would send the messages someone discarded to another stack.
-        var decided = (await GetDecidedStacksAsync(wi)).Concat(stacks.Where(IsDecided)).ToList();
+        var decided = FromSource(wi, await _stackRepository.GetDecidedLogStacksAsync(wi.ProjectId)).ToList();
         foreach (var template in templates)
         {
             var pattern = new Glob(template.Pattern, ignoreCase: true);
@@ -100,9 +97,6 @@ public sealed class LearnLogMessagesWorkItemHandler : WorkItemHandlerBase
         var sinceUtc = _timeProvider.GetUtcNow().UtcDateTime.Subtract(_recent);
         return FromSource(wi, await _stackRepository.GetForComparisonAsync(wi.OrganizationId, wi.ProjectId, [Stack.KnownTypes.Log], sinceUtc, StackDuplicateService.MaximumComparedStacks));
     }
-
-    private async Task<IEnumerable<Stack>> GetDecidedStacksAsync(LearnLogMessagesWorkItem wi)
-        => FromSource(wi, await _stackRepository.GetForComparisonAsync(wi.OrganizationId, wi.ProjectId, [Stack.KnownTypes.Log], null, MaximumDecidedStacks, statuses: _decidedStatuses));
 
     private static IEnumerable<Stack> FromSource(LearnLogMessagesWorkItem wi, IReadOnlyCollection<Stack> stacks)
         => stacks.Where(s => String.Equals(s.SignatureInfo.GetString("Source"), wi.Source?.Trim(), StringComparison.Ordinal));

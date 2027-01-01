@@ -41,7 +41,13 @@ public interface IStackRepository : IRepositoryOwnedByOrganizationAndProject<Sta
     /// <summary>
     /// The organization's or project's stacks with the latest events, with only what it takes to compare and show them.
     /// </summary>
-    Task<IReadOnlyCollection<Stack>> GetForComparisonAsync(string organizationId, string? projectId, IReadOnlyCollection<string> types, DateTime? sinceUtc, int limit, DateTime? untilUtc = null, IReadOnlyCollection<StackStatus>? statuses = null);
+    Task<IReadOnlyCollection<Stack>> GetForComparisonAsync(string organizationId, string? projectId, IReadOnlyCollection<string> types, DateTime sinceUtc, int limit, DateTime? startedBeforeUtc = null, IReadOnlyCollection<StackStatus>? statuses = null);
+
+    /// <summary>
+    /// The project's log stacks someone decided something about: their status, that they're critical, or that they aren't
+    /// duplicates of another stack.
+    /// </summary>
+    Task<IReadOnlyCollection<Stack>> GetDecidedLogStacksAsync(string projectId);
 
     /// <summary>The stacks that were merged into any of the stacks.</summary>
     Task<IReadOnlyCollection<Stack>> GetMergedStacksAsync(string projectId, IReadOnlyCollection<string> stackIds);

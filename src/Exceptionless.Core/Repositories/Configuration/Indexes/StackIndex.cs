@@ -49,6 +49,7 @@ public sealed class StackIndex : VersionedIndex<Stack>
                 .Keyword(e => e.SignatureAliases, k => k.IgnoreAbove(1024))
                 .Keyword(e => e.MergedIntoStackId)
                 .Date(e => e.MergedUtc)
+                .Keyword(e => e.NotDuplicateStackIds)
                 .Keyword(e => e.DuplicateSignature)
                 .Keyword(e => e.Type, k => k.IgnoreAbove(1024))
                 .Date(e => e.FirstOccurrence)

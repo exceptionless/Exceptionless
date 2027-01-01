@@ -44,7 +44,7 @@ internal static class AssistantConfirmation
     {
         string? latestUserMessage = request.Messages.LastOrDefault(message => message.Role == "user")?.Content;
         if (!IsConfirmation(latestUserMessage)
-            || ((toolName is UpdateSavedViewTool or MergeStacksTool || toolName == UpdateStackingRulesTool && !HasValue(arguments, "removeRules")) && latestUserMessage!.Contains("delete", StringComparison.OrdinalIgnoreCase))
+            || ((toolName is UpdateSavedViewTool or MergeStacksTool || toolName is UpdateStackingRulesTool && !HasValue(arguments, "removeRules")) && latestUserMessage!.Contains("delete", StringComparison.OrdinalIgnoreCase))
             || (toolName == DeleteSavedViewTool && (latestUserMessage!.Contains("change", StringComparison.OrdinalIgnoreCase) || latestUserMessage.Contains("update", StringComparison.OrdinalIgnoreCase))))
             return null;
 
@@ -95,14 +95,14 @@ internal static class AssistantConfirmation
     internal static bool IsConfirmation(string? message)
         => message is not null && s_confirmations.Contains(message.Trim().TrimEnd('.', '!').Replace(",", String.Empty, StringComparison.Ordinal));
 
-    /// <summary>Whether the arguments have text, or a list that isn't empty, for the property.</summary>
+    /// <summary>Whether the arguments have text, or a list that isn't empty, for the property. Tools also read its snake_case name.</summary>
     private static bool HasValue(string arguments, string propertyName)
     {
         try
         {
             using var document = JsonDocument.Parse(arguments);
             return document.RootElement.ValueKind == JsonValueKind.Object && document.RootElement.EnumerateObject()
-                .Any(p => String.Equals(p.Name, propertyName, StringComparison.OrdinalIgnoreCase) && p.Value.ValueKind switch
+                .Any(p => String.Equals(p.Name.Replace("_", String.Empty, StringComparison.Ordinal), propertyName, StringComparison.OrdinalIgnoreCase) && p.Value.ValueKind switch
                 {
                     JsonValueKind.String => !String.IsNullOrWhiteSpace(p.Value.GetString()),
                     JsonValueKind.Array => p.Value.GetArrayLength() > 0,

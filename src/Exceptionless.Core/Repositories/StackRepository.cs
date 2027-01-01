@@ -17,6 +17,7 @@ public class StackRepository : RepositoryOwnedByOrganizationAndProject<Stack>, I
     private readonly TimeProvider _timeProvider;
     private const string STACKING_VERSION = "v2";
     internal const int MaximumMergedStacks = 500;
+    private const int MaximumDecidedStacks = 5000;
     private static readonly TimeSpan _claimGuardExpiration = TimeSpan.FromDays(7);
     private readonly TimeSpan _newStackIdExpiration;
 
@@ -372,11 +373,12 @@ ctx._source.is_regression_notification_pending = params.notificationPending;";
         return merged?.MergedIntoStackId is null ? null : await GetByIdAsync(merged.MergedIntoStackId, o => o.Cache(useCache));
     }
 
-    public async Task<IReadOnlyCollection<Stack>> GetForComparisonAsync(string organizationId, string? projectId, IReadOnlyCollection<string> types, DateTime? sinceUtc, int limit, DateTime? untilUtc = null, IReadOnlyCollection<StackStatus>? statuses = null)
+    public async Task<IReadOnlyCollection<Stack>> GetForComparisonAsync(string organizationId, string? projectId, IReadOnlyCollection<string> types, DateTime sinceUtc, int limit, DateTime? startedBeforeUtc = null, IReadOnlyCollection<StackStatus>? statuses = null)
     {
         var query = new RepositoryQuery<Stack>()
             .Organization(organizationId)
             .FieldEquals(s => s.Type, types)
+            .DateRange(sinceUtc, null, (Stack s) => s.LastOccurrence)
             .SortDescending(s => s.LastOccurrence)
             .Include(s => s.Id, s => s.OrganizationId, s => s.ProjectId, s => s.Type, s => s.Status, s => s.Title, s => s.SignatureInfo, s => s.OccurrencesAreCritical, s => s.NotDuplicateStackIds!)
             .Include(s => s.TotalOccurrences, s => s.FirstOccurrence, s => s.LastOccurrence);
@@ -384,13 +386,27 @@ ctx._source.is_regression_notification_pending = params.notificationPending;";
         if (projectId is not null)
             query.Project(projectId);
 
-        if (sinceUtc is not null || untilUtc is not null)
-            query.DateRange(sinceUtc, untilUtc, (Stack s) => s.LastOccurrence);
+        if (startedBeforeUtc is not null)
+            query.DateRange(null, startedBeforeUtc, (Stack s) => s.FirstOccurrence);
 
         if (statuses is not null)
             query.FieldEquals(s => s.Status, statuses.Select(s => s.ToString().ToLowerInvariant()).ToList());
 
         var results = await FindAsync(_ => query, o => o.PageLimit(limit));
+        return results.Documents;
+    }
+
+    public async Task<IReadOnlyCollection<Stack>> GetDecidedLogStacksAsync(string projectId)
+    {
+        var results = await FindAsync(q => q
+            .Project(projectId)
+            .FieldEquals(s => s.Type, Stack.KnownTypes.Log)
+            .FieldOr(g => g
+                .FieldNotEquals(s => s.Status, StackStatus.Open)
+                .FieldEquals(s => s.OccurrencesAreCritical, true)
+                .FieldHasValue(s => s.NotDuplicateStackIds))
+            .SortDescending(s => s.LastOccurrence)
+            .Include(s => s.Id, s => s.ProjectId, s => s.Title, s => s.SignatureInfo), o => o.PageLimit(MaximumDecidedStacks));
         return results.Documents;
     }
 
@@ -455,10 +471,12 @@ ctx._source.updated_utc = params.updatedUtc;";
         foreach (string alias in aliases)
             await Cache.SetAsync(GetNewStackIdCacheKey(target.ProjectId, alias), target.Id, _newStackIdExpiration);
 
-        // A merged stack isn't counted on anymore, so what it has now is all it will have. Adding it last means that repeating a merge
-        // that failed halfway doesn't count anything twice.
-        var merged = await GetByIdsAsync(new Ids(sources.Select(s => s.Id)), o => o.Cache(false).IncludeSoftDeletes());
-        await IncrementEventCounterAsync(target.OrganizationId, target.ProjectId, target.Id, merged.Min(s => s.FirstOccurrence), merged.Max(s => s.LastOccurrence), merged.Sum(s => s.TotalOccurrences), sendNotifications: false);
+        // A merged stack isn't counted on anymore, so what it has now is all it will have. A source that couldn't be marked as merged
+        // keeps its count. When this fails, the count is too low, which the stack statistics job can fix.
+        var merged = (await GetByIdsAsync(new Ids(sources.Select(s => s.Id)), o => o.Cache(false).IncludeSoftDeletes()))
+            .Where(s => String.Equals(s.MergedIntoStackId, target.Id, StringComparison.Ordinal)).ToList();
+        if (merged.Count > 0)
+            await IncrementEventCounterAsync(target.OrganizationId, target.ProjectId, target.Id, merged.Min(s => s.FirstOccurrence), merged.Max(s => s.LastOccurrence), merged.Sum(s => s.TotalOccurrences), sendNotifications: false);
         await InvalidateStackCacheAsync(target);
 
         await PublishStackChangesAsync([target]);

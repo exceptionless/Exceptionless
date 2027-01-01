@@ -244,6 +244,157 @@ public sealed class StackGroupingEndpointTests : IntegrationTestsBase
     }
 
     [Fact]
+    public async Task SeparateAsync_MergedTheOtherWayAfterAnUndo_RemovesTheRuleAgain()
+    {
+        // Arrange
+        var alice = (await RunAsync(CreateLog("User alice signed in"))).Stack!;
+        var bob = (await RunAsync(CreateLog("User bob signed in"))).Stack!;
+        await MergeAsync(alice.Id, [bob.Id], "User * signed in");
+        await SeparateAsync(alice.Id, bob.Id);
+        await MergeAsync(bob.Id, [alice.Id], "User * signed in");
+
+        // Act
+        await SeparateAsync(bob.Id, alice.Id);
+
+        // Assert
+        Assert.Null(await GetRulesAsync());
+        Assert.Equal(alice.Id, (await RunAsync(CreateLog("User alice signed in"))).Stack?.Id);
+        Assert.Equal(bob.Id, (await RunAsync(CreateLog("User bob signed in"))).Stack?.Id);
+    }
+
+    [Fact]
+    public async Task SeparateAsync_LongMessagesThatDifferAtTheEnd_KeepsGroupingTheOthers()
+    {
+        // Arrange
+        const string message = "Payment provider returned an unexpected error for tenant";
+        var first = (await RunAsync(CreateLog($"{message} north"))).Stack!;
+        var second = (await RunAsync(CreateLog($"{message} south"))).Stack!;
+        var third = (await RunAsync(CreateLog($"{message} west"))).Stack!;
+        await MergeAsync(first.Id, [second.Id, third.Id], $"{message} *");
+
+        // Act
+        await SeparateAsync(first.Id, second.Id);
+
+        // Assert
+        Assert.Equal(second.Id, (await RunAsync(CreateLog($"{message} south"))).Stack?.Id);
+        Assert.Equal(first.Id, (await RunAsync(CreateLog($"{message} east"))).Stack?.Id);
+    }
+
+    [Fact]
+    public async Task SeparateAsync_MergedWithARuleSomeoneWrote_LeavesThatRule()
+    {
+        // Arrange
+        const string rule = "source:Acme.Auth message:\"User * signed in\" -> group sign-ins";
+        var alice = (await RunAsync(CreateLog("User alice signed in"))).Stack!;
+        var bob = (await RunAsync(CreateLog("User bob signed in"))).Stack!;
+        var project = (await _projectRepository.GetByIdAsync(TestConstants.ProjectId, o => o.Cache(false)))!;
+        await _projectRepository.SetStackingSettingsAsync(project, rule);
+        await MergeAsync(alice.Id, [bob.Id], "User * signed in");
+
+        // Act
+        await SeparateAsync(alice.Id, bob.Id);
+
+        // Assert
+        Assert.EndsWith($"-> group user-bob-signed-in\n{rule}", await GetRulesAsync());
+        Assert.Equal(alice.Id, (await RunAsync(CreateLog("User carol signed in"))).Stack?.Id);
+        Assert.Equal(bob.Id, (await RunAsync(CreateLog("User bob signed in"))).Stack?.Id);
+    }
+
+    [Fact]
+    public async Task SeparateAsync_LongAfterTheMerge_OtherMessagesKeepTheStatusOfTheStackTheyWereIn()
+    {
+        // Arrange
+        var alice = (await RunAsync(CreateLog("User alice signed in"))).Stack!;
+        var bob = (await RunAsync(CreateLog("User bob signed in"))).Stack!;
+        await MergeAsync(alice.Id, [bob.Id], "User * signed in");
+        alice.SetStatus(StackStatus.Ignored);
+        await _stackRepository.UpdateStateAsync([alice]);
+        TimeProvider.Advance(TimeSpan.FromHours(2));
+        var carol = await RunAsync(CreateLog("User carol signed in"));
+
+        // Act
+        await SeparateAsync(alice.Id, bob.Id);
+        var carolAgain = await RunAsync(CreateLog("User carol signed in"));
+
+        // Assert
+        Assert.Equal(alice.Id, carol.Stack?.Id);
+        Assert.NotEqual(alice.Id, carolAgain.Stack?.Id);
+        Assert.Equal(StackStatus.Ignored, carolAgain.Stack?.Status);
+    }
+
+    [Fact]
+    public async Task SeparateAsync_MessageTheKeptStackAlsoHas_IsNotTakenFromIt()
+    {
+        // Arrange
+        var warning = CreateLog("Job import finished today");
+        warning.Data = new DataDictionary { [Event.KnownDataKeys.Level] = "Warn" };
+        var info = (await RunAsync(CreateLog("Job import finished today"))).Stack!;
+        var warn = (await RunAsync(warning)).Stack!;
+        var export = (await RunAsync(CreateLog("Job export finished today"))).Stack!;
+        await MergeAsync(info.Id, [warn.Id, export.Id], "Job * finished today");
+
+        // Act
+        await SeparateAsync(info.Id, warn.Id);
+
+        // Assert
+        Assert.NotEqual(info.Id, warn.Id);
+        Assert.Equal(info.Id, (await RunAsync(CreateLog("Job import finished today"))).Stack?.Id);
+    }
+
+    [Fact]
+    public async Task MergeAsync_RepeatedMerge_CountsTheEventsOnce()
+    {
+        // Arrange
+        var target = await AddStackAsync("Acme.Orders.Place");
+        var source = await AddStackAsync("Acme.Carts.Checkout");
+        await MergeAsync(target.Id, [source.Id]);
+
+        // Act
+        var merged = await MergeAsync(target.Id, [source.Id]);
+        await RunWorkItemsAsync();
+
+        // Assert
+        Assert.Equal(2, merged?.TotalOccurrences);
+        Assert.Equal(2, await CountEventsAsync(target.Id));
+    }
+
+    [Fact]
+    public async Task MergeAsync_PatternOfAnotherStack_SaysWhy()
+    {
+        // Arrange
+        var alice = (await RunAsync(CreateLog("User alice signed in"))).Stack!;
+        var bob = (await RunAsync(CreateLog("User bob signed in"))).Stack!;
+        var carol = (await RunAsync(CreateLog("User carol signed in"))).Stack!;
+        var dave = (await RunAsync(CreateLog("User dave signed in"))).Stack!;
+        await MergeAsync(alice.Id, [bob.Id], "User * signed in");
+
+        // Act
+        var problem = await SendRequestAsAsync<ValidationProblemDetails>(r => r.Post().AsTestOrganizationUser().AppendPath($"stacks/{carol.Id}/merge")
+            .Content(new MergeStacksRequest { StackIds = [dave.Id], MessagePattern = "User * signed in" }).StatusCodeShouldBeUnprocessableEntity());
+
+        // Assert
+        Assert.Contains("already go to another stack", Assert.Single(problem!.Errors["message_pattern"]));
+    }
+
+    [Fact]
+    public async Task GetStackGroupingAsync_StackThatStoppedLongAgo_SuggestsTheOneThatStillHappens()
+    {
+        // Arrange
+        var stopped = await AddStackAsync("Acme.Orders.Place");
+        var ongoing = await AddStackAsync("Acme.Carts.Checkout");
+        stopped.FirstOccurrence = stopped.FirstOccurrence.SubtractDays(60);
+        stopped.LastOccurrence = stopped.LastOccurrence.SubtractDays(45);
+        ongoing.FirstOccurrence = ongoing.FirstOccurrence.SubtractDays(50);
+        await _stackRepository.SaveAsync([stopped, ongoing], o => o.ImmediateConsistency());
+
+        // Act
+        var grouping = await GetGroupingAsync(stopped.Id);
+
+        // Assert
+        Assert.Equal(ongoing.Id, Assert.Single(grouping.Duplicates).Id);
+    }
+
+    [Fact]
     public async Task MergeAsync_EventsCountedWhileMerging_AreNotLost()
     {
         // Arrange
@@ -277,10 +428,11 @@ public sealed class StackGroupingEndpointTests : IntegrationTestsBase
     }
 
     [Theory]
-    [InlineData(StackStatus.Open, null, true)]
-    [InlineData(StackStatus.Discarded, null, false)]
-    [InlineData(StackStatus.Open, "Warn", false)]
-    public async Task LearnLogMessages_OneMessageStandsOut_LearnsOnlyWhenItDoesNotMatter(StackStatus status, string? level, bool expected)
+    [InlineData(StackStatus.Open, false, null, true)]
+    [InlineData(StackStatus.Open, true, null, false)]
+    [InlineData(StackStatus.Discarded, false, null, false)]
+    [InlineData(StackStatus.Open, false, "Warn", false)]
+    public async Task LearnLogMessages_OneMessageStandsOut_LearnsOnlyWhenItDoesNotMatter(StackStatus status, bool isCritical, string? level, bool expected)
     {
         // Arrange
         string[] names = ["anna", "bob", "carlos", "dewei", "emma", "farid", "grace", "hiro"];
@@ -294,6 +446,7 @@ public sealed class StackGroupingEndpointTests : IntegrationTestsBase
 
         var stack = (await RunAsync(other)).Stack!;
         stack.SetStatus(status);
+        stack.OccurrencesAreCritical = isCritical;
         stack.LastOccurrence = level is null ? stack.LastOccurrence.SubtractDays(60) : stack.LastOccurrence;
         await _stackRepository.SaveAsync(stack, o => o.ImmediateConsistency());
         await _workItemQueue.EnqueueAsync(new LearnLogMessagesWorkItem { OrganizationId = stack.OrganizationId, ProjectId = stack.ProjectId, Source = "Acme.Auth" });

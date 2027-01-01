@@ -45,6 +45,7 @@ public sealed class AssistantConfirmationTests(ITestOutputHelper output) : TestW
     [InlineData("update_stacking_rules", "{}", false, true)]
     [InlineData("merge_stacks", """{"stackId":"first","messagePattern":" "}""", false, false)]
     [InlineData("merge_stacks", """{"stackId":"first","messagePattern":"User * signed in"}""", false, true)]
+    [InlineData("merge_stacks", """{"stack_id":"first","message_pattern":"User * signed in"}""", false, true)]
     public void IsRequired_Tool_CoversDeletesAndChangesForEveryone(string toolName, string arguments, bool isSharedView, bool expected)
     {
         // Arrange

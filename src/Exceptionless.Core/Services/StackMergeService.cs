@@ -5,6 +5,7 @@ using Exceptionless.Core.Models.WorkItems;
 using Exceptionless.Core.Repositories;
 using Exceptionless.Core.Stacking;
 using Exceptionless.Core.Stacking.Rules;
+using Exceptionless.DateTimeExtensions;
 using Foundatio.Jobs;
 using Foundatio.Lock;
 using Foundatio.Queues;
@@ -35,19 +36,24 @@ public sealed partial class StackMergeService
     private static readonly TimeSpan _lockTimeout = TimeSpan.FromMinutes(2);
     private static readonly TimeSpan _acquireTimeout = TimeSpan.FromSeconds(30);
 
+    /// <summary>Separating a stack this soon after it was merged takes back a mistake.</summary>
+    private static readonly TimeSpan _undoPeriod = TimeSpan.FromHours(1);
+
     private readonly IStackRepository _stackRepository;
     private readonly IEventRepository _eventRepository;
     private readonly IProjectRepository _projectRepository;
     private readonly IQueue<WorkItemData> _workItemQueue;
     private readonly ILockProvider _lockProvider;
+    private readonly TimeProvider _timeProvider;
 
-    public StackMergeService(IStackRepository stackRepository, IEventRepository eventRepository, IProjectRepository projectRepository, IQueue<WorkItemData> workItemQueue, ILockProvider lockProvider)
+    public StackMergeService(IStackRepository stackRepository, IEventRepository eventRepository, IProjectRepository projectRepository, IQueue<WorkItemData> workItemQueue, ILockProvider lockProvider, TimeProvider timeProvider)
     {
         _stackRepository = stackRepository;
         _eventRepository = eventRepository;
         _projectRepository = projectRepository;
         _workItemQueue = workItemQueue;
         _lockProvider = lockProvider;
+        _timeProvider = timeProvider;
     }
 
     /// <summary>
@@ -74,10 +80,11 @@ public sealed partial class StackMergeService
         if (mergeLock is null)
             return "Other stacks of this project are being merged. Try again in a moment.";
 
-        var stacks = await _stackRepository.GetByIdsAsync([targetStackId, .. sourceIds], o => o.Cache(false));
+        // Repeating a merge that failed halfway finishes it.
+        var stacks = await _stackRepository.GetByIdsAsync([targetStackId, .. sourceIds], o => o.Cache(false).IncludeSoftDeletes());
         var target = stacks.FirstOrDefault(s => String.Equals(s.Id, targetStackId, StringComparison.Ordinal));
         var sources = stacks.Where(s => !ReferenceEquals(s, target)).ToList();
-        if (target is null || sources.Count != sourceIds.Length || stacks.Any(s => s.IsDeleted))
+        if (target is null || target.IsDeleted || sources.Count != sourceIds.Length || sources.Any(s => s.IsDeleted && !String.Equals(s.MergedIntoStackId, targetStackId, StringComparison.Ordinal)))
             return "One of the stacks no longer exists.";
 
         if (stacks.Any(s => !String.Equals(s.ProjectId, projectId, StringComparison.Ordinal)))
@@ -101,8 +108,12 @@ public sealed partial class StackMergeService
                 return error;
         }
 
-        var alreadyMerged = await _stackRepository.GetMergedStacksAsync(projectId, sources.Select(s => s.Id).ToList());
-        await _stackRepository.MergeAsync(target, sources, alreadyMerged);
+        var unmerged = sources.Where(s => !s.IsDeleted).ToList();
+        if (unmerged.Count > 0)
+        {
+            var alreadyMerged = await _stackRepository.GetMergedStacksAsync(projectId, unmerged.Select(s => s.Id).ToList());
+            await _stackRepository.MergeAsync(target, unmerged, alreadyMerged);
+        }
 
         // The stack knows the rule's signature before events can have it.
         if (rule is not null && await _stackRepository.AddSignatureAliasAsync(target, rule.SignatureHash))
@@ -149,7 +160,7 @@ public sealed partial class StackMergeService
         var mergedBefore = mergedStacks.Where(s => !ReferenceEquals(s, merged) && merged.HasSignature(s.SignatureHash)).ToList();
         var mergedUtc = merged.MergedUtc;
         var remaining = mergedStacks.Except([merged, .. mergedBefore]).ToList();
-        await StopGroupingAsync(target, merged, remaining);
+        await StopGroupingAsync(target, merged, remaining, isUndo: mergedUtc?.Add(_undoPeriod).IsAfter(_timeProvider.GetUtcNow().UtcDateTime) is true);
         var (firstOccurrenceUtc, lastOccurrenceUtc) = await _eventRepository.GetOccurrenceDatesAsync(target, merged.GetSignatures().ToList());
         await _stackRepository.SeparateAsync(target, merged, mergedBefore, firstOccurrenceUtc, lastOccurrenceUtc);
 
@@ -184,29 +195,44 @@ public sealed partial class StackMergeService
         if (words.Count < 2)
             return ("The message pattern needs at least two words that are always the same.", null);
 
+        string? problem = StackingRuleParser.TryParseLine($"{matcher} -> group merge", out var messageRule);
+        if (problem is null && stacks.Any(s => messageRule!.MatchMessage(s.Title) is null))
+            return ("The message pattern doesn't match every stack.", null);
+
         var projectRules = ProjectStackingRules.Get(project.StackingRules).Rules;
         var existing = projectRules.FirstOrDefault(r => r.Action == StackingRuleAction.Group && r.Text.StartsWith($"{matcher} -> ", StringComparison.Ordinal));
         if (existing is not null)
         {
             string signatureHash = StackingEngine.GetGroupSignatureHash(target.Type, existing.Argument!);
-            return (null, await IsOwnedByAnotherStackAsync(project.Id, stacks, signatureHash) ? null : new GroupRule(null, signatureHash));
+            return await IsOwnedByAnotherStackAsync(project.Id, stacks, signatureHash)
+                ? ("Messages like these already go to another stack. Merge these stacks into that one, or merge them without grouping new messages.", null)
+                : (null, new GroupRule(null, signatureHash));
         }
 
-        // The stack of a rule that was removed can still have its signature.
-        string key = CreateKey(words);
+        string key = await GetUniqueKeyAsync(project, target, words);
+        string line = $"{matcher} -> group {key}";
+        problem ??= GetNewError(project.StackingRules, AddRule(project.StackingRules, line));
+        return problem is null
+            ? (null, new GroupRule(line, StackingEngine.GetGroupSignatureHash(target.Type, key)))
+            : ($"Can't group by this message pattern: {problem}", null);
+    }
+
+    /// <summary>
+    /// A name for a rule of the stack that no other rule has. The stack of a rule that was removed still has its signature, so
+    /// its name isn't used for another stack either.
+    /// </summary>
+    private async Task<string> GetUniqueKeyAsync(Project project, Stack owner, IEnumerable<string> words)
+    {
+        var usedKeys = ProjectStackingRules.Get(project.StackingRules).Rules.Select(r => r.Argument).OfType<string>().ToHashSet(StringComparer.Ordinal);
+        string key = String.Join('-', words);
+        if (key.Length > MaximumKeyLength)
+            key = key[..MaximumKeyLength].Trim('-');
+
         string uniqueKey = key;
-        for (int number = 2; projectRules.Any(r => String.Equals(r.Argument, uniqueKey, StringComparison.Ordinal)) || await IsOwnedByAnotherStackAsync(project.Id, stacks, StackingEngine.GetGroupSignatureHash(target.Type, uniqueKey)); number++)
+        for (int number = 2; usedKeys.Contains(uniqueKey) || await IsOwnedByAnotherStackAsync(project.Id, [owner], StackingEngine.GetGroupSignatureHash(owner.Type, uniqueKey)); number++)
             uniqueKey = $"{key}-{number}";
 
-        string line = $"{matcher} -> group {uniqueKey}";
-        string? problem = StackingRuleParser.TryParseLine(line, out var rule) ?? GetNewError(project.StackingRules, AddRule(project.StackingRules, line));
-        if (problem is not null)
-            return ($"Can't group by this message pattern: {problem}", null);
-
-        if (stacks.Any(s => rule!.MatchMessage(s.Title) is null))
-            return ("The message pattern doesn't match every stack.", null);
-
-        return (null, new GroupRule(line, StackingEngine.GetGroupSignatureHash(target.Type, uniqueKey)));
+        return uniqueKey;
     }
 
     private async Task<bool> IsOwnedByAnotherStackAsync(string projectId, IReadOnlyCollection<Stack> stacks, string signatureHash)
@@ -251,10 +277,10 @@ public sealed partial class StackMergeService
     }
 
     /// <summary>
-    /// Keeps future messages of a stack that's separated out of the target. While a rule groups other merged stacks too, it
-    /// stays, and the separated stack gets a rule of its own above it. Otherwise the rule goes.
+    /// Keeps future messages of a stack that's separated out of the target. While a rule groups other merged stacks too, or when
+    /// someone wrote it, it stays, and the separated stack gets a rule of its own above it. Otherwise the rule goes.
     /// </summary>
-    private async Task StopGroupingAsync(Stack target, Stack merged, IReadOnlyCollection<Stack> remaining)
+    private async Task StopGroupingAsync(Stack target, Stack merged, IReadOnlyCollection<Stack> remaining, bool isUndo)
     {
         var project = await _projectRepository.GetByIdAsync(target.ProjectId, o => o.Cache(false));
         if (String.IsNullOrWhiteSpace(project?.StackingRules))
@@ -263,6 +289,7 @@ public sealed partial class StackMergeService
         string[] lines = project.StackingRules.Split('\n');
         var changed = new List<string>(lines.Length + 2);
         bool hasOwnRule = false;
+        bool removedRule = false;
         foreach (string line in lines)
         {
             if (StackingRuleParser.TryParseLine(line, out var rule) is not null || rule is not { Action: StackingRuleAction.Group, Message.Count: > 0 } || rule.MatchMessage(merged.Title) is null)
@@ -280,41 +307,44 @@ public sealed partial class StackMergeService
                 continue;
             }
 
-            bool hasComment = changed.Count > 0 && String.Equals(changed[^1].Trim(), RuleComment, StringComparison.Ordinal);
-            if (remaining.Any(s => rule.MatchMessage(s.Title) is not null))
+            bool isMergeRule = changed.Count > 0 && String.Equals(changed[^1].Trim(), RuleComment, StringComparison.Ordinal);
+            if (!isMergeRule || remaining.Any(s => rule.MatchMessage(s.Title) is not null))
             {
+                // Until the stack is back, its messages keep going to the target.
                 var separateRule = hasOwnRule ? null : await GetSeparateRuleAsync(project, target, merged, remaining);
-                if (separateRule is not null && await _stackRepository.AddSignatureAliasAsync(merged, separateRule.SignatureHash))
+                if (separateRule is not null && await _stackRepository.AddSignatureAliasAsync(merged, separateRule.SignatureHash, target.Id))
                 {
-                    changed.InsertRange(hasComment ? changed.Count - 1 : changed.Count, [SeparateRuleComment, separateRule.Line!]);
+                    changed.InsertRange(isMergeRule ? changed.Count - 1 : changed.Count, [SeparateRuleComment, separateRule.Line!]);
                     hasOwnRule = true;
                 }
 
-                if (hasOwnRule)
+                if (hasOwnRule || !isMergeRule)
                 {
                     changed.Add(line);
                     continue;
                 }
             }
 
-            if (hasComment)
-                changed.RemoveAt(changed.Count - 1);
+            changed.RemoveAt(changed.Count - 1);
+            removedRule = true;
 
             // The rules that made exceptions to this one have nothing to do anymore.
             while (changed.Count > 1 && String.Equals(changed[^2].Trim(), SeparateRuleComment, StringComparison.Ordinal))
                 changed.RemoveRange(changed.Count - 2, 2);
         }
 
+        // Without the rule, messages that only it sent to the target start stacks of their own. They find the target's status with the
+        // old settings. An undo right after the merge has hardly any of those.
         string rules = String.Join('\n', changed);
         if (!String.Equals(rules, project.StackingRules, StringComparison.Ordinal))
-            await _projectRepository.SetStackingSettingsAsync(project, rules, rememberPrevious: false);
+            await _projectRepository.SetStackingSettingsAsync(project, rules, rememberPrevious: removedRule && !isUndo);
     }
 
     /// <summary>A rule for only the messages of a stack that's separated. Null when it can't tell them from the others.</summary>
     private async Task<GroupRule?> GetSeparateRuleAsync(Project project, Stack target, Stack merged, IReadOnlyCollection<Stack> remaining)
     {
-        // A log stack's message has placeholders where its messages vary: "Order <number> shipped".
-        string message = IsLog(merged) && merged.SignatureInfo.GetString("Message") is { Length: > 0 } signatureMessage
+        // A signature's message has placeholders where the stack's messages vary: "Order <number> shipped".
+        string message = merged.SignatureInfo.GetString("Message") is { Length: > 0 } signatureMessage
             ? LogMessageTemplate.PlaceholderRegex().Replace(signatureMessage, "*")
             : merged.Title;
         if (message.Length > StackingRuleParser.MaximumValueLength)
@@ -323,16 +353,18 @@ public sealed partial class StackMergeService
         if (GetMatcher([merged], message) is not { } matcher)
             return null;
 
-        string key = CreateKey(WordRegex().Matches(message).Select(m => m.Value.ToLowerInvariant()));
-        string hash = StackingEngine.GetGroupSignatureHash(merged.Type, key);
+        string key = await GetUniqueKeyAsync(project, merged, WordRegex().Matches(message).Select(m => m.Value.ToLowerInvariant()));
         string line = $"{matcher} -> group {key}";
         string? problem = StackingRuleParser.TryParseLine(line, out var rule) ?? GetNewError(project.StackingRules, $"{line}\n{SeparateRuleComment}\n{project.StackingRules}");
-        bool isUsed = ProjectStackingRules.Get(project.StackingRules).Rules.Any(r => String.Equals(r.Argument, key, StringComparison.Ordinal)) || await IsOwnedByAnotherStackAsync(project.Id, [merged], hash);
-        bool isDistinct = problem is null && rule!.MatchMessage(merged.Title) is not null && !remaining.Append(target).Any(s => rule.MatchMessage(s.Title) is not null);
-        return isDistinct && !isUsed ? new GroupRule(line, hash) : null;
-    }
+        if (problem is not null || rule!.MatchMessage(merged.Title) is null)
+            return null;
 
-    private static string CreateKey(IEnumerable<string> words) => String.Join('-', words).Truncate(MaximumKeyLength).Trim('-');
+        // A stack that's named after a pattern still gets the messages it's named after without one.
+        var otherTitles = remaining.Append(target).SelectMany(s => new[] { s.Title, s.SignatureInfo.GetString(Stack.KnownSignatureInfoKeys.TitleBeforeMerge) });
+        return otherTitles.Any(title => !String.IsNullOrEmpty(title) && rule.MatchMessage(title) is not null)
+            ? null
+            : new GroupRule(line, StackingEngine.GetGroupSignatureHash(merged.Type, key));
+    }
 
     private static bool IsLog(Stack stack) => String.Equals(stack.Type, Stack.KnownTypes.Log, StringComparison.OrdinalIgnoreCase);
 

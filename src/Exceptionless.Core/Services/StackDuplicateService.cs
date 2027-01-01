@@ -51,7 +51,7 @@ public sealed class StackDuplicateService
         if (!CanHaveDuplicates(stack))
             return [];
 
-        // A fixed stack is compared with what was there at the time.
+        // A fixed stack is compared with what was there at the time, including what still happens.
         var sinceUtc = stack.LastOccurrence.Subtract(_recent);
         var stacks = await _stackRepository.GetForComparisonAsync(stack.OrganizationId, stack.ProjectId, [stack.Type], sinceUtc, MaximumComparedStacks, stack.LastOccurrence.Add(_recent));
         var similarity = new StackSimilarity(stack);
