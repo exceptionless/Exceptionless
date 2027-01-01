@@ -26,7 +26,14 @@ internal static class AssistantToolDefinitions
         nameof(ExceptionlessMcpTools.ListSavedViewsAsync),
         nameof(ExceptionlessMcpTools.CreateSavedViewAsync),
         nameof(ExceptionlessMcpTools.UpdateSavedViewAsync),
-        nameof(ExceptionlessMcpTools.DeleteSavedViewAsync)
+        nameof(ExceptionlessMcpTools.DeleteSavedViewAsync),
+        nameof(ExceptionlessMcpTools.GetStackGroupingAsync),
+        nameof(ExceptionlessMcpTools.FindDuplicateStacksAsync),
+        nameof(ExceptionlessMcpTools.MergeStacksAsync),
+        nameof(ExceptionlessMcpTools.SeparateStackAsync),
+        nameof(ExceptionlessMcpTools.GetStackingRulesAsync),
+        nameof(ExceptionlessMcpTools.TestStackingRulesAsync),
+        nameof(ExceptionlessMcpTools.UpdateStackingRulesAsync)
     ];
 
     public static object[] Create(ExceptionlessMcpTools tools, AssistantChatRequest request)
@@ -45,7 +52,7 @@ internal static class AssistantToolDefinitions
             if (protocolTool.Name == "get_event" && currentEventId is not null)
                 ApplyCurrentPageDefault(schema, "eventId", "Defaults to the current page event id when omitted.");
 
-            if (protocolTool.Name is "get_stack" or "get_stack_events" or "update_stack_status" or "snooze_stack" or "set_stack_critical" or "add_stack_reference_link" or "remove_stack_reference_link"
+            if (protocolTool.Name is "get_stack" or "get_stack_events" or "update_stack_status" or "snooze_stack" or "set_stack_critical" or "add_stack_reference_link" or "remove_stack_reference_link" or "get_stack_grouping"
                 && currentStackId is not null)
             {
                 ApplyCurrentPageDefault(schema, "stackId", "Defaults to the current page stack id when omitted.");

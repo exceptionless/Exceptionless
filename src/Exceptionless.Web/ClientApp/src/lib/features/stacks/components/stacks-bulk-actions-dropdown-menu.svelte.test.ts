@@ -34,7 +34,8 @@ function createStackRow(id: string, title: string, total: number, projectId = 'p
         project_id: projectId,
         status: 'open',
         title,
-        total_occurrences: total
+        total_occurrences: total,
+        type: 'log'
     };
 }
 

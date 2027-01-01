@@ -13471,7 +13471,6 @@
       "DuplicateStackGroup": {
         "required": [
           "project_id",
-          "type",
           "stack",
           "duplicates"
         ],
@@ -13485,10 +13484,6 @@
               "null",
               "string"
             ]
-          },
-          "type": {
-            "type": "string",
-            "description": "What the stacks are, such as error or log."
           },
           "stack": {
             "description": "The stack with the most events, which is the best one to keep.",
@@ -13757,6 +13752,7 @@
       "MergedStack": {
         "required": [
           "id",
+          "type",
           "title",
           "status",
           "total_occurrences",
@@ -13774,6 +13770,10 @@
           },
           "id": {
             "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "description": "What the stack is, such as error or log. Stacks can only be merged with others of their type."
           },
           "title": {
             "type": "string"
@@ -15053,6 +15053,7 @@
       "RelatedStack": {
         "required": [
           "id",
+          "type",
           "title",
           "status",
           "total_occurrences",
@@ -15063,6 +15064,10 @@
         "properties": {
           "id": {
             "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "description": "What the stack is, such as error or log. Stacks can only be merged with others of their type."
           },
           "title": {
             "type": "string"
@@ -15204,6 +15209,7 @@
         "required": [
           "reasons",
           "id",
+          "type",
           "title",
           "status",
           "total_occurrences",
@@ -15221,6 +15227,10 @@
           },
           "id": {
             "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "description": "What the stack is, such as error or log. Stacks can only be merged with others of their type."
           },
           "title": {
             "type": "string"

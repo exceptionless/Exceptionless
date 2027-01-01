@@ -38,6 +38,7 @@ public class StackGroupingHandler(
             MergedStacks = mergedStacks.OrderByDescending(s => s.MergedUtc).Select(s => new MergedStack
             {
                 Id = s.Id,
+                Type = s.Type,
                 Title = s.Title,
                 Status = s.Status,
                 TotalOccurrences = s.TotalOccurrences,
@@ -69,7 +70,6 @@ public class StackGroupingHandler(
         {
             ProjectId = g.Stack.ProjectId,
             ProjectName = projectNames.GetValueOrDefault(g.Stack.ProjectId),
-            Type = g.Stack.Type,
             Stack = ToRelatedStack(g.Stack),
             Duplicates = g.Duplicates.Select(ToSimilarStack).ToList()
         }).ToList();
@@ -129,6 +129,7 @@ public class StackGroupingHandler(
     private static RelatedStack ToRelatedStack(Stack stack) => new()
     {
         Id = stack.Id,
+        Type = stack.Type,
         Title = stack.Title,
         Status = stack.Status,
         TotalOccurrences = stack.TotalOccurrences,
@@ -139,6 +140,7 @@ public class StackGroupingHandler(
     private static SimilarStack ToSimilarStack(StackDuplicate duplicate) => new()
     {
         Id = duplicate.Stack.Id,
+        Type = duplicate.Stack.Type,
         Title = duplicate.Stack.Title,
         Status = duplicate.Stack.Status,
         TotalOccurrences = duplicate.Stack.TotalOccurrences,

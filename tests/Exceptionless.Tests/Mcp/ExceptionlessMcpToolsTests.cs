@@ -13,6 +13,7 @@ using Exceptionless.Tests.Utility;
 using Exceptionless.Web.Api.Infrastructure;
 using Exceptionless.Web.Assistant;
 using Exceptionless.Web.Mcp;
+using Foundatio.Mediator;
 using Foundatio.Repositories;
 using Foundatio.Serializer;
 using ModelContextProtocol.Server;
@@ -20,7 +21,7 @@ using Xunit;
 
 namespace Exceptionless.Tests.Mcp;
 
-public sealed class ExceptionlessMcpToolsTests : IntegrationTestsBase
+public sealed partial class ExceptionlessMcpToolsTests : IntegrationTestsBase
 {
     private readonly IEventRepository _eventRepository;
     private readonly IOrganizationRepository _organizationRepository;
@@ -1866,7 +1867,7 @@ public sealed class ExceptionlessMcpToolsTests : IntegrationTestsBase
             GetService<ITextSerializer>(),
             GetService<ILogger<ExceptionlessMcpTools>>(),
             TimeProvider,
-            null!,
+            GetService<IMediator>(),
             assistantToolContext));
     }
 

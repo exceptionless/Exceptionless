@@ -91,7 +91,7 @@ public sealed partial class ExceptionlessMcpTools
             {
                 var result = await _mediator.InvokeAsync<Result<PagedResult<ViewSavedView>>>(new GetSavedViewsByOrganization(resolvedOrganizationId, page, Pagination.MaximumLimit));
                 if (!result.IsSuccess)
-                    return McpResponse<McpListData<McpSavedViewResult>>.Failed(ToSavedViewError(result, "Unable to list saved views."));
+                    return McpResponse<McpListData<McpSavedViewResult>>.Failed(ToResultError(result, "Unable to list saved views."));
 
                 views.AddRange(result.Value.Items);
                 if (!result.Value.HasMore)
@@ -223,7 +223,7 @@ public sealed partial class ExceptionlessMcpTools
 
             var result = await _mediator.InvokeAsync<Result<ViewSavedView>>(new CreateSavedView(resolvedOrganizationId, savedView));
             if (!result.IsSuccess)
-                return McpResponse<McpSavedViewResult>.Failed(ToSavedViewError(result, "Unable to create the saved view."));
+                return McpResponse<McpSavedViewResult>.Failed(ToResultError(result, "Unable to create the saved view."));
 
             return McpResponse<McpSavedViewResult>.Success(ToSavedViewResult(result.Value, changed: true, $"Saved view '{result.Value.Name}' was created."));
         }
@@ -336,7 +336,7 @@ public sealed partial class ExceptionlessMcpTools
 
             var result = await _mediator.InvokeAsync<Result<ViewSavedView>>(new UpdateSavedViewMessage(view.Id, changes));
             if (!result.IsSuccess)
-                return McpResponse<McpSavedViewResult>.Failed(ToSavedViewError(result, "Unable to update the saved view."));
+                return McpResponse<McpSavedViewResult>.Failed(ToResultError(result, "Unable to update the saved view."));
 
             return McpResponse<McpSavedViewResult>.Success(ToSavedViewResult(result.Value, changed: true, $"Saved view '{result.Value.Name}' was updated."));
         }
@@ -365,7 +365,7 @@ public sealed partial class ExceptionlessMcpTools
 
             var result = await _mediator.InvokeAsync<Result<ModelActionResults>>(new DeleteSavedViews([view.Id]));
             if (!result.IsSuccess)
-                return McpResponse<McpSavedViewResult>.Failed(ToSavedViewError(result, "Unable to delete the saved view."));
+                return McpResponse<McpSavedViewResult>.Failed(ToResultError(result, "Unable to delete the saved view."));
 
             return McpResponse<McpSavedViewResult>.Success(ToSavedViewResult(view, changed: true, $"Saved view '{view.Name}' was deleted."));
         }
@@ -399,7 +399,7 @@ public sealed partial class ExceptionlessMcpTools
 
         var result = await _mediator.InvokeAsync<Result<ViewSavedView>>(new GetSavedViewById(savedViewId));
         if (!result.IsSuccess)
-            return (null, ToSavedViewError(result, "Saved view not found."));
+            return (null, ToResultError(result, "Saved view not found."));
 
         EnsureOrganizationAccess(result.Value.OrganizationId);
         return (result.Value, null);
@@ -574,7 +574,7 @@ public sealed partial class ExceptionlessMcpTools
         changed,
         message);
 
-    private static McpErrorInfo ToSavedViewError(Foundatio.Mediator.IResult result, string fallbackMessage)
+    private static McpErrorInfo ToResultError(Foundatio.Mediator.IResult result, string fallbackMessage)
     {
         string message = result.ValidationErrors?.FirstOrDefault()?.ErrorMessage ?? (String.IsNullOrWhiteSpace(result.Message) ? fallbackMessage : result.Message);
         return result.Status switch

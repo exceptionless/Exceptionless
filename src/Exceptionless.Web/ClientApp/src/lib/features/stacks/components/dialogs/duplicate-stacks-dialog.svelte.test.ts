@@ -22,14 +22,14 @@ function createGroup(titles: [string, string]): DuplicateStackGroup {
         last_occurrence: '2026-01-02T00:00:00Z',
         status: 'open',
         title,
-        total_occurrences: 10 - index
+        total_occurrences: 10 - index,
+        type: 'log'
     }));
     return {
         duplicates: [{ ...duplicate, reasons: ['Same message'] }],
         project_id: 'project-id',
         project_name: 'Acme Web',
-        stack,
-        type: 'log'
+        stack
     } as DuplicateStackGroup;
 }
 

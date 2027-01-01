@@ -227,6 +227,40 @@
         "showChart": true
     },
     {
+        "key": "stacks:most-frequent-logs",
+        "name": "Most Frequent Logs",
+        "slug": "most-frequent-logs",
+        "viewType": "stacks",
+        "filter": "type:log (status:open OR status:regressed)",
+        "time": "[now-7d TO now]",
+        "sort": "-events",
+        "filterDefinitions": [
+            {
+                "type": "project"
+            },
+            {
+                "type": "date",
+                "term": "date",
+                "value": "[now-7d TO now]"
+            },
+            {
+                "type": "type",
+                "value": ["log"],
+                "hidden": true
+            },
+            {
+                "type": "status",
+                "value": ["open", "regressed"],
+                "hidden": true
+            }
+        ],
+        "columns": {
+            "summary": { "autoFill": true }
+        },
+        "showStats": true,
+        "showChart": true
+    },
+    {
         "key": "stacks:most-used-features",
         "name": "Most Used Features",
         "slug": "most-used-features",
@@ -252,6 +286,45 @@
             {
                 "type": "status",
                 "value": ["open", "regressed"],
+                "hidden": true
+            }
+        ],
+        "columns": {
+            "summary": { "autoFill": true }
+        },
+        "showStats": true,
+        "showChart": true
+    },
+    {
+        "key": "stacks:new-errors",
+        "name": "New Errors This Week",
+        "slug": "new-errors",
+        "viewType": "stacks",
+        "filter": "type:error (status:open OR status:regressed) first_occurrence:[now-7d TO now]",
+        "time": "[now-7d TO now]",
+        "sort": "-events",
+        "filterDefinitions": [
+            {
+                "type": "project"
+            },
+            {
+                "type": "date",
+                "term": "date",
+                "value": "[now-7d TO now]"
+            },
+            {
+                "type": "type",
+                "value": ["error"],
+                "hidden": true
+            },
+            {
+                "type": "status",
+                "value": ["open", "regressed"],
+                "hidden": true
+            },
+            {
+                "type": "keyword",
+                "value": "first_occurrence:[now-7d TO now]",
                 "hidden": true
             }
         ],

@@ -122,3 +122,22 @@ describe('saved view tools', () => {
         expect(answered).toBe('Asked for your confirmation');
     });
 });
+
+describe('stacking tools', () => {
+    it.each([
+        ['merge_stacks', { data: { changed: true, stack: { title: 'Checkout failed' } }, ok: true }, 'Merged the stacks', 'Checkout failed'],
+        ['separate_stack', { data: { changed: true, stack: { title: 'Checkout failed' } }, ok: true }, 'Separated the stack', 'Checkout failed'],
+        ['update_stacking_rules', { data: { changed: true, id: 'project-1', name: 'Acme Web' }, ok: true }, 'Updated the stacking rules', 'Acme Web']
+    ])('reports %s as a named change', (name, result, expectedLabel, expectedDetail) => {
+        // Arrange
+        const tool = { arguments: '{}', id: 'tool-1', name, result: JSON.stringify(result), status: 'complete' as const };
+
+        // Act
+        const label = getAssistantToolLabel(tool, false);
+
+        // Assert
+        expect(isMutationTool(tool)).toBe(true);
+        expect(label).toBe(expectedLabel);
+        expect(getAssistantToolDetail(tool, new Map())).toBe(expectedDetail);
+    });
+});

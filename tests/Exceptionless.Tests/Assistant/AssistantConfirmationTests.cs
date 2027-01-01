@@ -42,7 +42,9 @@ public sealed class AssistantConfirmationTests(ITestOutputHelper output) : TestW
     [InlineData("update_saved_view", false, false)]
     [InlineData("create_saved_view", true, false)]
     [InlineData("create_saved_view", false, false)]
-    public void IsRequired_Tool_CoversDeletesAndChangesToSharedViews(string toolName, bool isSharedView, bool expected)
+    [InlineData("update_stacking_rules", false, true)]
+    [InlineData("merge_stacks", false, false)]
+    public void IsRequired_Tool_CoversDeletesAndChangesForEveryone(string toolName, bool isSharedView, bool expected)
     {
         // Arrange
         // The theory data supplies the tool, whether its view is shared, and the expected confirmation requirement.
@@ -79,6 +81,8 @@ public sealed class AssistantConfirmationTests(ITestOutputHelper output) : TestW
     [InlineData("delete_saved_view", "Change it", false)]
     [InlineData("update_saved_view", "Yes, change it.", true)]
     [InlineData("update_saved_view", "Delete it", false)]
+    [InlineData("update_stacking_rules", "Yes, continue", true)]
+    [InlineData("update_stacking_rules", "Delete it", false)]
     public void FindConfirmed_ActionNamedInReply_MustMatchThePendingAction(string toolName, string prompt, bool expected)
     {
         // Arrange

@@ -198,8 +198,6 @@ export interface DiscardedEnvironment {
 export interface DuplicateStackGroup {
   project_id: string;
   project_name?: null | string;
-  /** What the stacks are, such as error or log. */
-  type: string;
   /** The stack with the most events, which is the best one to keep. */
   stack: RelatedStack;
   /** The others, most certain first. */
@@ -288,6 +286,8 @@ export interface MergedStack {
   /** @format date-time */
   merged_utc?: null | string;
   id: string;
+  /** What the stack is, such as error or log. Stacks can only be merged with others of their type. */
+  type: string;
   title: string;
   status: StackStatus;
   /** @format int64 */
@@ -677,6 +677,8 @@ export interface RecordProductTourResult {
 /** The stack this one was split from, because it held more than one problem. */
 export interface RelatedStack {
   id: string;
+  /** What the stack is, such as error or log. Stacks can only be merged with others of their type. */
+  type: string;
   title: string;
   status: StackStatus;
   /** @format int64 */
@@ -736,6 +738,8 @@ export interface SimilarStack {
   /** Why it looks like the same problem, in plain words. */
   reasons: string[];
   id: string;
+  /** What the stack is, such as error or log. Stacks can only be merged with others of their type. */
+  type: string;
   title: string;
   status: StackStatus;
   /** @format int64 */

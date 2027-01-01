@@ -15,6 +15,7 @@ const toolLabels: Record<string, AssistantToolLabels> = {
     count_events: { complete: 'Counted events', failed: 'Couldn’t count events', running: 'Counting events' },
     create_saved_view: { complete: 'Created a saved view', failed: 'Couldn’t create the saved view', running: 'Creating a saved view' },
     delete_saved_view: { complete: 'Deleted a saved view', failed: 'Couldn’t delete the saved view', running: 'Deleting a saved view' },
+    find_duplicate_stacks: { complete: 'Looked for duplicate stacks', failed: 'Couldn’t look for duplicate stacks', running: 'Looking for duplicate stacks' },
     get_client_setup_instructions: {
         complete: 'Read client setup instructions',
         failed: 'Couldn’t read setup instructions',
@@ -26,17 +27,27 @@ const toolLabels: Record<string, AssistantToolLabels> = {
     get_project_setup: { complete: 'Read project setup', failed: 'Couldn’t read project setup', running: 'Reading project setup' },
     get_stack: { complete: 'Read stack details', failed: 'Couldn’t read stack details', running: 'Reading stack details' },
     get_stack_events: { complete: 'Listed stack events', failed: 'Couldn’t list stack events', running: 'Listing stack events' },
+    get_stack_grouping: {
+        complete: 'Checked how the stack is grouped',
+        failed: 'Couldn’t check how the stack is grouped',
+        running: 'Checking how the stack is grouped'
+    },
+    get_stacking_rules: { complete: 'Read the stacking rules', failed: 'Couldn’t read the stacking rules', running: 'Reading the stacking rules' },
     list_organizations: { complete: 'Listed organizations', failed: 'Couldn’t list organizations', running: 'Listing organizations' },
     list_projects: { complete: 'Listed projects', failed: 'Couldn’t list projects', running: 'Listing projects' },
     list_saved_views: { complete: 'Listed saved views', failed: 'Couldn’t list saved views', running: 'Listing saved views' },
+    merge_stacks: { complete: 'Merged the stacks', failed: 'Couldn’t merge the stacks', running: 'Merging the stacks' },
     remove_stack_reference_link: { complete: 'Removed a reference link', failed: 'Couldn’t remove the reference link', running: 'Removing a reference link' },
     resolve_project: { complete: 'Found the project', failed: 'Couldn’t find the project', running: 'Finding the project' },
     search_events: { complete: 'Searched events', failed: 'Couldn’t search events', running: 'Searching events' },
     search_stacks: { complete: 'Searched error stacks', failed: 'Couldn’t search error stacks', running: 'Searching error stacks' },
+    separate_stack: { complete: 'Separated the stack', failed: 'Couldn’t separate the stack', running: 'Separating the stack' },
     set_stack_critical: { complete: 'Updated the critical setting', failed: 'Couldn’t update the critical setting', running: 'Updating the critical setting' },
     snooze_stack: { complete: 'Snoozed the stack', failed: 'Couldn’t snooze the stack', running: 'Snoozing the stack' },
+    test_stacking_rules: { complete: 'Tested the stacking rules', failed: 'Couldn’t test the stacking rules', running: 'Testing the stacking rules' },
     update_saved_view: { complete: 'Updated a saved view', failed: 'Couldn’t update the saved view', running: 'Updating a saved view' },
-    update_stack_status: { complete: 'Updated the stack status', failed: 'Couldn’t update the stack status', running: 'Updating the stack status' }
+    update_stack_status: { complete: 'Updated the stack status', failed: 'Couldn’t update the stack status', running: 'Updating the stack status' },
+    update_stacking_rules: { complete: 'Updated the stacking rules', failed: 'Couldn’t update the stacking rules', running: 'Updating the stacking rules' }
 };
 
 /** Tools that change data. Their results are always shown so a change is never silent. */
@@ -44,11 +55,14 @@ const mutationTools = new Set([
     'add_stack_reference_link',
     'create_saved_view',
     'delete_saved_view',
+    'merge_stacks',
     'remove_stack_reference_link',
+    'separate_stack',
     'set_stack_critical',
     'snooze_stack',
     'update_saved_view',
-    'update_stack_status'
+    'update_stack_status',
+    'update_stacking_rules'
 ]);
 
 /** Tools that drive UI rather than research, so they never appear in the trace. */

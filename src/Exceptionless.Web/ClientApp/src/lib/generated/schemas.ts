@@ -234,7 +234,6 @@ export const DuplicateStackGroupSchema = object({
     .min(1, "Project name is required")
     .nullable()
     .optional(),
-  type: string().min(1, "Type is required"),
   stack: lazy(() => RelatedStackSchema),
   duplicates: array(lazy(() => SimilarStackSchema)),
 });
@@ -331,6 +330,7 @@ export type LoginFormData = Infer<typeof LoginSchema>;
 export const MergedStackSchema = object({
   merged_utc: iso.datetime().nullable().optional(),
   id: string().min(1, "Id is required"),
+  type: string().min(1, "Type is required"),
   title: string().min(1, "Title is required"),
   status: StackStatusSchema,
   total_occurrences: int(),
@@ -805,6 +805,7 @@ export type RecordProductTourResultFormData = Infer<
 
 export const RelatedStackSchema = object({
   id: string().min(1, "Id is required"),
+  type: string().min(1, "Type is required"),
   title: string().min(1, "Title is required"),
   status: StackStatusSchema,
   total_occurrences: int(),
@@ -867,6 +868,7 @@ export type SignupFormData = Infer<typeof SignupSchema>;
 export const SimilarStackSchema = object({
   reasons: array(string()),
   id: string().min(1, "Id is required"),
+  type: string().min(1, "Type is required"),
   title: string().min(1, "Title is required"),
   status: StackStatusSchema,
   total_occurrences: int(),

@@ -2,13 +2,12 @@
     import { Muted } from '#comp/typography/index.ts';
     import { Badge } from '#comp/ui/badge/index.ts';
     import { Button } from '#comp/ui/button/index.ts';
-    import { Checkbox } from '#comp/ui/checkbox/index.ts';
     import * as Dialog from '#comp/ui/dialog/index.ts';
-    import { Label } from '#comp/ui/label/index.ts';
 
     import type { DuplicateStackGroup } from '../../models';
 
     import { getMessagePattern } from '../../message-pattern';
+    import MessagePatternOption from '../message-pattern-option.svelte';
     import RelatedStackItem from '../related-stack-item.svelte';
     import { StackMergeActions } from '../stack-merge.svelte';
 
@@ -20,15 +19,10 @@
     }
 
     let { groups, open = $bindable(), showProject = false }: Props = $props();
-    const componentId = $props.id();
     const mergeActions = new StackMergeActions();
 
     // Groups whose future messages shouldn't be grouped by their pattern.
     let withoutPattern = $state<Record<string, boolean>>({});
-
-    function getPattern(group: DuplicateStackGroup): string | undefined {
-        return getMessagePattern([group.stack, ...group.duplicates].map((stack) => stack.title));
-    }
 </script>
 
 <Dialog.Root bind:open>
@@ -40,15 +34,15 @@
             </Dialog.Description>
         </Dialog.Header>
 
-        <ul class="space-y-3">
+        <ul class="min-w-0 space-y-3">
             {#each groups as group (group.stack.id)}
-                {@const pattern = getPattern(group)}
+                {@const pattern = getMessagePattern([group.stack, ...group.duplicates])}
                 <li class="rounded-lg border">
-                    <div class="bg-muted/50 flex items-center gap-2 rounded-t-lg border-b px-3 py-2">
+                    <div class="bg-muted/50 flex flex-wrap items-center justify-end gap-2 rounded-t-lg border-b px-3 py-2">
                         {#if showProject && group.project_name}
                             <Badge variant="outline">{group.project_name}</Badge>
                         {/if}
-                        <Muted class="min-w-0 flex-1 truncate text-xs">{group.duplicates[0]?.reasons.join(' · ')}</Muted>
+                        <Muted class="min-w-48 flex-1 text-xs wrap-anywhere">{group.duplicates[0]?.reasons.join(' · ')}</Muted>
                         <Button
                             disabled={mergeActions.isPending}
                             onclick={() => mergeActions.notDuplicates(group.stack, group.duplicates)}
@@ -71,16 +65,11 @@
                         {/each}
                     </ul>
                     {#if pattern}
-                        <Label class="flex items-start gap-3 border-t p-3 font-normal" for={`${componentId}-${group.stack.id}`}>
-                            <Checkbox
-                                bind:checked={() => !withoutPattern[group.stack.id], (checked) => (withoutPattern[group.stack.id] = !checked)}
-                                class="mt-0.5"
-                                id={`${componentId}-${group.stack.id}`}
-                            />
-                            <span class="min-w-0 text-sm">
-                                Also group every new message like <span class="font-mono text-xs break-words">{pattern}</span>
-                            </span>
-                        </Label>
+                        <MessagePatternOption
+                            bind:checked={() => !withoutPattern[group.stack.id], (checked) => (withoutPattern[group.stack.id] = !checked)}
+                            class="border-t p-3"
+                            {pattern}
+                        />
                     {/if}
                 </li>
             {:else}

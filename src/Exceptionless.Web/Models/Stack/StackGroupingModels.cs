@@ -23,6 +23,9 @@ public record StackGrouping
 public record RelatedStack
 {
     public string Id { get; init; } = null!;
+
+    /// <summary>What the stack is, such as <c>error</c> or <c>log</c>. Stacks can only be merged with others of their type.</summary>
+    public string Type { get; init; } = null!;
     public string Title { get; init; } = null!;
     public StackStatus Status { get; init; }
     public long TotalOccurrences { get; init; }
@@ -46,9 +49,6 @@ public record DuplicateStackGroup
 {
     public string ProjectId { get; init; } = null!;
     public string? ProjectName { get; init; }
-
-    /// <summary>What the stacks are, such as <c>error</c> or <c>log</c>.</summary>
-    public string Type { get; init; } = null!;
 
     /// <summary>The stack with the most events, which is the best one to keep.</summary>
     public RelatedStack Stack { get; init; } = null!;

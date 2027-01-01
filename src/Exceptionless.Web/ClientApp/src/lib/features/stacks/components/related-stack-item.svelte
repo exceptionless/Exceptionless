@@ -25,7 +25,7 @@
 <div class="flex items-start gap-3">
     <div class="min-w-0 flex-1">
         {#if plain}
-            <p class="truncate text-sm font-medium" title={stack.title}>{stack.title}</p>
+            <div class="truncate text-sm font-medium" title={stack.title}>{stack.title}</div>
         {:else}
             <A
                 class="block truncate text-sm font-medium"
@@ -37,14 +37,14 @@
                 {stack.title}
             </A>
         {/if}
-        <p class="text-muted-foreground flex flex-wrap items-center gap-x-1.5 text-xs">
+        <div class="text-muted-foreground flex flex-wrap items-center gap-x-1.5 text-xs">
             {#if stack.status !== 'open'}<StackStatusBadge status={stack.status} />{/if}
             <span><Number value={stack.total_occurrences} /> {stack.total_occurrences === 1 ? 'event' : 'events'}</span>
             <span aria-hidden="true">·</span>
             <span>last <TimeAgo value={stack.last_occurrence} /></span>
-        </p>
+        </div>
         {#if reasons.length > 0}
-            <p class="text-xs">{reasons.join(' · ')}</p>
+            <div class="text-xs wrap-anywhere">{reasons.join(' · ')}</div>
         {/if}
     </div>
     {#if actions}

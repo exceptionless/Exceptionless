@@ -116,7 +116,8 @@
         const stack = row as unknown as StackSummaryModel<SummaryTemplateKeys>;
         return {
             ...stack,
-            total_occurrences: stack.total
+            total_occurrences: stack.total,
+            type: stack.template_key === 'stack-log-summary' ? 'log' : ((stack.data as { Type?: string }).Type ?? '')
         };
     }
 
