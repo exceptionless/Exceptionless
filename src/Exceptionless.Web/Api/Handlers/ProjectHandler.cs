@@ -631,6 +631,12 @@ public class ProjectHandler(
             return Result.NotFound("Project not found.");
 
         var organization = await organizationRepository.GetByIdAsync(project.OrganizationId, o => o.Cache());
+        if (organization is null)
+            return Result.NotFound("Organization not found.");
+
+        if (organization.IsSuspended)
+            return Result.Invalid(ValidationError.Create(ApiValidationErrorIdentifiers.PlanLimit, "Unable to view event occurrences for the suspended organization."));
+
         return await stackingPreviewService.TestRulesAsync(project, organization, request.Rules, request.DisabledRules ?? []);
     }
 

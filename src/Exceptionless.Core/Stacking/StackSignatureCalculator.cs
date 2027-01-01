@@ -112,7 +112,7 @@ public sealed class StackSignatureCalculator
         var current = GetSettings(organization, project);
         return previousSettings
             .Where(p => p.ChangedUtc.Add(PreviousStackingSettings.Lifetime).IsAfter(utcNow))
-            .Select(p => new StackingSettings(p.UserNamespaces, p.CommonMethods, p.Rules, p.DisabledRules))
+            .Select(p => new StackingSettings(p.UserNamespaces ?? GetOrganizationSetting(organization, UserNamespacesKey), p.CommonMethods ?? GetOrganizationSetting(organization, CommonMethodsKey), p.Rules, p.DisabledRules))
             .Where(p => !p.IsSame(current));
     }
 
@@ -128,9 +128,12 @@ public sealed class StackSignatureCalculator
             if (project.Data is not null && project.Data.TryGetValue(key, out object? value))
                 return value?.ToString();
 
-            return organization?.Data is not null && organization.Data.TryGetValue(key, out value) ? value?.ToString() : null;
+            return GetOrganizationSetting(organization, key);
         }
     }
+
+    private static string? GetOrganizationSetting(Organization? organization, string key)
+        => organization?.Data is not null && organization.Data.TryGetValue(key, out object? value) ? value?.ToString() : null;
 }
 
 /// <summary>

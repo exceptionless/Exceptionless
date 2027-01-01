@@ -31,6 +31,8 @@ public sealed class StackDuplicateService
     /// <summary>Stacks that haven't had an event for this long aren't suggested.</summary>
     private static readonly TimeSpan _recent = TimeSpan.FromDays(30);
     private static readonly TimeSpan _groupsExpiration = TimeSpan.FromMinutes(5);
+    private static readonly IReadOnlyCollection<string> _types = [Stack.KnownTypes.Error, Stack.KnownTypes.Log];
+    private static readonly IReadOnlyCollection<StackStatus> _activeStatuses = [StackStatus.Open, StackStatus.Regressed];
 
     private readonly IStackRepository _stackRepository;
     private readonly ICacheClient _cache;
@@ -51,7 +53,7 @@ public sealed class StackDuplicateService
 
         // A fixed stack is compared with what was there at the time.
         var sinceUtc = stack.LastOccurrence.Subtract(_recent);
-        var stacks = await _stackRepository.GetRecentForComparisonAsync(stack.OrganizationId, stack.ProjectId, stack.Type, sinceUtc, MaximumComparedStacks);
+        var stacks = await _stackRepository.GetForComparisonAsync(stack.OrganizationId, stack.ProjectId, [stack.Type], sinceUtc, MaximumComparedStacks, stack.LastOccurrence.Add(_recent));
         var similarity = new StackSimilarity(stack);
         return GetDuplicates(similarity, stacks.Select(s => new StackSimilarity(s))).Take(MaximumDuplicates).ToList();
     }
@@ -59,10 +61,7 @@ public sealed class StackDuplicateService
     /// <summary>Groups of open stacks that look like one problem, with the most events first.</summary>
     public async Task<IReadOnlyList<StackDuplicateGroup>> GetGroupsAsync(string organizationId, string? projectId = null)
     {
-        var groups = await GetGroupsFromCacheAsync(organizationId);
-        if (projectId is not null)
-            groups = groups.Where(g => String.Equals(g.ProjectId, projectId, StringComparison.Ordinal)).ToList();
-
+        var groups = await GetGroupsFromCacheAsync(organizationId, projectId);
         if (groups.Count == 0)
             return [];
 
@@ -88,17 +87,17 @@ public sealed class StackDuplicateService
         return results;
     }
 
-    private async Task<IReadOnlyCollection<CachedGroup>> GetGroupsFromCacheAsync(string organizationId)
+    private async Task<IReadOnlyCollection<CachedGroup>> GetGroupsFromCacheAsync(string organizationId, string? projectId)
     {
-        string cacheKey = GetGroupsCacheKey(organizationId);
+        string cacheKey = GetGroupsCacheKey(organizationId, projectId);
         var cached = await _cache.GetAsync<List<CachedGroup>>(cacheKey);
         if (cached is { HasValue: true, Value: not null })
             return cached.Value;
 
         var sinceUtc = _timeProvider.GetUtcNow().UtcDateTime.Subtract(_recent);
-        var stacks = await _stackRepository.GetRecentForComparisonAsync(organizationId, null, null, sinceUtc, MaximumComparedStacks);
-        var groups = FindGroups(stacks.Where(IsActive).ToList())
-            .Select(g => new CachedGroup(g.Stack.ProjectId, g.Stack.Id, g.Duplicates.Select(d => new CachedDuplicate(d.Stack.Id, d.Score, d.Reasons)).ToList()))
+        var stacks = await _stackRepository.GetForComparisonAsync(organizationId, projectId, _types, sinceUtc, MaximumComparedStacks, statuses: _activeStatuses);
+        var groups = FindGroups(stacks)
+            .Select(g => new CachedGroup(g.Stack.Id, g.Duplicates.Select(d => new CachedDuplicate(d.Stack.Id, d.Score, d.Reasons)).ToList()))
             .ToList();
 
         await _cache.SetAsync(cacheKey, groups, _groupsExpiration);
@@ -145,13 +144,14 @@ public sealed class StackDuplicateService
             .ThenByDescending(d => d.Stack.TotalOccurrences)
             .Select(d => new StackDuplicate(d.Stack, d.Match!.Score, d.Match.Reasons));
 
-    private static bool CanHaveDuplicates(Stack stack) => stack.Type is Stack.KnownTypes.Error or Stack.KnownTypes.Log;
+    private static bool CanHaveDuplicates(Stack stack) => _types.Contains(stack.Type, StringComparer.Ordinal);
 
-    private static bool IsActive(Stack stack) => stack.Status is StackStatus.Open or StackStatus.Regressed;
+    private static bool IsActive(Stack stack) => _activeStatuses.Contains(stack.Status);
 
-    internal static string GetGroupsCacheKey(string organizationId) => String.Concat("Organization:", organizationId, ":duplicate-stacks");
+    internal static string GetGroupsCacheKey(string organizationId, string? projectId)
+        => projectId is null ? $"Organization:{organizationId}:duplicate-stacks" : $"Organization:{organizationId}:Project:{projectId}:duplicate-stacks";
 
-    internal sealed record CachedGroup(string ProjectId, string StackId, List<CachedDuplicate> Duplicates);
+    internal sealed record CachedGroup(string StackId, List<CachedDuplicate> Duplicates);
 
     internal sealed record CachedDuplicate(string StackId, double Score, IReadOnlyList<string> Reasons);
 }

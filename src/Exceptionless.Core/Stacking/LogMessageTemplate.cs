@@ -64,7 +64,7 @@ public sealed partial record LogMessageTemplate(string Pattern, IReadOnlyList<St
 
     /// <summary>What the signature has in place of an id, a number or a date.</summary>
     [GeneratedRegex("<[a-z]+>")]
-    private static partial Regex PlaceholderRegex();
+    internal static partial Regex PlaceholderRegex();
 
     private sealed record Message(Stack Stack, string[] Words);
 }

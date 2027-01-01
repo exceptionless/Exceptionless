@@ -22,6 +22,9 @@ public sealed class LearnLogMessagesWorkItemHandler : WorkItemHandlerBase
     /// <summary>Leaves room for the project's own rules.</summary>
     internal const int MaximumRules = ProjectStackingRules.MaximumRules / 2;
 
+    private const int MaximumDecidedStacks = 5000;
+    private static readonly IReadOnlyCollection<StackStatus> _decidedStatuses = Enum.GetValues<StackStatus>().Where(s => s is not StackStatus.Open).ToList();
+
     private static readonly TimeSpan _recent = TimeSpan.FromDays(30);
 
     /// <summary>Events that were being processed when a rule was added still start stacks without it.</summary>
@@ -50,9 +53,21 @@ public sealed class LearnLogMessagesWorkItemHandler : WorkItemHandlerBase
         using var _ = Log.BeginScope(new ExceptionlessState().Organization(wi.OrganizationId).Project(wi.ProjectId));
 
         var learned = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var template in LogMessageTemplate.Find(await GetStacksAsync(wi)))
+        var stacks = (await GetStacksAsync(wi)).ToList();
+        var templates = LogMessageTemplate.Find(stacks);
+        if (templates.Count == 0)
+            return;
+
+        // However long ago it was: a rule would send the messages someone discarded to another stack.
+        var decided = (await GetDecidedStacksAsync(wi)).Concat(stacks.Where(IsDecided)).ToList();
+        foreach (var template in templates)
         {
-            if (template.Stacks.Any(IsDecided))
+            var pattern = new Glob(template.Pattern, ignoreCase: true);
+            if (decided.Any(s => pattern.IsMatch(s.Title)))
+                continue;
+
+            // A rule can't tell an error from a warning with the same words.
+            if (template.Stacks.Select(s => s.SignatureInfo.GetString("Level")).Distinct(StringComparer.Ordinal).Count() > 1)
                 continue;
 
             var project = await _projectRepository.GetByIdAsync(wi.ProjectId, o => o.Cache(false));
@@ -83,9 +98,14 @@ public sealed class LearnLogMessagesWorkItemHandler : WorkItemHandlerBase
     private async Task<IEnumerable<Stack>> GetStacksAsync(LearnLogMessagesWorkItem wi)
     {
         var sinceUtc = _timeProvider.GetUtcNow().UtcDateTime.Subtract(_recent);
-        var stacks = await _stackRepository.GetRecentForComparisonAsync(wi.OrganizationId, wi.ProjectId, Stack.KnownTypes.Log, sinceUtc, StackDuplicateService.MaximumComparedStacks);
-        return stacks.Where(s => String.Equals(s.SignatureInfo.GetString("Source"), wi.Source?.Trim(), StringComparison.Ordinal));
+        return FromSource(wi, await _stackRepository.GetForComparisonAsync(wi.OrganizationId, wi.ProjectId, [Stack.KnownTypes.Log], sinceUtc, StackDuplicateService.MaximumComparedStacks));
     }
+
+    private async Task<IEnumerable<Stack>> GetDecidedStacksAsync(LearnLogMessagesWorkItem wi)
+        => FromSource(wi, await _stackRepository.GetForComparisonAsync(wi.OrganizationId, wi.ProjectId, [Stack.KnownTypes.Log], null, MaximumDecidedStacks, statuses: _decidedStatuses));
+
+    private static IEnumerable<Stack> FromSource(LearnLogMessagesWorkItem wi, IReadOnlyCollection<Stack> stacks)
+        => stacks.Where(s => String.Equals(s.SignatureInfo.GetString("Source"), wi.Source?.Trim(), StringComparison.Ordinal));
 
     /// <summary>When someone decided something about one of the messages, they see them as different.</summary>
     private static bool IsDecided(Stack stack)

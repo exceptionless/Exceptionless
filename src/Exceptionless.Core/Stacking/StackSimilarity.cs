@@ -44,7 +44,8 @@ public sealed partial class StackSimilarity
     /// <summary>What the signature is made of besides codes and rules. Two stacks with a different code were separated on purpose.</summary>
     private static readonly FrozenSet<string> _descriptiveKeys = new[]
     {
-        "ExceptionType", "AggregateType", "Method", "Message", "Component", "TraceShape", "StackTrace", "Type", "Source", "Level"
+        "ExceptionType", "AggregateType", "Method", "Message", "Component", "TraceShape", "StackTrace", "Type", "Source", "Level",
+        Stack.KnownSignatureInfoKeys.TitleBeforeMerge, Stack.KnownSignatureInfoKeys.MessageBeforeMerge
     }.ToFrozenSet(StringComparer.Ordinal);
 
     /// <summary>A message needs this many telling words before two of them are compared.</summary>

@@ -440,7 +440,7 @@ public sealed partial class AssistantService(
                     if (toolCall.Name is SearchStacksTool or CountEventsTool)
                         remainingProjectSearches--;
 
-                    bool confirmationRequired = AssistantConfirmation.IsRequired(toolCall.Name, toolCall.Name == UpdateSavedViewTool && await IsSharedSavedViewAsync(arguments, request));
+                    bool confirmationRequired = AssistantConfirmation.IsRequired(toolCall.Name, arguments, toolCall.Name == UpdateSavedViewTool && await IsSharedSavedViewAsync(arguments, request));
                     bool confirmed = false;
                     if (confirmationRequired && AssistantConfirmation.FindConfirmed(toolCall.Name, arguments, request, pendingConfirmations) is { } confirmedAction)
                     {

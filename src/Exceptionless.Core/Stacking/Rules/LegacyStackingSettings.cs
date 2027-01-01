@@ -92,7 +92,7 @@ public static class LegacyStackingSettings
     }
 
     private static string[] GetPatterns(string? setting, Func<string, string> toPattern)
-        => setting?.SplitAndTrim([',']).Where(v => v.Length > 0).Select(toPattern).Where(p => p.Length is > 0 and <= StackingRuleParser.MaximumValueLength).Distinct().Select(StackingRuleParser.Quote).ToArray() ?? [];
+        => setting?.SplitAndTrim([',', '\r', '\n']).Where(v => v.Length > 0).Select(toPattern).Where(p => p.Length is > 0 and <= StackingRuleParser.MaximumValueLength).Distinct().Select(StackingRuleParser.Quote).ToArray() ?? [];
 
     private static string ToPattern(string value)
     {

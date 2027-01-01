@@ -243,7 +243,7 @@ if (ctx._source.environments != null && ctx._source.environments.removeIf(enviro
         return PatchSettingsAsync(project, new PartialPatch(changes));
     }
 
-    public Task<bool> SetStackingSettingsAsync(Project project, string? rules, IReadOnlyCollection<string>? disabledRules = null)
+    public Task<bool> SetStackingSettingsAsync(Project project, string? rules, IReadOnlyCollection<string>? disabledRules = null, bool rememberPrevious = true)
     {
         ArgumentNullException.ThrowIfNull(project);
 
@@ -275,8 +275,12 @@ if (ctx._source.environments != null && ctx._source.environments.removeIf(enviro
             return Task.FromResult(false);
 
         // Errors that now get another signature find the stack they went to with the old settings.
-        project.PreviousStackingSettings = previous;
-        changes["previous_stacking_settings"] = previous;
+        if (rememberPrevious)
+        {
+            project.PreviousStackingSettings = previous;
+            changes["previous_stacking_settings"] = previous;
+        }
+
         changes["updated_utc"] = utcNow;
         return PatchSettingsAsync(project, new PartialPatch(changes));
     }

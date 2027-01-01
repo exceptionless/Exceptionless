@@ -22,11 +22,20 @@ public class StackGroupingHandler(
     StackDuplicateService stackDuplicateService,
     ILogger<StackGroupingHandler> logger)
 {
+    private const string SuspendedMessage = "Unable to view stack occurrences for the suspended organization.";
+
     public async Task<Result<StackGrouping>> Handle(GetStackGrouping message)
     {
         var stack = await GetStackAsync(message.Id, message.Context);
         if (stack is null)
             return Result.NotFound("Stack not found.");
+
+        var organization = await organizationRepository.GetByIdAsync(stack.OrganizationId, o => o.Cache());
+        if (organization is null)
+            return Result.NotFound("Organization not found.");
+
+        if (organization.IsSuspended)
+            return Result.Invalid(ValidationError.Create(ApiValidationErrorIdentifiers.PlanLimit, SuspendedMessage));
 
         var mergedStacks = await stackRepository.GetMergedStacksAsync(stack.ProjectId, [stack.Id]);
         var duplicates = await stackDuplicateService.GetDuplicatesAsync(stack);
@@ -61,7 +70,7 @@ public class StackGroupingHandler(
             return Result.NotFound("Organization not found.");
 
         if (organization.IsSuspended)
-            return Result.Invalid(ValidationError.Create(ApiValidationErrorIdentifiers.PlanLimit, "Unable to view stack occurrences for the suspended organization."));
+            return Result.Invalid(ValidationError.Create(ApiValidationErrorIdentifiers.PlanLimit, SuspendedMessage));
 
         var groups = await stackDuplicateService.GetGroupsAsync(organization.Id, message.ProjectId);
         var projects = await projectRepository.GetByIdsAsync(groups.Select(g => g.Stack.ProjectId).Distinct(StringComparer.Ordinal).ToArray(), o => o.Cache());

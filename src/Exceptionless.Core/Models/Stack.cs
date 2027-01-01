@@ -175,6 +175,13 @@ public class Stack : IOwnedByOrganizationAndProjectWithIdentity, IHaveDates, ISu
         public const string SessionEnd = "sessionend";
     }
 
+    /// <summary>What a stack had before a merge named it after the pattern of its messages, so it can have it back.</summary>
+    public static class KnownSignatureInfoKeys
+    {
+        public const string TitleBeforeMerge = "TitleBeforeMerge";
+        public const string MessageBeforeMerge = "MessageBeforeMerge";
+    }
+
     public static class KnownStatuses
     {
         public const string Open = "open";

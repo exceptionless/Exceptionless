@@ -43,7 +43,7 @@ public static class StackExplanation
         if (Get("Component") is { } component)
             text += $", in the {component} component";
 
-        var codes = signature.Where(s => s.Key is not ("ExceptionType" or "AggregateType" or "Method" or "Message" or "Source" or "Type" or "Level" or "Component" or "TraceShape" or "StackTrace" or "Rule") && !String.IsNullOrEmpty(s.Value))
+        var codes = signature.Where(s => s.Key is not ("ExceptionType" or "AggregateType" or "Method" or "Message" or "Source" or "Type" or "Level" or "Component" or "TraceShape" or "StackTrace" or "Rule" or Stack.KnownSignatureInfoKeys.TitleBeforeMerge or Stack.KnownSignatureInfoKeys.MessageBeforeMerge) && !String.IsNullOrEmpty(s.Value))
             .Select(s => $"{s.Key} {s.Value}").ToList();
         if (codes.Count > 0)
             text += $", with {String.Join(" and ", codes)}";

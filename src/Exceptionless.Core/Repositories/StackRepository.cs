@@ -328,11 +328,37 @@ ctx._source.is_regression_notification_pending = params.notificationPending;";
         return true;
     }
 
-    public async Task SetMessagePatternAsync(Stack stack, string messagePattern)
+    public Task SetMessagePatternAsync(Stack stack, string messagePattern)
     {
-        stack.Title = messagePattern;
+        // Another pattern can replace the first one. What comes back is what the stack had before both.
+        stack.SignatureInfo.TryAdd(Stack.KnownSignatureInfoKeys.TitleBeforeMerge, stack.Title);
+        if (stack.SignatureInfo.TryGetValue("Message", out string? message))
+            stack.SignatureInfo.TryAdd(Stack.KnownSignatureInfoKeys.MessageBeforeMerge, message);
+
         stack.SignatureInfo["Message"] = messagePattern;
-        await PatchAsync(stack.Id, new PartialPatch(new { title = stack.Title, signature_info = new Dictionary<string, string>(1) { ["Message"] = messagePattern } }), o => o.ImmediateConsistency(shouldWait: true));
+        return SetTitleAsync(stack, messagePattern);
+    }
+
+    public Task RestoreMessageAsync(Stack stack)
+    {
+        if (!stack.SignatureInfo.Remove(Stack.KnownSignatureInfoKeys.TitleBeforeMerge, out string? title))
+            return Task.CompletedTask;
+
+        if (stack.SignatureInfo.Remove(Stack.KnownSignatureInfoKeys.MessageBeforeMerge, out string? message))
+            stack.SignatureInfo["Message"] = message;
+        else
+            stack.SignatureInfo.Remove("Message");
+
+        return SetTitleAsync(stack, title);
+    }
+
+    private async Task SetTitleAsync(Stack stack, string title)
+    {
+        stack.Title = title;
+        await PatchAsync(stack.Id, new ScriptPatch("ctx._source.title = params.title; ctx._source.signature_info = params.signatureInfo;")
+        {
+            Params = new Dictionary<string, object>(2) { { "title", title }, { "signatureInfo", new Dictionary<string, string>(stack.SignatureInfo) } }
+        }, o => o.ImmediateConsistency(shouldWait: true));
         await InvalidateStackCacheAsync(stack);
     }
 
@@ -346,11 +372,12 @@ ctx._source.is_regression_notification_pending = params.notificationPending;";
         return merged?.MergedIntoStackId is null ? null : await GetByIdAsync(merged.MergedIntoStackId, o => o.Cache(useCache));
     }
 
-    public async Task<IReadOnlyCollection<Stack>> GetRecentForComparisonAsync(string organizationId, string? projectId, string? type, DateTime sinceUtc, int limit)
+    public async Task<IReadOnlyCollection<Stack>> GetForComparisonAsync(string organizationId, string? projectId, IReadOnlyCollection<string> types, DateTime? sinceUtc, int limit, DateTime? untilUtc = null, IReadOnlyCollection<StackStatus>? statuses = null)
     {
         var query = new RepositoryQuery<Stack>()
             .Organization(organizationId)
-            .DateRange(sinceUtc, null, (Stack s) => s.LastOccurrence)
+            .FieldEquals(s => s.Type, types)
+            .DateRange(sinceUtc, untilUtc, (Stack s) => s.LastOccurrence)
             .SortDescending(s => s.LastOccurrence)
             .Include(s => s.Id, s => s.OrganizationId, s => s.ProjectId, s => s.Type, s => s.Status, s => s.Title, s => s.SignatureInfo, s => s.OccurrencesAreCritical, s => s.NotDuplicateStackIds!)
             .Include(s => s.TotalOccurrences, s => s.FirstOccurrence, s => s.LastOccurrence);
@@ -358,8 +385,8 @@ ctx._source.is_regression_notification_pending = params.notificationPending;";
         if (projectId is not null)
             query.Project(projectId);
 
-        if (type is not null)
-            query.FieldEquals(s => s.Type, type);
+        if (statuses is not null)
+            query.FieldEquals(s => s.Status, statuses.Select(s => s.ToString().ToLowerInvariant()).ToList());
 
         var results = await FindAsync(_ => query, o => o.PageLimit(limit));
         return results.Documents;
@@ -402,23 +429,17 @@ for (tag in params.tags) {
 }
 if (ctx._source.description == null) ctx._source.description = params.description;
 if (params.critical) ctx._source.occurrences_are_critical = true;
-if (ZonedDateTime.parse(ctx._source.first_occurrence).isAfter(ZonedDateTime.parse(params.firstOccurrenceUtc))) ctx._source.first_occurrence = params.firstOccurrenceUtc;
-if (ZonedDateTime.parse(ctx._source.last_occurrence).isBefore(ZonedDateTime.parse(params.lastOccurrenceUtc))) ctx._source.last_occurrence = params.lastOccurrenceUtc;
-ctx._source.total_occurrences += params.totalOccurrences;
 ctx._source.updated_utc = params.updatedUtc;";
 
         await PatchAsync(target.Id, new ScriptPatch(script.TrimScript())
         {
-            Params = new Dictionary<string, object>(9)
+            Params = new Dictionary<string, object>(6)
             {
                 { "aliases", aliases },
                 { "references", sources.SelectMany(s => s.References ?? []).Distinct(StringComparer.Ordinal).ToList() },
                 { "tags", sources.SelectMany(s => s.Tags ?? []).OfType<string>().Distinct(StringComparer.Ordinal).ToList() },
                 { "description", sources.Select(s => s.Description).FirstOrDefault(d => !String.IsNullOrWhiteSpace(d))! },
                 { "critical", sources.Any(s => s.OccurrencesAreCritical) },
-                { "firstOccurrenceUtc", sources.Min(s => s.FirstOccurrence) },
-                { "lastOccurrenceUtc", sources.Max(s => s.LastOccurrence) },
-                { "totalOccurrences", sources.Sum(s => s.TotalOccurrences) },
                 { "updatedUtc", utcNow }
             }
         }, o => o.ImmediateConsistency(shouldWait: true).Notifications(false));
@@ -431,6 +452,12 @@ ctx._source.updated_utc = params.updatedUtc;";
         await InvalidateStackCacheAsync(target);
         foreach (string alias in aliases)
             await Cache.SetAsync(GetNewStackIdCacheKey(target.ProjectId, alias), target.Id, _newStackIdExpiration);
+
+        // A merged stack isn't counted on anymore, so what it has now is all it will have. Adding it last means that repeating a merge
+        // that failed halfway doesn't count anything twice.
+        var merged = await GetByIdsAsync(new Ids(sources.Select(s => s.Id)), o => o.Cache(false).IncludeSoftDeletes());
+        await IncrementEventCounterAsync(target.OrganizationId, target.ProjectId, target.Id, merged.Min(s => s.FirstOccurrence), merged.Max(s => s.LastOccurrence), merged.Sum(s => s.TotalOccurrences), sendNotifications: false);
+        await InvalidateStackCacheAsync(target);
 
         await PublishStackChangesAsync([target]);
     }
@@ -474,6 +501,22 @@ ctx._source.updated_utc = params.updatedUtc;";
             await Cache.SetAsync(GetNewStackIdCacheKey(merged.ProjectId, alias), merged.Id, _newStackIdExpiration);
 
         await PublishStackChangesAsync([target, merged]);
+    }
+
+    // Merged stacks are marked as deleted, so they have to be included to be removed with the others.
+    public override Task<long> RemoveAllByOrganizationIdAsync(string organizationId)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(organizationId);
+
+        return RemoveAllAsync(q => q.Organization(organizationId), o => o.SoftDeleteMode(SoftDeleteQueryMode.All));
+    }
+
+    public override Task<long> RemoveAllByProjectIdAsync(string organizationId, string projectId)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(organizationId);
+        ArgumentException.ThrowIfNullOrEmpty(projectId);
+
+        return RemoveAllAsync(q => q.Organization(organizationId).Project(projectId), o => o.SoftDeleteMode(SoftDeleteQueryMode.All));
     }
 
     public Task<long> RemoveMergedStacksAsync(IReadOnlyCollection<string> stackIds)

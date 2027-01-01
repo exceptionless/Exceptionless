@@ -336,8 +336,21 @@ public class CleanupDataJob : JobWithLockBase, IHealthCheck
         while (mergedStacks.Documents.Count > 0 && !context.CancellationToken.IsCancellationRequested)
         {
             await RenewLockAsync(context);
-            foreach (var stack in mergedStacks.Documents)
-                await _eventRepository.MoveToStackAsync(stack, stack.MergedIntoStackId!);
+            try
+            {
+                // Hardly any merged stack has late events, so one count says which do.
+                var counts = await _eventRepository.CountAsync(q => q.Stack(mergedStacks.Documents.Select(s => s.Id)).AggregationsExpression($"terms:(stack_id~{mergedStacks.Documents.Count})"));
+                var stackIds = (counts.Aggregations.Terms("terms_stack_id")?.Buckets ?? []).Select(b => b.Key).ToHashSet(StringComparer.Ordinal);
+                foreach (var stack in mergedStacks.Documents.Where(s => stackIds.Contains(s.Id)))
+                {
+                    await _eventRepository.MoveToStackAsync(stack, stack.MergedIntoStackId!);
+                    await RenewLockAsync(context);
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error moving late events of merged stacks: {Message}", ex.Message);
+            }
 
             if (!await mergedStacks.NextPageAsync())
                 break;

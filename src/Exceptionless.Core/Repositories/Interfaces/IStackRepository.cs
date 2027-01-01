@@ -32,13 +32,16 @@ public interface IStackRepository : IRepositoryOwnedByOrganizationAndProject<Sta
     /// <summary>Titles a log stack by the pattern its messages have in common, once it holds more than one message.</summary>
     Task SetMessagePatternAsync(Stack stack, string messagePattern);
 
+    /// <summary>Gives a log stack back the title it had before <see cref="SetMessagePatternAsync"/>.</summary>
+    Task RestoreMessageAsync(Stack stack);
+
     /// <summary>The stack, or the one it was merged into, so links to a merged stack still work.</summary>
     Task<Stack?> GetByIdOrMergeTargetAsync(string id, bool useCache = true);
 
     /// <summary>
     /// The organization's or project's stacks with the latest events, with only what it takes to compare and show them.
     /// </summary>
-    Task<IReadOnlyCollection<Stack>> GetRecentForComparisonAsync(string organizationId, string? projectId, string? type, DateTime sinceUtc, int limit);
+    Task<IReadOnlyCollection<Stack>> GetForComparisonAsync(string organizationId, string? projectId, IReadOnlyCollection<string> types, DateTime? sinceUtc, int limit, DateTime? untilUtc = null, IReadOnlyCollection<StackStatus>? statuses = null);
 
     /// <summary>The stacks that were merged into any of the stacks.</summary>
     Task<IReadOnlyCollection<Stack>> GetMergedStacksAsync(string projectId, IReadOnlyCollection<string> stackIds);
