@@ -13,6 +13,9 @@ public static class PersistentEventExtensions
     /// <summary>The index field with the event's stack signature, when it isn't the stack's own one.</summary>
     internal const string StackSignatureIndexKey = "stack_signature-r";
 
+    /// <summary>Set on the first event of a stack that was merged, so it's the first one again when the stack is separated.</summary>
+    internal const string FirstBeforeMergeIndexKey = "first_before_merge-b";
+
     public static void SetStackSignature(this PersistentEvent ev, string signatureHash)
     {
         ev.Idx ??= new DataDictionary();

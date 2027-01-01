@@ -22,8 +22,8 @@
     let { actions, plain = false, reasons = [], stack }: Props = $props();
 </script>
 
-<div class="flex items-start gap-3">
-    <div class="min-w-0 flex-1">
+<div class="flex flex-wrap items-start justify-end gap-x-3 gap-y-2">
+    <div class="min-w-48 flex-1">
         {#if plain}
             <div class="truncate text-sm font-medium" title={stack.title}>{stack.title}</div>
         {:else}

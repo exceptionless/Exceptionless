@@ -66,6 +66,7 @@ public sealed class StackGroupingEndpointTests : IntegrationTestsBase
         Assert.False(next.IsNew);
         Assert.Equal(4, await CountEventsAsync(target.Id));
         Assert.Equal(0, await CountEventsAsync(source.Id));
+        Assert.Equal(1, await CountFirstEventsAsync(target.Id));
         var link = await SendRequestAsAsync<Stack>(r => r.AsTestOrganizationUser().AppendPath($"stacks/{source.Id}").StatusCodeShouldBeOk());
         Assert.Equal(target.Id, link?.Id);
         var events = await SendRequestAsAsync<List<PersistentEvent>>(r => r.AsTestOrganizationUser().AppendPath($"stacks/{source.Id}/events").StatusCodeShouldBeOk());
@@ -97,6 +98,7 @@ public sealed class StackGroupingEndpointTests : IntegrationTestsBase
         Assert.Equal(source.Id, next.Stack?.Id);
         Assert.Equal(1, await CountEventsAsync(target.Id));
         Assert.Equal(4, await CountEventsAsync(source.Id));
+        Assert.Equal(1, await CountFirstEventsAsync(source.Id));
         Assert.Empty(grouping.MergedStacks);
         Assert.DoesNotContain(grouping.Duplicates, d => String.Equals(d.Id, source.Id, StringComparison.Ordinal));
         var remaining = await _stackRepository.GetByIdAsync(target.Id, o => o.Cache(false));
@@ -362,4 +364,7 @@ public sealed class StackGroupingEndpointTests : IntegrationTestsBase
         await RefreshDataAsync();
         return (await _eventRepository.FindAsync(q => q.FieldEquals(e => e.StackId, stackId))).Total;
     }
+
+    private async Task<long> CountFirstEventsAsync(string stackId)
+        => (await _eventRepository.FindAsync(q => q.FieldEquals(e => e.StackId, stackId).FieldEquals(e => e.IsFirstOccurrence, true))).Total;
 }

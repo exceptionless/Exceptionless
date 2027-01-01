@@ -43,21 +43,23 @@
                             <Badge variant="outline">{group.project_name}</Badge>
                         {/if}
                         <Muted class="min-w-48 flex-1 text-xs wrap-anywhere">{group.duplicates[0]?.reasons.join(' · ')}</Muted>
-                        <Button
-                            disabled={mergeActions.isPending}
-                            onclick={() => mergeActions.notDuplicates(group.stack, group.duplicates)}
-                            size="sm"
-                            variant="ghost"
-                        >
-                            Different
-                        </Button>
-                        <Button
-                            disabled={mergeActions.isPending}
-                            onclick={() => mergeActions.merge(group.stack, group.duplicates, withoutPattern[group.stack.id] ? undefined : pattern)}
-                            size="sm"
-                        >
-                            Merge {group.duplicates.length + 1}
-                        </Button>
+                        <div class="flex shrink-0 items-center gap-2">
+                            <Button
+                                disabled={mergeActions.isPending}
+                                onclick={() => mergeActions.notDuplicates(group.stack, group.duplicates)}
+                                size="sm"
+                                variant="ghost"
+                            >
+                                Different
+                            </Button>
+                            <Button
+                                disabled={mergeActions.isPending}
+                                onclick={() => mergeActions.merge(group.stack, group.duplicates, withoutPattern[group.stack.id] ? undefined : pattern)}
+                                size="sm"
+                            >
+                                Merge {group.duplicates.length + 1}
+                            </Button>
+                        </div>
                     </div>
                     <ul class="divide-y px-3">
                         {#each [group.stack, ...group.duplicates] as stack (stack.id)}

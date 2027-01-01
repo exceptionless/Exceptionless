@@ -335,7 +335,7 @@ public sealed partial class EventPipelineTests
 
         // Assert
         await RefreshDataAsync();
-        Assert.Equal("source:Acme.Auth message:\"Customer * signed in\" -> group customer-signed-in", project!.StackingRules);
+        Assert.EndsWith("\nsource:Acme.Auth message:\"Customer * signed in\" -> group customer-signed-in", project!.StackingRules);
         var stack = await _stackRepository.GetByIdAsync(later[0].StackId, o => o.Cache(false));
         Assert.Equal("Customer * signed in", stack?.Title);
         Assert.Equal("Customer * signed in", stack?.SignatureInfo["Message"]);

@@ -27,6 +27,9 @@ public sealed partial class StackMergeService
     /// <summary>Of the name a rule gives the stack.</summary>
     private const int MaximumKeyLength = 40;
 
+    /// <summary>Says where the rule came from, since the project's rules can hold ones nobody there wrote.</summary>
+    internal const string RuleComment = "# Added when stacks were merged, so new messages like theirs go to the same stack.";
+
     private static readonly TimeSpan _lockTimeout = TimeSpan.FromMinutes(2);
     private static readonly TimeSpan _acquireTimeout = TimeSpan.FromSeconds(30);
 
@@ -188,7 +191,7 @@ public sealed partial class StackMergeService
             uniqueKey = $"{key}-{number}";
 
         string line = $"{matcher} -> group {uniqueKey}";
-        string rules = String.IsNullOrWhiteSpace(project.StackingRules) ? line : $"{project.StackingRules.TrimEnd()}\n{line}";
+        string rules = $"{project.StackingRules?.TrimEnd()}\n{RuleComment}\n{line}".TrimStart();
         ProjectStackingRules.Parse(rules, out var errors);
         string? problem = StackingRuleParser.TryParseLine(line, out var parsed) ?? errors.LastOrDefault();
         if (problem is not null || parsed is null)
@@ -208,9 +211,16 @@ public sealed partial class StackMergeService
         if (String.IsNullOrWhiteSpace(project?.StackingRules))
             return;
 
-        var lines = project.StackingRules.Split('\n');
-        var remaining = lines.Where(line => StackingRuleParser.TryParseLine(line, out var rule) is not null || rule is not { Action: StackingRuleAction.Group, Message.Count: > 0 }
-            || !target.HasSignature(StackingEngine.GetGroupSignatureHash(target.Type, rule.Argument!)) || rule.MatchMessage(merged.Title) is null).ToList();
+        string[] lines = project.StackingRules.Split('\n');
+        var remaining = new List<string>(lines.Length);
+        foreach (string line in lines)
+        {
+            if (StackingRuleParser.TryParseLine(line, out var rule) is not null || rule is not { Action: StackingRuleAction.Group, Message.Count: > 0 }
+                || !target.HasSignature(StackingEngine.GetGroupSignatureHash(target.Type, rule.Argument!)) || rule.MatchMessage(merged.Title) is null)
+                remaining.Add(line);
+            else if (remaining.Count > 0 && String.Equals(remaining[^1].Trim(), RuleComment, StringComparison.Ordinal))
+                remaining.RemoveAt(remaining.Count - 1);
+        }
 
         if (remaining.Count < lines.Length)
             await _projectRepository.SetStackingSettingsAsync(project, String.Join('\n', remaining));

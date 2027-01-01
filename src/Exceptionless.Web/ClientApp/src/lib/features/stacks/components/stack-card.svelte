@@ -372,7 +372,7 @@
                                 Grouped By
                             </Table.Head>
                             <Table.Cell class="w-4 pr-0"></Table.Cell>
-                            <Table.Cell class="break-words whitespace-normal">
+                            <Table.Cell class="wrap-anywhere whitespace-normal">
                                 {groupingQuery.data.explanation}
                                 <Button class="h-auto p-0" onclick={() => (isGroupingOpen = true)} variant="link">
                                     {#if groupingQuery.data.merged_stacks.length > 0}

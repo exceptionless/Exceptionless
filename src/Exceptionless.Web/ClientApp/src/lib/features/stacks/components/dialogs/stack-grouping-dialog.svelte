@@ -31,7 +31,12 @@
         }
     });
 
+    /** A log stack can hold a hundred merged ones that only differ in a name. */
+    const COLLAPSED_MERGED_STACKS = 5;
+    let showAllMerged = $state(false);
+
     const grouping = $derived(groupingQuery.data);
+    const mergedStacks = $derived(showAllMerged ? grouping?.merged_stacks : grouping?.merged_stacks.slice(0, COLLAPSED_MERGED_STACKS));
     const signatureEntries = $derived(Object.entries(stack.signature_info ?? {}));
 </script>
 
@@ -54,7 +59,7 @@
             <section>
                 <h3 class="mb-2 text-sm font-medium">Merged Into This Stack</h3>
                 <ul class="divide-y rounded-lg border">
-                    {#each grouping.merged_stacks as merged (merged.id)}
+                    {#each mergedStacks as merged (merged.id)}
                         <li class="p-3">
                             <RelatedStackItem plain stack={merged}>
                                 {#snippet actions()}
@@ -66,6 +71,11 @@
                         </li>
                     {/each}
                 </ul>
+                {#if !showAllMerged && grouping.merged_stacks.length > COLLAPSED_MERGED_STACKS}
+                    <Button class="mt-1 h-auto p-0 text-xs" onclick={() => (showAllMerged = true)} variant="link">
+                        Show all {grouping.merged_stacks.length}
+                    </Button>
+                {/if}
             </section>
         {/if}
 

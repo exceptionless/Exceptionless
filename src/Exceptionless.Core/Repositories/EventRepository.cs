@@ -168,7 +168,8 @@ public class EventRepository : RepositoryOwnedByOrganizationAndProject<Persisten
         const string script = $@"
 ctx._source.stack_id = params.stackId;
 if (ctx._source.idx == null) ctx._source.idx = [:];
-if (ctx._source.idx['{PersistentEventExtensions.StackSignatureIndexKey}'] == null) ctx._source.idx['{PersistentEventExtensions.StackSignatureIndexKey}'] = params.signatureHash;";
+if (ctx._source.idx['{PersistentEventExtensions.StackSignatureIndexKey}'] == null) ctx._source.idx['{PersistentEventExtensions.StackSignatureIndexKey}'] = params.signatureHash;
+if (ctx._source.is_first_occurrence == true) {{ ctx._source.is_first_occurrence = false; ctx._source.idx['{PersistentEventExtensions.FirstBeforeMergeIndexKey}'] = true; }}";
 
         return PatchAllAsync(q => q.Organization(merged.OrganizationId).Project(merged.ProjectId).Stack(merged.Id),
             new ScriptPatch(script.TrimScript()) { Params = new Dictionary<string, object>(2) { { "stackId", targetStackId }, { "signatureHash", merged.SignatureHash } } },
@@ -177,8 +178,13 @@ if (ctx._source.idx['{PersistentEventExtensions.StackSignatureIndexKey}'] == nul
 
     public Task<long> MoveFromStackAsync(Stack separated, string targetStackId)
     {
+        // Stacks that were merged into this one come along, and their first events aren't new stacks.
+        const string script = $@"
+ctx._source.stack_id = params.stackId;
+if (ctx._source.idx['{PersistentEventExtensions.StackSignatureIndexKey}'] == params.signatureHash && ctx._source.idx.remove('{PersistentEventExtensions.FirstBeforeMergeIndexKey}') == true) ctx._source.is_first_occurrence = true;";
+
         return PatchAllAsync(q => GetSeparatedQuery(separated, targetStackId),
-            new ScriptPatch("ctx._source.stack_id = params.stackId;") { Params = new Dictionary<string, object>(1) { { "stackId", separated.Id } } },
+            new ScriptPatch(script.TrimScript()) { Params = new Dictionary<string, object>(2) { { "stackId", separated.Id }, { "signatureHash", separated.SignatureHash } } },
             o => o.ImmediateConsistency().Notifications(false));
     }
 
