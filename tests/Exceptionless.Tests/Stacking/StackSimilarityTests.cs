@@ -21,6 +21,7 @@ public sealed class StackSimilarityTests : TestWithLoggingBase
     [InlineData("System.NullReferenceException", "Acme.OrderService.PlaceOrder", "Object reference not set to an instance of an object.", "System.NullReferenceException", "Acme.OrderService.PlaceOrderAsync", "Object reference not set to an instance of an object.", "Same exception type|Same message|PlaceOrder and PlaceOrderAsync are in the same class")]
     // Moved.
     [InlineData("TypeError", "src/cart.ts:applyDiscount", "Cannot read properties of undefined (reading 'total')", "TypeError", "src/cart/discounts.ts:applyDiscount", "Cannot read properties of undefined (reading 'total')", "Same exception type|Same message|applyDiscount is in cart.ts and discounts.ts")]
+    [InlineData("panic", "acme/orders.applyDiscount", "runtime error: index out of range [<n>]", "panic", "acme/vendor/orders.applyDiscount", "runtime error: index out of range [<n>]", "Same exception type|Same message|applyDiscount is in acme/orders and acme/vendor/orders")]
     // One failure that reaches many places.
     [InlineData("RedisConnectionException", "Acme.Cache.Get", "No connection is available to service this operation", "RedisConnectionException", "Acme.Sessions.Refresh", "No connection is available to service this operation", "Same exception type|Same message")]
     [InlineData("Microsoft.Data.SqlClient.SqlException", "Acme.Reports.Run", "Login failed for the reporting database", "System.Data.SqlClient.SqlException", "Acme.Exports.Start", "Login failed for the reporting database", "Same exception type from another namespace|Same message")]
@@ -46,6 +47,8 @@ public sealed class StackSimilarityTests : TestWithLoggingBase
     // The message of a bug in code names the kind of mistake, not the mistake.
     [InlineData("System.NullReferenceException", "Acme.Orders.Place", "Object reference not set to an instance of an object.", "System.NullReferenceException", "Acme.Carts.Clear", "Object reference not set to an instance of an object.")]
     [InlineData("TypeError", "src/cart.ts:clear", "Cannot read properties of undefined (reading 'id')", "TypeError", "src/orders.ts:submit", "Cannot read properties of undefined (reading 'id')")]
+    [InlineData("panic", "acme/orders.Place", "runtime error: index out of range [<n>] with length <n>", "panic", "acme/carts.Clear", "runtime error: index out of range [<n>] with length <n>")]
+    [InlineData("panic", "orders::place", "called `Option::unwrap()` on a `None` value", "panic", "carts::clear", "called `Option::unwrap()` on a `None` value")]
     // Too common to mean the code moved.
     [InlineData("System.NullReferenceException", "Acme.Orders.Handle", "Object reference not set to an instance of an object.", "System.NullReferenceException", "Acme.Carts.Handle", "Object reference not set to an instance of an object.")]
     // Another method of the class.
@@ -84,6 +87,25 @@ public sealed class StackSimilarityTests : TestWithLoggingBase
 
         // Assert
         Assert.Equal(expected, match?.Reasons.Contains("One started when the other stopped") is true);
+    }
+
+    [Theory]
+    [InlineData("Conversion failed when converting the value to data type int", "Cannot drop the column because it doesn't exist in the table", false)]
+    [InlineData("Login failed for the reporting database", "Login failed for the reporting database server", true)]
+    [InlineData("Login failed for the reporting database", "2 errors while nightly export ran on worker three: Login failed for the reporting database", true)]
+    public void Compare_OneLibraryMethod_MatchesWhenTheMessagesAreAlike(string message, string otherMessage, bool expected)
+    {
+        // Arrange
+        var stack = CreateError("SqlException", "Microsoft.Data.SqlClient.SqlConnection.OnError", message);
+        stack.SignatureInfo["Message"] = message;
+        var other = CreateError("SqlException", "Microsoft.Data.SqlClient.SqlConnection.OnError", otherMessage);
+        other.SignatureInfo["Message"] = otherMessage;
+
+        // Act
+        var match = new StackSimilarity(stack).Compare(new StackSimilarity(other));
+
+        // Assert
+        Assert.Equal(expected, match is not null);
     }
 
     [Fact]

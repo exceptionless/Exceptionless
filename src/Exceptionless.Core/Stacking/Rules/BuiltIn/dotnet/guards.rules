@@ -1,0 +1,5 @@
+# Guards
+# Helpers whose only job is to check a value and throw. Every failed check comes from the same helper, so the code that called it says what went wrong.
+
+# id library-guards
+function:*.ThrowIfNull,*.ThrowIfNullOrEmpty,*.ThrowIfNullOrWhiteSpace,*.Guard.NotNull,*.Guard.NotNullOrEmpty,*.Guard.NotNullOrWhiteSpace,*.Ensure.NotNull,*.Ensure.NotNullOrEmpty,*.Ensure.NotNullOrWhiteSpace,*.Check.NotNull,*.Check.NotNullOrEmpty,*.Check.NotNullOrWhiteSpace,*.Requires.NotNull,*.Requires.NotNullOrEmpty,*.Requires.NotNullOrWhiteSpace -> library

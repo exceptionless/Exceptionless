@@ -84,6 +84,8 @@ dotnet/grpc-client-internal-netfx.json 8fc3509eeee6a1cffa0c3dfc8354c26f12faa530
 dotnet/grpc-client-unavailable-netfx.json 5d4161cb0f94053f7e14b161a2b54485fabd4cab
 dotnet/grpc-tostring-1.json f0ba2361e439d1783763535df237752117d76d03
 dotnet/grpc-tostring-2-other.json 235a656fba6afa5927d497288022683be45a2ef8
+dotnet/guard-carts.json a4882175ac4e8c25874b990c7e40840e954c5d1e
+dotnet/guard-orders.json c309099070bfd3df079790fb5d935472745cae16
 dotnet/hangfire-job.json f8c3dcfdb7a1064ebc368c661b7bec51d077132d
 dotnet/http-401.json 909a387201bcc8dc9d91df6d8efaf2b86eebcc73
 dotnet/http-503-again.json 705630e22c5e0244611b0abbd53a19b208c8f96e

@@ -330,7 +330,7 @@ public sealed class StackingEngineTests : TestWithLoggingBase
         var error = new Error
         {
             Type = "System.InvalidOperationException",
-            RawStackTrace = "   at Acme.Shared.Guard.NotNull(Object value) in /src/Acme.Shared/Guard.cs:line 10\n   at Acme.Orders.OrderService.Save(Order order) in /src/Acme.Orders/OrderService.cs:line 20"
+            RawStackTrace = "   at Acme.Shared.Retry.Run(Action action) in /src/Acme.Shared/Retry.cs:line 10\n   at Acme.Orders.OrderService.Save(Order order) in /src/Acme.Orders/OrderService.cs:line 20"
         };
         _engine.ParseRawStackTraces(error, _engine.GetPlatform(DotNetPlatform.PlatformName)!, StackingVersions.Latest);
 
@@ -339,7 +339,7 @@ public sealed class StackingEngineTests : TestWithLoggingBase
         var withSetting = _engine.GetSignature(error, new StackingOptions { Platform = DotNetPlatform.PlatformName, SettingRules = LegacyStackingSettings.GetRules("Acme.Orders", null) });
 
         // Assert
-        Assert.Equal("Acme.Shared.Guard.NotNull", withoutSetting?.SignatureData.Single(d => String.Equals(d.Key, "Method", StringComparison.Ordinal)).Value);
+        Assert.Equal("Acme.Shared.Retry.Run", withoutSetting?.SignatureData.Single(d => String.Equals(d.Key, "Method", StringComparison.Ordinal)).Value);
         Assert.Equal("Acme.Orders.OrderService.Save", withSetting?.SignatureData.Single(d => String.Equals(d.Key, "Method", StringComparison.Ordinal)).Value);
         Assert.True(error.StackTrace![1].IsSignatureTarget);
         Assert.Null(error.StackTrace[0].IsSignatureTarget);
@@ -974,7 +974,7 @@ public sealed class StackingEngineTests : TestWithLoggingBase
         var error = new Error
         {
             Type = "System.InvalidOperationException",
-            RawStackTrace = "   at Acme.Shared.Guard.NotNull(Object value) in /src/Acme.Shared/Guard.cs:line 10\n   at Acme.Orders.OrderService.Save(Order order) in /src/Acme.Orders/OrderService.cs:line 20"
+            RawStackTrace = "   at Acme.Shared.Retry.Run(Action action) in /src/Acme.Shared/Retry.cs:line 10\n   at Acme.Orders.OrderService.Save(Order order) in /src/Acme.Orders/OrderService.cs:line 20"
         };
         _engine.ParseRawStackTraces(error, _engine.GetPlatform(DotNetPlatform.PlatformName)!, StackingVersions.Latest);
         int skipped = 0;
@@ -982,7 +982,7 @@ public sealed class StackingEngineTests : TestWithLoggingBase
         var options = new StackingOptions
         {
             Platform = DotNetPlatform.PlatformName,
-            ProjectRules = ProjectStackingRules.Get("function:*?Guard?* -> library"),
+            ProjectRules = ProjectStackingRules.Get("function:*?Retry?* -> library"),
             ProjectRulesSkipped = () => skipped++,
             MatchedRules = matched
         };
@@ -997,7 +997,7 @@ public sealed class StackingEngineTests : TestWithLoggingBase
         Assert.Equal(0, skippedWithin);
         Assert.Equal("Acme.Orders.OrderService.Save", within!.SignatureData.Single(d => String.Equals(d.Key, "Method", StringComparison.Ordinal)).Value);
         Assert.Equal(1, skipped);
-        Assert.Equal("Acme.Shared.Guard.NotNull", over!.SignatureData.Single(d => String.Equals(d.Key, "Method", StringComparison.Ordinal)).Value);
+        Assert.Equal("Acme.Shared.Retry.Run", over!.SignatureData.Single(d => String.Equals(d.Key, "Method", StringComparison.Ordinal)).Value);
         Assert.DoesNotContain(matched, id => id.StartsWith(ProjectStackingRules.IdPrefix, StringComparison.Ordinal));
     }
 

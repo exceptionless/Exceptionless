@@ -55,6 +55,8 @@ dotnet/generated:library-obj
 dotnet/grpc
 dotnet/grpc:code-rpc-exception
 dotnet/grpc:library-grpc
+dotnet/guards
+dotnet/guards:library-guards
 dotnet/hangfire
 dotnet/hangfire:library-hangfire
 dotnet/hangfire:unwrap-job-performance-exception

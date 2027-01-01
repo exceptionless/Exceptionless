@@ -57,6 +57,7 @@ public sealed partial class StackSimilarity
     private const int MinimumHandoverOccurrences = 3;
 
     private readonly string? _errorType;
+    private readonly bool _isCodeError;
     private readonly string? _method;
     private readonly string? _class;
     private readonly string? _methodName;
@@ -72,6 +73,7 @@ public sealed partial class StackSimilarity
         _methodWords = _methodName is null ? [] : NameWordRegex().Matches(_methodName).Select(m => m.Value.ToLowerInvariant()).Where(w => w is not "async").ToFrozenSet(StringComparer.Ordinal);
         string? message = GetValue("Message") ?? MessageParameterizer.Parameterize(stack.Title, StackingVersions.Latest);
         _words = message is null ? [] : WordRegex().Matches(PlaceholderRegex().Replace(message, " ")).Select(m => m.Value.ToLowerInvariant()).Where(w => !_stopWords.Contains(w)).ToFrozenSet(StringComparer.Ordinal);
+        _isCodeError = _errorType is not null && (_codeErrorTypes.Contains(_errorType.TypeName()) || (message is not null && CodeErrorMessageRegex().IsMatch(message)));
     }
 
     public Stack Stack { get; }
@@ -117,7 +119,11 @@ public sealed partial class StackSimilarity
         if (isHandover)
             reasons.Add("One started when the other stopped");
 
-        bool saysWhatFailed = isSameMessage && !_codeErrorTypes.Contains(_errorType.TypeName()) && !_codeErrorTypes.Contains(other._errorType.TypeName());
+        // None of the code is the app's, so the signatures have the message too: one library method reports many problems.
+        if (isSameMethod && GetValue("Message") is not null && other.GetValue("Message") is not null && !HasMessageOf(other) && !other.HasMessageOf(this))
+            return null;
+
+        bool saysWhatFailed = isSameMessage && !_isCodeError && !other._isCodeError;
         double? score = (isSameTypeName, isSameMethod, methodChange is not null) switch
         {
             (true, true, _) => 0.95,
@@ -163,13 +169,26 @@ public sealed partial class StackSimilarity
     private double GetMessageSimilarity(StackSimilarity other)
         => _words.Count < MinimumWords || other._words.Count < MinimumWords ? 0 : GetOverlap(_words, other._words);
 
+    /// <summary>True when this message has nearly all the words of the other one, such as a logger's line around the error's.</summary>
+    private bool HasMessageOf(StackSimilarity other)
+        => other._words.Count >= MinimumWords && other._words.Count(_words.Contains) >= SimilarMessage * other._words.Count;
+
     private string? GetMethodChange(StackSimilarity other)
     {
         if (_methodName is null || other._methodName is null)
             return null;
 
         if (String.Equals(_methodName, other._methodName, StringComparison.Ordinal))
-            return _commonMethodNames.Contains(_methodName) ? null : $"{_methodName} is in {GetShortClass(_class)} and {GetShortClass(other._class)}";
+        {
+            if (_commonMethodNames.Contains(_methodName))
+                return null;
+
+            string place = GetShortClass(_class);
+            string otherPlace = GetShortClass(other._class);
+            return String.Equals(place, otherPlace, StringComparison.Ordinal)
+                ? $"{_methodName} is in {_class} and {other._class}"
+                : $"{_methodName} is in {place} and {otherPlace}";
+        }
 
         return String.Equals(_class, other._class, StringComparison.Ordinal) && GetOverlap(_methodWords, other._methodWords) >= SimilarName
             ? $"{_methodName} and {other._methodName} are in the same class"
@@ -212,7 +231,7 @@ public sealed partial class StackSimilarity
             return (null, method);
 
         // The code only had a file name to go by.
-        return method[separator] == '.' && method.Contains('/') && method.LastIndexOf('/') < separator && !method.Contains(':')
+        return FileNameRegex().IsMatch(method)
             ? (method, null)
             : (method[..separator], method[(separator + 1)..]);
     }
@@ -220,8 +239,16 @@ public sealed partial class StackSimilarity
     [GeneratedRegex(@"(\[[^\[\]]*\])?\([^()]*\)$")]
     private static partial Regex ParametersRegex();
 
+    /// <summary>Go and Rust report every bug as a panic, so the message has to say it's one.</summary>
+    [GeneratedRegex("runtime error: |index out of bounds: |on an? `(None|Err)` value")]
+    private static partial Regex CodeErrorMessageRegex();
+
     [GeneratedRegex("<[a-z]+>")]
     private static partial Regex PlaceholderRegex();
+
+    /// <summary>A script's path. Go writes its functions much like one: <c>acme/orders.Place</c>.</summary>
+    [GeneratedRegex(@"/[^/:]+\.([cm]?[jt]sx?|vue|svelte|py|rb|php|dart|exs?|rs)$")]
+    private static partial Regex FileNameRegex();
 
     [GeneratedRegex(@"[\p{L}\p{N}_]+")]
     private static partial Regex WordRegex();
