@@ -1,6 +1,6 @@
 ---
 title: "Stacking"
-description: "How Exceptionless groups events into stacks: platform-aware error signatures, stacking versions, the project's stacking settings, and manual stacking keys."
+description: "How Exceptionless groups events into stacks: automatic signatures for errors, logs and 404s, stacking rules, and manual stacking keys."
 redirectFrom:
   - from: /docs/manual-stacking/
     anchor: manual-stacking
@@ -13,7 +13,12 @@ sources:
   - src/Exceptionless.Core/Plugins/EventProcessor/Default/12_ErrorParsingPlugin.cs
   - src/Exceptionless.Core/Plugins/EventProcessor/Default/20_StackingPlugin.cs
   - src/Exceptionless.Core/Stacking/StackingEngine.cs
-  - src/Exceptionless.Core/Stacking/StackingVersions.cs
+  - src/Exceptionless.Core/Services/StackMergeService.cs
+  - src/Exceptionless.Core/Services/StackDuplicateService.cs
+  - src/Exceptionless.Core/Stacking/StackSimilarity.cs
+  - src/Exceptionless.Core/Stacking/LogMessageTemplate.cs
+  - src/Exceptionless.Core/Stacking/StackSignatureCalculator.cs
+  - src/Exceptionless.Core/Jobs/WorkItemHandlers/LearnLogMessagesWorkItemHandler.cs
   - src/Exceptionless.Core/Stacking/MessageParameterizer.cs
   - src/Exceptionless.Core/Stacking/LegacyStackSignature.cs
   - src/Exceptionless.Core/Stacking/Platforms/DotNet/DotNetPlatform.cs
@@ -41,7 +46,8 @@ sources:
   - src/Exceptionless.Core/Models/Data/ManualStackingInfo.cs
   - src/Exceptionless.Web/ClientApp/src/routes/(app)/project/[projectId]/settings/+page.svelte
   - src/Exceptionless.Web/ClientApp/src/lib/features/stacks/components/stack-options-dropdown-menu.svelte
-  - src/Exceptionless.Web/ClientApp/src/lib/features/stacks/components/dialogs/stacking-information-dialog.svelte
+  - src/Exceptionless.Web/ClientApp/src/lib/features/stacks/components/dialogs/stack-grouping-dialog.svelte
+  - src/Exceptionless.Web/ClientApp/src/lib/features/stacks/components/dialogs/duplicate-stacks-dialog.svelte
   - Exceptionless.Net:src/Exceptionless/Extensions/EventBuilderExtensions.cs
   - Exceptionless.Net:src/Exceptionless/Extensions/EventExtensions.cs
   - Exceptionless.JavaScript:packages/core/src/EventBuilder.ts
@@ -50,7 +56,16 @@ sources:
 # Stacking
 
 Exceptionless groups events that have the same cause into a stack, so a thousand occurrences of one bug show up as one
-item with a count. This page explains how events are grouped, what you can change, and how to group events yourself.
+item with a count. This happens on its own, and there's nothing to set up. This page explains how events are grouped, and
+what to do when you'd group them differently:
+
+| You want to                                        | Do this                                                               |
+| -------------------------------------------------- | --------------------------------------------------------------------- |
+| Know why events share a stack                      | Open **Stack options** > [**Grouping**](#see-why-events-were-grouped) |
+| Put stacks that are the same problem together      | [Merge them](/docs/managing-stacks/#merge-stacks). New events follow  |
+| Undo a merge                                       | [Separate the stack](/docs/managing-stacks/#separate-stacks)          |
+| Change how a whole kind of error or log is grouped | Add a [stacking rule](#stacking-rules)                                |
+| Choose the stack in your code                      | Set a [manual stacking key](#manual-stacking)                         |
 
 ## How a stack is chosen
 
@@ -63,40 +78,46 @@ A few things follow from this:
 - Stacks belong to a project. The same error in two projects makes two stacks.
 - The environment, version, tags, and user are not part of the signature. The same error in staging and production lands
   in one stack; filter by [environment](/docs/environments/) to tell them apart.
-- The signature is set when the event is processed. Changing a stacking setting affects new events only; existing events
-  stay in the stacks they joined, and a change can start new stacks for errors you already have.
+- The signature is set when the event is processed. Changing a stacking setting affects new events; the events you
+  already have stay in their stacks. See [When grouping changes](#when-grouping-changes).
 - The stack title comes from the event that created the stack.
 
 ## Signatures by event type
 
-| Event type                    | Signature values                                                                                                                                                      |
-| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Error (`error`)               | Depends on the project's [stacking version](#stacking-versions). See [How errors are stacked](#how-errors-are-stacked).                                               |
-| Log (`log`)                   | Platform-aware stacking: `Type`, `Source`, the level and the message with its variable parts removed. Legacy: `Type` and `Source`. See [Log messages](#log-messages). |
-| Feature usage (`usage`)       | `Type` and `Source`, where the source is the feature name.                                                                                                            |
-| Not found (`404`)             | `Type` and `Source`, the request path such as `GET /products/<n>`. Platform-aware stacking removes ids from the path; legacy keeps the exact path.                    |
-| Any other type                | `Type` and `Source`.                                                                                                                                                  |
-| Any event with a stacking key | Only the [manual stacking](#manual-stacking) values. Nothing else is used, not even the type.                                                                         |
+| Event type                    | Signature values                                                                                                                     |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Error (`error`)               | The error type and where in your code it happened. See [How errors are stacked](#how-errors-are-stacked).                            |
+| Log (`log`)                   | `Type`, `Source`, the level, and the message with its variable parts removed. See [Log messages](#log-messages).                     |
+| Feature usage (`usage`)       | `Type` and `Source`, where the source is the feature name.                                                                           |
+| Not found (`404`)             | `Type` and `Source`, the request path such as `GET /products/<n>`. Ids are removed from the path. See [404 paths](#not-found-paths). |
+| Any other type                | `Type` and `Source`.                                                                                                                 |
+| Any event with a stacking key | Only the [manual stacking](#manual-stacking) values. Nothing else is used, not even the type.                                        |
 
 ### Log messages {#log-messages}
 
-With platform-aware stacking, each kind of message a logger writes is its own stack: the source (such as a logger
+Each kind of message a logger writes is its own stack: the source (such as a logger
 category), the level and the message with its variable parts removed, the same way error messages are. So
 `Order 1234 placed for bob@example.com` and `Order 5678 placed for amy@example.com` from one logger at one level share a
 stack titled with the first message, and a new kind of warning gets its own stack, counts and new-stack notification.
 Levels are compared by meaning, so `Information` and `info` are the same level. Log level settings still apply per
 source.
 
-One source can start up to 100 of these stacks. After that, new kinds of message share one stack for the source, until
-the source has gone 30 days without starting another. If a source reaches the limit, add a `parameterize` rule for the
-words that vary. The count starts over when you change the project's stacking rules or reset its data.
+Numbers, GUIDs, emails, and URLs are easy to recognize as variable. Names aren't, so Exceptionless learns them from your
+messages. When a source has logged at least 8 messages that differ in one word, such as `Customer Alice signed in` and
+`Customer Bob signed in`, their stacks become one stack named `Customer * signed in`, and a rule for the pattern is added
+to your [stacking rules](#stacking-rules) so new messages join it. Messages where you already changed something, such as
+ignoring one of the stacks, are left alone. To undo it, [separate the stacks](/docs/managing-stacks/#separate-stacks). To
+keep Exceptionless from adding the pattern again, turn its rule into a comment by putting `#` in front of it.
+
+One source can start up to 100 stacks. After that, new kinds of message share one stack for the source, until the source
+has gone 30 days without starting another. The count starts over when your stacking rules change.
 
 Your project's [stacking rules](#stacking-rules) apply to log messages too: `parameterize` removes more variable words,
-and `group` or `split` rules with a `message:` matcher combine or divide log stacks.
+and `group` or `split` rules with a `message:` or `source:` matcher combine or divide log stacks.
 
 ### 404 paths {#not-found-paths}
 
-With platform-aware stacking, the parts of a 404 path that change from request to request become placeholders: numbers,
+The parts of a 404 path that change from request to request become placeholders: numbers,
 GUIDs, emails, hashes, random tokens and content hashes in file names. `GET /products/1234` and `GET /products/5678`
 share the stack `GET /products/<n>`, and requests for an old bundle such as `/assets/index-BdSh3kQ9.js` share
 `/assets/index-<hash>.js`. Paths that differ by name, such as `/wp-login.php` and `/.env`, stay separate stacks.
@@ -105,9 +126,8 @@ share the stack `GET /products/<n>`, and requests for an old bundle such as `/as
 
 Clients send each error's stack trace as text, exactly as the runtime printed it, in `raw_stack_trace`. The server works
 out the platform from the trace (or from the client's `platform` value or user agent), parses it into frames, and builds
-the signature. Because all of this happens on the server, improvements don't need a client update. Changes to how traces
-are parsed and signatures are built ship as a new [stacking version](#stacking-versions) that each project upgrades to
-when it's ready; improvements to the [built-in rules](#built-in-rules) reach every project as they ship.
+the signature. Because all of this happens on the server, improvements don't need a client update, and every project gets them
+[without losing its stacks](#when-grouping-changes).
 
 The server parses .NET (including Unity, Xamarin and MAUI), JavaScript, Java (and Kotlin, Scala, Clojure, Groovy and
 Android), Python, Go, PHP, Ruby, Rust, Dart and Flutter, Swift and Objective-C crash reports, and Elixir and Erlang
@@ -167,13 +187,14 @@ The signature is the error type plus the place in your code where the error happ
 An aggregate error with several children stacks with the child whose signature sorts first, so the order of the children
 doesn't matter.
 
-To see the values that grouped a stack, use [View Stacking Information](#see-why-events-were-grouped).
+To see the values that grouped a stack, use [**Grouping**](#see-why-events-were-grouped).
 
 ## Stacking rules {#stacking-rules}
 
-Stacking rules decide which frames are your code, which error types and codes matter, and which errors share a stack.
-Find them on the project's **Settings** page under **Error Stacking**. Rules apply to
-[platform-aware stacking](#stacking-versions) and affect new events only.
+Most projects never need a rule: [merging two stacks](/docs/managing-stacks/#merge-stacks) is enough to keep them together.
+Add a rule to change how a whole kind of error or log is grouped. Rules decide which frames are your code, which error
+types and codes matter, and which events share a stack. Find them on the project's **Settings** page under **Stacking** >
+**Stacking Rules**. They affect new events.
 
 Write one rule per line: matchers, `->`, then an action.
 
@@ -185,6 +206,7 @@ namespace:Acme.Plugins -> app
 # Grouping: put matching errors in one stack, or give them stacks of their own.
 type:System.TimeoutException message:"*upstream*" -> group upstream-timeout
 type:*HttpRequestException -> split http
+source:Acme.Auth message:"Customer * signed in" -> group sign-ins
 
 # Codes and messages.
 type:Acme.ApiException property:ErrorCode -> code ApiError
@@ -208,6 +230,7 @@ message:"Quota exceeded for tenant *" -> message "Quota exceeded for tenant"
 | `file:`       | The file name alone, such as `file:polyfills.js`.                                                                                      |
 | `type:`       | The error type, by full or short name: `type:SqlException` matches `Microsoft.Data.SqlClient.SqlException`.                            |
 | `message:`    | The whole error message, ignoring case. Use `*` around the part you care about. `{code}` captures a code: `message:"*error #{code}*"`. |
+| `source:`     | The source of a log message, such as its logger category. Only for `group` and `split` rules.                                          |
 | `property:`   | An error property holding a code, such as `property:ErrorCode`.                                                                        |
 | `value:`      | Which codes count, for `code` and `message` rules: `property:code value:E* -> code Code`.                                              |
 | `submission:` | How the client submitted the error, such as `submission:$exceptionHandler`.                                                            |
@@ -224,8 +247,8 @@ message:"Quota exceeded for tenant *" -> message "Quota exceeded for tenant"
 | `include-message`          | `type:`                          | The message is part of the signature, for types that carry nothing but their message.                           |
 | `code <Key>`               | `type:`, `message:`, `property:` | Adds a code, from a property or a `{code}` in the message, to the signature as `<Key>`.                         |
 | `message "<text>"`         | `message:` and more              | Uses this text as the message in the signature. `{code}` puts back the captured code.                           |
-| `group <key>`              | `type:`, `message:`              | Every matching error goes into one stack for the key.                                                           |
-| `split <key>`              | `type:`, `message:`              | Keeps the usual signature and adds the key, so matching errors get stacks of their own.                         |
+| `group <key>`              | `type:`, `message:`, `source:`   | Every matching event goes into one stack for the key.                                                           |
+| `split <key>`              | `type:`, `message:`, `source:`   | Keeps the usual signature and adds the key, so matching events get stacks of their own.                         |
 | `parameterize "<pattern>"` | optional `type:`                 | Removes a variable part from messages: `*` marks it, so `"tenant *"` turns `tenant acme` into `tenant <param>`. |
 | `component`                | one `data:` key                  | When no frame is your code, stacks by the first component in that component stack.                              |
 
@@ -241,19 +264,12 @@ matches `order-1234-failed`.
 Exceptionless ships rules for each platform and the frameworks on it: .NET, ASP.NET Core, Entity Framework, Hangfire,
 Polly, Unity; Spring, Hibernate, servlet containers, gRPC and Android; React, Angular, Vue, Next.js and bundlers;
 Django, SQLAlchemy and AWS in Python; Rails; Laravel, Symfony, WordPress, Drupal and Magento; and more. They're listed
-under **Built-in Rules**: the page sums up the rules for the platforms your project sends, and **Show built-in rules**
-lists them, grouped by platform and framework. Most projects never need to change them.
+under **Built-in Rules**, grouped by platform and framework, with the platforms your project sends first.
 
-- Built-in rules improve over time. Your project gets every change automatically, except to rules you turn off or
-  replace, and a change can regroup the errors that rule is about.
-- Turn off a whole rule set, such as **Entity Framework Core**, or a single rule.
-- Choose **Add a rule like this** on a rule to start one of your own from it. The built-in rule keeps applying (and
-  keeps getting improvements), and yours comes first, so it only needs to cover what you want handled differently.
-- Choose **Replace** to take a rule over completely. An `# overrides <id>@<revision>` line above your rule links it to
-  the built-in rule, which stops applying. A rule's id, such as `dotnet/efcore:library-save-changes`, never changes;
-  its revision changes whenever the rule does.
-- Only your changes are saved. When a rule you turned off or replaced changes, the page says so: keep your choice, or
-  turn the rule back on to get the new version.
+- Built-in rules improve over time, and your project gets every improvement.
+- Turn off a whole rule set, such as **Entity Framework Core**, or a single rule, if it groups your events the wrong way.
+- Choose **Add a rule like this** on a rule to start one of your own from it. Yours comes first, so it only needs to
+  cover what you want handled differently.
 
 ### Which rule wins {#rule-precedence}
 
@@ -267,91 +283,53 @@ as many wildcards against thousands of long frames, that event is stacked withou
 
 ### Test rules before you save {#test-rules}
 
-Choose **Test rules** to restack your project's 1,000 most recent errors with the draft rules and built-in changes,
-without saving them. The results list the stacks that would be combined or divided and how many errors each rule
-matched, compared with what your saved rules do. Rules that match nothing say **No matches**. Saving runs the same test
-first, and asks before saving changes that would combine or divide stacks.
+Choose **Test on recent errors** to group your project's 1,000 most recent errors with the rules on the page, without
+saving them. The results list the stacks that would merge or split, and how many errors each rule matched. Rules that
+match nothing say **No matches**. Log messages aren't part of the test. Saving runs the same test first, and asks before
+saving changes that would group your recent errors differently.
 
-Errors that move to a new stack start open, even if their old stack was ignored, snoozed, fixed or discarded. Errors
-that move to an existing stack take that stack's status.
+## When grouping changes {#when-grouping-changes}
 
-## Stacking versions {#stacking-versions}
+Grouping changes when you edit your rules, and when Exceptionless gets better at it. Either way, the stacks you have keep
+going. When the next event of a known error arrives:
 
-How errors are stacked is versioned, so an improvement never regroups a project's errors without warning. A project
-stays on its version until someone upgrades it, and a version can't be downgraded.
+- **Its stack held one problem:** the stack continues, with the same link, status, history and description.
+- **Two stacks turn out to be one problem:** they're merged, unless you decided differently about them, such as ignoring
+  one and not the other. Then both stay as they are.
+- **Its stack held several problems:** the other problems get stacks of their own. These start with the old stack's status,
+  fixed version, snooze time, reference links and description. **Grouping** links back to the stack they came from.
 
-| Version | Name           | What it does                                                                                                                                   |
-| ------- | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| 2       | Platform-aware | [How errors are stacked](#how-errors-are-stacked). New projects use this version.                                                              |
-| 1       | Legacy         | The type and the first frame in a user namespace (including parameter names), or a hash of the whole stack trace text for errors sent as text. |
+None of this reports a known error as new. Log messages and 404s work a little differently, because older versions kept
+one stack for everything a source logged: each kind of message starts its own stack, which stays ignored, snoozed or
+discarded when the old one was.
 
-To upgrade, open the project's **Settings** page, find **Error Stacking** and choose **Upgrade stacking**. The app shows
-a preview first: it restacks your 1,000 most recent errors with the new version and lists the stacks that would be
-combined or divided.
+## User namespaces {#stacking-settings}
 
-After an upgrade, new errors go into stacks built with the new version, so errors you already had start new stacks. A
-new stack that continues an old one takes over its status (fixed, snoozed, ignored or discarded), whether it's critical,
-its references and its description, and isn't reported as a new error. Old stacks keep their events and history and stop
-getting new events. When the new version combines old stacks with different statuses, the new stack opens as soon as errors from
-both have arrived, so ignoring one problem never hides another. For a day after the upgrade, new stacks don't send new
-error notifications. You can't go back to an earlier version.
+Exceptionless tells your code from library code on its own. If it gets that wrong, list the namespaces your code is in
+under **User Namespaces**, separated by commas, such as `Contoso`. Frames whose namespace starts with one of them
+(`Contoso.Web` and `ContosoShared`, or only `Contoso.Web` when you write `Contoso.`) and frames with no namespace are then
+your code, and frames in any other namespace are library code. Only the first 10,000 characters are used. It applies after
+your rules and the built-in rules, so built-in rules, such as skipping Entity Framework's `SaveChanges` in your
+`DbContext`, still apply inside your namespaces.
 
-Log messages and 404s start new stacks after an upgrade too, since they stack by [message](#log-messages) and by
-[path without ids](#not-found-paths). A new log or 404 stack stays ignored, snoozed or discarded when its old source or
-path stack was; otherwise it starts open, and like new error stacks it isn't reported as new for the first day.
-
-If you're also moving your clients to sending raw stack traces, upgrade stacking first. Platform-aware stacking groups
-an error the same way whether a client sends parsed frames or the raw trace, and legacy stacking doesn't.
-
-### Legacy stacking {#legacy-stacking}
-
-On the legacy version, Exceptionless starts at the innermost exception and walks out through the inner exceptions,
-reading each stack trace from the top. The first frame that counts as your code is the stacking target:
-
-- A frame with no namespace, as in most JavaScript stack traces, always counts as your code, even when the project has
-  **User Namespaces** set.
-- For frames with a namespace: if the project has **User Namespaces** set, a frame is your code when its namespace
-  starts with one of them. Otherwise, any namespace that doesn't start with `System` or `Microsoft` is your code.
-- Frames whose method signature contains one of the project's **Common Methods** are skipped, in either case.
-
-Stacking rules don't apply to legacy stacking.
-
-When no frame qualifies, Exceptionless uses the innermost exception's target method, then its top stack frame, and
-finally the exception type alone. The method value is the full method signature, including generic arguments and
-parameters, so compiler-generated names (async methods, lambdas) can change between builds and start new stacks.
-
-## Stacking settings
-
-The **Settings** page has more stacking settings under **Error Stacking**:
-
-- **User Namespaces**: a comma-delimited list of the namespaces your code belongs to, such as `Contoso`. When set,
-  frames whose namespace starts with one of these (`Contoso.Web` and `ContosoShared`, or only `Contoso.Web` when you
-  write `Contoso.`) and frames with no namespace are your code, and frames in any other namespace are library code. Only
-  the first 10,000 characters are used. With platform-aware stacking it applies after your rules and the built-in rules, so built-in rules
-  (such as skipping Entity Framework's `SaveChanges` in your `DbContext`) still apply inside your namespaces.
-- **Common Methods** ([legacy stacking](#legacy-stacking) only): a comma-delimited list of method names that should
-  never be stacking targets, such as `Assert` or `ThrowIfInvalid`. When the setting is empty,
-  `DataContext.SubmitChanges` and `Entities.SaveChanges` are skipped; setting a value replaces those defaults.
-
-Upgrading to platform-aware stacking turns Common Methods into a [stacking rule](#stacking-rules), shown in the upgrade
-preview; the built-in rules cover the defaults:
+Projects that set **Common Methods** before 9.0 still have it: frames whose full name contains one of these values are
+skipped. The setting is hidden when it's empty, and a stacking rule can do the same:
 
 ```text
-# From the Common Methods setting: frames whose name contains one of these are library code.
 function:*Assert*,*ThrowIfInvalid* -> library
 ```
 
-See [Projects](/docs/project-settings/) for the rest of the project settings.
-
 ## See why events were grouped
 
-To see the values that grouped a stack, open the stack, click the **Stack options** gear button next to the status
-button, and choose **View Stacking Information**.
+Open the stack, select the **Stack options** gear button next to the status button, and choose **Grouping**. The dialog
+says in a sentence which events belong to the stack, and shows:
 
-![The Stack Options menu with View Stacking Information](/assets/img/docs/managing-stacks-options-menu-light.webp)
-
-The **Stacking Information** dialog lists each signature value, such as `ExceptionType` and `Method` for an error,
-`Type` and `Source` for a log, or your own key for a manually stacked event.
+- **Merged Into This Stack**: stacks that were merged into it. Select **Separate** to bring one back.
+- **Might Be the Same Problem**: stacks that look like duplicates, with the reasons. Select **Merge**, or **Different** to
+  stop suggesting one.
+- **Split From**: the stack it came from, when that stack held more than one problem.
+- **Stacking values**: each signature value, such as `ExceptionType` and `Method` for an error, `Type` and `Source` for a
+  log, or your own key for a manually stacked event.
 
 ## Manual stacking {#manual-stacking}
 
@@ -361,7 +339,7 @@ to the same stack, regardless of its type, message, or stack trace. Some uses:
 - Keep all errors from a new or critical feature in one stack, so you can watch them and set
   [notifications](/docs/notifications/) on it.
 - Split log messages that share a source into separate stacks.
-- Group events that Exceptionless would put in different stacks, such as the same failure thrown from several places.
+- Group events by something only your code knows, such as the tenant or the job they came from.
 
 You can also give the stack a title. The title is used when the stack is created; otherwise the stack gets its usual
 title.
@@ -379,14 +357,12 @@ try {
 ```
 
 ```ts tab="JavaScript"
-import { Exceptionless } from "@exceptionless/browser" // or "@exceptionless/node"
+import { Exceptionless } from "@exceptionless/browser"; // or "@exceptionless/node"
 
 try {
-  throw new Error("Unable to create order from quote.")
+  throw new Error("Unable to create order from quote.");
 } catch (error) {
-  await Exceptionless.createException(error)
-    .setManualStackingKey("order-creation", "Order creation")
-    .submit()
+  await Exceptionless.createException(error).setManualStackingKey("order-creation", "Order creation").submit();
 }
 ```
 
@@ -421,6 +397,6 @@ Manual stacking replaces the automatic signature, so the stacking settings above
 
 ## Related pages
 
-- [Stacks](/docs/managing-stacks/): fix, snooze, ignore, discard, and delete stacks.
+- [Stacks](/docs/managing-stacks/): fix, snooze, ignore, discard, merge, and delete stacks.
 - [Releases and regressions](/docs/versioning/): what happens when a fixed stack gets a new event.
 - [Event format](/docs/reference/event-format/): the `@error` and `@stack` data keys.

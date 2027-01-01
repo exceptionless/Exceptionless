@@ -1,7 +1,7 @@
 ---
 title: "Stacks"
 metaTitle: "Managing stacks in Exceptionless"
-description: "Triage Exceptionless stacks: open, fix, snooze, ignore, or discard them, mark them critical, add reference links, promote them, and act in bulk."
+description: "Triage Exceptionless stacks: open, fix, snooze, ignore, or discard them, mark them critical, add reference links, merge duplicates, and act in bulk."
 redirectFrom:
   - from: /docs/bulk-actions/
     anchor: bulk-actions
@@ -19,7 +19,11 @@ sources:
   - src/Exceptionless.Web/ClientApp/src/lib/features/stacks/components/dialogs/mark-stack-discarded-dialog.svelte
   - src/Exceptionless.Web/ClientApp/src/lib/features/stacks/components/dialogs/add-stack-reference-dialog.svelte
   - src/Exceptionless.Web/ClientApp/src/lib/features/stacks/components/dialogs/requires-promoted-web-hook-dialog.svelte
-  - src/Exceptionless.Web/ClientApp/src/lib/features/stacks/components/dialogs/stacking-information-dialog.svelte
+  - src/Exceptionless.Web/ClientApp/src/lib/features/stacks/components/dialogs/stack-grouping-dialog.svelte
+  - src/Exceptionless.Web/ClientApp/src/lib/features/stacks/components/dialogs/merge-stacks-dialog.svelte
+  - src/Exceptionless.Web/ClientApp/src/lib/features/stacks/components/dialogs/duplicate-stacks-dialog.svelte
+  - src/Exceptionless.Web/ClientApp/src/lib/features/stacks/components/stack-duplicate-alert.svelte
+  - src/Exceptionless.Core/Services/StackMergeService.cs
   - src/Exceptionless.Web/ClientApp/src/lib/features/events/components/table/events-bulk-actions-dropdown-menu.svelte
   - src/Exceptionless.Web/ClientApp/src/lib/features/stacks/components/dialogs/remove-stack-dialog.svelte
   - src/Exceptionless.Web/ClientApp/src/routes/(app)/project/[projectId]/stacks/+page.svelte
@@ -43,8 +47,9 @@ To learn how events are grouped, see [Stacking](/docs/concepts/stacking/).
 
 ## Review a stack
 
-Open **Stacks** in the sidebar and pick a view: **All**, **Most Frequent Errors**, **Most Frequent 404s**, or **Most
-Used Features**. Each lists stacks that are open or regressed and had events in the last 7 days.
+Open **Stacks** in the sidebar and pick a view: **All**, **New Errors This Week**, **Most Frequent Errors**, **Most
+Frequent Logs**, **Most Frequent 404s**, or **Most Used Features**. Each lists stacks that are open or regressed and had
+events in the last 7 days.
 
 ![Most Frequent Errors view of the Stacks list](/assets/img/docs/managing-stacks-list-light.webp)
 
@@ -134,8 +139,6 @@ Open **Stack options** (the gear next to the status button) and check **Future O
 event in the stack gets the `Critical` tag, which you can filter on and be [notified](/docs/notifications/) about.
 Uncheck it to stop. Existing events don't change.
 
-![Stack Options menu with Future Occurrences Are Critical, Promote To External, Add Reference Link, View Stacking Information, and Delete](/assets/img/docs/managing-stacks-options-menu-light.webp)
-
 ## Add reference links
 
 Link a stack to an issue, pull request, incident, or chat thread:
@@ -153,11 +156,34 @@ one, Exceptionless offers to take you there. See [Integrations](/docs/integratio
 
 Promoting a stack needs a paid plan or an active trial.
 
-## View stacking information
+## Merge stacks that are the same problem {#merge-stacks}
 
-**View Stacking Information** shows the values Exceptionless used to group events into the stack, such as the exception
-type and the method that threw. Use it to understand why two events did or didn't land in the same stack. See
-[Stacking](/docs/concepts/stacking/).
+Exceptionless [groups events](/docs/concepts/stacking/) on its own. When two stacks still turn out to be one problem,
+merge them:
+
+- **From a suggestion.** A stack that looks like a duplicate of another says **This might be the same problem**, with the
+  reasons. Select **Merge**, or **Different** if it isn't.
+- **From the list.** **Duplicates** above the **Stacks** list shows how many groups of likely duplicates there are. Select
+  it to review them and merge a group at a time. It's only there when something was found.
+- **By hand.** Select the stacks in the list, then **Actions** > **Merge**, and choose the one to keep.
+
+All their events, and new ones like them, go to the stack you keep. It keeps its status. Links to the other stacks open
+the one you kept. Only stacks of the same project and type can be merged, up to 50 at a time.
+
+When you merge log messages that differ in a few words, select **Also group every new message like** to send every new
+message with the same wording to the stack too. This adds a [stacking rule](/docs/concepts/stacking/#stacking-rules) to the
+project.
+
+### Separate stacks {#separate-stacks}
+
+Select **Undo** right after a merge, or later open **Stack options** > **Grouping** and select **Separate** next to the
+stack under **Merged Into This Stack**. It comes back with its events and the status it had, and the stacks aren't
+suggested as duplicates again.
+
+## See why events are together
+
+Open **Stack options** > **Grouping**. It says which events belong to the stack, and lists the stacks that were merged into
+it or look like duplicates. See [Stacking](/docs/concepts/stacking/#see-why-events-were-grouped).
 
 ## Delete a stack {#delete-a-stack}
 
@@ -174,7 +200,7 @@ the page. Then open **Actions** above the list.
 ![Stacks list with three stacks selected and the Actions menu open](/assets/img/docs/bulk-actions-menu-light.webp)
 
 In a stack list, **Actions** has **Mark Open**, **Mark Fixed**, **Mark Snoozed**, **Mark Ignored**, **Mark Discarded**,
-and **Delete**. They work like the single-stack actions above. **Mark Fixed** asks for one version for all the selected
+**Merge**, and **Delete**. They work like the single-stack actions above. **Mark Fixed** asks for one version for all the selected
 stacks, and **Mark Discarded** and **Delete** ask you to confirm.
 
 In an **Events** view, **Actions** has **Delete**, which deletes the selected events or every event that matches the
@@ -215,6 +241,10 @@ Snooze the "Connection reset by peer" stack for a day.
 
 ```prompt exie
 Add https://github.com/acme/api/issues/42 as a reference link on the top error stack this week.
+```
+
+```prompt exie
+Find the duplicate error stacks in the Checkout project and merge them.
 ```
 
 Exie can't promote or delete stacks. With the [MCP server](/docs/ai/mcp-server/) connected and the `stacks:write`
