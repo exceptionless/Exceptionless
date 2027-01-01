@@ -23,6 +23,9 @@ public sealed class LearnLogMessagesWorkItemHandler : WorkItemHandlerBase
     internal const int MaximumRules = ProjectStackingRules.MaximumRules / 2;
 
     private static readonly TimeSpan _recent = TimeSpan.FromDays(30);
+
+    /// <summary>Events that were being processed when a rule was added still start stacks without it.</summary>
+    private static readonly TimeSpan _settleTime = TimeSpan.FromSeconds(5);
     private readonly IProjectRepository _projectRepository;
     private readonly IStackRepository _stackRepository;
     private readonly StackMergeService _stackMergeService;
@@ -46,40 +49,65 @@ public sealed class LearnLogMessagesWorkItemHandler : WorkItemHandlerBase
         var wi = context.GetData<LearnLogMessagesWorkItem>()!;
         using var _ = Log.BeginScope(new ExceptionlessState().Organization(wi.OrganizationId).Project(wi.ProjectId));
 
-        var sinceUtc = _timeProvider.GetUtcNow().UtcDateTime.Subtract(_recent);
-        var recentStacks = await _stackRepository.GetRecentForComparisonAsync(wi.OrganizationId, wi.ProjectId, Stack.KnownTypes.Log, sinceUtc, StackDuplicateService.MaximumComparedStacks);
-        var stacks = recentStacks.Where(s => String.Equals(s.SignatureInfo.GetString("Source"), wi.Source?.Trim(), StringComparison.Ordinal));
-
-        foreach (var template in LogMessageTemplate.Find(stacks))
+        var learned = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var template in LogMessageTemplate.Find(await GetStacksAsync(wi)))
         {
-            // When someone decided something about one of the messages, they see them as different.
-            if (template.Stacks.Any(s => s.Status is not StackStatus.Open || s.OccurrencesAreCritical || s.NotDuplicateStackIds is { Count: > 0 }))
+            if (template.Stacks.Any(IsDecided))
                 continue;
 
             var project = await _projectRepository.GetByIdAsync(wi.ProjectId, o => o.Cache(false));
             if (project is null || ProjectStackingRules.Get(project.StackingRules).Rules.Count >= MaximumRules)
-                return;
+                break;
 
             // Someone turned the rule into a comment to stop it.
             if (project.StackingRules?.Contains(StackingRuleParser.Quote(template.Pattern), StringComparison.Ordinal) is true)
                 continue;
 
             var target = template.Stacks.MaxBy(s => s.TotalOccurrences)!;
-            string? messagePattern = template.Pattern;
-            foreach (string[] sourceIds in template.Stacks.Where(s => !ReferenceEquals(s, target)).Select(s => s.Id).Chunk(StackMergeService.MaximumSources))
-            {
-                string? error = await _stackMergeService.MergeAsync(wi.ProjectId, target.Id, sourceIds, messagePattern);
-                if (error is not null)
-                {
-                    Log.LogInformation("Did not put {StackCount} log stacks in {StackId}: {Reason}", sourceIds.Length, target.Id, error);
-                    break;
-                }
-
-                // The first merge adds the rule.
-                messagePattern = null;
-                Log.LogInformation("Put {StackCount} log stacks that only differ in a value in {StackId}", sourceIds.Length, target.Id);
-            }
+            if (await MergeAsync(wi.ProjectId, target.Id, template.Stacks, template.Pattern))
+                learned[target.Id] = template.Pattern;
         }
+
+        if (learned.Count == 0)
+            return;
+
+        await Task.Delay(_settleTime, _timeProvider, context.CancellationToken);
+        var remaining = (await GetStacksAsync(wi)).Where(s => !IsDecided(s)).ToList();
+        foreach (var (targetId, pattern) in learned)
+        {
+            var glob = new Glob(pattern, ignoreCase: true);
+            await MergeAsync(wi.ProjectId, targetId, remaining.Where(s => glob.IsMatch(s.Title)));
+        }
+    }
+
+    private async Task<IEnumerable<Stack>> GetStacksAsync(LearnLogMessagesWorkItem wi)
+    {
+        var sinceUtc = _timeProvider.GetUtcNow().UtcDateTime.Subtract(_recent);
+        var stacks = await _stackRepository.GetRecentForComparisonAsync(wi.OrganizationId, wi.ProjectId, Stack.KnownTypes.Log, sinceUtc, StackDuplicateService.MaximumComparedStacks);
+        return stacks.Where(s => String.Equals(s.SignatureInfo.GetString("Source"), wi.Source?.Trim(), StringComparison.Ordinal));
+    }
+
+    /// <summary>When someone decided something about one of the messages, they see them as different.</summary>
+    private static bool IsDecided(Stack stack)
+        => stack.Status is not StackStatus.Open || stack.OccurrencesAreCritical || stack.NotDuplicateStackIds is { Count: > 0 };
+
+    private async Task<bool> MergeAsync(string projectId, string targetId, IEnumerable<Stack> stacks, string? messagePattern = null)
+    {
+        foreach (string[] sourceIds in stacks.Select(s => s.Id).Where(id => !String.Equals(id, targetId, StringComparison.Ordinal)).Chunk(StackMergeService.MaximumSources))
+        {
+            string? error = await _stackMergeService.MergeAsync(projectId, targetId, sourceIds, messagePattern);
+            if (error is not null)
+            {
+                Log.LogInformation("Did not put {StackCount} log stacks in {StackId}: {Reason}", sourceIds.Length, targetId, error);
+                return false;
+            }
+
+            // The first merge adds the rule.
+            messagePattern = null;
+            Log.LogInformation("Put {StackCount} log stacks that only differ in a value in {StackId}", sourceIds.Length, targetId);
+        }
+
+        return true;
     }
 
     internal static string GetLockKey(string projectId) => String.Concat("Project:", projectId, ":learn-log-messages");

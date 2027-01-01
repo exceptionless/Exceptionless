@@ -44,7 +44,7 @@
     <Dialog.Content class="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-2xl">
         <Dialog.Header>
             <Dialog.Title>Why These Events Are Together</Dialog.Title>
-            <Dialog.Description class="break-words">
+            <Dialog.Description class="wrap-anywhere">
                 {#if grouping}
                     {grouping.explanation}
                 {:else if groupingQuery.isError}
@@ -56,7 +56,7 @@
         </Dialog.Header>
 
         {#if grouping?.merged_stacks.length}
-            <section>
+            <section class="min-w-0">
                 <h3 class="mb-2 text-sm font-medium">Merged Into This Stack</h3>
                 <ul class="divide-y rounded-lg border">
                     {#each mergedStacks as merged (merged.id)}
@@ -80,7 +80,7 @@
         {/if}
 
         {#if grouping?.duplicates.length}
-            <section>
+            <section class="min-w-0">
                 <h3 class="mb-2 text-sm font-medium">Might Be the Same Problem</h3>
                 <ul class="divide-y rounded-lg border">
                     {#each grouping.duplicates as duplicate (duplicate.id)}
@@ -105,7 +105,7 @@
         {/if}
 
         {#if grouping?.previous_stack}
-            <section>
+            <section class="min-w-0">
                 <h3 class="mb-2 text-sm font-medium">Split From</h3>
                 <div class="rounded-lg border p-3">
                     <RelatedStackItem stack={grouping.previous_stack} />
@@ -115,7 +115,7 @@
         {/if}
 
         {#if signatureEntries.length > 0}
-            <details class="text-sm">
+            <details class="min-w-0 text-sm">
                 <summary class="text-muted-foreground hover:text-foreground cursor-pointer">Stacking values</summary>
                 <Table.Root class="mt-2">
                     <Table.Body>

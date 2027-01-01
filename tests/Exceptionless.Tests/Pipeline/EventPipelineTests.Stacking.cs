@@ -327,7 +327,16 @@ public sealed partial class EventPipelineTests
         var workItemJob = GetService<WorkItemJob>();
 
         // Act
-        await workItemJob.RunUntilEmptyAsync(TestCancellationToken);
+        var learning = workItemJob.RunUntilEmptyAsync(TestCancellationToken);
+        while (!learning.IsCompleted && String.IsNullOrEmpty((await _projectRepository.GetByIdAsync(project.Id, o => o.Cache(false)))!.StackingRules))
+            await Task.Delay(20, TestCancellationToken);
+
+        // Another batch loaded the project before it had the rule.
+        var meanwhile = CreateLog("Acme.Auth", "Info", "Customer kim signed in");
+        await _pipeline.RunAsync(meanwhile, organization, project);
+        string meanwhileStackId = meanwhile.StackId;
+        await RefreshDataAsync();
+        await learning;
         await RefreshDataAsync();
         project = await _projectRepository.GetByIdAsync(project.Id, o => o.Cache(false));
         var later = new List<PersistentEvent> { CreateLog("Acme.Auth", "Info", "Customer jonas signed in"), CreateLog("Acme.Mail", "Info", "Customer jonas signed in") };
@@ -343,6 +352,8 @@ public sealed partial class EventPipelineTests
         var stored = await _eventRepository.GetByIdsAsync(events.Select(e => e.Id).ToArray(), o => o.Cache(false));
         Assert.Equal(names.Length, stored.Count(e => String.Equals(e.StackId, stack.Id, StringComparison.Ordinal)));
         Assert.NotEqual(later[0].StackId, later[1].StackId);
+        Assert.NotEqual(stack.Id, meanwhileStackId);
+        Assert.Equal(stack.Id, (await _eventRepository.GetByIdAsync(meanwhile.Id, o => o.Cache(false)))?.StackId);
     }
 
     [Theory]

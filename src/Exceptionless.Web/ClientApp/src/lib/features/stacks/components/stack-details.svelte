@@ -58,6 +58,8 @@
     });
 
     const latestEvent = $derived(stackEventsQuery.data?.[0]);
+    // A link to a merged stack shows the stack it was merged into.
+    const currentStackId = $derived(latestEvent?.stack_id ?? stackId);
 
     $effect(() => {
         if (initialEventId) {
@@ -97,7 +99,7 @@
 {#if selectedEventId}
     <EventsOverview
         assistantResource={resolvedAssistantResource}
-        expectedStackId={stackId}
+        expectedStackId={currentStackId}
         {filterChanged}
         id={selectedEventId}
         {handleError}
