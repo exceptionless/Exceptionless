@@ -1,0 +1,16 @@
+{
+  "description": "An API client package throws, and the app's own code that called it is the problem's place.",
+  "error": {
+    "type": "Stripe.StripeException",
+    "message": "Your card was declined.",
+    "raw_stack_trace": "   at Stripe.LiveApiRequestor.ProcessResponse[T](StripeResponse response) in /_/src/Stripe.net/Infrastructure/Public/LiveApiRequestor.cs:line 196\n   at Stripe.Service`1.RequestAsync[T](HttpMethod method, String path, BaseOptions options, RequestOptions requestOptions, CancellationToken cancellationToken) in /_/src/Stripe.net/Services/_base/Service.cs:line 412\n   at Acme.Billing.PaymentService.ChargeAsync(Order order) in /src/Acme.Billing/PaymentService.cs:line 58"
+  },
+  "expected": {
+    "platform": "dotnet",
+    "group": "package-stripe",
+    "signature": {
+      "ExceptionType": "Stripe.StripeException",
+      "Method": "Acme.Billing.PaymentService.ChargeAsync"
+    }
+  }
+}

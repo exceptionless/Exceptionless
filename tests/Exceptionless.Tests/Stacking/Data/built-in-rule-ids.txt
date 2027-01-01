@@ -60,6 +60,8 @@ dotnet/guards:library-guards
 dotnet/hangfire
 dotnet/hangfire:library-hangfire
 dotnet/hangfire:unwrap-job-performance-exception
+dotnet/libraries
+dotnet/libraries:library-packages
 dotnet/linqtosql
 dotnet/linqtosql:library-submit-changes
 dotnet/logging

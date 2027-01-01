@@ -139,6 +139,7 @@ dotnet/nullref-placeorder-build2.json 91a4f0e29df25a5a8ad21084cb6c9653c65e5dfc
 dotnet/nullref-placeorder-structured.json 91a4f0e29df25a5a8ad21084cb6c9653c65e5dfc
 dotnet/orleans-codegen-reference-2.json 450ffc569b8c7ce5bc0d83e75ee00f4a9c973276
 dotnet/orleans-codegen-reference.json 450ffc569b8c7ce5bc0d83e75ee00f4a9c973276
+dotnet/package-stripe.json 6d3df06b4cecf641e203ae463ef5cc33b79408c6
 dotnet/redis-no-connection.json 6e7aa0161aa591787e0f1fb4e066b1d9a5bd970f
 dotnet/redis-timeout-awaiting-1.json 664651677300602f6c598475ae5e32d6c029dd47
 dotnet/redis-timeout-awaiting-2.json 664651677300602f6c598475ae5e32d6c029dd47

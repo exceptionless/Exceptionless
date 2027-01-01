@@ -1,0 +1,5 @@
+# Popular packages
+# Popular NuGet packages that none of the other rule sets cover: HTTP and API clients, email, documents, images and UI controls.
+
+# id library-packages
+namespace:RestSharp,Refit,Flurl,Stripe,Twilio,SendGrid,MailKit,MimeKit,SQLitePCL,YesSql,Renci.SshNet,FluentFTP,HtmlAgilityPack,AngleSharp,Markdig,Scriban,HandlebarsDotNet,SkiaSharp,SixLabors,iText,iTextSharp,QuestPDF,OfficeOpenXml,ClosedXML,NPOI,ICSharpCode,SharpCompress,Octokit,NodaTime,IdentityModel,Duende,OpenIddict,LiteDB,Lucene.Net,HotChocolate,NSwag,MudBlazor,Radzen,Telerik,DevExpress,Syncfusion,Avalonia,ReactiveUI,PuppeteerSharp,OpenQA.Selenium,Nito.AsyncEx -> library
