@@ -17,7 +17,7 @@ namespace Exceptionless.Core.Stacking;
 /// </summary>
 /// <remarks>
 /// Platforms are discovered from this assembly; adding one means adding a class in its own folder. Rules live in
-/// <c>.rules</c> files under <c>Stacking/Rules/BuiltIn</c>, where a project admin sees, turns off and overrides them.
+/// <c>.rules</c> files under <c>Stacking/Rules/BuiltIn</c>, where a project admin sees them and turns them off.
 /// Parsers and name normalizers are shared by every stacking version, so a change to them must not change a released
 /// version's signatures: the golden signature tests fail when one does. Built-in rules are data that ships continuously
 /// within a version: a rule change may change the signatures of the errors it's about, which the golden signatures
@@ -84,36 +84,15 @@ public sealed class StackingEngine
     public IReadOnlyList<StackingRuleSet> RuleSets => _ruleSets;
 
     /// <summary>
-    /// True for a reference (<c>id</c> or <c>id@revision</c>) to a built-in rule set or rule, by its current id or one
-    /// it had before it was renamed or removed. A project keeps the references it saved, so they stay valid.
+    /// True for the id of a built-in rule set or rule, by its current id or one it had before it was renamed or removed. A
+    /// project keeps the ids it saved, so they stay valid.
     /// </summary>
-    public bool IsKnownBuiltInRuleId(string? reference)
-    {
-        if (String.IsNullOrWhiteSpace(reference))
-            return false;
-
-        var (id, revision) = StackingRuleParser.SplitReference(reference);
-        if (revision is not null && !StackingRuleParser.IsValidRevision(revision))
-            return false;
-
-        return _ruleIds.Contains(id) || _renamedRules.ContainsKey(id);
-    }
-
-    /// <summary>Built-in rule ids that changed, mapped to the current id, or to null for a rule that was removed.</summary>
-    public IReadOnlyDictionary<string, string?> RenamedRules => _renamedRules;
+    public bool IsKnownBuiltInRuleId(string? id) => id is not null && (_ruleIds.Contains(id) || _renamedRules.ContainsKey(id));
 
     /// <summary>
-    /// The current id of the built-in rule set or rule a reference (<c>id</c> or <c>id@revision</c>) names, following
-    /// renames; null when it was removed or is unknown.
+    /// The current id of a built-in rule set or rule, following renames; null when it was removed or is unknown.
     /// </summary>
-    public string? ResolveBuiltInRuleId(string reference)
-    {
-        string id = StackingRuleParser.SplitReference(reference).Id;
-        if (_ruleIds.Contains(id))
-            return id;
-
-        return _renamedRules.TryGetValue(id, out string? current) ? current : null;
-    }
+    public string? ResolveBuiltInRuleId(string id) => _ruleIds.Contains(id) ? id : _renamedRules.GetValueOrDefault(id);
 
     public StackingPlatform FallbackPlatform => _platformsByName[GenericPlatform.PlatformName];
 
@@ -372,6 +351,10 @@ public sealed class StackingEngine
             _ => normalized.Length > 20 ? normalized[..20] : normalized
         };
     }
+
+    /// <summary>The signature hash of the events a project's group rule puts in one stack.</summary>
+    public static string GetGroupSignatureHash(string stackType, string key)
+        => StackingResult.ComputeHash(stackType is Event.KnownTypes.Log ? [new("Type", Event.KnownTypes.Log), new("Rule", key)] : [new("Rule", key)]);
 
     /// <summary>
     /// The signature of a 404: the path with ids, hashes and tokens in its segments replaced, so a missing
@@ -958,8 +941,8 @@ public sealed class StackingEngine
     }
 
     /// <summary>
-    /// The project's rules followed by the platform's enabled built-in rules: those the project neither turned off nor
-    /// overrides. Ids saved before a built-in rule changed still apply to it.
+    /// The project's rules followed by the platform's enabled built-in rules: those the project didn't turn
+    /// off. Ids saved before a built-in rule was renamed still apply to it.
     /// </summary>
     private CompiledStackingRules GetRules(StackingPlatform platform, StackingOptions options)
     {
@@ -971,18 +954,10 @@ public sealed class StackingEngine
 
     private IReadOnlyCollection<string> GetTurnedOffRules(StackingOptions options)
     {
-        var overrides = options.ProjectRules.Overrides;
-        if (options.DisabledRules.Count == 0 && overrides.Count == 0)
+        if (options.DisabledRules.Count == 0)
             return [];
 
-        var ids = new HashSet<string>(StringComparer.Ordinal);
-        foreach (string id in options.DisabledRules.Concat(overrides))
-        {
-            if (ResolveBuiltInRuleId(id) is { } current)
-                ids.Add(current);
-        }
-
-        return ids;
+        return options.DisabledRules.Select(ResolveBuiltInRuleId).OfType<string>().ToHashSet(StringComparer.Ordinal);
     }
 
     private IEnumerable<StackingRule> GetEnabledRules(string platform, IReadOnlyCollection<string> disabled)

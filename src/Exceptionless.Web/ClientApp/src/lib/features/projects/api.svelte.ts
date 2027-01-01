@@ -93,7 +93,6 @@ export const queryKeys = {
     resetData: (id: string | undefined) => [...queryKeys.id(id), 'reset-data'] as const,
     sourceMaps: (id: string | undefined) => [...queryKeys.id(id), 'source-maps'] as const,
     stacking: (id: string | undefined) => [...queryKeys.id(id), 'stacking'] as const,
-    stackingPreview: (id: string | undefined, version: number | undefined) => [...queryKeys.stacking(id), 'preview', version] as const,
     testStacking: (id: string | undefined) => [...queryKeys.stacking(id), 'test'] as const,
     type: ['Project'] as const,
     updateEnvironment: (id: string | undefined) => [...queryKeys.id(id), 'update-environment'] as const,
@@ -198,14 +197,6 @@ export interface GetProjectsParams {
 export interface GetProjectsRequest {
     params?: GetProjectsParams;
     refetchInterval?: false | number;
-}
-
-export interface GetProjectStackingPreviewRequest {
-    route: {
-        id: string | undefined;
-    };
-    /** The version to preview; the query stays idle until it is set. */
-    version: () => number | undefined;
 }
 
 export interface GetProjectUserNotificationSettingsRequest {
@@ -628,31 +619,6 @@ export function getProjectsQuery(request: GetProjectsRequest) {
     }));
 }
 
-export function getProjectStackingPreviewQuery(request: GetProjectStackingPreviewRequest) {
-    return createQuery<StackingPreview, ProblemDetails>(() => {
-        const version = request.version();
-
-        return {
-            enabled: () => !!accessToken.current && !!request.route.id && version !== undefined,
-            // A preview is a sample of live data and the project may change under it, so never reuse it.
-            gcTime: 0,
-            queryFn: async ({ signal }: { signal: AbortSignal }) => {
-                const client = useFetchClient();
-                const response = await client.getJSON<StackingPreview>(`projects/${request.route.id}/stacking/preview`, {
-                    params: {
-                        version
-                    },
-                    signal
-                });
-
-                return response.data!;
-            },
-            queryKey: queryKeys.stackingPreview(request.route.id, version),
-            staleTime: 0
-        };
-    });
-}
-
 export function getProjectStackingQuery(request: ProjectStackingRequest) {
     return createQuery<ProjectStackingSettings, ProblemDetails>(() => ({
         enabled: () => !!accessToken.current && !!request.route.id,
@@ -990,10 +956,6 @@ export function putProjectStackingMutation(request: ProjectStackingRequest) {
         mutationKey: queryKeys.updateStacking(request.route.id),
         onSuccess: (stacking: ProjectStackingSettings) => {
             queryClient.setQueryData(queryKeys.stacking(request.route.id), stacking);
-            // Previews compare against the old settings; drop them so the next one is computed fresh.
-            queryClient.removeQueries({
-                queryKey: [...queryKeys.stacking(request.route.id), 'preview']
-            });
         }
     }));
 }

@@ -4,6 +4,7 @@
 
 <script generics="TData extends RowData" lang="ts">
     import ChevronDown from '@lucide/svelte/icons/chevron-down';
+    import Merge from '@lucide/svelte/icons/merge';
     import { type RowData, type StockFeatures, type Table } from '@tanstack/svelte-table';
 
     import type { AllMatchingTarget } from '#features/shared/all-matching-selection.svelte.ts';
@@ -11,6 +12,9 @@
     import { Button } from '#comp/ui/button/index.ts';
     import * as DropdownMenu from '#comp/ui/dropdown-menu/index.ts';
 
+    import type { RelatedStack } from '../models';
+
+    import MergeStacksDialog from './dialogs/merge-stacks-dialog.svelte';
     import StackBulkActionDialogs from './stack-bulk-action-dialogs.svelte';
     import StackBulkActionItems from './stack-bulk-action-items.svelte';
     import { StackBulkActions } from './stack-bulk-actions.svelte.ts';
@@ -18,12 +22,14 @@
     interface Props {
         /** When set, actions run against the filter instead of the selected rows. */
         allMatching?: AllMatchingTarget;
+        /** The stack of a row. Merge is offered when it's set. */
+        getStack?: (row: TData) => (RelatedStack & { project_id: string }) | undefined;
         /** Called once an all-matching action was started, so the selection can be cleared. */
         onAllMatchingStarted?: () => void;
         table: Table<StockFeatures, TData>;
     }
 
-    let { allMatching, onAllMatchingStarted, table }: Props = $props();
+    let { allMatching, getStack, onAllMatchingStarted, table }: Props = $props();
     const componentId = $props.id();
     const bulkActionsDescriptionId = `${componentId}-bulk-actions-description`;
 
@@ -39,6 +45,30 @@
     });
 
     let open = $state(false);
+    let isMergeOpen = $state(false);
+    let stacksToMerge = $state.raw<RelatedStack[]>([]);
+
+    const selectedStacks = $derived(
+        allMatching || !getStack
+            ? []
+            : table
+                  .getSelectedRowModel()
+                  .flatRows.map((row) => getStack(row.original))
+                  .filter((stack) => !!stack)
+    );
+    const mergeProblem = $derived.by(() => {
+        if (selectedStacks.length < 2) {
+            return 'Select two or more stacks to merge them';
+        }
+
+        return new Set(selectedStacks.map((stack) => stack.project_id)).size > 1 ? 'Only stacks of the same project can be merged' : undefined;
+    });
+
+    function openMerge(): void {
+        // A live update can change the selection while the dialog is open. Merge what the user was shown.
+        stacksToMerge = selectedStacks;
+        isMergeOpen = true;
+    }
 
     function setOpen(isOpen: boolean): void {
         open = actions.count > 0 && isOpen;
@@ -63,6 +93,13 @@
     </DropdownMenu.Trigger>
     <DropdownMenu.Content>
         <DropdownMenu.Group>
+            {#if getStack}
+                <DropdownMenu.Item disabled={!!mergeProblem} onclick={openMerge} title={mergeProblem ?? 'Put the events of these stacks in one stack'}>
+                    <Merge aria-hidden="true" class="text-muted-foreground" />
+                    Merge
+                </DropdownMenu.Item>
+                <DropdownMenu.Separator />
+            {/if}
             <StackBulkActionItems {actions} includeDelete />
         </DropdownMenu.Group>
     </DropdownMenu.Content>
@@ -72,3 +109,6 @@
 {/if}
 
 <StackBulkActionDialogs {actions} />
+{#if isMergeOpen}
+    <MergeStacksDialog bind:open={isMergeOpen} onMerged={() => table.resetRowSelection()} stacks={stacksToMerge} />
+{/if}

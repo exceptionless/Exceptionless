@@ -8,7 +8,6 @@ import {
     deleteProjectData,
     getProjectQuery,
     getProjectsQuery,
-    getProjectStackingPreviewQuery,
     getProjectStackingQuery,
     getProjectUserNotificationSettings,
     postProjectData,
@@ -250,50 +249,26 @@ describe('project stacking', () => {
         expect(options.queryKey).toEqual(queryKeys.stacking('project-id'));
     });
 
-    it('stays idle until a version is chosen, then previews that version', async () => {
+    it('puts the settings and stores the result', async () => {
         // Arrange
-        const chosen: { version?: number } = {};
-        mocks.getJSON.mockResolvedValue({ data: { version: 2 } });
-        getProjectStackingPreviewQuery({ route: { id: 'project-id' }, version: () => chosen.version });
-        const idle = mocks.createQuery.mock.calls[0]![0]();
-        chosen.version = 2;
-        const options = mocks.createQuery.mock.calls[0]![0]();
-
-        // Act
-        await (options.queryFn as (context: unknown) => Promise<unknown>)({ signal: new AbortController().signal });
-
-        // Assert
-        expect((idle.enabled as () => boolean)()).toBe(false);
-        expect((options.enabled as () => boolean)()).toBe(true);
-        expect(mocks.getJSON).toHaveBeenCalledExactlyOnceWith('projects/project-id/stacking/preview', {
-            params: { version: 2 },
-            signal: expect.any(AbortSignal)
-        });
-        expect(options.queryKey).toEqual(queryKeys.stackingPreview('project-id', 2));
-    });
-
-    it('puts the version, stores the result and drops stale previews', async () => {
-        // Arrange
-        const stacking = { latest_version: 2, version: 2, versions: [] };
+        const stacking = { disabled_rules: ['dotnet/efcore'], rule_sets: [] };
         mocks.putJSON.mockResolvedValue({ data: stacking });
-        client.setQueryData(queryKeys.stackingPreview('project-id', 2), { events_sampled: 1 });
         putProjectStackingMutation({ route: { id: 'project-id' } });
         const options = mocks.createMutation.mock.calls[0]![0]();
 
         // Act
-        const result = await options.mutationFn!({ version: 2 } as never, undefined as never);
-        options.onSuccess!(result as never, { version: 2 } as never, undefined as never, undefined as never);
+        const result = await options.mutationFn!({ disabled_rules: ['dotnet/efcore'] } as never, undefined as never);
+        options.onSuccess!(result as never, { disabled_rules: ['dotnet/efcore'] } as never, undefined as never, undefined as never);
 
         // Assert
-        expect(mocks.putJSON).toHaveBeenCalledExactlyOnceWith('projects/project-id/stacking', { version: 2 });
+        expect(mocks.putJSON).toHaveBeenCalledExactlyOnceWith('projects/project-id/stacking', { disabled_rules: ['dotnet/efcore'] });
         expect(options.mutationKey).toEqual(queryKeys.updateStacking('project-id'));
         expect(client.getQueryData(queryKeys.stacking('project-id'))).toBe(stacking);
-        expect(client.getQueryData(queryKeys.stackingPreview('project-id', 2))).toBeUndefined();
     });
 
     it('puts only the rules when saving rules, including an empty string to remove them', async () => {
         // Arrange
-        mocks.putJSON.mockResolvedValue({ data: { latest_version: 2, rules: '', version: 2, versions: [] } });
+        mocks.putJSON.mockResolvedValue({ data: { rules: '' } });
         putProjectStackingMutation({ route: { id: 'project-id' } });
         const options = mocks.createMutation.mock.calls[0]![0]();
 

@@ -1011,7 +1011,7 @@ public class EventHandler(
         if (String.IsNullOrEmpty(stackId))
             return null;
 
-        var stack = await stackRepository.GetByIdAsync(stackId, o => o.Cache(useCache));
+        var stack = await stackRepository.GetByIdOrMergeTargetAsync(stackId, useCache);
         if (stack is null || !httpContext.Request.CanAccessOrganization(stack.OrganizationId))
             return null;
 

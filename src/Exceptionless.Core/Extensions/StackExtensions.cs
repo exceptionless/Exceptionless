@@ -22,8 +22,7 @@ public static class StackExtensions
     }
 
     /// <summary>
-    /// Changes the status. A status change settles any notification that was waiting for a notifying environment, and replaces a status
-    /// taken over from another stack, so every place that
+    /// Changes the status. A status change settles any notification that was waiting for a notifying environment, so every place that
     /// changes a stack's status must use this instead of assigning <see cref="Stack.Status"/>.
     /// </summary>
     public static void SetStatus(this Stack stack, StackStatus status)
@@ -31,7 +30,6 @@ public static class StackExtensions
         stack.Status = status;
         stack.IsNewNotificationPending = false;
         stack.IsRegressionNotificationPending = false;
-        stack.PreviousStackId = null;
     }
 
     /// <summary>Whether events with the signature go to the stack.</summary>

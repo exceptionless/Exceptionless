@@ -34,13 +34,9 @@ public sealed class ProjectStackingRules
     private ProjectStackingRules(IReadOnlyList<StackingRule> rules)
     {
         Rules = rules;
-        Overrides = rules.Where(r => r.Overrides is not null).Select(r => r.Overrides!).Distinct(StringComparer.Ordinal).ToArray();
     }
 
     public IReadOnlyList<StackingRule> Rules { get; }
-
-    /// <summary>The ids of the built-in rules these rules override, as written.</summary>
-    public IReadOnlyList<string> Overrides { get; }
 
     public bool IsEmpty => Rules.Count == 0;
 
@@ -93,8 +89,6 @@ public sealed class ProjectStackingRules
         }
 
         var parsed = StackingRuleParser.Parse(text, static (line, _, _) => GetId(line), problems);
-        foreach (var duplicate in parsed.Where(p => p.Rule.Overrides is not null).GroupBy(p => StackingRuleParser.SplitReference(p.Rule.Overrides!).Id, StringComparer.Ordinal).Where(g => g.Count() > 1))
-            problems.Add($"Line {duplicate.Last().Line}: '{duplicate.Key}' is already overridden on line {duplicate.First().Line}. Put both changes in one rule.");
         if (parsed.Count > MaximumRules)
         {
             problems.Add($"Line {parsed[MaximumRules].Line}: a project can have at most {MaximumRules} stacking rules.");

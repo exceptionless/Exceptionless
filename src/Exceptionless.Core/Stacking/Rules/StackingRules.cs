@@ -71,23 +71,11 @@ public sealed class StackingRule
     /// <summary>True for a project's own rule, false for a built-in one or one that stands for a setting.</summary>
     public bool IsProjectRule { get; private init; }
 
-    /// <summary>
-    /// For a built-in rule, a hash of its text, which changes whenever the rule does. A project saves
-    /// <c>id@revision</c> when it turns the rule off or overrides it, so it can be told the rule changed since.
-    /// </summary>
-    public string? Revision { get; init; }
-
     /// <summary>The rule as written, with its whitespace normalized.</summary>
     public required string Text { get; init; }
 
     /// <summary>The comment lines right above the rule.</summary>
     public string? Comment { get; init; }
-
-    /// <summary>
-    /// The built-in rule this rule replaces, as <c>id</c> or <c>id@revision</c>, from an <c># overrides</c> line right
-    /// above it. The built-in rule stops applying, and the project is told when it changes.
-    /// </summary>
-    public string? Overrides { get; init; }
 
     public required StackingRuleAction Action { get; init; }
 
@@ -255,7 +243,7 @@ public static class StackingRuleParser
     /// </param>
     /// <param name="errors">One message per invalid line, starting with <c>Line n:</c>.</param>
     /// <param name="isBuiltIn">
-    /// Reads built-in rules: every rule needs an <c># id name</c> line above it and gets a revision.
+    /// Reads built-in rules: every rule needs an <c># id name</c> line above it.
     /// </param>
     public static List<ParsedLine> Parse(string? text, Func<int, string, string?, string> createId, List<string> errors, bool isBuiltIn = false)
     {
@@ -264,16 +252,12 @@ public static class StackingRuleParser
             return rules;
 
         var comment = new StringBuilder();
-        string? overrides = null;
-        int overridesLine = 0;
         string? name = null;
         int nameLine = 0;
         int lineNumber = 0;
 
         void ReportUnused()
         {
-            if (overrides is not null)
-                errors.Add($"Line {overridesLine}: put '# {OverridesDirective} {overrides}' right above the rule that replaces it, with no blank line between them.");
             if (name is not null)
                 errors.Add($"Line {nameLine}: put '# {IdDirective} {name}' right above its rule, with no blank line between them.");
         }
@@ -286,22 +270,12 @@ public static class StackingRuleParser
             {
                 ReportUnused();
                 comment.Clear();
-                overrides = null;
                 name = null;
                 continue;
             }
 
             if (line.StartsWith('#'))
             {
-                if (TryParseOverrides(line, out string? overriddenId))
-                {
-                    if (overrides is not null)
-                        errors.Add($"Line {lineNumber}: a rule can override only one built-in rule. Line {overridesLine} already names '{overrides}'.");
-                    overrides = overriddenId;
-                    overridesLine = lineNumber;
-                    continue;
-                }
-
                 if (isBuiltIn && TryParseDirective(line, IdDirective, out string? declared))
                 {
                     if (!IsValidName(declared!))
@@ -333,10 +307,8 @@ public static class StackingRuleParser
                 rules.Add(new ParsedLine(lineNumber, new StackingRule
                 {
                     Id = createId(lineNumber, normalized, name),
-                    Revision = isBuiltIn ? Hash(normalized) : null,
                     Text = normalized,
                     Comment = comment.Length > 0 ? comment.ToString() : null,
-                    Overrides = overrides,
                     Action = parsed.Action,
                     Argument = parsed.Argument,
                     Function = parsed.Function,
@@ -354,7 +326,6 @@ public static class StackingRuleParser
             }
 
             comment.Clear();
-            overrides = null;
             name = null;
         }
 
@@ -369,27 +340,6 @@ public static class StackingRuleParser
     public static bool IsValidName(string name)
         => name.Length is > 0 and <= 64 && name[0] != '-' && name[^1] != '-' && !name.Contains("--", StringComparison.Ordinal)
             && name.All(c => c is (>= 'a' and <= 'z') or (>= '0' and <= '9') or '-');
-
-    /// <summary>
-    /// Splits a saved reference to a built-in rule, <c>id</c> or <c>id@revision</c>, into its parts.
-    /// </summary>
-    public static (string Id, string? Revision) SplitReference(string reference)
-    {
-        int at = reference.LastIndexOf('@');
-        return at > 0 ? (reference[..at], reference[(at + 1)..]) : (reference, null);
-    }
-
-    /// <summary>True for a revision as <see cref="Hash"/> writes it.</summary>
-    public static bool IsValidRevision(string revision) => revision.Length == 8 && revision.All(Char.IsAsciiHexDigit);
-
-    /// <summary>The comment line that marks the next rule as overriding a built-in rule.</summary>
-    public const string OverridesDirective = "overrides";
-
-    /// <summary>
-    /// Reads <c># overrides &lt;id&gt;</c> or <c># overrides &lt;id&gt;@&lt;revision&gt;</c>, which links the next rule to
-    /// the built-in rule it replaces.
-    /// </summary>
-    public static bool TryParseOverrides(string line, out string? id) => TryParseDirective(line, OverridesDirective, out id);
 
     /// <summary>Reads a <c># directive value</c> comment line, where the value is one word.</summary>
     private static bool TryParseDirective(string line, string directive, out string? id)
@@ -590,6 +540,10 @@ public static class StackingRuleParser
         return "a rule needs '->' and an action, such as 'path:**/legacy/** -> library'.";
     }
 
+    /// <summary>A value as it's written in a rule, in quotes when it needs them.</summary>
+    internal static string Quote(string value)
+        => value.Any(c => Char.IsWhiteSpace(c) || c is ',' or '"') || value.Contains("->", StringComparison.Ordinal) ? $"\"{value.Replace("\"", "\\\"")}\"" : value;
+
     /// <summary>The line with runs of whitespace outside quotes collapsed to one space.</summary>
     public static string Normalize(string line)
     {
@@ -619,9 +573,6 @@ public static class StackingRuleParser
 
         return sb.ToString();
     }
-
-    /// <summary>A short, stable hash of a normalized rule: a built-in rule's revision.</summary>
-    public static string Hash(string normalizedText) => normalizedText.ToSHA1()[..8];
 
     /// <summary>The first <c>-></c> outside a quoted value, or -1.</summary>
     private static int IndexOfArrow(string line)

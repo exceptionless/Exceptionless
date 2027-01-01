@@ -69,19 +69,12 @@ public class StackActionService
 
     public async Task ChangeStatusAsync(IReadOnlyCollection<Stack> stacks, StackStatus status)
     {
-        var changed = stacks.Where(s => s.Status != status || s.PreviousStackId is not null).ToList();
+        var changed = stacks.Where(s => s.Status != status).ToList();
         if (changed.Count is 0)
             return;
 
         foreach (var stack in changed)
         {
-            if (stack.Status == status)
-            {
-                // Choosing the current status again makes it the user's own choice instead of one taken over from an earlier stack.
-                stack.PreviousStackId = null;
-                continue;
-            }
-
             stack.SetStatus(status);
             if (status is StackStatus.Fixed)
             {

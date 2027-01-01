@@ -14,7 +14,6 @@ export type {
     StackingRuleHits,
     StackingRuleInfo,
     StackingRuleSetInfo,
-    StackingVersionInfo,
     TestStackingRules,
     UpdateProject,
     UpdateProjectEnvironment,

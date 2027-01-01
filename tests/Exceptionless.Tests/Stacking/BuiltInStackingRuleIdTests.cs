@@ -97,64 +97,8 @@ public sealed class BuiltInStackingRuleIdTests : TestWithLoggingBase
         Assert.Contains(errors, e => e.Contains(expectedError, StringComparison.Ordinal));
     }
 
-    [Theory]
-    [InlineData("# overrides dotnet/efcore:library-save-changes@1a2b3c4d", "dotnet/efcore:library-save-changes@1a2b3c4d")]
-    [InlineData("# overrides dotnet/efcore:1a2b3c4d", "dotnet/efcore:1a2b3c4d")]
-    [InlineData("#overrides   dotnet/efcore:1a2b3c4d  ", "dotnet/efcore:1a2b3c4d")]
-    [InlineData("# Overrides dotnet/efcore", "dotnet/efcore")]
-    [InlineData("# overrides the retry rules for our client", null)]
-    [InlineData("# overrides", null)]
-    [InlineData("# overridesdotnet/efcore", null)]
-    [InlineData("# Keep EF Core frames out of the signature", null)]
-    public void TryParseOverrides_CommentLine_ReadsOnlyTheDirective(string line, string? expectedId)
-    {
-        // Arrange is provided by the theory data.
-
-        // Act
-        bool parsed = StackingRuleParser.TryParseOverrides(line, out string? id);
-
-        // Assert
-        Assert.Equal(expectedId is not null, parsed);
-        Assert.Equal(expectedId, id);
-    }
-
     [Fact]
-    public void ParseProjectRules_OverridesDirective_LinksOnlyTheNextRule()
-    {
-        // Arrange
-        const string Text = "# Our EF Core rule\n# overrides dotnet/efcore:unwrap@1a2b3c4d\nnamespace:Microsoft.EntityFrameworkCore -> library\nnamespace:Acme -> app\n\nnamespace:Polly -> library";
-
-        // Act
-        var rules = ProjectStackingRules.Parse(Text, out var errors);
-
-        // Assert
-        Assert.Empty(errors);
-        Assert.Equal(3, rules.Rules.Count);
-        Assert.Equal("dotnet/efcore:unwrap@1a2b3c4d", rules.Rules[0].Overrides);
-        Assert.Equal("Our EF Core rule", rules.Rules[0].Comment);
-        Assert.Null(rules.Rules[1].Overrides);
-        Assert.Null(rules.Rules[2].Overrides);
-        Assert.Equal(["dotnet/efcore:unwrap@1a2b3c4d"], rules.Overrides);
-    }
-
-    [Theory]
-    [InlineData("# overrides dotnet/polly:retry\n\nnamespace:Polly -> library", "Line 1: put '# overrides dotnet/polly:retry' right above the rule")]
-    [InlineData("namespace:Polly -> library\n# overrides dotnet/polly:retry", "Line 2: put '# overrides dotnet/polly:retry' right above the rule")]
-    [InlineData("# overrides dotnet/polly:retry\n# overrides dotnet/polly:wait\nnamespace:Polly -> library", "Line 2: a rule can override only one built-in rule")]
-    [InlineData("# overrides dotnet/polly:retry@1a2b3c4d\nnamespace:Polly -> library\n# overrides dotnet/polly:retry\nnamespace:Acme.Polly -> library", "Line 4: 'dotnet/polly:retry' is already overridden on line 2")]
-    public void ParseProjectRules_MisplacedOverrides_ReportsTheLine(string text, string expectedError)
-    {
-        // Arrange is provided by the theory data.
-
-        // Act
-        ProjectStackingRules.Parse(text, out var errors);
-
-        // Assert
-        Assert.Contains(errors, e => e.StartsWith(expectedError, StringComparison.Ordinal));
-    }
-
-    [Fact]
-    public void ParseBuiltIn_ChangedText_KeepsTheIdAndChangesTheRevision()
+    public void ParseBuiltIn_ChangedText_KeepsTheId()
     {
         // Arrange
         var errors = new List<string>();
@@ -168,9 +112,7 @@ public sealed class BuiltInStackingRuleIdTests : TestWithLoggingBase
         var rule = Assert.Single(before.Rules);
         Assert.Equal("dotnet/acme:unwrap-retry", rule.Id);
         Assert.Equal("Acme's retry wrapper.", rule.Comment);
-        Assert.Equal(StackingRuleParser.Hash(rule.Text), rule.Revision);
         Assert.Equal(rule.Id, after.Rules.Single().Id);
-        Assert.NotEqual(rule.Revision, after.Rules.Single().Revision);
     }
 
     [Theory]
@@ -223,7 +165,7 @@ public sealed class BuiltInStackingRuleIdTests : TestWithLoggingBase
     }
 
     [Fact]
-    public void BuiltInRules_EveryRule_HasANameAndRevision()
+    public void BuiltInRules_EveryRule_HasAName()
     {
         // Arrange
         var ruleSets = BuiltInStackingRules.All;
@@ -237,61 +179,24 @@ public sealed class BuiltInStackingRuleIdTests : TestWithLoggingBase
         {
             Assert.StartsWith(r.Set.Id + ":", r.Rule.Id, StringComparison.Ordinal);
             Assert.True(StackingRuleParser.IsValidName(r.Rule.Id[(r.Set.Id.Length + 1)..]), r.Rule.Id);
-            Assert.Equal(StackingRuleParser.Hash(r.Rule.Text), r.Rule.Revision);
         });
     }
 
     [Fact]
-    public void GetSignature_ReferenceWithAnOldRevision_StillTurnsTheRuleOffOrOverridesIt()
-    {
-        // Arrange
-        string reference = GetEfCoreUnwrapRule().Id + "@00000000";
-        var overrides = ProjectStackingRules.Parse($"# overrides {reference}\ntype:Acme.NotARealException -> unwrap", out _);
-
-        // Act
-        var turnedOff = _engine.GetSignature(CreateEfCoreError(), new StackingOptions { Platform = DotNetPlatform.PlatformName, DisabledRules = [reference] });
-        var overridden = _engine.GetSignature(CreateEfCoreError(), new StackingOptions { Platform = DotNetPlatform.PlatformName, ProjectRules = overrides });
-
-        // Assert
-        Assert.Equal("Microsoft.EntityFrameworkCore.DbUpdateException", turnedOff!.SignatureData.Single(d => String.Equals(d.Key, "ExceptionType", StringComparison.Ordinal)).Value);
-        Assert.Equal("Microsoft.EntityFrameworkCore.DbUpdateException", overridden!.SignatureData.Single(d => String.Equals(d.Key, "ExceptionType", StringComparison.Ordinal)).Value);
-        Assert.True(_engine.IsKnownBuiltInRuleId(reference));
-        Assert.Equal(GetEfCoreUnwrapRule().Id, _engine.ResolveBuiltInRuleId(reference));
-    }
-
-    [Fact]
-    public void GetSignature_OverriddenBuiltInRule_NoLongerApplies()
-    {
-        // Arrange
-        string unwrapRule = GetEfCoreUnwrapRule().Id;
-        var error = CreateEfCoreError();
-        var rules = ProjectStackingRules.Parse($"# overrides {unwrapRule}\ntype:Acme.NotARealException -> unwrap", out _);
-
-        // Act
-        var result = _engine.GetSignature(error, new StackingOptions { Platform = DotNetPlatform.PlatformName, ProjectRules = rules });
-
-        // Assert
-        Assert.Equal("Microsoft.EntityFrameworkCore.DbUpdateException", result!.SignatureData.Single(d => String.Equals(d.Key, "ExceptionType", StringComparison.Ordinal)).Value);
-    }
-
-    [Fact]
-    public void GetSignature_IdSavedBeforeTheRuleChanged_StillTurnsItOffOrOverridesIt()
+    public void GetSignature_IdSavedBeforeTheRuleWasRenamed_StillTurnsItOff()
     {
         // Arrange
         string unwrapRule = GetEfCoreUnwrapRule().Id;
         const string OldId = "dotnet/efcore:old-unwrap-name";
         var engine = new StackingEngine(Serializer, StackingEngine.DiscoverPlatforms(), BuiltInStackingRules.All, new Dictionary<string, string?> { [OldId] = unwrapRule });
-        var overrides = ProjectStackingRules.Parse($"# overrides {OldId}\ntype:Acme.NotARealException -> unwrap", out _);
 
         // Act
         var enabled = engine.GetSignature(CreateEfCoreError(engine), new StackingOptions { Platform = DotNetPlatform.PlatformName });
         var turnedOff = engine.GetSignature(CreateEfCoreError(engine), new StackingOptions { Platform = DotNetPlatform.PlatformName, DisabledRules = [OldId] });
-        var overridden = engine.GetSignature(CreateEfCoreError(engine), new StackingOptions { Platform = DotNetPlatform.PlatformName, ProjectRules = overrides });
 
         // Assert
         Assert.Equal("Microsoft.Data.SqlClient.SqlException", enabled!.SignatureData.Single(d => String.Equals(d.Key, "ExceptionType", StringComparison.Ordinal)).Value);
         Assert.Equal("Microsoft.EntityFrameworkCore.DbUpdateException", turnedOff!.SignatureData.Single(d => String.Equals(d.Key, "ExceptionType", StringComparison.Ordinal)).Value);
-        Assert.Equal("Microsoft.EntityFrameworkCore.DbUpdateException", overridden!.SignatureData.Single(d => String.Equals(d.Key, "ExceptionType", StringComparison.Ordinal)).Value);
         Assert.True(engine.IsKnownBuiltInRuleId(OldId));
         Assert.NotEqual(OldId, engine.ResolveBuiltInRuleId(OldId));
         Assert.Equal(unwrapRule, engine.ResolveBuiltInRuleId(OldId));

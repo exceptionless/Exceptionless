@@ -21,6 +21,7 @@ public static class ApiEndpoints
         app.MapProjectEndpoints();
         app.MapOrganizationEndpoints();
         app.MapStackEndpoints();
+        app.MapStackGroupingEndpoints();
         app.MapAdminEndpoints();
         app.MapOAuthApplicationEndpoints();
         app.MapOAuthEndpoints();

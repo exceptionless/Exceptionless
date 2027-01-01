@@ -302,35 +302,6 @@ public sealed partial class ProjectEndpointTests
     }
 
     [Fact]
-    public async Task ChangeStackingSettingsAsync_WithOverridesDirective_SavesKnownBuiltInIdsAndRejectsUnknownOnes()
-    {
-        // Arrange
-        string ruleId = _stackingEngine.RuleSets.Single(s => String.Equals(s.Id, "dotnet/efcore", StringComparison.Ordinal)).Rules[0].Id;
-        string rules = $"# overrides {ruleId}\nnamespace:Microsoft.EntityFrameworkCore -> library";
-
-        // Act
-        var saved = await SendRequestAsAsync<ProjectStackingSettings>(r => r
-            .AsTestOrganizationUser()
-            .Put()
-            .AppendPaths("projects", SampleDataService.TEST_PROJECT_ID, StackingPath)
-            .Content(new UpdateProjectStackingSettings { Rules = rules })
-            .StatusCodeShouldBeOk()
-        );
-        var problem = await SendRequestAsAsync<ValidationProblemDetails>(r => r
-            .AsTestOrganizationUser()
-            .Put()
-            .AppendPaths("projects", SampleDataService.TEST_PROJECT_ID, StackingPath)
-            .Content(new UpdateProjectStackingSettings { Rules = "namespace:Acme -> app\n# overrides dotnet/nope:00000000\nnamespace:Polly -> library" })
-            .StatusCodeShouldBeUnprocessableEntity()
-        );
-
-        // Assert
-        Assert.Equal(rules, saved?.Rules);
-        Assert.NotNull(problem);
-        Assert.Contains("Line 3: 'dotnet/nope:00000000' isn't a built-in stacking rule.", problem.Errors["rules"]);
-    }
-
-    [Fact]
     public async Task GetStackingSettingsAsync_RecentErrors_ListsTheirPlatformsMostCommonFirst()
     {
         // Arrange
@@ -364,6 +335,5 @@ public sealed partial class ProjectEndpointTests
         // Assert
         Assert.NotNull(settings);
         Assert.Equal(["dotnet", "python"], settings.Platforms);
-        Assert.Equal(BuiltInStackingRules.Renamed.Count, settings.RenamedRules.Count);
     }
 }

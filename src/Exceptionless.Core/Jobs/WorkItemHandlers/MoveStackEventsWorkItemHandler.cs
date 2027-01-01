@@ -1,4 +1,5 @@
 using Exceptionless.Core.Extensions;
+using Exceptionless.Core.Messaging.Models;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Models.WorkItems;
 using Exceptionless.Core.Repositories;
@@ -6,7 +7,9 @@ using Exceptionless.Core.Repositories.Queries;
 using Foundatio.Caching;
 using Foundatio.Jobs;
 using Foundatio.Lock;
+using Foundatio.Messaging;
 using Foundatio.Repositories;
+using Foundatio.Repositories.Models;
 using Microsoft.Extensions.Logging;
 
 namespace Exceptionless.Core.Jobs.WorkItemHandlers;
@@ -20,13 +23,15 @@ public sealed class MoveStackEventsWorkItemHandler : WorkItemHandlerBase
     private readonly IStackRepository _stackRepository;
     private readonly IEventRepository _eventRepository;
     private readonly ICacheClient _cache;
+    private readonly IMessagePublisher _publisher;
     private readonly ILockProvider _lockProvider;
 
-    public MoveStackEventsWorkItemHandler(IStackRepository stackRepository, IEventRepository eventRepository, ICacheClient cache, ILockProvider lockProvider, ILoggerFactory loggerFactory) : base(loggerFactory)
+    public MoveStackEventsWorkItemHandler(IStackRepository stackRepository, IEventRepository eventRepository, ICacheClient cache, IMessagePublisher publisher, ILockProvider lockProvider, ILoggerFactory loggerFactory) : base(loggerFactory)
     {
         _stackRepository = stackRepository;
         _eventRepository = eventRepository;
         _cache = cache;
+        _publisher = publisher;
         _lockProvider = lockProvider;
     }
 
@@ -63,6 +68,12 @@ public sealed class MoveStackEventsWorkItemHandler : WorkItemHandlerBase
         }
 
         await _cache.RemoveByPrefixAsync(EventStackFilterQueryBuilder.GetScopedCachePrefix(wi.OrganizationId, wi.ProjectId));
+        await _publisher.PublishAsync(new EntityChanged
+        {
+            ChangeType = ChangeType.Saved,
+            Type = nameof(Stack),
+            Data = { { ExtendedEntityChanged.KnownKeys.OrganizationId, wi.OrganizationId }, { ExtendedEntityChanged.KnownKeys.ProjectId, wi.ProjectId } }
+        });
         Log.LogInformation("Moved {EventCount} events of stack {StackId}: target={TargetStackId}", moved, wi.StackId, wi.TargetStackId);
     }
 

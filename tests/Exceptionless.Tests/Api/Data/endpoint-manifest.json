@@ -1502,6 +1502,20 @@
   },
   {
     "method": "GET",
+    "route": "/api/v2/organizations/{organizationId:objectid}/duplicate-stacks",
+    "displayName": "HTTP: GET api/v2/organizations/{organizationId:objectid}/duplicate-stacks",
+    "tags": [
+      "Stack"
+    ],
+    "allowAnonymous": false,
+    "authorizationPolicies": [
+      "StacksReadPolicy"
+    ],
+    "authorizationRoles": [],
+    "authenticationSchemes": []
+  },
+  {
+    "method": "GET",
     "route": "/api/v2/organizations/{organizationId:objectid}/events",
     "displayName": "HTTP: GET api/v2/organizations/{organizationId:objectid}/events",
     "tags": [
@@ -2132,20 +2146,6 @@
     "authenticationSchemes": []
   },
   {
-    "method": "GET",
-    "route": "/api/v2/projects/{id:objectid}/stacking/preview",
-    "displayName": "HTTP: GET api/v2/projects/{id:objectid}/stacking/preview",
-    "tags": [
-      "Project"
-    ],
-    "allowAnonymous": false,
-    "authorizationPolicies": [
-      "UserPolicy"
-    ],
-    "authorizationRoles": [],
-    "authenticationSchemes": []
-  },
-  {
     "method": "POST",
     "route": "/api/v2/projects/{id:objectid}/stacking/test",
     "displayName": "HTTP: POST api/v2/projects/{id:objectid}/stacking/test",
@@ -2681,6 +2681,48 @@
     "authenticationSchemes": []
   },
   {
+    "method": "GET",
+    "route": "/api/v2/stacks/{id:objectid}/grouping",
+    "displayName": "HTTP: GET api/v2/stacks/{id:objectid}/grouping",
+    "tags": [
+      "Stack"
+    ],
+    "allowAnonymous": false,
+    "authorizationPolicies": [
+      "StacksReadPolicy"
+    ],
+    "authorizationRoles": [],
+    "authenticationSchemes": []
+  },
+  {
+    "method": "POST",
+    "route": "/api/v2/stacks/{id:objectid}/merge",
+    "displayName": "HTTP: POST api/v2/stacks/{id:objectid}/merge",
+    "tags": [
+      "Stack"
+    ],
+    "allowAnonymous": false,
+    "authorizationPolicies": [
+      "StacksWritePolicy"
+    ],
+    "authorizationRoles": [],
+    "authenticationSchemes": []
+  },
+  {
+    "method": "POST",
+    "route": "/api/v2/stacks/{id:objectid}/not-duplicates",
+    "displayName": "HTTP: POST api/v2/stacks/{id:objectid}/not-duplicates",
+    "tags": [
+      "Stack"
+    ],
+    "allowAnonymous": false,
+    "authorizationPolicies": [
+      "StacksWritePolicy"
+    ],
+    "authorizationRoles": [],
+    "authenticationSchemes": []
+  },
+  {
     "method": "POST",
     "route": "/api/v2/stacks/{id:objectid}/promote",
     "displayName": "HTTP: POST api/v2/stacks/{id:objectid}/promote",
@@ -2698,6 +2740,20 @@
     "method": "POST",
     "route": "/api/v2/stacks/{id:objectid}/remove-link",
     "displayName": "HTTP: POST api/v2/stacks/{id:objectid}/remove-link",
+    "tags": [
+      "Stack"
+    ],
+    "allowAnonymous": false,
+    "authorizationPolicies": [
+      "StacksWritePolicy"
+    ],
+    "authorizationRoles": [],
+    "authenticationSchemes": []
+  },
+  {
+    "method": "POST",
+    "route": "/api/v2/stacks/{id:objectid}/separate",
+    "displayName": "HTTP: POST api/v2/stacks/{id:objectid}/separate",
     "tags": [
       "Stack"
     ],

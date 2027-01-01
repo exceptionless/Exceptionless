@@ -16,7 +16,6 @@
         deleteProjectData,
         getProjectConfig,
         getProjectQuery,
-        getProjectStackingQuery,
         postProjectConfig,
         postProjectData,
         updateProject
@@ -41,16 +40,6 @@
             }
         }
     });
-
-    // Platform-aware stacking (version 2) uses stacking rules instead of Common Methods, and reads User Namespaces after the built-in rules.
-    const stackingQuery = getProjectStackingQuery({
-        route: {
-            get id() {
-                return projectId;
-            }
-        }
-    });
-    const usesLegacyStacking = $derived(stackingQuery.data !== undefined && stackingQuery.data.version < 2);
 
     const projectConfigQuery = getProjectConfig({
         route: {
@@ -264,41 +253,28 @@
     </section>
 
     <section class="space-y-2" id="error-stacking">
-        <H4>Error Stacking</H4>
+        <H4>Stacking</H4>
         <div class="space-y-4">
             <!-- Unsaved rules belong to one project, so switching projects starts over. -->
             {#key projectId}
                 <ProjectStackingSettings {projectId} />
             {/key}
 
-            {#if stackingQuery.data || stackingQuery.isError}
-                <div class="space-y-2">
-                    <Large>User Namespaces</Large>
-                    {#if usesLegacyStacking}
-                        <Muted>
-                            A comma delimited list of the namespace names that your applications code belongs to. If this value is set, only methods inside of
-                            these namespaces will be considered as stacking targets.
-                        </Muted>
-                    {:else}
-                        <Muted>
-                            A comma delimited list of the namespaces your application's code is in, such as Contoso. When set, frames whose namespace starts
-                            with one of these are your code and frames in any other namespace are library code. Built-in rules and your stacking rules still
-                            apply first.
-                        </Muted>
-                    {/if}
-                    <Input type="text" placeholder="Example: Contoso" bind:value={userNamespaces} onchange={debouncedSaveUserNamespaces} />
-                </div>
-            {/if}
+            <div class="space-y-2">
+                <Large>User Namespaces</Large>
+                <Muted>
+                    The namespaces your application's code is in, separated by commas. Errors are then grouped by where they happened in these namespaces. Leave
+                    it empty to let Exceptionless tell your code from library code.
+                </Muted>
+                <Input type="text" placeholder="Example: Contoso" bind:value={userNamespaces} onchange={debouncedSaveUserNamespaces} />
+            </div>
 
-            {#if usesLegacyStacking}
+            <!-- A setting from before stacking rules, which say the same and more. It still applies where it's set. -->
+            {#if savedCommonMethods || commonMethods}
                 <div class="space-y-2">
                     <Large>Common Methods</Large>
-                    <Muted>
-                        A comma delimited list of common method names that should not be used as stacking targets. This is useful when your code contains shared
-                        utility methods that throw a lot of errors.
-                    </Muted>
+                    <Muted>Methods to skip when finding where an error happened, separated by commas. A stacking rule can do the same.</Muted>
                     <Input type="text" placeholder="Example: Assert, Writeline" bind:value={commonMethods} onchange={debouncedSaveCommonMethods} />
-                    <Muted>Upgrading to Platform-aware stacking turns Common Methods into stacking rules. User Namespaces keeps applying.</Muted>
                 </div>
             {/if}
 

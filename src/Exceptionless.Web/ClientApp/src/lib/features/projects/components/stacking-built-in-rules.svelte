@@ -11,25 +11,19 @@
     import { cn } from '#lib/utils.ts';
 
     interface Props {
-        /** Current ids of the turned off or overridden rules that changed since the project saved them. */
-        changed: ReadonlySet<string>;
-        /** Current ids of the rule sets and rules that are turned off. */
+        /** The ids of the rule sets and rules that are turned off. */
         disabled: ReadonlySet<string>;
         /** How many tested errors each rule matched, after a test. */
         hits?: ReadonlyMap<string, number>;
         /** Copies the rule into the project's rules to edit. The built-in rule keeps applying. */
         onadd: (rule: StackingRuleInfo, ruleSet: StackingRuleSetInfo) => void;
-        /** Copies the rule into the project's rules and turns the built-in rule off. */
-        onreplace: (rule: StackingRuleInfo, ruleSet: StackingRuleSetInfo) => void;
         ontoggle: (id: string, enabled: boolean) => void;
-        /** Current ids of the rules the project's own rules override. */
-        overridden: ReadonlySet<string>;
         /** The platforms of the project's recent errors, most common first. Their rules are listed first. */
         platforms: readonly string[];
         ruleSets: StackingRuleSetInfo[];
     }
 
-    let { changed, disabled, hits, onadd, onreplace, ontoggle, overridden, platforms, ruleSets }: Props = $props();
+    let { disabled, hits, onadd, ontoggle, platforms, ruleSets }: Props = $props();
 
     let openPlatforms = $state<Record<string, boolean>>({});
     let openSets = $state<Record<string, boolean>>({});
@@ -54,8 +48,8 @@
     const others = $derived(used.length > 0 ? groups.filter((group) => !platforms.includes(group.platform)) : []);
     const shown = $derived(used.length > 0 ? used : groups);
 
-    function countChanged(sets: StackingRuleSetInfo[]) {
-        return sets.filter((set) => disabled.has(set.id) || set.rules.some((rule) => disabled.has(rule.id) || overridden.has(rule.id))).length;
+    function countOff(sets: StackingRuleSetInfo[]) {
+        return sets.reduce((total, set) => total + (disabled.has(set.id) ? 1 : set.rules.filter((rule) => disabled.has(rule.id)).length), 0);
     }
 
     function setHits(ruleSet: StackingRuleSetInfo) {
@@ -70,7 +64,7 @@
 {/snippet}
 
 {#snippet platformGroup(group: { platform: string; sets: StackingRuleSetInfo[]; title: string })}
-    {@const off = countChanged(group.sets)}
+    {@const off = countOff(group.sets)}
     <Collapsible.Root bind:open={() => openPlatforms[group.platform] ?? false, (open) => (openPlatforms[group.platform] = open)} class="rounded-md border">
         <Collapsible.Trigger
             class="hover:bg-muted/50 focus-visible:ring-ring/50 flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm font-medium outline-none focus-visible:ring-3"
@@ -78,7 +72,7 @@
             <ChevronDown aria-hidden="true" class={cn('size-4 shrink-0 transition-transform', openPlatforms[group.platform] && 'rotate-180')} />
             <span class="flex-1">{group.title}</span>
             <span class="text-muted-foreground font-normal">
-                {group.sets.length === 1 ? '1 rule set' : `${group.sets.length} rule sets`}{off > 0 ? `, ${off} customized` : ''}
+                {group.sets.length === 1 ? '1 rule set' : `${group.sets.length} rule sets`}{off > 0 ? `, ${off} turned off` : ''}
             </span>
         </Collapsible.Trigger>
         <Collapsible.Content>
@@ -104,9 +98,6 @@
             <div class="min-w-0 flex-1 space-y-1">
                 <div class="flex flex-wrap items-center gap-2">
                     <span class="text-sm font-medium">{ruleSet.title}</span>
-                    {#if changed.has(ruleSet.id)}
-                        <Badge variant="outline">Changed</Badge>
-                    {/if}
                     {@render hitCount(setHits(ruleSet))}
                 </div>
                 {#if ruleSet.description}
@@ -122,13 +113,12 @@
                     <Collapsible.Content>
                         <ul class="mt-2 space-y-2">
                             {#each ruleSet.rules as rule (rule.id)}
-                                {@const isOverridden = overridden.has(rule.id)}
                                 <li class="flex flex-wrap items-start gap-2">
                                     <Switch
                                         aria-label={`Use rule: ${rule.text}`}
-                                        checked={setEnabled && !isOverridden && !disabled.has(rule.id)}
+                                        checked={setEnabled && !disabled.has(rule.id)}
                                         class="mt-0.5"
-                                        disabled={!setEnabled || isOverridden}
+                                        disabled={!setEnabled}
                                         onCheckedChange={(checked) => ontoggle(rule.id, checked)}
                                         size="sm"
                                     />
@@ -138,34 +128,16 @@
                                             <Muted class="text-xs">{rule.comment}</Muted>
                                         {/if}
                                     </div>
-                                    {#if changed.has(rule.id)}
-                                        <Badge class="shrink-0" variant="outline">Changed</Badge>
-                                    {/if}
                                     {@render hitCount(hits?.get(rule.id) ?? 0)}
-                                    {#if isOverridden}
-                                        <Badge class="shrink-0" variant="secondary">Replaced</Badge>
-                                    {:else}
-                                        <div class="ml-auto flex shrink-0 items-center gap-1">
-                                            <Button
-                                                aria-label={`Add a rule like this: ${rule.text}`}
-                                                class="h-6 px-2 text-xs"
-                                                onclick={() => onadd(rule, ruleSet)}
-                                                size="sm"
-                                                variant="ghost"
-                                            >
-                                                Add a rule like this
-                                            </Button>
-                                            <Button
-                                                aria-label={`Replace rule: ${rule.text}`}
-                                                class="text-muted-foreground h-6 px-2 text-xs"
-                                                onclick={() => onreplace(rule, ruleSet)}
-                                                size="sm"
-                                                variant="ghost"
-                                            >
-                                                Replace
-                                            </Button>
-                                        </div>
-                                    {/if}
+                                    <Button
+                                        aria-label={`Add a rule like this: ${rule.text}`}
+                                        class="ml-auto h-6 shrink-0 px-2 text-xs"
+                                        onclick={() => onadd(rule, ruleSet)}
+                                        size="sm"
+                                        variant="ghost"
+                                    >
+                                        Add a rule like this
+                                    </Button>
                                 </li>
                             {/each}
                         </ul>

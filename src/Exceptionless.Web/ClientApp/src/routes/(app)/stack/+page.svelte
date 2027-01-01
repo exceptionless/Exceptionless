@@ -9,7 +9,7 @@
     import { onDestroy, untrack } from 'svelte';
     import { debounce } from 'throttle-debounce';
 
-    import type { EventSummaryModel, SummaryTemplateKeys } from '#features/events/components/summary/index.ts';
+    import type { EventSummaryModel, StackSummaryModel, SummaryTemplateKeys } from '#features/events/components/summary/index.ts';
 
     import * as DataTable from '#comp/data-table/index.ts';
     import * as FacetedFilter from '#comp/faceted-filter/index.ts';
@@ -72,6 +72,7 @@
     import { createPageSizePreference, getSharedTableOptions, removeTableData, removeTableSelection } from '#features/shared/table.svelte.ts';
     import { fillDateSeries } from '#features/shared/utils/charts.ts';
     import { parseDateMathRange, toDateMathRange } from '#features/shared/utils/datemath.ts';
+    import DuplicateStacksButton from '#features/stacks/components/duplicate-stacks-button.svelte';
     import StackDetailSheet from '#features/stacks/components/stack-detail-sheet.svelte';
     import TableStacksBulkActionsDropdownMenu from '#features/stacks/components/stacks-bulk-actions-dropdown-menu.svelte';
     import { StackStatus } from '#features/stacks/models.ts';
@@ -108,6 +109,15 @@
         return resolve('/(app)/stack/[stackId=objectid]', {
             stackId: row.id
         });
+    }
+
+    function toRelatedStack(row: EventSummaryModel<SummaryTemplateKeys>) {
+        // In stack mode, which this page uses, the rows are stacks.
+        const stack = row as unknown as StackSummaryModel<SummaryTemplateKeys>;
+        return {
+            ...stack,
+            total_occurrences: stack.total
+        };
     }
 
     const DEFAULT_TIME_RANGE = '[now-7d TO now]';
@@ -453,6 +463,7 @@
     }
 
     let filters = $state(getCurrentFilters());
+    const duplicateProjectIds = $derived(filters.find((filter): filter is ProjectFilter => filter.type === 'project')?.value ?? []);
     let isInternalFilterUpdate = false;
     let keepSelectionOnInternalFilterUpdate = false;
     watch(
@@ -1052,6 +1063,7 @@
                     wrappedColumnIds={savedViewsState.wrappedColumnIds}
                 />
             {/if}
+            <DuplicateStacksButton organizationId={organization.current} projectIds={duplicateProjectIds} />
             <RefreshButton onRefresh={handleRefresh} isRefreshing={eventsQuery.isFetching} size="icon-lg" title="Refresh results" />
         </div>
     </div>
@@ -1100,7 +1112,12 @@
             >
                 {#snippet footerChildren()}
                     <div class="flex min-w-0 flex-1 items-center gap-3">
-                        <TableStacksBulkActionsDropdownMenu allMatching={allMatchingTarget} onAllMatchingStarted={() => allMatching.clear()} {table} />
+                        <TableStacksBulkActionsDropdownMenu
+                            allMatching={allMatchingTarget}
+                            getStack={toRelatedStack}
+                            onAllMatchingStarted={() => allMatching.clear()}
+                            {table}
+                        />
                         <DataTable.BulkSelection
                             allMatchingCount={allMatching.active?.count}
                             {isPageSelected}

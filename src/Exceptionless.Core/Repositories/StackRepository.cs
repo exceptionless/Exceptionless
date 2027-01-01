@@ -328,6 +328,35 @@ ctx._source.is_regression_notification_pending = params.notificationPending;";
         return true;
     }
 
+    public async Task<Stack?> GetByIdOrMergeTargetAsync(string id, bool useCache = true)
+    {
+        var stack = await GetByIdAsync(id, o => o.Cache(useCache));
+        if (stack is not null)
+            return stack;
+
+        var merged = await GetByIdAsync(id, o => o.Cache(false).IncludeSoftDeletes());
+        return merged?.MergedIntoStackId is null ? null : await GetByIdAsync(merged.MergedIntoStackId, o => o.Cache(useCache));
+    }
+
+    public async Task<IReadOnlyCollection<Stack>> GetRecentForComparisonAsync(string organizationId, string? projectId, string? type, DateTime sinceUtc, int limit)
+    {
+        var query = new RepositoryQuery<Stack>()
+            .Organization(organizationId)
+            .DateRange(sinceUtc, null, (Stack s) => s.LastOccurrence)
+            .SortDescending(s => s.LastOccurrence)
+            .Include(s => s.Id, s => s.OrganizationId, s => s.ProjectId, s => s.Type, s => s.Status, s => s.Title, s => s.SignatureInfo, s => s.NotDuplicateStackIds!)
+            .Include(s => s.TotalOccurrences, s => s.FirstOccurrence, s => s.LastOccurrence);
+
+        if (projectId is not null)
+            query.Project(projectId);
+
+        if (type is not null)
+            query.FieldEquals(s => s.Type, type);
+
+        var results = await FindAsync(_ => query, o => o.PageLimit(limit));
+        return results.Documents;
+    }
+
     public async Task<IReadOnlyCollection<Stack>> GetMergedStacksAsync(string projectId, IReadOnlyCollection<string> stackIds)
     {
         if (stackIds.Count == 0)
@@ -412,8 +441,11 @@ if (params.firstOccurrenceUtc != null) ctx._source.first_occurrence = params.fir
 if (params.lastOccurrenceUtc != null) ctx._source.last_occurrence = params.lastOccurrenceUtc;
 ctx._source.updated_utc = params.updatedUtc;";
 
-        // The merged stack comes back first, so at no point does an event find neither stack.
-        await PatchStacksAsync([merged], _ => true, _ => new PartialPatch(new { is_deleted = false, merged_into_stack_id = (string?)null, merged_utc = (DateTime?)null, updated_utc = utcNow }));
+        // The merged stack comes back first, so at no point does an event find neither stack. A partial patch leaves out nulls.
+        await PatchStacksAsync([merged], _ => true, _ => new ScriptPatch("ctx._source.is_deleted = false; ctx._source.remove('merged_into_stack_id'); ctx._source.remove('merged_utc'); ctx._source.updated_utc = params.updatedUtc;")
+        {
+            Params = new Dictionary<string, object>(1) { { "updatedUtc", utcNow } }
+        });
         await PatchStacksAsync(mergedBefore, _ => true, _ => new PartialPatch(new { merged_into_stack_id = merged.Id, updated_utc = utcNow }));
         await PatchAsync(target.Id, new ScriptPatch(script.TrimScript())
         {
@@ -476,8 +508,7 @@ if (ctx._source.status == params.status &&
     ctx._source.fixed_in_version == params.fixedInVersion &&
     ctx._source.date_fixed == params.dateFixed &&
     ctx._source.is_new_notification_pending == params.isNewNotificationPending &&
-    ctx._source.is_regression_notification_pending == params.isRegressionNotificationPending &&
-    ctx._source.previous_stack_id == params.previousStackId) {
+    ctx._source.is_regression_notification_pending == params.isRegressionNotificationPending) {
     ctx.op = 'noop';
     return;
 }
@@ -486,22 +517,20 @@ ctx._source.snooze_until_utc = params.snoozeUntilUtc;
 ctx._source.fixed_in_version = params.fixedInVersion;
 ctx._source.date_fixed = params.dateFixed;
 ctx._source.is_new_notification_pending = params.isNewNotificationPending;
-ctx._source.is_regression_notification_pending = params.isRegressionNotificationPending;
-ctx._source.previous_stack_id = params.previousStackId;";
+ctx._source.is_regression_notification_pending = params.isRegressionNotificationPending;";
 
         return PatchStacksAsync(stacks,
-            stack => (stack.Status, stack.SnoozeUntilUtc, stack.FixedInVersion, stack.DateFixed, stack.IsNewNotificationPending, stack.IsRegressionNotificationPending, stack.PreviousStackId),
+            stack => (stack.Status, stack.SnoozeUntilUtc, stack.FixedInVersion, stack.DateFixed, stack.IsNewNotificationPending, stack.IsRegressionNotificationPending),
             stack => new ScriptPatch(script.TrimScript())
             {
-                Params = new Dictionary<string, object>(7)
+                Params = new Dictionary<string, object>(6)
                 {
                     { "status", stack.Status.ToString().ToLowerInvariant() },
                     { "snoozeUntilUtc", stack.SnoozeUntilUtc!},
                     { "fixedInVersion", stack.FixedInVersion! },
                     { "dateFixed", stack.DateFixed! },
                     { "isNewNotificationPending", stack.IsNewNotificationPending },
-                    { "isRegressionNotificationPending", stack.IsRegressionNotificationPending },
-                    { "previousStackId", stack.PreviousStackId! }
+                    { "isRegressionNotificationPending", stack.IsRegressionNotificationPending }
                 }
             });
     }

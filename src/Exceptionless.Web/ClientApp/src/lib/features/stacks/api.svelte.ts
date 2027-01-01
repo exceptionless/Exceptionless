@@ -7,7 +7,7 @@ import type { WorkInProgressResult } from '#shared/models/index.ts';
 
 import { accessToken } from '#features/auth/index.svelte.ts';
 
-import type { Stack, StackStatus } from './models';
+import type { DuplicateStackGroup, MergeStacksRequest, Stack, StackGrouping, StackStatus } from './models';
 
 export interface ProjectStackNotificationRefresher {
     cancel: () => void;
@@ -69,21 +69,29 @@ export async function invalidateStackQueries(queryClient: QueryClient, message: 
     }
 }
 
+export const STACK_GROUPING_QUERY_STALE_TIME_MS = 5 * 60 * 1000;
 export const STACK_LIST_QUERY_STALE_TIME_MS = 60 * 1000;
 export const STACK_NOTIFICATION_THROTTLE_MS = 5 * 1000;
 
 export const queryKeys = {
     deleteMarkCritical: (ids: string[] | undefined) => [...queryKeys.ids(ids), 'mark-not-critical'] as const,
     deleteStack: (ids: string[] | undefined) => [...queryKeys.ids(ids), 'delete'] as const,
+    duplicates: (organizationId: string | undefined) => [...queryKeys.groupings, 'duplicates', organizationId] as const,
+    // Not under the stack's own key: that one is invalidated by every event, and finding similar stacks is more work than reading one.
+    grouping: (id: string | undefined) => [...queryKeys.groupings, id] as const,
+    groupings: ['StackGrouping'] as const,
     id: (id: string | undefined) => [...queryKeys.type, id] as const,
     ids: (ids: string[] | undefined) => [...queryKeys.type, ...(ids ?? [])] as const,
     postAddLink: (id: string | undefined) => [...queryKeys.id(id), 'add-link'] as const,
     postChangeStatus: (ids: string[] | undefined) => [...queryKeys.ids(ids), 'change-status'] as const,
     postMarkCritical: (ids: string[] | undefined) => [...queryKeys.ids(ids), 'mark-critical'] as const,
     postMarkFixed: (ids: string[] | undefined) => [...queryKeys.ids(ids), 'mark-fixed'] as const,
+    postMarkNotDuplicates: () => [...queryKeys.groupings, 'not-duplicates'] as const,
     postMarkSnoozed: (ids: string[] | undefined) => [...queryKeys.ids(ids), 'mark-snoozed'] as const,
+    postMergeStacks: () => [...queryKeys.groupings, 'merge'] as const,
     postPromote: (ids: string[] | undefined) => [...queryKeys.ids(ids), 'promote'] as const,
     postRemoveLink: (id: string | undefined) => [...queryKeys.id(id), 'remove-link'] as const,
+    postSeparateStack: () => [...queryKeys.groupings, 'separate'] as const,
     project: (projectId: string | undefined, params?: GetProjectStacksParams) =>
         [
             ...queryKeys.projects(projectId),
@@ -98,6 +106,13 @@ export const queryKeys = {
 export interface DeleteStackRequest {
     route: {
         ids: string[] | undefined;
+    };
+}
+
+export interface GetDuplicateStacksRequest {
+    enabled?: () => boolean;
+    route: {
+        organizationId: string | undefined;
     };
 }
 
@@ -145,10 +160,19 @@ export interface PostMarkFixedRequest {
     };
 }
 
+export interface PostMarkNotDuplicatesParams {
+    id: string;
+    stackIds: string[];
+}
+
 export interface PostMarkSnoozedRequest {
     route: {
         ids: string[] | undefined;
     };
+}
+
+export interface PostMergeStacksParams extends MergeStacksRequest {
+    id: string;
 }
 
 export interface PostPromoteRequest {
@@ -161,6 +185,11 @@ export interface PostRemoveLinkRequest {
     route: {
         id: string | undefined;
     };
+}
+
+export interface PostSeparateStackParams {
+    id: string;
+    stackId: string;
 }
 
 export function deleteMarkCritical(request: PostMarkCriticalRequest) {
@@ -217,6 +246,20 @@ export function deleteStack(request: DeleteStackRequest) {
     }));
 }
 
+export function getDuplicateStacksQuery(request: GetDuplicateStacksRequest) {
+    return createQuery<DuplicateStackGroup[], ProblemDetails>(() => ({
+        enabled: () => !!accessToken.current && !!request.route.organizationId && (request.enabled?.() ?? true),
+        queryFn: async () => {
+            const client = useFetchClient();
+            const response = await client.getJSON<DuplicateStackGroup[]>(`organizations/${request.route.organizationId}/duplicate-stacks`);
+
+            return response.data!;
+        },
+        queryKey: queryKeys.duplicates(request.route.organizationId),
+        staleTime: STACK_GROUPING_QUERY_STALE_TIME_MS
+    }));
+}
+
 // Cacheable reads intentionally finish after their observer unmounts so navigation can reuse the result instead of aborting and restarting the request.
 export function getProjectStacksQuery(request: GetProjectStacksRequest) {
     const queryClient = useQueryClient();
@@ -239,6 +282,20 @@ export function getProjectStacksQuery(request: GetProjectStacksRequest) {
         },
         queryKey: queryKeys.project(request.route.projectId, request.params),
         staleTime: STACK_LIST_QUERY_STALE_TIME_MS
+    }));
+}
+
+export function getStackGroupingQuery(request: GetStackRequest) {
+    return createQuery<StackGrouping, ProblemDetails>(() => ({
+        enabled: () => !!accessToken.current && !!request.route.id,
+        queryFn: async () => {
+            const client = useFetchClient();
+            const response = await client.getJSON<StackGrouping>(`stacks/${request.route.id}/grouping`);
+
+            return response.data!;
+        },
+        queryKey: queryKeys.grouping(request.route.id),
+        staleTime: STACK_GROUPING_QUERY_STALE_TIME_MS
     }));
 }
 
@@ -365,6 +422,24 @@ export function postMarkFixed(request: PostMarkFixedRequest) {
     }));
 }
 
+export function postMarkNotDuplicates() {
+    const queryClient = useQueryClient();
+    return createMutation<void, ProblemDetails, PostMarkNotDuplicatesParams>(() => ({
+        enabled: () => !!accessToken.current,
+        mutationFn: async ({ id, stackIds }) => {
+            const client = useFetchClient();
+            await client.post(`stacks/${id}/not-duplicates`, {
+                stack_ids: stackIds
+            });
+        },
+        mutationKey: queryKeys.postMarkNotDuplicates(),
+        onSettled: () =>
+            queryClient.invalidateQueries({
+                queryKey: queryKeys.groupings
+            })
+    }));
+}
+
 export function postMarkSnoozed(request: PostMarkSnoozedRequest) {
     const queryClient = useQueryClient();
     return createMutation<void, ProblemDetails, Date>(() => ({
@@ -392,6 +467,21 @@ export function postMarkSnoozed(request: PostMarkSnoozedRequest) {
                 })
             );
         }
+    }));
+}
+
+export function postMergeStacks() {
+    const queryClient = useQueryClient();
+    return createMutation<Stack, ProblemDetails, PostMergeStacksParams>(() => ({
+        enabled: () => !!accessToken.current,
+        mutationFn: async ({ id, ...body }) => {
+            const client = useFetchClient();
+            const response = await client.postJSON<Stack>(`stacks/${id}/merge`, body);
+
+            return response.data!;
+        },
+        mutationKey: queryKeys.postMergeStacks(),
+        onSettled: () => invalidateStackGrouping(queryClient)
     }));
 }
 
@@ -449,6 +539,23 @@ export function postRemoveLink(request: PostRemoveLinkRequest) {
     }));
 }
 
+export function postSeparateStack() {
+    const queryClient = useQueryClient();
+    return createMutation<Stack, ProblemDetails, PostSeparateStackParams>(() => ({
+        enabled: () => !!accessToken.current,
+        mutationFn: async ({ id, stackId }) => {
+            const client = useFetchClient();
+            const response = await client.postJSON<Stack>(`stacks/${id}/separate`, {
+                stack_id: stackId
+            });
+
+            return response.data!;
+        },
+        mutationKey: queryKeys.postSeparateStack(),
+        onSettled: () => invalidateStackGrouping(queryClient)
+    }));
+}
+
 export async function prefetchStack(request: GetStackRequest) {
     if (!accessToken.current) {
         return;
@@ -464,6 +571,18 @@ export async function prefetchStack(request: GetStackRequest) {
         },
         queryKey: queryKeys.id(request.route.id)
     });
+}
+
+/** Merging and separating change which stacks exist, so every list and the stacks themselves are read again. */
+async function invalidateStackGrouping(queryClient: QueryClient): Promise<void> {
+    await Promise.all([
+        queryClient.invalidateQueries({
+            queryKey: queryKeys.groupings
+        }),
+        queryClient.invalidateQueries({
+            queryKey: queryKeys.type
+        })
+    ]);
 }
 
 function isProjectStacksQueryKey(queryKey: readonly unknown[]): boolean {

@@ -1,11 +1,17 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+const mergeStacks = vi.hoisted(() => vi.fn());
 const startBulk = vi.hoisted(() => vi.fn());
 const toast = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn() }));
 
 vi.mock('svelte-sonner', () => ({ toast }));
 vi.mock('#features/tasks/api.svelte.ts', () => ({ postBulkOperation: () => ({ mutateAsync: startBulk }) }));
+vi.mock('../api.svelte', () => ({
+    postMarkNotDuplicates: () => ({ isPending: false, mutateAsync: vi.fn() }),
+    postMergeStacks: () => ({ isPending: false, mutateAsync: mergeStacks }),
+    postSeparateStack: () => ({ isPending: false, mutateAsync: vi.fn() })
+}));
 vi.mock('#features/organizations/context.svelte.ts', () => ({ organization: { current: 'current-organization-id' } }));
 
 import { BulkOperationSelectionKind } from '#features/tasks/models.ts';
@@ -20,6 +26,18 @@ async function choose(item: string) {
     await fireEvent.click(screen.getByRole('menuitem', { name: item }));
 }
 
+function createStackRow(id: string, title: string, total: number, projectId = 'project-id') {
+    return {
+        first_occurrence: '2026-01-01T00:00:00Z',
+        id,
+        last_occurrence: '2026-01-02T00:00:00Z',
+        project_id: projectId,
+        status: 'open',
+        title,
+        total_occurrences: total
+    };
+}
+
 function renderMatching(onAllMatchingStarted = vi.fn()) {
     const resetRowSelection = vi.fn();
     const table = { getSelectedRowModel: () => ({ flatRows: [{ id: 'a' }] }), resetRowSelection } as never;
@@ -27,8 +45,17 @@ function renderMatching(onAllMatchingStarted = vi.fn()) {
     return { onAllMatchingStarted, resetRowSelection };
 }
 
+function renderStacks(rows: ReturnType<typeof createStackRow>[]) {
+    const resetRowSelection = vi.fn();
+    const table = { getSelectedRowModel: () => ({ flatRows: rows.map((original) => ({ id: original.id, original })) }), resetRowSelection } as never;
+    render(StacksBulkActionsDropdownMenu, { props: { getStack: (row: unknown) => row as never, table } });
+    return { resetRowSelection };
+}
+
 describe('StacksBulkActionsDropdownMenu', () => {
     beforeEach(() => {
+        mergeStacks.mockReset();
+        mergeStacks.mockResolvedValue({});
         startBulk.mockReset();
         startBulk.mockResolvedValue(undefined);
         toast.error.mockClear();
@@ -212,5 +239,54 @@ describe('StacksBulkActionsDropdownMenu', () => {
                 type: 'stacks.change-status'
             })
         );
+    });
+
+    it('merges the selected stacks into the one with the most events', async () => {
+        // Arrange
+        const { resetRowSelection } = renderStacks([createStackRow('small', 'Timeout in cart', 2), createStackRow('big', 'Checkout failed', 90)]);
+        await choose('Merge');
+
+        // Act
+        await fireEvent.click(screen.getByRole('button', { name: 'Merge 2 Stacks' }));
+
+        // Assert
+        await waitFor(() => expect(mergeStacks).toHaveBeenCalledExactlyOnceWith({ id: 'big', message_pattern: undefined, stack_ids: ['small'] }));
+        await waitFor(() => expect(resetRowSelection).toHaveBeenCalledOnce());
+        expect(startBulk).not.toHaveBeenCalled();
+    });
+
+    it('keeps the chosen stack and groups new messages like the merged ones', async () => {
+        // Arrange
+        renderStacks([createStackRow('first', 'User anna signed in from web', 9), createStackRow('second', 'User bob signed in from web', 3)]);
+        await choose('Merge');
+        await fireEvent.click(screen.getByRole('radio', { name: /User bob signed in/ }));
+
+        // Act
+        await fireEvent.click(screen.getByRole('button', { name: 'Merge 2 Stacks' }));
+
+        // Assert
+        await waitFor(() =>
+            expect(mergeStacks).toHaveBeenCalledExactlyOnceWith({ id: 'second', message_pattern: 'User * signed in from web', stack_ids: ['first'] })
+        );
+    });
+
+    it.each([
+        ['one stack', [createStackRow('a', 'A', 1)], 'Select two or more stacks to merge them'],
+        [
+            'stacks of two projects',
+            [createStackRow('a', 'A', 1), createStackRow('b', 'B', 1, 'other-project-id')],
+            'Only stacks of the same project can be merged'
+        ]
+    ])('says why %s can not be merged', async (_, rows, reason) => {
+        // Arrange
+        renderStacks(rows);
+
+        // Act
+        await fireEvent.click(screen.getByRole('button', { name: 'Actions' }));
+
+        // Assert
+        const item = screen.getByRole('menuitem', { name: 'Merge' });
+        expect(item.getAttribute('aria-disabled')).toBe('true');
+        expect(item.title).toBe(reason);
     });
 });

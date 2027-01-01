@@ -28,12 +28,11 @@ public sealed record StackingRuleSet
 
 /// <summary>
 /// The built-in rules, which ship with Exceptionless and improve over time. Projects reference them only by id (to turn
-/// one off or override it), so every project picks up a change to a rule it hasn't touched.
+/// one off), so every project picks up a change to a rule it hasn't touched.
 /// </summary>
 /// <remarks>
 /// A rule's id is <c>platform/set:name</c>, from the <c># id name</c> line above it, and stays the same when the rule's
-/// text changes; its revision (a hash of the text) changes instead. A project saves <c>id@revision</c>, so it keeps its
-/// choice and can be told the rule changed. When a rule moves, is renamed or is removed, <c>renamed.txt</c> maps its old
+/// text changes, so a project that turned it off keeps its choice. When a rule moves, is renamed or is removed, <c>renamed.txt</c> maps its old
 /// id to the new one (or to <c>removed</c>). A test fails when an id disappears without an entry.
 /// </remarks>
 public static class BuiltInStackingRules

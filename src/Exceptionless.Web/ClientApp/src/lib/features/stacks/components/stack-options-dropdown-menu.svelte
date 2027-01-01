@@ -19,18 +19,18 @@
     import AddStackReferenceDialog from './dialogs/add-stack-reference-dialog.svelte';
     import RemoveStackDialog from './dialogs/remove-stack-dialog.svelte';
     import RequiresPromotedWebHookDialog from './dialogs/requires-promoted-web-hook-dialog.svelte';
-    import StackingInformationDialog from './dialogs/stacking-information-dialog.svelte';
 
     interface Props {
         onDeleted?: () => void;
+        /** Opens what the stack is grouped by, the stacks merged into it, and possible duplicates. */
+        showGrouping: () => void;
         stack: Stack;
     }
 
-    let { onDeleted, stack }: Props = $props();
+    let { onDeleted, showGrouping, stack }: Props = $props();
     let openAddStackReferenceDialog = $state<boolean>(false);
     let openRemoveStackDialog = $state<boolean>(false);
     let openRequiresPromotedWebHookDialog = $state<boolean>(false);
-    let openStackingInformationDialog = $state<boolean>(false);
 
     const addLink = postAddLink({
         route: {
@@ -149,9 +149,9 @@
                 <Reference aria-hidden="true" class="text-muted-foreground" />
                 Add Reference Link
             </DropdownMenu.Item>
-            <DropdownMenu.Item onclick={() => (openStackingInformationDialog = true)} title="View the values used to group events into this stack">
+            <DropdownMenu.Item onclick={showGrouping} title="See why these events are together, and merge or separate stacks">
                 <ListTree aria-hidden="true" class="text-muted-foreground" />
-                View Stacking Information
+                Grouping
             </DropdownMenu.Item>
             <DropdownMenu.Separator />
             <DropdownMenu.Item onclick={() => (openRemoveStackDialog = true)} title="Delete this stack and all its events" variant="destructive">
@@ -162,9 +162,6 @@
     </DropdownMenu.Content>
 </DropdownMenu.Root>
 
-{#if openStackingInformationDialog}
-    <StackingInformationDialog bind:open={openStackingInformationDialog} {stack} />
-{/if}
 {#if openAddStackReferenceDialog}
     <AddStackReferenceDialog bind:open={openAddStackReferenceDialog} save={addReference} />
 {/if}

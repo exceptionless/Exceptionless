@@ -247,6 +247,7 @@ public class Bootstrapper
         services.AddSingleton<EventDeletionService>();
         services.AddSingleton<StackActionService>();
         services.AddSingleton<StackMergeService>();
+        services.AddSingleton<StackDuplicateService>();
         services.AddSingleton<BackgroundTaskOptions>();
         services.AddSingleton<BackgroundTaskService>();
         services.AddSingleton<BulkOperationOptions>();

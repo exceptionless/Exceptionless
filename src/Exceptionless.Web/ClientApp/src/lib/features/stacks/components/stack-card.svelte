@@ -9,7 +9,7 @@
     import Users from '@lucide/svelte/icons/users';
 
     import type { AssistantFixResource } from '#features/assistant/controls.svelte.ts';
-    import type { Stack } from '#features/stacks/models.ts';
+    import type { SimilarStack, Stack } from '#features/stacks/models.ts';
 
     import { type IFilter } from '#comp/faceted-filter/index.ts';
     import DateTime from '#comp/formatters/date-time.svelte';
@@ -34,9 +34,12 @@
     import TagList from '#features/shared/components/tag-list.svelte';
     import { canKeepLoadedData } from '#features/shared/query-problems.ts';
     import { fillDateSeries } from '#features/shared/utils/charts.ts';
-    import { getStackQuery } from '#features/stacks/api.svelte.ts';
+    import { getStackGroupingQuery, getStackQuery } from '#features/stacks/api.svelte.ts';
     import { getDateHistogramTerm } from '#shared/api/api.svelte.ts';
 
+    import MergeStacksDialog from './dialogs/merge-stacks-dialog.svelte';
+    import StackGroupingDialog from './dialogs/stack-grouping-dialog.svelte';
+    import StackDuplicateAlert from './stack-duplicate-alert.svelte';
     import StackLogLevel from './stack-log-level.svelte';
     import StackOptionsDropdownMenu from './stack-options-dropdown-menu.svelte';
     import StackReferences from './stack-references.svelte';
@@ -65,6 +68,18 @@
             }
         }
     });
+
+    const groupingQuery = getStackGroupingQuery({
+        route: {
+            get id() {
+                return stackQuery.data?.id;
+            }
+        }
+    });
+
+    let isGroupingOpen = $state(false);
+    let isMergeOpen = $state(false);
+    let mergeCandidate = $state<SimilarStack>();
 
     const projectCountQuery = getProjectCountQuery({
         params: {
@@ -164,6 +179,12 @@
         onError?.(stackQuery.error);
     });
 
+    function openMerge(duplicate: SimilarStack): void {
+        mergeCandidate = duplicate;
+        isGroupingOpen = false;
+        isMergeOpen = true;
+    }
+
     function prepareContext(): void {
         if (prepareAssistantContext) {
             prepareAssistantContext();
@@ -189,12 +210,15 @@
                     <AssistantFixButton {prepareContext} resource={assistantResource} />
                     <ButtonGroup.Root data-tour="stack-status">
                         <StackStatusDropdownMenu {stack} />
-                        <StackOptionsDropdownMenu {onDeleted} {stack} />
+                        <StackOptionsDropdownMenu {onDeleted} showGrouping={() => (isGroupingOpen = true)} {stack} />
                     </ButtonGroup.Root>
                 </div>
             </Card.Title>
         </Card.Header>
         <Card.Content class="space-y-2">
+            {#if groupingQuery.data?.duplicates.length}
+                <StackDuplicateAlert duplicates={groupingQuery.data.duplicates} merge={openMerge} showAll={() => (isGroupingOpen = true)} {stack} />
+            {/if}
             <div class="grid grid-cols-2 gap-2 lg:grid-cols-4" data-tour="stack-metrics">
                 <Card.Root size="sm" class={metricCardClass}>
                     <Card.Header class={metricHeaderClass}>
@@ -342,6 +366,24 @@
                             {/if}
                         </Table.Row>
                     {/if}
+                    {#if groupingQuery.data}
+                        <Table.Row>
+                            <Table.Head class="w-20 max-w-20 min-w-20 font-semibold whitespace-normal sm:w-36 sm:max-w-36 sm:min-w-36 sm:whitespace-nowrap">
+                                Grouped By
+                            </Table.Head>
+                            <Table.Cell class="w-4 pr-0"></Table.Cell>
+                            <Table.Cell class="break-words whitespace-normal">
+                                {groupingQuery.data.explanation}
+                                <Button class="h-auto p-0" onclick={() => (isGroupingOpen = true)} variant="link">
+                                    {#if groupingQuery.data.merged_stacks.length > 0}
+                                        {groupingQuery.data.merged_stacks.length} merged
+                                    {:else}
+                                        Change
+                                    {/if}
+                                </Button>
+                            </Table.Cell>
+                        </Table.Row>
+                    {/if}
                     {#if stack.tags && stack.tags.length > 0}
                         <Table.Row class="group">
                             <Table.Head class="w-20 max-w-20 min-w-20 font-semibold whitespace-normal sm:w-36 sm:max-w-36 sm:min-w-36 sm:whitespace-nowrap">
@@ -379,6 +421,12 @@
             </Table.Root>
         </Card.Content>
     </Card.Root>
+    {#if isGroupingOpen}
+        <StackGroupingDialog bind:open={isGroupingOpen} merge={openMerge} {stack} />
+    {/if}
+    {#if isMergeOpen && mergeCandidate}
+        <MergeStacksDialog bind:open={isMergeOpen} keepId={stack.id} stacks={[stack, mergeCandidate]} />
+    {/if}
 {:else}
     <Card.Root class="bg-background">
         <Card.Header>

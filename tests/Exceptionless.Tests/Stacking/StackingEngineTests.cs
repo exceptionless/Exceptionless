@@ -292,15 +292,13 @@ public sealed class StackingEngineTests : TestWithLoggingBase
     }
 
     [Fact]
-    public void BuiltInRules_Revisions_StayTheSameUntilTheTextChanges()
+    public void ParseBuiltIn_RuleSetFile_ReadsItsTitleDescriptionAndRules()
     {
         // Arrange
         const string Text = "# Title\n# Description\n\n# Why\n# id library-x\npath:**/x/**   -> library";
 
         // Act
         var first = BuiltInStackingRules.Parse("dotnet", "test", Text, []);
-        var reformatted = BuiltInStackingRules.Parse("dotnet", "test", Text.Replace("   ", " "), []);
-        var changed = BuiltInStackingRules.Parse("dotnet", "test", Text.Replace("/x/", "/y/"), []);
 
         // Assert
         var rule = Assert.Single(first.Rules);
@@ -309,9 +307,6 @@ public sealed class StackingEngineTests : TestWithLoggingBase
         Assert.Equal("Why", rule.Comment);
         Assert.Equal("Title", first.Title);
         Assert.Equal("Description", first.Description);
-        Assert.Equal(rule.Revision, Assert.Single(reformatted.Rules).Revision);
-        Assert.Equal(rule.Id, Assert.Single(changed.Rules).Id);
-        Assert.NotEqual(rule.Revision, changed.Rules[0].Revision);
     }
 
     [Fact]
@@ -1298,16 +1293,15 @@ public sealed class StackingEngineTests : TestWithLoggingBase
 
     [Theory]
     [InlineData("dotnet/efcore", true)]
-    [InlineData("dotnet/efcore@1a2b3c4d", true)]
-    [InlineData("dotnet/efcore@not-a-revision", false)]
+    [InlineData("dotnet/efcore:nope", false)]
     [InlineData(" ", false)]
     [InlineData(null, false)]
-    public void IsKnownBuiltInRuleId_References_NeedAKnownIdAndAValidRevision(string? reference, bool expected)
+    public void IsKnownBuiltInRuleId_Ids_NeedToBeKnown(string? id, bool expected)
     {
         // Arrange is provided by the theory data.
 
         // Act
-        bool isKnown = _engine.IsKnownBuiltInRuleId(reference);
+        bool isKnown = _engine.IsKnownBuiltInRuleId(id);
 
         // Assert
         Assert.Equal(expected, isKnown);

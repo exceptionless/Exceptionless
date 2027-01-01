@@ -6806,7 +6806,7 @@
           "Project"
         ],
         "summary": "Get stacking settings",
-        "description": "Gets the stacking version the project groups events into stacks with, the versions it can use, the project\u0027s stacking rules, and the built-in rules it can turn off.",
+        "description": "Gets the project\u0027s stacking rules and the built-in rules it can turn off.",
         "parameters": [
           {
             "name": "id",
@@ -6847,7 +6847,7 @@
           "Project"
         ],
         "summary": "Change stacking settings",
-        "description": "Upgrades the stacking version, changes the project\u0027s stacking rules, turns built-in rules off or on, or a combination. The version can\u0027t be downgraded. An upgrade to platform-aware stacking adds a rule converted from the Common Methods setting; the User Namespaces setting keeps applying. After an upgrade, new errors go into new stacks that keep the previous stack\u0027s status, critical flag and references, and new stacks don\u0027t send new error notifications for a day. Rules apply to new events.",
+        "description": "Changes the project\u0027s stacking rules, turns built-in rules off or on, or both. Rules apply to new events. An error whose rules changed stays in its stack, unless the stack held more than one problem: then the new stack takes over its status, critical flag and references, and isn\u0027t reported as new.",
         "parameters": [
           {
             "name": "id",
@@ -6861,7 +6861,7 @@
           }
         ],
         "requestBody": {
-          "description": "The stacking version, rules and disabled built-in rules to use. Omitted settings are unchanged.",
+          "description": "The rules and disabled built-in rules to use. Omitted settings are unchanged.",
           "content": {
             "application/json": {
               "schema": {
@@ -6898,69 +6898,7 @@
             }
           },
           "422": {
-            "description": "The stacking version is not valid or is older than the project\u0027s version, or a stacking rule or disabled rule id is not valid.",
-            "content": {
-              "application/problem\u002Bjson": {
-                "schema": {
-                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v2/projects/{id}/stacking/preview": {
-      "get": {
-        "tags": [
-          "Project"
-        ],
-        "summary": "Preview a stacking version",
-        "description": "Restacks the project\u0027s most recent errors with a stacking version and reports how many stacks would be combined or divided, without changing anything.",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "description": "The identifier of the project.",
-            "required": true,
-            "schema": {
-              "pattern": "^[a-zA-Z\\d]{24,36}$",
-              "type": "string"
-            }
-          },
-          {
-            "name": "version",
-            "in": "query",
-            "description": "The stacking version to preview. Defaults to the newest version.",
-            "schema": {
-              "type": "integer",
-              "format": "int32"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StackingPreview"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "The project could not be found.",
-            "content": {
-              "application/problem\u002Bjson": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "The stacking version is not valid or is older than the project\u0027s version.",
+            "description": "A stacking rule or a disabled rule id is not valid.",
             "content": {
               "application/problem\u002Bjson": {
                 "schema": {
@@ -6978,7 +6916,7 @@
           "Project"
         ],
         "summary": "Test stacking rules",
-        "description": "Restacks the project\u0027s most recent errors with draft stacking rules and reports how many stacks would be combined or divided and how many errors each rule matched, without changing anything. A project on legacy stacking is tested with platform-aware stacking, which rules apply to.",
+        "description": "Restacks the project\u0027s most recent errors with draft stacking rules and reports how many stacks would be combined or divided and how many errors each rule matched, without changing anything.",
         "parameters": [
           {
             "name": "id",
@@ -9158,6 +9096,278 @@
           },
           "426": {
             "description": "The organization is suspended, or you must upgrade your plan to use premium search features.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/stacks/{id}/grouping": {
+      "get": {
+        "tags": [
+          "Stack"
+        ],
+        "summary": "Get grouping",
+        "description": "Says which events go to the stack, which stacks were merged into it, and which others look like the same problem.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The identifier of the stack.",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-zA-Z\\d]{24,36}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StackGrouping"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The stack could not be found.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/organizations/{organizationId}/duplicate-stacks": {
+      "get": {
+        "tags": [
+          "Stack"
+        ],
+        "summary": "Get duplicate stacks",
+        "description": "Groups of open stacks with recent events that look like one problem, so they can be merged. Updated every few minutes.",
+        "parameters": [
+          {
+            "name": "organizationId",
+            "in": "path",
+            "description": "The identifier of the organization.",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-zA-Z\\d]{24,36}$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "projectId",
+            "in": "query",
+            "description": "Only return the stacks of this project.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DuplicateStackGroup"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The organization could not be found.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/stacks/{id}/merge": {
+      "post": {
+        "tags": [
+          "Stack"
+        ],
+        "summary": "Merge stacks",
+        "description": "Merges other stacks of the project into this one, which keeps its title and status. Future events of the merged stacks go to this one too. The merge can be undone with separate.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The identifier of the stack to keep.",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-zA-Z\\d]{24,36}$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "The stacks to merge.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MergeStacksRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The stacks were merged. Their events move in the background.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Stack"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The stack could not be found.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The stacks can\u0027t be merged.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/stacks/{id}/separate": {
+      "post": {
+        "tags": [
+          "Stack"
+        ],
+        "summary": "Separate a merged stack",
+        "description": "Undoes a merge. The merged stack comes back with the status it had and gets its events back.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The identifier of the stack that the other one was merged into.",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-zA-Z\\d]{24,36}$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "The merged stack.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SeparateStackRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The stack that was separated. Its events move in the background.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Stack"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The stack could not be found.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The stack isn\u0027t merged into this one.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/stacks/{id}/not-duplicates": {
+      "post": {
+        "tags": [
+          "Stack"
+        ],
+        "summary": "Mark as not duplicates",
+        "description": "Stops suggesting the stacks as duplicates of this one.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The identifier of the stack.",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-zA-Z\\d]{24,36}$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "The stacks that are a different problem.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotDuplicateStacksRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The stacks aren\u0027t suggested anymore."
+          },
+          "404": {
+            "description": "The stack could not be found.",
             "content": {
               "application/problem\u002Bjson": {
                 "schema": {
@@ -13258,6 +13468,42 @@
         },
         "description": "An environment name that recently had events discarded because it is not listed on the project."
       },
+      "DuplicateStackGroup": {
+        "required": [
+          "project_id",
+          "type",
+          "stack",
+          "duplicates"
+        ],
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "type": "string"
+          },
+          "project_name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "type": {
+            "type": "string",
+            "description": "What the stacks are, such as error or log."
+          },
+          "stack": {
+            "description": "The stack with the most events, which is the best one to keep.",
+            "$ref": "#/components/schemas/RelatedStack"
+          },
+          "duplicates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SimilarStack"
+            },
+            "description": "The others, most certain first."
+          }
+        },
+        "description": "Stacks that look like one problem."
+      },
       "EventSubmissionSettings": {
         "required": [
           "enabled",
@@ -13505,6 +13751,72 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "MergedStack": {
+        "required": [
+          "id",
+          "title",
+          "status",
+          "total_occurrences",
+          "first_occurrence",
+          "last_occurrence"
+        ],
+        "type": "object",
+        "properties": {
+          "merged_utc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/StackStatus"
+          },
+          "total_occurrences": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "first_occurrence": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_occurrence": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "MergeStacksRequest": {
+        "required": [
+          "stack_ids"
+        ],
+        "type": "object",
+        "properties": {
+          "stack_ids": {
+            "maxItems": 50,
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The stacks to merge into this one. Their events move to it, and so do future ones."
+          },
+          "message_pattern": {
+            "maxLength": 500,
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The message the stacks have in common, with * where it varies, such as User * signed in. When set, future\nmessages like it go to this stack too. This adds a stacking rule to the project."
           }
         }
       },
@@ -13834,6 +14146,23 @@
               "string"
             ],
             "description": "The schema version that should be used."
+          }
+        }
+      },
+      "NotDuplicateStacksRequest": {
+        "required": [
+          "stack_ids"
+        ],
+        "type": "object",
+        "properties": {
+          "stack_ids": {
+            "maxItems": 50,
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The stacks that aren\u0027t the same problem as this one. They aren\u0027t suggested or merged automatically anymore."
           }
         }
       },
@@ -14673,69 +15002,32 @@
       },
       "ProjectStackingSettings": {
         "required": [
-          "version",
-          "latest_version",
           "disabled_rules",
           "rule_sets",
-          "renamed_rules",
-          "platforms",
-          "versions"
+          "platforms"
         ],
         "type": "object",
         "properties": {
-          "version": {
-            "type": "integer",
-            "description": "The stacking version the project groups events with.",
-            "format": "int32"
-          },
-          "latest_version": {
-            "type": "integer",
-            "description": "The newest stacking version.",
-            "format": "int32"
-          },
-          "version_changed_utc": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "description": "When the stacking version last changed, if it ever did.",
-            "format": "date-time"
-          },
-          "notifications_held_until_utc": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "description": "Until when new stacks don\u0027t send new-error notifications, after a recent version change. Null otherwise.",
-            "format": "date-time"
-          },
           "rules": {
             "type": [
               "null",
               "string"
             ],
-            "description": "The project\u0027s own stacking rules, one per line. They apply to platform-aware stacking, before the built-in rules."
+            "description": "The project\u0027s own stacking rules, one per line. They apply before the built-in rules."
           },
           "disabled_rules": {
             "type": "array",
             "items": {
               "type": "string"
             },
-            "description": "The built-in rule sets and rules the project turned off, as saved: a set\u0027s id, or a rule\u0027s id@revision.\nThe rule changed since when its revision differs, or its id is in RenamedRules."
+            "description": "The built-in rule sets and rules the project turned off, by id."
           },
           "rule_sets": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/StackingRuleSetInfo"
             },
-            "description": "The built-in rules platform-aware stacking applies after the project\u0027s own, by platform and framework. They\nimprove over time, and the project picks up every change to a rule it hasn\u0027t turned off or overridden."
-          },
-          "renamed_rules": {
-            "type": "object",
-            "additionalProperties": {
-              "type": "string"
-            },
-            "description": "Built-in rule ids that were renamed or moved, mapped to the rule\u0027s current id, or to null for a rule that was\nremoved. A turned off or overridden rule whose saved id is here changed since the project saved it."
+            "description": "The built-in rules that apply after the project\u0027s own, by platform and framework. They\nimprove over time, and the project picks up every change to a rule it hasn\u0027t turned off."
           },
           "platforms": {
             "type": "array",
@@ -14743,20 +15035,6 @@
               "type": "string"
             },
             "description": "The platforms of the project\u0027s recent errors, most common first. Empty when it has none."
-          },
-          "upgrade_rules": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "description": "The rule an upgrade to platform-aware stacking adds to the project\u0027s rules, converted from its Common Methods\nsetting. Null when there is nothing to convert. User Namespaces keeps applying, after the built-in rules."
-          },
-          "versions": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/StackingVersionInfo"
-            },
-            "description": "All stacking versions. A project can only upgrade to a newer one."
           }
         }
       },
@@ -14771,6 +15049,41 @@
             "format": "date-time"
           }
         }
+      },
+      "RelatedStack": {
+        "required": [
+          "id",
+          "title",
+          "status",
+          "total_occurrences",
+          "first_occurrence",
+          "last_occurrence"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/StackStatus"
+          },
+          "total_occurrences": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "first_occurrence": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_occurrence": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "description": "The stack this one was split from, because it held more than one problem."
       },
       "ResetPasswordModel": {
         "required": [
@@ -14845,6 +15158,18 @@
         },
         "description": "Per-column display settings for a saved view. All properties are optional so new settings can\nbe added without changing the meaning of existing saved views."
       },
+      "SeparateStackRequest": {
+        "required": [
+          "stack_id"
+        ],
+        "type": "object",
+        "properties": {
+          "stack_id": {
+            "type": "string",
+            "description": "The merged stack to bring back. It gets its events back, and isn\u0027t suggested as a duplicate anymore."
+          }
+        }
+      },
       "Signup": {
         "required": [
           "name",
@@ -14872,6 +15197,48 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "SimilarStack": {
+        "required": [
+          "reasons",
+          "id",
+          "title",
+          "status",
+          "total_occurrences",
+          "first_occurrence",
+          "last_occurrence"
+        ],
+        "type": "object",
+        "properties": {
+          "reasons": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Why it looks like the same problem, in plain words."
+          },
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/StackStatus"
+          },
+          "total_occurrences": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "first_occurrence": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_occurrence": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },
@@ -14992,6 +15359,44 @@
             "type": "string",
             "description": "The signature used for stacking future occurrences."
           },
+          "signature_aliases": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Other signatures whose events go to this stack: the one its error got when stacking improved, and those of the stacks\nthat were merged into it."
+          },
+          "merged_into_stack_id": {
+            "maxLength": 24,
+            "minLength": 24,
+            "pattern": "^[a-fA-F0-9]{24}$",
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The stack this one was merged into. A merged stack is marked as deleted, and is only kept so the merge can be undone."
+          },
+          "merged_utc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "When the stack was merged into MergedIntoStackId.",
+            "format": "date-time"
+          },
+          "not_duplicate_stack_ids": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Stacks that aren\u0027t duplicates of this one: someone said so, or stacking split this one from them. They aren\u0027t suggested\nor merged automatically."
+          },
           "signature_info": {
             "type": "object",
             "additionalProperties": {
@@ -15062,7 +15467,7 @@
               "null",
               "string"
             ],
-            "description": "The stack of an earlier stacking version this one took its status from, such as ignored or discarded. When an error that\nbelonged to a different stack with another status arrives, this stack reopens. Changing the stack\u0027s status clears it."
+            "description": "The stack the errors of this one went to before the project\u0027s stacking rules or Exceptionless\u0027s stacking changed. This\nstack started with its status, references and description."
           },
           "references": {
             "type": "array",
@@ -15100,9 +15505,48 @@
           }
         }
       },
+      "StackGrouping": {
+        "required": [
+          "explanation",
+          "merged_stacks",
+          "duplicates"
+        ],
+        "type": "object",
+        "properties": {
+          "explanation": {
+            "type": "string",
+            "description": "Says in plain words which events go to the stack."
+          },
+          "merged_stacks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MergedStack"
+            },
+            "description": "The stacks that were merged into this one, newest first. Their events go to this stack until they\u0027re separated."
+          },
+          "duplicates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SimilarStack"
+            },
+            "description": "Stacks that look like the same problem, most certain first."
+          },
+          "previous_stack": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "The stack this one was split from, because it held more than one problem.",
+                "$ref": "#/components/schemas/RelatedStack"
+              }
+            ]
+          }
+        },
+        "description": "Which events go to a stack, and the stacks it has to do with."
+      },
       "StackingPreview": {
         "required": [
-          "version",
           "events_sampled",
           "stacks_before",
           "stacks_after",
@@ -15114,11 +15558,6 @@
         ],
         "type": "object",
         "properties": {
-          "version": {
-            "type": "integer",
-            "description": "The stacking version the preview restacked with.",
-            "format": "int32"
-          },
           "events_sampled": {
             "type": "integer",
             "description": "How many recent errors were restacked.",
@@ -15126,7 +15565,7 @@
           },
           "stacks_before": {
             "type": "integer",
-            "description": "How many stacks the sampled errors are in now, or would be in with the saved rules when testing rules.",
+            "description": "How many stacks the sampled errors are in with the saved rules.",
             "format": "int32"
           },
           "stacks_after": {
@@ -15166,7 +15605,7 @@
             "items": {
               "$ref": "#/components/schemas/StackingRuleHits"
             },
-            "description": "When testing rules: how many sampled errors each rule matched, by rule id (custom:line for the project\u0027s\nown rules). Rules that matched nothing are left out."
+            "description": "How many sampled errors each rule matched, by rule id (custom:line for the project\u0027s own rules). Rules that matched nothing are left out."
           }
         }
       },
@@ -15224,18 +15663,13 @@
       "StackingRuleInfo": {
         "required": [
           "id",
-          "revision",
           "text"
         ],
         "type": "object",
         "properties": {
           "id": {
             "type": "string",
-            "description": "The rule\u0027s id, such as dotnet/efcore:library-save-changes. It stays the same when the rule changes; when\nthe rule is renamed or moved, RenamedRules maps the old id to the new one."
-          },
-          "revision": {
-            "type": "string",
-            "description": "A hash of the rule\u0027s text, which changes whenever the rule does. Save id@revision to turn the rule off or\noverride it, so a later change can be pointed out."
+            "description": "The rule\u0027s id, such as dotnet/efcore:library-save-changes. It stays the same when the rule changes."
           },
           "text": {
             "type": "string",
@@ -15289,26 +15723,6 @@
           }
         }
       },
-      "StackingVersionInfo": {
-        "required": [
-          "version",
-          "name",
-          "description"
-        ],
-        "type": "object",
-        "properties": {
-          "version": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "name": {
-            "type": "string"
-          },
-          "description": {
-            "type": "string"
-          }
-        }
-      },
       "StackStatus": {
         "enum": [
           "open",
@@ -15359,7 +15773,7 @@
             "items": {
               "type": "string"
             },
-            "description": "The draft built-in rule sets and rules to turn off: set ids, and rule ids or id@revision."
+            "description": "The draft built-in rule sets and rules to turn off, by id."
           }
         }
       },
@@ -15553,14 +15967,6 @@
       "UpdateProjectStackingSettings": {
         "type": "object",
         "properties": {
-          "version": {
-            "type": [
-              "null",
-              "integer"
-            ],
-            "description": "The stacking version to use. Omit to keep the current version; only an upgrade is allowed.",
-            "format": "int32"
-          },
           "rules": {
             "type": [
               "null",
@@ -15576,7 +15982,7 @@
             "items": {
               "type": "string"
             },
-            "description": "The built-in rule sets and rules to turn off: set ids, and rule ids or id@revision. Omit to keep the current\nlist; send an empty list to turn every built-in rule on."
+            "description": "The built-in rule sets and rules to turn off, by id. Omit to keep the current\nlist; send an empty list to turn every built-in rule on."
           }
         }
       },

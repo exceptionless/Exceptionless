@@ -639,10 +639,8 @@ public class ProjectHandler(
         var errors = new List<ValidationError>();
         if (rules is not null)
         {
-            var parsed = ProjectStackingRules.Parse(rules, out var lineErrors);
+            ProjectStackingRules.Parse(rules, out var lineErrors);
             errors.AddRange(lineErrors.Select(error => ValidationError.Create("rules", error)));
-            foreach (var rule in parsed.Rules.Where(r => r.Overrides is not null && !stackingEngine.IsKnownBuiltInRuleId(r.Overrides)).Take(10))
-                errors.Add(ValidationError.Create("rules", $"Line {rule.Id[ProjectStackingRules.IdPrefix.Length..]}: '{rule.Overrides}' isn't a built-in stacking rule."));
         }
 
         if (disabledRules is not null)
@@ -659,9 +657,8 @@ public class ProjectHandler(
         return new ProjectStackingSettings
         {
             Rules = project.StackingRules,
-            DisabledRules = project.DisabledStackingRules?.Where(stackingEngine.IsKnownBuiltInRuleId).ToList() ?? [],
+            DisabledRules = project.DisabledStackingRules?.Select(stackingEngine.ResolveBuiltInRuleId).OfType<string>().Distinct(StringComparer.Ordinal).ToList() ?? [],
             RuleSets = GetRuleSetInfos(),
-            RenamedRules = stackingEngine.RenamedRules,
             Platforms = await stackingPreviewService.GetRecentPlatformsAsync(project)
         };
     }
@@ -674,7 +671,7 @@ public class ProjectHandler(
             Name = set.Name,
             Title = set.Title,
             Description = set.Description,
-            Rules = set.Rules.Select(rule => new StackingRuleInfo { Id = rule.Id, Revision = rule.Revision!, Text = rule.Text, Comment = rule.Comment }).ToList()
+            Rules = set.Rules.Select(rule => new StackingRuleInfo { Id = rule.Id, Text = rule.Text, Comment = rule.Comment }).ToList()
         }).ToList();
 
     private async Task<Result<ProjectEnvironmentSettings>> GetEnvironmentSettingsAsync(string id, HttpContext context)
