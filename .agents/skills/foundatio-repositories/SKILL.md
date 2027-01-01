@@ -5,7 +5,7 @@ description: Query, aggregate, patch, or paginate Exceptionless data through its
 
 # Foundatio Repositories
 
-Foundatio.Repositories provides a high-level Elasticsearch abstraction. Use repository methods for normal query, count, patch, and pagination work. Reserve raw `IElasticClient` for migrations or index maintenance that cannot be expressed through repositories.
+Foundatio.Repositories provides a high-level Elasticsearch abstraction. Use repository methods for normal query, count, patch, and pagination work. Reserve raw `ElasticsearchClient` for migrations or index maintenance that cannot be expressed through repositories.
 
 > **Documentation:** <https://repositories.foundatio.dev> / <https://parsers.foundatio.dev>
 
@@ -96,7 +96,7 @@ string filter = String.Join(" OR ", stackIds.Select(id => $"stack:{id}"));
 | Method                          | Purpose                             | File                     |
 | ------------------------------- | ----------------------------------- | ------------------------ |
 | `.Organization(id)`             | Filter by organization_id           | OrganizationQuery.cs     |
-| `.Organization(ids)`            | Filter by multiple org IDs          | OrganizationQuery.cs     |
+| `.Organization(ids)`            | Filter by multiple organization IDs | OrganizationQuery.cs     |
 | `.Project(id)`                  | Filter by project_id                | ProjectQuery.cs          |
 | `.Stack(id)` / `.Stack(ids)`    | Filter by stack_id                  | StackQuery.cs            |
 | `.ExcludeStack(id)`             | Exclude stack_id                    | StackQuery.cs            |
@@ -133,7 +133,7 @@ Use `PartialPatch` for field-level updates, `ScriptPatch` for Painless scripts. 
 
 ```csharp
 await _tokenRepository.PatchAllAsync(
-    q => q.Organization(orgId).FieldEquals(t => t.IsSuspended, false),
+    q => q.Organization(organizationId).FieldEquals(t => t.IsSuspended, false),
     new PartialPatch(new { is_suspended = true }),
     o => o.ImmediateConsistency());
 ```

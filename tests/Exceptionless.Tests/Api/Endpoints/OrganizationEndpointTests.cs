@@ -8,12 +8,14 @@ using Exceptionless.Core.Models.Billing;
 using Exceptionless.Core.Repositories;
 using Exceptionless.Core.Services;
 using Exceptionless.Core.Utility;
+using Exceptionless.DateTimeExtensions;
 using Exceptionless.Tests.Extensions;
 using Exceptionless.Tests.Utility;
 using Exceptionless.Web.Api.Infrastructure;
 using Exceptionless.Web.Models;
 using Exceptionless.Web.Utility;
 using FluentRest;
+using Foundatio.Caching;
 using Foundatio.Repositories;
 using Foundatio.Repositories.Utility;
 using Microsoft.AspNetCore.WebUtilities;
@@ -805,6 +807,97 @@ public sealed class OrganizationEndpointTests : IntegrationTestsBase
         // Assert
         Assert.NotNull(organizationView);
         Assert.False(organizationView.IsOverMonthlyLimit);
+    }
+
+    [Fact]
+    public async Task GetAllAsync_OrganizationsWithPendingUsage_ReturnsUsageForEachOrganization()
+    {
+        // Arrange
+        TimeProvider.SetUtcNow(DateTimeOffset.UtcNow.StartOfMonth());
+        var user = await _userRepository.GetByEmailAddressAsync(SampleDataService.TEST_USER_EMAIL);
+        Assert.NotNull(user);
+        var throttledOrganization = new Organization { Name = "Throttled", CreatedByUserId = user.Id };
+        _billingManager.ApplyBillingPlan(throttledOrganization, _plans.FreePlan, user);
+        throttledOrganization.MaxEventsPerMonth = 10_000;
+        var overLimitOrganization = new Organization { Name = "Over Limit", CreatedByUserId = user.Id };
+        _billingManager.ApplyBillingPlan(overLimitOrganization, _plans.FreePlan, user);
+        overLimitOrganization.MaxEventsPerMonth = 5;
+        await _organizationRepository.AddAsync([throttledOrganization, overLimitOrganization], o => o.ImmediateConsistency());
+        user.OrganizationIds.Add(throttledOrganization.Id);
+        user.OrganizationIds.Add(overLimitOrganization.Id);
+        await _userRepository.SaveAsync(user, o => o.ImmediateConsistency().Cache());
+
+        // The throttle marker belongs to the current five minute bucket, while totals include every bucket that has not been saved.
+        var usageService = GetService<UsageService>();
+        string throttledProjectId = ObjectId.GenerateNewId().ToString();
+        string overLimitProjectId = ObjectId.GenerateNewId().ToString();
+        await usageService.IncrementTotalAsync(SampleDataService.TEST_ORG_ID, SampleDataService.TEST_PROJECT_ID, 7);
+        await usageService.IncrementTotalAsync(overLimitOrganization.Id, overLimitProjectId, 8);
+        TimeProvider.Advance(TimeSpan.FromMinutes(5));
+        await usageService.IncrementTotalAsync(throttledOrganization.Id, throttledProjectId, 5_000);
+        await usageService.IncrementBlockedAsync(throttledOrganization.Id, throttledProjectId, 3);
+
+        // Act
+        var organizations = await SendRequestAsAsync<List<ViewOrganization>>(r => r
+            .AsGlobalAdminUser()
+            .AppendPath("organizations")
+            .StatusCodeShouldBeOk()
+        );
+
+        // Assert
+        Assert.NotNull(organizations);
+        AssertUsage(SampleDataService.TEST_ORG_ID, total: 7, blocked: 0, isThrottled: false, isOverMonthlyLimit: false);
+        AssertUsage(throttledOrganization.Id, total: 5_000, blocked: 3, isThrottled: true, isOverMonthlyLimit: false);
+        AssertUsage(overLimitOrganization.Id, total: 8, blocked: 0, isThrottled: false, isOverMonthlyLimit: true);
+
+        void AssertUsage(string organizationId, int total, int blocked, bool isThrottled, bool isOverMonthlyLimit)
+        {
+            var organization = Assert.Single(organizations, o => String.Equals(o.Id, organizationId, StringComparison.Ordinal));
+            var month = organization.GetCurrentUsage(TimeProvider);
+            var hour = organization.GetCurrentHourlyUsage(TimeProvider);
+            Assert.Equal((total, blocked), (month.Total, month.Blocked));
+            Assert.Equal((total, blocked), (hour.Total, hour.Blocked));
+            Assert.Equal((isThrottled, isOverMonthlyLimit), (organization.IsThrottled, organization.IsOverMonthlyLimit));
+        }
+    }
+
+    [Fact]
+    public async Task GetAllAsync_OneOrganizationOverRequestLimit_OnlyFlagsThatOrganization()
+    {
+        // Arrange
+        TimeProvider.SetUtcNow(DateTimeOffset.UtcNow);
+        const int requestLimit = 100;
+        int originalRequestLimit = _options.ApiThrottleLimit;
+        var user = await _userRepository.GetByEmailAddressAsync(SampleDataService.TEST_USER_EMAIL);
+        Assert.NotNull(user);
+        user.OrganizationIds.Add(SampleDataService.FREE_ORG_ID);
+        await _userRepository.SaveAsync(user, o => o.ImmediateConsistency().Cache());
+
+        var cache = GetService<ICacheClient>();
+        await cache.SetAsync(OrganizationExtensions.GetRequestLimitCacheKey(SampleDataService.TEST_ORG_ID, TimeProvider), requestLimit);
+        await cache.SetAsync(OrganizationExtensions.GetRequestLimitCacheKey(SampleDataService.FREE_ORG_ID, TimeProvider), requestLimit - 1);
+
+        // Act
+        List<ViewOrganization>? organizations;
+        _options.ApiThrottleLimit = requestLimit;
+        try
+        {
+            organizations = await SendRequestAsAsync<List<ViewOrganization>>(r => r
+                .AsGlobalAdminUser()
+                .AppendPath("organizations")
+                .StatusCodeShouldBeOk()
+            );
+        }
+        finally
+        {
+            _options.ApiThrottleLimit = originalRequestLimit;
+        }
+
+        // Assert
+        Assert.NotNull(organizations);
+        Assert.Contains(organizations, o => String.Equals(o.Id, SampleDataService.FREE_ORG_ID, StringComparison.Ordinal));
+        var limitedOrganization = Assert.Single(organizations, o => o.IsOverRequestLimit);
+        Assert.Equal(SampleDataService.TEST_ORG_ID, limitedOrganization.Id);
     }
 
     [Fact]

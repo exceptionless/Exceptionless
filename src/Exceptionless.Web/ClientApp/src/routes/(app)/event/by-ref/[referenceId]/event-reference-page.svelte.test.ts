@@ -5,11 +5,17 @@ import { accessToken } from '#features/auth/index.svelte.ts';
 
 import EventReferencePage from './+page.svelte';
 
-const mocks = vi.hoisted(() => ({ getJSON: vi.fn(), goto: vi.fn() }));
+const mocks = vi.hoisted(() => ({ getJSON: vi.fn(), goto: vi.fn(), offset: undefined as string | undefined }));
 vi.mock('$app/navigation', () => ({ goto: mocks.goto }));
 vi.mock('$app/paths', () => ({ resolve: (path: string, params?: { eventId: string }) => (params ? `/event/${params.eventId}` : path) }));
 vi.mock('$app/state', () => ({ page: { params: { referenceId: 'reference-id' } } }));
 vi.mock('#features/events/components/summary/summary.svelte', () => ({ default: () => undefined }));
+vi.mock('#shared/api/api.svelte.ts', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('#shared/api/api.svelte.ts')>()),
+    get DEFAULT_OFFSET() {
+        return mocks.offset;
+    }
+}));
 vi.mock('@foundatiofx/fetchclient', async (importOriginal) => ({
     ...(await importOriginal<typeof import('@foundatiofx/fetchclient')>()),
     useFetchClient: () => ({ getJSON: mocks.getJSON })
@@ -27,6 +33,7 @@ vi.mock('@tanstack/svelte-query', async (importOriginal) => {
 
 beforeEach(() => {
     accessToken.current = 'token';
+    mocks.offset = undefined;
 });
 
 it('shows a loading message until the events arrive', () => {
@@ -50,8 +57,20 @@ it('opens the event when only one has the reference ID', async () => {
     // Assert
     await vi.waitFor(() => expect(mocks.goto).toHaveBeenCalledExactlyOnceWith('/event/only-event', { replace: true }));
     expect(mocks.getJSON).toHaveBeenCalledExactlyOnceWith('events/by-ref/reference-id', {
-        params: expect.objectContaining({ limit: 20, mode: 'summary' })
+        params: { limit: 20, mode: 'summary', page: 1 }
     });
+});
+
+it('sends the time zone offset when the browser is not on UTC', async () => {
+    // Arrange
+    mocks.offset = '-360m';
+    mocks.getJSON.mockResolvedValue({ data: [], meta: {} });
+
+    // Act
+    render(EventReferencePage);
+
+    // Assert
+    await vi.waitFor(() => expect(mocks.getJSON).toHaveBeenCalledWith('events/by-ref/reference-id', { params: expect.objectContaining({ offset: '-360m' }) }));
 });
 
 it('lists the events when several have the reference ID', async () => {
@@ -64,7 +83,7 @@ it('lists the events when several have the reference ID', async () => {
     // Assert
     await screen.findByText('Found 2 events for this reference.');
     expect(screen.getAllByRole('link', { name: 'Open Event' }).map((link) => link.getAttribute('href'))).toEqual(['/event/first-event', '/event/second-event']);
-    expect(screen.getByRole('link', { name: 'View In Events' })).toBeTruthy();
+    expect(getLinkQuery('View In Events')).toEqual({ filter: 'reference:reference-id', limit: '20' });
     expect(mocks.goto).not.toHaveBeenCalled();
 });
 
@@ -77,7 +96,7 @@ it('offers an event search when nothing has the reference ID', async () => {
 
     // Assert
     await screen.findByText('No events were found for this reference.');
-    expect(screen.getByRole('link', { name: 'Search Events' })).toBeTruthy();
+    expect(getLinkQuery('Search Events')).toEqual({ filter: 'reference:reference-id', limit: '20' });
     expect(mocks.goto).not.toHaveBeenCalled();
 });
 
@@ -91,3 +110,8 @@ it('shows an error when the events cannot be loaded', async () => {
     // Assert
     await screen.findByText('Unable to load events for this reference.');
 });
+
+function getLinkQuery(name: string) {
+    const { searchParams } = new URL(screen.getByRole<HTMLAnchorElement>('link', { name }).href);
+    return Object.fromEntries(searchParams);
+}

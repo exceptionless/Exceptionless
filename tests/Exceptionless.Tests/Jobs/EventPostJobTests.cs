@@ -17,6 +17,7 @@ using Exceptionless.DateTimeExtensions;
 using Exceptionless.Tests.Utility;
 using Foundatio.Caching;
 using Foundatio.Jobs;
+using Foundatio.Lock;
 using Foundatio.Queues;
 using Foundatio.Repositories;
 using Foundatio.Serializer;
@@ -74,6 +75,9 @@ public class EventPostJobTests : IntegrationTestsBase
 
     protected override async Task ResetDataAsync()
     {
+        // The queue retries an abandoned post after a minute, even when the queue was deleted since. Freeze time so that a later test does not get the post.
+        TimeProvider.SetUtcNow(TimeProvider.GetUtcNow());
+
         await base.ResetDataAsync();
         await _eventQueue.DeleteQueueAsync();
         await CreateDataAsync();
@@ -283,14 +287,39 @@ public class EventPostJobTests : IntegrationTestsBase
         await Assert.ThrowsAsync<InvalidOperationException>(() => _usageService.IncrementTotalAsync(TestConstants.OrganizationId, TestConstants.ProjectId));
     }
 
+    [Fact]
+    public async Task RunAsync_StacksCannotBeListedForSave_SavesEventsOnceAndCountsThemLater()
+    {
+        // Arrange
+        var cache = GetService<ICacheClient>();
+        var stackService = GetService<StackService>();
+        var stackRepository = GetService<IStackRepository>();
+        await EnqueueEventPostAsync(GenerateLogEvent(null));
+        await _job.RunUntilEmptyAsync(TestCancellationToken);
+        // Stacks are added to this list, which fails while the key holds text.
+        await cache.SetAsync(StackService.GetStackOccurrenceSetCacheKey(), "not a list");
+        await EnqueueEventPostAsync([GenerateLogEvent(null), GenerateLogEvent(null)]);
+        await _job.RunUntilEmptyAsync(TestCancellationToken);
+        await cache.RemoveAsync(StackService.GetStackOccurrenceSetCacheKey());
+        await EnqueueEventPostAsync(GenerateLogEvent(null));
+
+        // Act
+        await _job.RunUntilEmptyAsync(TestCancellationToken);
+        await stackService.SaveStackUsagesAsync(cancellationToken: TestCancellationToken);
+        await RefreshDataAsync();
+
+        // Assert
+        var stack = Assert.Single((await stackRepository.GetAllAsync()).Documents);
+        Assert.Equal(4, await _eventRepository.CountAsync());
+        Assert.Equal(4, stack.TotalOccurrences);
+    }
+
     [Theory]
     [InlineData("reference-")]
     [InlineData("invalid reference ")]
     public async Task RunAsync_BatchThrows_SavesOtherEventsOnRetry(string referenceIdPrefix)
     {
         // Arrange
-        // The queue redelivers the failing event after a delay. Freeze time so that does not happen during another test.
-        TimeProvider.SetUtcNow(TimeProvider.GetUtcNow());
         var events = Enumerable.Range(1, 5).Select(number => GenerateLogEvent($"{referenceIdPrefix}{number}", $"event {number}")).ToList();
         // The stack for this event fails validation, which fails the whole batch.
         events[2].Type = new string('a', 101);
@@ -324,7 +353,6 @@ public class EventPostJobTests : IntegrationTestsBase
     public async Task RunAsync_SavingSingleEventFailsOnce_SavesEventWhenQueueRedeliversPost()
     {
         // Arrange
-        TimeProvider.SetUtcNow(TimeProvider.GetUtcNow());
         using var handler = FailFirstSave();
         await EnqueueEventPostAsync(GenerateLogEvent("reference-1"));
 
@@ -344,8 +372,6 @@ public class EventPostJobTests : IntegrationTestsBase
     public async Task RunAsync_PipelineThrowsForSingleEvent_ReleasesReferenceId()
     {
         // Arrange
-        // The queue redelivers the failing event after a delay. Freeze time so that does not happen during another test.
-        TimeProvider.SetUtcNow(TimeProvider.GetUtcNow());
         var failing = GenerateLogEvent("reference-1", "failing");
         // The stack for this event fails validation, which makes the pipeline throw.
         failing.Type = new string('a', 101);
@@ -424,8 +450,6 @@ public class EventPostJobTests : IntegrationTestsBase
     public async Task RunAsync_ElasticsearchRejectsOneEvent_SavesOtherEventsOnce()
     {
         // Arrange
-        // The queue redelivers the failing event after a delay. Freeze time so that does not happen during another test.
-        TimeProvider.SetUtcNow(TimeProvider.GetUtcNow());
         var rejected = GenerateLogEvent("reference-2");
         // The version is mapped as text, so Elasticsearch rejects an object.
         rejected.Data = new DataDictionary { [Event.KnownDataKeys.Version] = new Dictionary<string, object> { ["major"] = 1 } };
@@ -492,8 +516,6 @@ public class EventPostJobTests : IntegrationTestsBase
     public async Task RunAsync_DuplicateReferenceIds_SavesOnlyTheFirstEvent(int lastEventTypeLength, int expectedPosts)
     {
         // Arrange
-        // The queue redelivers the failing event after a delay. Freeze time so that does not happen during another test.
-        TimeProvider.SetUtcNow(TimeProvider.GetUtcNow());
         await EnqueueEventPostAsync(GenerateLogEvent("already-saved"));
         await _job.RunAsync(TestCancellationToken);
         var last = GenerateLogEvent("last-event");
@@ -518,8 +540,6 @@ public class EventPostJobTests : IntegrationTestsBase
     public async Task RunAsync_BatchThrowsWithDiscardedEvent_CountsDiscardedEventOnce()
     {
         // Arrange
-        // The queue redelivers the failing event after a delay. Freeze time so that does not happen during another test.
-        TimeProvider.SetUtcNow(TimeProvider.GetUtcNow());
         var discarded = GenerateLogEvent("discarded");
         discarded.Date = TimeProvider.GetUtcNow().AddYears(-20);
         var invalid = GenerateLogEvent("invalid");
@@ -672,20 +692,19 @@ public class EventPostJobTests : IntegrationTestsBase
     }
 
     [Fact]
-    public async Task CanRunJobWithNonExistingEventDataAsync()
+    public async Task RunAsync_MissingPayload_AbandonsPost()
     {
-        var ev = GenerateEvent();
-        Assert.NotNull(await EnqueueEventPostAsync(ev));
-        Assert.Equal(1, (await _eventQueue.GetQueueStatsAsync()).Enqueued);
-
+        // Arrange
+        await EnqueueEventPostAsync(GenerateEvent());
         await _storage.DeleteFilesAsync(await _storage.GetFileListAsync(cancellationToken: TestCancellationToken));
 
+        // Act
         var result = await _job.RunAsync(TestCancellationToken);
-        Assert.False(result.IsSuccess);
-
         var stats = await _eventQueue.GetQueueStatsAsync();
-        Assert.Equal(1, stats.Dequeued);
-        Assert.Equal(1, stats.Abandoned);
+
+        // Assert
+        Assert.False(result.IsSuccess);
+        Assert.Equal((1, 1, 1), (stats.Enqueued, stats.Dequeued, stats.Abandoned));
     }
 
     [Theory]
@@ -814,6 +833,31 @@ public class EventPostJobTests : IntegrationTestsBase
         // Assert
         Assert.True(result.IsSuccess);
         Assert.Equal((3, 1, 0), (stats.Enqueued, stats.Completed, stats.Abandoned));
+    }
+
+    [Fact]
+    public async Task RunAsync_NewStackIsLocked_SavesEveryEventOnceAfterLockIsReleased()
+    {
+        // Arrange
+        await EnqueueEventPostAsync([GenerateEvent(type: Event.KnownTypes.Log, source: "unlocked"), GenerateEvent(type: Event.KnownTypes.Log, source: "locked")]);
+        string signatureHash = new[] { Event.KnownTypes.Log, "locked" }.ToSHA1();
+        var lockProvider = GetService<ILockProvider>();
+        await using var stackLock = await lockProvider.AcquireAsync(AssignToStackAction.GetNewStackLockKey(TestConstants.ProjectId, signatureHash), TimeSpan.FromMinutes(1), cancellationToken: TestCancellationToken);
+
+        // Act
+        await _job.RunAsync(TestCancellationToken);
+        var lockedStats = await _eventQueue.GetQueueStatsAsync();
+        await stackLock.ReleaseAsync();
+        await _job.RunUntilEmptyAsync(TestCancellationToken);
+        await RefreshDataAsync();
+
+        // Assert
+        Assert.True(lockedStats.Queued > 0);
+        var events = await _eventRepository.GetAllAsync();
+        Assert.Equal(["locked", "unlocked"], events.Documents.Select(e => e.Source).Order(StringComparer.Ordinal));
+        var stacks = await _stackRepository.GetAllAsync();
+        Assert.Equal(2, stacks.Total);
+        Assert.Contains(stacks.Documents, s => String.Equals(s.SignatureHash, signatureHash, StringComparison.Ordinal));
     }
 
     [Fact]

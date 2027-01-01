@@ -304,7 +304,9 @@ if (ctx._source.environments != null && ctx._source.environments.removeIf(enviro
         await base.AddDocumentsToCacheAsync(findHits, options, isDirtyRead);
 
         var cacheEntries = new Dictionary<string, Project>();
-        foreach (var project in findHits.Select(hit => hit.Document).Where(d => !String.IsNullOrEmpty(d?.Id)))
+
+        // Reading a deleted project by its id also gets here. GetConfigAsync must not find it again.
+        foreach (var project in findHits.Select(hit => hit.Document).Where(d => d is { IsDeleted: false } && !String.IsNullOrEmpty(d.Id)))
             cacheEntries.Add(ConfigCacheKey(project!.Id), ToCachedProjectConfig(project));
 
         // NOTE: We call SetAllAsync instead of AddDocumentsToCacheWithKeyAsync due to our repo method gets the value directly from cache.

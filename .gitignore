@@ -44,6 +44,12 @@ _dotTrace*/
 *.pubxml
 *.publishsettings
 *.pfx
+*.pem
+*.p12
+*.p8
+*.key
+.env.local
+.env.*.local
 
 # OS
 .DS_Store
