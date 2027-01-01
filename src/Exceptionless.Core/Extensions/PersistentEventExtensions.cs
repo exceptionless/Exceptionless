@@ -10,6 +10,15 @@ public static class PersistentEventExtensions
 {
     private static readonly char[] _commaSeparator = [','];
 
+    /// <summary>The index field with the event's stack signature, when it isn't the stack's own one.</summary>
+    internal const string StackSignatureIndexKey = "stack_signature-r";
+
+    public static void SetStackSignature(this PersistentEvent ev, string signatureHash)
+    {
+        ev.Idx ??= new DataDictionary();
+        ev.Idx[StackSignatureIndexKey] = signatureHash;
+    }
+
     public static void CopyDataToIndex(this PersistentEvent ev, string[]? keysToCopy = null)
     {
         if (ev.Data is null)

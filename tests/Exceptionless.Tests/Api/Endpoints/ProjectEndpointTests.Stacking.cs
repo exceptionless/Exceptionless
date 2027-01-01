@@ -17,125 +17,6 @@ public sealed partial class ProjectEndpointTests
     private const string StackingPath = "stacking";
 
     [Fact]
-    public async Task GetStackingSettingsAsync_NewProject_UsesTheLatestVersion()
-    {
-        // Arrange: the sample project is created by ResetDataAsync.
-
-        // Act
-        var settings = await SendRequestAsAsync<ProjectStackingSettings>(r => r
-            .AsTestOrganizationUser()
-            .AppendPaths("projects", SampleDataService.TEST_PROJECT_ID, StackingPath)
-            .StatusCodeShouldBeOk()
-        );
-
-        // Assert
-        Assert.NotNull(settings);
-        Assert.Equal(StackingVersions.Latest, settings.Version);
-        Assert.Equal(StackingVersions.Latest, settings.LatestVersion);
-        Assert.Null(settings.VersionChangedUtc);
-        Assert.Null(settings.NotificationsHeldUntilUtc);
-        Assert.Equal(StackingVersions.All, settings.Versions.Select(v => v.Version));
-    }
-
-    [Fact]
-    public async Task ChangeStackingSettingsAsync_UpgradeFromLegacy_HoldsNewStackNotificationsForADay()
-    {
-        // Arrange
-        await SetStackingVersionAsync(StackingVersions.Legacy);
-
-        // Act
-        var settings = await SendRequestAsAsync<ProjectStackingSettings>(r => r
-            .AsTestOrganizationUser()
-            .Put()
-            .AppendPaths("projects", SampleDataService.TEST_PROJECT_ID, StackingPath)
-            .Content(new UpdateProjectStackingSettings { Version = StackingVersions.Latest })
-            .StatusCodeShouldBeOk()
-        );
-
-        // Assert
-        Assert.NotNull(settings);
-        Assert.Equal(StackingVersions.Latest, settings.Version);
-        var utcNow = TimeProvider.GetUtcNow().UtcDateTime;
-        Assert.Equal(utcNow, settings.VersionChangedUtc!.Value, TimeSpan.FromMinutes(1));
-        Assert.Equal(utcNow.Add(StackingVersions.NotificationHoldPeriod), settings.NotificationsHeldUntilUtc!.Value, TimeSpan.FromMinutes(1));
-
-        var project = await _projectRepository.GetByIdAsync(SampleDataService.TEST_PROJECT_ID);
-        Assert.Equal(StackingVersions.Latest, project!.StackingVersion);
-        Assert.Equal(utcNow, project.StackingVersionChangedUtc!.Value, TimeSpan.FromMinutes(1));
-    }
-
-    [Fact]
-    public async Task ChangeStackingSettingsAsync_ToAnOlderVersion_ReturnsUnprocessableEntityAndKeepsTheVersion()
-    {
-        // Arrange
-        var update = new UpdateProjectStackingSettings { Version = StackingVersions.Legacy, Rules = "namespace:Acme.Shared -> library" };
-
-        // Act
-        var problem = await SendRequestAsAsync<ValidationProblemDetails>(r => r
-            .AsTestOrganizationUser()
-            .Put()
-            .AppendPaths("projects", SampleDataService.TEST_PROJECT_ID, StackingPath)
-            .Content(update)
-            .StatusCodeShouldBeUnprocessableEntity()
-        );
-
-        // Assert
-        Assert.NotNull(problem);
-        Assert.Contains(problem.Errors, e => String.Equals(e.Key, "version", StringComparison.Ordinal));
-        var project = await _projectRepository.GetByIdAsync(SampleDataService.TEST_PROJECT_ID);
-        Assert.Equal(StackingVersions.Latest, project!.StackingVersion);
-        Assert.Null(project.StackingVersionChangedUtc);
-        Assert.Null(project.StackingRules);
-    }
-
-    [Fact]
-    public async Task PreviewStackingVersionAsync_OlderVersion_ReturnsUnprocessableEntity()
-    {
-        // Arrange: the sample project is created by ResetDataAsync.
-
-        // Act
-        var problem = await SendRequestAsAsync<ValidationProblemDetails>(r => r
-            .AsTestOrganizationUser()
-            .AppendPaths("projects", SampleDataService.TEST_PROJECT_ID, StackingPath, "preview")
-            .QueryString("version", StackingVersions.Legacy.ToString())
-            .StatusCodeShouldBeUnprocessableEntity()
-        );
-
-        // Assert
-        Assert.NotNull(problem);
-        Assert.Contains(problem.Errors, e => String.Equals(e.Key, "version", StringComparison.Ordinal));
-    }
-
-    private async Task SetStackingVersionAsync(int version)
-    {
-        var project = await _projectRepository.GetByIdAsync(SampleDataService.TEST_PROJECT_ID);
-        Assert.NotNull(project);
-        project.StackingVersion = version;
-        await _projectRepository.SaveAsync(project, o => o.ImmediateConsistency());
-    }
-
-    [Theory]
-    [InlineData(0)]
-    [InlineData(99)]
-    public async Task ChangeStackingSettingsAsync_WithUnknownVersion_ReturnsUnprocessableEntity(int version)
-    {
-        // Arrange is provided by the theory data.
-
-        // Act
-        using var response = await SendRequestAsync(r => r
-            .AsTestOrganizationUser()
-            .Put()
-            .AppendPaths("projects", SampleDataService.TEST_PROJECT_ID, StackingPath)
-            .Content(new UpdateProjectStackingSettings { Version = version })
-            .StatusCodeShouldBeUnprocessableEntity()
-        );
-
-        // Assert
-        var project = await _projectRepository.GetByIdAsync(SampleDataService.TEST_PROJECT_ID);
-        Assert.Equal(StackingVersions.Latest, project!.StackingVersion);
-    }
-
-    [Fact]
     public async Task ChangeStackingSettingsAsync_WithRules_SavesValidRulesAndRejectsInvalidOnes()
     {
         // Arrange
@@ -159,11 +40,35 @@ public sealed partial class ProjectEndpointTests
 
         // Assert
         Assert.Equal(rules, saved?.Rules);
-        Assert.Equal(StackingVersions.Latest, saved?.Version);
         Assert.NotNull(problem);
         Assert.Contains(problem.Errors, e => String.Equals(e.Key, "rules", StringComparison.Ordinal) && e.Value.Any(m => m.StartsWith("Line 1:")));
         var project = await _projectRepository.GetByIdAsync(SampleDataService.TEST_PROJECT_ID);
         Assert.Equal(rules, project!.StackingRules);
+    }
+
+    [Fact]
+    public async Task ChangeStackingSettings_RulesAndUserNamespaces_RememberTheSettingsUsedBefore()
+    {
+        // Arrange
+        string projectId = SampleDataService.TEST_PROJECT_ID;
+
+        // Act
+        await SendRequestAsync(r => r.AsTestOrganizationUser().Put().AppendPaths("projects", projectId, StackingPath)
+            .Content(new UpdateProjectStackingSettings { Rules = "namespace:Acme.Shared -> library" }).StatusCodeShouldBeOk());
+        TimeProvider.Advance(TimeSpan.FromMinutes(10));
+        await SendRequestAsync(r => r.AsTestOrganizationUser().Put().AppendPaths("projects", projectId, StackingPath)
+            .Content(new UpdateProjectStackingSettings { Rules = "namespace:Acme.Tried -> library" }).StatusCodeShouldBeOk());
+        TimeProvider.Advance(TimeSpan.FromHours(2));
+        await SendRequestAsync(r => r.AsTestOrganizationUser().Post().AppendPaths("projects", projectId, "data").QueryString("key", StackSignatureCalculator.UserNamespacesKey)
+            .Content(new ValueFromBody<string>("Acme.Orders")).StatusCodeShouldBeOk());
+
+        // Assert
+        var project = await _projectRepository.GetByIdAsync(projectId);
+        Assert.NotNull(project?.PreviousStackingSettings);
+        Assert.Equal(2, project.PreviousStackingSettings.Count);
+        Assert.Equal("namespace:Acme.Tried -> library", project.PreviousStackingSettings[0].Rules);
+        Assert.Null(project.PreviousStackingSettings[0].UserNamespaces);
+        Assert.Null(project.PreviousStackingSettings[1].Rules);
     }
 
     [Fact]
@@ -205,9 +110,9 @@ public sealed partial class ProjectEndpointTests
 
         // Assert
         Assert.NotNull(problem);
-        Assert.Contains(problem.Errors, e => String.Equals(e.Key, "version", StringComparison.Ordinal));
+        Assert.Contains(problem.Errors, e => String.Equals(e.Key, "rules", StringComparison.Ordinal));
         var project = await _projectRepository.GetByIdAsync(SampleDataService.TEST_PROJECT_ID);
-        Assert.Null(project!.StackingVersionChangedUtc);
+        Assert.Null(project!.PreviousStackingSettings);
     }
 
     [Fact]
@@ -219,7 +124,6 @@ public sealed partial class ProjectEndpointTests
         // Act
         await SendRequestAsync(r => r.AsFreeOrganizationUser().AppendPaths("projects", projectId, StackingPath).StatusCodeShouldBeNotFound());
         await SendRequestAsync(r => r.AsFreeOrganizationUser().Put().AppendPaths("projects", projectId, StackingPath).Content(new UpdateProjectStackingSettings { Rules = "namespace:Acme -> library" }).StatusCodeShouldBeNotFound());
-        await SendRequestAsync(r => r.AsFreeOrganizationUser().AppendPaths("projects", projectId, StackingPath, "preview").StatusCodeShouldBeNotFound());
         await SendRequestAsync(r => r.AsFreeOrganizationUser().Post().AppendPaths("projects", projectId, StackingPath, "test").Content(new TestStackingRules()).StatusCodeShouldBeNotFound());
 
         // Assert
@@ -235,7 +139,6 @@ public sealed partial class ProjectEndpointTests
 
         // Act
         await SendRequestAsync(r => r.AsTestOrganizationClientUser().Put().AppendPaths("projects", projectId, StackingPath).Content(new UpdateProjectStackingSettings { Rules = "namespace:Acme -> library" }).StatusCodeShouldBeForbidden());
-        await SendRequestAsync(r => r.AsTestOrganizationClientUser().AppendPaths("projects", projectId, StackingPath, "preview").StatusCodeShouldBeForbidden());
         await SendRequestAsync(r => r.AsTestOrganizationClientUser().Post().AppendPaths("projects", projectId, StackingPath, "test").Content(new TestStackingRules()).StatusCodeShouldBeForbidden());
         await SendRequestAsync(r => r.AsAnonymousUser().AppendPaths("projects", projectId, StackingPath).StatusCodeShouldBeUnauthorized());
         await SendRequestAsync(r => r.AsAnonymousUser().Put().AppendPaths("projects", projectId, StackingPath).Content(new UpdateProjectStackingSettings { Rules = "namespace:Acme -> library" }).StatusCodeShouldBeUnauthorized());
@@ -243,54 +146,6 @@ public sealed partial class ProjectEndpointTests
         // Assert
         var project = await _projectRepository.GetByIdAsync(projectId);
         Assert.Null(project!.StackingRules);
-    }
-
-    [Fact]
-    public async Task PreviewStackingVersionAsync_LegacyStacksSplitByBuild_ReportsThemCombined()
-    {
-        // Arrange
-        var project = await _projectRepository.GetByIdAsync(SampleDataService.TEST_PROJECT_ID);
-        Assert.NotNull(project);
-        project.StackingVersion = StackingVersions.Legacy;
-        await _projectRepository.SaveAsync(project, o => o.ImmediateConsistency());
-        var organization = await _organizationRepository.GetByIdAsync(project.OrganizationId);
-
-        // The legacy algorithm includes the compiler's state machine number, so each build made a new stack.
-        var events = new[] { "d__5", "d__9" }.Select(stateMachine => new PersistentEvent
-        {
-            Type = Event.KnownTypes.Error,
-            Date = TimeProvider.GetUtcNow(),
-            Data = new DataDictionary
-            {
-                [Event.KnownDataKeys.Error] = new Error
-                {
-                    Type = "System.NullReferenceException",
-                    Message = "Object reference not set to an instance of an object.",
-                    RawStackTrace = $"   at Acme.Orders.OrderService.<PlaceOrderAsync>{stateMachine}.MoveNext() in /src/Acme.Orders/OrderService.cs:line 42",
-                    StackTrace = []
-                }
-            }
-        }).ToList();
-        await _pipeline.RunAsync(events, organization!, project);
-        await RefreshDataAsync();
-
-        // Act
-        var preview = await SendRequestAsAsync<StackingPreview>(r => r
-            .AsTestOrganizationUser()
-            .AppendPaths("projects", SampleDataService.TEST_PROJECT_ID, StackingPath, "preview")
-            .QueryString("version", StackingVersions.Platform)
-            .StatusCodeShouldBeOk()
-        );
-
-        // Assert
-        Assert.NotNull(preview);
-        Assert.NotEqual(events[0].StackId, events[1].StackId);
-        Assert.Equal(2, preview.EventsSampled);
-        Assert.Equal(2, preview.StacksBefore);
-        Assert.Equal(1, preview.StacksAfter);
-        Assert.Equal(2, preview.MergedStacks);
-        Assert.Equal(0, preview.SplitStacks);
-        Assert.Equal([events[0].StackId, events[1].StackId], Assert.Single(preview.Merges).Select(s => s.Id).Order());
     }
 
     [Fact]
@@ -308,7 +163,6 @@ public sealed partial class ProjectEndpointTests
         // Assert
         Assert.NotNull(settings);
         Assert.Empty(settings.DisabledRules);
-        Assert.Null(settings.UpgradeRules);
         var efCore = Assert.Single(settings.RuleSets, s => String.Equals(s.Id, "dotnet/efcore", StringComparison.Ordinal));
         Assert.Equal("dotnet", efCore.Platform);
         Assert.Equal("Entity Framework Core", efCore.Title);
@@ -344,40 +198,6 @@ public sealed partial class ProjectEndpointTests
         Assert.Contains(problem.Errors, e => String.Equals(e.Key, "disabled_rules", StringComparison.Ordinal));
         var project = await _projectRepository.GetByIdAsync(SampleDataService.TEST_PROJECT_ID);
         Assert.Equal([ruleId, "javascript/jquery"], project!.DisabledStackingRules);
-    }
-
-    [Fact]
-    public async Task ChangeStackingSettingsAsync_UpgradeFromLegacy_ConvertsCommonMethodsAndKeepsUserNamespaces()
-    {
-        // Arrange
-        var project = await _projectRepository.GetByIdAsync(SampleDataService.TEST_PROJECT_ID);
-        Assert.NotNull(project);
-        project.StackingVersion = StackingVersions.Legacy;
-        project.StackingRules = "type:*TimeoutException -> group timeouts";
-        project.Data ??= new DataDictionary();
-        project.Data[StackSignatureCalculator.UserNamespacesKey] = "Acme.Orders";
-        project.Data[StackSignatureCalculator.CommonMethodsKey] = "Guard.Against";
-        await _projectRepository.SaveAsync(project, o => o.ImmediateConsistency());
-        var before = await SendRequestAsAsync<ProjectStackingSettings>(r => r.AsTestOrganizationUser().AppendPaths("projects", SampleDataService.TEST_PROJECT_ID, StackingPath).StatusCodeShouldBeOk());
-
-        // Act
-        var settings = await SendRequestAsAsync<ProjectStackingSettings>(r => r
-            .AsTestOrganizationUser()
-            .Put()
-            .AppendPaths("projects", SampleDataService.TEST_PROJECT_ID, StackingPath)
-            .Content(new UpdateProjectStackingSettings { Version = StackingVersions.Latest })
-            .StatusCodeShouldBeOk()
-        );
-
-        // Assert
-        Assert.EndsWith("function:*Guard.Against* -> library", before?.UpgradeRules);
-        Assert.DoesNotContain("namespace:", before!.UpgradeRules);
-        Assert.NotNull(settings);
-        Assert.Null(settings.UpgradeRules);
-        Assert.StartsWith(before!.UpgradeRules!, settings.Rules);
-        Assert.EndsWith("type:*TimeoutException -> group timeouts", settings.Rules);
-        project = await _projectRepository.GetByIdAsync(SampleDataService.TEST_PROJECT_ID);
-        Assert.Equal("Acme.Orders", project!.Data![StackSignatureCalculator.UserNamespacesKey]);
     }
 
     [Fact]
@@ -460,7 +280,7 @@ public sealed partial class ProjectEndpointTests
         }).ToList();
         await _pipeline.RunAsync(events, organization!, project);
         await RefreshDataAsync();
-        await _projectRepository.SetStackingSettingsAsync(project, null, SavedRules);
+        await _projectRepository.SetStackingSettingsAsync(project, SavedRules);
 
         // Act
         var preview = await SendRequestAsAsync<StackingPreview>(r => r

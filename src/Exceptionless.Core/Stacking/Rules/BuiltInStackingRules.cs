@@ -44,11 +44,22 @@ public static class BuiltInStackingRules
     /// <summary>The target in <c>renamed.txt</c> for a rule that no longer exists.</summary>
     public const string Removed = "removed";
 
-    private static readonly Lazy<IReadOnlyList<StackingRuleSet>> _all = new(Load);
+    private const string PreviousResourcePrefix = "stacking-rules-previous/";
+
+    private static readonly Lazy<IReadOnlyList<StackingRuleSet>> _all = new(() => Load(ResourcePrefix));
+    private static readonly Lazy<IReadOnlyList<StackingRuleSet>> _previous = new(LoadPrevious);
     private static readonly Lazy<IReadOnlyDictionary<string, string?>> _renamed = new(LoadRenamed);
 
     /// <summary>Every built-in rule set: each platform's framework sets by name, then its base set.</summary>
     public static IReadOnlyList<StackingRuleSet> All => _all.Value;
+
+    /// <summary>
+    /// The rules of the last release, or empty when none changed since. An error whose signature a rule change affects finds
+    /// its stack with them. Before changing a released rule set, copy its file to the same path under
+    /// <c>Stacking/Rules/Previous</c>; for a new rule set, add a file there with only its title. Delete the files of the
+    /// release before.
+    /// </summary>
+    public static IReadOnlyList<StackingRuleSet> Previous => _previous.Value;
 
     /// <summary>
     /// Ids of built-in rules and rule sets that changed, mapped to their current id, or to null for one that was removed.
@@ -142,17 +153,23 @@ public static class BuiltInStackingRules
         };
     }
 
-    private static IReadOnlyList<StackingRuleSet> Load()
+    private static IReadOnlyList<StackingRuleSet> LoadPrevious()
+    {
+        var changed = Load(PreviousResourcePrefix).ToDictionary(s => s.Id, StringComparer.Ordinal);
+        return changed.Count == 0 ? [] : All.Select(s => changed.GetValueOrDefault(s.Id, s)).ToList();
+    }
+
+    private static IReadOnlyList<StackingRuleSet> Load(string resourcePrefix)
     {
         var assembly = typeof(BuiltInStackingRules).Assembly;
         var sets = new List<StackingRuleSet>();
         foreach (string resource in assembly.GetManifestResourceNames())
         {
             string path = resource.Replace('\\', '/');
-            if (!path.StartsWith(ResourcePrefix, StringComparison.Ordinal) || !path.EndsWith(".rules", StringComparison.Ordinal))
+            if (!path.StartsWith(resourcePrefix, StringComparison.Ordinal) || !path.EndsWith(".rules", StringComparison.Ordinal))
                 continue;
 
-            var (platform, name) = ParseResourcePath(path);
+            var (platform, name) = ParseResourcePath(path, resourcePrefix);
             using var stream = assembly.GetManifestResourceStream(resource)!;
             using var reader = new StreamReader(stream);
             var errors = new List<string>();
@@ -174,9 +191,9 @@ public static class BuiltInStackingRules
     /// The platform and set name of a rule set file, <c>stacking-rules/platform/name.rules</c>. Throws for any other
     /// path, so a misplaced file fails at startup instead of its rules silently not applying.
     /// </summary>
-    internal static (string Platform, string Name) ParseResourcePath(string path)
+    internal static (string Platform, string Name) ParseResourcePath(string path, string resourcePrefix = ResourcePrefix)
     {
-        string[] parts = path[ResourcePrefix.Length..^".rules".Length].Split('/');
+        string[] parts = path[resourcePrefix.Length..^".rules".Length].Split('/');
         if (parts.Length != 2 || !parts.All(StackingRuleParser.IsValidName))
             throw new InvalidOperationException($"The built-in stacking rules in {path} must be at Stacking/Rules/BuiltIn/<platform>/<name>.rules, named with lowercase letters, digits and dashes.");
 
@@ -201,7 +218,7 @@ public static class BuiltInStackingRules
 
 /// <summary>
 /// The rules that apply to one platform's errors, in order: the project's own rules, the enabled built-in rules, then
-/// the rules from the project's User Namespaces setting. The first matching rule wins, except that every code rule adds
+/// the rules from the project's User Namespaces and Common Methods settings. The first matching rule wins, except that every code rule adds
 /// its own key.
 /// </summary>
 internal sealed class CompiledStackingRules

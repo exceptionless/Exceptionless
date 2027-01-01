@@ -97,7 +97,7 @@ public sealed class StackingFixtureTests : TestWithLoggingBase
             Assert.Fail($"Different problems stacked together: {String.Join(", ", collision.Select(c => c.Name))}");
     }
 
-    public static TheoryData<int> PlatformVersions => new(StackingVersions.All.Where(v => v >= StackingVersions.Platform));
+    public static TheoryData<int> PlatformVersions => new(Enumerable.Range(StackingVersions.Platform, StackingVersions.Latest - StackingVersions.Platform + 1));
 
     /// <summary>
     /// Pins each fixture's hash for every platform-aware version, so no change alters signatures unnoticed. A parser or

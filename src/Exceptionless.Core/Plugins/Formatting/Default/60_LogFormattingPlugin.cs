@@ -91,7 +91,7 @@ public sealed class LogFormattingPlugin : FormattingPluginBase
 
         string notificationType = "Log message";
         if (isNew)
-            notificationType = project.GetStackingVersion() >= StackingVersions.Platform ? "New log message" : "New log source";
+            notificationType = "New log message";
         else if (isRegression)
             notificationType = "Log regression";
 
@@ -123,7 +123,7 @@ public sealed class LogFormattingPlugin : FormattingPluginBase
 
         string notificationType = "log message";
         if (isNew)
-            notificationType = project.GetStackingVersion() >= StackingVersions.Platform ? "new log message" : "new log source";
+            notificationType = "new log message";
         else if (isRegression)
             notificationType = "log regression";
 

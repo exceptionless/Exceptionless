@@ -46,12 +46,12 @@ public class EventContext : ExtensibleObject, IPipelineContext
     public bool IsLogMessageSignature { get; set; }
 
     /// <summary>
-    /// The hashes the error had with the project's earlier stacking versions, newest first. Set only after an upgrade.
+    /// The hashes the event had before its project's stacking settings or Exceptionless's stacking changed, newest first.
     /// </summary>
     public IReadOnlyList<string> PreviousSignatureHashes { get; set; } = [];
 
     /// <summary>
-    /// The stack this error went to before the project's stacking version changed, when a new stack continues it.
+    /// The stack the event went to before its signature changed, when it starts a new one.
     /// </summary>
     public Stack? PreviousStack { get; set; }
 

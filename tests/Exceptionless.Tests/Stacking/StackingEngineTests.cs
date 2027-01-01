@@ -341,7 +341,7 @@ public sealed class StackingEngineTests : TestWithLoggingBase
 
         // Act
         var withoutSetting = _engine.GetSignature(error, new StackingOptions { Platform = DotNetPlatform.PlatformName });
-        var withSetting = _engine.GetSignature(error, new StackingOptions { Platform = DotNetPlatform.PlatformName, NamespaceRules = LegacyStackingSettings.GetNamespaceRules("Acme.Orders") });
+        var withSetting = _engine.GetSignature(error, new StackingOptions { Platform = DotNetPlatform.PlatformName, SettingRules = LegacyStackingSettings.GetRules("Acme.Orders", null) });
 
         // Assert
         Assert.Equal("Acme.Shared.Guard.NotNull", withoutSetting?.SignatureData.Single(d => String.Equals(d.Key, "Method", StringComparison.Ordinal)).Value);
@@ -909,52 +909,50 @@ public sealed class StackingEngineTests : TestWithLoggingBase
     }
 
     [Fact]
-    public void ToRules_CommonMethods_BecomesALibraryRule()
+    public void GetRules_CommonMethods_AreLibraryCodeBeforeTheUserNamespacesApply()
     {
         // Arrange
         const string commonMethods = "Assert, Guard.Against";
 
         // Act
-        string? methods = LegacyStackingSettings.ToRules(commonMethods);
-        string? none = LegacyStackingSettings.ToRules(" , ");
+        var rules = LegacyStackingSettings.GetRules("Acme", commonMethods);
+        var none = LegacyStackingSettings.GetRules(null, " , ");
 
         // Assert
-        Assert.Null(none);
-        Assert.StartsWith("# From the Common Methods setting", methods);
-        Assert.EndsWith("function:*Assert*,*Guard.Against* -> library", methods);
-        ProjectStackingRules.Parse(methods, out var errors);
-        Assert.Empty(errors);
+        Assert.Empty(none.Rules);
+        Assert.Equal(["function:*Assert*,*Guard.Against* -> library", "namespace:Acme* -> app", "namespace:* -> library"], rules.Rules.Select(r => r.Text));
+        Assert.Equal(LegacyStackingSettings.CommonMethodsRuleId, rules.Rules[0].Id);
     }
 
     [Fact]
-    public void GetNamespaceRules_UserNamespaces_MarkThemAsAppCodeAndOtherNamespacesAsLibraryCode()
+    public void GetRules_UserNamespaces_MarkThemAsAppCodeAndOtherNamespacesAsLibraryCode()
     {
         // Arrange
         const string userNamespaces = "Acme., Contoso";
 
         // Act
-        var rules = LegacyStackingSettings.GetNamespaceRules(userNamespaces);
+        var rules = LegacyStackingSettings.GetRules(userNamespaces, null);
 
         // Assert
-        Assert.Same(rules, LegacyStackingSettings.GetNamespaceRules(userNamespaces));
-        Assert.Same(ProjectStackingRules.Empty, LegacyStackingSettings.GetNamespaceRules(" "));
+        Assert.Same(rules, LegacyStackingSettings.GetRules(userNamespaces, null));
+        Assert.Same(ProjectStackingRules.Empty, LegacyStackingSettings.GetRules(" ", null));
         Assert.Equal(["namespace:Acme,Contoso* -> app", "namespace:* -> library"], rules.Rules.Select(r => r.Text));
         Assert.Equal([LegacyStackingSettings.AppNamespacesRuleId, LegacyStackingSettings.OtherNamespacesRuleId], rules.Rules.Select(r => r.Id));
     }
 
     [Fact]
-    public void GetNamespaceRules_VeryLongSetting_UsesTheFirstNamespaces()
+    public void GetRules_VeryLongSetting_UsesTheFirstNamespaces()
     {
         // Arrange
         string setting = "Acme," + String.Join(',', Enumerable.Range(0, 5_000).Select(i => $"Contoso{i}"));
 
         // Act
-        var rules = LegacyStackingSettings.GetNamespaceRules(setting);
+        var rules = LegacyStackingSettings.GetRules(setting, null);
 
         // Assert
         var namespaces = rules.Rules[0].Namespace!;
         Assert.True(namespaces.IsMatch("Acme.Orders", '.'));
-        Assert.InRange(namespaces.Values.Count, 2, LegacyStackingSettings.MaximumNamespacesLength / 5);
+        Assert.InRange(namespaces.Values.Count, 2, LegacyStackingSettings.MaximumLength / 5);
     }
 
     [Theory]
@@ -963,12 +961,12 @@ public sealed class StackingEngineTests : TestWithLoggingBase
     [InlineData("Contoso.", "Contoso.Data", true)]
     [InlineData("Contoso.", "ContosoShared.Data", false)]
     [InlineData("Contoso", "Acme.Contoso", false)]
-    public void GetNamespaceRules_UserNamespaces_MatchTheStartOfANamespace(string setting, string @namespace, bool expected)
+    public void GetRules_UserNamespaces_MatchTheStartOfANamespace(string setting, string @namespace, bool expected)
     {
         // Arrange is provided by the theory data.
 
         // Act
-        var rules = LegacyStackingSettings.GetNamespaceRules(setting);
+        var rules = LegacyStackingSettings.GetRules(setting, null);
 
         // Assert
         Assert.Equal(expected, rules.Rules[0].Namespace!.IsMatch(@namespace, '.'));
@@ -1096,7 +1094,7 @@ public sealed class StackingEngineTests : TestWithLoggingBase
         var matched = new List<string>();
 
         // Act
-        var result = _engine.GetSignature(error, new StackingOptions { Platform = DotNetPlatform.PlatformName, NamespaceRules = LegacyStackingSettings.GetNamespaceRules("Acme"), MatchedRules = matched });
+        var result = _engine.GetSignature(error, new StackingOptions { Platform = DotNetPlatform.PlatformName, SettingRules = LegacyStackingSettings.GetRules("Acme", null), MatchedRules = matched });
 
         // Assert
         Assert.Equal("Acme.Orders.OrderService.Save", result!.SignatureData.Single(d => String.Equals(d.Key, "Method", StringComparison.Ordinal)).Value);
@@ -1356,7 +1354,7 @@ public sealed class StackingEngineTests : TestWithLoggingBase
         _engine.ParseRawStackTraces(error, dotnet, StackingVersions.Latest);
 
         // Act
-        var result = _engine.GetSignature(error, new StackingOptions { Platform = DotNetPlatform.PlatformName, NamespaceRules = LegacyStackingSettings.GetNamespaceRules("Acme") });
+        var result = _engine.GetSignature(error, new StackingOptions { Platform = DotNetPlatform.PlatformName, SettingRules = LegacyStackingSettings.GetRules("Acme", null) });
 
         // Assert
         Assert.Equal("Acme.Orders.OrderService.Save", result!.SignatureData.Single(d => String.Equals(d.Key, "Method", StringComparison.Ordinal)).Value);

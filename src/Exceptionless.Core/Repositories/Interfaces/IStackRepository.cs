@@ -6,6 +6,7 @@ namespace Exceptionless.Core.Repositories;
 
 public interface IStackRepository : IRepositoryOwnedByOrganizationAndProject<Stack>
 {
+    /// <summary>The stack whose own signature or one of whose <see cref="Stack.SignatureAliases"/> is the hash.</summary>
     Task<Stack?> GetStackBySignatureHashAsync(string projectId, string signatureHash);
 
     /// <summary>
@@ -21,10 +22,41 @@ public interface IStackRepository : IRepositoryOwnedByOrganizationAndProject<Sta
     Task MarkAsRegressedAsync(Stack stack, bool notificationPending = false);
 
     /// <summary>
-    /// Opens a stack that has the status of its <see cref="Stack.PreviousStackId"/>. Returns false when someone changed the
-    /// status in the meantime.
+    /// Adds a signature to the stack, so its future events go there too. Returns false when the stack no longer exists.
     /// </summary>
-    Task<bool> ReopenAsync(Stack stack);
+    /// <param name="stack">The stack.</param>
+    /// <param name="signatureHash">The signature to add.</param>
+    /// <param name="stackId">The stack the events go to, when the stack was merged into it.</param>
+    Task<bool> AddSignatureAliasAsync(Stack stack, string signatureHash, string? stackId = null);
+
+    /// <summary>The stacks that were merged into any of the stacks.</summary>
+    Task<IReadOnlyCollection<Stack>> GetMergedStacksAsync(string projectId, IReadOnlyCollection<string> stackIds);
+
+    /// <summary>The stacks that were merged into another one since a date.</summary>
+    Task<FindResults<Stack>> GetMergedSinceAsync(DateTime mergedUtc);
+
+    /// <summary>
+    /// Merges the sources into the target: their future events go there, and it gets their counts, references and tags. The
+    /// sources are kept, marked as deleted, so the merge can be undone. Moving their events is up to the caller.
+    /// </summary>
+    /// <param name="target">The stack to keep.</param>
+    /// <param name="sources">The stacks to merge into it.</param>
+    /// <param name="alreadyMerged">The stacks that were merged into a source before.</param>
+    Task MergeAsync(Stack target, IReadOnlyCollection<Stack> sources, IReadOnlyCollection<Stack> alreadyMerged);
+
+    /// <summary>Undoes the merge of a stack. Moving its events back is up to the caller.</summary>
+    /// <param name="target">The stack it was merged into.</param>
+    /// <param name="merged">The merged stack.</param>
+    /// <param name="mergedBefore">The stacks that were merged into the merged stack before.</param>
+    /// <param name="firstOccurrenceUtc">When the first of the events that stay on the target happened, if there are any.</param>
+    /// <param name="lastOccurrenceUtc">When the last of the events that stay on the target happened, if there are any.</param>
+    Task SeparateAsync(Stack target, Stack merged, IReadOnlyCollection<Stack> mergedBefore, DateTime? firstOccurrenceUtc, DateTime? lastOccurrenceUtc);
+
+    /// <summary>Removes the stacks that were merged into any of the stacks, when those are removed.</summary>
+    Task<long> RemoveMergedStacksAsync(IReadOnlyCollection<string> stackIds);
+
+    /// <summary>Remembers that other stacks aren't duplicates of this one.</summary>
+    Task AddNotDuplicatesAsync(Stack stack, IReadOnlyCollection<string> stackIds);
 
     /// <summary>
     /// Atomically clears a pending notification. Returns true only for the single caller that should send it.

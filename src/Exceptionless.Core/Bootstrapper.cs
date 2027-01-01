@@ -99,6 +99,8 @@ public class Bootstrapper
             handlers.Register<BulkOperationWorkItem>(s.GetRequiredService<BulkOperationWorkItemHandler>);
             handlers.Register<FixStackStatsWorkItem>(s.GetRequiredService<FixStackStatsWorkItemHandler>);
             handlers.Register<ForcePredefinedSavedViewsWorkItem>(s.GetRequiredService<ForcePredefinedSavedViewsWorkItemHandler>);
+            handlers.Register<MergeStacksWorkItem>(s.GetRequiredService<MergeStacksWorkItemHandler>);
+            handlers.Register<MoveStackEventsWorkItem>(s.GetRequiredService<MoveStackEventsWorkItemHandler>);
             handlers.Register<OrganizationMaintenanceWorkItem>(s.GetRequiredService<OrganizationMaintenanceWorkItemHandler>);
             handlers.Register<OrganizationNotificationWorkItem>(s.GetRequiredService<OrganizationNotificationWorkItemHandler>);
             handlers.Register<ProjectMaintenanceWorkItem>(s.GetRequiredService<ProjectMaintenanceWorkItemHandler>);
@@ -244,6 +246,7 @@ public class Bootstrapper
         services.AddSingleton<UsageService>();
         services.AddSingleton<EventDeletionService>();
         services.AddSingleton<StackActionService>();
+        services.AddSingleton<StackMergeService>();
         services.AddSingleton<BackgroundTaskOptions>();
         services.AddSingleton<BackgroundTaskService>();
         services.AddSingleton<BulkOperationOptions>();

@@ -9,7 +9,7 @@ namespace Exceptionless.Core.Plugins.EventProcessor.Default;
 
 /// <summary>
 /// Detects the error's platform and parses raw stack traces into frames, before source maps are applied and the
-/// stack signature is computed. On projects using platform stacking, a <c>@simple_error</c> becomes an <c>@error</c>.
+/// stack signature is computed. A <c>@simple_error</c> becomes an <c>@error</c>.
 /// </summary>
 [Priority(12)]
 public sealed class ErrorParsingPlugin : EventProcessorPluginBase
@@ -31,14 +31,10 @@ public sealed class ErrorParsingPlugin : EventProcessorPluginBase
         if (context.Event.Data is null)
             return Task.CompletedTask;
 
-        int version = context.Project.GetStackingVersion();
         var error = context.Event.GetError(_serializer, _logger);
         bool modified = false;
         if (error is null)
         {
-            if (version < StackingVersions.Platform)
-                return Task.CompletedTask;
-
             var simpleError = context.Event.GetSimpleError(_serializer, _logger);
             if (simpleError is null)
                 return Task.CompletedTask;
@@ -48,8 +44,8 @@ public sealed class ErrorParsingPlugin : EventProcessorPluginBase
         }
 
         string? userAgent = context.Event.GetSubmissionClient(_serializer, _logger)?.UserAgent;
-        var platform = _engine.DetectPlatform(error, version, userAgent);
-        modified |= _engine.ParseRawStackTraces(error, platform, version);
+        var platform = _engine.DetectPlatform(error, StackingVersions.Latest, userAgent);
+        modified |= _engine.ParseRawStackTraces(error, platform, StackingVersions.Latest);
 
         // Saved also when the trace turned out to be another platform's than the client named, so a preview reads the
         // parsed frames the same way.

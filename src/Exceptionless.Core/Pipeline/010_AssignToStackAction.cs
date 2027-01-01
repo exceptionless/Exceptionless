@@ -1,12 +1,17 @@
 ﻿using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Messaging.Models;
 using Exceptionless.Core.Models;
+using Exceptionless.Core.Models.WorkItems;
 using Exceptionless.Core.Plugins.EventProcessor;
 using Exceptionless.Core.Plugins.Formatting;
 using Exceptionless.Core.Repositories;
+using Exceptionless.Core.Stacking;
+using Exceptionless.DateTimeExtensions;
 using Foundatio.Caching;
+using Foundatio.Jobs;
 using Foundatio.Lock;
 using Foundatio.Messaging;
+using Foundatio.Queues;
 using Foundatio.Repositories;
 using Foundatio.Repositories.Extensions;
 using Foundatio.Repositories.Models;
@@ -25,18 +30,33 @@ public class AssignToStackAction : EventPipelineActionBase
 
     /// <summary>A source can start stacks by message again when it hasn't started one for this long.</summary>
     private static readonly TimeSpan _logMessageStacksExpiration = TimeSpan.FromDays(30);
-    private static readonly TimeSpan _continuedStackExpiration = TimeSpan.FromHours(1);
+
+    /// <summary>How many of an old stack's latest errors say whether it's still one problem.</summary>
+    private const int RestackSampleSize = 10;
+
+    /// <summary>After this many signatures, a stack's errors differ too much to keep adding to it.</summary>
+    internal const int MaximumSignatureAliases = 100;
+    private static readonly TimeSpan _comparedStacksExpiration = TimeSpan.FromDays(1);
+
+    /// <summary>Kinds of log messages and 404s their old stack held aren't reported as new this long after it stopped getting them.</summary>
+    private static readonly TimeSpan _splitStackQuietPeriod = TimeSpan.FromDays(1);
 
     private static readonly string StackTypeName = nameof(Stack);
     private readonly IStackRepository _stackRepository;
+    private readonly IEventRepository _eventRepository;
+    private readonly StackSignatureCalculator _signatureCalculator;
+    private readonly IQueue<WorkItemData> _workItemQueue;
     private readonly FormattingPluginManager _formattingPluginManager;
     private readonly IMessagePublisher _publisher;
     private readonly ILockProvider _lockProvider;
     private readonly ICacheClient _cache;
 
-    public AssignToStackAction(IStackRepository stackRepository, FormattingPluginManager formattingPluginManager, IMessagePublisher publisher, AppOptions options, ILockProvider lockProvider, ICacheClient cache, ILoggerFactory loggerFactory) : base(options, loggerFactory)
+    public AssignToStackAction(IStackRepository stackRepository, IEventRepository eventRepository, StackSignatureCalculator signatureCalculator, IQueue<WorkItemData> workItemQueue, FormattingPluginManager formattingPluginManager, IMessagePublisher publisher, AppOptions options, ILockProvider lockProvider, ICacheClient cache, ILoggerFactory loggerFactory) : base(options, loggerFactory)
     {
         _stackRepository = stackRepository ?? throw new ArgumentNullException(nameof(stackRepository));
+        _eventRepository = eventRepository;
+        _signatureCalculator = signatureCalculator;
+        _workItemQueue = workItemQueue;
         _formattingPluginManager = formattingPluginManager ?? throw new ArgumentNullException(nameof(formattingPluginManager));
         _publisher = publisher;
         _lockProvider = lockProvider;
@@ -49,6 +69,7 @@ public class AssignToStackAction : EventPipelineActionBase
     {
         var stacksBySignatureHash = new Dictionary<string, StackInfo>();
         var stacksById = new Dictionary<string, StackInfo>();
+        var previousStacks = new Dictionary<string, Stack?>(StringComparer.Ordinal);
         var hashesWithoutStack = await GetLogHashesWithoutStackAsync(contexts);
 
         foreach (var ctx in contexts)
@@ -100,6 +121,13 @@ public class AssignToStackAction : EventPipelineActionBase
                             return;
                         }
 
+                        var previous = await FindPreviousStackAsync(ctx);
+                        if (previous is not null && ctx.Event.IsError() && await TryContinueStackAsync(ctx, previous.Value.Stack, previous.Value.SignatureHash, signatureHash))
+                        {
+                            ctx.Stack = previous.Value.Stack;
+                            return;
+                        }
+
                         _logger.LogTrace("Creating new event stack");
                         ctx.IsNew = true;
 
@@ -124,9 +152,8 @@ public class AssignToStackAction : EventPipelineActionBase
                         if (ctx.Event.Type == Event.KnownTypes.Session)
                             stack.Status = StackStatus.Ignored;
 
-                        ctx.PreviousStack = await GetPreviousStackAsync(ctx);
-                        if (ctx.PreviousStack is not null)
-                            CarryOver(ctx.PreviousStack, stack);
+                        if (previous is not null)
+                            CarryOver(ctx, previous.Value.Stack, stack);
 
                         ctx.Stack = stack;
                         await _stackRepository.AddAsync(stack, o => o.Cache());
@@ -140,6 +167,10 @@ public class AssignToStackAction : EventPipelineActionBase
                         ctx.SetError($"Unable to create new stack: project={ctx.Event.ProjectId} signature={signatureHash}");
                         continue;
                     }
+                }
+                else if (ctx.PreviousSignatureHashes.Count > 0 && ctx.Event.IsError())
+                {
+                    await ResolvePreviousStackAsync(ctx, ctx.Stack, previousStacks);
                 }
             }
             else
@@ -167,8 +198,9 @@ public class AssignToStackAction : EventPipelineActionBase
             ctx.Event.StackId = ctx.Stack.Id;
             stacksBySignatureHash[ctx.SignatureHash!] = stackInfo;
 
-            if (!ctx.IsNew)
-                await ReopenMergedStackAsync(ctx, ctx.Stack);
+            // Says which of the stack's signatures the event has, so its events can be moved when stacks are separated.
+            if (!String.Equals(ctx.SignatureHash, ctx.Stack.SignatureHash, StringComparison.Ordinal))
+                ctx.Event.SetStackSignature(ctx.SignatureHash!);
 
             if (ctx.Stack.Status == StackStatus.Discarded)
             {
@@ -235,74 +267,105 @@ public class AssignToStackAction : EventPipelineActionBase
         return hashesWithoutStack;
     }
 
-    /// <summary>
-    /// The stack the error went to with an earlier stacking version, if there is one. A log message or 404 continues
-    /// its old source or path stack only to stay ignored, snoozed or discarded: the old stack held many kinds of
-    /// message, so a new kind is still news.
-    /// </summary>
-    private async Task<Stack?> GetPreviousStackAsync(EventContext ctx)
-    {
-        var stack = await FindPreviousStackAsync(ctx);
-        return ctx.Event.IsError() || stack?.Status is StackStatus.Ignored or StackStatus.Discarded or StackStatus.Snoozed ? stack : null;
-    }
-
-    private async Task<Stack?> FindPreviousStackAsync(EventContext ctx)
+    /// <summary>The stack the event went to before its signature changed, and the signature that found it.</summary>
+    private async Task<(Stack Stack, string SignatureHash)?> FindPreviousStackAsync(EventContext ctx)
     {
         foreach (string hash in ctx.PreviousSignatureHashes)
         {
             if (await _stackRepository.GetStackBySignatureHashAsync(ctx.Event.ProjectId, hash) is { } stack)
-                return stack;
+                return (stack, hash);
         }
 
         return null;
     }
 
     /// <summary>
-    /// The new version can put errors of several old stacks in one. That stack took over the status of whichever old one
-    /// recurred first, so when an error arrives from another that people decided differently about, it reopens: ignoring
-    /// one problem must not hide the other.
+    /// When stacking or the project's rules change, an error's stack keeps going under its new signature: same link, status
+    /// and history. Only when the stack's recent errors now have different signatures, which means it held more than one
+    /// problem, does the error start its own stack.
     /// </summary>
-    private async Task ReopenMergedStackAsync(EventContext ctx, Stack stack)
+    private async Task<bool> TryContinueStackAsync(EventContext ctx, Stack stack, string previousSignatureHash, string signatureHash)
     {
-        if (stack.PreviousStackId is null || ctx.PreviousSignatureHashes.Count == 0 || IsActive(stack.Status))
-            return;
+        if (stack.SignatureAliases?.Count >= MaximumSignatureAliases)
+            return false;
 
-        // Ignored and discarded stacks can get many events, so an old signature is only looked up once in a while.
-        string cacheKey = GetContinuedStackCacheKey(stack.Id, ctx.PreviousSignatureHashes[0]);
-        if (await _cache.ExistsAsync(cacheKey))
-            return;
+        // Someone merged these stacks, so they stay together. The merged one gets the signature too, for when it's separated.
+        var mergedStacks = await _stackRepository.GetMergedStacksAsync(stack.ProjectId, [stack.Id]);
+        if (mergedStacks.Count == 0 && !await HasSignatureAsync(ctx, stack, signatureHash))
+            return false;
 
-        var previous = await FindPreviousStackAsync(ctx);
-        if (previous is null || String.Equals(previous.Id, stack.PreviousStackId, StringComparison.Ordinal) || previous.Status == stack.Status)
-        {
-            await _cache.SetAsync(cacheKey, true, _continuedStackExpiration);
-            return;
-        }
+        if (!await _stackRepository.AddSignatureAliasAsync(stack, signatureHash))
+            return false;
 
-        if (!await _stackRepository.ReopenAsync(stack))
-        {
-            // Another worker reopened it, or someone changed its status, since this copy was read. The rest of the batch
-            // shares this instance, so update it instead of replacing it.
-            if (await _stackRepository.GetByIdAsync(stack.Id, o => o.Cache(false)) is { } current)
-                CopyStatus(current, stack);
+        if (mergedStacks.FirstOrDefault(s => s.HasSignature(previousSignatureHash)) is { } merged)
+            await _stackRepository.AddSignatureAliasAsync(merged, signatureHash, stack.Id);
 
-            return;
-        }
-
-        _logger.LogInformation("Reopened stack {StackId}: it combines stacks {PreviousStackId} and {OtherStackId}, which had different statuses", stack.Id, stack.PreviousStackId, previous.Id);
-        stack.MarkOpen();
+        return true;
     }
 
-    private static void CopyStatus(Stack source, Stack target)
+    /// <summary>
+    /// Whether most of the stack's latest errors have the signature now. A stack without events, such as a discarded one, has
+    /// nothing that says otherwise.
+    /// </summary>
+    private async Task<bool> HasSignatureAsync(EventContext ctx, Stack stack, string signatureHash)
     {
-        target.Status = source.Status;
-        target.SnoozeUntilUtc = source.SnoozeUntilUtc;
-        target.FixedInVersion = source.FixedInVersion;
-        target.DateFixed = source.DateFixed;
-        target.IsNewNotificationPending = source.IsNewNotificationPending;
-        target.IsRegressionNotificationPending = source.IsRegressionNotificationPending;
-        target.PreviousStackId = source.PreviousStackId;
+        var settings = StackSignatureCalculator.GetSettings(ctx.Organization, ctx.Project);
+        var events = await _eventRepository.GetRecentErrorsByStackAsync(stack, RestackSampleSize, StackSignatureCalculator.DataKeys);
+        int matches = events.Count(ev =>
+        {
+            try
+            {
+                return String.Equals(_signatureCalculator.GetErrorSignatureHash(ev, settings), signatureHash, StringComparison.Ordinal);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Unable to restack event {EventId}: {Message}", ev.Id, ex.Message);
+                return false;
+            }
+        });
+
+        return events.Count == 0 || matches * 2 > events.Count;
     }
+
+    /// <summary>
+    /// The signature found a stack, but before the change the event went to another one. When people decided differently
+    /// about the two, such as ignoring one, the event stays in its old stack. Otherwise the old stack is merged into the new
+    /// one, unless it also holds other problems.
+    /// </summary>
+    private async Task ResolvePreviousStackAsync(EventContext ctx, Stack stack, Dictionary<string, Stack?> previousStacks)
+    {
+        foreach (string hash in ctx.PreviousSignatureHashes)
+        {
+            if (stack.HasSignature(hash))
+                continue;
+
+            if (!previousStacks.TryGetValue(hash, out var previous))
+            {
+                previous = await _stackRepository.GetStackBySignatureHashAsync(ctx.Event.ProjectId, hash);
+                previousStacks[hash] = previous;
+            }
+
+            if (previous is null || String.Equals(previous.Id, stack.Id, StringComparison.Ordinal) || stack.IsNotDuplicateOf(previous))
+                continue;
+
+            if (!HaveSameDecision(stack, previous))
+            {
+                ctx.Stack = previous;
+                ctx.SignatureHash = hash;
+                return;
+            }
+
+            if (!await _cache.AddAsync(GetComparedStacksCacheKey(stack, previous), true, _comparedStacksExpiration))
+                continue;
+
+            if (await HasSignatureAsync(ctx, previous, ctx.SignatureHash!))
+                await _workItemQueue.EnqueueAsync(new MergeStacksWorkItem { OrganizationId = stack.OrganizationId, ProjectId = stack.ProjectId, TargetStackId = stack.Id, SourceStackId = previous.Id });
+        }
+    }
+
+    /// <summary>Whether the stacks can be one without changing what anyone decided about either.</summary>
+    internal static bool HaveSameDecision(Stack stack, Stack other)
+        => stack.Status == other.Status || IsActive(stack.Status) && IsActive(other.Status);
 
     private static bool IsActive(StackStatus status) => status is StackStatus.Open or StackStatus.Regressed;
 
@@ -325,18 +388,33 @@ public class AssignToStackAction : EventPipelineActionBase
         return String.Concat(GetLogMessageStacksKeyPrefix(project.Id), String.IsNullOrWhiteSpace(source) ? String.Empty : source.Trim().ToSHA1(), ":", rules);
     }
 
-    private static string GetContinuedStackCacheKey(string stackId, string previousSignatureHash) => String.Concat("Stack:", stackId, ":continued:", previousSignatureHash);
+    private static string GetComparedStacksCacheKey(Stack stack, Stack previous) => String.Concat("Project:", stack.ProjectId, ":compared-stacks:", stack.Id, ":", previous.Id);
 
     internal static string GetLogMessageStacksKeyPrefix(string projectId) => String.Concat("Project:", projectId, ":log-message-stacks:");
 
     /// <summary>
-    /// A stack that continues one from an earlier stacking version keeps what people decided about that one: its status,
-    /// fix, snooze, criticality, references and description.
+    /// A stack that starts because an old one held more than one problem keeps what people decided about the old one: its
+    /// status, fix, snooze, criticality, references and description. A log message or 404 only stays ignored, snoozed or
+    /// discarded: its old stack held everything its source logged, so a new kind is still news.
     /// </summary>
-    private static void CarryOver(Stack previous, Stack stack)
+    private void CarryOver(EventContext ctx, Stack previous, Stack stack)
     {
+        if (!ctx.Event.IsError() && previous.Status is not (StackStatus.Ignored or StackStatus.Discarded or StackStatus.Snoozed))
+        {
+            // Every kind of message a source logs starts a stack at once. Only the kinds that show up later are news.
+            if (previous.LastOccurrence.Add(_splitStackQuietPeriod).IsAfter(ctx.Event.Date.UtcDateTime))
+            {
+                ctx.PreviousStack = previous;
+                stack.IsNewNotificationPending &= previous.IsNewNotificationPending;
+            }
+
+            return;
+        }
+
+        ctx.PreviousStack = previous;
         stack.Status = previous.Status;
-        stack.PreviousStackId = IsActive(previous.Status) ? null : previous.Id;
+        stack.PreviousStackId = previous.Id;
+        stack.NotDuplicateStackIds = [previous.Id];
         stack.DateFixed = previous.DateFixed;
         stack.FixedInVersion = previous.FixedInVersion;
         stack.SnoozeUntilUtc = previous.SnoozeUntilUtc;

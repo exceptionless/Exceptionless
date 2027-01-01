@@ -75,7 +75,7 @@ public class ProjectSerializerTests : TestWithServices
     {
         // Arrange
         /* language=json */
-        const string json = """{"id":"proj1","organization_id":"org1","name":"My Project","stacking_version":2,"stacking_version_changed_utc":"2026-12-01T10:30:00Z","stacking_rules":"type:TimeoutException -> group timeouts","disabled_stacking_rules":["dotnet/efcore:library-save-changes@9fc31331"]}""";
+        const string json = """{"id":"proj1","organization_id":"org1","name":"My Project","stacking_version":2,"stacking_rules":"type:TimeoutException -> group timeouts","disabled_stacking_rules":["dotnet/efcore:library-save-changes@9fc31331"],"previous_stacking_settings":[{"rules":"type:TimeoutException -> group old","disabled_rules":["dotnet/efcore"],"user_namespaces":"Acme","changed_utc":"2026-12-01T10:30:00Z"}]}""";
 
         // Act
         var project = _serializer.Deserialize<Project>(json);
@@ -84,8 +84,12 @@ public class ProjectSerializerTests : TestWithServices
         // Assert
         Assert.NotNull(saved);
         Assert.Equal(2, saved.StackingVersion);
-        Assert.Equal(new DateTime(2026, 12, 1, 10, 30, 0, DateTimeKind.Utc), saved.StackingVersionChangedUtc);
         Assert.Equal("type:TimeoutException -> group timeouts", saved.StackingRules);
         Assert.Equal(["dotnet/efcore:library-save-changes@9fc31331"], saved.DisabledStackingRules);
+        var previous = Assert.Single(saved.PreviousStackingSettings!);
+        Assert.Equal("type:TimeoutException -> group old", previous.Rules);
+        Assert.Equal(["dotnet/efcore"], previous.DisabledRules);
+        Assert.Equal("Acme", previous.UserNamespaces);
+        Assert.Equal(new DateTime(2026, 12, 1, 10, 30, 0, DateTimeKind.Utc), previous.ChangedUtc);
     }
 }

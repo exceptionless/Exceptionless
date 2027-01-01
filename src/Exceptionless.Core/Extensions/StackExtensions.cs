@@ -23,7 +23,7 @@ public static class StackExtensions
 
     /// <summary>
     /// Changes the status. A status change settles any notification that was waiting for a notifying environment, and replaces a status
-    /// taken over from a stack of an earlier stacking version, so every place that
+    /// taken over from another stack, so every place that
     /// changes a stack's status must use this instead of assigning <see cref="Stack.Status"/>.
     /// </summary>
     public static void SetStatus(this Stack stack, StackStatus status)
@@ -33,6 +33,17 @@ public static class StackExtensions
         stack.IsRegressionNotificationPending = false;
         stack.PreviousStackId = null;
     }
+
+    /// <summary>Whether events with the signature go to the stack.</summary>
+    public static bool HasSignature(this Stack stack, string signatureHash)
+        => String.Equals(stack.SignatureHash, signatureHash, StringComparison.Ordinal) || stack.SignatureAliases?.Contains(signatureHash) == true;
+
+    /// <summary>Every signature whose events go to the stack.</summary>
+    public static IEnumerable<string> GetSignatures(this Stack stack) => (stack.SignatureAliases ?? []).Prepend(stack.SignatureHash);
+
+    /// <summary>Whether the stacks were found to be different problems, by a person or because one was split from the other.</summary>
+    public static bool IsNotDuplicateOf(this Stack stack, Stack other)
+        => stack.NotDuplicateStackIds?.Contains(other.Id) == true || other.NotDuplicateStackIds?.Contains(stack.Id) == true;
 
     public static Stack ApplyOffset(this Stack stack, TimeSpan offset)
     {

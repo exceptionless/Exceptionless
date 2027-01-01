@@ -2,14 +2,15 @@ using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Models.Data;
 using Exceptionless.Core.Stacking.Rules;
+using Exceptionless.DateTimeExtensions;
 using Foundatio.Serializer;
 using Microsoft.Extensions.Logging;
 
 namespace Exceptionless.Core.Stacking;
 
 /// <summary>
-/// Computes the error signature hash an event would get with any stacking version, without changing the event. Used to
-/// preview a version or rules, and to find the stack an error went to before the project upgraded.
+/// Computes the signature hash an event's error gets, or had with legacy stacking, without changing the event. Used to test
+/// rules, and to find the stack an error went to before its signature changed.
 /// </summary>
 public sealed class StackSignatureCalculator
 {
@@ -27,25 +28,47 @@ public sealed class StackSignatureCalculator
         _logger = logger;
     }
 
+    /// <summary>The event data a signature is computed from.</summary>
+    public static IReadOnlyList<string> DataKeys { get; } =
+    [
+        Event.KnownDataKeys.Error, Event.KnownDataKeys.SimpleError, Event.KnownDataKeys.SubmissionMethod, Event.KnownDataKeys.SubmissionClient,
+        Event.KnownDataKeys.ManualStackingInfo
+    ];
+
     /// <summary>
-    /// The hash, or null when the event doesn't stack by its error (it has none, or nothing to stack by).
+    /// The hash, or null when the event doesn't stack by its error (it has none, nothing to stack by, or manual stacking).
     /// </summary>
     /// <param name="ev">The event. Not modified.</param>
-    /// <param name="version">The stacking version.</param>
     /// <param name="settings">The project's stacking settings.</param>
     /// <param name="matchedRules">When set, collects the ids of the stacking rules that matched.</param>
-    public string? GetErrorSignatureHash(PersistentEvent ev, int version, StackingSettings settings, ICollection<string>? matchedRules = null)
+    public string? GetErrorSignatureHash(PersistentEvent ev, StackingSettings settings, ICollection<string>? matchedRules = null)
+    {
+        if (ev.Data?.ContainsKey(Event.KnownDataKeys.ManualStackingInfo) == true)
+            return null;
+
+        var error = Copy(ev.GetError(_serializer, _logger)) ?? ev.GetSimpleError(_serializer, _logger)?.ToError();
+        if (error is null)
+            return null;
+
+        var platform = _engine.DetectPlatform(error, StackingVersions.Latest, ev.GetSubmissionClient(_serializer, _logger)?.UserAgent);
+        _engine.ParseRawStackTraces(error, platform, StackingVersions.Latest);
+        var options = settings.ToOptions(platform.Name, ev.GetSubmissionMethod(), ev.Message, flagSignatureTarget: false) with { MatchedRules = matchedRules };
+        return _engine.GetSignature(error, options)?.Hash;
+    }
+
+    /// <summary>The distinct hashes the event's error had with legacy stacking, with the current settings and the ones before.</summary>
+    public IReadOnlyList<string> GetLegacyErrorSignatureHashes(PersistentEvent ev, Organization? organization, Project project, DateTime utcNow)
     {
         var simpleError = ev.GetSimpleError(_serializer, _logger);
         var error = Copy(ev.GetError(_serializer, _logger));
-        string? userAgent = ev.GetSubmissionClient(_serializer, _logger)?.UserAgent;
 
-        if (version < StackingVersions.Platform)
+        // Like ingestion did: raw traces on an @error are parsed, a @simple_error is used as it is.
+        if (error is not null)
+            _engine.ParseRawStackTraces(error, _engine.DetectPlatform(error, StackingVersions.Legacy, ev.GetSubmissionClient(_serializer, _logger)?.UserAgent), StackingVersions.Legacy);
+
+        var hashes = new List<string>(1);
+        foreach (var settings in GetPreviousSettings(organization, project, utcNow).Prepend(GetSettings(organization, project)).DistinctBy(s => (s.UserNamespaces, s.CommonMethods)))
         {
-            // Like ingestion with this version: raw traces on an @error are parsed, @simple_error is used as it is.
-            if (error is not null)
-                _engine.ParseRawStackTraces(error, _engine.DetectPlatform(error, version, userAgent), version);
-
             var signature = error is not null
                 ? LegacyStackSignature.GetErrorSignature(error, _serializer, settings.UserNamespaces, settings.CommonMethods, flagSignatureTarget: false)
                 : simpleError is not null ? LegacyStackSignature.GetSimpleErrorSignature(simpleError) : null;
@@ -54,32 +77,10 @@ public sealed class StackSignatureCalculator
                 LegacyStackSignature.ApplyAngularUnhandledRejection(signature, error, ev.GetSubmissionMethod(), ev.Message ?? error.Message);
 
             if (signature is null || signature.Count == 0 || signature.ContainsKey("NoStackingInformation"))
-                return null;
+                continue;
 
-            return LegacyStackSignature.ComputeHash(signature);
-        }
-
-        if (error is null && simpleError is not null)
-            error = simpleError.ToError();
-
-        if (error is null)
-            return null;
-
-        var platform = _engine.DetectPlatform(error, version, userAgent);
-        _engine.ParseRawStackTraces(error, platform, version);
-        var options = settings.ToOptions(version, platform.Name, ev.GetSubmissionMethod(), ev.Message, flagSignatureTarget: false) with { MatchedRules = matchedRules };
-        return _engine.GetSignature(error, options)?.Hash;
-    }
-
-    /// <summary>The distinct hashes the event's error had with each stacking version before the project's, newest first.</summary>
-    public IReadOnlyList<string> GetPreviousErrorSignatureHashes(PersistentEvent ev, Organization? organization, Project project)
-    {
-        var settings = GetSettings(organization, project);
-        var hashes = new List<string>();
-        for (int version = project.GetStackingVersion() - 1; version >= StackingVersions.Legacy; version--)
-        {
-            string? hash = GetErrorSignatureHash(ev, version, settings);
-            if (hash is not null && !hashes.Contains(hash))
+            string hash = LegacyStackSignature.ComputeHash(signature);
+            if (!hashes.Contains(hash))
                 hashes.Add(hash);
         }
 
@@ -100,6 +101,22 @@ public sealed class StackSignatureCalculator
         => error is null ? null : _serializer.Deserialize<Error>(_serializer.SerializeToString(error));
 
     /// <summary>
+    /// The settings the project used before its recent changes, newest first. Old stacks that didn't get an error since the
+    /// change are only found with them.
+    /// </summary>
+    public static IEnumerable<StackingSettings> GetPreviousSettings(Organization? organization, Project project, DateTime utcNow)
+    {
+        if (project.PreviousStackingSettings is not { Count: > 0 } previousSettings)
+            return [];
+
+        var current = GetSettings(organization, project);
+        return previousSettings
+            .Where(p => p.ChangedUtc.Add(PreviousStackingSettings.Lifetime).IsAfter(utcNow))
+            .Select(p => new StackingSettings(p.UserNamespaces, p.CommonMethods, p.Rules, p.DisabledRules))
+            .Where(p => !p.IsSame(current));
+    }
+
+    /// <summary>
     /// The settings ingestion uses: organization data, overridden by project data, as <c>EventPipeline</c> loads them.
     /// </summary>
     public static StackingSettings GetSettings(Organization? organization, Project project)
@@ -117,23 +134,25 @@ public sealed class StackSignatureCalculator
 }
 
 /// <summary>
-/// A project's stacking settings: user namespaces (applied after the built-in rules by platform-aware stacking) and
-/// common methods (legacy stacking only) as comma-separated lists, its own stacking rules, and the built-in rules it
-/// turned off.
+/// A project's stacking settings: the user namespaces and common methods older projects have, as comma-separated lists, its
+/// own stacking rules, and the built-in rules it turned off.
 /// </summary>
 public sealed record StackingSettings(string? UserNamespaces, string? CommonMethods, string? Rules = null, IReadOnlyCollection<string>? DisabledRules = null)
 {
     /// <summary>Rules being tested, used instead of <see cref="Rules"/>.</summary>
     public ProjectStackingRules? DraftRules { get; init; }
 
-    public StackingOptions ToOptions(int version, string? platform, string? submissionMethod, string? eventMessage, bool flagSignatureTarget) => new()
+    public bool IsSame(StackingSettings other)
+        => String.Equals(UserNamespaces, other.UserNamespaces, StringComparison.Ordinal) && String.Equals(CommonMethods, other.CommonMethods, StringComparison.Ordinal)
+            && String.Equals(Rules, other.Rules, StringComparison.Ordinal) && (DisabledRules ?? []).SequenceEqual(other.DisabledRules ?? [], StringComparer.Ordinal);
+
+    public StackingOptions ToOptions(string? platform, string? submissionMethod, string? eventMessage, bool flagSignatureTarget) => new()
     {
-        Version = version,
         Platform = platform,
         SubmissionMethod = submissionMethod,
         EventMessage = eventMessage,
         ProjectRules = DraftRules ?? ProjectStackingRules.Get(Rules),
-        NamespaceRules = LegacyStackingSettings.GetNamespaceRules(UserNamespaces),
+        SettingRules = LegacyStackingSettings.GetRules(UserNamespaces, CommonMethods),
         DisabledRules = DisabledRules ?? [],
         FlagSignatureTarget = flagSignatureTarget
     };

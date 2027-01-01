@@ -643,7 +643,7 @@ public static class ProjectEndpoints
         .Produces<ProjectStackingSettings>()
         .ProducesProblem(StatusCodes.Status404NotFound)
         .WithSummary("Get stacking settings")
-        .WithDescription("Gets the stacking version the project groups events into stacks with, the versions it can use, the project's stacking rules, and the built-in rules it can turn off.")
+        .WithDescription("Gets the project's stacking rules and the built-in rules it can turn off.")
         .WithMetadata(new EndpointDocumentation
         {
             ParameterDescriptions = new()
@@ -664,11 +664,11 @@ public static class ProjectEndpoints
         .ProducesProblem(StatusCodes.Status404NotFound)
         .ProducesValidationProblem(StatusCodes.Status422UnprocessableEntity)
         .WithSummary("Change stacking settings")
-        .WithDescription("Upgrades the stacking version, changes the project's stacking rules, turns built-in rules off or on, or a combination. The version can't be downgraded. An upgrade to platform-aware stacking adds a rule converted from the Common Methods setting; the User Namespaces setting keeps applying. After an upgrade, new errors go into new stacks that keep the previous stack's status, critical flag and references, and new stacks don't send new error notifications for a day. Rules apply to new events.")
+        .WithDescription("Changes the project's stacking rules, turns built-in rules off or on, or both. Rules apply to new events. An error whose rules changed stays in its stack, unless the stack held more than one problem: then the new stack takes over its status, critical flag and references, and isn't reported as new.")
         .WithMetadata(new EndpointDocumentation
         {
             RequestBodyRequired = true,
-            RequestBodyDescription = "The stacking version, rules and disabled built-in rules to use. Omitted settings are unchanged.",
+            RequestBodyDescription = "The rules and disabled built-in rules to use. Omitted settings are unchanged.",
             ParameterDescriptions = new()
             {
                 ["id"] = "The identifier of the project.",
@@ -676,29 +676,7 @@ public static class ProjectEndpoints
             ResponseDescriptions = new()
             {
                 ["404"] = "The project could not be found.",
-                ["422"] = "The stacking version is not valid or is older than the project's version, or a stacking rule or disabled rule id is not valid.",
-            }
-        });
-
-        group.MapGet("projects/{id:objectid}/stacking/preview", async (string id, HttpContext httpContext, IMediator mediator, IMediatorResultMapper<HttpIResult> resultMapper, int? version = null)
-            => (await mediator.InvokeAsync<Result<Exceptionless.Core.Stacking.StackingPreview>>(new ProjectMessages.PreviewProjectStackingVersion(id, version, httpContext))).ToHttpResult(resultMapper))
-        .RequireAuthorization(AuthorizationRoles.UserPolicy)
-        .Produces<Exceptionless.Core.Stacking.StackingPreview>()
-        .ProducesProblem(StatusCodes.Status404NotFound)
-        .ProducesValidationProblem(StatusCodes.Status422UnprocessableEntity)
-        .WithSummary("Preview a stacking version")
-        .WithDescription("Restacks the project's most recent errors with a stacking version and reports how many stacks would be combined or divided, without changing anything.")
-        .WithMetadata(new EndpointDocumentation
-        {
-            ParameterDescriptions = new()
-            {
-                ["id"] = "The identifier of the project.",
-                ["version"] = "The stacking version to preview. Defaults to the newest version.",
-            },
-            ResponseDescriptions = new()
-            {
-                ["404"] = "The project could not be found.",
-                ["422"] = "The stacking version is not valid or is older than the project's version.",
+                ["422"] = "A stacking rule or a disabled rule id is not valid.",
             }
         });
 
@@ -710,7 +688,7 @@ public static class ProjectEndpoints
         .ProducesProblem(StatusCodes.Status404NotFound)
         .ProducesValidationProblem(StatusCodes.Status422UnprocessableEntity)
         .WithSummary("Test stacking rules")
-        .WithDescription("Restacks the project's most recent errors with draft stacking rules and reports how many stacks would be combined or divided and how many errors each rule matched, without changing anything. A project on legacy stacking is tested with platform-aware stacking, which rules apply to.")
+        .WithDescription("Restacks the project's most recent errors with draft stacking rules and reports how many stacks would be combined or divided and how many errors each rule matched, without changing anything.")
         .WithMetadata(new EndpointDocumentation
         {
             RequestBodyRequired = true,

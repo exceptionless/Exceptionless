@@ -27,6 +27,7 @@ public class CleanupDataJob : JobWithLockBase, IHealthCheck
     private static readonly TimeSpan OAuthApplicationCleanupSafetyWindow = TimeSpan.FromDays(1);
     private static readonly TimeSpan SyntheticOrganizationCleanupSafetyWindow = TimeSpan.FromDays(1);
     private static readonly TimeSpan SyntheticUserCleanupSafetyWindow = TimeSpan.FromDays(1);
+    private static readonly TimeSpan LateMergedEventsPeriod = TimeSpan.FromDays(2);
     private const string SyntheticOrganizationNamePrefix = "E2E Playwright Org";
     private const string SyntheticUserEmailPrefix = "playwright-";
     private const string SyntheticUserEmailSuffix = "@exceptionless.test";
@@ -117,6 +118,7 @@ public class CleanupDataJob : JobWithLockBase, IHealthCheck
         await CleanupSyntheticUsersAsync(context);
         await CleanupSoftDeletedOrganizationsAsync(context);
         await CleanupSoftDeletedProjectsAsync(context);
+        await MoveLateEventsOfMergedStacksAsync(context);
         await CleanupSoftDeletedStacksAsync(context);
 
         await EnforceRetentionAsync(context, canCleanupSourceMaps);
@@ -327,6 +329,21 @@ public class CleanupDataJob : JobWithLockBase, IHealthCheck
         }
     }
 
+    /// <summary>Events that were being processed while their stack was merged are saved to the merged stack.</summary>
+    private async Task MoveLateEventsOfMergedStacksAsync(JobContext context)
+    {
+        var mergedStacks = await _stackRepository.GetMergedSinceAsync(_timeProvider.GetUtcNow().UtcDateTime.Subtract(LateMergedEventsPeriod));
+        while (mergedStacks.Documents.Count > 0 && !context.CancellationToken.IsCancellationRequested)
+        {
+            await RenewLockAsync(context);
+            foreach (var stack in mergedStacks.Documents)
+                await _eventRepository.MoveToStackAsync(stack, stack.MergedIntoStackId!);
+
+            if (!await mergedStacks.NextPageAsync())
+                break;
+        }
+    }
+
     private async Task CleanupSoftDeletedStacksAsync(JobContext context)
     {
         var stackResults = await _stackRepository.GetSoftDeleted();
@@ -469,6 +486,7 @@ public class CleanupDataJob : JobWithLockBase, IHealthCheck
         }
 
         await _stackRepository.RemoveAsync(stacks);
+        await _stackRepository.RemoveMergedStacksAsync(stacks.Select(s => s.Id).ToList());
 
         foreach (var projectGroup in projectGroups)
             await _cacheClient.RemoveByPrefixAsync(EventStackFilterQueryBuilder.GetScopedCachePrefix(projectGroup.Key.OrganizationId, projectGroup.Key.ProjectId));

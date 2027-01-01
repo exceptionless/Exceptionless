@@ -16,6 +16,7 @@ public class StackRepository : RepositoryOwnedByOrganizationAndProject<Stack>, I
 {
     private readonly TimeProvider _timeProvider;
     private const string STACKING_VERSION = "v2";
+    internal const int MaximumMergedStacks = 500;
     private static readonly TimeSpan _claimGuardExpiration = TimeSpan.FromDays(7);
     private readonly TimeSpan _newStackIdExpiration;
 
@@ -48,7 +49,8 @@ public class StackRepository : RepositoryOwnedByOrganizationAndProject<Stack>, I
     public Task<FindResults<Stack>> GetSoftDeleted()
     {
         return FindAsync(
-            q => q.Include(f => f.Id, f => f.OrganizationId, f => f.ProjectId, f => f.SignatureHash),
+            // A merged stack is kept so the merge can be undone. It's removed with the stack it was merged into.
+            q => q.FieldEmpty(f => f.MergedIntoStackId).Include(f => f.Id, f => f.OrganizationId, f => f.ProjectId, f => f.SignatureHash),
             o => o.SoftDeleteMode(SoftDeleteQueryMode.DeletedOnly).SearchAfterPaging().PageLimit(500)
         );
     }
@@ -65,6 +67,11 @@ Instant parseDate(def dt) {
     } catch(DateTimeParseException e) {}
   }
   return Instant.MIN;
+}
+
+if (ctx._source.merged_into_stack_id != null) {
+  ctx.op = 'noop';
+  return;
 }
 
 boolean resetFirst = ctx._source.total_occurrences == 0
@@ -100,7 +107,12 @@ ctx._source.total_occurrences += params.count;";
         {
             bool modified = await PatchAsync(stackId, operation, o => o.Notifications(false));
             if (!modified)
-                return false;
+            {
+                // Occurrences are counted with a delay, so the stack can be merged by now.
+                var stack = await GetByIdAsync(stackId, o => o.Cache(false).IncludeSoftDeletes());
+                return stack?.MergedIntoStackId is { } targetStackId
+                    && await IncrementEventCounterAsync(organizationId, projectId, targetStackId, minOccurrenceDateUtc, maxOccurrenceDateUtc, count, sendNotifications);
+            }
         }
         catch (DocumentNotFoundException)
         {
@@ -238,7 +250,7 @@ if (ctx._source.{field} == true) {{
     public async Task<Stack?> GetStackBySignatureHashAsync(string projectId, string signatureHash)
     {
         string cacheKey = GetStackSignatureCacheKey(projectId, signatureHash);
-        var hit = await FindOneAsync(q => q.Project(projectId).FieldEquals(s => s.SignatureHash, signatureHash), o => o.Cache(cacheKey));
+        var hit = await FindOneAsync(q => q.Project(projectId).FieldOr(g => g.FieldEquals(s => s.SignatureHash, signatureHash).FieldEquals(s => s.SignatureAliases, signatureHash)), o => o.Cache(cacheKey));
         if (hit?.Document is not null)
             return hit.Document;
 
@@ -255,10 +267,12 @@ if (ctx._source.{field} == true) {{
     {
         var results = await FindAsync(q => q
             .Project(projectId)
-            .FieldEquals(s => s.SignatureHash, signatureHashes)
-            .Include(s => s.Id, s => s.SignatureHash), o => o.PageLimit(signatureHashes.Count));
+            .FieldOr(g => g.FieldEquals(s => s.SignatureHash, signatureHashes).FieldEquals(s => s.SignatureAliases, signatureHashes))
+            .Include(s => s.Id, s => s.SignatureHash, s => s.SignatureAliases), o => o.PageLimit(signatureHashes.Count));
 
-        return results.Documents.Select(s => s.SignatureHash).ToHashSet(StringComparer.Ordinal);
+        var hashes = results.Documents.SelectMany(s => s.GetSignatures()).ToHashSet(StringComparer.Ordinal);
+        hashes.IntersectWith(signatureHashes);
+        return hashes;
     }
 
     public Task<FindResults<Stack>> GetIdsByQueryAsync(RepositoryQueryDescriptor<Stack> query, CommandOptionsDescriptor<Stack>? options = null)
@@ -295,37 +309,161 @@ ctx._source.is_regression_notification_pending = params.notificationPending;";
         }
     }
 
-    public async Task<bool> ReopenAsync(Stack stack)
+    public async Task<bool> AddSignatureAliasAsync(Stack stack, string signatureHash, string? stackId = null)
     {
-        // Does nothing when someone changed the status since the stack was read, which clears previous_stack_id.
-        const string script = @"
-if (ctx._source.previous_stack_id == null || ctx._source.previous_stack_id != params.previousStackId) {
-    ctx.op = 'noop';
-    return;
-}
-ctx._source.status = 'open';
-ctx._source.snooze_until_utc = null;
-ctx._source.fixed_in_version = null;
-ctx._source.date_fixed = null;
-ctx._source.is_new_notification_pending = false;
-ctx._source.is_regression_notification_pending = false;
-ctx._source.previous_stack_id = null;";
-
         try
         {
-            bool modified = await PatchAsync(stack.Id, new ScriptPatch(script.TrimScript())
-            {
-                Params = new Dictionary<string, object>(1) { { "previousStackId", stack.PreviousStackId! } }
-            });
-
-            await InvalidateStackCacheAsync(stack);
-            return modified;
+            await PatchAsync(stack.Id, CreateAddAliasesPatch([signatureHash]), o => o.Notifications(false));
         }
         catch (DocumentNotFoundException)
         {
-            _logger.LogWarning("Stack {StackId} not found when reopening it", stack.Id);
             return false;
         }
+
+        stack.SignatureAliases = AddAliases(stack, [signatureHash]);
+        await InvalidateStackCacheAsync(stack);
+
+        // A search can't find the alias until the index refreshes. Like a new stack, it's found by id until then.
+        await Cache.SetAsync(GetNewStackIdCacheKey(stack.ProjectId, signatureHash), stackId ?? stack.Id, _newStackIdExpiration);
+        return true;
+    }
+
+    public async Task<IReadOnlyCollection<Stack>> GetMergedStacksAsync(string projectId, IReadOnlyCollection<string> stackIds)
+    {
+        if (stackIds.Count == 0)
+            return [];
+
+        var results = await FindAsync(q => q.Project(projectId).FieldEquals(s => s.MergedIntoStackId, stackIds),
+            o => o.SoftDeleteMode(SoftDeleteQueryMode.DeletedOnly).PageLimit(MaximumMergedStacks));
+        return results.Documents;
+    }
+
+    public Task<FindResults<Stack>> GetMergedSinceAsync(DateTime mergedUtc)
+    {
+        return FindAsync(q => q.DateRange(mergedUtc, null, (Stack s) => s.MergedUtc).SortAscending(s => s.Id),
+            o => o.SoftDeleteMode(SoftDeleteQueryMode.DeletedOnly).SearchAfterPaging().PageLimit(500));
+    }
+
+    public async Task MergeAsync(Stack target, IReadOnlyCollection<Stack> sources, IReadOnlyCollection<Stack> alreadyMerged)
+    {
+        var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
+        var aliases = sources.SelectMany(s => s.GetSignatures()).Distinct(StringComparer.Ordinal).ToList();
+
+        // The target takes the signatures first, so at no point does an event find neither stack.
+        const string script = @"
+if (ctx._source.signature_aliases == null) ctx._source.signature_aliases = [];
+for (alias in params.aliases) {
+  if (alias != ctx._source.signature_hash && !ctx._source.signature_aliases.contains(alias)) ctx._source.signature_aliases.add(alias);
+}
+if (ctx._source.references == null) ctx._source.references = [];
+for (reference in params.references) {
+  if (!ctx._source.references.contains(reference)) ctx._source.references.add(reference);
+}
+if (ctx._source.tags == null) ctx._source.tags = [];
+for (tag in params.tags) {
+  if (ctx._source.tags.size() < 50 && !ctx._source.tags.contains(tag)) ctx._source.tags.add(tag);
+}
+if (ctx._source.description == null) ctx._source.description = params.description;
+if (params.critical) ctx._source.occurrences_are_critical = true;
+if (ZonedDateTime.parse(ctx._source.first_occurrence).isAfter(ZonedDateTime.parse(params.firstOccurrenceUtc))) ctx._source.first_occurrence = params.firstOccurrenceUtc;
+if (ZonedDateTime.parse(ctx._source.last_occurrence).isBefore(ZonedDateTime.parse(params.lastOccurrenceUtc))) ctx._source.last_occurrence = params.lastOccurrenceUtc;
+ctx._source.total_occurrences += params.totalOccurrences;
+ctx._source.updated_utc = params.updatedUtc;";
+
+        await PatchAsync(target.Id, new ScriptPatch(script.TrimScript())
+        {
+            Params = new Dictionary<string, object>(9)
+            {
+                { "aliases", aliases },
+                { "references", sources.SelectMany(s => s.References ?? []).Distinct(StringComparer.Ordinal).ToList() },
+                { "tags", sources.SelectMany(s => s.Tags ?? []).OfType<string>().Distinct(StringComparer.Ordinal).ToList() },
+                { "description", sources.Select(s => s.Description).FirstOrDefault(d => !String.IsNullOrWhiteSpace(d))! },
+                { "critical", sources.Any(s => s.OccurrencesAreCritical) },
+                { "firstOccurrenceUtc", sources.Min(s => s.FirstOccurrence) },
+                { "lastOccurrenceUtc", sources.Max(s => s.LastOccurrence) },
+                { "totalOccurrences", sources.Sum(s => s.TotalOccurrences) },
+                { "updatedUtc", utcNow }
+            }
+        }, o => o.ImmediateConsistency(shouldWait: true).Notifications(false));
+
+        target.SignatureAliases = AddAliases(target, aliases);
+
+        // Stacks that were merged into a source now belong to the target.
+        await PatchStacksAsync(sources, _ => true, _ => new PartialPatch(new { is_deleted = true, merged_into_stack_id = target.Id, merged_utc = utcNow, updated_utc = utcNow }));
+        await PatchStacksAsync(alreadyMerged, _ => true, _ => new PartialPatch(new { merged_into_stack_id = target.Id, updated_utc = utcNow }));
+        await InvalidateStackCacheAsync(target);
+        foreach (string alias in aliases)
+            await Cache.SetAsync(GetNewStackIdCacheKey(target.ProjectId, alias), target.Id, _newStackIdExpiration);
+
+        await PublishStackChangesAsync([target]);
+    }
+
+    public async Task SeparateAsync(Stack target, Stack merged, IReadOnlyCollection<Stack> mergedBefore, DateTime? firstOccurrenceUtc, DateTime? lastOccurrenceUtc)
+    {
+        var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
+        var aliases = merged.GetSignatures().ToList();
+
+        const string script = @"
+if (ctx._source.signature_aliases != null) ctx._source.signature_aliases.removeAll(params.aliases);
+if (ctx._source.not_duplicate_stack_ids == null) ctx._source.not_duplicate_stack_ids = [];
+if (!ctx._source.not_duplicate_stack_ids.contains(params.stackId)) ctx._source.not_duplicate_stack_ids.add(params.stackId);
+ctx._source.total_occurrences = (int)Math.max(0, ctx._source.total_occurrences - params.totalOccurrences);
+if (params.firstOccurrenceUtc != null) ctx._source.first_occurrence = params.firstOccurrenceUtc;
+if (params.lastOccurrenceUtc != null) ctx._source.last_occurrence = params.lastOccurrenceUtc;
+ctx._source.updated_utc = params.updatedUtc;";
+
+        // The merged stack comes back first, so at no point does an event find neither stack.
+        await PatchStacksAsync([merged], _ => true, _ => new PartialPatch(new { is_deleted = false, merged_into_stack_id = (string?)null, merged_utc = (DateTime?)null, updated_utc = utcNow }));
+        await PatchStacksAsync(mergedBefore, _ => true, _ => new PartialPatch(new { merged_into_stack_id = merged.Id, updated_utc = utcNow }));
+        await PatchAsync(target.Id, new ScriptPatch(script.TrimScript())
+        {
+            Params = new Dictionary<string, object>(6)
+            {
+                { "aliases", aliases },
+                { "stackId", merged.Id },
+                // The target took over the merged stack's dates when they were earlier or later than its own.
+                { "firstOccurrenceUtc", target.FirstOccurrence == merged.FirstOccurrence ? firstOccurrenceUtc! : null! },
+                { "lastOccurrenceUtc", target.LastOccurrence == merged.LastOccurrence ? lastOccurrenceUtc! : null! },
+                { "totalOccurrences", merged.TotalOccurrences },
+                { "updatedUtc", utcNow }
+            }
+        }, o => o.ImmediateConsistency(shouldWait: true).Notifications(false));
+
+        await InvalidateStackCacheAsync(target);
+        foreach (string alias in aliases)
+            await Cache.SetAsync(GetNewStackIdCacheKey(merged.ProjectId, alias), merged.Id, _newStackIdExpiration);
+
+        await PublishStackChangesAsync([target, merged]);
+    }
+
+    public Task<long> RemoveMergedStacksAsync(IReadOnlyCollection<string> stackIds)
+        => RemoveAllAsync(q => q.FieldEquals(s => s.MergedIntoStackId, stackIds), o => o.SoftDeleteMode(SoftDeleteQueryMode.DeletedOnly).Notifications(false));
+
+    public async Task AddNotDuplicatesAsync(Stack stack, IReadOnlyCollection<string> stackIds)
+    {
+        const string script = @"
+if (ctx._source.not_duplicate_stack_ids == null) ctx._source.not_duplicate_stack_ids = [];
+for (id in params.stackIds) {
+  if (!ctx._source.not_duplicate_stack_ids.contains(id)) ctx._source.not_duplicate_stack_ids.add(id);
+}";
+
+        await PatchAsync(stack.Id, new ScriptPatch(script.TrimScript()) { Params = new Dictionary<string, object>(1) { { "stackIds", stackIds } } },
+            o => o.ImmediateConsistency(shouldWait: true).Notifications(false));
+        await InvalidateStackCacheAsync(stack);
+    }
+
+    private static ICollection<string> AddAliases(Stack stack, IReadOnlyCollection<string> aliases)
+        => (stack.SignatureAliases ?? []).Concat(aliases).Where(a => !String.Equals(a, stack.SignatureHash, StringComparison.Ordinal)).Distinct(StringComparer.Ordinal).ToList();
+
+    private static ScriptPatch CreateAddAliasesPatch(IReadOnlyCollection<string> aliases)
+    {
+        const string script = @"
+if (ctx._source.signature_aliases == null) ctx._source.signature_aliases = [];
+for (alias in params.aliases) {
+  if (!ctx._source.signature_aliases.contains(alias)) ctx._source.signature_aliases.add(alias);
+}";
+
+        return new ScriptPatch(script.TrimScript()) { Params = new Dictionary<string, object>(1) { { "aliases", aliases } } };
     }
 
     public Task UpdateStateAsync(IReadOnlyCollection<Stack> stacks)
@@ -476,7 +614,7 @@ ctx._source.previous_stack_id = params.previousStackId;";
 
     protected override async Task InvalidateCacheAsync(IReadOnlyCollection<ModifiedDocument<Stack>> documents, ChangeType? changeType = null)
     {
-        var keysToRemove = documents.UnionOriginalAndModified().Select(GetStackSignatureCacheKey).Distinct();
+        var keysToRemove = documents.UnionOriginalAndModified().SelectMany(s => s.GetSignatures().Select(hash => GetStackSignatureCacheKey(s.ProjectId, hash))).Distinct();
         await Cache.RemoveAllAsync(keysToRemove);
         await base.InvalidateCacheAsync(documents, changeType);
     }

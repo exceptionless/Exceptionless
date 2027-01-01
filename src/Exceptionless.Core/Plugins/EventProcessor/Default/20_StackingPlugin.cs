@@ -8,39 +8,36 @@ using Microsoft.Extensions.Logging;
 namespace Exceptionless.Core.Plugins.EventProcessor.Default;
 
 /// <summary>
-/// Computes the stack signature for errors with the project's stacking version. With platform-aware stacking, log
-/// messages stack by source, level and message pattern, and 404s by their path with ids removed. Events with manual
-/// stacking information keep it; other events stack by type and source in <see cref="AssignToStackAction"/>.
+/// Computes the stack signature for errors. Log messages stack by source, level and message pattern, and 404s by their path
+/// with ids removed. Events with manual stacking information keep it; other events stack by type and source in
+/// <see cref="AssignToStackAction"/>. Also computes the signatures the event had before the project's last changes to its
+/// stacking settings and Exceptionless's last changes to the built-in rules.
 /// </summary>
 [Priority(20)]
 public sealed class StackingPlugin : EventProcessorPluginBase
 {
     private readonly StackingEngine _engine;
     private readonly ITextSerializer _serializer;
+    private readonly TimeProvider _timeProvider;
 
-    public StackingPlugin(StackingEngine engine, ITextSerializer serializer, AppOptions options, ILoggerFactory loggerFactory) : base(options, loggerFactory)
+    public StackingPlugin(StackingEngine engine, ITextSerializer serializer, TimeProvider timeProvider, AppOptions options, ILoggerFactory loggerFactory) : base(options, loggerFactory)
     {
         _engine = engine;
         _serializer = serializer;
+        _timeProvider = timeProvider;
     }
 
     public override Task EventProcessingAsync(EventContext context)
     {
         if (!context.Event.IsError())
         {
-            if (context.StackSignatureData.Count == 0 && context.Project.GetStackingVersion() >= StackingVersions.Platform)
+            if (context.StackSignatureData.Count == 0)
                 ApplyEventStacking(context);
 
             return Task.CompletedTask;
         }
 
         var settings = StackSignatureCalculator.GetSettings(context.Organization, context.Project);
-        if (context.Project.GetStackingVersion() < StackingVersions.Platform)
-        {
-            ApplyLegacyStacking(context, settings);
-            return Task.CompletedTask;
-        }
-
         try
         {
             ApplyPlatformStacking(context, settings);
@@ -71,12 +68,13 @@ public sealed class StackingPlugin : EventProcessorPluginBase
         if (context.StackSignatureData.Count > 0)
             return;
 
-        var options = settings.ToOptions(context.Project.GetStackingVersion(), GetStringProperty(context, ErrorParsingPlugin.PlatformPropertyName),
-            context.Event.GetSubmissionMethod(), context.Event.Message, flagSignatureTarget: true) with
-        { ProjectRulesSkipped = () => LogRulesSkipped(context) };
-        var result = _engine.GetSignature(error, options);
+        string? platform = GetStringProperty(context, ErrorParsingPlugin.PlatformPropertyName);
+        string? submissionMethod = context.Event.GetSubmissionMethod();
+        var result = _engine.GetSignature(error, settings.ToOptions(platform, submissionMethod, context.Event.Message, flagSignatureTarget: true) with { ProjectRulesSkipped = () => LogRulesSkipped(context) });
         if (result is null)
             return;
+
+        AddPreviousSignatures(context, settings, result.Hash, (engine, previous) => engine.GetSignature(error, previous.ToOptions(platform, submissionMethod, context.Event.Message, flagSignatureTarget: false))?.Hash);
 
         foreach (var (key, value) in result.SignatureData)
             context.StackSignatureData[key] = value;
@@ -104,11 +102,11 @@ public sealed class StackingPlugin : EventProcessorPluginBase
         IReadOnlyList<KeyValuePair<string, string>> data;
         if (ev.IsLog())
         {
-            var options = new StackingSettings(null, null, context.Project.StackingRules, context.Project.DisabledStackingRules)
-                .ToOptions(context.Project.GetStackingVersion(), null, ev.GetSubmissionMethod(), ev.Message, flagSignatureTarget: false) with
-            { ProjectRulesSkipped = () => LogRulesSkipped(context) };
+            var settings = StackSignatureCalculator.GetSettings(context.Organization, context.Project);
+            data = _engine.GetLogSignature(ev.Source, ev.GetLevel(), ev.Message, GetOptions(settings) with { ProjectRulesSkipped = () => LogRulesSkipped(context) });
+            AddPreviousSignatures(context, settings, StackingResult.ComputeHash(data), (engine, previous) => StackingResult.ComputeHash(engine.GetLogSignature(ev.Source, ev.GetLevel(), ev.Message, GetOptions(previous))));
 
-            data = _engine.GetLogSignature(ev.Source, ev.GetLevel(), ev.Message, options);
+            StackingOptions GetOptions(StackingSettings s) => s.ToOptions(null, ev.GetSubmissionMethod(), ev.Message, flagSignatureTarget: false);
 
             // The stack is one kind of message, so it's titled with the message rather than the source.
             if (data.Any(d => String.Equals(d.Key, "Message", StringComparison.Ordinal)) && !String.IsNullOrWhiteSpace(ev.Message))
@@ -132,11 +130,32 @@ public sealed class StackingPlugin : EventProcessorPluginBase
         foreach (var (key, value) in data)
             context.StackSignatureData[key] = value;
 
-        // With only a type and source, the event keeps the hash and so the stack it had before platform-aware stacking.
+        // With only a type and source, the event keeps the hash and so the stack it always had.
         if (data.Any(d => d.Key is not ("Type" or "Source")))
             context.SignatureHash = StackingResult.ComputeHash(data);
     }
 
+    /// <summary>The hashes an error or log message had before, newest first and ahead of its legacy one.</summary>
+    private void AddPreviousSignatures(EventContext context, StackingSettings settings, string hash, Func<StackingEngine, StackingSettings, string?> getHash)
+    {
+        var hashes = new List<string>();
+        if (_engine.Previous is { } previousEngine)
+            Add(getHash(previousEngine, settings));
+
+        foreach (var previous in StackSignatureCalculator.GetPreviousSettings(context.Organization, context.Project, _timeProvider.GetUtcNow().UtcDateTime))
+            Add(getHash(_engine, previous));
+
+        if (hashes.Count > 0)
+            context.PreviousSignatureHashes = [.. hashes, .. context.PreviousSignatureHashes];
+
+        void Add(string? previousHash)
+        {
+            if (previousHash is not null && !String.Equals(previousHash, hash, StringComparison.Ordinal) && !hashes.Contains(previousHash))
+                hashes.Add(previousHash);
+        }
+    }
+
+    /// <summary>For an error the server can't read: stacks it by its whole raw stack trace.</summary>
     private void ApplyLegacyStacking(EventContext context, StackingSettings settings)
     {
         var error = context.Event.GetError(_serializer, _logger);

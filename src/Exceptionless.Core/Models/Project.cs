@@ -85,16 +85,10 @@ public class Project : IOwnedByOrganizationWithIdentity, IData, IHaveDates, ISup
     public bool NotifyOtherEnvironments { get; set; } = true;
 
     /// <summary>
-    /// The stacking version that groups this project's events into stacks. Missing on projects created before stacking
-    /// versions existed, which use the legacy version. See <see cref="Stacking.StackingVersions"/>.
+    /// The stacking version the project was created with. Every project stacks with the latest version; a project without a
+    /// version can have stacks from before versions existed, which new events have to find. See <see cref="Stacking.StackingVersions"/>.
     /// </summary>
     public int? StackingVersion { get; set; }
-
-    /// <summary>
-    /// When the stacking version last changed. New stacks don't send new-error notifications for a day after a change,
-    /// because errors the project already knows about start new stacks.
-    /// </summary>
-    public DateTime? StackingVersionChangedUtc { get; set; }
 
     /// <summary>
     /// The project's own stacking rules, one per line. See <see cref="Stacking.Rules.ProjectStackingRules"/>.
@@ -105,6 +99,12 @@ public class Project : IOwnedByOrganizationWithIdentity, IData, IHaveDates, ISup
     /// The built-in stacking rule sets and rules the project turned off, by id. See <see cref="Stacking.Rules.BuiltInStackingRules"/>.
     /// </summary>
     public List<string>? DisabledStackingRules { get; set; }
+
+    /// <summary>
+    /// The stacking settings the project used before its last changes, newest first. An error that starts a new stack because
+    /// of a change finds its old stack with them and keeps its status.
+    /// </summary>
+    public List<PreviousStackingSettings>? PreviousStackingSettings { get; set; }
 
     /// <summary>
     /// The tick count that represents the next time the daily summary job should run. This time is set to midnight of the

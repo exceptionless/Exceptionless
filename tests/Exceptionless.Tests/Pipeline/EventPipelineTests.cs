@@ -18,6 +18,7 @@ using Exceptionless.Core.Queues.Models;
 using Exceptionless.Core.Repositories;
 using Exceptionless.Core.Repositories.Configuration;
 using Exceptionless.Core.Services;
+using Exceptionless.Core.Stacking;
 using Exceptionless.Core.Utility;
 using Exceptionless.DateTimeExtensions;
 using Exceptionless.Tests.Utility;
@@ -1153,7 +1154,7 @@ public sealed partial class EventPipelineTests : IntegrationTestsBase
                     Message = "Test Exception",
                     Date = DateTime.UtcNow,
                     Type = Event.KnownTypes.Error,
-                    Data = new DataDictionary { { "@error", new Error { Message = "Test Exception", Type = "Error" } } }
+                    Data = new DataDictionary { { "@error", new Error { Message = "Test Exception 1", Type = "Error" } } }
                 }, _organizationData.GenerateSampleOrganization(_billingManager, _plans), _projectData.GenerateSampleProject()),
                 new(new PersistentEvent {
                     ProjectId = TestConstants.ProjectId,
@@ -1234,7 +1235,7 @@ public sealed partial class EventPipelineTests : IntegrationTestsBase
         var options = GetService<AppOptions>();
         var lockProvider = GetService<ILockProvider>();
         var cache = GetService<ICacheClient>();
-        var action = new AssignToStackAction(repository.Object, formatting, publisher, options, lockProvider, cache, Log);
+        var action = new AssignToStackAction(repository.Object, _eventRepository, GetService<StackSignatureCalculator>(), GetService<IQueue<WorkItemData>>(), formatting, publisher, options, lockProvider, cache, Log);
         var utcNow = TimeProvider.GetUtcNow();
         var firstEvent = _eventData.GenerateEvent(organizationId: organization.Id, projectId: project.Id, occurrenceDate: utcNow, generateTags: false, generateData: false, type: Event.KnownTypes.Log, source: source);
         var secondEvent = _eventData.GenerateEvent(organizationId: organization.Id, projectId: project.Id, occurrenceDate: utcNow, generateTags: false, generateData: false, type: Event.KnownTypes.Log, source: source);
@@ -1310,7 +1311,7 @@ public sealed partial class EventPipelineTests : IntegrationTestsBase
         var publisher = GetService<IMessagePublisher>();
         var options = GetService<AppOptions>();
         var cache = GetService<ICacheClient>();
-        var action = new AssignToStackAction(_stackRepository, formatting, publisher, options, lockProvider.Object, cache, Log);
+        var action = new AssignToStackAction(_stackRepository, _eventRepository, GetService<StackSignatureCalculator>(), GetService<IQueue<WorkItemData>>(), formatting, publisher, options, lockProvider.Object, cache, Log);
         var contexts = new[] { "locked", "valid" }
             .Select(source => _eventData.GenerateEvent(organizationId: organization.Id, projectId: project.Id, occurrenceDate: TimeProvider.GetUtcNow(), generateTags: false, generateData: false, type: Event.KnownTypes.Log, source: source))
             .Select(ev => new EventContext(ev, organization, project))
@@ -2060,7 +2061,7 @@ public sealed partial class EventPipelineTests : IntegrationTestsBase
         Assert.NotNull(error.StackTrace);
         Assert.Equal(2, error.StackTrace.Count);
         Assert.True(error.StackTrace[0].IsSignatureTarget, "First frame should be signature target");
-        Assert.False(error.StackTrace[1].IsSignatureTarget, "Second frame should not be signature target");
+        Assert.NotEqual(true, error.StackTrace[1].IsSignatureTarget);
     }
 
     [Fact]
@@ -2087,8 +2088,8 @@ public sealed partial class EventPipelineTests : IntegrationTestsBase
         var stored = await _eventRepository.GetByIdAsync(ev.Id);
         Assert.NotNull(stored);
 
-        // Assert - @target should exist with ExceptionType from SimpleErrorPlugin
-        var error = stored.GetSimpleError(_serializer, _logger);
+        // Assert - a simple error is stored as an error with frames
+        var error = stored.GetError(_serializer, _logger);
         Assert.NotNull(error);
 
         var targetInfo = error.Data?.GetValue<SettingsDictionary>(Error.KnownDataKeys.TargetInfo, _serializer);
@@ -2132,12 +2133,11 @@ public sealed partial class EventPipelineTests : IntegrationTestsBase
         await RefreshDataAsync();
         var error = (await _eventRepository.GetByIdAsync(ev.Id))?.GetError(_serializer, _logger);
         Assert.NotNull(error?.StackTrace);
-        Assert.Equal(expectedTargetFrame is 0, error.StackTrace[0].IsSignatureTarget);
-        Assert.Equal(expectedTargetFrame is 1, error.StackTrace[1].IsSignatureTarget);
+        Assert.Equal(expectedTargetFrame, error.StackTrace.ToList().FindIndex(f => f.IsSignatureTarget is true));
     }
 
     [Fact]
-    public async Task RunAsync_LegacyStacking_KeepsTheSignatureHashOfEachKindOfEvent()
+    public async Task RunAsync_ProjectWithLegacyStacks_ComputesTheSignatureHashTheyHaveForEachKindOfEvent()
     {
         // Arrange - these hashes find the stacks of every existing project, so they must never change.
         var error = GenerateEvent(type: Event.KnownTypes.Error);
@@ -2185,8 +2185,7 @@ public sealed partial class EventPipelineTests : IntegrationTestsBase
             "d87534de89fad0b296bc4f68dc4d6c95f659533c",
             "c70f6750cb02f0d39d76a6d00c754cd2edcb5c9e"
         ];
-        Assert.Equal(expected, contexts.Select(c => c.Stack!.SignatureHash));
-        Assert.Equal(log.StackId, otherLog.StackId);
+        Assert.Equal(expected, contexts.Select(c => c.PreviousSignatureHashes.SingleOrDefault() ?? c.Stack!.SignatureHash));
     }
 
     private PersistentEvent GenerateEvent(DateTimeOffset? occurrenceDate = null, string? userIdentity = null, string? type = null, string? sessionId = null)

@@ -28,9 +28,9 @@ internal sealed class CompiledStackingRulesCache
 
     public int Count => _entries.Count;
 
-    public CompiledStackingRules GetOrAdd(ProjectStackingRules rules, ProjectStackingRules namespaceRules, string platform, string disabledKey, Func<CompiledStackingRules> create)
+    public CompiledStackingRules GetOrAdd(ProjectStackingRules rules, ProjectStackingRules settingRules, string platform, string disabledKey, Func<CompiledStackingRules> create)
     {
-        var key = new Key(rules, namespaceRules, platform, disabledKey);
+        var key = new Key(rules, settingRules, platform, disabledKey);
         long now = Interlocked.Increment(ref _clock);
         if (_entries.TryGetValue(key, out var entry))
         {
@@ -58,14 +58,14 @@ internal sealed class CompiledStackingRulesCache
     }
 
     /// <summary>Rules compare by instance: each distinct rules text is parsed into one cached instance.</summary>
-    private readonly record struct Key(ProjectStackingRules Rules, ProjectStackingRules NamespaceRules, string Platform, string DisabledKey)
+    private readonly record struct Key(ProjectStackingRules Rules, ProjectStackingRules SettingRules, string Platform, string DisabledKey)
     {
         public bool Equals(Key other)
-            => ReferenceEquals(Rules, other.Rules) && ReferenceEquals(NamespaceRules, other.NamespaceRules)
+            => ReferenceEquals(Rules, other.Rules) && ReferenceEquals(SettingRules, other.SettingRules)
                 && String.Equals(Platform, other.Platform, StringComparison.Ordinal) && String.Equals(DisabledKey, other.DisabledKey, StringComparison.Ordinal);
 
         public override int GetHashCode()
-            => HashCode.Combine(RuntimeHelpers.GetHashCode(Rules), RuntimeHelpers.GetHashCode(NamespaceRules), Platform, DisabledKey);
+            => HashCode.Combine(RuntimeHelpers.GetHashCode(Rules), RuntimeHelpers.GetHashCode(SettingRules), Platform, DisabledKey);
     }
 
     private sealed class Entry(CompiledStackingRules rules, long lastUsed)

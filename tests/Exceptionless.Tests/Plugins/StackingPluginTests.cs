@@ -30,7 +30,7 @@ public sealed class StackingPluginTests : TestWithServices
         // Arrange
         var engine = new StackingEngine(_serializer, [new ThrowingPlatform(), new GenericPlatform()], []);
         var parsingPlugin = new ErrorParsingPlugin(engine, _serializer, _options, _loggerFactory);
-        var stackingPlugin = new StackingPlugin(engine, _serializer, _options, _loggerFactory);
+        var stackingPlugin = new StackingPlugin(engine, _serializer, TimeProvider, _options, _loggerFactory);
         var simple = CreateContext(new DataDictionary { [Event.KnownDataKeys.SimpleError] = new SimpleError { Type = "Error", Message = "Failed", StackTrace = "at run" } });
         var full = CreateContext(new DataDictionary { [Event.KnownDataKeys.Error] = new Error { Type = "Error", Message = "Failed", Platform = ThrowingPlatform.PlatformName, RawStackTrace = "at run" } });
 

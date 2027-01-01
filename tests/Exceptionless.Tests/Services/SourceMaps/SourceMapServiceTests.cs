@@ -863,7 +863,7 @@ public sealed class SourceMapServiceTests : TestWithServices
         var plans = GetService<BillingPlans>();
         var loggerFactory = GetService<ILoggerFactory>();
         var sourceMapPlugin = new SourceMapPlugin(service, serializer, plans, options, loggerFactory);
-        var errorPlugin = new StackingPlugin(_stackingEngine, serializer, options, loggerFactory);
+        var errorPlugin = new StackingPlugin(_stackingEngine, serializer, TimeProvider, options, loggerFactory);
         var persistentEvent = new PersistentEvent { Type = Event.KnownTypes.Error };
         persistentEvent.SetError(CreateError());
         var context = new EventContext(
@@ -874,7 +874,7 @@ public sealed class SourceMapServiceTests : TestWithServices
         await sourceMapPlugin.EventProcessingAsync(context);
         await errorPlugin.EventProcessingAsync(context);
 
-        Assert.Equal("a()", context.StackSignatureData["Method"]);
+        Assert.Equal("assets/app.min.js", context.StackSignatureData["Method"]);
         var processedError = Assert.IsType<Error>(context.Event.Data![Event.KnownDataKeys.Error]);
         var sourceMapStatus = Assert.IsType<DataDictionary>(processedError.Data![Error.KnownDataKeys.SourceMap]);
         Assert.Equal("failed", sourceMapStatus["status"]);
@@ -1647,7 +1647,7 @@ public sealed class SourceMapServiceTests : TestWithServices
         var options = GetService<AppOptions>();
         var loggerFactory = GetService<ILoggerFactory>();
         var sourceMapPlugin = new SourceMapPlugin(service, serializer, GetService<BillingPlans>(), options, loggerFactory);
-        var errorPlugin = new StackingPlugin(_stackingEngine, serializer, options, loggerFactory);
+        var errorPlugin = new StackingPlugin(_stackingEngine, serializer, TimeProvider, options, loggerFactory);
         var persistentEvent = new PersistentEvent { Type = Event.KnownTypes.Error };
         persistentEvent.SetError(CreateError());
         var context = new EventContext(
@@ -1658,12 +1658,12 @@ public sealed class SourceMapServiceTests : TestWithServices
         await sourceMapPlugin.EventProcessingAsync(context);
         await errorPlugin.EventProcessingAsync(context);
 
-        Assert.Equal("meaningfulFunction()", context.StackSignatureData["Method"]);
+        Assert.Equal("src/app.ts:meaningfulFunction", context.StackSignatureData["Method"]);
         Assert.True(sourceMapPlugin.HandleError(new IOException("Unavailable"), context));
     }
 
     [Fact]
-    public async Task EventProcessingAsync_AfterAStackingUpgrade_FindsThePreviousStackByItsSourceMappedSignature()
+    public async Task EventProcessingAsync_ProjectWithLegacyStacks_FindsThePreviousStackByItsSourceMappedSignature()
     {
         // Arrange
         var service = GetService<SourceMapService>();
@@ -1674,31 +1674,26 @@ public sealed class SourceMapServiceTests : TestWithServices
         var loggerFactory = GetService<ILoggerFactory>();
         var plans = GetService<BillingPlans>();
         var organization = new Organization { Id = "507f1f77bcf86cd799439012" };
-        var legacyEvent = new PersistentEvent { Type = Event.KnownTypes.Error };
-        legacyEvent.SetError(CreateError());
-        var upgradedEvent = new PersistentEvent { Type = Event.KnownTypes.Error };
-        upgradedEvent.SetError(CreateError());
-        var legacy = new EventContext(legacyEvent, organization, new Project { Id = ProjectId, OrganizationId = organization.Id });
-        var upgraded = new EventContext(upgradedEvent, organization, new Project { Id = ProjectId, OrganizationId = organization.Id, StackingVersion = StackingVersions.Platform, StackingVersionChangedUtc = DateTime.UtcNow });
+        var ev = new PersistentEvent { Type = Event.KnownTypes.Error };
+        ev.SetError(CreateError());
+        var context = new EventContext(ev, organization, new Project { Id = ProjectId, OrganizationId = organization.Id });
         EventProcessorPluginBase[] plugins =
         [
-            new PreviousStackSignaturePlugin(_signatureCalculator, options, loggerFactory),
+            new PreviousStackSignaturePlugin(_signatureCalculator, TimeProvider, options, loggerFactory),
             new ErrorParsingPlugin(_stackingEngine, serializer, options, loggerFactory),
             new SourceMapPlugin(service, serializer, plans, options, loggerFactory),
-            new PreviousErrorStackSignaturePlugin(_signatureCalculator, options, loggerFactory),
-            new StackingPlugin(_stackingEngine, serializer, options, loggerFactory)
+            new PreviousErrorStackSignaturePlugin(_signatureCalculator, TimeProvider, options, loggerFactory),
+            new StackingPlugin(_stackingEngine, serializer, TimeProvider, options, loggerFactory)
         ];
 
         // Act
         foreach (var plugin in plugins)
-        {
-            await plugin.EventProcessingAsync(legacy);
-            await plugin.EventProcessingAsync(upgraded);
-        }
+            await plugin.EventProcessingAsync(context);
 
         // Assert
-        Assert.Equal("meaningfulFunction()", legacy.StackSignatureData["Method"]);
-        Assert.Equal([LegacyStackSignature.ComputeHash(legacy.StackSignatureData)], upgraded.PreviousSignatureHashes);
+        var legacySignature = LegacyStackSignature.GetErrorSignature(ev.GetError(serializer, _logger)!, serializer, null, null, flagSignatureTarget: false);
+        Assert.Equal("meaningfulFunction()", legacySignature!["Method"]);
+        Assert.Equal([LegacyStackSignature.ComputeHash(legacySignature)], context.PreviousSignatureHashes);
     }
 
     [Fact]
@@ -1711,7 +1706,7 @@ public sealed class SourceMapServiceTests : TestWithServices
         var options = GetService<AppOptions>();
         var loggerFactory = GetService<ILoggerFactory>();
         var sourceMapPlugin = new SourceMapPlugin(service, serializer, GetService<BillingPlans>(), options, loggerFactory);
-        var errorPlugin = new StackingPlugin(_stackingEngine, serializer, options, loggerFactory);
+        var errorPlugin = new StackingPlugin(_stackingEngine, serializer, TimeProvider, options, loggerFactory);
         var persistentEvent = new PersistentEvent { Type = Event.KnownTypes.Error };
         persistentEvent.SetError(CreateError());
         var context = new EventContext(
@@ -1722,7 +1717,7 @@ public sealed class SourceMapServiceTests : TestWithServices
         await sourceMapPlugin.EventProcessingAsync(context);
         await errorPlugin.EventProcessingAsync(context);
 
-        Assert.Equal("src/app.ts:1:1", context.StackSignatureData["Method"]);
+        Assert.Equal("src/app.ts", context.StackSignatureData["Method"]);
         var processedError = Assert.IsType<Error>(context.Event.Data![Event.KnownDataKeys.Error]);
         var frame = Assert.Single(processedError.StackTrace!);
         Assert.Null(frame.Name);

@@ -407,6 +407,7 @@ public class ProjectHandler(
         if (project is null)
             return Result.NotFound("Project not found.");
 
+        RememberStackingSettings(project, message.Key);
         project.Data ??= new DataDictionary();
         project.Data[message.Key.Trim()] = message.Value.Value.Trim();
         await repository.SaveAsync(project, o => o.Cache());
@@ -423,10 +424,18 @@ public class ProjectHandler(
         if (project is null)
             return Result.NotFound("Project not found.");
 
+        RememberStackingSettings(project, message.Key);
         if (project.Data is not null && project.Data.Remove(message.Key.Trim()))
             await repository.SaveAsync(project, o => o.Cache());
 
         return Result.Success();
+    }
+
+    /// <summary>Two stacking settings are project data. Errors that get another signature after a change find their stack with the old ones.</summary>
+    private void RememberStackingSettings(Project project, string key)
+    {
+        if (key.Trim() is StackSignatureCalculator.UserNamespacesKey or StackSignatureCalculator.CommonMethodsKey)
+            project.PreviousStackingSettings = PreviousStackingSettings.Add(project.PreviousStackingSettings, StackSignatureCalculator.GetSettings(null, project), timeProvider.GetUtcNow().UtcDateTime);
     }
 
     public async Task<Result<object>> Handle(AddProjectSlack message)
@@ -595,11 +604,8 @@ public class ProjectHandler(
     public async Task<Result<ProjectStackingSettings>> Handle(ChangeProjectStackingSettings message)
     {
         var settings = message.Settings;
-        if (settings.Version is null && settings.Rules is null && settings.DisabledRules is null)
-            return Result.Invalid(ValidationError.Create("version", "Send a stacking version, stacking rules, disabled rules, or a combination."));
-
-        if (settings.Version is { } requested && !StackingVersions.IsValid(requested))
-            return Result.Invalid(ValidationError.Create("version", $"The stacking version must be between {StackingVersions.Legacy} and {StackingVersions.Latest}."));
+        if (settings.Rules is null && settings.DisabledRules is null)
+            return Result.Invalid(ValidationError.Create("rules", "Send stacking rules, disabled rules, or both."));
 
         var ruleErrors = ValidateRules(settings.Rules, settings.DisabledRules);
         if (ruleErrors.Count > 0)
@@ -609,43 +615,8 @@ public class ProjectHandler(
         if (project is null)
             return Result.NotFound("Project not found.");
 
-        if (settings.Version < project.GetStackingVersion())
-            return Result.Invalid(DowngradeError(project));
-
-        // An upgrade to platform-aware stacking turns the legacy Common Methods setting into a rule. User Namespaces keeps
-        // applying as it is, after the built-in rules.
-        string? rules = settings.Rules;
-        if (settings.Version >= StackingVersions.Platform && project.GetStackingVersion() < StackingVersions.Platform)
-        {
-            var organization = await organizationRepository.GetByIdAsync(project.OrganizationId, o => o.Cache());
-            var current = StackSignatureCalculator.GetSettings(organization, project);
-            rules = LegacyStackingSettings.GetRulesAfterUpgrade(current.CommonMethods, rules ?? project.StackingRules) ?? rules;
-
-            // The converted setting can push the rules over a limit.
-            ruleErrors = ValidateRules(rules, null);
-            if (ruleErrors.Count > 0)
-                return Result.Invalid(ruleErrors);
-        }
-
-        await repository.SetStackingSettingsAsync(project, settings.Version, rules, settings.DisabledRules);
+        await repository.SetStackingSettingsAsync(project, settings.Rules, settings.DisabledRules);
         return await MapStackingSettingsAsync(project);
-    }
-
-    public async Task<Result<Exceptionless.Core.Stacking.StackingPreview>> Handle(PreviewProjectStackingVersion message)
-    {
-        int version = message.Version ?? StackingVersions.Latest;
-        if (!StackingVersions.IsValid(version))
-            return Result.Invalid(ValidationError.Create("version", $"The stacking version must be between {StackingVersions.Legacy} and {StackingVersions.Latest}."));
-
-        var project = await GetModelAsync(message.Id, message.Context);
-        if (project is null)
-            return Result.NotFound("Project not found.");
-
-        if (version < project.GetStackingVersion())
-            return Result.Invalid(DowngradeError(project));
-
-        var organization = await organizationRepository.GetByIdAsync(project.OrganizationId, o => o.Cache());
-        return await stackingPreviewService.PreviewAsync(project, organization, version);
     }
 
     public async Task<Result<Exceptionless.Core.Stacking.StackingPreview>> Handle(TestProjectStackingRules message)
@@ -683,33 +654,15 @@ public class ProjectHandler(
         return errors;
     }
 
-    private static ValidationError DowngradeError(Project project)
-        => ValidationError.Create("version", $"The stacking version can't be downgraded. This project uses version {project.GetStackingVersion()}.");
-
     private async Task<ProjectStackingSettings> MapStackingSettingsAsync(Project project)
     {
-        bool isHeld = project.IsInNotificationHold(timeProvider.GetUtcNow().UtcDateTime);
-        string? upgradeRules = null;
-        if (project.GetStackingVersion() < StackingVersions.Platform)
-        {
-            var organization = await organizationRepository.GetByIdAsync(project.OrganizationId, o => o.Cache());
-            var current = StackSignatureCalculator.GetSettings(organization, project);
-            upgradeRules = LegacyStackingSettings.ToRules(current.CommonMethods);
-        }
-
         return new ProjectStackingSettings
         {
-            Version = project.GetStackingVersion(),
-            LatestVersion = StackingVersions.Latest,
-            VersionChangedUtc = project.StackingVersionChangedUtc,
-            NotificationsHeldUntilUtc = isHeld ? project.StackingVersionChangedUtc?.Add(StackingVersions.NotificationHoldPeriod) : null,
             Rules = project.StackingRules,
             DisabledRules = project.DisabledStackingRules?.Where(stackingEngine.IsKnownBuiltInRuleId).ToList() ?? [],
             RuleSets = GetRuleSetInfos(),
             RenamedRules = stackingEngine.RenamedRules,
-            Platforms = await stackingPreviewService.GetRecentPlatformsAsync(project),
-            UpgradeRules = upgradeRules,
-            Versions = StackingVersions.Descriptions.Select(v => new StackingVersionInfo { Version = v.Version, Name = v.Name, Description = v.Description }).ToList()
+            Platforms = await stackingPreviewService.GetRecentPlatformsAsync(project)
         };
     }
 

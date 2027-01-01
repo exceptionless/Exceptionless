@@ -41,7 +41,11 @@ public sealed class StackingEngine
     private readonly IReadOnlyDictionary<string, string?> _renamedRules;
     private readonly CompiledStackingRulesCache _compiledRules = new();
 
-    public StackingEngine(ITextSerializer serializer) : this(serializer, DiscoverPlatforms(), BuiltInStackingRules.All, BuiltInStackingRules.Renamed) { }
+    public StackingEngine(ITextSerializer serializer) : this(serializer, DiscoverPlatforms(), BuiltInStackingRules.All, BuiltInStackingRules.Renamed)
+    {
+        if (BuiltInStackingRules.Previous.Count > 0)
+            Previous = new StackingEngine(serializer, _platforms, BuiltInStackingRules.Previous, _renamedRules);
+    }
 
     internal StackingEngine(ITextSerializer serializer, IEnumerable<StackingPlatform> platforms, IEnumerable<StackingRuleSet> ruleSets, IReadOnlyDictionary<string, string?>? renamedRules = null)
     {
@@ -70,6 +74,9 @@ public sealed class StackingEngine
         _platformsByName = byName.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
         _platformsByUserAgent = byUserAgent.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
     }
+
+    /// <summary>Computes signatures with the built-in rules of the last release. Null when none changed since.</summary>
+    public StackingEngine? Previous { get; init; }
 
     public IReadOnlyList<StackingPlatform> Platforms => _platforms;
 
@@ -958,8 +965,8 @@ public sealed class StackingEngine
     {
         var disabled = GetTurnedOffRules(options);
         string disabledKey = disabled.Count == 0 ? String.Empty : String.Join('\n', disabled.Order(StringComparer.Ordinal));
-        return (options.ProjectRules.DraftCache ?? _compiledRules).GetOrAdd(options.ProjectRules, options.NamespaceRules, platform.Name, disabledKey,
-            () => new CompiledStackingRules(options.ProjectRules.Rules, GetEnabledRules(platform.Name, disabled), options.NamespaceRules.Rules));
+        return (options.ProjectRules.DraftCache ?? _compiledRules).GetOrAdd(options.ProjectRules, options.SettingRules, platform.Name, disabledKey,
+            () => new CompiledStackingRules(options.ProjectRules.Rules, GetEnabledRules(platform.Name, disabled), options.SettingRules.Rules));
     }
 
     private IReadOnlyCollection<string> GetTurnedOffRules(StackingOptions options)
@@ -1103,8 +1110,8 @@ public sealed record StackingOptions
     /// <summary>The project's own stacking rules.</summary>
     public ProjectStackingRules ProjectRules { get; init; } = ProjectStackingRules.Empty;
 
-    /// <summary>The rules from the project's User Namespaces setting, which come after the built-in rules.</summary>
-    public ProjectStackingRules NamespaceRules { get; init; } = ProjectStackingRules.Empty;
+    /// <summary>The rules from the project's User Namespaces and Common Methods settings, which come after the built-in rules.</summary>
+    public ProjectStackingRules SettingRules { get; init; } = ProjectStackingRules.Empty;
 
     /// <summary>Built-in rule sets and rules the project turned off, as <c>id</c> or <c>id@revision</c>.</summary>
     public IReadOnlyCollection<string> DisabledRules { get; init; } = [];

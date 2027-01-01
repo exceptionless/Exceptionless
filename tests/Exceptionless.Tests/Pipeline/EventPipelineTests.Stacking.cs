@@ -15,8 +15,7 @@ using DataDictionary = Exceptionless.Core.Models.DataDictionary;
 namespace Exceptionless.Tests.Pipeline;
 
 /// <summary>
-/// Platform stacking through the whole pipeline: parsing raw stack traces, stacking by the project's stacking version,
-/// and starting new stacks after an upgrade.
+/// Stacking through the whole pipeline: parsing raw stack traces and stacking by the signatures of errors, logs and 404s.
 /// </summary>
 public sealed partial class EventPipelineTests
 {
@@ -25,11 +24,11 @@ public sealed partial class EventPipelineTests
     private const string CancelOrder = "   at Acme.Orders.OrderService.CancelOrder(Int32 orderId) in /src/Acme.Orders/OrderService.cs:line 88\n   at Acme.Web.Controllers.OrdersController.Cancel(Int32 id) in /src/Acme.Web/Controllers/OrdersController.cs:line 52";
 
     [Fact]
-    public async Task RunAsync_PlatformStacking_StacksTheSameBugFromDifferentBuildsTogether()
+    public async Task RunAsync_StacksTheSameBugFromDifferentBuildsTogether()
     {
         // Arrange
         var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
-        var project = CreateProject(StackingVersions.Platform);
+        var project = _projectData.GenerateSampleProject();
         var events = new List<PersistentEvent>
         {
             CreateRawError("System.NullReferenceException", "Object reference not set to an instance of an object.", PlaceOrderBuild1),
@@ -66,11 +65,11 @@ public sealed partial class EventPipelineTests
     }
 
     [Fact]
-    public async Task RunAsync_PlatformStacking_ConvertsSimpleErrorsToParsedErrors()
+    public async Task RunAsync_ConvertsSimpleErrorsToParsedErrors()
     {
         // Arrange
         var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
-        var project = CreateProject(StackingVersions.Platform);
+        var project = _projectData.GenerateSampleProject();
         var ev = GenerateEvent(type: Event.KnownTypes.Error);
         ev.Data = new DataDictionary
         {
@@ -102,11 +101,11 @@ public sealed partial class EventPipelineTests
     }
 
     [Fact]
-    public async Task RunAsync_PlatformStackingWithMessageInSignature_KeepsTheRealMessageInTheTarget()
+    public async Task RunAsync_WithMessageInSignature_KeepsTheRealMessageInTheTarget()
     {
         // Arrange
         var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
-        var project = CreateProject(StackingVersions.Platform);
+        var project = _projectData.GenerateSampleProject();
         var ev = GenerateEvent(type: Event.KnownTypes.Error);
         ev.Data = new DataDictionary
         {
@@ -133,246 +132,11 @@ public sealed partial class EventPipelineTests
     }
 
     [Fact]
-    public async Task RunAsync_LegacyProject_KeepsLegacyStackingForRawAndSimpleErrors()
-    {
-        // Arrange
-        var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
-        var project = CreateProject(stackingVersion: null);
-        var raw = CreateRawError("System.NullReferenceException", "Object reference not set to an instance of an object.", CancelOrder);
-        var simple = GenerateEvent(type: Event.KnownTypes.Error);
-        simple.Data = new DataDictionary
-        {
-            [Event.KnownDataKeys.SimpleError] = new SimpleError { Type = "TypeError", Message = "x is undefined", StackTrace = "at run (https://app.example.com/app.js:1:2)" }
-        };
-
-        // Act
-        var contexts = await _pipeline.RunAsync([raw, simple], organization, project);
-
-        // Assert
-        Assert.All(contexts, c => Assert.False(c.HasError, c.ErrorMessage));
-        await RefreshDataAsync();
-        var rawStack = await _stackRepository.GetByIdAsync(raw.StackId);
-        Assert.Equal("Acme.Orders.OrderService.CancelOrder(Int32 orderId)", rawStack?.SignatureInfo["Method"]);
-        Assert.Equal(LegacyStackSignature.ComputeHash(rawStack!.SignatureInfo), rawStack.SignatureHash);
-
-        var simpleStack = await _stackRepository.GetByIdAsync(simple.StackId);
-        Assert.Equal("at run (https://app.example.com/app.js:1:2)".ToSHA1(), simpleStack?.SignatureInfo["StackTrace"]);
-        var storedSimple = await _eventRepository.GetByIdAsync(simple.Id);
-        Assert.NotNull(storedSimple?.GetSimpleError(_serializer, _logger));
-    }
-
-    [Fact]
-    public async Task RunAsync_AfterVersionChange_StartsANewStackThatKeepsTheOldStacksStatus()
-    {
-        // Arrange
-        var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
-        var project = CreateProject(stackingVersion: null);
-        var legacyEvent = CreateRawError("System.NullReferenceException", "Object reference not set to an instance of an object.", PlaceOrderBuild1);
-        await _pipeline.RunAsync(legacyEvent, organization, project);
-        await RefreshDataAsync();
-        var legacyStack = await _stackRepository.GetByIdAsync(legacyEvent.StackId);
-        Assert.NotNull(legacyStack);
-        legacyStack.Status = StackStatus.Ignored;
-        legacyStack.OccurrencesAreCritical = true;
-        legacyStack.References.Add("https://tracker.example.com/ORD-42");
-        await _stackRepository.SaveAsync(legacyStack, o => o.ImmediateConsistency());
-        string legacyHash = legacyStack.SignatureHash;
-
-        project.StackingVersion = StackingVersions.Platform;
-        project.StackingVersionChangedUtc = TimeProvider.GetUtcNow().UtcDateTime;
-        var upgradedEvent = CreateRawError("System.NullReferenceException", "Object reference not set to an instance of an object.", PlaceOrderBuild1);
-
-        // Act
-        var context = await _pipeline.RunAsync(upgradedEvent, organization, project);
-
-        // Assert
-        Assert.True(context.IsNew);
-        Assert.NotEqual(legacyStack.Id, upgradedEvent.StackId);
-        var unchanged = await _stackRepository.GetByIdAsync(legacyStack.Id);
-        Assert.NotNull(unchanged);
-        Assert.Equal(legacyHash, unchanged.SignatureHash);
-        Assert.Equal(StackStatus.Ignored, unchanged.Status);
-        var continued = await _stackRepository.GetByIdAsync(upgradedEvent.StackId);
-        Assert.NotNull(continued);
-        Assert.Equal(StackStatus.Ignored, continued.Status);
-        Assert.True(continued.OccurrencesAreCritical);
-        Assert.Contains("https://tracker.example.com/ORD-42", continued.References);
-        Assert.Equal(legacyStack.Id, context.PreviousStack?.Id);
-    }
-
-    [Fact]
-    public async Task RunAsync_AfterVersionChange_ReportsAnErrorOnlySeenInAnEnvironmentThatDoesNotNotify()
-    {
-        // Arrange
-        var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
-        var project = CreateProject(stackingVersion: null);
-        project.Environments = [new ProjectEnvironment { Name = "dev", Notify = false }, new ProjectEnvironment { Name = "production", Notify = true }];
-        project.NotificationSettings[TestConstants.UserId] = new NotificationSettings { ReportNewErrors = true };
-        var legacyEvent = CreateRawError("System.NullReferenceException", "Object reference not set to an instance of an object.", PlaceOrderBuild1);
-        legacyEvent.Environment = "dev";
-        await _pipeline.RunAsync(legacyEvent, organization, project);
-        await RefreshDataAsync();
-        project.StackingVersion = StackingVersions.Platform;
-        project.StackingVersionChangedUtc = TimeProvider.GetUtcNow().UtcDateTime.SubtractDays(3);
-        var queue = GetService<IQueue<EventNotification>>();
-        long before = (await queue.GetQueueStatsAsync()).Enqueued;
-        var first = CreateRawError("System.NullReferenceException", "Object reference not set to an instance of an object.", PlaceOrderBuild1);
-        first.Environment = "production";
-        var second = CreateRawError("System.NullReferenceException", "Object reference not set to an instance of an object.", PlaceOrderBuild1);
-        second.Environment = "production";
-
-        // Act
-        var firstContext = await _pipeline.RunAsync(first, organization, project);
-        long afterFirst = (await queue.GetQueueStatsAsync()).Enqueued;
-        await RefreshDataAsync();
-        await _pipeline.RunAsync(second, organization, project);
-        long afterSecond = (await queue.GetQueueStatsAsync()).Enqueued;
-
-        // Assert
-        Assert.NotNull(firstContext.PreviousStack);
-        Assert.Equal(1, afterFirst - before);
-        Assert.Equal(afterFirst, afterSecond);
-    }
-
-    [Fact]
-    public async Task RunAsync_AfterVersionChange_DiscardsErrorsWhoseOldStackWasDiscarded()
-    {
-        // Arrange
-        var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
-        var project = CreateProject(stackingVersion: null);
-        var legacyEvent = CreateRawError("System.NullReferenceException", "Object reference not set to an instance of an object.", PlaceOrderBuild1);
-        await _pipeline.RunAsync(legacyEvent, organization, project);
-        await RefreshDataAsync();
-        var legacyStack = await _stackRepository.GetByIdAsync(legacyEvent.StackId);
-        Assert.NotNull(legacyStack);
-        legacyStack.Status = StackStatus.Discarded;
-        await _stackRepository.SaveAsync(legacyStack, o => o.ImmediateConsistency());
-
-        project.StackingVersion = StackingVersions.Platform;
-        project.StackingVersionChangedUtc = TimeProvider.GetUtcNow().UtcDateTime.SubtractDays(3);
-        project.NotificationSettings[TestConstants.UserId] = new NotificationSettings { ReportNewErrors = true };
-        var queue = GetService<IQueue<EventNotification>>();
-        long before = (await queue.GetQueueStatsAsync()).Enqueued;
-        var upgradedEvent = CreateRawError("System.NullReferenceException", "Object reference not set to an instance of an object.", PlaceOrderBuild1);
-
-        // Act
-        var context = await _pipeline.RunAsync(upgradedEvent, organization, project);
-
-        // Assert
-        Assert.True(context.IsDiscarded);
-        Assert.Equal(0, (await queue.GetQueueStatsAsync()).Enqueued - before);
-    }
-
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task RunAsync_AfterVersionChangeCombinesADiscardedAndAnOpenStack_KeepsTheOpenOnesErrors(bool discardedRecursFirst)
-    {
-        // Arrange
-        var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
-        var project = CreateProject(stackingVersion: null);
-        var discarded = CreateRawError("System.NullReferenceException", "Object reference not set to an instance of an object.", PlaceOrderBuild1);
-        var open = CreateRawError("System.NullReferenceException", "Object reference not set to an instance of an object.", PlaceOrderBuild2);
-        await _pipeline.RunAsync([discarded, open], organization, project);
-        await RefreshDataAsync();
-        Assert.NotEqual(discarded.StackId, open.StackId);
-        var legacyStack = await _stackRepository.GetByIdAsync(discarded.StackId);
-        Assert.NotNull(legacyStack);
-        legacyStack.SetStatus(StackStatus.Discarded);
-        await _stackRepository.SaveAsync(legacyStack, o => o.ImmediateConsistency());
-        project.StackingVersion = StackingVersions.Platform;
-        project.StackingVersionChangedUtc = TimeProvider.GetUtcNow().UtcDateTime;
-        string[] traces = discardedRecursFirst ? [PlaceOrderBuild1, PlaceOrderBuild2] : [PlaceOrderBuild2, PlaceOrderBuild1];
-
-        // Act
-        var first = await _pipeline.RunAsync(CreateRawError("System.NullReferenceException", "Object reference not set to an instance of an object.", traces[0]), organization, project);
-        await RefreshDataAsync();
-        var second = await _pipeline.RunAsync(CreateRawError("System.NullReferenceException", "Object reference not set to an instance of an object.", traces[1]), organization, project);
-        await RefreshDataAsync();
-
-        // Assert
-        Assert.Equal(discardedRecursFirst, first.IsDiscarded);
-        Assert.False(second.IsDiscarded);
-        Assert.Equal(first.Stack?.Id, second.Stack?.Id);
-        var combined = await _stackRepository.GetByIdAsync(second.Stack!.Id);
-        Assert.Equal(StackStatus.Open, combined?.Status);
-        Assert.Null(combined?.PreviousStackId);
-        Assert.NotNull(await _eventRepository.GetByIdAsync(second.Event.Id));
-    }
-
-    [Fact]
-    public async Task RunAsync_CombinedStackReopenedByAnotherWorker_KeepsTheOpenOnesErrors()
-    {
-        // Arrange
-        var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
-        var project = CreateProject(stackingVersion: null);
-        var discarded = CreateRawError("System.NullReferenceException", "Object reference not set to an instance of an object.", PlaceOrderBuild1);
-        var open = CreateRawError("System.NullReferenceException", "Object reference not set to an instance of an object.", PlaceOrderBuild2);
-        await _pipeline.RunAsync([discarded, open], organization, project);
-        await RefreshDataAsync();
-        var legacyStack = await _stackRepository.GetByIdAsync(discarded.StackId);
-        Assert.NotNull(legacyStack);
-        legacyStack.SetStatus(StackStatus.Discarded);
-        await _stackRepository.SaveAsync(legacyStack, o => o.ImmediateConsistency());
-        project.StackingVersion = StackingVersions.Platform;
-        project.StackingVersionChangedUtc = TimeProvider.GetUtcNow().UtcDateTime;
-        var first = await _pipeline.RunAsync(CreateRawError("System.NullReferenceException", "Object reference not set to an instance of an object.", PlaceOrderBuild1), organization, project);
-        await RefreshDataAsync();
-
-        // Another worker reopens the stack, but this one's search still returns the discarded copy.
-        var stale = await _stackRepository.GetStackBySignatureHashAsync(project.Id, first.SignatureHash!);
-        Assert.Equal(StackStatus.Discarded, stale?.Status);
-        Assert.True(await _stackRepository.ReopenAsync(stale!));
-        var cached = await _stackRepository.GetStackBySignatureHashAsync(project.Id, first.SignatureHash!);
-        Assert.Equal(StackStatus.Discarded, cached?.Status);
-
-        // Act
-        var second = await _pipeline.RunAsync(CreateRawError("System.NullReferenceException", "Object reference not set to an instance of an object.", PlaceOrderBuild2), organization, project);
-
-        // Assert
-        Assert.Equal(first.Stack?.Id, second.Stack?.Id);
-        Assert.False(second.IsDiscarded);
-        Assert.Equal(StackStatus.Open, second.Stack?.Status);
-    }
-
-    [Fact]
-    public async Task RunAsync_CombinedStackDiscardedAfterTheVersionChange_StaysDiscarded()
-    {
-        // Arrange
-        var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
-        var project = CreateProject(stackingVersion: null);
-        var ignored = CreateRawError("System.NullReferenceException", "Object reference not set to an instance of an object.", PlaceOrderBuild1);
-        var open = CreateRawError("System.NullReferenceException", "Object reference not set to an instance of an object.", PlaceOrderBuild2);
-        await _pipeline.RunAsync([ignored, open], organization, project);
-        await RefreshDataAsync();
-        var legacyStack = await _stackRepository.GetByIdAsync(ignored.StackId);
-        Assert.NotNull(legacyStack);
-        legacyStack.SetStatus(StackStatus.Ignored);
-        await _stackRepository.SaveAsync(legacyStack, o => o.ImmediateConsistency());
-        project.StackingVersion = StackingVersions.Platform;
-        project.StackingVersionChangedUtc = TimeProvider.GetUtcNow().UtcDateTime;
-        var first = await _pipeline.RunAsync(CreateRawError("System.NullReferenceException", "Object reference not set to an instance of an object.", PlaceOrderBuild1), organization, project);
-        await RefreshDataAsync();
-        var combined = await _stackRepository.GetByIdAsync(first.Stack!.Id);
-        Assert.NotNull(combined);
-        Assert.Equal(legacyStack.Id, combined.PreviousStackId);
-        combined.SetStatus(StackStatus.Discarded);
-        await _stackRepository.UpdateStateAsync([combined]);
-
-        // Act
-        var second = await _pipeline.RunAsync(CreateRawError("System.NullReferenceException", "Object reference not set to an instance of an object.", PlaceOrderBuild2), organization, project);
-
-        // Assert
-        Assert.Equal(combined.Id, second.Stack?.Id);
-        Assert.True(second.IsDiscarded);
-    }
-
-    [Fact]
     public async Task RunAsync_LogsWhoseLevelAndMessageReadTheSameTogether_StackApart()
     {
         // Arrange
         var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
-        var project = CreateProject(StackingVersions.Platform);
+        var project = _projectData.GenerateSampleProject();
         var withLevel = CreateLog("Acme.Search", "info", "Service unavailable");
         var withoutLevel = CreateLog("Acme.Search", null, "infoService unavailable");
 
@@ -389,7 +153,7 @@ public sealed partial class EventPipelineTests
     {
         // Arrange
         var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
-        var project = CreateProject(StackingVersions.Platform);
+        var project = _projectData.GenerateSampleProject();
         var last = CreateLog("Acme.Search", "Info", "Search for apples");
         var cache = GetService<ICacheClient>();
         await cache.SetAsync(AssignToStackAction.GetLogMessageStacksKey(project, last.Source), AssignToStackAction.MaximumLogMessageStacks - 1L);
@@ -421,7 +185,7 @@ public sealed partial class EventPipelineTests
     {
         // Arrange
         var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
-        var project = CreateProject(StackingVersions.Platform);
+        var project = _projectData.GenerateSampleProject();
         var first = CreateLog("Acme.Search", "Info", "Search for apples");
         await _pipeline.RunAsync(first, organization, project);
         await RefreshDataAsync();
@@ -446,7 +210,7 @@ public sealed partial class EventPipelineTests
     {
         // Arrange
         var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
-        var project = CreateProject(StackingVersions.Platform);
+        var project = _projectData.GenerateSampleProject();
         var ev = CreateRawError("TypeError", "Cannot read properties of null (reading 'id')", """
             TypeError: Cannot read properties of null (reading 'id')
                 at loadCart (https://app.example.com/main.dart.js:4821:19)
@@ -461,7 +225,7 @@ public sealed partial class EventPipelineTests
 
         // Assert
         Assert.False(context.HasError, context.ErrorMessage);
-        Assert.Equal(context.Stack!.SignatureHash, calculator.GetErrorSignatureHash(context.Event, StackingVersions.Platform, StackSignatureCalculator.GetSettings(organization, project)));
+        Assert.Equal(context.Stack!.SignatureHash, calculator.GetErrorSignatureHash(context.Event, StackSignatureCalculator.GetSettings(organization, project)));
         Assert.Equal("javascript", calculator.GetPlatform(context.Event));
     }
 
@@ -470,7 +234,7 @@ public sealed partial class EventPipelineTests
     {
         // Arrange
         var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
-        var project = CreateProject(StackingVersions.Platform);
+        var project = _projectData.GenerateSampleProject();
         var cache = GetService<ICacheClient>();
         await cache.SetAsync(AssignToStackAction.GetLogMessageStacksKey(project, "Acme.Search"), (long)AssignToStackAction.MaximumLogMessageStacks);
         var before = CreateLog("Acme.Search", "Info", "Search for apples");
@@ -489,57 +253,12 @@ public sealed partial class EventPipelineTests
         Assert.Contains("Message", contexts.First().Stack!.SignatureInfo.Keys);
     }
 
-    [Theory]
-    [InlineData(1, false)]
-    [InlineData(25, true)]
-    public async Task RunAsync_NewStackAfterVersionChange_NotifiesOnlyAfterTheHold(int hoursSinceChange, bool expectNotification)
-    {
-        // Arrange
-        var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
-        Assert.True(organization.HasPremiumFeatures);
-        var project = CreateProject(StackingVersions.Platform);
-        project.StackingVersionChangedUtc = TimeProvider.GetUtcNow().UtcDateTime.SubtractHours(hoursSinceChange);
-        project.NotificationSettings[TestConstants.UserId] = new NotificationSettings { ReportNewErrors = true };
-        var queue = GetService<IQueue<EventNotification>>();
-        long before = (await queue.GetQueueStatsAsync()).Enqueued;
-        var ev = CreateRawError("System.NullReferenceException", "Object reference not set to an instance of an object.", CancelOrder);
-
-        // Act
-        var context = await _pipeline.RunAsync(ev, organization, project);
-
-        // Assert
-        Assert.True(context.IsNew);
-        long enqueued = (await queue.GetQueueStatsAsync()).Enqueued - before;
-        Assert.Equal(expectNotification ? 1 : 0, enqueued);
-    }
-
     [Fact]
-    public async Task RunAsync_NewLogStackDuringTheHold_IsNotReportedAsNew()
+    public async Task RunAsync_StacksLogsBySourceLevelAndMessagePattern()
     {
         // Arrange
         var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
-        var project = CreateProject(StackingVersions.Platform);
-        project.StackingVersionChangedUtc = TimeProvider.GetUtcNow().UtcDateTime.SubtractHours(1);
-        project.NotificationSettings[TestConstants.UserId] = new NotificationSettings { ReportNewEvents = true };
-        var queue = GetService<IQueue<EventNotification>>();
-        long before = (await queue.GetQueueStatsAsync()).Enqueued;
-        var ev = CreateLog("Acme.Orders.OrderService", "Info", "Order placed");
-
-        // Act
-        var context = await _pipeline.RunAsync(ev, organization, project);
-
-        // Assert
-        Assert.True(context.IsNew);
-        long enqueued = (await queue.GetQueueStatsAsync()).Enqueued - before;
-        Assert.Equal(0, enqueued);
-    }
-
-    [Fact]
-    public async Task RunAsync_PlatformStacking_StacksLogsBySourceLevelAndMessagePattern()
-    {
-        // Arrange
-        var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
-        var project = CreateProject(StackingVersions.Platform);
+        var project = _projectData.GenerateSampleProject();
         var events = new List<PersistentEvent>
         {
             CreateLog("Acme.Orders.OrderService", "Info", "Order 1234 placed for acme@example.com"),
@@ -570,11 +289,11 @@ public sealed partial class EventPipelineTests
     }
 
     [Fact]
-    public async Task RunAsync_PlatformStacking_ProjectRulesGroupLogMessages()
+    public async Task RunAsync_ProjectRulesGroupLogMessages()
     {
         // Arrange
         var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
-        var project = CreateProject(StackingVersions.Platform);
+        var project = _projectData.GenerateSampleProject();
         project.StackingRules = "-> parameterize \"tenant *\"\nmessage:\"Retrying*\" -> group retries";
         var events = new List<PersistentEvent>
         {
@@ -594,29 +313,11 @@ public sealed partial class EventPipelineTests
     }
 
     [Fact]
-    public async Task RunAsync_LegacyProject_StacksLogsBySource()
+    public async Task RunAsync_StacksNotFoundPathsWithoutIds()
     {
         // Arrange
         var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
-        var project = CreateProject(stackingVersion: null);
-        var first = CreateLog("Acme.Orders.OrderService", "Info", "Order placed");
-        var second = CreateLog("Acme.Orders.OrderService", "Error", "Payment declined");
-
-        // Act
-        await _pipeline.RunAsync([first, second], organization, project);
-
-        // Assert
-        Assert.Equal(first.StackId, second.StackId);
-        var stack = await _stackRepository.GetByIdAsync(first.StackId);
-        Assert.Equal("Acme.Orders.OrderService", stack?.Title);
-    }
-
-    [Fact]
-    public async Task RunAsync_PlatformStacking_StacksNotFoundPathsWithoutIds()
-    {
-        // Arrange
-        var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
-        var project = CreateProject(StackingVersions.Platform);
+        var project = _projectData.GenerateSampleProject();
         var events = new List<PersistentEvent>
         {
             CreateNotFound("GET /products/1234"),
@@ -639,43 +340,11 @@ public sealed partial class EventPipelineTests
     }
 
     [Fact]
-    public async Task RunAsync_AfterVersionChange_LogsKeepAnIgnoredSourceIgnoredButStartNewStacksOtherwise()
+    public async Task RunAsync_TitlesWrapperStacksWithTheWrappedError()
     {
         // Arrange
         var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
-        var project = CreateProject(stackingVersion: null);
-        var noisy = CreateLog("Acme.Noisy", "Info", "Tick 1");
-        var orders = CreateLog("Acme.Orders", "Info", "Order 1 placed");
-        await _pipeline.RunAsync([noisy, orders], organization, project);
-        await RefreshDataAsync();
-        var noisyStack = await _stackRepository.GetByIdAsync(noisy.StackId);
-        Assert.NotNull(noisyStack);
-        noisyStack.Status = StackStatus.Ignored;
-        await _stackRepository.SaveAsync(noisyStack, o => o.ImmediateConsistency());
-
-        project.StackingVersion = StackingVersions.Platform;
-        project.StackingVersionChangedUtc = TimeProvider.GetUtcNow().UtcDateTime.SubtractDays(3);
-        var noisyAfter = CreateLog("Acme.Noisy", "Info", "Tick 2");
-        var ordersAfter = CreateLog("Acme.Orders", "Info", "Order 2 placed");
-
-        // Act
-        var contexts = (await _pipeline.RunAsync([noisyAfter, ordersAfter], organization, project)).ToList();
-
-        // Assert
-        Assert.NotEqual(noisy.StackId, noisyAfter.StackId);
-        Assert.Equal(StackStatus.Ignored, contexts[0].Stack?.Status);
-        Assert.Equal(noisyStack.Id, contexts[0].PreviousStack?.Id);
-        Assert.NotEqual(orders.StackId, ordersAfter.StackId);
-        Assert.Null(contexts[1].PreviousStack);
-        Assert.Equal(StackStatus.Open, contexts[1].Stack?.Status);
-    }
-
-    [Fact]
-    public async Task RunAsync_PlatformStacking_TitlesWrapperStacksWithTheWrappedError()
-    {
-        // Arrange
-        var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
-        var project = CreateProject(StackingVersions.Platform);
+        var project = _projectData.GenerateSampleProject();
         var ev = GenerateEvent(type: Event.KnownTypes.Error);
         ev.Message = null;
         ev.Data = new DataDictionary
@@ -701,11 +370,11 @@ public sealed partial class EventPipelineTests
     }
 
     [Fact]
-    public async Task RunAsync_PlatformStacking_ManualStackingStillWins()
+    public async Task RunAsync_ManualStackingStillWins()
     {
         // Arrange
         var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
-        var project = CreateProject(StackingVersions.Platform);
+        var project = _projectData.GenerateSampleProject();
         var first = CreateRawError("System.NullReferenceException", "Object reference not set to an instance of an object.", PlaceOrderBuild1);
         var second = CreateRawError("System.InvalidOperationException", "Something else", CancelOrder);
         first.SetManualStackingKey("checkout");
@@ -718,13 +387,6 @@ public sealed partial class EventPipelineTests
         Assert.Equal(first.StackId, second.StackId);
         var stack = await _stackRepository.GetByIdAsync(first.StackId);
         Assert.Equal("checkout", stack?.SignatureInfo["ManualStackingKey"]);
-    }
-
-    private Project CreateProject(int? stackingVersion)
-    {
-        var project = _projectData.GenerateSampleProject();
-        project.StackingVersion = stackingVersion;
-        return project;
     }
 
     private PersistentEvent CreateLog(string? source, string? level, string message)

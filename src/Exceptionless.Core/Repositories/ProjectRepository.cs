@@ -24,8 +24,7 @@ public class ProjectRepository : RepositoryOwnedByOrganization<Project>, IProjec
     }
 
     /// <summary>
-    /// New projects start on the latest stacking version, however they are created. Only projects created before
-    /// stacking versions existed have none, and they use the legacy version.
+    /// Every way to create a project sets the version, so a project without one can have stacks from before versions existed.
     /// </summary>
     private static void OnDocumentsAdding(object sender, DocumentsEventArgs<Project> args)
     {
@@ -244,20 +243,13 @@ if (ctx._source.environments != null && ctx._source.environments.removeIf(enviro
         return PatchSettingsAsync(project, new PartialPatch(changes));
     }
 
-    public Task<bool> SetStackingSettingsAsync(Project project, int? version, string? rules, IReadOnlyCollection<string>? disabledRules = null)
+    public Task<bool> SetStackingSettingsAsync(Project project, string? rules, IReadOnlyCollection<string>? disabledRules = null)
     {
         ArgumentNullException.ThrowIfNull(project);
 
         var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
+        var previous = PreviousStackingSettings.Add(project.PreviousStackingSettings, StackSignatureCalculator.GetSettings(null, project), utcNow);
         var changes = new Dictionary<string, object?>();
-        if (version is { } newVersion && newVersion != project.GetStackingVersion())
-        {
-            project.StackingVersion = newVersion;
-            project.StackingVersionChangedUtc = utcNow;
-            changes["stacking_version"] = newVersion;
-            changes["stacking_version_changed_utc"] = utcNow;
-        }
-
         if (rules is not null)
         {
             string? normalized = String.IsNullOrWhiteSpace(rules) ? null : rules.Replace("\r\n", "\n").Trim();
@@ -282,6 +274,9 @@ if (ctx._source.environments != null && ctx._source.environments.removeIf(enviro
         if (changes.Count is 0)
             return Task.FromResult(false);
 
+        // Errors that now get another signature find the stack they went to with the old settings.
+        project.PreviousStackingSettings = previous;
+        changes["previous_stacking_settings"] = previous;
         changes["updated_utc"] = utcNow;
         return PatchSettingsAsync(project, new PartialPatch(changes));
     }
