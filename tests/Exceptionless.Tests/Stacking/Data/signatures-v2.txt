@@ -177,6 +177,8 @@ dotnet/user-code-in-dbcontext.json 96f99ce0332e0f13f5c2047f4b0eac88a810fa83
 dotnet/winforms-outer-inner-de.json c8ff18225e6b0ffbe7cc0d5a5c28bc9f93b946eb
 dotnet/winforms-outer-inner.json c8ff18225e6b0ffbe7cc0d5a5c28bc9f93b946eb
 dotnet/wpf-printdialog.json 86cafcfcdbc3903b4e40058adf437b536d30b1b5
+dotnet/wpf-window-message-binding.json 709d7ba0ed2baaac684d3793030f155517936f43
+dotnet/wpf-window-message-layout.json 408bc881525da66d869e518db7acdfa93ee44f46
 dotnet/xamarin-forms-ios-listview.json 5fc370e435faff6531058609d205ce6d8586c125
 elixir/argerror-1.json 5236f98f7bd6f29047e4b747e104dcf8fe241078
 elixir/argerror-2.json 5236f98f7bd6f29047e4b747e104dcf8fe241078

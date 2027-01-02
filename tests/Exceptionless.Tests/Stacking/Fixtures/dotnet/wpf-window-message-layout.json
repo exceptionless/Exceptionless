@@ -1,0 +1,17 @@
+{
+  "description": "Another WPF crash while a window message is handled. It only shares HwndWrapper with the one in wpf-window-message-binding.",
+  "error": {
+    "type": "System.NullReferenceException",
+    "message": "Object reference not set to an instance of an object.",
+    "raw_stack_trace": "   at System.Windows.Controls.VirtualizingStackPanel.MeasureOverride(Size constraint)\n   at MS.Internal.Helper.MeasureElementWithSingleChild(UIElement element, Size constraint)\n   at System.Windows.FrameworkElement.MeasureCore(Size availableSize)\n   at System.Windows.Interop.HwndSource.LayoutFilterMessage(IntPtr hwnd, Int32 msg, IntPtr wParam, IntPtr lParam, Boolean& handled)\n   at MS.Win32.HwndWrapper.WndProc(IntPtr hwnd, Int32 msg, IntPtr wParam, IntPtr lParam, Boolean& handled)\n   at MS.Win32.HwndSubclass.DispatcherCallbackOperation(Object o)"
+  },
+  "expected": {
+    "platform": "dotnet",
+    "group": "wpf-layout",
+    "signature": {
+      "ExceptionType": "System.NullReferenceException",
+      "Method": "System.Windows.Controls.VirtualizingStackPanel.MeasureOverride",
+      "Message": "Object reference not set to an instance of an object."
+    }
+  }
+}

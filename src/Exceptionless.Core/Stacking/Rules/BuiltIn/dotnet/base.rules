@@ -2,7 +2,7 @@
 # The runtime and framework, the exceptions that only wrap the real error, and the properties that classify an error.
 
 # id library-system
-namespace:System,Microsoft,Windows,Mono,MS.Internal,Internal.Runtime -> library
+namespace:System,Microsoft,Windows,Mono,MS.Internal,MS.Win32,WinRT,ABI.Microsoft,ABI.Windows,ABI.System,Internal.Runtime -> library
 # Expression trees, dynamic methods and P/Invoke glue.
 # id library-lambda-method
 function:lambda_method*,DynamicClass.*,Interop.*,CallSite.Target,InvokeStub_* -> library
