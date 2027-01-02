@@ -346,15 +346,15 @@ public class CleanupDataJob : JobWithLockBase, IHealthCheck
                 // Hardly any merged stack has late events, so one count says which do.
                 var counts = await _eventRepository.CountAsync(q => q.Stack(mergedStacks.Documents.Select(s => s.Id)).AggregationsExpression($"terms:(stack_id~{mergedStacks.Documents.Count})"));
                 var stackIds = (counts.Aggregations.Terms("terms_stack_id")?.Buckets ?? []).Select(b => b.Key).ToHashSet(StringComparer.Ordinal);
-                foreach (var stack in mergedStacks.Documents.Where(s => stackIds.Contains(s.Id)))
+                foreach (var stacks in mergedStacks.Documents.Where(s => stackIds.Contains(s.Id)).GroupBy(s => (s.OrganizationId, s.ProjectId, s.MergedIntoStackId)))
                 {
-                    // Someone can separate the stack at any time. The work item waits for other moves of its events, and checks that it's still merged.
+                    // Someone can separate a stack at any time. The work item waits for other moves of its events, and checks that it's still merged.
                     await _workItemQueue.EnqueueAsync(new MoveStackEventsWorkItem
                     {
-                        OrganizationId = stack.OrganizationId,
-                        ProjectId = stack.ProjectId,
-                        StackId = stack.Id,
-                        TargetStackId = stack.MergedIntoStackId!
+                        OrganizationId = stacks.Key.OrganizationId,
+                        ProjectId = stacks.Key.ProjectId,
+                        StackIds = stacks.Select(s => s.Id).ToList(),
+                        TargetStackId = stacks.Key.MergedIntoStackId!
                     });
                 }
             }

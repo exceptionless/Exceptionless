@@ -27,9 +27,9 @@ public interface IEventRepository : IRepositoryOwnedByOrganizationAndProject<Per
     /// <summary>How many events a separated stack gets back that were only counted on the other stack.</summary>
     Task<long> CountSinceMergeAsync(Stack separated, string targetStackId, DateTime mergedUtc);
 
-    /// <summary>Moves every event of a stack that was merged to the stack it was merged into.</summary>
+    /// <summary>Moves every event of stacks that were merged to the stack they were merged into.</summary>
     /// <returns>How many events moved.</returns>
-    Task<long> MoveToStackAsync(Stack merged, string targetStackId);
+    Task<long> MoveToStackAsync(IReadOnlyCollection<Stack> merged, string targetStackId);
 
     /// <summary>Moves the events that have a separated stack's signatures back to it.</summary>
     /// <returns>How many events moved.</returns>

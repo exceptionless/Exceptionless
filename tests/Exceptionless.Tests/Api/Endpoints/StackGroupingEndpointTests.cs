@@ -141,6 +141,32 @@ public sealed class StackGroupingEndpointTests : IntegrationTestsBase
     }
 
     [Fact]
+    public async Task MergeAsync_SeveralStacks_MovesTheirEventsInOneStepAndKeepsThemApart()
+    {
+        // Arrange
+        var target = await AddStackAsync("Acme.Orders.Place");
+        var checkout = await AddStackAsync("Acme.Carts.Checkout", "Acme.Carts.Checkout");
+        var send = await AddStackAsync("Acme.Invoices.Send");
+        long movesBefore = (await _workItemQueue.GetQueueStatsAsync()).Enqueued;
+
+        // Act
+        await MergeAsync(target.Id, [checkout.Id, send.Id]);
+        long moves = (await _workItemQueue.GetQueueStatsAsync()).Enqueued - movesBefore;
+        await RunWorkItemsAsync();
+        long eventsWhileMerged = await CountEventsAsync(target.Id);
+        await SeparateAsync(target.Id, checkout.Id);
+        await RunWorkItemsAsync();
+
+        // Assert
+        Assert.Equal(1, moves);
+        Assert.Equal(4, eventsWhileMerged);
+        Assert.Equal(2, await CountEventsAsync(target.Id));
+        Assert.Equal(2, await CountEventsAsync(checkout.Id));
+        Assert.Equal(1, await CountFirstEventsAsync(target.Id));
+        Assert.Equal(1, await CountFirstEventsAsync(checkout.Id));
+    }
+
+    [Fact]
     public async Task MergeAsync_StackThatOthersWereMergedInto_TakesThemAlongAndGivesThemBack()
     {
         // Arrange
@@ -479,7 +505,7 @@ public sealed class StackGroupingEndpointTests : IntegrationTestsBase
         stack.OccurrencesAreCritical = isCritical;
         stack.LastOccurrence = level is null ? stack.LastOccurrence.SubtractDays(60) : stack.LastOccurrence;
         await _stackRepository.SaveAsync(stack, o => o.ImmediateConsistency());
-        await _workItemQueue.EnqueueAsync(new LearnLogMessagesWorkItem { OrganizationId = stack.OrganizationId, ProjectId = stack.ProjectId, Source = "Acme.Auth" });
+        await _workItemQueue.EnqueueAsync(new LearnLogMessagesWorkItem { OrganizationId = stack.OrganizationId, ProjectId = stack.ProjectId });
 
         // Act
         await RunWorkItemsAsync();
@@ -502,7 +528,7 @@ public sealed class StackGroupingEndpointTests : IntegrationTestsBase
             await RunAsync(CreateLog($"User {name} signed in"));
 
         var vip = (await RunAsync(CreateLog("User ines signed in"))).Stack!;
-        await _workItemQueue.EnqueueAsync(new LearnLogMessagesWorkItem { OrganizationId = vip.OrganizationId, ProjectId = vip.ProjectId, Source = "Acme.Auth" });
+        await _workItemQueue.EnqueueAsync(new LearnLogMessagesWorkItem { OrganizationId = vip.OrganizationId, ProjectId = vip.ProjectId });
 
         // Act
         await RunWorkItemsAsync();
@@ -535,6 +561,36 @@ public sealed class StackGroupingEndpointTests : IntegrationTestsBase
         string? rules = await GetRulesAsync();
         Assert.Contains($"source:{source ?? "\"\""} level:\"\" message:\"User * signed in\"", rules);
         Assert.True((await RunAsync(other)).IsNew);
+    }
+
+    [Fact]
+    public async Task LearnLogMessages_SeveralSourcesAtOnce_LearnsThemTogetherAndKeepsThemApart()
+    {
+        // Arrange
+        string[] names = ["anna", "bob", "carlos", "dewei", "emma", "farid", "grace", "hiro", "ines", "jonas"];
+        string[] sources = ["Acme.Auth", "Acme.Mail", "Acme.Shop"];
+        var organization = await _organizationRepository.GetByIdAsync(TestConstants.OrganizationId, o => o.Cache(false));
+        var project = await _projectRepository.GetByIdAsync(TestConstants.ProjectId, o => o.Cache(false));
+        var events = sources.SelectMany(source => names.Select(name =>
+        {
+            var ev = CreateLog($"User {name} signed in");
+            ev.Source = source;
+            return ev;
+        })).ToList();
+        await _pipeline.RunAsync(events, organization!, project!);
+        var workItemQueue = (InMemoryQueue<WorkItemData>)_workItemQueue;
+        int queued = workItemQueue.GetEntries().Count(e => e.Value.Type.Contains(nameof(LearnLogMessagesWorkItem), StringComparison.Ordinal));
+
+        // Act
+        await RunWorkItemsAsync();
+
+        // Assert
+        Assert.Equal(1, queued);
+        string? rules = await GetRulesAsync();
+        Assert.All(sources, source => Assert.Contains($"source:{source} level:\"\" message:\"User * signed in\"", rules));
+        var stacks = await _stackRepository.FindAsync(q => q.Project(TestConstants.ProjectId).FieldEquals(s => s.Type, Stack.KnownTypes.Log));
+        Assert.Equal(sources, stacks.Documents.Select(s => s.SignatureInfo.GetString("Source")).Order());
+        Assert.All(stacks.Documents, s => Assert.Equal(names.Length, s.TotalOccurrences));
     }
 
     [Theory]
@@ -749,7 +805,7 @@ public sealed class StackGroupingEndpointTests : IntegrationTestsBase
         await _workItemQueue.DeleteQueueAsync();
         await MergeAsync(target.Id, [middle.Id]);
         await RunWorkItemsAsync();
-        await _workItemQueue.EnqueueAsync(new MoveStackEventsWorkItem { OrganizationId = first.OrganizationId, ProjectId = first.ProjectId, StackId = first.Id, TargetStackId = middle.Id, SeparatedFromMergeUtc = mergedUtc });
+        await _workItemQueue.EnqueueAsync(new MoveStackEventsWorkItem { OrganizationId = first.OrganizationId, ProjectId = first.ProjectId, StackIds = [first.Id], TargetStackId = middle.Id, SeparatedFromMergeUtc = mergedUtc });
 
         // Act
         await RunWorkItemsAsync();

@@ -2,6 +2,7 @@
 using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Messaging.Models;
 using Exceptionless.Core.Models;
+using Exceptionless.Core.Jobs.WorkItemHandlers;
 using Exceptionless.Core.Models.WorkItems;
 using Exceptionless.Core.Plugins.EventProcessor;
 using Exceptionless.Core.Plugins.Formatting;
@@ -168,8 +169,10 @@ public class AssignToStackAction : EventPipelineActionBase
                         if (ctx.IsLogMessageSignature)
                         {
                             long count = await _cache.IncrementAsync(GetLogMessageStacksKey(ctx.Project, ctx.Event.Source), 1L, _logMessageStacksExpiration);
-                            if (_learnLogMessagesAt.Contains(count))
-                                await _workItemQueue.EnqueueAsync(new LearnLogMessagesWorkItem { OrganizationId = ctx.Event.OrganizationId, ProjectId = ctx.Event.ProjectId, Source = ctx.Event.Source });
+
+                            // Many sources can get here at once, and learning looks at all of them.
+                            if (_learnLogMessagesAt.Contains(count) && await _cache.AddAsync(LearnLogMessagesWorkItemHandler.GetQueuedCacheKey(ctx.Event.ProjectId), true, LearnLogMessagesWorkItemHandler.QueuedExpiration))
+                                await _workItemQueue.EnqueueAsync(new LearnLogMessagesWorkItem { OrganizationId = ctx.Event.OrganizationId, ProjectId = ctx.Event.ProjectId });
                         }
                     }, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(10));
 

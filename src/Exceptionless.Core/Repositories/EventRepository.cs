@@ -162,17 +162,22 @@ public class EventRepository : RepositoryOwnedByOrganizationAndProject<Persisten
         return result.Total;
     }
 
-    public Task<long> MoveToStackAsync(Stack merged, string targetStackId)
+    public Task<long> MoveToStackAsync(IReadOnlyCollection<Stack> merged, string targetStackId)
     {
+        if (merged.Count == 0)
+            return Task.FromResult(0L);
+
+        // One update for all of them: each waits at least a second for its result.
         // Events that already have a signature came from a stack that was merged into this one.
         const string script = $@"
+def signatureHash = params.signatureHashes[ctx._source.stack_id];
 ctx._source.stack_id = params.stackId;
 if (ctx._source.idx == null) ctx._source.idx = [:];
-if (ctx._source.idx['{PersistentEventExtensions.StackSignatureIndexKey}'] == null) ctx._source.idx['{PersistentEventExtensions.StackSignatureIndexKey}'] = params.signatureHash;
+if (ctx._source.idx['{PersistentEventExtensions.StackSignatureIndexKey}'] == null) ctx._source.idx['{PersistentEventExtensions.StackSignatureIndexKey}'] = signatureHash;
 if (ctx._source.is_first_occurrence == true) {{ ctx._source.is_first_occurrence = false; ctx._source.idx['{PersistentEventExtensions.FirstBeforeMergeIndexKey}'] = true; }}";
 
-        return PatchAllAsync(q => q.Organization(merged.OrganizationId).Project(merged.ProjectId).Stack(merged.Id),
-            new ScriptPatch(script.TrimScript()) { Params = new Dictionary<string, object>(2) { { "stackId", targetStackId }, { "signatureHash", merged.SignatureHash } } },
+        return PatchAllAsync(q => q.Organization(merged.Select(s => s.OrganizationId).Distinct()).Project(merged.Select(s => s.ProjectId).Distinct()).Stack(merged.Select(s => s.Id)),
+            new ScriptPatch(script.TrimScript()) { Params = new Dictionary<string, object>(2) { { "stackId", targetStackId }, { "signatureHashes", merged.ToDictionary(s => s.Id, s => s.SignatureHash) } } },
             o => o.ImmediateConsistency().Notifications(false));
     }
 

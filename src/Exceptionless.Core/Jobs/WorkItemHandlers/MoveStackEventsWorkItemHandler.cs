@@ -15,7 +15,7 @@ using Microsoft.Extensions.Logging;
 namespace Exceptionless.Core.Jobs.WorkItemHandlers;
 
 /// <summary>
-/// Moves a stack's events after it was merged or separated. Events that were being processed at that moment can still reach a
+/// Moves the events of stacks after they were merged or separated. Events that were being processed at that moment can still reach a
 /// merged stack; the cleanup job moves those.
 /// </summary>
 public sealed class MoveStackEventsWorkItemHandler : WorkItemHandlerBase
@@ -36,46 +36,26 @@ public sealed class MoveStackEventsWorkItemHandler : WorkItemHandlerBase
     }
 
     public override Task<ILock?> GetWorkItemLockAsync(object workItem, CancellationToken cancellationToken = default)
-        => _lockProvider.TryAcquireAsync(GetLockKey(((MoveStackEventsWorkItem)workItem).StackId), TimeSpan.FromMinutes(30), cancellationToken);
+        => _lockProvider.TryAcquireAsync(((MoveStackEventsWorkItem)workItem).StackIds.Select(GetLockKey), TimeSpan.FromMinutes(30), cancellationToken: cancellationToken);
 
     public override async Task HandleItemAsync(WorkItemContext context)
     {
         var wi = context.GetData<MoveStackEventsWorkItem>()!;
         using var _ = Log.BeginScope(new ExceptionlessState().Organization(wi.OrganizationId).Project(wi.ProjectId));
 
-        var stack = await _stackRepository.GetByIdAsync(wi.StackId, o => o.Cache(false).IncludeSoftDeletes());
-        if (stack is null)
-            return;
-
-        long moved;
-        if (stack.MergedIntoStackId is { } targetStackId)
+        var stacks = await _stackRepository.GetByIdsAsync(new Ids(wi.StackIds), o => o.Cache(false).IncludeSoftDeletes());
+        long moved = 0;
+        if (wi.SeparatedFromMergeUtc is { } mergedUtc)
         {
-            // Separated and merged again since: the newer work item does the rest.
-            if (wi.SeparatedFromMergeUtc is not null)
-                return;
-
-            moved = await _eventRepository.MoveToStackAsync(stack, targetStackId);
+            // Merged again since: the newer work item does the rest.
+            foreach (var stack in stacks.Where(s => s.MergedIntoStackId is null && !s.IsDeleted))
+                moved += await MoveBackAsync(stack, wi.TargetStackId, mergedUtc);
         }
         else
         {
-            if (wi.SeparatedFromMergeUtc is not { } mergedUtc || stack.IsDeleted)
-                return;
-
-            string formerStackId = wi.TargetStackId;
-            int missed = (int)await _eventRepository.CountSinceMergeAsync(stack, formerStackId, mergedUtc);
-            moved = await _eventRepository.MoveFromStackAsync(stack, formerStackId);
-
-            // That stack can be merged into another one by now, and may have taken the events along.
-            var formerStack = await _stackRepository.GetByIdAsync(formerStackId, o => o.Cache(false).IncludeSoftDeletes());
-            if (formerStack?.MergedIntoStackId is not null)
-            {
-                formerStackId = formerStack.MergedIntoStackId;
-                missed += (int)await _eventRepository.CountSinceMergeAsync(stack, formerStackId, mergedUtc);
-                moved += await _eventRepository.MoveFromStackAsync(stack, formerStackId);
-            }
-
-            if (missed > 0)
-                await MoveCountsAsync(stack, formerStackId, missed);
+            // The stack they were merged into can be merged into another one by now, and some can be separated again.
+            foreach (var merged in stacks.Where(s => s.MergedIntoStackId is not null).GroupBy(s => s.MergedIntoStackId!))
+                moved += await _eventRepository.MoveToStackAsync(merged.ToList(), merged.Key);
         }
 
         await _cache.RemoveByPrefixAsync(EventStackFilterQueryBuilder.GetScopedCachePrefix(wi.OrganizationId, wi.ProjectId));
@@ -85,7 +65,27 @@ public sealed class MoveStackEventsWorkItemHandler : WorkItemHandlerBase
             Type = nameof(Stack),
             Data = { { ExtendedEntityChanged.KnownKeys.OrganizationId, wi.OrganizationId }, { ExtendedEntityChanged.KnownKeys.ProjectId, wi.ProjectId } }
         });
-        Log.LogInformation("Moved {EventCount} events of stack {StackId}: target={TargetStackId}", moved, wi.StackId, wi.TargetStackId);
+        Log.LogInformation("Moved {EventCount} events of stacks {StackIds}: target={TargetStackId}", moved, wi.StackIds, wi.TargetStackId);
+    }
+
+    private async Task<long> MoveBackAsync(Stack stack, string formerStackId, DateTime mergedUtc)
+    {
+        int missed = (int)await _eventRepository.CountSinceMergeAsync(stack, formerStackId, mergedUtc);
+        long moved = await _eventRepository.MoveFromStackAsync(stack, formerStackId);
+
+        // That stack can be merged into another one by now, and may have taken the events along.
+        var formerStack = await _stackRepository.GetByIdAsync(formerStackId, o => o.Cache(false).IncludeSoftDeletes());
+        if (formerStack?.MergedIntoStackId is not null)
+        {
+            formerStackId = formerStack.MergedIntoStackId;
+            missed += (int)await _eventRepository.CountSinceMergeAsync(stack, formerStackId, mergedUtc);
+            moved += await _eventRepository.MoveFromStackAsync(stack, formerStackId);
+        }
+
+        if (missed > 0)
+            await MoveCountsAsync(stack, formerStackId, missed);
+
+        return moved;
     }
 
     private async Task MoveCountsAsync(Stack stack, string targetStackId, int count)

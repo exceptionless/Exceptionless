@@ -132,16 +132,13 @@ public sealed partial class StackMergeService
                 await _stackRepository.SetMessagePatternAsync(target, messagePattern!.Trim());
         }
 
-        foreach (var source in sources)
+        await _workItemQueue.EnqueueAsync(new MoveStackEventsWorkItem
         {
-            await _workItemQueue.EnqueueAsync(new MoveStackEventsWorkItem
-            {
-                OrganizationId = source.OrganizationId,
-                ProjectId = source.ProjectId,
-                StackId = source.Id,
-                TargetStackId = target.Id
-            });
-        }
+            OrganizationId = target.OrganizationId,
+            ProjectId = target.ProjectId,
+            StackIds = sourceIds,
+            TargetStackId = target.Id
+        });
 
         return null;
     }
@@ -185,7 +182,7 @@ public sealed partial class StackMergeService
         {
             OrganizationId = merged.OrganizationId,
             ProjectId = merged.ProjectId,
-            StackId = merged.Id,
+            StackIds = [merged.Id],
             TargetStackId = target.Id,
             SeparatedFromMergeUtc = mergedUtc
         });
