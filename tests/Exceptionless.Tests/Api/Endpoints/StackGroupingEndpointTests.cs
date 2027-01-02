@@ -79,6 +79,34 @@ public sealed class StackGroupingEndpointTests : IntegrationTestsBase
         Assert.All(events!, e => Assert.Equal(target.Id, e.StackId));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GetEvent_LinkToAMergedStack_StillOpens(bool eventsHaveMoved)
+    {
+        // Arrange
+        var target = await AddStackAsync("Acme.Orders.Place");
+        var linked = await RunAsync(CreateError("Acme.Orders.Retry"));
+        await RefreshDataAsync();
+        await MergeAsync(target.Id, [linked.Stack!.Id]);
+        if (eventsHaveMoved)
+            await RunWorkItemsAsync();
+
+        // Act
+        var events = new List<PersistentEvent?>();
+        foreach (string stackId in new[] { linked.Stack.Id, target.Id })
+        {
+            events.Add(await SendRequestAsAsync<PersistentEvent>(r => r
+                .AsTestOrganizationUser()
+                .AppendPaths("events", linked.Event.Id)
+                .QueryString("expected_stack_id", stackId)
+                .StatusCodeShouldBeOk()));
+        }
+
+        // Assert
+        Assert.All(events, e => Assert.Equal(eventsHaveMoved ? target.Id : linked.Stack.Id, e?.StackId));
+    }
+
     [Fact]
     public async Task SeparateAsync_MergedStack_ComesBackWithItsStatusAndEvents()
     {

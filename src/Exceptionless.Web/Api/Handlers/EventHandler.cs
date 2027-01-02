@@ -122,7 +122,7 @@ public class EventHandler(
         if (model is null)
             return Result.NotFound("Event not found.");
 
-        if (!String.IsNullOrEmpty(message.ExpectedStackId) && !String.Equals(model.StackId, message.ExpectedStackId, StringComparison.Ordinal))
+        if (!String.IsNullOrEmpty(message.ExpectedStackId) && !await IsSameStackAsync(model.StackId, message.ExpectedStackId))
             return Result.BadRequest($"The event \"{model.Id}\" belongs to stack \"{model.StackId}\", not stack \"{message.ExpectedStackId}\". Open the event from its current stack.");
 
         var organization = await GetOrganizationAsync(model.OrganizationId, httpContext);
@@ -671,6 +671,17 @@ public class EventHandler(
     }
 
     #region Private Helpers
+
+    /// <summary>Links keep the stack they were copied from, and a merge moves the events a little later, so either can be the merged one.</summary>
+    private async Task<bool> IsSameStackAsync(string stackId, string expectedStackId)
+    {
+        if (String.Equals(stackId, expectedStackId, StringComparison.Ordinal))
+            return true;
+
+        var stack = await stackRepository.GetByIdOrMergeTargetAsync(stackId);
+        var expectedStack = await stackRepository.GetByIdOrMergeTargetAsync(expectedStackId);
+        return stack is not null && String.Equals(stack.Id, expectedStack?.Id, StringComparison.Ordinal);
+    }
 
     private async Task<Result<CountResult>> CountInternalAsync(AppFilter sf, TimeInfo ti, HttpContext httpContext, string? filter = null, string? aggregations = null, string? mode = null)
     {
