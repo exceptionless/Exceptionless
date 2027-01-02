@@ -253,14 +253,14 @@ public sealed partial class StackMergeService
         // Another source can log the same words about something else, and an error with the words of these messages is news.
         if (stacks.All(IsLog))
         {
-            var levels = stacks.Select(GetLevel).Distinct(StringComparer.Ordinal).ToList();
-            if (levels is [{ } level])
+            // Only a signature with the message says that the messages had no level or source.
+            bool hasMessage = stacks.All(s => s.SignatureInfo.ContainsKey("Message"));
+            var levels = stacks.Select(s => s.SignatureInfo.GetString("Level")).Distinct(StringComparer.Ordinal).ToList();
+            if (levels is [{ } level] && (level.Length > 0 || hasMessage))
                 matcher = $"level:{StackingRuleParser.Quote(level)} {matcher}";
-            else if (levels is [null] && stacks.All(s => s.SignatureInfo.ContainsKey("Message")))
-                matcher = $"level:\"\" {matcher}";
 
             var sources = stacks.Select(s => s.SignatureInfo.GetString("Source")).Distinct(StringComparer.Ordinal).ToList();
-            if (sources is [{ Length: > 0 } source])
+            if (sources is [{ } source] && (source.Length > 0 || hasMessage))
                 matcher = $"source:{StackingRuleParser.Quote(source)} {matcher}";
         }
 

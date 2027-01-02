@@ -97,7 +97,7 @@ public sealed class LearnLogMessagesWorkItemHandler : WorkItemHandlerBase
     }
 
     private static IEnumerable<Stack> FromSource(LearnLogMessagesWorkItem wi, IReadOnlyCollection<Stack> stacks)
-        => stacks.Where(s => String.Equals(s.SignatureInfo.GetString("Source"), wi.Source?.Trim(), StringComparison.Ordinal));
+        => stacks.Where(s => String.Equals(s.SignatureInfo.GetString("Source"), wi.Source?.Trim() ?? String.Empty, StringComparison.Ordinal));
 
     private static string? GetLevel(Stack stack) => stack.SignatureInfo.TryGetValue("Level", out string? level) ? level : null;
 

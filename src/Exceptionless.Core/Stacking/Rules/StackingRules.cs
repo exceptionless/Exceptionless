@@ -557,7 +557,7 @@ public static class StackingRuleParser
 
     /// <summary>A value as it's written in a rule, in quotes when it needs them.</summary>
     internal static string Quote(string value)
-        => value.Any(c => Char.IsWhiteSpace(c) || c is ',' or '"') || value.Contains("->", StringComparison.Ordinal) ? $"\"{value.Replace("\"", "\\\"")}\"" : value;
+        => value.Length == 0 || value.Any(c => Char.IsWhiteSpace(c) || c is ',' or '"') || value.Contains("->", StringComparison.Ordinal) ? $"\"{value.Replace("\"", "\\\"")}\"" : value;
 
     /// <summary>The line with runs of whitespace outside quotes collapsed to one space.</summary>
     public static string Normalize(string line)

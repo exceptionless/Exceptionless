@@ -460,20 +460,28 @@ public sealed class StackGroupingEndpointTests : IntegrationTestsBase
         Assert.Equal(StackStatus.Open, (await RunAsync(CreateLog("User jonas signed in"))).Stack?.Status);
     }
 
-    [Fact]
-    public async Task LearnLogMessages_MessagesArriveAllAtOnce_FindsTheirStacks()
+    [Theory]
+    [InlineData("Acme.Auth")]
+    [InlineData(null)]
+    public async Task LearnLogMessages_MessagesArriveAllAtOnce_FindsTheirStacks(string? source)
     {
         // Arrange
         string[] names = ["anna", "bob", "carlos", "dewei", "emma", "farid", "grace", "hiro", "ines", "jonas"];
         var organization = await _organizationRepository.GetByIdAsync(TestConstants.OrganizationId, o => o.Cache(false));
         var project = await _projectRepository.GetByIdAsync(TestConstants.ProjectId, o => o.Cache(false));
-        await _pipeline.RunAsync(names.Select(n => CreateLog($"User {n} signed in")), organization!, project!);
+        var events = names.Select(n => CreateLog($"User {n} signed in")).ToList();
+        events.ForEach(e => e.Source = source);
+        await _pipeline.RunAsync(events, organization!, project!);
+        var other = CreateLog("User kim signed in");
+        other.Source = "Acme.Mail";
 
         // Act
         await RunWorkItemsAsync();
 
         // Assert
-        Assert.Contains("message:\"User * signed in\"", await GetRulesAsync());
+        string? rules = await GetRulesAsync();
+        Assert.Contains($"source:{source ?? "\"\""} level:\"\" message:\"User * signed in\"", rules);
+        Assert.True((await RunAsync(other)).IsNew);
     }
 
     [Theory]
