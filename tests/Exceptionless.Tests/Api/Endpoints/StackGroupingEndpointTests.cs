@@ -462,6 +462,30 @@ public sealed class StackGroupingEndpointTests : IntegrationTestsBase
     }
 
     [Theory]
+    [InlineData("split vip")]
+    [InlineData("group vip")]
+    public async Task LearnLogMessages_MessageARuleKeepsApart_StaysApart(string action)
+    {
+        // Arrange
+        var project = await _projectRepository.GetByIdAsync(TestConstants.ProjectId, o => o.Cache(false));
+        await _projectRepository.SetStackingSettingsAsync(project!, $"message:\"User ines signed in\" -> {action}", rememberPrevious: false);
+        string[] names = ["anna", "bob", "carlos", "dewei", "emma", "farid", "grace", "hiro"];
+        foreach (string name in names)
+            await RunAsync(CreateLog($"User {name} signed in"));
+
+        var vip = (await RunAsync(CreateLog("User ines signed in"))).Stack!;
+        await _workItemQueue.EnqueueAsync(new LearnLogMessagesWorkItem { OrganizationId = vip.OrganizationId, ProjectId = vip.ProjectId, Source = "Acme.Auth" });
+
+        // Act
+        await RunWorkItemsAsync();
+
+        // Assert
+        Assert.Contains("message:\"User * signed in\"", await GetRulesAsync());
+        Assert.Equal(vip.Id, (await RunAsync(CreateLog("User ines signed in"))).Stack?.Id);
+        Assert.NotEqual(vip.Id, (await RunAsync(CreateLog("User jonas signed in"))).Stack?.Id);
+    }
+
+    [Theory]
     [InlineData("Acme.Auth")]
     [InlineData(null)]
     public async Task LearnLogMessages_MessagesArriveAllAtOnce_FindsTheirStacks(string? source)

@@ -93,7 +93,10 @@ public sealed class LearnLogMessagesWorkItemHandler : WorkItemHandlerBase
     private async Task<IEnumerable<Stack>> GetStacksAsync(LearnLogMessagesWorkItem wi)
     {
         var sinceUtc = _timeProvider.GetUtcNow().UtcDateTime.Subtract(_recent);
-        return FromSource(wi, await _stackRepository.GetForComparisonAsync(wi.OrganizationId, wi.ProjectId, [Stack.KnownTypes.Log], sinceUtc, StackDuplicateService.MaximumComparedStacks));
+        var stacks = FromSource(wi, await _stackRepository.GetForComparisonAsync(wi.OrganizationId, wi.ProjectId, [Stack.KnownTypes.Log], sinceUtc, StackDuplicateService.MaximumComparedStacks));
+
+        // A rule already says where these messages go.
+        return stacks.Where(s => !s.SignatureInfo.ContainsKey("Rule"));
     }
 
     private static IEnumerable<Stack> FromSource(LearnLogMessagesWorkItem wi, IReadOnlyCollection<Stack> stacks)
