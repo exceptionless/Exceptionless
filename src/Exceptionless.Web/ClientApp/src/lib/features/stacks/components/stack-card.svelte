@@ -39,7 +39,7 @@
 
     import MergeStacksDialog from './dialogs/merge-stacks-dialog.svelte';
     import StackGroupingDialog from './dialogs/stack-grouping-dialog.svelte';
-    import StackDuplicateAlert from './stack-duplicate-alert.svelte';
+    import StackDuplicateHint from './stack-duplicate-hint.svelte';
     import StackLogLevel from './stack-log-level.svelte';
     import StackOptionsDropdownMenu from './stack-options-dropdown-menu.svelte';
     import StackReferences from './stack-references.svelte';
@@ -217,9 +217,6 @@
             </Card.Title>
         </Card.Header>
         <Card.Content class="space-y-2">
-            {#if groupingQuery.data?.duplicates.length}
-                <StackDuplicateAlert duplicates={groupingQuery.data.duplicates} merge={openMerge} showAll={() => (isGroupingOpen = true)} {stack} />
-            {/if}
             <div class="grid grid-cols-2 gap-2 lg:grid-cols-4" data-tour="stack-metrics">
                 <Card.Root size="sm" class={metricCardClass}>
                     <Card.Header class={metricHeaderClass}>
@@ -340,8 +337,10 @@
                 </Card.Root>
             </div>
 
-            <div class="flex justify-end">
-                <Muted class="text-xs uppercase">Last 7 days</Muted>
+            <!-- Loads after the stack, so it gets a line that is always there. Nothing below may move when it shows up. -->
+            <div class="flex h-6 items-center justify-between gap-4">
+                <StackDuplicateHint duplicates={groupingQuery.data?.duplicates} onclick={() => (isGroupingOpen = true)} />
+                <Muted class="ml-auto shrink-0 text-xs uppercase">Last 7 days</Muted>
             </div>
 
             <EventsStackChart class="h-12 w-full" data={chartData()} isLoading={stackCountQuery.isLoading} />
@@ -367,24 +366,30 @@
                             {/if}
                         </Table.Row>
                     {/if}
-                    {#if groupingQuery.data}
-                        <Table.Row>
-                            <Table.Head class="w-20 max-w-20 min-w-20 font-semibold whitespace-normal sm:w-36 sm:max-w-36 sm:min-w-36 sm:whitespace-nowrap">
-                                Grouped By
-                            </Table.Head>
-                            <Table.Cell class="w-4 pr-0"></Table.Cell>
-                            <Table.Cell class="wrap-anywhere whitespace-normal">
-                                {groupingQuery.data.explanation}
-                                <Button class="h-auto p-0" onclick={() => (isGroupingOpen = true)} variant="link">
-                                    {#if groupingQuery.data.merged_stacks.length > 0}
+                    <Table.Row>
+                        <Table.Head class="w-20 max-w-20 min-w-20 font-semibold whitespace-normal sm:w-36 sm:max-w-36 sm:min-w-36 sm:whitespace-nowrap">
+                            Grouped By
+                        </Table.Head>
+                        <Table.Cell class="w-4 pr-0"></Table.Cell>
+                        <Table.Cell class="max-w-0">
+                            <div class="flex h-6 items-center gap-2">
+                                {#if groupingQuery.data}
+                                    <span class="truncate" title={groupingQuery.data.explanation}>{groupingQuery.data.explanation}</span>
+                                {:else if groupingQuery.isError}
+                                    <Muted>Unable to load</Muted>
+                                {:else}
+                                    <Skeleton class="h-4 w-full max-w-96" />
+                                {/if}
+                                <Button class="h-auto shrink-0 p-0" onclick={() => (isGroupingOpen = true)} variant="link">
+                                    {#if groupingQuery.data?.merged_stacks.length}
                                         {groupingQuery.data.merged_stacks.length} merged
                                     {:else}
-                                        Change
+                                        Details
                                     {/if}
                                 </Button>
-                            </Table.Cell>
-                        </Table.Row>
-                    {/if}
+                            </div>
+                        </Table.Cell>
+                    </Table.Row>
                     {#if stack.tags && stack.tags.length > 0}
                         <Table.Row class="group">
                             <Table.Head class="w-20 max-w-20 min-w-20 font-semibold whitespace-normal sm:w-36 sm:max-w-36 sm:min-w-36 sm:whitespace-nowrap">
@@ -429,18 +434,19 @@
         <MergeStacksDialog bind:open={isMergeOpen} keepId={stacksToMerge[0]?.id} stacks={stacksToMerge} />
     {/if}
 {:else}
+    <!-- As tall as the card above, so what comes after it stays where it is when the stack loads. -->
     <Card.Root class="bg-background">
         <Card.Header>
             <Card.Title class="flex flex-row items-center justify-between text-lg font-semibold">
                 <span class="mb-2 flex flex-col lg:mb-0">
-                    <div class="flex items-center gap-2">
+                    <div class="flex h-7 items-center gap-2">
                         <Skeleton class="h-6 w-8" />
                         <Skeleton class="h-6 w-48" />
                     </div>
                 </span>
                 <div class="flex items-center space-x-2">
-                    <Skeleton class="h-9 w-36" />
-                    <Skeleton class="h-9 w-8" />
+                    <Skeleton class="h-8 w-36" />
+                    <Skeleton class="h-8 w-8" />
                 </div>
             </Card.Title>
         </Card.Header>
@@ -450,20 +456,32 @@
                 {#each { length: 4 } as name, index (`${name}-${index}`)}
                     <Card.Root size="sm" class={metricCardClass}>
                         <Card.Header class={metricHeaderClass}>
-                            <Skeleton class="h-3.5 w-20" />
+                            <div class={['flex items-center', index === 0 ? 'h-6' : 'h-5']}><Skeleton class="h-3.5 w-20" /></div>
                         </Card.Header>
                         <Card.Content class="px-3">
-                            <Skeleton class="h-5 w-12" />
+                            <div class="flex h-7 items-center"><Skeleton class="h-5 w-12" /></div>
                         </Card.Content>
                     </Card.Root>
                 {/each}
             </div>
 
-            <div class="flex justify-end">
+            <div class="flex h-6 items-center justify-end">
                 <Muted class="text-xs uppercase">Last 7 days</Muted>
             </div>
 
             <Skeleton class="h-12 w-full rounded-md" />
+
+            <Table.Root>
+                <Table.Body>
+                    {#each ['project', 'grouping'] as row (row)}
+                        <Table.Row>
+                            <Table.Head class="w-20 sm:w-36"><Skeleton class="h-4 w-full" /></Table.Head>
+                            <Table.Cell class="w-4 pr-0"></Table.Cell>
+                            <Table.Cell><div class="flex h-6 items-center"><Skeleton class="h-4 w-full max-w-96" /></div></Table.Cell>
+                        </Table.Row>
+                    {/each}
+                </Table.Body>
+            </Table.Root>
         </Card.Content>
     </Card.Root>
 {/if}

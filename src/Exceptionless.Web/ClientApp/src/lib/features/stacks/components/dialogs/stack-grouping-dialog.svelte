@@ -55,36 +55,6 @@
             </Dialog.Description>
         </Dialog.Header>
 
-        {#if grouping?.merged_stacks.length}
-            <section class="min-w-0">
-                <h3 class="mb-2 text-sm font-medium">Merged Into This Stack</h3>
-                <ul class="divide-y rounded-lg border">
-                    {#each mergedStacks as merged (merged.id)}
-                        <li class="p-3">
-                            <RelatedStackItem plain stack={merged}>
-                                {#snippet actions()}
-                                    <Button
-                                        aria-label={`Separate ${merged.title}`}
-                                        disabled={mergeActions.isPending}
-                                        onclick={() => mergeActions.separate(stack, merged)}
-                                        size="sm"
-                                        variant="outline"
-                                    >
-                                        Separate
-                                    </Button>
-                                {/snippet}
-                            </RelatedStackItem>
-                        </li>
-                    {/each}
-                </ul>
-                {#if !showAllMerged && grouping.merged_stacks.length > COLLAPSED_MERGED_STACKS}
-                    <Button class="mt-1 h-auto p-0 text-xs" onclick={() => (showAllMerged = true)} variant="link">
-                        Show all {grouping.merged_stacks.length}
-                    </Button>
-                {/if}
-            </section>
-        {/if}
-
         {#if grouping?.duplicates.length}
             <section class="min-w-0">
                 <h3 class="mb-2 text-sm font-medium">Might Be the Same Problem</h3>
@@ -116,6 +86,36 @@
                         </li>
                     {/each}
                 </ul>
+            </section>
+        {/if}
+
+        {#if grouping?.merged_stacks.length}
+            <section class="min-w-0">
+                <h3 class="mb-2 text-sm font-medium">Merged Into This Stack</h3>
+                <ul class="divide-y rounded-lg border">
+                    {#each mergedStacks as merged (merged.id)}
+                        <li class="p-3">
+                            <RelatedStackItem plain stack={merged}>
+                                {#snippet actions()}
+                                    <Button
+                                        aria-label={`Separate ${merged.title}`}
+                                        disabled={mergeActions.isPending}
+                                        onclick={() => mergeActions.separate(stack, merged)}
+                                        size="sm"
+                                        variant="outline"
+                                    >
+                                        Separate
+                                    </Button>
+                                {/snippet}
+                            </RelatedStackItem>
+                        </li>
+                    {/each}
+                </ul>
+                {#if !showAllMerged && grouping.merged_stacks.length > COLLAPSED_MERGED_STACKS}
+                    <Button class="mt-1 h-auto p-0 text-xs" onclick={() => (showAllMerged = true)} variant="link">
+                        Show all {grouping.merged_stacks.length}
+                    </Button>
+                {/if}
             </section>
         {/if}
 

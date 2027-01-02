@@ -356,11 +356,14 @@
             onLoaded={(stack) => (tourStackId = stack.id)}
             prepareAssistantContext={assistantResource === 'event' ? prepareEventAssistantContext : prepareStackAssistantContext}
         ></StackCard>
+    {:else}
+        <!-- Without an id it shows its placeholder, so the event doesn't start at the top and then drop below the stack. -->
+        <StackCard {filterChanged} id={undefined} />
     {/if}
 </section>
 
 <section class="mt-2">
-    <div class="mb-2 flex items-center justify-between">
+    <div class="mb-2 flex min-h-7 items-center justify-between">
         <h4 class="text-muted-foreground text-sm font-semibold tracking-wide uppercase">Event</h4>
         <div class="flex items-center gap-1">
             {#if event}

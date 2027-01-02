@@ -22,7 +22,7 @@ sources:
   - src/Exceptionless.Web/ClientApp/src/lib/features/stacks/components/dialogs/stack-grouping-dialog.svelte
   - src/Exceptionless.Web/ClientApp/src/lib/features/stacks/components/dialogs/merge-stacks-dialog.svelte
   - src/Exceptionless.Web/ClientApp/src/lib/features/stacks/components/dialogs/duplicate-stacks-dialog.svelte
-  - src/Exceptionless.Web/ClientApp/src/lib/features/stacks/components/stack-duplicate-alert.svelte
+  - src/Exceptionless.Web/ClientApp/src/lib/features/stacks/components/stack-duplicate-hint.svelte
   - src/Exceptionless.Core/Services/StackMergeService.cs
   - src/Exceptionless.Web/ClientApp/src/lib/features/events/components/table/events-bulk-actions-dropdown-menu.svelte
   - src/Exceptionless.Web/ClientApp/src/lib/features/stacks/components/dialogs/remove-stack-dialog.svelte
@@ -58,14 +58,15 @@ copy icon copies a link to it. The stack card at the top shows:
 
 - **Total Events**: how many times the stack has occurred. Select the calendar icon (**Open events for this stack**) to
   list its events.
-- **Users Affected**: the share of the project's users in the last 7 days who hit this stack. Hover over the info icon
-  for the counts.
+- **Users Affected**: how many users hit this stack in the last 7 days. Hover over the info icon for their share of the
+  project's users.
 - **First** and **Last**: the first and last occurrence in the last 7 days, or the stack's stored first and last dates
   if it has no events in that period.
 - A chart of the stack's events over the last 7 days.
-- The **Project**, **Tags**, when it was **Fixed** or how long it's **Snoozed Until**, and any **Reference** links.
+- The **Project**, what the events are **Grouped By**, **Tags**, when it was **Fixed** or how long it's **Snoozed
+  Until**, and any **Reference** links.
 
-![Stack details showing total events, users affected, and first and last occurrence](/assets/img/docs/managing-stacks-details-light.webp)
+![Stack details showing total events, users affected, first and last occurrence, a possible duplicate, and what the events are grouped by](/assets/img/docs/managing-stacks-details-light.webp)
 
 Below the card is the stack's most recent event. Use **Older event** and **Newer event** to step through its
 occurrences. See [Events](/docs/events/) for the event tabs.
@@ -161,8 +162,8 @@ Promoting a stack needs a paid plan or an active trial.
 Exceptionless [groups events](/docs/concepts/stacking/) on its own. When two stacks still turn out to be one problem,
 merge them:
 
-- **From a suggestion.** A stack that looks like a duplicate of another says **This might be the same problem**, with
-  the reasons. Select **Merge**, or **Different** if it isn't.
+- **From a suggestion.** A stack that looks like another one shows **Possible duplicate** above its chart. Select it to
+  see why, then select **Merge**, or **Different** if it isn't.
 - **From the list.** **Duplicates** above the **Stacks** list shows how many groups of likely duplicates there are.
   Select it to review them and merge a group at a time. It's only there when something was found.
 - **By hand.** Select the stacks in the list, then **Actions** > **Merge**, and choose the one to keep.
@@ -188,8 +189,9 @@ stack its old title back. Rules you wrote yourself stay. Messages that arrived i
 
 ## See why events are together
 
-Open **Stack options** > **Grouping**. It says which events belong to the stack, and lists the stacks that were merged
-into it or look like duplicates. See [Stacking](/docs/concepts/stacking/#see-why-events-were-grouped).
+The **Grouped By** row of a stack says it in a line. For more, select **Details** next to it, or open **Stack options** >
+**Grouping**. It lists the stacks that were merged into it and the ones that look like duplicates. See
+[Stacking](/docs/concepts/stacking/#see-why-events-were-grouped).
 
 ## Delete a stack {#delete-a-stack}
 
