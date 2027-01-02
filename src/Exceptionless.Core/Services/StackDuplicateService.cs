@@ -87,6 +87,10 @@ public sealed class StackDuplicateService
         return results;
     }
 
+    /// <summary>Call this when stacks can be suggested again. The cached groups leave them out, and only ever lose stacks.</summary>
+    public Task ResetGroupsAsync(string organizationId, string projectId)
+        => _cache.RemoveAllAsync([GetGroupsCacheKey(organizationId, null), GetGroupsCacheKey(organizationId, projectId)]);
+
     private async Task<IReadOnlyCollection<CachedGroup>> GetGroupsFromCacheAsync(string organizationId, string? projectId)
     {
         string cacheKey = GetGroupsCacheKey(organizationId, projectId);

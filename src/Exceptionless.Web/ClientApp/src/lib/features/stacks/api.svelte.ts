@@ -82,8 +82,9 @@ export const STACK_NOTIFICATION_THROTTLE_MS = 5 * 1000;
 
 export const queryKeys = {
     deleteMarkCritical: (ids: string[] | undefined) => [...queryKeys.ids(ids), 'mark-not-critical'] as const,
+    deleteNotDuplicates: () => [...queryKeys.groupings, 'delete-not-duplicates'] as const,
     deleteStack: (ids: string[] | undefined) => [...queryKeys.ids(ids), 'delete'] as const,
-    duplicates: (organizationId: string | undefined) => [...queryKeys.groupings, 'duplicates', organizationId] as const,
+    duplicates: (organizationId: string | undefined, projectId?: string) => [...queryKeys.groupings, 'duplicates', organizationId, projectId] as const,
     // Not under the stack's own key: that one is invalidated by every event, and finding similar stacks is more work than reading one.
     grouping: (id: string | undefined) => [...queryKeys.groupings, id] as const,
     groupings: ['StackGrouping'] as const,
@@ -118,6 +119,10 @@ export interface DeleteStackRequest {
 
 export interface GetDuplicateStacksRequest {
     enabled?: () => boolean;
+    /** Only compares the stacks of this project, so a busy one doesn't crowd it out. */
+    params?: {
+        project_id?: string;
+    };
     route: {
         organizationId: string | undefined;
     };
@@ -143,6 +148,11 @@ export interface GetStackRequest {
     };
 }
 
+export interface NotDuplicatesParams {
+    id: string;
+    stackIds: string[];
+}
+
 export interface PostAddLinkRequest {
     route: {
         id: string | undefined;
@@ -165,11 +175,6 @@ export interface PostMarkFixedRequest {
     route: {
         ids: string[] | undefined;
     };
-}
-
-export interface PostMarkNotDuplicatesParams {
-    id: string;
-    stackIds: string[];
 }
 
 export interface PostMarkSnoozedRequest {
@@ -225,6 +230,22 @@ export function deleteMarkCritical(request: PostMarkCriticalRequest) {
     }));
 }
 
+export function deleteNotDuplicates() {
+    const queryClient = useQueryClient();
+    return createMutation<void, ProblemDetails, NotDuplicatesParams>(() => ({
+        enabled: () => !!accessToken.current,
+        mutationFn: async ({ id, stackIds }) => {
+            const client = useFetchClient();
+            await client.delete(`stacks/${id}/not-duplicates/${stackIds.join(',')}`);
+        },
+        mutationKey: queryKeys.deleteNotDuplicates(),
+        onSettled: () =>
+            queryClient.invalidateQueries({
+                queryKey: queryKeys.groupings
+            })
+    }));
+}
+
 export function deleteStack(request: DeleteStackRequest) {
     const queryClient = useQueryClient();
     return createMutation<WorkInProgressResult, ProblemDetails, void>(() => ({
@@ -258,11 +279,15 @@ export function getDuplicateStacksQuery(request: GetDuplicateStacksRequest) {
         enabled: () => !!accessToken.current && !!request.route.organizationId && (request.enabled?.() ?? true),
         queryFn: async () => {
             const client = useFetchClient();
-            const response = await client.getJSON<DuplicateStackGroup[]>(`organizations/${request.route.organizationId}/duplicate-stacks`);
+            const response = await client.getJSON<DuplicateStackGroup[]>(`organizations/${request.route.organizationId}/duplicate-stacks`, {
+                params: {
+                    projectId: request.params?.project_id
+                }
+            });
 
             return response.data!;
         },
-        queryKey: queryKeys.duplicates(request.route.organizationId),
+        queryKey: queryKeys.duplicates(request.route.organizationId, request.params?.project_id),
         staleTime: STACK_GROUPING_QUERY_STALE_TIME_MS
     }));
 }
@@ -431,7 +456,7 @@ export function postMarkFixed(request: PostMarkFixedRequest) {
 
 export function postMarkNotDuplicates() {
     const queryClient = useQueryClient();
-    return createMutation<void, ProblemDetails, PostMarkNotDuplicatesParams>(() => ({
+    return createMutation<void, ProblemDetails, NotDuplicatesParams>(() => ({
         enabled: () => !!accessToken.current,
         mutationFn: async ({ id, stackIds }) => {
             const client = useFetchClient();

@@ -56,6 +56,13 @@ public class EventHandler(
     private readonly ILogger _logger = loggerFactory.CreateLogger<EventHandler>();
     private static readonly ICollection<string> _allowedDateFields = new List<string> { EventIndex.Alias.Date };
     private const string DefaultDateField = EventIndex.Alias.Date;
+
+    /// <summary>
+    /// Each daily index ranks its own stacks and only returns its first ones. When a page asks for only as many as it shows, counts
+    /// come out too low, and a stack that is never at the top of a day is missing.
+    /// </summary>
+    private const int MinimumRankedStacks = 250;
+
     private static Result<T> PlanLimitResult<T>(string message) => Result.Invalid(ValidationError.Create(ApiValidationErrorIdentifiers.PlanLimit, message));
     private static bool ShouldIncludeTotal(string? include) => ShouldInclude(include, "total");
 
@@ -811,9 +818,10 @@ public class EventHandler(
                     if (mode == "stack_new")
                         filter = AddFirstOccurrenceFilter(ti.Range, filter);
 
+                    int rankedStacks = Math.Max(Pagination.GetSkip(resolvedPage + 1, limit) + 1, MinimumRankedStacks);
                     string aggregationExpression = includeTotal
-                        ? $"cardinality:stack_id terms:(stack_id~{Pagination.GetSkip(resolvedPage + 1, limit) + 1} {stackAggregations})"
-                        : $"terms:(stack_id~{Pagination.GetSkip(resolvedPage + 1, limit) + 1} {stackAggregations})";
+                        ? $"cardinality:stack_id terms:(stack_id~{rankedStacks} {stackAggregations})"
+                        : $"terms:(stack_id~{rankedStacks} {stackAggregations})";
 
                     var countResponse = await eventRepository.CountAsync(q => q
                         .SystemFilter(systemFilter)

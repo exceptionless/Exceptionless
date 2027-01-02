@@ -165,7 +165,8 @@ merge them:
 - **From a suggestion.** A stack that looks like another one shows **Possible duplicate** above its chart. Select it to
   see why, then select **Merge**, or **Different** if it isn't.
 - **From the list.** **Duplicates** above the **Stacks** list shows how many groups of likely duplicates there are.
-  Select it to review them and merge a group at a time. It's only there when something was found.
+  Select it to review them and merge a group at a time. If only one stack of a bigger group doesn't belong, select
+  **Different** next to it. What you decided stays in the list, with an **Undo** button, until you close it.
 - **By hand.** Select the stacks in the list, then **Actions** > **Merge**, and choose the one to keep.
 - **With Exie.** **Look Further** under **Duplicates**, or **Is it a duplicate?** in a new chat on a stack, asks
   [Exie](/docs/ai/exie/) to compare stacks that don't look alike. It shows its evidence before it merges anything.
@@ -179,9 +180,12 @@ the project.
 
 ### Separate stacks {#separate-stacks}
 
-Select **Undo** right after a merge, or later open **Stack options** > **Grouping** and select **Separate** next to the
-stack under **Merged Into This Stack**. It comes back with its events and the status it had, and the stacks aren't
-suggested as duplicates again.
+Select **Undo** right after a merge to take it back. Later, open **Stack options** > **Grouping** and select
+**Separate** next to the stack under **Merged Into This Stack**. It comes back with its events and the status it had, and
+the stacks aren't suggested as duplicates again.
+
+To have stacks suggested again that you separated or marked as **Different**, open **Marked as different** in the same
+dialog and select **Suggest Again**.
 
 When the stack was merged by its wording, its own messages go back to it and every other message with that wording still
 goes to the stack you kept. Separating the last of the merged stacks also removes the rule the merge added and gives the
@@ -207,9 +211,9 @@ the page. Then open **Actions** above the list.
 
 ![Stacks list with three stacks selected and the Actions menu open](/assets/img/docs/bulk-actions-menu-light.webp)
 
-In a stack list, **Actions** has **Mark Open**, **Mark Fixed**, **Mark Snoozed**, **Mark Ignored**, **Mark Discarded**,
-**Merge**, and **Delete**. They work like the single-stack actions above. **Mark Fixed** asks for one version for all
-the selected stacks, and **Mark Discarded** and **Delete** ask you to confirm.
+In a stack list, **Actions** has **Merge**, the statuses **Open**, **Fixed**, **Snoozed**, **Ignored** and
+**Discarded**, **Critical** and **Not Critical**, and **Delete**. They work like the single-stack actions above.
+**Fixed** asks for one version for all the selected stacks, and **Discarded** and **Delete** ask you to confirm.
 
 In an **Events** view, **Actions** has **Delete**, which deletes the selected events or every event that matches the
 view's filters. See [Delete events](/docs/events/#delete-events).

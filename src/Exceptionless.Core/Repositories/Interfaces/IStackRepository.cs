@@ -79,6 +79,12 @@ public interface IStackRepository : IRepositoryOwnedByOrganizationAndProject<Sta
     /// <summary>Remembers that other stacks aren't duplicates of this one.</summary>
     Task AddNotDuplicatesAsync(Stack stack, IReadOnlyCollection<string> stackIds);
 
+    /// <summary>The stacks that aren't duplicates of this one because someone said so or separated them, most recent first.</summary>
+    Task<IReadOnlyCollection<Stack>> GetNotDuplicatesAsync(Stack stack);
+
+    /// <summary>Forgets that the other stacks aren't duplicates of this one, whichever of them remembers it.</summary>
+    Task RemoveNotDuplicatesAsync(Stack stack, IReadOnlyCollection<Stack> others);
+
     /// <summary>
     /// Atomically clears a pending notification. Returns true only for the single caller that should send it.
     /// </summary>

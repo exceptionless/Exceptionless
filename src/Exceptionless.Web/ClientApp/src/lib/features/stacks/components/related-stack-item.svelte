@@ -25,10 +25,10 @@
 <div class="flex flex-wrap items-start justify-end gap-x-3 gap-y-2">
     <div class="min-w-48 flex-1">
         {#if plain}
-            <div class="truncate text-sm font-medium" title={stack.title}>{stack.title}</div>
+            <div class="line-clamp-2 text-sm font-medium wrap-anywhere" title={stack.title}>{stack.title}</div>
         {:else}
             <A
-                class="block truncate text-sm font-medium"
+                class="line-clamp-2 text-sm font-medium wrap-anywhere"
                 href={resolve('/(app)/stack/[stackId=objectid]', {
                     stackId: stack.id
                 })}

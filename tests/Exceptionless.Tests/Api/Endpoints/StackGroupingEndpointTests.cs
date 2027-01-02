@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Exceptionless.Core.Billing;
 using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Jobs;
@@ -13,9 +14,13 @@ using Exceptionless.DateTimeExtensions;
 using Exceptionless.Tests.Extensions;
 using Exceptionless.Tests.Utility;
 using Exceptionless.Web.Models;
+using Foundatio.AsyncEx;
+using Foundatio.Caching;
 using Foundatio.Jobs;
+using Foundatio.Messaging;
 using Foundatio.Queues;
 using Foundatio.Repositories;
+using Foundatio.Repositories.Models;
 using Microsoft.AspNetCore.Mvc;
 using Xunit;
 
@@ -32,6 +37,7 @@ public sealed class StackGroupingEndpointTests : IntegrationTestsBase
     private readonly IQueue<WorkItemData> _workItemQueue;
     private readonly WorkItemJob _workItemJob;
     private readonly CleanupDataJob _cleanupJob;
+    private readonly ICacheClient _cache;
 
     public StackGroupingEndpointTests(ITestOutputHelper output, AppWebHostFactory factory) : base(output, factory)
     {
@@ -43,6 +49,7 @@ public sealed class StackGroupingEndpointTests : IntegrationTestsBase
         _workItemQueue = GetService<IQueue<WorkItemData>>();
         _workItemJob = GetService<WorkItemJob>();
         _cleanupJob = GetService<CleanupDataJob>();
+        _cache = GetService<ICacheClient>();
     }
 
     protected override async Task ResetDataAsync()
@@ -77,6 +84,32 @@ public sealed class StackGroupingEndpointTests : IntegrationTestsBase
         var events = await SendRequestAsAsync<List<PersistentEvent>>(r => r.AsTestOrganizationUser().AppendPath($"stacks/{source.Id}/events").StatusCodeShouldBeOk());
         Assert.Equal(4, events?.Count);
         Assert.All(events!, e => Assert.Equal(target.Id, e.StackId));
+    }
+
+    [Fact]
+    public async Task MergeAsync_EventsHaveMoved_TellsOpenPagesToReadStacksAndEventsAgain()
+    {
+        // Arrange
+        var target = await AddStackAsync("Acme.Orders.Place");
+        var source = await AddStackAsync("Acme.Carts.Checkout");
+        await RunWorkItemsAsync();
+        var messageBus = GetService<IMessageBus>();
+        var eventsWhenTold = new ConcurrentDictionary<string, long>();
+        var told = new AsyncCountdownEvent(2);
+        await messageBus.SubscribeAsync<EntityChanged>(async message =>
+        {
+            if (message.Type is nameof(Stack) or nameof(PersistentEvent) && eventsWhenTold.TryAdd(message.Type, await CountEventsAsync(target.Id)))
+                told.Signal();
+        }, TestCancellationToken);
+
+        // Act
+        await MergeAsync(target.Id, [source.Id]);
+        await RunWorkItemsAsync();
+        await told.WaitAsync(TestCancellationToken);
+
+        // Assert
+        Assert.Equal(2, eventsWhenTold[nameof(Stack)]);
+        Assert.Equal(2, eventsWhenTold[nameof(PersistentEvent)]);
     }
 
     [Theory]
@@ -559,6 +592,7 @@ public sealed class StackGroupingEndpointTests : IntegrationTestsBase
 
         // Assert
         string? rules = await GetRulesAsync();
+        Assert.StartsWith(StackMergeService.LearnedRuleComment, rules);
         Assert.Contains($"source:{source ?? "\"\""} level:\"\" message:\"User * signed in\"", rules);
         Assert.True((await RunAsync(other)).IsNew);
     }
@@ -639,6 +673,7 @@ public sealed class StackGroupingEndpointTests : IntegrationTestsBase
         // Act & Assert
         foreach (string action in new[] { "merge", "not-duplicates" })
             await SendRequestAsync(r => r.Post().AsFreeOrganizationUser().AppendPath($"stacks/{first.Id}/{action}").Content(new MergeStacksRequest { StackIds = [second.Id] }).StatusCodeShouldBeNotFound());
+        await SendRequestAsync(r => r.Delete().AsFreeOrganizationUser().AppendPath($"stacks/{first.Id}/not-duplicates/{second.Id}").StatusCodeShouldBeNotFound());
         await SendRequestAsync(r => r.AsFreeOrganizationUser().AppendPath($"stacks/{first.Id}/grouping").StatusCodeShouldBeNotFound());
         await SendRequestAsync(r => r.AsFreeOrganizationUser().AppendPath($"organizations/{first.OrganizationId}/duplicate-stacks").StatusCodeShouldBeNotFound());
     }
@@ -654,19 +689,29 @@ public sealed class StackGroupingEndpointTests : IntegrationTestsBase
         var groups = await GetGroupsAsync();
         var grouping = await GetGroupingAsync(second.Id);
         await SendRequestAsync(r => r.Post().AsTestOrganizationUser().AppendPath($"stacks/{first.Id}/not-duplicates").Content(new NotDuplicateStacksRequest { StackIds = [second.Id] }).StatusCodeShouldBeOk());
+        // Groups found while the stacks are marked as different leave them out.
+        await _cache.RemoveAsync(StackDuplicateService.GetGroupsCacheKey(first.OrganizationId, null));
         var dismissed = await GetGroupsAsync();
         var dismissedGrouping = await GetGroupingAsync(second.Id);
+        var otherDismissedGrouping = await GetGroupingAsync(first.Id);
+        // The other stack remembers the decision, and taking it back works from either one.
+        await SendRequestAsync(r => r.Delete().AsTestOrganizationUser().AppendPath($"stacks/{second.Id}/not-duplicates/{first.Id}").StatusCodeShouldBeOk());
+        var suggestedAgain = await GetGroupsAsync();
 
         // Assert
         var group = Assert.Single(groups);
         Assert.Equal(first.Id, group.Stack.Id);
         var duplicate = Assert.Single(group.Duplicates);
         Assert.Equal(second.Id, duplicate.Id);
-        Assert.Equal(["Same exception type", "Same message"], duplicate.Reasons);
+        Assert.Equal(["Same exception type: PaymentException", "Same message"], duplicate.Reasons);
         Assert.Equal(first.Id, Assert.Single(grouping.Duplicates).Id);
         Assert.Equal("PaymentException errors in Acme.Carts.Checkout.", grouping.Explanation);
         Assert.Empty(dismissed);
         Assert.Empty(dismissedGrouping.Duplicates);
+        Assert.Empty(grouping.NotDuplicates);
+        Assert.Equal(first.Id, Assert.Single(dismissedGrouping.NotDuplicates).Id);
+        Assert.Equal(second.Id, Assert.Single(otherDismissedGrouping.NotDuplicates).Id);
+        Assert.Equal(first.Id, Assert.Single(suggestedAgain).Stack.Id);
     }
 
     [Theory]

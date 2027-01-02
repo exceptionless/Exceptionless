@@ -945,6 +945,7 @@ export const StackGroupingSchema = object({
   explanation: string().min(1, "Explanation is required"),
   merged_stacks: array(lazy(() => MergedStackSchema)),
   duplicates: array(lazy(() => SimilarStackSchema)),
+  not_duplicates: array(lazy(() => RelatedStackSchema)),
   previous_stack: lazy(() => RelatedStackSchema).optional(),
 });
 export type StackGroupingFormData = Infer<typeof StackGroupingSchema>;

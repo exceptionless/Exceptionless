@@ -59,12 +59,17 @@ public sealed class MoveStackEventsWorkItemHandler : WorkItemHandlerBase
         }
 
         await _cache.RemoveByPrefixAsync(EventStackFilterQueryBuilder.GetScopedCachePrefix(wi.OrganizationId, wi.ProjectId));
-        await _publisher.PublishAsync(new EntityChanged
+        // Open pages read the stacks and their events again.
+        foreach (string type in new[] { nameof(Stack), nameof(PersistentEvent) })
         {
-            ChangeType = ChangeType.Saved,
-            Type = nameof(Stack),
-            Data = { { ExtendedEntityChanged.KnownKeys.OrganizationId, wi.OrganizationId }, { ExtendedEntityChanged.KnownKeys.ProjectId, wi.ProjectId } }
-        });
+            await _publisher.PublishAsync(new EntityChanged
+            {
+                ChangeType = ChangeType.Saved,
+                Type = type,
+                Data = { { ExtendedEntityChanged.KnownKeys.OrganizationId, wi.OrganizationId }, { ExtendedEntityChanged.KnownKeys.ProjectId, wi.ProjectId } }
+            });
+        }
+
         Log.LogInformation("Moved {EventCount} events of stacks {StackIds}: target={TargetStackId}", moved, wi.StackIds, wi.TargetStackId);
     }
 

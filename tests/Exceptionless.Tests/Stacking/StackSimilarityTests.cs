@@ -16,17 +16,19 @@ public sealed class StackSimilarityTests : TestWithLoggingBase
 
     [Theory]
     // A stack from before platform-aware stacking has the method's parameters.
-    [InlineData("Acme.OrderException", "Acme.Orders.OrderService.Place(System.String id)", "Order 5 failed", "Acme.OrderException", "Acme.Orders.OrderService.Place", "Order 7 failed", "Same exception type|Same method")]
+    [InlineData("Acme.OrderException", "Acme.Orders.OrderService.Place(System.String id)", "Order 5 failed", "Acme.OrderException", "Acme.Orders.OrderService.Place", "Order 7 failed", "Same exception type: OrderException|Same method")]
     // Renamed.
-    [InlineData("System.NullReferenceException", "Acme.OrderService.PlaceOrder", "Object reference not set to an instance of an object.", "System.NullReferenceException", "Acme.OrderService.PlaceOrderAsync", "Object reference not set to an instance of an object.", "Same exception type|Same message|PlaceOrder and PlaceOrderAsync are in the same class")]
+    [InlineData("System.NullReferenceException", "Acme.OrderService.PlaceOrder", "Object reference not set to an instance of an object.", "System.NullReferenceException", "Acme.OrderService.PlaceOrderAsync", "Object reference not set to an instance of an object.", "Same exception type: NullReferenceException|Same message|PlaceOrder and PlaceOrderAsync are in the same class")]
     // Moved.
-    [InlineData("TypeError", "src/cart.ts:applyDiscount", "Cannot read properties of undefined (reading 'total')", "TypeError", "src/cart/discounts.ts:applyDiscount", "Cannot read properties of undefined (reading 'total')", "Same exception type|Same message|applyDiscount is in cart.ts and discounts.ts")]
-    [InlineData("panic", "acme/orders.applyDiscount", "runtime error: index out of range [<n>]", "panic", "acme/vendor/orders.applyDiscount", "runtime error: index out of range [<n>]", "Same exception type|Same message|applyDiscount is in acme/orders and acme/vendor/orders")]
+    [InlineData("TypeError", "src/cart.ts:applyDiscount", "Cannot read properties of undefined (reading 'total')", "TypeError", "src/cart/discounts.ts:applyDiscount", "Cannot read properties of undefined (reading 'total')", "Same exception type: TypeError|Same message|Same method name: applyDiscount, in cart.ts and discounts.ts")]
+    [InlineData("panic", "acme/orders.applyDiscount", "runtime error: index out of range [<n>]", "panic", "acme/vendor/orders.applyDiscount", "runtime error: index out of range [<n>]", "Same exception type: panic|Same message|Same method name: applyDiscount, in acme/orders and acme/vendor/orders")]
     // One failure that reaches many places.
-    [InlineData("RedisConnectionException", "Acme.Cache.Get", "No connection is available to service this operation", "RedisConnectionException", "Acme.Sessions.Refresh", "No connection is available to service this operation", "Same exception type|Same message")]
-    [InlineData("Microsoft.Data.SqlClient.SqlException", "Acme.Reports.Run", "Login failed for the reporting database", "System.Data.SqlClient.SqlException", "Acme.Exports.Start", "Login failed for the reporting database", "Same exception type from another namespace|Same message")]
+    [InlineData("RedisConnectionException", "Acme.Cache.Get", "No connection is available to service this operation", "RedisConnectionException", "Acme.Sessions.Refresh", "No connection is available to service this operation", "Same exception type: RedisConnectionException|Same message")]
+    [InlineData("Microsoft.Data.SqlClient.SqlException", "Acme.Reports.Run", "Login failed for the reporting database", "System.Data.SqlClient.SqlException", "Acme.Exports.Start", "Login failed for the reporting database", "Same exception type from another namespace: SqlException|Same message")]
+    // Values don't count, and the titles show them.
+    [InlineData("Acme.OrderException", "Acme.Orders.OrderService.Place", "Unable to place the order 5", "Acme.OrderException", "Acme.Orders.OrderJob.Place", "Unable to place the order 7", "Same exception type: OrderException|Same message, apart from its values|Same method name: Place, in OrderService and OrderJob")]
     // The same failure with another type.
-    [InlineData("Acme.PaymentException", "Acme.Payments.Charge", "The payment provider refused the card", "Acme.CardException", "Acme.Payments.Charge", "The payment provider refused the card", "Same message|Same method")]
+    [InlineData("Acme.PaymentException", "Acme.Payments.Charge", "The payment provider refused the card", "Acme.CardException", "Acme.Payments.Charge", "The payment provider refused the card", "Different exception types: PaymentException and CardException|Same message|Same method")]
     public void Compare_ErrorsOfOneProblem_SaysWhyTheyMatch(string type, string method, string message, string otherType, string otherMethod, string otherMessage, string expectedReasons)
     {
         // Arrange
@@ -142,6 +144,26 @@ public sealed class StackSimilarityTests : TestWithLoggingBase
         // Assert
         Assert.Equal(expected, match is not null);
         Assert.Null(otherSource);
+    }
+
+    [Theory]
+    [InlineData("info", "info", true)]
+    [InlineData("info", null, true)]
+    [InlineData("info", "error", false)]
+    public void Compare_LogMessagesOfAnotherLevel_AreNotSuggested(string level, string? otherLevel, bool expected)
+    {
+        // Arrange
+        var stack = CreateLog("Acme.Auth", "User alice signed in");
+        stack.SignatureInfo["Level"] = level;
+        var other = CreateLog("Acme.Auth", "User bob signed in");
+        if (otherLevel is not null)
+            other.SignatureInfo["Level"] = otherLevel;
+
+        // Act
+        var match = new StackSimilarity(stack).Compare(new StackSimilarity(other));
+
+        // Assert
+        Assert.Equal(expected, match is not null);
     }
 
     [Fact]

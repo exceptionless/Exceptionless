@@ -288,9 +288,9 @@ as many wildcards against thousands of long frames, that event is stacked withou
 ### Test rules before you save {#test-rules}
 
 Choose **Test on recent errors** to group your project's 1,000 most recent errors with the rules on the page, without
-saving them. The results list the stacks that would merge or split, and how many errors each rule matched. Rules that
-match nothing say **No matches**. Log messages aren't part of the test, so their rules say **Only for logs**. Saving
-runs the same test first, and asks before saving changes that would group your recent errors differently.
+saving them. The results list the stacks that would merge or split, and how many errors each rule matched. Rules for log
+messages work too, but the test doesn't count what they match. Saving runs the same test first, and asks before saving
+changes that would group your recent errors differently.
 
 ## When grouping changes {#when-grouping-changes}
 
@@ -331,7 +331,8 @@ says in a sentence which events belong to the stack, and shows:
 
 - **Merged Into This Stack**: stacks that were merged into it. Select **Separate** to bring one back.
 - **Might Be the Same Problem**: stacks that look like duplicates, with the reasons. Select **Merge**, or **Different**
-  to stop suggesting one.
+  to stop suggesting one. **Undo** takes either back.
+- **Marked as different**: stacks you said are a different problem. Select **Suggest Again** if you changed your mind.
 - **Split From**: the stack it came from, when that stack held more than one problem.
 - **Stacking values**: each signature value, such as `ExceptionType` and `Method` for an error, `Type` and `Source` for
   a log, or your own key for a manually stacked event.

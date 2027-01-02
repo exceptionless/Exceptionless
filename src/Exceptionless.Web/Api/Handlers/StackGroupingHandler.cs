@@ -39,6 +39,7 @@ public class StackGroupingHandler(
 
         var mergedStacks = await stackRepository.GetMergedStacksAsync(stack.ProjectId, [stack.Id]);
         var duplicates = await stackDuplicateService.GetDuplicatesAsync(stack);
+        var notDuplicates = await stackRepository.GetNotDuplicatesAsync(stack);
         var previousStack = stack.PreviousStackId is null ? null : await stackRepository.GetByIdAsync(stack.PreviousStackId, o => o.Cache());
 
         return new StackGrouping
@@ -56,6 +57,7 @@ public class StackGroupingHandler(
                 MergedUtc = s.MergedUtc
             }).ToList(),
             Duplicates = duplicates.Select(ToSimilarStack).ToList(),
+            NotDuplicates = notDuplicates.Where(s => !String.Equals(s.Id, stack.PreviousStackId, StringComparison.Ordinal)).Select(ToRelatedStack).ToList(),
             PreviousStack = previousStack is null ? null : ToRelatedStack(previousStack)
         };
     }
@@ -120,13 +122,33 @@ public class StackGroupingHandler(
         if (stack is null)
             return Result.NotFound("Stack not found.");
 
-        var others = await stackRepository.GetByIdsAsync(message.Request.StackIds.Distinct(StringComparer.Ordinal).ToArray(), o => o.Cache());
-        var ids = others.Where(s => String.Equals(s.ProjectId, stack.ProjectId, StringComparison.Ordinal) && !String.Equals(s.Id, stack.Id, StringComparison.Ordinal)).Select(s => s.Id).ToList();
-        if (ids.Count == 0)
+        var others = await GetOtherStacksAsync(stack, message.Request.StackIds);
+        if (others.Count == 0)
             return Result.NotFound("Stacks not found.");
 
-        await stackRepository.AddNotDuplicatesAsync(stack, ids);
+        await stackRepository.AddNotDuplicatesAsync(stack, others.Select(s => s.Id).ToList());
         return Result.Success();
+    }
+
+    public async Task<Result> Handle(RemoveStacksNotDuplicates message)
+    {
+        var stack = await GetStackAsync(message.Id, message.Context);
+        if (stack is null)
+            return Result.NotFound("Stack not found.");
+
+        var others = await GetOtherStacksAsync(stack, message.StackIds.FromDelimitedString());
+        if (others.Count == 0)
+            return Result.NotFound("Stacks not found.");
+
+        await stackRepository.RemoveNotDuplicatesAsync(stack, others);
+        await stackDuplicateService.ResetGroupsAsync(stack.OrganizationId, stack.ProjectId);
+        return Result.Success();
+    }
+
+    private async Task<IReadOnlyCollection<Stack>> GetOtherStacksAsync(Stack stack, IEnumerable<string> ids)
+    {
+        var stacks = await stackRepository.GetByIdsAsync(ids.Distinct(StringComparer.Ordinal).ToArray(), o => o.Cache());
+        return stacks.Where(s => String.Equals(s.ProjectId, stack.ProjectId, StringComparison.Ordinal) && !String.Equals(s.Id, stack.Id, StringComparison.Ordinal)).ToList();
     }
 
     private async Task<Stack?> GetStackAsync(string id, HttpContext httpContext)

@@ -37,6 +37,9 @@
 
     const grouping = $derived(groupingQuery.data);
     const mergedStacks = $derived(showAllMerged ? grouping?.merged_stacks : grouping?.merged_stacks.slice(0, COLLAPSED_MERGED_STACKS));
+    const mergedCount = $derived(grouping?.merged_stacks.length ?? 0);
+    // Set when the stack was named after the part its messages have in common, such as "Customer * signed in".
+    const originalMessage = $derived(stack.signature_info?.['TitleBeforeMerge']);
     const signatureEntries = $derived(Object.entries(stack.signature_info ?? {}).filter(([key]) => !key.endsWith('BeforeMerge')));
 </script>
 
@@ -89,10 +92,23 @@
             </section>
         {/if}
 
-        {#if grouping?.merged_stacks.length}
+        {#if mergedCount > 0}
             <section class="min-w-0">
-                <h3 class="mb-2 text-sm font-medium">Merged Into This Stack</h3>
+                <h3 class="text-sm font-medium">Merged Into This Stack</h3>
+                <Muted class="mb-2 text-xs">
+                    {#if originalMessage}
+                        These messages only differ where the title has a *. New ones like them come here too. Separate one to give it a stack of its own.
+                    {:else}
+                        Their events are here, and new ones come here too. Separate one to give it a stack of its own.
+                    {/if}
+                </Muted>
                 <ul class="divide-y rounded-lg border">
+                    {#if originalMessage}
+                        <li class="p-3">
+                            <div class="line-clamp-2 text-sm font-medium wrap-anywhere" title={originalMessage}>{originalMessage}</div>
+                            <div class="text-muted-foreground text-xs">What this stack started with</div>
+                        </li>
+                    {/if}
                     {#each mergedStacks as merged (merged.id)}
                         <li class="p-3">
                             <RelatedStackItem plain stack={merged}>
@@ -111,9 +127,9 @@
                         </li>
                     {/each}
                 </ul>
-                {#if !showAllMerged && grouping.merged_stacks.length > COLLAPSED_MERGED_STACKS}
+                {#if !showAllMerged && mergedCount > COLLAPSED_MERGED_STACKS}
                     <Button class="mt-1 h-auto p-0 text-xs" onclick={() => (showAllMerged = true)} variant="link">
-                        Show all {grouping.merged_stacks.length}
+                        Show all {mergedCount}
                     </Button>
                 {/if}
             </section>
@@ -127,6 +143,32 @@
                 </div>
                 <Muted class="mt-1 text-xs">That stack held more than one problem. This one started with its status, links and description.</Muted>
             </section>
+        {/if}
+
+        {#if grouping?.not_duplicates.length}
+            <details class="min-w-0 text-sm">
+                <summary class="text-muted-foreground hover:text-foreground cursor-pointer">Marked as different ({grouping.not_duplicates.length})</summary>
+                <ul class="mt-2 divide-y rounded-lg border">
+                    {#each grouping.not_duplicates as different (different.id)}
+                        <li class="p-3">
+                            <RelatedStackItem stack={different}>
+                                {#snippet actions()}
+                                    <Button
+                                        aria-label={`Suggest ${different.title} again`}
+                                        disabled={mergeActions.isPending}
+                                        onclick={() => mergeActions.undoNotDuplicates(stack, [different])}
+                                        size="sm"
+                                        variant="outline"
+                                    >
+                                        Suggest Again
+                                    </Button>
+                                {/snippet}
+                            </RelatedStackItem>
+                        </li>
+                    {/each}
+                </ul>
+                <Muted class="mt-1 text-xs">These aren't suggested as duplicates or merged automatically.</Muted>
+            </details>
         {/if}
 
         {#if signatureEntries.length > 0}

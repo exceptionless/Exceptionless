@@ -24,3 +24,5 @@ public record GetDuplicateStacks(string OrganizationId, string? ProjectId, HttpC
 public record MergeStacks(string Id, MergeStacksRequest Request, HttpContext Context);
 public record SeparateStack(string Id, SeparateStackRequest Request, HttpContext Context);
 public record MarkStacksNotDuplicates(string Id, NotDuplicateStacksRequest Request, HttpContext Context);
+
+public record RemoveStacksNotDuplicates(string Id, string StackIds, HttpContext Context);

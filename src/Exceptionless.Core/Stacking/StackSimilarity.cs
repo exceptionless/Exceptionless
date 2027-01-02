@@ -100,14 +100,16 @@ public sealed partial class StackSimilarity
         bool isSameType = String.Equals(_errorType, other._errorType, StringComparison.Ordinal);
         bool isSameTypeName = isSameType || String.Equals(_errorType.TypeName(), other._errorType.TypeName(), StringComparison.Ordinal);
         if (isSameType)
-            reasons.Add("Same exception type");
+            reasons.Add($"Same exception type: {_errorType.TypeName()}");
         else if (isSameTypeName)
-            reasons.Add("Same exception type from another namespace");
+            reasons.Add($"Same exception type from another namespace: {_errorType.TypeName()}");
+        else
+            reasons.Add($"Different exception types: {_errorType.TypeName()} and {other._errorType.TypeName()}");
 
         double messageSimilarity = GetMessageSimilarity(other);
         bool isSameMessage = messageSimilarity >= SimilarMessage;
         if (isSameMessage)
-            reasons.Add(messageSimilarity >= 1 ? "Same message" : "Nearly the same message");
+            reasons.Add(messageSimilarity < 1 ? "Nearly the same message" : String.Equals(Stack.Title, other.Stack.Title, StringComparison.Ordinal) ? "Same message" : "Same message, apart from its values");
 
         bool isSameMethod = _method is not null && String.Equals(_method, other._method, StringComparison.Ordinal);
         string? methodChange = isSameMethod ? null : GetMethodChange(other);
@@ -141,6 +143,10 @@ public sealed partial class StackSimilarity
     private StackMatch? CompareLogs(StackSimilarity other)
     {
         if (!String.Equals(GetValue("Source"), other.GetValue("Source"), StringComparison.Ordinal))
+            return null;
+
+        // An error is another problem than an info message with the same words.
+        if (GetValue("Level") is { } level && other.GetValue("Level") is { } otherLevel && !String.Equals(level, otherLevel, StringComparison.Ordinal))
             return null;
 
         // A stack for a whole source isn't one kind of message.
@@ -187,8 +193,8 @@ public sealed partial class StackSimilarity
             string place = GetShortClass(_class);
             string otherPlace = GetShortClass(other._class);
             return String.Equals(place, otherPlace, StringComparison.Ordinal)
-                ? $"{_methodName} is in {_class} and {other._class}"
-                : $"{_methodName} is in {place} and {otherPlace}";
+                ? $"Same method name: {_methodName}, in {_class} and {other._class}"
+                : $"Same method name: {_methodName}, in {place} and {otherPlace}";
         }
 
         return String.Equals(_class, other._class, StringComparison.Ordinal) && GetOverlap(_methodWords, other._methodWords) >= SimilarName

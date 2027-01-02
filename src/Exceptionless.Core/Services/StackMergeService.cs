@@ -31,6 +31,9 @@ public sealed partial class StackMergeService
     /// <summary>Says where the rule came from, since the project's rules can hold ones nobody there wrote.</summary>
     internal const string RuleComment = "# Added when stacks were merged, so new messages like theirs go to the same stack.";
 
+    /// <summary>The same, for a rule nobody asked for.</summary>
+    internal const string LearnedRuleComment = "# Added for messages that only differ in a value, so new ones like them go to the same stack.";
+
     internal const string SeparateRuleComment = "# Added when a stack was separated, so its messages stay out of the rule below.";
 
     private static readonly TimeSpan _lockTimeout = TimeSpan.FromMinutes(2);
@@ -126,7 +129,7 @@ public sealed partial class StackMergeService
         if (rule is not null && await _stackRepository.AddSignatureAliasAsync(target, rule.SignatureHash))
         {
             if (rule.Line is not null)
-                await AddRuleAsync(projectId, rule.Line);
+                await AddRuleAsync(projectId, canMerge is null ? RuleComment : LearnedRuleComment, rule.Line);
 
             if (IsLog(target))
                 await _stackRepository.SetMessagePatternAsync(target, messagePattern!.Trim());
@@ -217,7 +220,7 @@ public sealed partial class StackMergeService
 
         string key = await GetUniqueKeyAsync(project, target, words);
         string line = $"{matcher} -> group {key}";
-        problem ??= GetNewError(project.StackingRules, AddRule(project.StackingRules, line));
+        problem ??= GetNewError(project.StackingRules, AddRule(project.StackingRules, RuleComment, line));
         return problem is null
             ? (null, new GroupRule(line, StackingEngine.GetGroupSignatureHash(target.Type, key)))
             : ($"Can't group by this message pattern: {problem}", null);
@@ -271,14 +274,14 @@ public sealed partial class StackMergeService
         return matcher;
     }
 
-    private async Task AddRuleAsync(string projectId, string line)
+    private async Task AddRuleAsync(string projectId, string comment, string line)
     {
         // Merging takes a while, and someone may have changed the rules meanwhile.
         if (await _projectRepository.GetByIdAsync(projectId, o => o.Cache(false)) is { } project)
-            await _projectRepository.SetStackingSettingsAsync(project, AddRule(project.StackingRules, line), rememberPrevious: false);
+            await _projectRepository.SetStackingSettingsAsync(project, AddRule(project.StackingRules, comment, line), rememberPrevious: false);
     }
 
-    private static string AddRule(string? rules, string line) => $"{rules?.TrimEnd()}\n{RuleComment}\n{line}".TrimStart();
+    private static string AddRule(string? rules, string comment, string line) => $"{rules?.TrimEnd()}\n{comment}\n{line}".TrimStart();
 
     /// <summary>The problem that a change to the rules adds. They can have invalid lines already.</summary>
     private static string? GetNewError(string? rules, string changedRules)
@@ -319,7 +322,7 @@ public sealed partial class StackMergeService
                 continue;
             }
 
-            bool isMergeRule = changed.Count > 0 && String.Equals(changed[^1].Trim(), RuleComment, StringComparison.Ordinal);
+            bool isMergeRule = changed.Count > 0 && changed[^1].Trim() is RuleComment or LearnedRuleComment;
             if (!isMergeRule || remaining.Any(s => MatchesTitle(rule, s)))
             {
                 // Until the stack is back, its messages keep going to the target.

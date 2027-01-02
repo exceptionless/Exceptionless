@@ -969,6 +969,38 @@ public partial class EventEndpointTests : IntegrationTestsBase
     }
 
     [Fact]
+    public async Task GetEvents_StackThatIsNeverTheMostFrequentOfADay_IsRankedByItsTotal()
+    {
+        // Arrange
+        const int days = 3;
+        const int busierStacksPerDay = 20;
+        var lastUtc = TimeProvider.GetUtcNow().UtcDateTime.SubtractHours(1);
+        await CreateDataAsync(d =>
+        {
+            var steady = d.Event().TestProject().Type(Event.KnownTypes.Log).Message("Every day").Date(lastUtc);
+            for (int day = 1; day < days; day++)
+                d.Event().Stack(steady).TestProject().Type(Event.KnownTypes.Log).Message("Every day").Date(lastUtc.SubtractDays(day));
+
+            for (int index = 0; index < days * busierStacksPerDay; index++)
+                d.Event().TestProject().Type(Event.KnownTypes.Log).Message($"Once {index}").Date(lastUtc.SubtractDays(index % days)).Mutate(e => e.Count = 2);
+        });
+
+        // Act
+        var results = await SendRequestAsAsync<List<StackSummaryModel>>(r => r
+            .AsTestOrganizationUser()
+            .AppendPaths("projects", SampleDataService.TEST_PROJECT_ID, "events")
+            .QueryString("mode", "stack_frequent")
+            .QueryString("limit", 1)
+            .StatusCodeShouldBeOk()
+        );
+
+        // Assert
+        var summary = Assert.Single(results!);
+        Assert.Equal("Every day", summary.Title);
+        Assert.Equal(days, summary.Total);
+    }
+
+    [Fact]
     public async Task CanGetProjectLevelMostFrequentStackMode()
     {
         await CreateStacksAndEventsAsync();

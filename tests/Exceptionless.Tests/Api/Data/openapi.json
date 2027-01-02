@@ -9379,6 +9379,52 @@
         }
       }
     },
+    "/api/v2/stacks/{id}/not-duplicates/{stackIds}": {
+      "delete": {
+        "tags": [
+          "Stack"
+        ],
+        "summary": "Remove the not duplicates mark",
+        "description": "Takes back that the stacks aren\u0027t duplicates of this one, so they can be suggested again.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The identifier of the stack.",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-zA-Z\\d]{24,36}$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "stackIds",
+            "in": "path",
+            "description": "A comma-delimited list of the other stacks\u0027 identifiers.",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-zA-Z\\d]{24,36}(,[a-zA-Z\\d]{24,36})*$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The stacks can be suggested again."
+          },
+          "404": {
+            "description": "The stack could not be found.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v2/oauth/authorize": {
       "get": {
         "tags": [
@@ -15087,8 +15133,7 @@
             "type": "string",
             "format": "date-time"
           }
-        },
-        "description": "The stack this one was split from, because it held more than one problem."
+        }
       },
       "ResetPasswordModel": {
         "required": [
@@ -15519,7 +15564,8 @@
         "required": [
           "explanation",
           "merged_stacks",
-          "duplicates"
+          "duplicates",
+          "not_duplicates"
         ],
         "type": "object",
         "properties": {
@@ -15540,6 +15586,13 @@
               "$ref": "#/components/schemas/SimilarStack"
             },
             "description": "Stacks that look like the same problem, most certain first."
+          },
+          "not_duplicates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RelatedStack"
+            },
+            "description": "Stacks that someone said are different from this one, or separated from it. They aren\u0027t suggested or merged automatically."
           },
           "previous_stack": {
             "oneOf": [

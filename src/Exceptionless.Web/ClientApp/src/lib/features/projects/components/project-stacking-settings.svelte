@@ -1,6 +1,7 @@
 <script lang="ts">
     import type { ProblemDetails } from '@foundatiofx/fetchclient';
 
+    import { beforeNavigate, goto } from '$app/navigation';
     import { resolve } from '$app/paths';
     import ChevronDown from '@lucide/svelte/icons/chevron-down';
     import { tick } from 'svelte';
@@ -55,6 +56,9 @@
     let saveCheckOpen = $state(false);
     let settings = $state<HTMLElement>();
     let testResult = $state<StackingDraft & { preview: StackingPreview }>();
+    let testResults = $state<HTMLElement>();
+    // Where someone was going when they were asked about their unsaved changes.
+    let leavingTo = $state.raw<URL>();
 
     const route = {
         get id() {
@@ -84,7 +88,7 @@
             editorOpen = true;
         }
     });
-    const isCustomizeOpen = $derived(customizeOpen ?? (savedRules !== '' || savedDisabled.length > 0));
+    const isCustomizeOpen = $derived(customizeOpen ?? (countRules(savedRules).own > 0 || savedDisabled.length > 0));
     const disabledChanged = $derived(disabledList.join('\n') !== savedDisabled.join('\n'));
     const changed = $derived(rulesChanged || disabledChanged);
     const testHits = $derived(testResult ? new Map(testResult.preview.rule_hits.map((hit) => [hit.id, hit.events])) : undefined);
@@ -104,6 +108,7 @@
                   .filter((line) => line.text.length > 0 && !line.text.startsWith('#'))
             : []
     );
+    const testedErrorLines = $derived(testedLines.filter((line) => !line.isForLogs));
 
     const stacking = $derived(stackingQuery.data);
     // The summary names the platforms the project sends, so most people never need to open the list.
@@ -126,10 +131,14 @@
     });
     // What the project changed, so it shows without opening the section.
     const customizedSummary = $derived.by(() => {
-        const ruleCount = rules.split('\n').filter((line) => line.trim() && !line.trim().startsWith('#')).length;
+        const { added, own } = countRules(rules);
         const parts = [];
-        if (ruleCount > 0) {
-            parts.push(ruleCount === 1 ? '1 rule of your own' : `${ruleCount.toLocaleString()} rules of your own`);
+        if (own > 0) {
+            parts.push(own === 1 ? '1 rule of your own' : `${own.toLocaleString()} rules of your own`);
+        }
+
+        if (added > 0) {
+            parts.push(`${added.toLocaleString()} added for you`);
         }
 
         if (disabled.size > 0) {
@@ -139,6 +148,18 @@
         return parts.join(', ');
     });
 
+    beforeNavigate((navigation) => {
+        if (!changed) {
+            return;
+        }
+
+        // Closing the tab asks in the browser's own words.
+        navigation.cancel();
+        if (!navigation.willUnload && navigation.to) {
+            leavingTo = navigation.to.url;
+        }
+    });
+
     // Adds a rule like the built-in one to the project's rules to edit. The built-in rule keeps applying.
     function addRuleLike(rule: StackingRuleInfo) {
         const comment = rule.comment ? `# ${rule.comment}\n` : '';
@@ -146,6 +167,19 @@
         ruleErrors = [];
         void revealEditor();
         toast.success('Rule added to your stacking rules. Edit it, then save. The built-in rule still applies.');
+    }
+
+    // Merging stacks and learning log messages add rules too, each under a comment that says so.
+    function countRules(text: string): { added: number; own: number } {
+        const lines = text
+            .split('\n')
+            .map((line) => line.trim())
+            .filter(Boolean);
+        const added = lines.filter((line, index) => !line.startsWith('#') && lines[index - 1]?.startsWith('# Added ')).length;
+        return {
+            added,
+            own: lines.filter((line) => !line.startsWith('#')).length - added
+        };
     }
 
     async function discardChanges() {
@@ -162,6 +196,14 @@
     function getLineErrors(error: unknown) {
         const problem = error as ProblemDetails;
         return problem?.status === 422 ? [...(problem.errors?.['rules'] ?? []), ...(problem.errors?.['disabled_rules'] ?? [])] : [];
+    }
+
+    async function leave() {
+        const url = leavingTo;
+        await discardChanges();
+        if (url) {
+            await goto(url);
+        }
     }
 
     // The closing dialog returns focus to the button that opened it, which may be gone or far from the errors.
@@ -207,7 +249,7 @@
             if (!draft.rules.trim() && !saveDisabled) {
                 toast.success('Stacking rules removed.');
             } else {
-                toast.success('Stacking rules saved. They apply to new events.');
+                toast.success('Stacking rules saved. They apply when new events arrive.');
             }
         } catch (error) {
             const lineErrors = getLineErrors(error);
@@ -289,6 +331,11 @@
                 ...tested,
                 preview
             };
+            // The results are below the button, which is often at the end of the screen.
+            await tick();
+            testResults?.scrollIntoView({
+                block: 'nearest'
+            });
         } catch (error) {
             const lineErrors = getLineErrors(error);
             if (lineErrors.length > 0) {
@@ -407,7 +454,8 @@
                             </div>
                         {/if}
                         <Field.Description id="stacking-rules-description">
-                            One per line, such as <code>path:**/vendor/** -&gt; library</code>. They come before the built-in rules, and the first match wins.
+                            One per line, such as <code>type:TimeoutException -&gt; group timeouts</code> to put errors in one stack, or
+                            <code>path:**/vendor/** -&gt; library</code> to skip library code. They come before the built-in rules, and the first match wins.
                             <A href={RULES_DOCS_URL} rel="noopener noreferrer" target="_blank">Learn about stacking rules</A>
                         </Field.Description>
                         <Field.Error
@@ -444,7 +492,12 @@
                             would split.{/if}
                     </p>
                     {#if testResult}
-                        <div class="min-w-0 space-y-3 rounded-md border p-3 text-sm wrap-anywhere" data-slot="stacking-test-results">
+                        <!-- The margin leaves room for the bar about unsaved changes. -->
+                        <div
+                            bind:this={testResults}
+                            class="min-w-0 scroll-mt-20 scroll-mb-24 space-y-3 rounded-md border p-3 text-sm wrap-anywhere"
+                            data-slot="stacking-test-results"
+                        >
                             <p class="font-medium">Test results</p>
                             {#if testIsStale}
                                 <Muted>Your rules changed since this test. Test again to see their effect.</Muted>
@@ -453,24 +506,27 @@
                                 <Muted>This project has no recent errors to test against.</Muted>
                             {:else}
                                 {@render previewSummary(testResult.preview)}
-                                {#if testedLines.length}
+                                {#if testedErrorLines.length}
                                     <div>
                                         <p class="font-medium">Your rules</p>
                                         <ul class="space-y-1" data-slot="stacking-test-lines">
-                                            {#each testedLines as line (line.line)}
+                                            {#each testedErrorLines as line (line.line)}
                                                 <li class="flex items-start justify-between gap-3">
                                                     <code class="min-w-0 font-mono text-xs break-all">{line.text}</code>
                                                     <span class={line.hits > 0 ? 'shrink-0' : 'text-muted-foreground shrink-0'}>
                                                         {#if line.hits > 0}
                                                             {line.hits.toLocaleString()} matched
                                                         {:else}
-                                                            {line.isForLogs ? 'Only for logs' : 'No matches'}
+                                                            No errors
                                                         {/if}
                                                     </span>
                                                 </li>
                                             {/each}
                                         </ul>
                                     </div>
+                                {/if}
+                                {#if testedErrorLines.length < testedLines.length || testedErrorLines.some((line) => line.hits === 0)}
+                                    <Muted>Only errors are tested. Your rules also apply to log messages, which aren't counted here.</Muted>
                                 {/if}
                             {/if}
                         </div>
@@ -502,8 +558,8 @@
             <AlertDialog.Title>Save stacking changes?</AlertDialog.Title>
             <AlertDialog.Description>
                 {#if saveCheck?.preview}
-                    These changes would group some of your recent errors differently. Stacks that become one problem are merged, and you can separate them
-                    again. Nothing else moves, and stacks keep their status.
+                    These changes would group some of your recent errors differently. Stacks that become one problem merge when their next event arrives, and
+                    you can separate them again. Nothing else moves, and stacks keep their status.
                 {:else}
                     We couldn't test these changes against your recent errors, so we can't tell what they will change. You can still save them.
                 {/if}
@@ -517,6 +573,19 @@
         <AlertDialog.Footer>
             <AlertDialog.Cancel>Cancel</AlertDialog.Cancel>
             <AlertDialog.Action disabled={update.isPending} onclick={() => saveCheck && persistRules(saveCheck.draft)}>Save</AlertDialog.Action>
+        </AlertDialog.Footer>
+    </AlertDialog.Content>
+</AlertDialog.Root>
+
+<AlertDialog.Root bind:open={() => !!leavingTo, (open) => (leavingTo = open ? leavingTo : undefined)}>
+    <AlertDialog.Content>
+        <AlertDialog.Header>
+            <AlertDialog.Title>Leave without saving?</AlertDialog.Title>
+            <AlertDialog.Description>Your changes to this project's stacking rules haven't been saved.</AlertDialog.Description>
+        </AlertDialog.Header>
+        <AlertDialog.Footer>
+            <AlertDialog.Cancel>Keep Editing</AlertDialog.Cancel>
+            <AlertDialog.Action onclick={leave}>Discard and Leave</AlertDialog.Action>
         </AlertDialog.Footer>
     </AlertDialog.Content>
 </AlertDialog.Root>

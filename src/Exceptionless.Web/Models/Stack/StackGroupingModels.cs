@@ -16,6 +16,9 @@ public record StackGrouping
     /// <summary>Stacks that look like the same problem, most certain first.</summary>
     public IReadOnlyList<SimilarStack> Duplicates { get; init; } = [];
 
+    /// <summary>Stacks that someone said are different from this one, or separated from it. They aren't suggested or merged automatically.</summary>
+    public IReadOnlyList<RelatedStack> NotDuplicates { get; init; } = [];
+
     /// <summary>The stack this one was split from, because it held more than one problem.</summary>
     public RelatedStack? PreviousStack { get; init; }
 }

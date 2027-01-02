@@ -58,7 +58,7 @@ an event list with **View** > **Manage Columns...**.
 
 ![Mark Stack As Fixed dialog with an optional version](/assets/img/docs/versioning-mark-fixed-light.webp)
 
-To fix several stacks at once, select them in a list and choose **Actions** > **Mark Fixed**. See
+To fix several stacks at once, select them in a list and choose **Actions** > **Fixed**. See
 [Bulk actions](/docs/managing-stacks/#bulk-actions).
 
 The version must be a semantic version, such as `1.2.3` or `1.2.3-beta.1`. The dialog rewrites two common formats for

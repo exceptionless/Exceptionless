@@ -3,13 +3,16 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
+    beforeNavigate: vi.fn(),
     getProjectStackingQuery: vi.fn(),
+    goto: vi.fn(),
     mutateAsync: vi.fn(),
     postProjectStackingTestMutation: vi.fn(),
     putProjectStackingMutation: vi.fn(),
     testAsync: vi.fn()
 }));
 
+vi.mock('$app/navigation', () => ({ beforeNavigate: mocks.beforeNavigate, goto: mocks.goto }));
 vi.mock('#features/projects/api.svelte.ts', () => ({
     getProjectStackingQuery: mocks.getProjectStackingQuery,
     postProjectStackingTestMutation: mocks.postProjectStackingTestMutation,
@@ -250,6 +253,19 @@ describe('ProjectStackingSettings', () => {
         expect(screen.getByLabelText('Your Rules')).toHaveValue('# mine\ntype:X -> unwrap');
     });
 
+    it('tells rules that were added for the project from its own, and stays closed for them', () => {
+        // Arrange
+        const added =
+            '# Added for messages that only differ in a value, so new ones like them go to the same stack.\nmessage:"User * signed in" -> group user-signed-in';
+        arrange({ rules: added });
+
+        // Act
+        render(ProjectStackingSettings, { projectId: 'project-id' });
+
+        // Assert
+        expect(screen.getByRole('button', { name: /^Stacking Rules 1 added for you$/ })).toHaveAttribute('aria-expanded', 'false');
+    });
+
     async function openCustomize(user: ReturnType<typeof userEvent.setup>) {
         const trigger = screen.getByRole('button', { name: /^Stacking Rules/ });
         if (trigger.getAttribute('aria-expanded') !== 'true') {
@@ -357,6 +373,28 @@ describe('ProjectStackingSettings', () => {
         // Assert
         expect(screen.queryByText('You have unsaved stacking changes')).toBeNull();
         expect(screen.getByRole('switch', { name: 'Use the Entity Framework Core rules' })).toBeChecked();
+    });
+
+    it('asks before leaving with unsaved changes', async () => {
+        // Arrange
+        arrange({ rules: 'type:X -> unwrap' });
+        const user = userEvent.setup();
+        render(ProjectStackingSettings, { projectId: 'project-id' });
+        const navigation = { cancel: vi.fn(), to: { url: new URL('https://localhost/stack/all') }, willUnload: false };
+        const navigate = mocks.beforeNavigate.mock.calls[0]![0] as (navigation: unknown) => void;
+        navigate(navigation);
+        const cancelsBeforeChange = navigation.cancel.mock.calls.length;
+
+        // Act
+        await user.type(screen.getByLabelText('Your Rules'), 'x');
+        navigate(navigation);
+        await user.click(await screen.findByRole('button', { name: 'Discard and Leave' }));
+
+        // Assert
+        expect(cancelsBeforeChange).toBe(0);
+        expect(navigation.cancel).toHaveBeenCalledOnce();
+        await waitFor(() => expect(mocks.goto).toHaveBeenCalledExactlyOnceWith(navigation.to.url));
+        expect(screen.queryByText('You have unsaved stacking changes')).toBeNull();
     });
 
     it('disables discard while the changes are being tested', async () => {
@@ -524,8 +562,9 @@ describe('ProjectStackingSettings', () => {
         });
         expect(panel).toHaveTextContent('in 8 stacks instead of 10');
         expect(panel).toHaveTextContent('type:TimeoutException -> group timeouts 12 matched');
-        expect(panel).toHaveTextContent('path:**/old/** -> library No matches');
-        expect(panel).toHaveTextContent('-> group users Only for logs');
+        expect(panel).toHaveTextContent('path:**/old/** -> library No errors');
+        expect(panel).not.toHaveTextContent('-> group users');
+        expect(panel).toHaveTextContent("Your rules also apply to log messages, which aren't counted here.");
         expect(mocks.mutateAsync).not.toHaveBeenCalled();
     });
 

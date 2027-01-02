@@ -18,6 +18,9 @@ public class StackRepository : RepositoryOwnedByOrganizationAndProject<Stack>, I
     private const string STACKING_VERSION = "v2";
     internal const int MaximumMergedStacks = 500;
     private const int MaximumDecidedStacks = 5000;
+
+    /// <summary>How many stacks that someone said are different from one stack are listed.</summary>
+    private const int MaximumNotDuplicates = 50;
     private static readonly TimeSpan _claimGuardExpiration = TimeSpan.FromDays(7);
     private readonly TimeSpan _newStackIdExpiration;
 
@@ -429,6 +432,17 @@ ctx._source.is_regression_notification_pending = params.notificationPending;";
         return results.Documents;
     }
 
+    public async Task<IReadOnlyCollection<Stack>> GetNotDuplicatesAsync(Stack stack)
+    {
+        // Either stack of a pair can hold the decision.
+        var results = await FindAsync(q => q.Project(stack.ProjectId)
+            .FieldOr(g => g
+                .FieldEquals(s => s.NotDuplicateStackIds, stack.Id)
+                .FieldEquals(s => s.Id, stack.NotDuplicateStackIds ?? []))
+            .SortDescending(s => s.LastOccurrence), o => o.PageLimit(MaximumNotDuplicates));
+        return results.Documents;
+    }
+
     public Task<FindResults<Stack>> GetMergedSinceAsync(DateTime mergedUtc)
     {
         return FindAsync(q => q.DateRange(mergedUtc, null, (Stack s) => s.MergedUtc).SortAscending(s => s.Id),
@@ -486,9 +500,10 @@ ctx._source.updated_utc = params.updatedUtc;";
 
         target.SignatureAliases = AddAliases(target, aliases);
 
+        // Nothing is published until the events have moved. A list that is read before that has neither the merged stacks nor their events.
         // Stacks that were merged into a source now belong to the target.
-        await PatchStacksAsync(sources, _ => true, _ => new PartialPatch(new { is_deleted = true, merged_into_stack_id = target.Id, merged_utc = utcNow, updated_utc = utcNow }));
-        await PatchStacksAsync(alreadyMerged, _ => true, _ => new PartialPatch(new { merged_into_stack_id = target.Id, updated_utc = utcNow }));
+        await PatchStacksAsync(sources, _ => true, _ => new PartialPatch(new { is_deleted = true, merged_into_stack_id = target.Id, merged_utc = utcNow, updated_utc = utcNow }), publish: false);
+        await PatchStacksAsync(alreadyMerged, _ => true, _ => new PartialPatch(new { merged_into_stack_id = target.Id, updated_utc = utcNow }), publish: false);
         await InvalidateStackCacheAsync(target);
         foreach (string alias in aliases)
             await Cache.SetAsync(GetNewStackIdCacheKey(target.ProjectId, alias), target.Id, _newStackIdExpiration);
@@ -500,8 +515,6 @@ ctx._source.updated_utc = params.updatedUtc;";
         if (merged.Count > 0)
             await IncrementEventCounterAsync(target.OrganizationId, target.ProjectId, target.Id, merged.Min(s => s.FirstOccurrence), merged.Max(s => s.LastOccurrence), merged.Sum(s => s.TotalOccurrences), sendNotifications: false);
         await InvalidateStackCacheAsync(target);
-
-        await PublishStackChangesAsync([target]);
     }
 
     public async Task SeparateAsync(Stack target, Stack merged, IReadOnlyCollection<Stack> mergedBefore, IReadOnlyCollection<Stack> mergedThrough, DateTime? firstOccurrenceUtc, DateTime? lastOccurrenceUtc)
@@ -582,6 +595,14 @@ for (id in params.stackIds) {
         await InvalidateStackCacheAsync(stack);
     }
 
+    public Task RemoveNotDuplicatesAsync(Stack stack, IReadOnlyCollection<Stack> others)
+    {
+        const string script = "if (ctx._source.not_duplicate_stack_ids != null) ctx._source.not_duplicate_stack_ids.removeAll(params.stackIds);";
+        string[] stackIds = [stack.Id, .. others.Select(s => s.Id)];
+        return PatchStacksAsync([stack, .. others], s => ReferenceEquals(s, stack),
+            s => new ScriptPatch(script) { Params = new Dictionary<string, object>(1) { { "stackIds", ReferenceEquals(s, stack) ? stackIds[1..] : stackIds[..1] } } });
+    }
+
     private static ICollection<string> AddAliases(Stack stack, IReadOnlyCollection<string> aliases)
         => (stack.SignatureAliases ?? []).Concat(aliases).Where(a => !String.Equals(a, stack.SignatureHash, StringComparison.Ordinal)).Distinct(StringComparer.Ordinal).ToList();
 
@@ -653,7 +674,7 @@ ctx._source.is_regression_notification_pending = params.isRegressionNotification
     /// state, at the cost of up to one refresh interval of latency per distinct change. Then clients are told which organization and
     /// project changed, so open pages update.
     /// </summary>
-    private async Task PatchStacksAsync<TKey>(IReadOnlyCollection<Stack> stacks, Func<Stack, TKey> changeKey, Func<Stack, IPatchOperation> createOperation)
+    private async Task PatchStacksAsync<TKey>(IReadOnlyCollection<Stack> stacks, Func<Stack, TKey> changeKey, Func<Stack, IPatchOperation> createOperation, bool publish = true)
     {
         if (stacks.Count is 0)
             return;
@@ -679,7 +700,8 @@ ctx._source.is_regression_notification_pending = params.isRegressionNotification
                 await InvalidateStackCacheAsync(stack);
         }
 
-        await PublishStackChangesAsync(stacks);
+        if (publish)
+            await PublishStackChangesAsync(stacks);
     }
 
     /// <summary>

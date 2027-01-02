@@ -674,7 +674,6 @@ export interface RecordProductTourResult {
   recorded_utc: string;
 }
 
-/** The stack this one was split from, because it held more than one problem. */
 export interface RelatedStack {
   id: string;
   /** What the stack is, such as error or log. Stacks can only be merged with others of their type. */
@@ -881,6 +880,8 @@ export interface StackGrouping {
   merged_stacks: MergedStack[];
   /** Stacks that look like the same problem, most certain first. */
   duplicates: SimilarStack[];
+  /** Stacks that someone said are different from this one, or separated from it. They aren't suggested or merged automatically. */
+  not_duplicates: RelatedStack[];
   /** The stack this one was split from, because it held more than one problem. */
   previous_stack?: null | RelatedStack;
 }

@@ -8,6 +8,7 @@ const toast = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn() }));
 vi.mock('svelte-sonner', () => ({ toast }));
 vi.mock('#features/tasks/api.svelte.ts', () => ({ postBulkOperation: () => ({ mutateAsync: startBulk }) }));
 vi.mock('../api.svelte', () => ({
+    deleteNotDuplicates: () => ({ isPending: false, mutateAsync: vi.fn() }),
     postMarkNotDuplicates: () => ({ isPending: false, mutateAsync: vi.fn() }),
     postMergeStacks: () => ({ isPending: false, mutateAsync: mergeStacks }),
     postSeparateStack: () => ({ isPending: false, mutateAsync: vi.fn() })

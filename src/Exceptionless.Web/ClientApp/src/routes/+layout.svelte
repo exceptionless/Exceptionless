@@ -174,5 +174,6 @@
         <SvelteQueryDevtools />
     </QueryClientProvider>
 
-    <Toaster position="bottom-right" />
+    <!-- An open dialog turns off the pointer for the rest of the page, and its toasts can have an Undo. -->
+    <Toaster class="toaster group pointer-events-auto" position="bottom-right" />
 </div>

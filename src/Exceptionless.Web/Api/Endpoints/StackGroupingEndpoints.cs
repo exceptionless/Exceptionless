@@ -108,6 +108,27 @@ public static class StackGroupingEndpoints
             }
         });
 
+        group.MapDelete("stacks/{id:objectid}/not-duplicates/{stackIds:objectids}", async (string id, string stackIds, HttpContext httpContext, IMediator mediator, IMediatorResultMapper<HttpIResult> resultMapper)
+            => (await mediator.InvokeAsync<Result>(new RemoveStacksNotDuplicates(id, stackIds, httpContext))).ToHttpResult(resultMapper))
+        .RequireAuthorization(AuthorizationRoles.StacksWritePolicy)
+        .Produces(StatusCodes.Status200OK)
+        .ProducesProblem(StatusCodes.Status404NotFound)
+        .WithSummary("Remove the not duplicates mark")
+        .WithDescription("Takes back that the stacks aren't duplicates of this one, so they can be suggested again.")
+        .WithMetadata(new EndpointDocumentation
+        {
+            ParameterDescriptions = new()
+            {
+                ["id"] = "The identifier of the stack.",
+                ["stackIds"] = "A comma-delimited list of the other stacks' identifiers."
+            },
+            ResponseDescriptions = new()
+            {
+                ["200"] = "The stacks can be suggested again.",
+                ["404"] = "The stack could not be found.",
+            }
+        });
+
         return endpoints;
     }
 }

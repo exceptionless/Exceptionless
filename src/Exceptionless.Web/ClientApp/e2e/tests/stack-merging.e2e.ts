@@ -4,6 +4,8 @@ import type { E2EScenario } from '../fixtures/e2e-test';
 import { expect, test } from '../fixtures/e2e-test';
 import { openStackDetail } from '../support/api-request-monitor';
 
+const viewports = { desktop: { height: 900, width: 1280 }, phone: { height: 812, width: 375 } };
+
 test('a suggested duplicate can be kept instead of the open stack, and the merge undone', async ({ e2eApi, e2eScenario, page }) => {
     // Arrange
     const stackId = await submitDuplicates(e2eApi, e2eScenario);
@@ -28,7 +30,52 @@ test('a suggested duplicate can be kept instead of the open stack, and the merge
     expect(pageErrors).toEqual([]);
 });
 
-for (const [device, viewport] of Object.entries({ desktop: { height: 900, width: 1280 }, phone: { height: 812, width: 375 } })) {
+for (const [device, viewport] of Object.entries(viewports)) {
+    test(`a merge in the duplicates list can be undone there on a ${device}`, async ({ e2eApi, e2eScenario, page }) => {
+        // Arrange
+        await submitDuplicates(e2eApi, e2eScenario);
+        await page.setViewportSize(viewport);
+        await page.goto(`/stack/all?project=${e2eScenario.projectId}`);
+        const requests: string[] = [];
+        page.on('request', (request) => {
+            if (request.method() !== 'GET' && request.url().includes('/stacks/')) {
+                requests.push(new URL(request.url()).pathname.split('/').slice(5, 6).join());
+            }
+        });
+        await page.getByRole('button', { name: /^Duplicates\s*1$/ }).click();
+        const dialog = page.getByRole('dialog', { name: 'Possible Duplicates' });
+        await expect(dialog).toBeFocused();
+
+        // Act
+        await dialog.getByRole('button', { name: /^Merge 2/ }).click();
+        const undo = dialog.getByRole('button', { name: /^Undo/ });
+        await expect(undo).toBeFocused();
+        await page.keyboard.press('Enter');
+
+        // Assert
+        await expect(dialog.getByRole('button', { name: /^Merge 2/ })).toBeVisible();
+        await expect(page.getByRole('button', { includeHidden: true, name: /^Duplicates\s*1$/ })).toBeAttached();
+        expect(requests).toEqual(['merge', 'separate', 'not-duplicates']);
+    });
+}
+
+test('a decision made in a dialog can be undone from its message, and the dialog stays open', async ({ e2eApi, e2eScenario, page }) => {
+    // Arrange
+    const stackId = await submitDuplicates(e2eApi, e2eScenario);
+    await openStackDetail(page, `/stack/${stackId}`, e2eScenario.projectId);
+    await page.getByRole('button', { name: 'Possible duplicate' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Why These Events Are Together' });
+
+    // Act
+    await dialog.getByRole('button', { name: /^Different from/ }).click();
+    await page.getByRole('button', { exact: true, includeHidden: true, name: 'Undo' }).click();
+
+    // Assert
+    await expect(page.getByText('These stacks can be suggested as duplicates again.')).toBeVisible();
+    await expect(dialog.getByRole('button', { name: /^Merge with/ })).toBeVisible();
+});
+
+for (const [device, viewport] of Object.entries(viewports)) {
     test(`a suggested duplicate that loads late does not move the page on a ${device}`, async ({ e2eApi, e2eScenario, page }) => {
         // Arrange
         const stackId = await submitDuplicates(e2eApi, e2eScenario);

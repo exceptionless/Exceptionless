@@ -200,13 +200,14 @@
         class="bg-background relative overflow-hidden ring-[color-mix(in_oklab,var(--chart-1)_42%,transparent)] before:absolute before:inset-x-0 before:top-0 before:h-1 before:bg-[linear-gradient(90deg,var(--chart-1),var(--chart-2))] before:content-['']"
     >
         <Card.Header>
-            <Card.Title class="flex flex-row items-center justify-between text-lg font-semibold">
-                <div class="mb-2 flex w-0 min-w-0 flex-1 flex-col lg:mb-0">
+            <!-- On a phone the title gets its own line, because the buttons leave no room for it. -->
+            <Card.Title class="flex flex-row items-center justify-between text-lg font-semibold max-sm:flex-wrap">
+                <div class="mb-2 flex w-0 min-w-0 flex-1 flex-col max-sm:min-w-full max-sm:flex-none lg:mb-0">
                     <div class="flex min-w-0 items-center">
                         <span class="block max-w-full min-w-0 truncate" title={stack.title}>{stack.title}</span>
                     </div>
                 </div>
-                <div class="ml-2 flex shrink-0 items-center gap-2">
+                <div class="ml-2 flex shrink-0 items-center gap-2 max-sm:ml-auto">
                     <StackLogLevel {stack} />
                     <AssistantFixButton {prepareContext} resource={assistantResource} />
                     <ButtonGroup.Root data-tour="stack-status">
@@ -437,14 +438,14 @@
     <!-- As tall as the card above, so what comes after it stays where it is when the stack loads. -->
     <Card.Root class="bg-background">
         <Card.Header>
-            <Card.Title class="flex flex-row items-center justify-between text-lg font-semibold">
-                <span class="mb-2 flex flex-col lg:mb-0">
+            <Card.Title class="flex flex-row items-center justify-between text-lg font-semibold max-sm:flex-wrap">
+                <span class="mb-2 flex flex-col max-sm:w-full lg:mb-0">
                     <div class="flex h-7 items-center gap-2">
                         <Skeleton class="h-6 w-8" />
                         <Skeleton class="h-6 w-48" />
                     </div>
                 </span>
-                <div class="flex items-center space-x-2">
+                <div class="flex items-center space-x-2 max-sm:ml-auto">
                     <Skeleton class="h-8 w-36" />
                     <Skeleton class="h-8 w-8" />
                 </div>

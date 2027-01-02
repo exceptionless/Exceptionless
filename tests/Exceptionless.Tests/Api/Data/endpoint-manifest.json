@@ -2723,6 +2723,20 @@
     "authenticationSchemes": []
   },
   {
+    "method": "DELETE",
+    "route": "/api/v2/stacks/{id:objectid}/not-duplicates/{stackIds:objectids}",
+    "displayName": "HTTP: DELETE api/v2/stacks/{id:objectid}/not-duplicates/{stackIds:objectids}",
+    "tags": [
+      "Stack"
+    ],
+    "allowAnonymous": false,
+    "authorizationPolicies": [
+      "StacksWritePolicy"
+    ],
+    "authorizationRoles": [],
+    "authenticationSchemes": []
+  },
+  {
     "method": "POST",
     "route": "/api/v2/stacks/{id:objectid}/promote",
     "displayName": "HTTP: POST api/v2/stacks/{id:objectid}/promote",
