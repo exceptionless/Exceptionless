@@ -12,6 +12,7 @@ sources:
   - src/Exceptionless.Web/Assistant/AssistantConfirmation.cs
   - src/Exceptionless.Web/Assistant/AssistantConversationSharingService.cs
   - src/Exceptionless.Web/Assistant/AssistantUsageService.cs
+  - src/Exceptionless.Web/Assistant/AssistantDuplicateService.cs
   - src/Exceptionless.Core/Configuration/AssistantOptions.cs
   - src/Exceptionless.Web/appsettings.yml
   - src/Exceptionless.Web/ClientApp/src/lib/features/assistant/conversation-history.ts
@@ -75,6 +76,12 @@ To answer, Exceptionless sends an AI model:
 - The results of the tools Exie calls for this answer and recent results from earlier in the chat, at most 48,000
   characters. One event's details are cut to about 16 KB.
 
+When a project turned on [**Let Exie look for duplicates**](/docs/managing-stacks/#let-exie-look-for-duplicates),
+Exceptionless also sends, about once a day, a comparison of up to 50 of its error stacks. For each one it sends the
+title, the number of events, the first and last dates, and the error types, messages, and first stack frames of its
+latest event, at most 1,200 characters. It doesn't send user details, request data, or custom data, but an error message
+can hold anything your app puts in it. This is off unless someone turns it on.
+
 On the hosted service, Exie sends these requests to [OpenRouter](https://openrouter.ai/), which passes them to the model
 Exceptionless has selected for Exie. On a self-hosted instance, the administrator chooses the provider and model. See
 [AI features](/docs/self-hosting/ai/).
@@ -124,6 +131,9 @@ How Exie limits this:
 - It has no way to run code, browse the web, send messages, or reach other organizations. Its write tools change stacks,
   stacking rules, and saved views. Saved-view deletion is permanent, so review the views named in a confirmation before
   approving it.
+
+The comparison of stacks that a project can turn on has no tools. Its answer can only name stacks it was given, and
+everything it finds is a suggestion that a person decides on.
 
 How to limit it with the MCP server:
 

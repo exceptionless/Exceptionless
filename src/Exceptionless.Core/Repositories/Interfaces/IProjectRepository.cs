@@ -38,4 +38,7 @@ public interface IProjectRepository : IRepositoryOwnedByOrganization<Project>
     /// so that change shouldn't push out ones that are needed.
     /// </param>
     Task<bool> SetStackingSettingsAsync(Project project, string? rules, IReadOnlyCollection<string>? disabledRules = null, bool rememberPrevious = true);
+
+    /// <summary>Turns Exie's duplicate suggestions on or off.</summary>
+    Task<bool> SetAssistantDuplicatesEnabledAsync(Project project, bool enabled);
 }

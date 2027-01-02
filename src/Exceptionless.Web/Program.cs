@@ -191,6 +191,7 @@ public partial class Program
             builder.Services.AddScoped<AssistantConversationService>();
             builder.Services.AddSingleton<AssistantModelSettingsService>();
             builder.Services.AddScoped<AssistantUsageService>();
+            builder.Services.AddScoped<AssistantDuplicateService>();
             builder.Services.AddScoped<ExceptionlessMcpTools>();
             builder.Services.AddScoped<AssistantService>();
             builder.Services.AddScoped<McpContextService>();

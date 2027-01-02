@@ -10,6 +10,7 @@ sources:
   - src/Exceptionless.Web/Assistant/AssistantService.cs
   - src/Exceptionless.Web/Assistant/AssistantAccessService.cs
   - src/Exceptionless.Web/Assistant/AssistantUsageService.cs
+  - src/Exceptionless.Web/Assistant/AssistantDuplicateService.cs
   - src/Exceptionless.Web/Assistant/AssistantConversationService.cs
   - src/Exceptionless.Web/Assistant/AssistantConfirmation.cs
   - src/Exceptionless.Web/Mcp/ExceptionlessMcpTools.SavedViews.cs
@@ -56,7 +57,8 @@ verifying their email. On the Free or Small plan, opening Exie shows **Upgrade P
   to find your most recent error and explain what went wrong and how to fix it. It's available once your first event
   arrives.
 - **Look Further** under **Duplicates** on the **Stacks** list asks Exie for stacks that are the same problem but don't
-  look alike. It shows you the evidence, and merges only what you agree to.
+  look alike. It shows you the evidence, and merges only what you agree to. Exie can also
+  [look on its own](/docs/managing-stacks/#let-exie-look-for-duplicates) about once a day.
 
 See [Navigating the app](/docs/navigation/) for the other shortcuts and the **Meet Exie** guided tour.
 

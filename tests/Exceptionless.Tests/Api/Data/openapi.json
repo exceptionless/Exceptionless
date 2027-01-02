@@ -15050,7 +15050,8 @@
         "required": [
           "disabled_rules",
           "rule_sets",
-          "platforms"
+          "platforms",
+          "assistant_duplicates_enabled"
         ],
         "type": "object",
         "properties": {
@@ -15081,6 +15082,10 @@
               "type": "string"
             },
             "description": "The platforms of the project\u0027s recent errors, most common first. Empty when it has none."
+          },
+          "assistant_duplicates_enabled": {
+            "type": "boolean",
+            "description": "If true, Exie compares the project\u0027s error stacks about once a day and suggests duplicates that the rules miss."
           }
         }
       },
@@ -16046,6 +16051,13 @@
               "type": "string"
             },
             "description": "The built-in rule sets and rules to turn off, by id. Omit to keep the current\nlist; send an empty list to turn every built-in rule on."
+          },
+          "assistant_duplicates_enabled": {
+            "type": [
+              "null",
+              "boolean"
+            ],
+            "description": "Turns Exie\u0027s duplicate suggestions on or off. Omit to keep the current setting. Turning them on needs a plan with Exie."
           }
         }
       },

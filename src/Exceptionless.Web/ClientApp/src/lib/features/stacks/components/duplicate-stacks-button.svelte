@@ -37,7 +37,7 @@
     }
 
     const groups = $derived((duplicatesQuery.data ?? []).filter((group) => projectIds.length === 0 || projectIds.includes(group.project_id)));
-    // The server returns at most 50 groups.
+    // The server returns at most 50 groups, plus what Exie found.
     const count = $derived(duplicatesQuery.isPending ? '…' : groups.length >= 50 ? '50+' : groups.length);
 </script>
 

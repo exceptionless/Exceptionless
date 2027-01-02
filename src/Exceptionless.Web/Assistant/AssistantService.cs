@@ -71,7 +71,6 @@ public sealed partial class AssistantService(
         AssistantTurnDiagnostics? diagnostics,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
-        var options = appOptions.AssistantOptions;
         string model = (await assistantModelSettingsService.GetAsync()).Model;
         if (diagnostics is not null)
             diagnostics.Model = model;
@@ -161,7 +160,7 @@ public sealed partial class AssistantService(
             string? providerFailureCode = null;
             try
             {
-                using var response = await SendRequestAsync(messages, options, model, allowTools, request, providerDiagnostics, cancellationToken);
+                using var response = await SendRequestAsync(messages, model, allowTools, request, providerDiagnostics, cancellationToken);
                 providerRequest.MarkAccepted();
                 await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
                 using var reader = new StreamReader(stream);
@@ -509,13 +508,18 @@ public sealed partial class AssistantService(
         }
     }
 
-    private async Task<HttpResponseMessage> SendRequestAsync(List<object> messages, AssistantOptions options, string model, bool allowTools, AssistantChatRequest chatRequest, AssistantProviderDiagnostics? diagnostics, CancellationToken cancellationToken)
+    internal static HttpRequestMessage CreateProviderRequest(AppOptions appOptions, IReadOnlyDictionary<string, object?> payload)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, appOptions.AssistantOptions.Endpoint) { Content = JsonContent.Create(payload) };
+        request.Headers.Authorization = new("Bearer", appOptions.AssistantOptions.ApiKey);
+        request.Headers.TryAddWithoutValidation("HTTP-Referer", appOptions.BaseURL);
+        request.Headers.TryAddWithoutValidation("X-OpenRouter-Title", "Exceptionless");
+        return request;
+    }
+
+    private async Task<HttpResponseMessage> SendRequestAsync(List<object> messages, string model, bool allowTools, AssistantChatRequest chatRequest, AssistantProviderDiagnostics? diagnostics, CancellationToken cancellationToken)
     {
         var client = httpClientFactory.CreateClient(nameof(AssistantService));
-        using var providerRequest = new HttpRequestMessage(HttpMethod.Post, options.Endpoint);
-        providerRequest.Headers.Authorization = new("Bearer", options.ApiKey);
-        providerRequest.Headers.TryAddWithoutValidation("HTTP-Referer", appOptions.BaseURL);
-        providerRequest.Headers.TryAddWithoutValidation("X-OpenRouter-Title", "Exceptionless");
         var payload = new Dictionary<string, object?>
         {
             ["model"] = model,
@@ -529,8 +533,7 @@ public sealed partial class AssistantService(
         if (!allowTools)
             payload["tool_choice"] = "none";
 
-        providerRequest.Content = JsonContent.Create(payload);
-
+        using var providerRequest = CreateProviderRequest(appOptions, payload);
         var response = await client.SendAsync(providerRequest, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
         diagnostics?.ObserveResponse(response);
         if (response.IsSuccessStatusCode)

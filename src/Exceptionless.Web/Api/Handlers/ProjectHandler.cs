@@ -14,6 +14,7 @@ using Exceptionless.Core.Utility;
 using Exceptionless.Web.Api.Infrastructure;
 using Exceptionless.Web.Api.Messages;
 using Exceptionless.Web.Api.Results;
+using Exceptionless.Web.Assistant;
 using Exceptionless.Web.Extensions;
 using Exceptionless.Web.Mapping;
 using Exceptionless.Web.Models;
@@ -48,6 +49,8 @@ public class ProjectHandler(
     DiscardedEnvironmentService discardedEnvironmentService,
     StackingPreviewService stackingPreviewService,
     StackingEngine stackingEngine,
+    AssistantAccessService assistantAccessService,
+    AssistantDuplicateService assistantDuplicateService,
     TimeProvider timeProvider,
     LinkGenerator linkGenerator,
     ILoggerFactory loggerFactory)
@@ -604,8 +607,8 @@ public class ProjectHandler(
     public async Task<Result<ProjectStackingSettings>> Handle(ChangeProjectStackingSettings message)
     {
         var settings = message.Settings;
-        if (settings.Rules is null && settings.DisabledRules is null)
-            return Result.Invalid(ValidationError.Create("rules", "Send stacking rules, disabled rules, or both."));
+        if (settings.Rules is null && settings.DisabledRules is null && settings.AssistantDuplicatesEnabled is null)
+            return Result.Invalid(ValidationError.Create("rules", "Send at least one stacking setting to change."));
 
         var ruleErrors = ValidateRules(settings.Rules, settings.DisabledRules);
         if (ruleErrors.Count > 0)
@@ -615,7 +618,21 @@ public class ProjectHandler(
         if (project is null)
             return Result.NotFound("Project not found.");
 
+        bool turnOnAssistantDuplicates = settings.AssistantDuplicatesEnabled is true && !project.AssistantDuplicatesEnabled;
+        if (turnOnAssistantDuplicates)
+        {
+            var access = await assistantAccessService.GetAccessAsync(message.Context.Request, project.OrganizationId);
+            if (!access.HasAccess)
+                return Result.Invalid(ValidationError.Create(ApiValidationErrorIdentifiers.PlanLimit, access.Message ?? "Exie isn't available."));
+        }
+
         await repository.SetStackingSettingsAsync(project, settings.Rules, settings.DisabledRules);
+        if (settings.AssistantDuplicatesEnabled is { } assistantDuplicatesEnabled)
+            await repository.SetAssistantDuplicatesEnabledAsync(project, assistantDuplicatesEnabled);
+
+        if (turnOnAssistantDuplicates)
+            await assistantDuplicateService.StartAsync(message.Context.Request, project.OrganizationId, project.Id, wasTurnedOn: true);
+
         return await MapStackingSettingsAsync(project);
     }
 
@@ -665,7 +682,8 @@ public class ProjectHandler(
             Rules = project.StackingRules,
             DisabledRules = project.DisabledStackingRules?.Select(stackingEngine.ResolveBuiltInRuleId).OfType<string>().Distinct(StringComparer.Ordinal).ToList() ?? [],
             RuleSets = GetRuleSetInfos(),
-            Platforms = await stackingPreviewService.GetRecentPlatformsAsync(project)
+            Platforms = await stackingPreviewService.GetRecentPlatformsAsync(project),
+            AssistantDuplicatesEnabled = project.AssistantDuplicatesEnabled
         };
     }
 

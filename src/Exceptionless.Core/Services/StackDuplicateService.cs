@@ -16,6 +16,9 @@ public sealed record StackDuplicate(Stack Stack, double Score, IReadOnlyList<str
 /// <param name="Duplicates">The others, most certain first.</param>
 public sealed record StackDuplicateGroup(Stack Stack, IReadOnlyList<StackDuplicate> Duplicates);
 
+/// <summary>Two stacks that Exie thinks are one problem.</summary>
+public sealed record AssistantDuplicate(string StackId, string OtherStackId, string Reason);
+
 /// <summary>
 /// Suggests stacks to merge. People decide: a suggestion is a guess, so nothing is merged without someone saying so.
 /// Callers have already verified that the actor may access the stack or organization.
@@ -28,19 +31,25 @@ public sealed class StackDuplicateService
     public const int MaximumDuplicates = 10;
     public const int MaximumGroups = 50;
 
+    /// <summary>How many pairs that Exie found are kept for a project.</summary>
+    internal const int MaximumAssistantDuplicates = 50;
+
     /// <summary>Stacks that haven't had an event for this long aren't suggested.</summary>
     private static readonly TimeSpan _recent = TimeSpan.FromDays(30);
     private static readonly TimeSpan _groupsExpiration = TimeSpan.FromMinutes(5);
+    private static readonly TimeSpan _assistantExpiration = TimeSpan.FromDays(30);
     private static readonly IReadOnlyCollection<string> _types = [Stack.KnownTypes.Error, Stack.KnownTypes.Log];
     private static readonly IReadOnlyCollection<StackStatus> _activeStatuses = [StackStatus.Open, StackStatus.Regressed];
 
     private readonly IStackRepository _stackRepository;
+    private readonly IProjectRepository _projectRepository;
     private readonly ICacheClient _cache;
     private readonly TimeProvider _timeProvider;
 
-    public StackDuplicateService(IStackRepository stackRepository, ICacheClient cache, TimeProvider timeProvider)
+    public StackDuplicateService(IStackRepository stackRepository, IProjectRepository projectRepository, ICacheClient cache, TimeProvider timeProvider)
     {
         _stackRepository = stackRepository;
+        _projectRepository = projectRepository;
         _cache = cache;
         _timeProvider = timeProvider;
     }
@@ -55,18 +64,26 @@ public sealed class StackDuplicateService
         var sinceUtc = stack.LastOccurrence.Subtract(_recent);
         var stacks = await _stackRepository.GetForComparisonAsync(stack.OrganizationId, stack.ProjectId, [stack.Type], sinceUtc, MaximumComparedStacks, stack.LastOccurrence.Add(_recent));
         var similarity = new StackSimilarity(stack);
-        return GetDuplicates(similarity, stacks.Select(s => new StackSimilarity(s))).Take(MaximumDuplicates).ToList();
+        var duplicates = GetDuplicates(similarity, stacks.Select(s => new StackSimilarity(s))).Take(MaximumDuplicates).ToList();
+        var found = (await GetAssistantDuplicatesAsync(stack.OrganizationId)).GetValueOrDefault(stack.ProjectId)?
+            .Where(d => IsPairOf(d, stack)).ToDictionary(d => GetOtherId(d, stack), d => d.Reason, StringComparer.Ordinal);
+        if (found is not { Count: > 0 })
+            return duplicates;
+
+        var others = await _stackRepository.GetByIdsAsync(new Ids(found.Keys.Except(duplicates.Select(d => d.Stack.Id), StringComparer.Ordinal)), o => o.Cache());
+        return duplicates.Concat(others.Where(o => !o.IsNotDuplicateOf(stack)).Select(o => new StackDuplicate(o, 0, [found[o.Id]]))).ToList();
     }
 
     /// <summary>Groups of open stacks that look like one problem, with the most events first.</summary>
     public async Task<IReadOnlyList<StackDuplicateGroup>> GetGroupsAsync(string organizationId, string? projectId = null)
     {
         var groups = await GetGroupsFromCacheAsync(organizationId, projectId);
-        if (groups.Count == 0)
+        var found = (await GetAssistantDuplicatesAsync(organizationId)).Where(p => projectId is null || String.Equals(p.Key, projectId, StringComparison.Ordinal)).SelectMany(p => p.Value).ToList();
+        if (groups.Count == 0 && found.Count == 0)
             return [];
 
         // Someone may have merged, fixed or ignored some of them since.
-        var ids = groups.SelectMany(g => g.Duplicates.Select(d => d.StackId).Append(g.StackId)).Distinct(StringComparer.Ordinal).ToList();
+        var ids = groups.SelectMany(g => g.Duplicates.Select(d => d.StackId).Append(g.StackId)).Concat(found.SelectMany(d => new[] { d.StackId, d.OtherStackId })).Distinct(StringComparer.Ordinal).ToList();
         var stacks = (await _stackRepository.GetByIdsAsync(new Ids(ids), o => o.Cache())).Where(s => IsActive(s)).ToDictionary(s => s.Id, StringComparer.Ordinal);
 
         var results = new List<StackDuplicateGroup>(groups.Count);
@@ -84,8 +101,80 @@ public sealed class StackDuplicateService
                 results.Add(new StackDuplicateGroup(stack, duplicates));
         }
 
+        AddAssistantDuplicates(results, found, stacks);
         return results;
     }
+
+    /// <summary>A stack that's already in a group isn't added to another one. What Exie found for it shows once that group is decided.</summary>
+    private static void AddAssistantDuplicates(List<StackDuplicateGroup> groups, IReadOnlyCollection<AssistantDuplicate> found, IReadOnlyDictionary<string, Stack> stacks)
+    {
+        var grouped = groups.SelectMany(g => g.Duplicates.Select(d => d.Stack).Append(g.Stack)).Select(s => s.Id).ToHashSet(StringComparer.Ordinal);
+        foreach (var pair in found)
+        {
+            if (!stacks.TryGetValue(pair.StackId, out var stack) || !stacks.TryGetValue(pair.OtherStackId, out var other) || stack.IsNotDuplicateOf(other))
+                continue;
+
+            if (other.TotalOccurrences > stack.TotalOccurrences)
+                (stack, other) = (other, stack);
+
+            int index = groups.FindIndex(g => String.Equals(g.Stack.Id, stack.Id, StringComparison.Ordinal));
+            if (grouped.Contains(other.Id) || index < 0 && grouped.Contains(stack.Id))
+                continue;
+
+            // A group is merged at once. Groups of the rules can fill the list, so they don't push out what Exie found.
+            if (index < 0 ? groups.Count >= MaximumGroups + MaximumAssistantDuplicates : groups[index].Duplicates.Count >= StackMergeService.MaximumSources)
+                continue;
+
+            var duplicate = new StackDuplicate(other, 0, [pair.Reason]);
+            if (index < 0)
+                groups.Add(new StackDuplicateGroup(stack, [duplicate]));
+            else
+                groups[index] = groups[index] with { Duplicates = [.. groups[index].Duplicates, duplicate] };
+
+            grouped.Add(stack.Id);
+            grouped.Add(other.Id);
+        }
+    }
+
+    /// <summary>The open error stacks that the rules found no duplicate for, with the most events first.</summary>
+    public async Task<IReadOnlyList<Stack>> GetErrorStacksWithoutDuplicateAsync(string organizationId, string projectId)
+    {
+        var sinceUtc = _timeProvider.GetUtcNow().UtcDateTime.Subtract(_recent);
+        var stacks = await _stackRepository.GetForComparisonAsync(organizationId, projectId, [Stack.KnownTypes.Error], sinceUtc, MaximumComparedStacks, statuses: _activeStatuses);
+        var duplicateIds = FindGroups(stacks).SelectMany(g => g.Duplicates).Select(d => d.Stack.Id).ToHashSet(StringComparer.Ordinal);
+        return stacks.Where(s => !duplicateIds.Contains(s.Id)).OrderByDescending(s => s.TotalOccurrences).ToList();
+    }
+
+    /// <summary>What Exie found, by project. Projects that turned this off since are left out, and come back when it's on again.</summary>
+    public async Task<IReadOnlyDictionary<string, IReadOnlyList<AssistantDuplicate>>> GetAssistantDuplicatesAsync(string organizationId)
+    {
+        var found = await GetAllAssistantDuplicatesAsync(organizationId);
+        if (found.Count == 0)
+            return found;
+
+        var projects = await _projectRepository.GetByIdsAsync(new Ids(found.Keys), o => o.Cache());
+        return projects.Where(p => p.AssistantDuplicatesEnabled).ToDictionary(p => p.Id, p => found[p.Id], StringComparer.Ordinal);
+    }
+
+    /// <summary>Adds what Exie found. The caller holds a lock for the organization, because its projects are saved together.</summary>
+    public async Task AddAssistantDuplicatesAsync(string organizationId, string projectId, IReadOnlyCollection<AssistantDuplicate> duplicates)
+    {
+        var projects = await GetAllAssistantDuplicatesAsync(organizationId);
+        projects[projectId] = duplicates.Concat(projects.GetValueOrDefault(projectId) ?? []).DistinctBy(GetPair).Take(MaximumAssistantDuplicates).ToList();
+        await _cache.SetAsync(GetAssistantCacheKey(organizationId), projects, _assistantExpiration);
+    }
+
+    private Task<Dictionary<string, IReadOnlyList<AssistantDuplicate>>> GetAllAssistantDuplicatesAsync(string organizationId)
+        => _cache.GetAsync<Dictionary<string, IReadOnlyList<AssistantDuplicate>>>(GetAssistantCacheKey(organizationId), []);
+
+    private static (string, string) GetPair(AssistantDuplicate duplicate)
+        => String.CompareOrdinal(duplicate.StackId, duplicate.OtherStackId) < 0 ? (duplicate.StackId, duplicate.OtherStackId) : (duplicate.OtherStackId, duplicate.StackId);
+
+    private static bool IsPairOf(AssistantDuplicate pair, Stack stack)
+        => String.Equals(pair.StackId, stack.Id, StringComparison.Ordinal) || String.Equals(pair.OtherStackId, stack.Id, StringComparison.Ordinal);
+
+    private static string GetOtherId(AssistantDuplicate pair, Stack stack)
+        => String.Equals(pair.StackId, stack.Id, StringComparison.Ordinal) ? pair.OtherStackId : pair.StackId;
 
     /// <summary>Call this when stacks can be suggested again. The cached groups leave them out, and only ever lose stacks.</summary>
     public Task ResetGroupsAsync(string organizationId, string projectId)
@@ -151,6 +240,8 @@ public sealed class StackDuplicateService
     private static bool CanHaveDuplicates(Stack stack) => _types.Contains(stack.Type, StringComparer.Ordinal);
 
     private static bool IsActive(Stack stack) => _activeStatuses.Contains(stack.Status);
+
+    internal static string GetAssistantCacheKey(string organizationId) => $"Organization:{organizationId}:assistant-duplicate-stacks";
 
     internal static string GetGroupsCacheKey(string organizationId, string? projectId)
         => projectId is null ? $"Organization:{organizationId}:duplicate-stacks" : $"Organization:{organizationId}:Project:{projectId}:duplicate-stacks";
