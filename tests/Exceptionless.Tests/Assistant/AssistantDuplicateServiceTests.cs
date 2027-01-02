@@ -211,17 +211,39 @@ public sealed class AssistantDuplicateServiceTests : IntegrationTestsBase
     }
 
     [Fact]
+    public void Describe_NestedErrorsWithManyFrames_KeepsTheFilesAndTheCause()
+    {
+        // Arrange
+        var frames = Enumerable.Range(1, 40).Select(index => new StackFrame { Name = "parse", FileName = $"/app/acme/reports/part{index}.py" }).ToList();
+        var error = new Error
+        {
+            Type = "ReportError",
+            Message = "The report failed",
+            StackTrace = [frames[0], frames[0], .. frames],
+            Inner = new InnerError { Type = "Wrapper1", StackTrace = [.. frames], Inner = new InnerError { Type = "Wrapper2", StackTrace = [.. frames], Inner = new InnerError { Type = "KeyError", Message = "'total'", StackTrace = [frames[7]] } } }
+        };
+
+        // Act
+        string description = AssistantDuplicateService.Describe(error);
+
+        // Assert
+        Assert.StartsWith("ReportError: The report failed\n at parse (reports/part1.py)\n at parse (reports/part2.py)\n", description);
+        Assert.EndsWith("KeyError: 'total'\n at parse (reports/part8.py)", description);
+        Assert.InRange(description.Length, 1, 1_250);
+    }
+
+    [Fact]
     public void ParseReply_MorePairsThanAskedFor_KeepsTheSurest()
     {
         // Arrange
-        var stacks = Enumerable.Range(1, 12).Select(index => new Stack { Id = $"stack{index}" }).ToList();
-        string reply = Answer([.. Enumerable.Range(2, 11).Select(index => ("S1", $"S{index}", "The same host is down."))]);
+        var stacks = Enumerable.Range(1, 30).Select(index => new Stack { Id = $"stack{index}" }).ToList();
+        string reply = Answer([.. Enumerable.Range(2, 29).Select(index => ("S1", $"S{index}", "The same host is down."))]);
 
         // Act
         var duplicates = AssistantDuplicateService.ParseReply(reply, stacks);
 
         // Assert
-        Assert.Equal(Enumerable.Range(2, 10).Select(index => $"stack{index}"), duplicates.Select(d => d.OtherStackId));
+        Assert.Equal(Enumerable.Range(2, 25).Select(index => $"stack{index}"), duplicates.Select(d => d.OtherStackId));
     }
 
     [Fact]

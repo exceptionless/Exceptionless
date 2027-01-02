@@ -78,9 +78,9 @@ To answer, Exceptionless sends an AI model:
 
 When a project turned on [**Let Exie look for duplicates**](/docs/managing-stacks/#let-exie-look-for-duplicates),
 Exceptionless also sends, about once a day, a comparison of up to 50 of its error stacks. For each one it sends the
-title, the number of events, the first and last dates, and the error types, messages, and first stack frames of its
-latest event, at most 1,200 characters. It doesn't send user details, request data, or custom data, but an error message
-can hold anything your app puts in it. This is off unless someone turns it on.
+title, what it's grouped by, the number of events, the first and last dates, and about 1,200 characters of its latest
+error: the types, messages, and first stack frames with their file names. It doesn't send user details, request data, or
+custom data, but an error message can hold anything your app puts in it. This is off unless someone turns it on.
 
 On the hosted service, Exie sends these requests to [OpenRouter](https://openrouter.ai/), which passes them to the model
 Exceptionless has selected for Exie. On a self-hosted instance, the administrator chooses the provider and model. See
