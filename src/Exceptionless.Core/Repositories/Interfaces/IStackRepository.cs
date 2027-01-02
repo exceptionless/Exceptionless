@@ -9,9 +9,7 @@ public interface IStackRepository : IRepositoryOwnedByOrganizationAndProject<Sta
     /// <summary>The stack whose own signature or one of whose <see cref="Stack.SignatureAliases"/> is the hash.</summary>
     Task<Stack?> GetStackBySignatureHashAsync(string projectId, string signatureHash);
 
-    /// <summary>
-    /// Which of the signature hashes have a stack, in one search. A stack started in the last second may be missing.
-    /// </summary>
+    /// <summary>Which of the signature hashes have a stack, in one search.</summary>
     Task<IReadOnlySet<string>> GetExistingSignatureHashesAsync(string projectId, IReadOnlyCollection<string> signatureHashes);
     Task<FindResults<Stack>> GetIdsByQueryAsync(RepositoryQueryDescriptor<Stack> query, CommandOptionsDescriptor<Stack>? options = null);
     Task<FindResults<Stack>> GetExpiredSnoozedStatuses(DateTime utcNow, CommandOptionsDescriptor<Stack>? options = null);

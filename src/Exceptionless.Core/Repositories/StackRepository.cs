@@ -272,6 +272,13 @@ if (ctx._source.{field} == true) {{
             .Include(s => s.Id, s => s.SignatureHash, s => s.SignatureAliases), o => o.PageLimit(signatureHashes.Count));
 
         var hashes = results.Documents.SelectMany(s => s.GetSignatures()).ToHashSet(StringComparer.Ordinal);
+
+        // A search cannot find a new stack yet, but it can be read by id, as in GetStackBySignatureHashAsync.
+        var newStackIds = await Cache.GetAllAsync<string>(signatureHashes.Where(h => !hashes.Contains(h)).Select(h => GetNewStackIdCacheKey(projectId, h)));
+        string[] stackIds = newStackIds.Values.Where(v => v.HasValue).Select(v => v.Value).Distinct(StringComparer.Ordinal).ToArray();
+        if (stackIds.Length > 0)
+            hashes.UnionWith((await GetByIdsAsync(stackIds, o => o.Cache())).SelectMany(s => s.GetSignatures()));
+
         hashes.IntersectWith(signatureHashes);
         return hashes;
     }

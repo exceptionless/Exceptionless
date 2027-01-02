@@ -181,15 +181,18 @@ public sealed partial class EventPipelineTests
         Assert.Equal(["Type", "Source"], sourceStack?.SignatureInfo.Keys);
     }
 
-    [Fact]
-    public async Task RunAsync_LogSourceWithTooManyMessageStacks_KeepsUsingTheMessageStacksItHas()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task RunAsync_LogSourceWithTooManyMessageStacks_KeepsUsingTheMessageStacksItHas(bool isSearchable)
     {
         // Arrange
         var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
         var project = _projectData.GenerateSampleProject();
         var first = CreateLog("Acme.Search", "Info", "Search for apples");
         await _pipeline.RunAsync(first, organization, project);
-        await RefreshDataAsync();
+        if (isSearchable)
+            await RefreshDataAsync();
         var cache = GetService<ICacheClient>();
         await cache.SetAsync(AssignToStackAction.GetLogMessageStacksKey(project, first.Source), (long)AssignToStackAction.MaximumLogMessageStacks);
         var again = CreateLog("Acme.Search", "Info", "Search for apples");
