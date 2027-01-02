@@ -11,6 +11,9 @@ vi.mock('../../api.svelte', () => ({
     postSeparateStack: () => ({ isPending: false, mutateAsync: mocks.separate })
 }));
 
+import { findDuplicatesPrompt } from '#features/assistant/assistant-starters.ts';
+import { ASSISTANT_CONTROLS_CONTEXT_KEY } from '#features/assistant/controls.svelte.ts';
+
 import type { DuplicateStackGroup } from '../../models';
 
 import DuplicateStacksDialog from './duplicate-stacks-dialog.svelte';
@@ -64,6 +67,23 @@ describe('DuplicateStacksDialog', () => {
                 stack_ids: ['507f1f77bcf86cd799439011']
             })
         );
+    });
+
+    it('closes and asks Exie for duplicates that do not look alike', async () => {
+        // Arrange
+        const ask = vi.fn();
+        render(DuplicateStacksDialog, {
+            context: new Map([[ASSISTANT_CONTROLS_CONTEXT_KEY, { ask, enabled: () => true }]]),
+            props: { groups: [createGroup(['Checkout failed', 'Payment timed out'])], open: true }
+        });
+
+        // Act
+        await fireEvent.click(screen.getByRole('button', { name: 'Look Further' }));
+
+        // Assert
+        expect(ask).toHaveBeenCalledExactlyOnceWith(findDuplicatesPrompt);
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+        expect(mocks.merge).not.toHaveBeenCalled();
     });
 
     it('merges without a rule for new messages when that is unchecked', async () => {

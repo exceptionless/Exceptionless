@@ -166,6 +166,8 @@ merge them:
 - **From the list.** **Duplicates** above the **Stacks** list shows how many groups of likely duplicates there are.
   Select it to review them and merge a group at a time. It's only there when something was found.
 - **By hand.** Select the stacks in the list, then **Actions** > **Merge**, and choose the one to keep.
+- **With Exie.** **Look Further** under **Duplicates**, or **Is it a duplicate?** in a new chat on a stack, asks
+  [Exie](/docs/ai/exie/) to compare stacks that don't look alike. It shows its evidence before it merges anything.
 
 All their events, and new ones like them, go to the stack you keep. It keeps its status. Links to the other stacks open
 the one you kept. Only stacks of the same project and type can be merged, up to 50 at a time.

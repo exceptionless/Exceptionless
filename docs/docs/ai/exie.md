@@ -55,13 +55,15 @@ verifying their email. On the Free or Small plan, opening Exie shows **Upgrade P
 - **Ask Exie about your first error** on **Exie's checklist**, the getting-started list in a new organization, asks Exie
   to find your most recent error and explain what went wrong and how to fix it. It's available once your first event
   arrives.
+- **Look Further** under **Duplicates** on the **Stacks** list asks Exie for stacks that are the same problem but don't
+  look alike. It shows you the evidence, and merges only what you agree to.
 
 See [Navigating the app](/docs/navigation/) for the other shortcuts and the **Meet Exie** guided tour.
 
 ## Ask a question
 
 Type in the message box and press <kbd>Enter</kbd> to send. <kbd>Shift</kbd>+<kbd>Enter</kbd> adds a new line. An empty
-chat shows three suggested questions that fit the page you're on, such as **Explain this error** on an event or **Top
+chat shows a few suggested questions that fit the page you're on, such as **Explain this error** on an event or **Top
 errors in this project** on a project.
 
 Exie uses the page you're on as context:

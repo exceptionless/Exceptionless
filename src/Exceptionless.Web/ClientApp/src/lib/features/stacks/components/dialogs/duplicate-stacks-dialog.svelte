@@ -1,8 +1,11 @@
 <script lang="ts">
+    import ExieIcon from '#comp/icons/ExieIcon.svelte';
     import { Muted } from '#comp/typography/index.ts';
     import { Badge } from '#comp/ui/badge/index.ts';
     import { Button } from '#comp/ui/button/index.ts';
     import * as Dialog from '#comp/ui/dialog/index.ts';
+    import { findDuplicatesPrompt } from '#features/assistant/assistant-starters.ts';
+    import { tryUseAssistantControls } from '#features/assistant/controls.svelte.ts';
 
     import type { DuplicateStackGroup } from '../../models';
 
@@ -19,10 +22,16 @@
     }
 
     let { groups, open = $bindable(), showProject = false }: Props = $props();
+    const assistant = tryUseAssistantControls();
     const mergeActions = new StackMergeActions();
 
     // Groups whose future messages shouldn't be grouped by their pattern.
     let withoutPattern = $state<Record<string, boolean>>({});
+
+    function askExie(): void {
+        open = false;
+        assistant?.ask(findDuplicatesPrompt);
+    }
 </script>
 
 <Dialog.Root bind:open>
@@ -80,5 +89,15 @@
                 <li class="text-muted-foreground py-6 text-center text-sm">No duplicates left.</li>
             {/each}
         </ul>
+
+        {#if assistant?.enabled()}
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <Muted class="text-xs">Exie can also compare stacks that don't look alike.</Muted>
+                <Button data-assistant-trigger onclick={askExie} size="sm" variant="outline">
+                    <ExieIcon aria-hidden="true" class="text-primary" />
+                    Look Further
+                </Button>
+            </div>
+        {/if}
     </Dialog.Content>
 </Dialog.Root>
