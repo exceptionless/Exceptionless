@@ -181,8 +181,8 @@ stack under **Merged Into This Stack**. It comes back with its events and the st
 suggested as duplicates again.
 
 When the stack was merged by its wording, its own messages go back to it and every other message with that wording still
-goes to the stack you kept. Separating the last of the merged stacks also removes the rule and gives the stack its old
-title back. Messages that arrived in the meantime stay where they are.
+goes to the stack you kept. Separating the last of the merged stacks also removes the rule the merge added and gives the
+stack its old title back. Rules you wrote yourself stay. Messages that arrived in the meantime stay where they are.
 
 ## See why events are together
 
