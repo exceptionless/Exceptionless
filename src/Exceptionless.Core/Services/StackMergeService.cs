@@ -158,11 +158,13 @@ public sealed partial class StackMergeService
 
         // Stacks that were merged into this one before it was merged go along with it.
         var mergedBefore = mergedStacks.Where(s => !ReferenceEquals(s, merged) && merged.HasSignature(s.SignatureHash)).ToList();
+        // The ones it went along with still have its signatures, and would take its events when they come back.
+        var mergedThrough = mergedStacks.Where(s => !ReferenceEquals(s, merged) && s.HasSignature(merged.SignatureHash)).ToList();
         var mergedUtc = merged.MergedUtc;
         var remaining = mergedStacks.Except([merged, .. mergedBefore]).ToList();
         await StopGroupingAsync(target, merged, remaining, isUndo: mergedUtc?.Add(_undoPeriod).IsAfter(_timeProvider.GetUtcNow().UtcDateTime) is true);
         var (firstOccurrenceUtc, lastOccurrenceUtc) = await _eventRepository.GetOccurrenceDatesAsync(target, merged.GetSignatures().ToList());
-        await _stackRepository.SeparateAsync(target, merged, mergedBefore, firstOccurrenceUtc, lastOccurrenceUtc);
+        await _stackRepository.SeparateAsync(target, merged, mergedBefore, mergedThrough, firstOccurrenceUtc, lastOccurrenceUtc);
 
         // With only one kind of message left, the stack is named after it again.
         if (target.SignatureInfo.GetString("Message") is { Length: > 0 } message)

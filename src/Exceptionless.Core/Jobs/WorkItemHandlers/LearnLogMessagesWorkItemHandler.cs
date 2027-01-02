@@ -24,7 +24,10 @@ public sealed class LearnLogMessagesWorkItemHandler : WorkItemHandlerBase
 
     private static readonly TimeSpan _recent = TimeSpan.FromDays(30);
 
-    /// <summary>Events that were being processed when a rule was added still start stacks without it.</summary>
+    /// <summary>
+    /// Messages often arrive in bursts. New stacks can't be searched right away, and events that were being processed when a
+    /// rule was added still start stacks without it.
+    /// </summary>
     private static readonly TimeSpan _settleTime = TimeSpan.FromSeconds(5);
     private readonly IProjectRepository _projectRepository;
     private readonly IStackRepository _stackRepository;
@@ -48,6 +51,8 @@ public sealed class LearnLogMessagesWorkItemHandler : WorkItemHandlerBase
     {
         var wi = context.GetData<LearnLogMessagesWorkItem>()!;
         using var _ = Log.BeginScope(new ExceptionlessState().Organization(wi.OrganizationId).Project(wi.ProjectId));
+
+        await Task.Delay(_settleTime, _timeProvider, context.CancellationToken);
 
         var learned = new Dictionary<string, string>(StringComparer.Ordinal);
         var stacks = (await GetStacksAsync(wi)).ToList();

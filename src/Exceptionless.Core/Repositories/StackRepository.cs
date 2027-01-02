@@ -482,7 +482,7 @@ ctx._source.updated_utc = params.updatedUtc;";
         await PublishStackChangesAsync([target]);
     }
 
-    public async Task SeparateAsync(Stack target, Stack merged, IReadOnlyCollection<Stack> mergedBefore, DateTime? firstOccurrenceUtc, DateTime? lastOccurrenceUtc)
+    public async Task SeparateAsync(Stack target, Stack merged, IReadOnlyCollection<Stack> mergedBefore, IReadOnlyCollection<Stack> mergedThrough, DateTime? firstOccurrenceUtc, DateTime? lastOccurrenceUtc)
     {
         var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
         var aliases = merged.GetSignatures().ToList();
@@ -502,25 +502,32 @@ ctx._source.updated_utc = params.updatedUtc;";
             Params = new Dictionary<string, object>(1) { { "updatedUtc", utcNow } }
         });
         await PatchStacksAsync(mergedBefore, _ => true, _ => new PartialPatch(new { merged_into_stack_id = merged.Id, updated_utc = utcNow }));
-        await PatchAsync(target.Id, new ScriptPatch(script.TrimScript())
-        {
-            Params = new Dictionary<string, object>(6)
-            {
-                { "aliases", aliases },
-                { "stackId", merged.Id },
-                // The target took over the merged stack's dates when they were earlier or later than its own.
-                { "firstOccurrenceUtc", target.FirstOccurrence == merged.FirstOccurrence ? firstOccurrenceUtc! : null! },
-                { "lastOccurrenceUtc", target.LastOccurrence == merged.LastOccurrence ? lastOccurrenceUtc! : null! },
-                { "totalOccurrences", merged.TotalOccurrences },
-                { "updatedUtc", utcNow }
-            }
-        }, o => o.ImmediateConsistency(shouldWait: true).Notifications(false));
+
+        // The target took over the merged stack's dates when they were earlier or later than its own.
+        var targetPatch = CreatePatch(
+            target.FirstOccurrence.IsAfterOrEqual(merged.FirstOccurrence) ? firstOccurrenceUtc : null,
+            target.LastOccurrence.IsBeforeOrEqual(merged.LastOccurrence) ? lastOccurrenceUtc : null);
+        await PatchStacksAsync(mergedThrough, _ => true, _ => CreatePatch(null, null));
+        await PatchAsync(target.Id, targetPatch, o => o.ImmediateConsistency(shouldWait: true).Notifications(false));
 
         await InvalidateStackCacheAsync(target);
         foreach (string alias in aliases)
             await Cache.SetAsync(GetNewStackIdCacheKey(merged.ProjectId, alias), merged.Id, _newStackIdExpiration);
 
         await PublishStackChangesAsync([target, merged]);
+
+        ScriptPatch CreatePatch(DateTime? newFirstOccurrenceUtc, DateTime? newLastOccurrenceUtc) => new(script.TrimScript())
+        {
+            Params = new Dictionary<string, object>(6)
+            {
+                { "aliases", aliases },
+                { "stackId", merged.Id },
+                { "firstOccurrenceUtc", newFirstOccurrenceUtc! },
+                { "lastOccurrenceUtc", newLastOccurrenceUtc! },
+                { "totalOccurrences", merged.TotalOccurrences },
+                { "updatedUtc", utcNow }
+            }
+        };
     }
 
     // Merged stacks are marked as deleted, so they have to be included to be removed with the others.

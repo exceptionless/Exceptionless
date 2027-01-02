@@ -459,6 +459,22 @@ public sealed class StackGroupingEndpointTests : IntegrationTestsBase
         Assert.Equal(StackStatus.Open, (await RunAsync(CreateLog("User jonas signed in"))).Stack?.Status);
     }
 
+    [Fact]
+    public async Task LearnLogMessages_MessagesArriveAllAtOnce_FindsTheirStacks()
+    {
+        // Arrange
+        string[] names = ["anna", "bob", "carlos", "dewei", "emma", "farid", "grace", "hiro", "ines", "jonas"];
+        var organization = await _organizationRepository.GetByIdAsync(TestConstants.OrganizationId, o => o.Cache(false));
+        var project = await _projectRepository.GetByIdAsync(TestConstants.ProjectId, o => o.Cache(false));
+        await _pipeline.RunAsync(names.Select(n => CreateLog($"User {n} signed in")), organization!, project!);
+
+        // Act
+        await RunWorkItemsAsync();
+
+        // Assert
+        Assert.Contains("message:\"User * signed in\"", await GetRulesAsync());
+    }
+
     [Theory]
     [InlineData("*", "at least two words")]
     [InlineData("Order * shipped", "doesn't match every stack")]
@@ -563,6 +579,58 @@ public sealed class StackGroupingEndpointTests : IntegrationTestsBase
         Assert.NotNull(kept);
         Assert.Null(await _stackRepository.GetByIdAsync(source.Id, o => o.Cache(false).IncludeSoftDeletes()));
         Assert.Null(await _stackRepository.GetByIdAsync(target.Id, o => o.Cache(false).IncludeSoftDeletes()));
+    }
+
+    [Fact]
+    public async Task SeparateAsync_StackThatCameAlongWithAnother_StaysSeparateWhenThatOneComesBack()
+    {
+        // Arrange
+        var target = await AddStackAsync("Acme.Orders.Place");
+        var middle = await AddStackAsync("Acme.Carts.Checkout");
+        var first = await AddStackAsync("Acme.Payments.Charge");
+        await MergeAsync(middle.Id, [first.Id]);
+        await MergeAsync(target.Id, [middle.Id]);
+        await RunWorkItemsAsync();
+        await SeparateAsync(target.Id, first.Id);
+
+        // Act
+        await SeparateAsync(target.Id, middle.Id);
+        await RunWorkItemsAsync();
+
+        // Assert
+        foreach (var stack in new[] { target, middle, first })
+        {
+            Assert.Equal(1, (await _stackRepository.GetByIdAsync(stack.Id, o => o.Cache(false)))?.TotalOccurrences);
+            Assert.Equal(1, await CountEventsAsync(stack.Id));
+        }
+
+        Assert.Equal(first.Id, (await RunAsync(CreateError("Acme.Payments.Charge"))).Stack?.Id);
+    }
+
+    [Fact]
+    public async Task SeparateAsync_FormerStackMergedBeforeTheEventsMoved_FindsThemThere()
+    {
+        // Arrange
+        var target = await AddStackAsync("Acme.Orders.Place");
+        var middle = await AddStackAsync("Acme.Carts.Checkout");
+        var first = await AddStackAsync("Acme.Payments.Charge");
+        var mergedUtc = TimeProvider.GetUtcNow().UtcDateTime;
+        await MergeAsync(middle.Id, [first.Id]);
+        await RunWorkItemsAsync();
+        await SeparateAsync(middle.Id, first.Id);
+
+        // The events of the other merge move first.
+        await _workItemQueue.DeleteQueueAsync();
+        await MergeAsync(target.Id, [middle.Id]);
+        await RunWorkItemsAsync();
+        await _workItemQueue.EnqueueAsync(new MoveStackEventsWorkItem { OrganizationId = first.OrganizationId, ProjectId = first.ProjectId, StackId = first.Id, TargetStackId = middle.Id, SeparatedFromMergeUtc = mergedUtc });
+
+        // Act
+        await RunWorkItemsAsync();
+
+        // Assert
+        Assert.Equal(1, await CountEventsAsync(first.Id));
+        Assert.Equal(2, await CountEventsAsync(target.Id));
     }
 
     [Fact]

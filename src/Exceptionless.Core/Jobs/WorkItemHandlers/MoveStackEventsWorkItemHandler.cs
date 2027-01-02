@@ -61,10 +61,21 @@ public sealed class MoveStackEventsWorkItemHandler : WorkItemHandlerBase
             if (wi.SeparatedFromMergeUtc is not { } mergedUtc || stack.IsDeleted)
                 return;
 
-            int missed = (int)await _eventRepository.CountSinceMergeAsync(stack, wi.TargetStackId, mergedUtc);
-            moved = await _eventRepository.MoveFromStackAsync(stack, wi.TargetStackId);
+            string formerStackId = wi.TargetStackId;
+            int missed = (int)await _eventRepository.CountSinceMergeAsync(stack, formerStackId, mergedUtc);
+            moved = await _eventRepository.MoveFromStackAsync(stack, formerStackId);
+
+            // That stack can be merged into another one by now, and may have taken the events along.
+            var formerStack = await _stackRepository.GetByIdAsync(formerStackId, o => o.Cache(false).IncludeSoftDeletes());
+            if (formerStack?.MergedIntoStackId is not null)
+            {
+                formerStackId = formerStack.MergedIntoStackId;
+                missed += (int)await _eventRepository.CountSinceMergeAsync(stack, formerStackId, mergedUtc);
+                moved += await _eventRepository.MoveFromStackAsync(stack, formerStackId);
+            }
+
             if (missed > 0)
-                await MoveCountsAsync(stack, wi.TargetStackId, missed);
+                await MoveCountsAsync(stack, formerStackId, missed);
         }
 
         await _cache.RemoveByPrefixAsync(EventStackFilterQueryBuilder.GetScopedCachePrefix(wi.OrganizationId, wi.ProjectId));

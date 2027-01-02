@@ -68,9 +68,12 @@ public interface IStackRepository : IRepositoryOwnedByOrganizationAndProject<Sta
     /// <param name="target">The stack it was merged into.</param>
     /// <param name="merged">The merged stack.</param>
     /// <param name="mergedBefore">The stacks that were merged into the merged stack before.</param>
+    /// <param name="mergedThrough">
+    /// The stacks it had been merged into when they were merged into the target. They stay merged, without its events.
+    /// </param>
     /// <param name="firstOccurrenceUtc">When the first of the events that stay on the target happened, if there are any.</param>
     /// <param name="lastOccurrenceUtc">When the last of the events that stay on the target happened, if there are any.</param>
-    Task SeparateAsync(Stack target, Stack merged, IReadOnlyCollection<Stack> mergedBefore, DateTime? firstOccurrenceUtc, DateTime? lastOccurrenceUtc);
+    Task SeparateAsync(Stack target, Stack merged, IReadOnlyCollection<Stack> mergedBefore, IReadOnlyCollection<Stack> mergedThrough, DateTime? firstOccurrenceUtc, DateTime? lastOccurrenceUtc);
 
     /// <summary>Removes the stacks that were merged into any of the stacks, when those are removed.</summary>
     Task<long> RemoveMergedStacksAsync(IReadOnlyCollection<string> stackIds);
