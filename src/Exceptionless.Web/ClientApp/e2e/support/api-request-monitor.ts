@@ -1,6 +1,8 @@
 import { expect, type Page, type Request, type Response } from '@playwright/test';
 
 const QUIET_PERIOD_MS = 500;
+// The app loads the saved views again this long after the last message that one changed (SAVED_VIEW_REFRESH_DELAY_MS).
+const SAVED_VIEW_REFRESH_DELAY_MS = 1_500;
 
 // The browser SDK reports its own events during navigation. These requests are
 // unrelated to the application queries that the navigation tests monitor.
@@ -26,30 +28,41 @@ export async function openStackDetail(page: Page, path: string, projectId: strin
 
 export function trackPendingApiRequests(page: Page): { waitForPendingRequests: () => Promise<void> } {
     const pendingRequests = new Set<Request>();
-    let lastActivity = 0;
+    let quietAt = 0;
+    const expectQuietAfter = (delay: number) => {
+        quietAt = Math.max(quietAt, Date.now() + delay);
+    };
     const complete = (request: Request) => {
         if (pendingRequests.delete(request)) {
-            lastActivity = Date.now();
+            expectQuietAfter(QUIET_PERIOD_MS);
         }
     };
     page.on('request', (request) => {
         if (isApplicationApiRequest(request)) {
             pendingRequests.add(request);
-            lastActivity = Date.now();
+            expectQuietAfter(QUIET_PERIOD_MS);
         }
     });
     page.on('requestfinished', complete);
     page.on('requestfailed', complete);
+    page.on('websocket', (socket) => {
+        socket.on('framereceived', ({ payload }) => {
+            if (payload.includes('SavedViewChanged')) {
+                expectQuietAfter(SAVED_VIEW_REFRESH_DELAY_MS + QUIET_PERIOD_MS);
+            }
+        });
+    });
 
     return {
         // One request can start the next: a changed user reloads the user, then Exie access. Nothing is pending for a
         // moment in between, so the requests are only finished once none has started or ended for a while.
+        // Creating an organization's default saved views, on its first page, also starts a later request.
         waitForPendingRequests: async () => {
             await expect
                 .poll(
                     () => {
                         const pending = Array.from(pendingRequests, (request) => `${request.method()} ${request.url()}`);
-                        return pending.length === 0 && Date.now() - lastActivity < QUIET_PERIOD_MS ? ['a request just finished'] : pending;
+                        return pending.length === 0 && Date.now() < quietAt ? ['a request just finished or is about to start'] : pending;
                     },
                     {
                         intervals: [100],
