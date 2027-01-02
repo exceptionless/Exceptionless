@@ -20,6 +20,7 @@
         postProjectData,
         updateProject
     } from '#features/projects/api.svelte.ts';
+    import AssistantDuplicatesSetting from '#features/projects/components/assistant-duplicates-setting.svelte';
     import ProjectLogLevel from '#features/projects/components/project-log-level.svelte';
     import ProjectStackingSettings from '#features/projects/components/project-stacking-settings.svelte';
 
@@ -259,6 +260,10 @@
             {#key projectId}
                 <ProjectStackingSettings {projectId} />
             {/key}
+
+            {#if projectQuery.data}
+                <AssistantDuplicatesSetting organizationId={projectQuery.data.organization_id} {projectId} />
+            {/if}
 
             <div class="space-y-2">
                 <Large>User Namespaces</Large>

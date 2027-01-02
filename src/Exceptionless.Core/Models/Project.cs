@@ -101,6 +101,12 @@ public class Project : IOwnedByOrganizationWithIdentity, IData, IHaveDates, ISup
     public List<string>? DisabledStackingRules { get; set; }
 
     /// <summary>
+    /// If true, Exie compares the project's error stacks once in a while and suggests duplicates that the rules miss. Off
+    /// unless someone turns it on, because it sends error details to the AI provider.
+    /// </summary>
+    public bool AssistantDuplicatesEnabled { get; set; }
+
+    /// <summary>
     /// The stacking settings the project used before its last changes, newest first. An error that starts a new stack because
     /// of a change finds its old stack with them and keeps its status.
     /// </summary>

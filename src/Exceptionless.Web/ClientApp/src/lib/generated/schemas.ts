@@ -791,6 +791,7 @@ export const ProjectStackingSettingsSchema = object({
   disabled_rules: array(string()),
   rule_sets: array(lazy(() => StackingRuleSetInfoSchema)),
   platforms: array(string()),
+  assistant_duplicates_enabled: boolean(),
 });
 export type ProjectStackingSettingsFormData = Infer<
   typeof ProjectStackingSettingsSchema
@@ -1106,6 +1107,7 @@ export type UpdateProjectEnvironmentSettingsFormData = Infer<
 export const UpdateProjectStackingSettingsSchema = object({
   rules: string().min(1, "Rules is required").nullable().optional(),
   disabled_rules: array(string()).nullable().optional(),
+  assistant_duplicates_enabled: boolean().nullable().optional(),
 });
 export type UpdateProjectStackingSettingsFormData = Infer<
   typeof UpdateProjectStackingSettingsSchema

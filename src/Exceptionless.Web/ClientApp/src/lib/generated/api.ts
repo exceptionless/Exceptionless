@@ -667,6 +667,8 @@ export interface ProjectStackingSettings {
   rule_sets: StackingRuleSetInfo[];
   /** The platforms of the project's recent errors, most common first. Empty when it has none. */
   platforms: string[];
+  /** If true, Exie compares the project's error stacks about once a day and suggests duplicates that the rules miss. */
+  assistant_duplicates_enabled: boolean;
 }
 
 export interface RecordProductTourResult {
@@ -1040,6 +1042,8 @@ export interface UpdateProjectStackingSettings {
    * list; send an empty list to turn every built-in rule on.
    */
   disabled_rules?: string[] | null;
+  /** Turns Exie's duplicate suggestions on or off. Omit to keep the current setting. Turning them on needs a plan with Exie. */
+  assistant_duplicates_enabled?: null | boolean;
 }
 
 /** A class the tracks changes (i.e. the Delta) for a particular TEntityType. */

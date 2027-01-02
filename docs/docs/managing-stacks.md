@@ -15,6 +15,8 @@ sources:
   - src/Exceptionless.Web/ClientApp/src/lib/features/shared/components/data-table/data-table-bulk-selection.svelte
   - src/Exceptionless.Core/Services/BulkOperations/StackBulkSelectionResolver.cs
   - src/Exceptionless.Core/Services/StackActionService.cs
+  - src/Exceptionless.Web/Assistant/AssistantDuplicateService.cs
+  - src/Exceptionless.Web/ClientApp/src/lib/features/projects/components/assistant-duplicates-setting.svelte
   - src/Exceptionless.Web/ClientApp/src/lib/features/stacks/components/dialogs/mark-stack-fixed-in-version-dialog.svelte
   - src/Exceptionless.Web/ClientApp/src/lib/features/stacks/components/dialogs/mark-stack-discarded-dialog.svelte
   - src/Exceptionless.Web/ClientApp/src/lib/features/stacks/components/dialogs/add-stack-reference-dialog.svelte
@@ -177,6 +179,26 @@ the one you kept. Only stacks of the same project and type can be merged, up to 
 When you merge log messages that differ in a few words, select **Also group every new message like** to send every new
 message with the same wording to the stack too. This adds a [stacking rule](/docs/concepts/stacking/#stacking-rules) to
 the project.
+
+### Let Exie look for duplicates {#let-exie-look-for-duplicates}
+
+Two stacks can have one cause and still look nothing alike, such as a payment host that is down and the empty page it
+leaves behind. [Exie](/docs/ai/exie/) can look for those on its own. This is off until you turn it on for a project:
+
+1. Open **Project Settings** > **Settings** and go to **Stacking**.
+2. Turn on **Let Exie look for duplicates**.
+
+What Exie finds shows with the other duplicates, with a reason that starts with "Exie:". It only suggests. You decide
+what to merge.
+
+- **When it looks.** At most once a day, when someone opens the project's stacks and there are new errors.
+- **What it compares.** Up to 50 open error stacks with events in the last 30 days: new ones first, then the ones with
+  the most events.
+- **What is sent.** See [AI privacy and security](/docs/ai/privacy/#exie).
+- **Plans.** It needs a plan with Exie, which is Medium and up. It stops for the month at half of the plan's Exie limit,
+  which leaves room to chat.
+
+Turn it off at any time. Exie's suggestions are then hidden, and stacks you already merged stay merged.
 
 ### Separate stacks {#separate-stacks}
 

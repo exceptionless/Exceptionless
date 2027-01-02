@@ -6,6 +6,7 @@ using Exceptionless.Core.Stacking;
 using Exceptionless.Web.Api.Infrastructure;
 using Exceptionless.Web.Api.Messages;
 using Exceptionless.Web.Api.Results;
+using Exceptionless.Web.Assistant;
 using Exceptionless.Web.Extensions;
 using Exceptionless.Web.Models;
 using Foundatio.Mediator;
@@ -20,6 +21,7 @@ public class StackGroupingHandler(
     IProjectRepository projectRepository,
     StackMergeService stackMergeService,
     StackDuplicateService stackDuplicateService,
+    AssistantDuplicateService assistantDuplicateService,
     ILogger<StackGroupingHandler> logger)
 {
     private const string SuspendedMessage = "Unable to view stack occurrences for the suspended organization.";
@@ -74,6 +76,7 @@ public class StackGroupingHandler(
         if (organization.IsSuspended)
             return Result.Invalid(ValidationError.Create(ApiValidationErrorIdentifiers.PlanLimit, SuspendedMessage));
 
+        await assistantDuplicateService.StartAsync(message.Context.Request, organization.Id, message.ProjectId);
         var groups = await stackDuplicateService.GetGroupsAsync(organization.Id, message.ProjectId);
         var projects = await projectRepository.GetByIdsAsync(groups.Select(g => g.Stack.ProjectId).Distinct(StringComparer.Ordinal).ToArray(), o => o.Cache());
         var projectNames = projects.ToDictionary(p => p.Id, p => p.Name);

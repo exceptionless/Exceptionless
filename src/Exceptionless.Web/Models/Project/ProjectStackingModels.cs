@@ -22,6 +22,11 @@ public record ProjectStackingSettings
     /// The platforms of the project's recent errors, most common first. Empty when it has none.
     /// </summary>
     public IReadOnlyList<string> Platforms { get; init; } = [];
+
+    /// <summary>
+    /// If true, Exie compares the project's error stacks about once a day and suggests duplicates that the rules miss.
+    /// </summary>
+    public bool AssistantDuplicatesEnabled { get; init; }
 }
 
 public record StackingRuleSetInfo
@@ -75,4 +80,9 @@ public record UpdateProjectStackingSettings
     /// list; send an empty list to turn every built-in rule on.
     /// </summary>
     public IReadOnlyList<string>? DisabledRules { get; init; }
+
+    /// <summary>
+    /// Turns Exie's duplicate suggestions on or off. Omit to keep the current setting. Turning them on needs a plan with Exie.
+    /// </summary>
+    public bool? AssistantDuplicatesEnabled { get; init; }
 }

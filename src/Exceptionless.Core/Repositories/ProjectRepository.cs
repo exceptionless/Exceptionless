@@ -285,6 +285,17 @@ if (ctx._source.environments != null && ctx._source.environments.removeIf(enviro
         return PatchSettingsAsync(project, new PartialPatch(changes));
     }
 
+    public Task<bool> SetAssistantDuplicatesEnabledAsync(Project project, bool enabled)
+    {
+        ArgumentNullException.ThrowIfNull(project);
+
+        if (project.AssistantDuplicatesEnabled == enabled)
+            return Task.FromResult(false);
+
+        project.AssistantDuplicatesEnabled = enabled;
+        return PatchSettingsAsync(project, new PartialPatch(new { assistant_duplicates_enabled = enabled, updated_utc = _timeProvider.GetUtcNow().UtcDateTime }));
+    }
+
     private async Task<bool> PatchSettingsAsync(Project project, IPatchOperation operation)
     {
         // Like SetIsConfiguredAsync: an id-only patch notification has no organization id, so publish with the project's ownership.

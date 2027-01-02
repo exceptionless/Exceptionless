@@ -195,6 +195,8 @@ of the **Settings** tab has:
 
 - **Stacking Rules**: rules that change how your errors and logs are grouped, and the built-in rules for each platform and
   framework, which you can turn off. Choose **Test on recent errors** to see the effect before you save.
+- **Let Exie look for duplicates**: [Exie compares the project's error stacks](/docs/managing-stacks/#let-exie-look-for-duplicates)
+  about once a day and suggests the ones with the same cause. It's off by default and needs a plan with Exie.
 - **User Namespaces**: the namespaces your code is in, for when Exceptionless doesn't tell your code from library code.
 
 See [Stacking](/docs/concepts/stacking/) for how Exceptionless picks a stack and the
