@@ -108,7 +108,8 @@ public sealed class StackGroupingEndpointTests : IntegrationTestsBase
         Assert.DoesNotContain(grouping.Duplicates, d => String.Equals(d.Id, source.Id, StringComparison.Ordinal));
         var remaining = await _stackRepository.GetByIdAsync(target.Id, o => o.Cache(false));
         Assert.Equal(1, remaining?.TotalOccurrences);
-        Assert.DoesNotContain(source.SignatureHash, remaining!.SignatureAliases ?? []);
+        Assert.Equal(target.LastOccurrence, remaining!.LastOccurrence, TimeSpan.FromMilliseconds(1));
+        Assert.DoesNotContain(source.SignatureHash, remaining.SignatureAliases ?? []);
     }
 
     [Fact]
@@ -560,6 +561,48 @@ public sealed class StackGroupingEndpointTests : IntegrationTestsBase
         Assert.Empty(dismissedGrouping.Duplicates);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task MergeAsync_StackSomeoneSaidIsDifferentFromAnother_KeepsThemApart(bool decidedOnMergedStack)
+    {
+        // Arrange
+        var target = await AddStackAsync("Acme.Orders.Place");
+        var source = await AddStackAsync("Acme.Carts.Checkout");
+        var other = await AddStackAsync("Acme.Invoices.Send");
+        var (decided, different) = decidedOnMergedStack ? (source, other) : (other, source);
+        await _stackRepository.AddNotDuplicatesAsync(decided, [different.Id]);
+
+        // Act
+        await MergeAsync(target.Id, [source.Id]);
+
+        // Assert
+        var merged = await _stackRepository.GetByIdAsync(target.Id, o => o.Cache(false));
+        Assert.NotNull(merged);
+        Assert.True(merged.IsNotDuplicateOf(other));
+        Assert.False(merged.IsNotDuplicateOf(source));
+    }
+
+    [Theory]
+    [InlineData(StackStatus.Open, true)]
+    [InlineData(StackStatus.Ignored, false)]
+    public async Task MergeStacksWorkItem_StackSomeoneDecidedAbout_IsLeftAlone(StackStatus status, bool expected)
+    {
+        // Arrange
+        var target = await AddStackAsync("Acme.Orders.Place");
+        var source = await AddStackAsync("Acme.Carts.Checkout");
+        source.SetStatus(status);
+        await _stackRepository.UpdateStateAsync([source]);
+        await _workItemQueue.EnqueueAsync(new MergeStacksWorkItem { OrganizationId = source.OrganizationId, ProjectId = source.ProjectId, TargetStackId = target.Id, SourceStackId = source.Id });
+
+        // Act
+        await RunWorkItemsAsync();
+
+        // Assert
+        var stack = await _stackRepository.GetByIdAsync(source.Id, o => o.Cache(false).IncludeSoftDeletes());
+        Assert.Equal(expected, String.Equals(stack?.MergedIntoStackId, target.Id, StringComparison.Ordinal));
+    }
+
     [Fact]
     public async Task CleanupAsync_LateAndDeletedStacks_MovesLateEventsAndRemovesMergedStacksWithTheirTarget()
     {
@@ -576,7 +619,7 @@ public sealed class StackGroupingEndpointTests : IntegrationTestsBase
 
         // Act
         await _cleanupJob.RunAsync(TestCancellationToken);
-        await RefreshDataAsync();
+        await RunWorkItemsAsync();
         long moved = await CountEventsAsync(target.Id);
         var kept = await _stackRepository.GetByIdAsync(source.Id, o => o.Cache(false).IncludeSoftDeletes());
         await _stackRepository.SoftDeleteAsync([(await _stackRepository.GetByIdAsync(target.Id))!]);
@@ -588,6 +631,28 @@ public sealed class StackGroupingEndpointTests : IntegrationTestsBase
         Assert.NotNull(kept);
         Assert.Null(await _stackRepository.GetByIdAsync(source.Id, o => o.Cache(false).IncludeSoftDeletes()));
         Assert.Null(await _stackRepository.GetByIdAsync(target.Id, o => o.Cache(false).IncludeSoftDeletes()));
+    }
+
+    [Fact]
+    public async Task CleanupAsync_StackSeparatedBeforeItsLateEventsMove_KeepsItsEvents()
+    {
+        // Arrange
+        var target = await AddStackAsync("Acme.Orders.Place");
+        var source = await AddStackAsync("Acme.Carts.Checkout");
+        await MergeAsync(target.Id, [source.Id]);
+        await RunWorkItemsAsync();
+        var late = CreateError("Acme.Carts.Checkout");
+        late.StackId = source.Id;
+        await _eventRepository.AddAsync(late, o => o.ImmediateConsistency());
+        await _cleanupJob.RunAsync(TestCancellationToken);
+
+        // Act
+        await SeparateAsync(target.Id, source.Id);
+        await RunWorkItemsAsync();
+
+        // Assert
+        Assert.Equal(1, await CountEventsAsync(target.Id));
+        Assert.Equal(2, await CountEventsAsync(source.Id));
     }
 
     [Fact]

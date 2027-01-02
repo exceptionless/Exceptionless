@@ -1,6 +1,7 @@
 using Exceptionless.Core.Billing;
 using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Models;
+using Exceptionless.Core.Models.WorkItems;
 using Exceptionless.Core.Repositories;
 using Exceptionless.Core.Repositories.Queries;
 using Exceptionless.Core.Services;
@@ -11,6 +12,7 @@ using Exceptionless.DateTimeExtensions;
 using Foundatio.Caching;
 using Foundatio.Jobs;
 using Foundatio.Lock;
+using Foundatio.Queues;
 using Foundatio.Repositories;
 using Foundatio.Repositories.Models;
 using Foundatio.Resilience;
@@ -52,6 +54,7 @@ public class CleanupDataJob : JobWithLockBase, IHealthCheck
     private readonly ILockProvider _lockProvider;
     private readonly ICacheClient _cacheClient;
     private readonly IFileStorage _fileStorage;
+    private readonly IQueue<WorkItemData> _workItemQueue;
     private DateTime? _lastRun;
 
     public CleanupDataJob(
@@ -69,6 +72,7 @@ public class CleanupDataJob : JobWithLockBase, IHealthCheck
         ILockProvider lockProvider,
         ICacheClient cacheClient,
         IFileStorage fileStorage,
+        IQueue<WorkItemData> workItemQueue,
         BillingManager billingManager,
         BillingPlans billingPlans,
         UsageService usageService,
@@ -98,6 +102,7 @@ public class CleanupDataJob : JobWithLockBase, IHealthCheck
         _lockProvider = lockProvider;
         _cacheClient = cacheClient;
         _fileStorage = fileStorage;
+        _workItemQueue = workItemQueue;
     }
 
     protected override Task<ILock?> GetLockAsync(CancellationToken cancellationToken = default)
@@ -343,8 +348,14 @@ public class CleanupDataJob : JobWithLockBase, IHealthCheck
                 var stackIds = (counts.Aggregations.Terms("terms_stack_id")?.Buckets ?? []).Select(b => b.Key).ToHashSet(StringComparer.Ordinal);
                 foreach (var stack in mergedStacks.Documents.Where(s => stackIds.Contains(s.Id)))
                 {
-                    await _eventRepository.MoveToStackAsync(stack, stack.MergedIntoStackId!);
-                    await RenewLockAsync(context);
+                    // Someone can separate the stack at any time. The work item waits for other moves of its events, and checks that it's still merged.
+                    await _workItemQueue.EnqueueAsync(new MoveStackEventsWorkItem
+                    {
+                        OrganizationId = stack.OrganizationId,
+                        ProjectId = stack.ProjectId,
+                        StackId = stack.Id,
+                        TargetStackId = stack.MergedIntoStackId!
+                    });
                 }
             }
             catch (Exception ex)

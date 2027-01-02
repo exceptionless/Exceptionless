@@ -1852,6 +1852,7 @@ public sealed partial class ExceptionlessMcpToolsTests : IntegrationTestsBase
             _organizationRepository,
             _projectRepository,
             assistantToolContext);
+        var mediator = GetService<IMediator>();
 
         return Task.FromResult(new ExceptionlessMcpTools(
             accessor,
@@ -1867,7 +1868,7 @@ public sealed partial class ExceptionlessMcpToolsTests : IntegrationTestsBase
             GetService<ITextSerializer>(),
             GetService<ILogger<ExceptionlessMcpTools>>(),
             TimeProvider,
-            GetService<IMediator>(),
+            mediator,
             assistantToolContext));
     }
 

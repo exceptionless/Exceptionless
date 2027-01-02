@@ -66,8 +66,12 @@ public sealed partial class StackMergeService
     /// The message the stacks have in common, with <c>*</c> where it varies ("User * signed in"). When set, a stacking rule
     /// puts future messages like it in the target too, instead of a new stack for every one that wasn't merged.
     /// </param>
+    /// <param name="canMerge">
+    /// For merges nobody asked for: whether a target and a source can still be merged. Someone may have decided about them
+    /// while the merge waited for its turn.
+    /// </param>
     /// <returns>Why the stacks can't be merged, or null when they were.</returns>
-    public async Task<string?> MergeAsync(string projectId, string targetStackId, IReadOnlyCollection<string> sourceStackIds, string? messagePattern = null)
+    public async Task<string?> MergeAsync(string projectId, string targetStackId, IReadOnlyCollection<string> sourceStackIds, string? messagePattern = null, Func<Stack, Stack, bool>? canMerge = null)
     {
         string[] sourceIds = sourceStackIds.Where(id => !String.Equals(id, targetStackId, StringComparison.Ordinal)).Distinct(StringComparer.Ordinal).ToArray();
         if (sourceIds.Length == 0)
@@ -92,6 +96,9 @@ public sealed partial class StackMergeService
 
         if (sources.Any(s => !String.Equals(s.Type, target.Type, StringComparison.OrdinalIgnoreCase)))
             return "Only stacks of the same type can be merged.";
+
+        if (canMerge is not null && !sources.All(s => canMerge(target, s)))
+            return "Someone decided about one of the stacks.";
 
         if (stacks.Sum(s => s.GetSignatures().Count()) > MaximumSignatures)
             return "These stacks hold too many kinds of events to merge. Use a stacking rule instead.";

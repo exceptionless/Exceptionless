@@ -376,7 +376,12 @@ public class AssignToStackAction : EventPipelineActionBase
 
     /// <summary>Whether the stacks can be one without changing what anyone decided about either.</summary>
     internal static bool HaveSameDecision(Stack stack, Stack other)
-        => stack.Status == other.Status || IsActive(stack.Status) && IsActive(other.Status);
+        => IsActive(stack.Status) && IsActive(other.Status) || stack.Status == other.Status && stack.Status switch
+        {
+            StackStatus.Fixed => stack.DateFixed.Equals(other.DateFixed) && String.Equals(stack.FixedInVersion, other.FixedInVersion, StringComparison.OrdinalIgnoreCase),
+            StackStatus.Snoozed => stack.SnoozeUntilUtc.Equals(other.SnoozeUntilUtc),
+            _ => true
+        };
 
     private static bool IsActive(StackStatus status) => status is StackStatus.Open or StackStatus.Regressed;
 

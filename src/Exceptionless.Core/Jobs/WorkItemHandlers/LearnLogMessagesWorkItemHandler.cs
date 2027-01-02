@@ -118,7 +118,7 @@ public sealed class LearnLogMessagesWorkItemHandler : WorkItemHandlerBase
     {
         foreach (string[] sourceIds in stacks.Select(s => s.Id).Where(id => !String.Equals(id, targetId, StringComparison.Ordinal)).Chunk(StackMergeService.MaximumSources))
         {
-            string? error = await _stackMergeService.MergeAsync(projectId, targetId, sourceIds, messagePattern);
+            string? error = await _stackMergeService.MergeAsync(projectId, targetId, sourceIds, messagePattern, (target, source) => !IsDecided(target) && !IsDecided(source));
             if (error is not null)
             {
                 Log.LogInformation("Did not put {StackCount} log stacks in {StackId}: {Reason}", sourceIds.Length, targetId, error);

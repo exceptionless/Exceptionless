@@ -1235,7 +1235,9 @@ public sealed partial class EventPipelineTests : IntegrationTestsBase
         var options = GetService<AppOptions>();
         var lockProvider = GetService<ILockProvider>();
         var cache = GetService<ICacheClient>();
-        var action = new AssignToStackAction(repository.Object, _eventRepository, GetService<StackSignatureCalculator>(), GetService<IQueue<WorkItemData>>(), formatting, publisher, options, lockProvider, cache, Log);
+        var signatureCalculator = GetService<StackSignatureCalculator>();
+        var workItemQueue = GetService<IQueue<WorkItemData>>();
+        var action = new AssignToStackAction(repository.Object, _eventRepository, signatureCalculator, workItemQueue, formatting, publisher, options, lockProvider, cache, Log);
         var utcNow = TimeProvider.GetUtcNow();
         var firstEvent = _eventData.GenerateEvent(organizationId: organization.Id, projectId: project.Id, occurrenceDate: utcNow, generateTags: false, generateData: false, type: Event.KnownTypes.Log, source: source);
         var secondEvent = _eventData.GenerateEvent(organizationId: organization.Id, projectId: project.Id, occurrenceDate: utcNow, generateTags: false, generateData: false, type: Event.KnownTypes.Log, source: source);
@@ -1311,7 +1313,9 @@ public sealed partial class EventPipelineTests : IntegrationTestsBase
         var publisher = GetService<IMessagePublisher>();
         var options = GetService<AppOptions>();
         var cache = GetService<ICacheClient>();
-        var action = new AssignToStackAction(_stackRepository, _eventRepository, GetService<StackSignatureCalculator>(), GetService<IQueue<WorkItemData>>(), formatting, publisher, options, lockProvider.Object, cache, Log);
+        var signatureCalculator = GetService<StackSignatureCalculator>();
+        var workItemQueue = GetService<IQueue<WorkItemData>>();
+        var action = new AssignToStackAction(_stackRepository, _eventRepository, signatureCalculator, workItemQueue, formatting, publisher, options, lockProvider.Object, cache, Log);
         var contexts = new[] { "locked", "valid" }
             .Select(source => _eventData.GenerateEvent(organizationId: organization.Id, projectId: project.Id, occurrenceDate: TimeProvider.GetUtcNow(), generateTags: false, generateData: false, type: Event.KnownTypes.Log, source: source))
             .Select(ev => new EventContext(ev, organization, project))

@@ -28,7 +28,9 @@ public class StackRepository : RepositoryOwnedByOrganizationAndProject<Stack>, I
 
         // FindOneAsync caches its result for DefaultCacheExpiration, also when it finds nothing. The id of a new stack must outlive that empty result.
         _newStackIdExpiration = DefaultCacheExpiration.Add(TimeSpan.FromMinutes(1));
+        // Every signature has a cache entry to remove when a stack changes or is deleted.
         AddRequiredField(s => s.SignatureHash);
+        AddRequiredField(s => s.SignatureAliases!);
     }
 
     public Task<FindResults<Stack>> GetExpiredSnoozedStatuses(DateTime utcNow, CommandOptionsDescriptor<Stack>? options = null)
@@ -438,6 +440,12 @@ ctx._source.is_regression_notification_pending = params.notificationPending;";
         var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
         var aliases = sources.SelectMany(s => s.GetSignatures()).Distinct(StringComparer.Ordinal).ToList();
 
+        // What people said is different from a source is different from the target too. Either stack can hold the decision.
+        var sourceIds = sources.Select(s => s.Id).ToList();
+        var deciding = await FindAsync(q => q.Project(target.ProjectId).FieldEquals(s => s.NotDuplicateStackIds, sourceIds).Include(s => s.Id), o => o.PageLimit(MaximumDecidedStacks));
+        var notDuplicateIds = sources.SelectMany(s => s.NotDuplicateStackIds ?? []).Concat(deciding.Documents.Select(s => s.Id))
+            .Except([target.Id, .. sourceIds], StringComparer.Ordinal).ToList();
+
         // The target takes the signatures first, so at no point does an event find neither stack.
         const string script = @"
 if (ctx._source.signature_aliases == null) ctx._source.signature_aliases = [];
@@ -454,13 +462,20 @@ for (tag in params.tags) {
 }
 if (ctx._source.description == null) ctx._source.description = params.description;
 if (params.critical) ctx._source.occurrences_are_critical = true;
+if (params.notDuplicateIds.size() > 0) {
+  if (ctx._source.not_duplicate_stack_ids == null) ctx._source.not_duplicate_stack_ids = [];
+  for (id in params.notDuplicateIds) {
+    if (!ctx._source.not_duplicate_stack_ids.contains(id)) ctx._source.not_duplicate_stack_ids.add(id);
+  }
+}
 ctx._source.updated_utc = params.updatedUtc;";
 
         await PatchAsync(target.Id, new ScriptPatch(script.TrimScript())
         {
-            Params = new Dictionary<string, object>(6)
+            Params = new Dictionary<string, object>(7)
             {
                 { "aliases", aliases },
+                { "notDuplicateIds", notDuplicateIds },
                 { "references", sources.SelectMany(s => s.References ?? []).Distinct(StringComparer.Ordinal).ToList() },
                 { "tags", sources.SelectMany(s => s.Tags ?? []).OfType<string>().Distinct(StringComparer.Ordinal).ToList() },
                 { "description", sources.Select(s => s.Description).FirstOrDefault(d => !String.IsNullOrWhiteSpace(d))! },
@@ -510,10 +525,8 @@ ctx._source.updated_utc = params.updatedUtc;";
         });
         await PatchStacksAsync(mergedBefore, _ => true, _ => new PartialPatch(new { merged_into_stack_id = merged.Id, updated_utc = utcNow }));
 
-        // The target took over the merged stack's dates when they were earlier or later than its own.
-        var targetPatch = CreatePatch(
-            target.FirstOccurrence.IsAfterOrEqual(merged.FirstOccurrence) ? firstOccurrenceUtc : null,
-            target.LastOccurrence.IsBeforeOrEqual(merged.LastOccurrence) ? lastOccurrenceUtc : null);
+        // The target's first event can be gone, so its own first date stays. Its last date can come from any event since the merge.
+        var targetPatch = CreatePatch(target.FirstOccurrence.IsAfterOrEqual(merged.FirstOccurrence) ? firstOccurrenceUtc : null, lastOccurrenceUtc);
         await PatchStacksAsync(mergedThrough, _ => true, _ => CreatePatch(null, null));
         await PatchAsync(target.Id, targetPatch, o => o.ImmediateConsistency(shouldWait: true).Notifications(false));
 
@@ -659,7 +672,7 @@ ctx._source.is_regression_notification_pending = params.isRegressionNotification
             catch (DocumentException ex) when (ex.InnerException is null && ex is not VersionConflictDocumentException)
             {
                 // Items of a bulk request fail on their own, for example a stack deleted since it was read; the rest are applied.
-                _logger.LogWarning(ex, "Some of {StackCount} stacks could not be updated", changed.Count);
+                _logger.LogWarning(ex, "Some of {StackCount} stacks could not be updated: {Message}", changed.Count, ex.Message);
             }
 
             foreach (var stack in changed)

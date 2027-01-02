@@ -152,6 +152,44 @@ public sealed partial class EventPipelineTests
         Assert.All(contexts.Zip(traces), c => Assert.Equal(String.Equals(c.Second, PlaceOrderBuild1, StringComparison.Ordinal), c.First.IsDiscarded));
     }
 
+    [Theory]
+    [InlineData(StackStatus.Fixed)]
+    [InlineData(StackStatus.Snoozed)]
+    public async Task RunAsync_LegacyStacksOfOneProblemFixedOrSnoozedDifferently_KeepTheirOwnErrors(StackStatus status)
+    {
+        // Arrange
+        var organization = _organizationData.GenerateSampleOrganization(_billingManager, _plans);
+        var project = CreateLegacyProject();
+        var utcNow = TimeProvider.GetUtcNow().UtcDateTime;
+        var first = await AddLegacyStackAsync(organization, project, CreatePlaceOrderError(PlaceOrderBuild1), status, stack => Decide(stack, "2.0.0", utcNow.AddDays(1)));
+        var second = await AddLegacyStackAsync(organization, project, CreatePlaceOrderError(PlaceOrderBuild2), status, stack => Decide(stack, "3.0.0", utcNow.AddDays(2)));
+        await _pipeline.RunAsync(CreatePlaceOrderError(PlaceOrderBuild1), organization, project);
+        await RefreshDataAsync();
+
+        // Act
+        var context = await _pipeline.RunAsync(CreatePlaceOrderError(PlaceOrderBuild2), organization, project);
+        var workItemJob = GetService<WorkItemJob>();
+        await workItemJob.RunUntilEmptyAsync(TestCancellationToken);
+
+        // Assert
+        Assert.NotEqual(first.Id, second.Id);
+        Assert.Equal(second.Id, context.Stack?.Id);
+        Assert.NotNull(await _stackRepository.GetByIdAsync(second.Id, o => o.Cache(false)));
+
+        void Decide(Stack stack, string version, DateTime snoozeUntilUtc)
+        {
+            if (status is StackStatus.Fixed)
+            {
+                stack.DateFixed = utcNow;
+                stack.FixedInVersion = version;
+            }
+            else
+            {
+                stack.SnoozeUntilUtc = snoozeUntilUtc;
+            }
+        }
+    }
+
     [Fact]
     public async Task RunAsync_LegacyStacksOfOneProblemWithTheSameStatus_AreMerged()
     {
@@ -165,7 +203,8 @@ public sealed partial class EventPipelineTests
 
         // Act
         var context = await _pipeline.RunAsync(CreatePlaceOrderError(PlaceOrderBuild2), organization, project);
-        await GetService<WorkItemJob>().RunUntilEmptyAsync(TestCancellationToken);
+        var workItemJob = GetService<WorkItemJob>();
+        await workItemJob.RunUntilEmptyAsync(TestCancellationToken);
         await RefreshDataAsync();
 
         // Assert

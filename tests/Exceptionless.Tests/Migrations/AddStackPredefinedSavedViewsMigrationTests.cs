@@ -54,7 +54,8 @@ public sealed class AddStackPredefinedSavedViewsMigrationTests : IntegrationTest
         await _savedViewRepository.RemoveAllAsync(q => q.Organization(PredefinedSavedViewsDataSeed.SystemOrganizationId), o => o.ImmediateConsistency());
         await _savedViewRepository.AddAsync(PredefinedSavedViewsDataSeed.CreateSavedView(definitions.Single(d => String.Equals(d.Key, "stacks:all", StringComparison.Ordinal))), o => o.ImmediateConsistency());
         var migration = GetService<AddStackPredefinedSavedViews>();
-        var context = new MigrationContext(GetService<ILock>(), _logger, TestCancellationToken);
+        var migrationLock = GetService<ILock>();
+        var context = new MigrationContext(migrationLock, _logger, TestCancellationToken);
 
         // Act
         await migration.RunAsync(context);
