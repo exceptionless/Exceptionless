@@ -202,7 +202,7 @@ public sealed partial class StackMergeService
             return ("The message pattern doesn't match every stack.", null);
 
         var projectRules = ProjectStackingRules.Get(project.StackingRules).Rules;
-        var existing = projectRules.FirstOrDefault(r => r.Action == StackingRuleAction.Group && r.Text.StartsWith($"{matcher} -> ", StringComparison.Ordinal));
+        var existing = projectRules.FirstOrDefault(r => r.Action == StackingRuleAction.Group && r.Text.Contains($"message:{StackingRuleParser.Quote(messagePattern)} -> ", StringComparison.Ordinal) && stacks.All(s => MatchesStack(r, s)));
         if (existing is not null)
         {
             string signatureHash = StackingEngine.GetGroupSignatureHash(target.Type, existing.Argument!);
@@ -250,12 +250,18 @@ public sealed partial class StackMergeService
             return types is [{ Length: > 0 } type] ? $"type:{StackingRuleParser.Quote(type)} {matcher}" : null;
         }
 
-        // Another source can log the same words about something else.
+        // Another source can log the same words about something else, and an error with the words of these messages is news.
         if (stacks.All(IsLog))
         {
+            var levels = stacks.Select(GetLevel).Distinct(StringComparer.Ordinal).ToList();
+            if (levels is [{ } level])
+                matcher = $"level:{StackingRuleParser.Quote(level)} {matcher}";
+            else if (levels is [null] && stacks.All(s => s.SignatureInfo.ContainsKey("Message")))
+                matcher = $"level:\"\" {matcher}";
+
             var sources = stacks.Select(s => s.SignatureInfo.GetString("Source")).Distinct(StringComparer.Ordinal).ToList();
             if (sources is [{ Length: > 0 } source])
-                return $"source:{StackingRuleParser.Quote(source)} {matcher}";
+                matcher = $"source:{StackingRuleParser.Quote(source)} {matcher}";
         }
 
         return matcher;
@@ -294,7 +300,7 @@ public sealed partial class StackMergeService
         bool removedRule = false;
         foreach (string line in lines)
         {
-            if (StackingRuleParser.TryParseLine(line, out var rule) is not null || rule is not { Action: StackingRuleAction.Group, Message.Count: > 0 } || rule.MatchMessage(merged.Title) is null)
+            if (StackingRuleParser.TryParseLine(line, out var rule) is not null || rule is not { Action: StackingRuleAction.Group, Message.Count: > 0 } || !MatchesTitle(rule, merged))
             {
                 changed.Add(line);
                 continue;
@@ -310,7 +316,7 @@ public sealed partial class StackMergeService
             }
 
             bool isMergeRule = changed.Count > 0 && String.Equals(changed[^1].Trim(), RuleComment, StringComparison.Ordinal);
-            if (!isMergeRule || remaining.Any(s => rule.MatchMessage(s.Title) is not null))
+            if (!isMergeRule || remaining.Any(s => MatchesTitle(rule, s)))
             {
                 // Until the stack is back, its messages keep going to the target.
                 var separateRule = hasOwnRule ? null : await GetSeparateRuleAsync(project, target, merged, remaining);
@@ -362,11 +368,17 @@ public sealed partial class StackMergeService
             return null;
 
         // A stack that's named after a pattern still gets the messages it's named after without one.
-        var otherTitles = remaining.Append(target).SelectMany(s => new[] { s.Title, s.SignatureInfo.GetString(Stack.KnownSignatureInfoKeys.TitleBeforeMerge) });
-        return otherTitles.Any(title => !String.IsNullOrEmpty(title) && rule.MatchMessage(title) is not null)
+        return remaining.Append(target).Any(s => MatchesTitle(rule, s) || rule.MatchesLevel(GetLevel(s)) && s.SignatureInfo.GetString(Stack.KnownSignatureInfoKeys.TitleBeforeMerge) is { Length: > 0 } title && rule.MatchMessage(title) is not null)
             ? null
             : new GroupRule(line, StackingEngine.GetGroupSignatureHash(merged.Type, key));
     }
+
+    private static bool MatchesTitle(StackingRule rule, Stack stack) => rule.MatchesLevel(GetLevel(stack)) && rule.MatchMessage(stack.Title) is not null;
+
+    private static bool MatchesStack(StackingRule rule, Stack stack)
+        => MatchesTitle(rule, stack) && rule.MatchesType(stack.SignatureInfo.GetString("ExceptionType")) && (rule.Source is null || rule.Source.IsMatch(stack.SignatureInfo.GetString("Source")));
+
+    private static string? GetLevel(Stack stack) => stack.SignatureInfo.GetString("Level") is { Length: > 0 } level ? level : null;
 
     private static bool IsLog(Stack stack) => String.Equals(stack.Type, Stack.KnownTypes.Log, StringComparison.OrdinalIgnoreCase);
 

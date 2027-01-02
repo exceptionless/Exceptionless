@@ -54,9 +54,9 @@ public sealed class LearnLogMessagesWorkItemHandler : WorkItemHandlerBase
 
         await Task.Delay(_settleTime, _timeProvider, context.CancellationToken);
 
-        var learned = new Dictionary<string, string>(StringComparer.Ordinal);
-        var stacks = (await GetStacksAsync(wi)).ToList();
-        var templates = LogMessageTemplate.Find(stacks);
+        // An error is another problem than a warning with the same words.
+        var learned = new List<(string TargetId, string? Level, Glob Pattern)>();
+        var templates = (await GetStacksAsync(wi)).GroupBy(GetLevel, StringComparer.Ordinal).SelectMany(LogMessageTemplate.Find).ToList();
         if (templates.Count == 0)
             return;
 
@@ -65,24 +65,20 @@ public sealed class LearnLogMessagesWorkItemHandler : WorkItemHandlerBase
         foreach (var template in templates)
         {
             var pattern = new Glob(template.Pattern, ignoreCase: true);
-            if (decided.Any(s => pattern.IsMatch(s.Title)))
-                continue;
-
-            // A rule can't tell an error from a warning with the same words.
-            if (template.Stacks.Select(s => s.SignatureInfo.GetString("Level")).Distinct(StringComparer.Ordinal).Count() > 1)
+            string? level = GetLevel(template.Stacks[0]);
+            if (decided.Any(s => String.Equals(GetLevel(s), level, StringComparison.Ordinal) && pattern.IsMatch(s.Title)))
                 continue;
 
             var project = await _projectRepository.GetByIdAsync(wi.ProjectId, o => o.Cache(false));
             if (project is null || ProjectStackingRules.Get(project.StackingRules).Rules.Count >= MaximumRules)
                 break;
 
-            // Someone turned the rule into a comment to stop it.
-            if (project.StackingRules?.Contains(StackingRuleParser.Quote(template.Pattern), StringComparison.Ordinal) is true)
+            if (IsTurnedOff(project.StackingRules, wi.Source, level, template.Pattern))
                 continue;
 
             var target = template.Stacks.MaxBy(s => s.TotalOccurrences)!;
             if (await MergeAsync(wi.ProjectId, target.Id, template.Stacks, template.Pattern))
-                learned[target.Id] = template.Pattern;
+                learned.Add((target.Id, level, pattern));
         }
 
         if (learned.Count == 0)
@@ -90,11 +86,8 @@ public sealed class LearnLogMessagesWorkItemHandler : WorkItemHandlerBase
 
         await Task.Delay(_settleTime, _timeProvider, context.CancellationToken);
         var remaining = (await GetStacksAsync(wi)).Where(s => !IsDecided(s)).ToList();
-        foreach (var (targetId, pattern) in learned)
-        {
-            var glob = new Glob(pattern, ignoreCase: true);
-            await MergeAsync(wi.ProjectId, targetId, remaining.Where(s => glob.IsMatch(s.Title)));
-        }
+        foreach (var (targetId, level, pattern) in learned)
+            await MergeAsync(wi.ProjectId, targetId, remaining.Where(s => String.Equals(GetLevel(s), level, StringComparison.Ordinal) && pattern.IsMatch(s.Title)));
     }
 
     private async Task<IEnumerable<Stack>> GetStacksAsync(LearnLogMessagesWorkItem wi)
@@ -105,6 +98,17 @@ public sealed class LearnLogMessagesWorkItemHandler : WorkItemHandlerBase
 
     private static IEnumerable<Stack> FromSource(LearnLogMessagesWorkItem wi, IReadOnlyCollection<Stack> stacks)
         => stacks.Where(s => String.Equals(s.SignatureInfo.GetString("Source"), wi.Source?.Trim(), StringComparison.Ordinal));
+
+    private static string? GetLevel(Stack stack) => stack.SignatureInfo.TryGetValue("Level", out string? level) ? level : null;
+
+    /// <summary>Whether someone turned the rule into a comment to stop it.</summary>
+    private static bool IsTurnedOff(string? rules, string? source, string? level, string pattern)
+    {
+        string matcher = $"message:{StackingRuleParser.Quote(pattern)} -> ";
+        return rules?.Split('\n').Any(line => line.TrimStart().StartsWith('#') && line.Contains(matcher, StringComparison.Ordinal)
+            && StackingRuleParser.TryParseLine(line.Trim().TrimStart('#').Trim(), out var rule) is null
+            && rule!.MatchesLevel(level) && (rule.Source is null || rule.Source.IsMatch(source?.Trim()))) is true;
+    }
 
     /// <summary>When someone decided something about one of the messages, they see them as different.</summary>
     private static bool IsDecided(Stack stack)

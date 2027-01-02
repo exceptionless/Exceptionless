@@ -25,7 +25,7 @@ public sealed partial class ExceptionlessMcpTools
         Rules to add, one per line: matchers, ->, then an action. Matching is type: for the exception type and message: for the whole message, where * matches anything and values with spaces are quoted. Several matchers on a line must all match, and commas separate alternatives.
         type:System.TimeoutException message:"*payment gateway*" -> group payment-timeout puts every match in one stack.
         type:HttpRequestException -> split http gives matches stacks of their own, so they no longer share one with other errors.
-        source:Acme.Auth message:"User * signed in" -> group user-signed-in does the same for the log messages of one source.
+        source:Acme.Auth message:"User * signed in" -> group user-signed-in does the same for the log messages of one source. Add level:error to keep a rule to one log level.
         path:**/legacy-vendor/** -> library and namespace:Acme.Plugins -> app say which code is not the developer's own and which is.
         message:"Tenant * is over quota" -> message "Tenant is over quota" leaves the part that varies out of the message.
         """;

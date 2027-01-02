@@ -189,7 +189,7 @@ public sealed class StackGroupingEndpointTests : IntegrationTestsBase
         await SeparateAsync(alice.Id, carol.Id);
 
         // Assert
-        Assert.Equal($"{StackMergeService.SeparateRuleComment}\nsource:Acme.Auth message:\"User bob signed in\" -> group user-bob-signed-in\n{StackMergeService.RuleComment}\nsource:Acme.Auth message:\"User * signed in\" -> group user-signed-in", rules);
+        Assert.Equal($"{StackMergeService.SeparateRuleComment}\nsource:Acme.Auth level:\"\" message:\"User bob signed in\" -> group user-bob-signed-in\n{StackMergeService.RuleComment}\nsource:Acme.Auth level:\"\" message:\"User * signed in\" -> group user-signed-in", rules);
         Assert.Equal(bob.Id, bobAgain.Stack?.Id);
         Assert.Equal(alice.Id, dave.Stack?.Id);
         Assert.Equal("User * signed in", dave.Stack?.Title);
@@ -339,6 +339,7 @@ public sealed class StackGroupingEndpointTests : IntegrationTestsBase
         // Assert
         Assert.NotEqual(info.Id, warn.Id);
         Assert.Equal(info.Id, (await RunAsync(CreateLog("Job import finished today"))).Stack?.Id);
+        Assert.Equal(info.Id, (await RunAsync(CreateLog("Job cleanup finished today"))).Stack?.Id);
     }
 
     [Fact]
@@ -431,7 +432,7 @@ public sealed class StackGroupingEndpointTests : IntegrationTestsBase
     [InlineData(StackStatus.Open, false, null, true)]
     [InlineData(StackStatus.Open, true, null, false)]
     [InlineData(StackStatus.Discarded, false, null, false)]
-    [InlineData(StackStatus.Open, false, "Warn", false)]
+    [InlineData(StackStatus.Discarded, false, "Warn", true)]
     public async Task LearnLogMessages_OneMessageStandsOut_LearnsOnlyWhenItDoesNotMatter(StackStatus status, bool isCritical, string? level, bool expected)
     {
         // Arrange

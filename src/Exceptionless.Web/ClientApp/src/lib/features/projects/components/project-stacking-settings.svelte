@@ -96,8 +96,8 @@
                   .split('\n')
                   .map((text, index) => ({
                       hits: testHits?.get(`custom:${index + 1}`) ?? 0,
-                      // Rules with a source only apply to log messages, which the test doesn't look at.
-                      isForLogs: /(^|\s)source:/.test(text),
+                      // Rules with a source or level only apply to log messages, which the test doesn't look at.
+                      isForLogs: /(^|\s)(source|level):/.test(text),
                       line: index + 1,
                       text: text.trim()
                   }))

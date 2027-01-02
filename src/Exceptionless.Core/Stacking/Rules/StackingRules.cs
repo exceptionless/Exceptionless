@@ -89,14 +89,19 @@ public sealed class StackingRule
     public GlobSet? Type { get; init; }
     public IReadOnlyList<MessageGlob> Message { get; init; } = [];
 
-    /// <summary>The log source. A rule with one only applies to log messages.</summary>
     public GlobSet? Source { get; init; }
+
+    /// <summary>The log levels, as <see cref="StackingEngine.NormalizeLogLevel"/> names them. Null is a message without one.</summary>
+    public IReadOnlyList<string?> Levels { get; init; } = [];
 
     public IReadOnlyList<string> Properties { get; init; } = [];
     public GlobSet? Value { get; init; }
     public IReadOnlyList<string> Submissions { get; init; } = [];
     public string? Data { get; init; }
     public MessagePattern? ParameterizePattern { get; init; }
+
+    /// <summary>Only log messages have a source and a level.</summary>
+    public bool IsLogRule => Source is not null || Levels.Count > 0;
 
     public bool IsFrameRule => Action is StackingRuleAction.App or StackingRuleAction.Library;
 
@@ -130,6 +135,8 @@ public sealed class StackingRule
         string? shortName = GetShortTypeName(type);
         return shortName is not null && Type.IsMatch(shortName);
     }
+
+    public bool MatchesLevel(string? normalizedLevel) => Levels.Count == 0 || Levels.Contains(normalizedLevel, StringComparer.Ordinal);
 
     public bool MatchesSubmission(string? submissionMethod)
         => Submissions.Count == 0 || submissionMethod is not null && Submissions.Contains(submissionMethod, StringComparer.OrdinalIgnoreCase);
@@ -231,8 +238,8 @@ public static class StackingRuleParser
     private static readonly HashSet<string> _reservedKeys = new(["ExceptionType", "AggregateType", "Method", "Message", "Component", "TraceShape", "Rule", StackingResult.TitleKey], StringComparer.OrdinalIgnoreCase);
 
     private static readonly string[] _frameFields = ["function", "namespace", "path", "file"];
-    private static readonly string[] _groupFields = ["type", "message", "source"];
-    private static readonly string[] _fields = ["function", "namespace", "path", "file", "type", "message", "source", "property", "value", "submission", "data"];
+    private static readonly string[] _groupFields = ["type", "message", "source", "level"];
+    private static readonly string[] _fields = ["function", "namespace", "path", "file", "type", "message", "source", "level", "property", "value", "submission", "data"];
 
     /// <summary>A parsed line, with the line number it came from.</summary>
     public sealed record ParsedLine(int Line, StackingRule Rule);
@@ -322,6 +329,7 @@ public static class StackingRuleParser
                     Type = parsed.Type,
                     Message = parsed.Message,
                     Source = parsed.Source,
+                    Levels = parsed.Levels,
                     Properties = parsed.Properties,
                     Value = parsed.Value,
                     Submissions = parsed.Submissions,
@@ -455,6 +463,7 @@ public static class StackingRuleParser
             Type = values.TryGetValue("type", out var types) ? new GlobSet(types) : null,
             Message = message,
             Source = values.TryGetValue("source", out var sources) ? new GlobSet(sources) : null,
+            Levels = values.TryGetValue("level", out var levels) ? levels.Select(StackingEngine.NormalizeLogLevel).ToList() : [],
             Properties = values.TryGetValue("property", out var properties) ? properties : [],
             Value = values.TryGetValue("value", out var codes) ? new GlobSet(codes) : null,
             Submissions = values.TryGetValue("submission", out var submissions) ? submissions : [],
@@ -527,7 +536,7 @@ public static class StackingRuleParser
             StackingRuleAction.Unwrap or StackingRuleAction.UseWrapper or StackingRuleAction.IncludeMessage when !values.ContainsKey("type") => $"add the error types before ->, such as 'type:Acme.WrapperException -> {name}'.",
             StackingRuleAction.Message when !values.ContainsKey("message") => "add the messages to replace before ->, such as 'message:\"Request failed*\" -> message \"Request failed\"'.",
             StackingRuleAction.Component when !values.TryGetValue("data", out var data) || data.Count != 1 || data[0].Length == 0 => "add the one data key that holds the component stack, such as 'data:@component_stack -> component'.",
-            StackingRuleAction.Group or StackingRuleAction.Split when values.Count == 0 => $"add type:, message: or source: before ->, such as 'type:*TimeoutException -> {name} timeouts'.",
+            StackingRuleAction.Group or StackingRuleAction.Split when values.Count == 0 => $"add type:, message:, source: or level: before ->, such as 'type:*TimeoutException -> {name} timeouts'.",
             _ => null
         };
     }

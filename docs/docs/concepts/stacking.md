@@ -105,16 +105,17 @@ new kind of warning gets its own stack, counts and new-stack notification. Level
 Numbers, GUIDs, emails, and URLs are easy to recognize as variable. Names aren't, so Exceptionless learns them from your
 messages. When a source has logged at least 8 messages that differ in one word, such as `Customer Alice signed in` and
 `Customer Bob signed in`, their stacks become one stack named `Customer * signed in`, and a rule for the pattern is
-added to your [stacking rules](#stacking-rules) so new messages join it. Messages where you already changed something,
-such as ignoring one of the stacks, are left alone, and so are ones logged at different levels. If one of the messages
-matters on its own, [separate its stack](/docs/managing-stacks/#separate-stacks); the others stay together. To keep
-Exceptionless from adding the pattern again, turn its rule into a comment by putting `#` in front of it.
+added to your [stacking rules](#stacking-rules) so new messages join it. An error with the same words as these info
+messages still gets a stack of its own. Messages where you already changed something, such as ignoring one of the
+stacks, are left alone. If one of the messages matters on its own,
+[separate its stack](/docs/managing-stacks/#separate-stacks); the others stay together. To keep Exceptionless from
+adding the pattern again, turn its rule into a comment by putting `#` in front of it.
 
 One source can start up to 100 stacks. After that, new kinds of message share one stack for the source, until the source
 has gone 30 days without starting another. The count starts over when your stacking rules change.
 
 Your project's [stacking rules](#stacking-rules) apply to log messages too: `parameterize` removes more variable words,
-and `group` or `split` rules with a `message:` or `source:` matcher combine or divide log stacks.
+and `group` or `split` rules with a `message:`, `source:` or `level:` matcher combine or divide log stacks.
 
 ### 404 paths {#not-found-paths}
 
@@ -232,6 +233,7 @@ message:"Quota exceeded for tenant *" -> message "Quota exceeded for tenant"
 | `type:`       | The error type, by full or short name: `type:SqlException` matches `Microsoft.Data.SqlClient.SqlException`.                            |
 | `message:`    | The whole error message, ignoring case. Use `*` around the part you care about. `{code}` captures a code: `message:"*error #{code}*"`. |
 | `source:`     | The source of a log message, such as its logger category. Only for `group` and `split` rules.                                          |
+| `level:`      | The level of a log message, such as `level:warn,error`. Only for `group` and `split` rules. `level:""` matches messages without one.   |
 | `property:`   | An error property holding a code, such as `property:ErrorCode`.                                                                        |
 | `value:`      | Which codes count, for `code` and `message` rules: `property:code value:E* -> code Code`.                                              |
 | `submission:` | How the client submitted the error, such as `submission:$exceptionHandler`.                                                            |
@@ -239,19 +241,19 @@ message:"Quota exceeded for tenant *" -> message "Quota exceeded for tenant"
 
 ### Actions {#rule-actions}
 
-| Action                     | Uses                             | What it does                                                                                                    |
-| -------------------------- | -------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| `app`                      | frame matchers                   | Matching frames are your code and can be the stacking target.                                                   |
-| `library`                  | frame matchers                   | Matching frames are skipped when looking for your code.                                                         |
-| `unwrap`                   | `type:`                          | The error takes its type from the error it wraps.                                                               |
-| `use-wrapper`              | `type:`                          | A refused connection or similar takes its type (and location, if no frame is yours) from the error wrapping it. |
-| `include-message`          | `type:`                          | The message is part of the signature, for types that carry nothing but their message.                           |
-| `code <Key>`               | `type:`, `message:`, `property:` | Adds a code, from a property or a `{code}` in the message, to the signature as `<Key>`.                         |
-| `message "<text>"`         | `message:` and more              | Uses this text as the message in the signature. `{code}` puts back the captured code.                           |
-| `group <key>`              | `type:`, `message:`, `source:`   | Every matching event goes into one stack for the key.                                                           |
-| `split <key>`              | `type:`, `message:`, `source:`   | Keeps the usual signature and adds the key, so matching events get stacks of their own.                         |
-| `parameterize "<pattern>"` | optional `type:`                 | Removes a variable part from messages: `*` marks it, so `"tenant *"` turns `tenant acme` into `tenant <param>`. |
-| `component`                | one `data:` key                  | When no frame is your code, stacks by the first component in that component stack.                              |
+| Action                     | Uses                                     | What it does                                                                                                    |
+| -------------------------- | ---------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `app`                      | frame matchers                           | Matching frames are your code and can be the stacking target.                                                   |
+| `library`                  | frame matchers                           | Matching frames are skipped when looking for your code.                                                         |
+| `unwrap`                   | `type:`                                  | The error takes its type from the error it wraps.                                                               |
+| `use-wrapper`              | `type:`                                  | A refused connection or similar takes its type (and location, if no frame is yours) from the error wrapping it. |
+| `include-message`          | `type:`                                  | The message is part of the signature, for types that carry nothing but their message.                           |
+| `code <Key>`               | `type:`, `message:`, `property:`         | Adds a code, from a property or a `{code}` in the message, to the signature as `<Key>`.                         |
+| `message "<text>"`         | `message:` and more                      | Uses this text as the message in the signature. `{code}` puts back the captured code.                           |
+| `group <key>`              | `type:`, `message:`, `source:`, `level:` | Every matching event goes into one stack for the key.                                                           |
+| `split <key>`              | `type:`, `message:`, `source:`, `level:` | Keeps the usual signature and adds the key, so matching events get stacks of their own.                         |
+| `parameterize "<pattern>"` | optional `type:`                         | Removes a variable part from messages: `*` marks it, so `"tenant *"` turns `tenant acme` into `tenant <param>`. |
+| `component`                | one `data:` key                          | When no frame is your code, stacks by the first component in that component stack.                              |
 
 `group` and `split` rules also look at the errors inside an aggregate error. When it has several, a `group` rule applies
 only when every one of them matches, so an unrelated error isn't hidden in the group, and a `split` rule applies when

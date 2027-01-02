@@ -339,12 +339,12 @@ public sealed partial class EventPipelineTests
         await learning;
         await RefreshDataAsync();
         project = await _projectRepository.GetByIdAsync(project.Id, o => o.Cache(false));
-        var later = new List<PersistentEvent> { CreateLog("Acme.Auth", "Info", "Customer jonas signed in"), CreateLog("Acme.Mail", "Info", "Customer jonas signed in") };
+        var later = new List<PersistentEvent> { CreateLog("Acme.Auth", "Info", "Customer jonas signed in"), CreateLog("Acme.Mail", "Info", "Customer jonas signed in"), CreateLog("Acme.Auth", "Error", "Customer jonas signed in") };
         await _pipeline.RunAsync(later, organization, project!);
 
         // Assert
         await RefreshDataAsync();
-        Assert.EndsWith("\nsource:Acme.Auth message:\"Customer * signed in\" -> group customer-signed-in", project!.StackingRules);
+        Assert.EndsWith("\nsource:Acme.Auth level:info message:\"Customer * signed in\" -> group customer-signed-in", project!.StackingRules);
         var stack = await _stackRepository.GetByIdAsync(later[0].StackId, o => o.Cache(false));
         Assert.Equal("Customer * signed in", stack?.Title);
         Assert.Equal("Customer * signed in", stack?.SignatureInfo["Message"]);
@@ -352,6 +352,7 @@ public sealed partial class EventPipelineTests
         var stored = await _eventRepository.GetByIdsAsync(events.Select(e => e.Id).ToArray(), o => o.Cache(false));
         Assert.Equal(names.Length, stored.Count(e => String.Equals(e.StackId, stack.Id, StringComparison.Ordinal)));
         Assert.NotEqual(later[0].StackId, later[1].StackId);
+        Assert.NotEqual(later[0].StackId, later[2].StackId);
         Assert.NotEqual(stack.Id, meanwhileStackId);
         Assert.Equal(stack.Id, (await _eventRepository.GetByIdAsync(meanwhile.Id, o => o.Cache(false)))?.StackId);
     }

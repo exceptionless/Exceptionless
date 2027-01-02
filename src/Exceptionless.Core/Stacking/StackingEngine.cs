@@ -311,9 +311,10 @@ public sealed class StackingEngine
         if (!String.IsNullOrWhiteSpace(source))
             data.Add(new("Source", source.Trim()));
 
+        string? normalizedLevel = NormalizeLogLevel(level);
         foreach (var rule in rules.GroupingRules)
         {
-            if (rule.Type is not null || rule.Source is not null && !rule.Source.IsMatch(source?.Trim()) || rule.MatchMessage(message) is null)
+            if (rule.Type is not null || !rule.MatchesLevel(normalizedLevel) || rule.Source is not null && !rule.Source.IsMatch(source?.Trim()) || rule.MatchMessage(message) is null)
                 continue;
 
             options.MatchedRules?.Add(rule.Id);
@@ -324,7 +325,7 @@ public sealed class StackingEngine
             break;
         }
 
-        if (NormalizeLogLevel(level) is { } normalizedLevel)
+        if (normalizedLevel is not null)
             data.Add(new("Level", normalizedLevel));
 
         if (GetSignatureMessage(message, null, platform, rules, options) is { } pattern)
@@ -382,7 +383,7 @@ public sealed class StackingEngine
         var tree = GetErrorTree(error, platform, options.Version, ref remainingChildren);
         foreach (var rule in rules.GroupingRules)
         {
-            if (rule.Source is not null || !MatchesGroupingRule(tree, rule))
+            if (rule.IsLogRule || !MatchesGroupingRule(tree, rule))
                 continue;
 
             options.MatchedRules?.Add(rule.Id);
