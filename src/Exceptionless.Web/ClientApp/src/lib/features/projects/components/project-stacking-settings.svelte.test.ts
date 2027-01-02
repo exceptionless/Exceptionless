@@ -501,7 +501,7 @@ describe('ProjectStackingSettings', () => {
 
     it('tests the draft rules and shows what each of them matched', async () => {
         // Arrange
-        arrange({ rules: '# mine\ntype:TimeoutException -> group timeouts\npath:**/old/** -> library' });
+        arrange({ rules: '# mine\ntype:TimeoutException -> group timeouts\npath:**/old/** -> library\nsource:Acme.Auth message:"User *" -> group users' });
         mocks.testAsync.mockResolvedValue({
             ...preview,
             rule_hits: [
@@ -520,11 +520,12 @@ describe('ProjectStackingSettings', () => {
         const panel = results.closest('[data-slot="stacking-test-results"]') as HTMLElement;
         expect(mocks.testAsync).toHaveBeenCalledExactlyOnceWith({
             disabled_rules: [],
-            rules: '# mine\ntype:TimeoutException -> group timeouts\npath:**/old/** -> library'
+            rules: '# mine\ntype:TimeoutException -> group timeouts\npath:**/old/** -> library\nsource:Acme.Auth message:"User *" -> group users'
         });
         expect(panel).toHaveTextContent('in 8 stacks instead of 10');
         expect(panel).toHaveTextContent('type:TimeoutException -> group timeouts 12 matched');
         expect(panel).toHaveTextContent('path:**/old/** -> library No matches');
+        expect(panel).toHaveTextContent('-> group users Only for logs');
         expect(mocks.mutateAsync).not.toHaveBeenCalled();
     });
 

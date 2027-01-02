@@ -96,6 +96,8 @@
                   .split('\n')
                   .map((text, index) => ({
                       hits: testHits?.get(`custom:${index + 1}`) ?? 0,
+                      // Rules with a source only apply to log messages, which the test doesn't look at.
+                      isForLogs: /(^|\s)source:/.test(text),
                       line: index + 1,
                       text: text.trim()
                   }))
@@ -459,7 +461,11 @@
                                                 <li class="flex items-start justify-between gap-3">
                                                     <code class="min-w-0 font-mono text-xs break-all">{line.text}</code>
                                                     <span class={line.hits > 0 ? 'shrink-0' : 'text-muted-foreground shrink-0'}>
-                                                        {line.hits > 0 ? `${line.hits.toLocaleString()} matched` : 'No matches'}
+                                                        {#if line.hits > 0}
+                                                            {line.hits.toLocaleString()} matched
+                                                        {:else}
+                                                            {line.isForLogs ? 'Only for logs' : 'No matches'}
+                                                        {/if}
                                                     </span>
                                                 </li>
                                             {/each}

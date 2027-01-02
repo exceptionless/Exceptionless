@@ -287,8 +287,8 @@ as many wildcards against thousands of long frames, that event is stacked withou
 
 Choose **Test on recent errors** to group your project's 1,000 most recent errors with the rules on the page, without
 saving them. The results list the stacks that would merge or split, and how many errors each rule matched. Rules that
-match nothing say **No matches**. Log messages aren't part of the test. Saving runs the same test first, and asks before
-saving changes that would group your recent errors differently.
+match nothing say **No matches**. Log messages aren't part of the test, so their rules say **Only for logs**. Saving
+runs the same test first, and asks before saving changes that would group your recent errors differently.
 
 ## When grouping changes {#when-grouping-changes}
 
