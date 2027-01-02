@@ -1,0 +1,15 @@
+{
+  "description": "Same problem: bare IPv6 addresses",
+  "error": {
+    "type": "ApplicationError",
+    "message": "Connection refused by fe80::1ff:fe23:4567:890a on port 5432"
+  },
+  "expected": {
+    "platform": "generic",
+    "group": "msg-conn-refused-v6",
+    "signature": {
+      "ExceptionType": "ApplicationError",
+      "Message": "Connection refused by <ip> on port <n>"
+    }
+  }
+}

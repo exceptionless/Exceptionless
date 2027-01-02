@@ -1,0 +1,17 @@
+{
+  "description": "Mono prints a generic type's arguments in brackets after its arity.",
+  "error": {
+    "type": "System.ArgumentOutOfRangeException",
+    "message": "Index was out of range.",
+    "platform": "unity",
+    "raw_stack_trace": "  at Acme.Game.Inventory`1[T].Get (System.Int32 index) [0x00012] in /Users/dev/Game/Assets/Scripts/Inventory.cs:42 \n  at Acme.Game.PlayerController.Update () [0x0001a] in /Users/dev/Game/Assets/Scripts/PlayerController.cs:18 "
+  },
+  "expected": {
+    "platform": "dotnet",
+    "group": "inventory-get",
+    "signature": {
+      "ExceptionType": "System.ArgumentOutOfRangeException",
+      "Method": "Acme.Game.Inventory.Get"
+    }
+  }
+}

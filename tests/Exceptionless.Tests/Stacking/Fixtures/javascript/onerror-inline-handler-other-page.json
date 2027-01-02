@@ -1,0 +1,18 @@
+{
+  "description": "The same missing inline handler on another product's page.",
+  "submission_method": "onerror",
+  "error": {
+    "type": "ReferenceError",
+    "message": "trackClick is not defined",
+    "raw_stack_trace": "at https://shop.example.com/products/red-gadget?ref=home:212:41"
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "inline-trackclick",
+    "signature": {
+      "ExceptionType": "ReferenceError",
+      "Method": "(page)",
+      "Message": "trackClick is not defined"
+    }
+  }
+}

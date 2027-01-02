@@ -1,0 +1,19 @@
+{
+  "description": "The same program built and run on Linux: the stack must match the Windows one.",
+  "platform": "go",
+  "submission_method": null,
+  "message": null,
+  "error": {
+    "type": null,
+    "message": "http: panic serving [::1]:41870: runtime error: invalid memory address or nil pointer dereference",
+    "raw_stack_trace": "2023/01/04 21:31:18 http: panic serving [::1]:41870: runtime error: invalid memory address or nil pointer dereference\ngoroutine 19 [running]:\nnet/http.(*conn).serve.func1()\n        /usr/local/go/src/net/http/server.go:1850 +0xbf\npanic({0x718c00, 0x923ae0})\n        /usr/local/go/src/runtime/panic.go:890 +0x262\nmain.main.func2({0x3b?, 0xffffffffffffffff?}, 0x58eada?)\n        /home/app/u4tools/cmd/main.go:17 +0x58\nnet/http.HandlerFunc.ServeHTTP(0xc00006faf0?, {0x7c8348?, 0xc0001a8000?}, 0x0?)\n        /usr/local/go/src/net/http/server.go:2109 +0x2f\nnet/http.(*ServeMux).ServeHTTP(0x0?, {0x7c8348, 0xc0001a8000}, 0xc000142000)\n        /usr/local/go/src/net/http/server.go:2487 +0x149\nnet/http.serverHandler.ServeHTTP({0xc0001011a0?}, {0x7c8348, 0xc0001a8000}, 0xc000142000)\n        /usr/local/go/src/net/http/server.go:2947 +0x30c\nnet/http.(*conn).serve(0xc000000be0, {0x7c8720, 0xc0001010b0})\n        /usr/local/go/src/net/http/server.go:1991 +0x607\ncreated by net/http.(*Server).Serve\n        /usr/local/go/src/net/http/server.go:3102 +0x4db"
+  },
+  "expected": {
+    "platform": "go",
+    "group": "windows-main-func2",
+    "signature": {
+      "Method": "main.main.func",
+      "Message": "http: panic serving <ip>: runtime error: invalid memory address or nil pointer dereference"
+    }
+  }
+}

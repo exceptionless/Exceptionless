@@ -1,0 +1,18 @@
+{
+  "description": "Same error on Lua 5.4 (traceback names it 'in local get_name', 'in function <script.lua:9>') after a line move.",
+  "error": {
+    "type": "error",
+    "message": "script.lua:6: attempt to index a nil value (local 't')",
+    "raw_stack_trace": "script.lua:6: attempt to index a nil value (local 't')\nstack traceback:\n\tscript.lua:6: in local 'get_name'\n\tscript.lua:11: in main chunk\n\t[C]: in ?",
+    "platform": "lua"
+  },
+  "expected": {
+    "platform": "generic",
+    "group": "lua-get-name",
+    "signature": {
+      "ExceptionType": "error",
+      "Message": "script.lua:<n>: attempt to index a nil value (local 't')",
+      "TraceShape": "a6ba7075ddcdd8417931054b033ff364ce8620de"
+    }
+  }
+}

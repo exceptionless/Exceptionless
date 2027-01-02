@@ -1,0 +1,17 @@
+{
+  "description": "Same panic from an older toolchain (Rust 1.70): the pre-1.73 header puts the message in quotes on the same line.",
+  "error": {
+    "type": "panic",
+    "message": "index out of bounds: the len is 3 but the index is 99",
+    "raw_stack_trace": "thread 'main' panicked at 'index out of bounds: the len is 3 but the index is 99', src/main.rs:4:5\nstack backtrace:\n   0: rust_begin_unwind\n             at /rustc/90c541806f23a127002de5b4038be731ba1458ca/library/std/src/panicking.rs:578:5\n   1: core::panicking::panic_fmt\n             at /rustc/90c541806f23a127002de5b4038be731ba1458ca/library/core/src/panicking.rs:67:14\n   2: core::panicking::panic_bounds_check\n             at /rustc/90c541806f23a127002de5b4038be731ba1458ca/library/core/src/panicking.rs:162:5\n   3: <usize as core::slice::index::SliceIndex<[T]>>::index\n             at /rustc/90c541806f23a127002de5b4038be731ba1458ca/library/core/src/slice/index.rs:261:10\n   4: core::slice::index::<impl core::ops::index::Index<I> for [T]>::index\n             at /rustc/90c541806f23a127002de5b4038be731ba1458ca/library/core/src/slice/index.rs:18:9\n   5: <alloc::vec::Vec<T,A> as core::ops::index::Index<I>>::index\n             at /rustc/90c541806f23a127002de5b4038be731ba1458ca/library/alloc/src/vec/mod.rs:2727:9\n   6: panic::main\n             at ./src/main.rs:4:5\n   7: core::ops::function::FnOnce::call_once\n             at /rustc/90c541806f23a127002de5b4038be731ba1458ca/library/core/src/ops/function.rs:250:5\nnote: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.",
+    "platform": "rust"
+  },
+  "expected": {
+    "platform": "rust",
+    "group": "rust-index-oob-main",
+    "signature": {
+      "ExceptionType": "panic",
+      "Method": "panic::main"
+    }
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "description": "errors.New errors carry only a message, so they also stack by the parameterized message.",
+  "platform": "go",
+  "error": {
+    "type": "*errors.errorString",
+    "message": "quantity 12 exceeds stock 3 for sku 81723",
+    "raw_stack_trace": "github.com/acme/shop/internal/orders.(*Handler).Create\n\t/build/internal/orders/handler.go:48\nnet/http.HandlerFunc.ServeHTTP\n\t/usr/local/go/src/net/http/server.go:2171\nruntime.goexit\n\t/usr/local/go/src/runtime/asm_amd64.s:1700"
+  },
+  "expected": {
+    "platform": "go",
+    "group": "orders-create-quantity"
+  }
+}

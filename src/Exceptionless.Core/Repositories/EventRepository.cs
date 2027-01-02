@@ -1,6 +1,7 @@
 ﻿using Elastic.Clients.Elasticsearch;
 using Elastic.Clients.Elasticsearch.Aggregations;
 using Elastic.Clients.Elasticsearch.QueryDsl;
+using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Models;
 using Exceptionless.Core.Repositories.Configuration;
 using Exceptionless.Core.Repositories.Queries;
@@ -16,6 +17,9 @@ namespace Exceptionless.Core.Repositories;
 
 public class EventRepository : RepositoryOwnedByOrganizationAndProject<PersistentEvent>, IEventRepository
 {
+    private const int RecentErrorsPageSize = 100;
+    private static readonly TimeSpan _recentStackErrorsPeriod = TimeSpan.FromDays(7);
+    private const string StackSignatureField = $"idx.{PersistentEventExtensions.StackSignatureIndexKey}";
     private const string StackIdsAggregation = "stack_ids";
     private const string CompositeStackIdSource = "stack_id";
     private const string StackCountAggregation = "stack_count";
@@ -107,6 +111,91 @@ public class EventRepository : RepositoryOwnedByOrganizationAndProject<Persisten
     {
         return FindAsync(q => q.Project(projectId).FieldEquals(e => e.ReferenceId, referenceId).SortDescending(e => e.Date), o => o.PageLimit(10));
     }
+
+    public async IAsyncEnumerable<IReadOnlyCollection<PersistentEvent>> GetRecentErrorsAsync(string projectId, int limit, IReadOnlyCollection<string> dataKeys)
+    {
+        int remaining = limit;
+        var results = await FindAsync(q => GetRecentErrorsQuery(dataKeys).Project(projectId), o => o.SearchAfterPaging().PageLimit(Math.Min(limit, RecentErrorsPageSize)));
+
+        while (results.Documents.Count > 0)
+        {
+            yield return results.Documents.Count <= remaining ? results.Documents : results.Documents.Take(remaining).ToList();
+
+            remaining -= results.Documents.Count;
+            if (remaining <= 0 || !await results.NextPageAsync())
+                yield break;
+        }
+    }
+
+    public async Task<IReadOnlyCollection<PersistentEvent>> GetRecentErrorsByStackAsync(Stack stack, int limit, IReadOnlyCollection<string> dataKeys)
+    {
+        // The stack's last occurrence is saved with a delay, so look a little further back and up to now.
+        var startUtc = stack.LastOccurrence.Subtract(_recentStackErrorsPeriod);
+        var endUtc = _timeProvider.GetUtcNow().UtcDateTime.AddDays(1);
+        var results = await FindAsync(q => GetRecentErrorsQuery(dataKeys)
+            .Project(stack.ProjectId)
+            .Stack(stack.Id)
+            .DateRange(startUtc, endUtc, (PersistentEvent e) => e.Date)
+            .Index(startUtc, endUtc), o => o.PageLimit(limit));
+        return results.Documents;
+    }
+
+    private static IRepositoryQuery<PersistentEvent> GetRecentErrorsQuery(IReadOnlyCollection<string> dataKeys) => new RepositoryQuery<PersistentEvent>()
+        .FieldEquals(e => e.Type, Event.KnownTypes.Error)
+        .SortDescending(e => e.Date)
+        .Include(e => e.Id, e => e.OrganizationId, e => e.ProjectId, e => e.StackId, e => e.Type, e => e.Message, e => e.Date)
+        .Include(dataKeys.Select(key => new Field($"data.{key}")));
+
+    public async Task<(DateTime? FirstOccurrenceUtc, DateTime? LastOccurrenceUtc)> GetOccurrenceDatesAsync(Stack stack, IReadOnlyCollection<string> excludedSignatures)
+    {
+        var result = await CountAsync(q => q.Organization(stack.OrganizationId).Project(stack.ProjectId).Stack(stack.Id)
+            .FieldNotEquals(StackSignatureField, excludedSignatures)
+            .AggregationsExpression("min:date max:date"));
+
+        // An aggregation over no events has no value.
+        return result.Total == 0 ? (null, null) : (result.Aggregations.Min<DateTime>("min_date")?.Value, result.Aggregations.Max<DateTime>("max_date")?.Value);
+    }
+
+    public async Task<long> CountSinceMergeAsync(Stack separated, string targetStackId, DateTime mergedUtc)
+    {
+        var result = await CountAsync(q => GetSeparatedQuery(separated, targetStackId).DateRange(mergedUtc, null, (PersistentEvent e) => e.CreatedUtc));
+        return result.Total;
+    }
+
+    public Task<long> MoveToStackAsync(IReadOnlyCollection<Stack> merged, string targetStackId)
+    {
+        if (merged.Count == 0)
+            return Task.FromResult(0L);
+
+        // One update for all of them: each waits at least a second for its result.
+        // Events that already have a signature came from a stack that was merged into this one.
+        const string script = $@"
+def signatureHash = params.signatureHashes[ctx._source.stack_id];
+ctx._source.stack_id = params.stackId;
+if (ctx._source.idx == null) ctx._source.idx = [:];
+if (ctx._source.idx['{PersistentEventExtensions.StackSignatureIndexKey}'] == null) ctx._source.idx['{PersistentEventExtensions.StackSignatureIndexKey}'] = signatureHash;
+if (ctx._source.is_first_occurrence == true) {{ ctx._source.is_first_occurrence = false; ctx._source.idx['{PersistentEventExtensions.FirstBeforeMergeIndexKey}'] = true; }}";
+
+        return PatchAllAsync(q => q.Organization(merged.Select(s => s.OrganizationId).Distinct()).Project(merged.Select(s => s.ProjectId).Distinct()).Stack(merged.Select(s => s.Id)),
+            new ScriptPatch(script.TrimScript()) { Params = new Dictionary<string, object>(2) { { "stackId", targetStackId }, { "signatureHashes", merged.ToDictionary(s => s.Id, s => s.SignatureHash) } } },
+            o => o.ImmediateConsistency().Notifications(false));
+    }
+
+    public Task<long> MoveFromStackAsync(Stack separated, string targetStackId)
+    {
+        // Stacks that were merged into this one come along, and their first events aren't new stacks.
+        const string script = $@"
+ctx._source.stack_id = params.stackId;
+if (ctx._source.idx['{PersistentEventExtensions.StackSignatureIndexKey}'] == params.signatureHash && ctx._source.idx.remove('{PersistentEventExtensions.FirstBeforeMergeIndexKey}') == true) ctx._source.is_first_occurrence = true;";
+
+        return PatchAllAsync(q => GetSeparatedQuery(separated, targetStackId),
+            new ScriptPatch(script.TrimScript()) { Params = new Dictionary<string, object>(2) { { "stackId", separated.Id }, { "signatureHash", separated.SignatureHash } } },
+            o => o.ImmediateConsistency().Notifications(false));
+    }
+
+    private static IRepositoryQuery<PersistentEvent> GetSeparatedQuery(Stack separated, string targetStackId) => new RepositoryQuery<PersistentEvent>()
+        .Organization(separated.OrganizationId).Project(separated.ProjectId).Stack(targetStackId)
+        .FieldEquals(StackSignatureField, separated.GetSignatures().ToList());
 
     public async Task<PreviousAndNextEventIdResult> GetPreviousAndNextEventIdsAsync(PersistentEvent ev, AppFilter? systemFilter = null, DateTime? utcStart = null, DateTime? utcEnd = null)
     {

@@ -1,0 +1,31 @@
+# Go
+# The runtime and standard library, installed modules, the errors that only wrap the real error, the error types told apart by their message, and the codes in pgx and gRPC errors.
+
+# id library-archive
+namespace:archive,bufio,bytes,cmp,compress,container,context,crypto,database,debug,embed,encoding,errors,expvar,flag,fmt,go,hash,html,image,index,internal,io,iter,log -> library
+# id library-maps
+namespace:maps,math,mime,net,os,path,plugin,reflect,regexp,runtime,slices,sort,strconv,strings,structs,sync,syscall,testing,text,time,unicode,unique,unsafe,vendor -> library
+# Installed modules. The standard library is recognized by package, not by its install path: GOPATH builds put the app itself under /go/src/.
+# id library-pkg-mod
+path:**/pkg/mod/**,**/vendor/**,**@v** -> library
+# fmt.Errorf("...: %w", err) and github.com/pkg/errors wrap the error that happened.
+# id unwrap-wrap-error
+type:fmt.wrapError,fmt.wrapErrors,errors.withStack,errors.withMessage -> unwrap
+# errors.New, fmt.Errorf without %w, errors.Join and pkg/errors' errors.New carry nothing but their message.
+# id include-message-error-string
+type:errors.errorString,errors.joinError,errors.fundamental -> include-message
+# A wrapped error sent without the error it wraps is only told apart by its message.
+# id include-message-wrap-error
+type:fmt.wrapError,fmt.wrapErrors -> include-message
+# Runtime panics (nil dereference, divide by zero), panic("...") and panic(fmt.Sprintf(...)) in one function are different bugs.
+# id include-message-error-string-2
+type:runtime.errorString,runtime.plainError,string -> include-message
+# An HTTP client error's message says what failed: a refused connection, a timeout, a TLS error.
+# id include-message-error
+type:url.Error -> include-message
+# pgx: "ERROR: duplicate key value violates unique constraint "users_email_key" (SQLSTATE 23505)"
+# id code-pg-error
+type:pgconn.PgError message:"*(SQLSTATE {code})" -> code SqlState
+# grpc-go: "rpc error: code = Unavailable desc = connection error: ..."
+# id code-error
+type:status.Error message:"rpc error: code = {code} desc*" -> code StatusCode

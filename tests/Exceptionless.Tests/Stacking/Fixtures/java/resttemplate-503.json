@@ -1,0 +1,17 @@
+{
+  "description": "A RestTemplate server error: the status code splits it from other statuses in the same call.",
+  "error": {
+    "type": "org.springframework.web.client.HttpServerErrorException",
+    "message": "503 Service Unavailable on GET request for \"https://inventory.acme.test/stock\": \"upstream\"",
+    "raw_stack_trace": "org.springframework.web.client.HttpServerErrorException: 503 Service Unavailable on GET request for \"https://inventory.acme.test/stock\": \"upstream\"\n\tat org.springframework.web.client.HttpServerErrorException.create(HttpServerErrorException.java:102)\n\tat org.springframework.web.client.RestTemplate.getForObject(RestTemplate.java:378)\n\tat com.acme.inventory.StockClient.fetch(StockClient.java:22)"
+  },
+  "expected": {
+    "platform": "java",
+    "group": "stock-fetch-503",
+    "signature": {
+      "ExceptionType": "org.springframework.web.client.HttpServerErrorException",
+      "Method": "com.acme.inventory.StockClient.fetch",
+      "HttpStatus": "503"
+    }
+  }
+}

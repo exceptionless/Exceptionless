@@ -105,8 +105,7 @@ describe('invalidateStackQueries', () => {
         });
 
         // Assert
-        expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: queryKeys.id('stack-id') });
-        expect(invalidateSpy).toHaveBeenCalledTimes(1);
+        expect(invalidateSpy.mock.calls).toEqual([[{ queryKey: queryKeys.groupings, refetchType: 'none' }], [{ queryKey: queryKeys.id('stack-id') }]]);
         expect(queryClient.getQueryState(projectListKey)?.isInvalidated).toBe(false);
     });
 
@@ -125,7 +124,7 @@ describe('invalidateStackQueries', () => {
         });
 
         // Assert
-        const invalidation = invalidateSpy.mock.calls[0]?.[0];
+        const invalidation = invalidateSpy.mock.calls[1]?.[0];
         expect(invalidation?.predicate?.({ queryKey: queryKeys.project('project-id') } as never)).toBe(false);
         expect(invalidation?.predicate?.({ queryKey: queryKeys.id('stack-id') } as never)).toBe(true);
     });

@@ -58,7 +58,7 @@ In the sidebar, open **Settings** > **Projects** and click the project. The sett
 
 - **General**: the project name, shortcuts, and the reset and delete buttons.
 - **API Keys**: client API keys and source map upload tokens.
-- **Settings**: the default log level, data exclusions, error stacking, source maps, and spam detection.
+- **Settings**: the default log level, data exclusions, stacking, source maps, and spam detection.
 - **Environments**: which environments the project accepts events and notifications from. See
   [Environments](/docs/environments/#manage-a-projects-environments).
 - **Configuration**: client configuration values.
@@ -188,17 +188,18 @@ cookies, query string parameters, and POST data. A user description added later 
 For what each client collects and the settings that control it in code, see [Security and privacy](/docs/security/) and
 the [.NET private information](/docs/clients/dotnet/private-information/) page.
 
-## Error stacking
+## Stacking {#error-stacking}
 
-The **Error Stacking** section of the **Settings** tab controls which stack frame Exceptionless uses to group errors
-into stacks:
+Exceptionless groups events into stacks on its own, so most projects never change anything here. The **Stacking** section
+of the **Settings** tab has:
 
-- **User Namespaces**: a comma-separated list of the namespaces your code is in, such as `Contoso`. When set, only
-  methods in these namespaces are used as stacking targets.
-- **Common Methods**: a comma-separated list of method names, such as `Assert`, that should never be used as stacking
-  targets. Use it for shared helpers that throw for many unrelated reasons.
+- **Stacking Rules**: rules that change how your errors and logs are grouped, and the built-in rules for each platform and
+  framework, which you can turn off. Choose **Test on recent errors** to see the effect before you save.
+- **User Namespaces**: the namespaces your code is in, for when Exceptionless doesn't tell your code from library code.
 
-Changes apply to new errors. See [Stacking](/docs/concepts/stacking/) for how Exceptionless picks a stack.
+See [Stacking](/docs/concepts/stacking/) for how Exceptionless picks a stack and the
+[rule syntax](/docs/concepts/stacking/#stacking-rules). To put two stacks together, you don't need a rule:
+[merge them](/docs/managing-stacks/#merge-stacks).
 
 ## Source maps
 

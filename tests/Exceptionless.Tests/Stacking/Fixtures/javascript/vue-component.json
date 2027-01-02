@@ -1,0 +1,16 @@
+{
+  "description": "Vue: runtime frames are skipped and the component setup function is the app frame.",
+  "error": {
+    "type": "ReferenceError",
+    "message": "formatPrice is not defined",
+    "raw_stack_trace": "ReferenceError: formatPrice is not defined\n    at Proxy._sfc_render (http://localhost:5173/src/components/PriceTag.vue:12:15)\n    at renderComponentRoot (http://localhost:5173/node_modules/.vite/deps/chunk-U3LI7FBV.js?v=7a1d2b3c:2350:17)\n    at ReactiveEffect.componentUpdateFn [as fn] (http://localhost:5173/node_modules/.vite/deps/chunk-U3LI7FBV.js?v=7a1d2b3c:7466:46)"
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "vue-price-tag",
+    "signature": {
+      "ExceptionType": "ReferenceError",
+      "Method": "src/components/PriceTag.vue:_sfc_render"
+    }
+  }
+}

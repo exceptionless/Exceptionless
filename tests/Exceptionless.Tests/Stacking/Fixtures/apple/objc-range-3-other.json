@@ -1,0 +1,17 @@
+{
+  "description": "Near miss: same NSRangeException in a different view controller's data source.",
+  "error": {
+    "type": "NSRangeException",
+    "message": "*** -[__NSArrayM objectAtIndexedSubscript:]: index 5 beyond bounds [0 .. 3]",
+    "raw_stack_trace": "Last Exception Backtrace:\n0   CoreFoundation                \t0x18a5f2a48 __exceptionPreprocess + 164\n1   libobjc.A.dylib               \t0x1823f6fa4 objc_exception_throw + 60\n2   CoreFoundation                \t0x18a58d3c8 -[__NSArrayM objectAtIndexedSubscript:] + 1340\n3   MyApp                         \t0x100f2c9a0 -[CartViewController tableView:cellForRowAtIndexPath:] + 288\n4   UIKitCore                     \t0x18c80f0b4 -[UITableView _createPreparedCellForGlobalRow:withIndexPath:willDisplay:] + 1188\n5   UIKitCore                     \t0x18c80e9d0 -[UITableView _updateVisibleCellsNow:] + 1088\n6   UIKitCore                     \t0x18c80dd3c -[UITableView layoutSubviews] + 148\n7   UIKitCore                     \t0x18c7d2f1c -[UIView(CALayerDelegate) layoutSublayersOfLayer:] + 2196\n8   QuartzCore                    \t0x18bc2b8e4 CA::Layer::layout_if_needed(CA::Transaction*) + 504\n9   QuartzCore                    \t0x18bc2b4a4 CA::Layer::layout_and_display_if_needed(CA::Transaction*) + 148",
+    "platform": "objective-c"
+  },
+  "expected": {
+    "platform": "apple",
+    "group": "objc-range-cart-cell",
+    "signature": {
+      "ExceptionType": "NSRangeException",
+      "Method": "-[CartViewController tableView:cellForRowAtIndexPath:]"
+    }
+  }
+}

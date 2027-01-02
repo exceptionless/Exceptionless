@@ -1,0 +1,36 @@
+{
+  "description": "React Native with Hermes: bytecode addresses, anonymous functions and internal bytecode.",
+  "error": {
+    "type": "TypeError",
+    "message": "undefined is not a function",
+    "platform": "react-native",
+    "raw_stack_trace": "TypeError: undefined is not a function\n    at handlePress (address at index.android.bundle:1:734221)\n    at anonymous (address at index.android.bundle:1:892001)\n    at ?anon_0_ (InternalBytecode.js:1:1290)\n    at callFunctionReturnFlushedQueue (native)"
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "rn-handle-press",
+    "frames": [
+      {
+        "name": "handlePress",
+        "file_name": "index.android.bundle",
+        "line_number": 1,
+        "column": 734221
+      },
+      {
+        "name": "anonymous"
+      },
+      {
+        "name": "?anon_0_",
+        "file_name": "InternalBytecode.js"
+      },
+      {
+        "name": "callFunctionReturnFlushedQueue",
+        "file_name": "native"
+      }
+    ],
+    "signature": {
+      "ExceptionType": "TypeError",
+      "Method": "index.android.bundle:handlePress"
+    }
+  }
+}

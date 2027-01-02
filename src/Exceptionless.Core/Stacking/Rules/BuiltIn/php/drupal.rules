@@ -1,0 +1,7 @@
+# Drupal
+# Drupal core, its core modules and themes, Drush, and contributed modules and themes.
+
+# id library-core
+namespace:Drupal\Core,Drupal\Component,Drush -> library
+# id library-core-lib
+path:**/core/lib/**,**/core/modules/**,**/core/includes/**,**/core/themes/**,**/modules/contrib/**,**/themes/contrib/**,**/profiles/contrib/** -> library

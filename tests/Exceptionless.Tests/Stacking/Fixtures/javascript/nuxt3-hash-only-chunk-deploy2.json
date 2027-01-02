@@ -1,0 +1,16 @@
+{
+  "description": "The same error after the next deploy: the entry chunk's hash-only name changed (`/_nuxt/Dq3k_9Zx.js`).",
+  "error": {
+    "type": "TypeError",
+    "message": "Cannot read properties of null (reading 'parentNode')",
+    "raw_stack_trace": "TypeError: Cannot read properties of null (reading 'parentNode')\n    at parentNode (https://www.example.com/_nuxt/Dq3k_9Zx.js:19:812)\n    at dy.Q [as fn] (https://www.example.com/_nuxt/Dq3k_9Zx.js:15:23349)\n    at dy.run (https://www.example.com/_nuxt/Dq3k_9Zx.js:10:1808)"
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "nuxt-parentnode",
+    "signature": {
+      "ExceptionType": "TypeError",
+      "Method": "_nuxt/chunk.js:parentNode"
+    }
+  }
+}

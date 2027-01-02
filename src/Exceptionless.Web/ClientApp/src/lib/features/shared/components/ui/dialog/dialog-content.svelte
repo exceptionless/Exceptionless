@@ -15,6 +15,7 @@
 		portalProps,
 		children,
 		showCloseButton = true,
+		onInteractOutside,
 		...restProps
 	}: WithoutChildrenOrChild<DialogPrimitive.ContentProps> & {
 		overlayClass?: string;
@@ -22,6 +23,16 @@
 		children: Snippet;
 		showCloseButton?: boolean;
 	} = $props();
+
+	// CUSTOM: A CLICK ON A TOAST, SUCH AS ITS UNDO, IS NOT A CLICK OUTSIDE THE DIALOG.
+	function handleInteractOutside(event: PointerEvent): void {
+		if (event.target instanceof Element && event.target.closest("[data-sonner-toaster]")) {
+			event.preventDefault();
+			return;
+		}
+
+		onInteractOutside?.(event);
+	}
 </script>
 
 <DialogPortal {...portalProps}>
@@ -35,6 +46,7 @@
 			className
 		)}
 		{...restProps}
+		onInteractOutside={handleInteractOutside}
 	>
 		{@render children?.()}
 		{#if showCloseButton}

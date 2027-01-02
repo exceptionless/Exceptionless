@@ -1,0 +1,19 @@
+{
+  "description": "context.DeadlineExceeded returned by the same call: its own type, no message needed.",
+  "platform": "go",
+  "submission_method": null,
+  "message": null,
+  "error": {
+    "type": "context.deadlineExceededError",
+    "message": "context deadline exceeded",
+    "raw_stack_trace": "github.com/acme/shop/internal/inventory.(*Client).Reserve\n\t/src/internal/inventory/client.go:58\ngithub.com/acme/shop/internal/orders.(*Service).Place\n\t/src/internal/orders/service.go:77\ngithub.com/acme/shop/internal/web.(*Server).placeOrder\n\t/src/internal/web/orders.go:30\nnet/http.HandlerFunc.ServeHTTP\n\t/usr/local/go/src/net/http/server.go:2166\nruntime.goexit\n\t/usr/local/go/src/runtime/asm_amd64.s:1695\n"
+  },
+  "expected": {
+    "platform": "go",
+    "group": "ctx-reserve-deadline",
+    "signature": {
+      "ExceptionType": "context.deadlineExceededError",
+      "Method": "github.com/acme/shop/internal/inventory.Client.Reserve"
+    }
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "description": "CodeIgniter 4 installed by download: the framework lives in system/ (not vendor/). mysqli throws for a missing table. Neither the framework's own namespace (CodeIgniter\\) nor the mysqli extension class is app code; the model is.",
+  "platform": null,
+  "submission_method": null,
+  "message": null,
+  "error": {
+    "type": "mysqli_sql_exception",
+    "message": "Table 'shop.userz' doesn't exist",
+    "platform": "php",
+    "raw_stack_trace": "#0 /var/www/shop/system/Database/MySQLi/Connection.php(312): mysqli->query('SELECT *\\nFROM `u...', 0)\n#1 /var/www/shop/system/Database/BaseConnection.php(734): CodeIgniter\\Database\\MySQLi\\Connection->execute('SELECT *\\nFROM `u...')\n#2 /var/www/shop/system/Database/BaseConnection.php(648): CodeIgniter\\Database\\BaseConnection->simpleQuery('SELECT *\\nFROM `u...')\n#3 /var/www/shop/system/Database/BaseBuilder.php(1649): CodeIgniter\\Database\\BaseConnection->query('SELECT *\\nFROM `u...', Array, false)\n#4 /var/www/shop/system/Model.php(286): CodeIgniter\\Database\\BaseBuilder->get()\n#5 /var/www/shop/system/BaseModel.php(677): CodeIgniter\\Model->doFindAll(10, 0)\n#6 /var/www/shop/app/Models/UserModel.php(42): CodeIgniter\\BaseModel->findAll(10)\n#7 /var/www/shop/app/Controllers/Users.php(25): App\\Models\\UserModel->findActive()\n#8 /var/www/shop/system/CodeIgniter.php(933): App\\Controllers\\Users->index()\n#9 /var/www/shop/system/CodeIgniter.php(507): CodeIgniter\\CodeIgniter->runController(Object(App\\Controllers\\Users))\n#10 /var/www/shop/system/CodeIgniter.php(354): CodeIgniter\\CodeIgniter->handleRequest(NULL, Object(Config\\Cache), false)\n#11 /var/www/shop/system/Boot.php(334): CodeIgniter\\CodeIgniter->run()\n#12 /var/www/shop/system/Boot.php(67): CodeIgniter\\Boot::runCodeIgniter(Object(CodeIgniter\\CodeIgniter))\n#13 /var/www/shop/public/index.php(56): CodeIgniter\\Boot::bootWeb(Object(Config\\Paths))\n#14 {main}"
+  },
+  "expected": {
+    "platform": "php",
+    "group": "ci4-users-find-active",
+    "signature": {
+      "ExceptionType": "mysqli_sql_exception",
+      "Method": "App\\Models\\UserModel::findActive"
+    }
+  }
+}

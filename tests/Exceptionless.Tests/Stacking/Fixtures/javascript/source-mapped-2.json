@@ -1,0 +1,43 @@
+{
+  "description": "The same code after edits above it and a new build.",
+  "error": {
+    "type": "Error",
+    "message": "Payment declined",
+    "stack_trace": [
+      {
+        "name": "confirmPayment",
+        "file_name": "webpack://shop/./src/payments/stripe.ts",
+        "line_number": 37,
+        "column": 11,
+        "data": {
+          "@source_map": {
+            "generated_file_name": "https://shop.example.com/static/js/main.a9b8c7d6.js",
+            "generated_line_number": 2,
+            "generated_column": 19544,
+            "generated_name": "a",
+            "source_map_id": "abc"
+          }
+        }
+      },
+      {
+        "name": "handleSubmit",
+        "file_name": "webpack://shop/./src/payments/PaymentForm.tsx",
+        "line_number": 51,
+        "column": 9,
+        "data": {
+          "@source_map": {
+            "generated_file_name": "https://shop.example.com/static/js/main.a9b8c7d6.js",
+            "generated_line_number": 2,
+            "generated_column": 20444,
+            "generated_name": "r",
+            "source_map_id": "abc"
+          }
+        }
+      }
+    ]
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "stripe-confirm"
+  }
+}

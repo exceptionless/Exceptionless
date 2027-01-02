@@ -237,6 +237,22 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
     }
 
     [Fact]
+    public async Task DeleteOrphanedEventsByStack_MergedStack_KeepsEventsThatHaveNotMovedYet()
+    {
+        // Arrange
+        var stack = await AddValidEventsAsync(5);
+        stack.IsDeleted = true;
+        stack.MergedIntoStackId = TestConstants.StackId2;
+        await _stackRepository.SaveAsync(stack, o => o.ImmediateConsistency());
+
+        // Act
+        await _job.DeleteOrphanedEventsByStackAsync(new JobContext(TestCancellationToken));
+
+        // Assert
+        Assert.Equal(5, await _eventRepository.CountAsync(o => o.IncludeSoftDeletes().ImmediateConsistency()));
+    }
+
+    [Fact]
     public async Task DeleteOrphanedEventsByProject_WithValidProjects_DoesNotDeleteEvents()
     {
         // Arrange
@@ -495,6 +511,27 @@ public class CleanupOrphanedDataJobTests : IntegrationTestsBase
         var allEvents = await _eventRepository.GetAllAsync();
         Assert.Equal(10, allEvents.Total);
         Assert.All(allEvents.Documents, e => Assert.Equal(activeStacks[0].Id, e.StackId));
+    }
+
+    [Fact]
+    public async Task FixDuplicateStacks_DuplicateThatOthersWereMergedInto_KeepsThemMerged()
+    {
+        // Arrange
+        var (target, duplicate) = await AddDuplicateStacksAsync();
+        duplicate.SignatureAliases = ["merged-signature"];
+        var merged = _stackData.GenerateStack(generateId: true, organizationId: target.OrganizationId, projectId: target.ProjectId, signatureHash: "merged-signature");
+        merged.IsDeleted = true;
+        merged.MergedIntoStackId = duplicate.Id;
+        await _stackRepository.SaveAsync(duplicate, o => o.ImmediateConsistency());
+        await _stackRepository.AddAsync(merged, o => o.ImmediateConsistency());
+
+        // Act
+        await FixDuplicateStacksAsync();
+
+        // Assert
+        var kept = await _stackRepository.GetStackBySignatureHashAsync(target.ProjectId, "merged-signature");
+        Assert.Equal(target.Id, kept?.Id);
+        Assert.Equal(merged.Id, Assert.Single(await _stackRepository.GetMergedStacksAsync(target.ProjectId, [target.Id])).Id);
     }
 
     [Fact]

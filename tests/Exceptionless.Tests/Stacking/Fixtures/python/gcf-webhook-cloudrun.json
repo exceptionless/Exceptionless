@@ -1,0 +1,17 @@
+{
+  "description": "The same function deployed as a Cloud Run container built from a Dockerfile (source in /app).",
+  "error": {
+    "type": "TypeError",
+    "message": "'NoneType' object is not subscriptable",
+    "raw_stack_trace": "Traceback (most recent call last):\n  File \"/usr/local/lib/python3.11/site-packages/flask/app.py\", line 1484, in full_dispatch_request\n    rv = self.dispatch_request()\n         ^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.11/site-packages/flask/app.py\", line 1469, in dispatch_request\n    return self.ensure_sync(self.view_functions[rule.endpoint])(**view_args)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.11/site-packages/functions_framework/__init__.py\", line 98, in view_func\n    return function(request._get_current_object())\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/app/main.py\", line 18, in handle_webhook\n    payload = request.get_json()[\"data\"]\n              ~~~~~~~~~~~~~~~~~~^^^^^^^^\nTypeError: 'NoneType' object is not subscriptable",
+    "platform": "python"
+  },
+  "expected": {
+    "platform": "python",
+    "group": "gcf-handle-webhook",
+    "signature": {
+      "ExceptionType": "TypeError",
+      "Method": "main.py:handle_webhook"
+    }
+  }
+}

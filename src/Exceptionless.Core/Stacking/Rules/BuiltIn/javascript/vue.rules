@@ -1,0 +1,5 @@
+# Vue
+# Vue and Nuxt runtime, router and store frames.
+
+# id library-vue
+path:**/@vue/**,**/vue/dist/**,**vue.runtime.**,**vue.esm**,**/vue-router/**,**/vue-router.**,**/pinia/**,**/vuex/**,**/nuxt/dist/**,**/@nuxt/** -> library

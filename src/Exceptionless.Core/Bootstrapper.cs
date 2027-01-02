@@ -29,6 +29,7 @@ using Exceptionless.Core.Services;
 using Exceptionless.Core.Services.BackgroundTasks;
 using Exceptionless.Core.Services.BulkOperations;
 using Exceptionless.Core.Services.SourceMaps;
+using Exceptionless.Core.Stacking;
 using Exceptionless.Core.Utility;
 using Exceptionless.Core.Validation;
 using Exceptionless.EmailTemplates;
@@ -98,6 +99,9 @@ public class Bootstrapper
             handlers.Register<BulkOperationWorkItem>(s.GetRequiredService<BulkOperationWorkItemHandler>);
             handlers.Register<FixStackStatsWorkItem>(s.GetRequiredService<FixStackStatsWorkItemHandler>);
             handlers.Register<ForcePredefinedSavedViewsWorkItem>(s.GetRequiredService<ForcePredefinedSavedViewsWorkItemHandler>);
+            handlers.Register<LearnLogMessagesWorkItem>(s.GetRequiredService<LearnLogMessagesWorkItemHandler>);
+            handlers.Register<MergeStacksWorkItem>(s.GetRequiredService<MergeStacksWorkItemHandler>);
+            handlers.Register<MoveStackEventsWorkItem>(s.GetRequiredService<MoveStackEventsWorkItemHandler>);
             handlers.Register<OrganizationMaintenanceWorkItem>(s.GetRequiredService<OrganizationMaintenanceWorkItemHandler>);
             handlers.Register<OrganizationNotificationWorkItem>(s.GetRequiredService<OrganizationNotificationWorkItemHandler>);
             handlers.Register<ProjectMaintenanceWorkItem>(s.GetRequiredService<ProjectMaintenanceWorkItemHandler>);
@@ -218,6 +222,9 @@ public class Bootstrapper
                     ConnectCallback = (context, cancellationToken) => ConnectToPublicAddressAsync(context, cancellationToken, logger)
                 };
             });
+        services.AddSingleton<StackingEngine>();
+        services.AddSingleton<StackSignatureCalculator>();
+        services.AddSingleton<StackingPreviewService>();
         services.AddSingleton<SourceMapRequestThrottle>();
         services.AddHttpClient(SourceMapService.HttpClientName)
             .ConfigurePrimaryHttpMessageHandler(s => CreateSourceMapHttpMessageHandler(
@@ -240,6 +247,8 @@ public class Bootstrapper
         services.AddSingleton<UsageService>();
         services.AddSingleton<EventDeletionService>();
         services.AddSingleton<StackActionService>();
+        services.AddSingleton<StackMergeService>();
+        services.AddSingleton<StackDuplicateService>();
         services.AddSingleton<BackgroundTaskOptions>();
         services.AddSingleton<BackgroundTaskService>();
         services.AddSingleton<BulkOperationOptions>();

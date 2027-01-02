@@ -1,0 +1,18 @@
+{
+  "description": "Another crash in the same stripped binary.",
+  "error": {
+    "type": "NSInvalidArgumentException",
+    "message": "Cart is empty",
+    "raw_stack_trace": "0   CoreFoundation                      0x00000001804b9b5c __exceptionPreprocess + 160\n1   libobjc.A.dylib                     0x0000000180085a4c objc_exception_throw + 56\n2   MyApp                               0x0000000100f2c9a0 MyApp + 99999",
+    "platform": "ios"
+  },
+  "expected": {
+    "platform": "apple",
+    "group": "apple-stripped-cart",
+    "signature": {
+      "ExceptionType": "NSInvalidArgumentException",
+      "Method": "__exceptionPreprocess",
+      "Message": "Cart is empty"
+    }
+  }
+}

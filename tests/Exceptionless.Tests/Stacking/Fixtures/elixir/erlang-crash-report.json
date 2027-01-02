@@ -1,0 +1,26 @@
+{
+  "description": "The same badmatch as erlang-badmatch-1, as an OTP logger crash report prints it.",
+  "error": {
+    "type": "error",
+    "message": "{badmatch,{error,enoent}}",
+    "raw_stack_trace": "    in function  my_config:load/1 (src/my_config.erl, line 42)\n    in call from my_app_sup:init/1 (src/my_app_sup.erl, line 28)\n    in call from supervisor:init/1 (supervisor.erl, line 330)\n    in call from gen_server:init_it/2 (gen_server.erl, line 423)",
+    "platform": "erlang"
+  },
+  "expected": {
+    "platform": "elixir",
+    "group": "erlang-config-enoent",
+    "signature": {
+      "ExceptionType": "error",
+      "Method": "my_config:load",
+      "Message": "{badmatch,{error,enoent}}"
+    },
+    "frames": [
+      {
+        "declaring_type": "my_config",
+        "name": "load",
+        "file_name": "src/my_config.erl",
+        "line_number": 42
+      }
+    ]
+  }
+}

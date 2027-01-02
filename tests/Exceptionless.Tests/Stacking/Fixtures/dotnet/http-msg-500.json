@@ -1,0 +1,17 @@
+{
+  "description": "Near miss: the carrier returns 500 at the same call. A different problem from a 404.",
+  "error": {
+    "type": "System.Net.Http.HttpRequestException",
+    "message": "Response status code does not indicate success: 500 (Internal Server Error).",
+    "raw_stack_trace": "   at System.Net.Http.HttpResponseMessage.EnsureSuccessStatusCode()\n   at Acme.Shipping.CarrierClient.GetRatesAsync(Shipment shipment) in /src/Acme.Shipping/CarrierClient.cs:line 40\n   at Acme.Shipping.RateService.QuoteAsync(Order order) in /src/Acme.Shipping/RateService.cs:line 22"
+  },
+  "expected": {
+    "platform": "dotnet",
+    "group": "carrier-500-msg",
+    "signature": {
+      "ExceptionType": "System.Net.Http.HttpRequestException",
+      "Method": "Acme.Shipping.CarrierClient.GetRatesAsync",
+      "StatusCode": "500"
+    }
+  }
+}

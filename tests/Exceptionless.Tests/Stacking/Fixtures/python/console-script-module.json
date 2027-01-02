@@ -1,0 +1,12 @@
+{
+  "description": "The script pip installs for a console command only calls the package, so it isn't where the app failed.",
+  "error": {
+    "type": "AttributeError",
+    "message": "'NoneType' object has no attribute 'parse'",
+    "raw_stack_trace": "Traceback (most recent call last):\n  File \"/usr/local/bin/shop-worker\", line 8, in <module>\n    sys.exit(main())\n  File \"/usr/local/lib/python3.12/site-packages/workerlib/cli.py\", line 20, in main\n    return app.parse()\nAttributeError: 'NoneType' object has no attribute 'parse'"
+  },
+  "expected": {
+    "platform": "python",
+    "group": "console-script-module"
+  }
+}

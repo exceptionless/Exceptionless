@@ -1,0 +1,35 @@
+# PHP
+# PHP's own functions and classes, Composer packages, error handlers, front controllers, and the codes that classify database errors.
+
+# Composer's directory is lowercase; app namespaces like App\Models\Vendor are not.
+# id library-vendor
+path:**/vendor/**,"**[internal function]**" -> library
+# id library-composer
+namespace:Composer,PHPUnit,Pest,Mockery,Monolog,Psr,Carbon,League,Whoops,Predis,Ramsey,Brick,Nette,Tracy -> library
+# PHP's own classes are never where an error is; the code that called them is.
+# id library-pdo
+function:PDO::*,PDOStatement::*,mysqli::*,mysqli_stmt::*,mysqli_result::*,SQLite3::*,SQLite3Stmt::*,Redis::*,RedisCluster::*,Memcached::*,SoapClient::*,DateTime::*,DateTimeImmutable::*,DateTimeZone::*,DateInterval::*,Reflection*::*,SimpleXMLElement::*,DOMDocument::*,ZipArchive::*,SplFileObject::*,Closure::*,Generator::*,IntlDateFormatter::*,NumberFormatter::*,Random\Randomizer::* -> library
+# PHP's own functions, by family.
+# id library-array
+function:array_*,str_*,mb_*,preg_*,iconv*,json_*,curl_*,openssl_*,sodium_*,hash,hash_*,mysqli_*,pg_*,gzdecode,gzinflate,gzuncompress,imagecreatefrom*,stream_*,socket_*,session_*,file_*,fopen,fread,fwrite,fclose,fsockopen,mkdir,unlink,rename,copy,touch,chmod,opendir,scandir -> library
+# id library-strlen
+function:strlen,strpos,stripos,strrpos,substr,substr_count,trim,ltrim,rtrim,explode,implode,sprintf,vsprintf,printf,number_format,count,in_array,max,min,round,intdiv,range,usort,uasort,uksort,ksort,sort,iterator_to_array,call_user_func,call_user_func_array,func_get_args,serialize,unserialize,base64_decode,base64_encode,urlencode,rawurlencode,http_build_query,parse_url,parse_str,htmlspecialchars,html_entity_decode,strtotime,date,mktime,random_int,random_bytes,bcadd,bcsub,bcmul,bcdiv,bcmod,bcpow,bccomp,simplexml_load_string,simplexml_load_file,header,setcookie,mail,getimagesize,exif_read_data,method_exists,class_exists,get_class,spl_autoload_call,constant,define,ini_set,set_time_limit,trigger_error,user_error -> library
+# Error handlers that turn warnings into exceptions run on the line that raised the warning.
+# id library-exception-error-handler
+function:exception_error_handler,error_handler,_drupal_error_handler,_drupal_error_handler_real,*::handleError,*::errorHandler,*::handle_error,*::handlePhpError -> library
+# Front controllers and console scripts only start the framework.
+# id library-main
+function:"{main}" file:index.php,app.php,app_dev.php,artisan,console,magento,yii,spark,wp,drush -> library
+# id library-require
+function:require,require_once,include,include_once path:**/public/index.php,**/pub/index.php,**/web/index.php -> library
+# The SQLSTATE, and the driver's error number (MySQL's 1062 duplicate entry or 1452 missing foreign key), tell database errors apart.
+# id code-pdo-exception
+type:PDOException,Doctrine\DBAL\Exception\DriverException,Illuminate\Database\QueryException property:code,errorInfo value:????? -> code SqlState
+# id code-sql-state
+message:"*SQLSTATE[{code}]*" -> code SqlState
+# id code-error-code
+message:"*SQLSTATE[?????]: *: {code} *" value:1???,2???,3???,4??? -> code ErrorCode
+# id code-error-code-2
+message:"*SQLSTATE[?????] [{code}]*" value:1???,2??? -> code ErrorCode
+# id code-mysqli-sql-exception
+type:mysqli_sql_exception property:code -> code ErrorCode

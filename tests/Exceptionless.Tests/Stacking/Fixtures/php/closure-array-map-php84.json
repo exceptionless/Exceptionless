@@ -1,0 +1,19 @@
+{
+  "description": "The same closure warning after upgrading to PHP 8.4, which names the closure {closure:App\\Services\\PriceService::totals():31}. A PHP upgrade must not open a new stack.",
+  "platform": null,
+  "submission_method": null,
+  "message": null,
+  "error": {
+    "type": "ErrorException",
+    "message": "Undefined array key \"price\"",
+    "raw_stack_trace": "#0 /var/www/app/vendor/laravel/framework/src/Illuminate/Foundation/Bootstrap/HandleExceptions.php(256): Illuminate\\Foundation\\Bootstrap\\HandleExceptions->handleError(2, 'Undefined array...', '/var/www/app/ap...', 32)\n#1 /var/www/app/app/Services/PriceService.php(32): Illuminate\\Foundation\\Bootstrap\\HandleExceptions->Illuminate\\Foundation\\Bootstrap\\{closure}(2, 'Undefined array...', '/var/www/app/ap...', 32)\n#2 [internal function]: App\\Services\\PriceService->{closure:App\\Services\\PriceService::totals():31}(Array)\n#3 /var/www/app/app/Services/PriceService.php(31): array_map(Object(Closure), Array)\n#4 /var/www/app/app/Http/Controllers/CartController.php(22): App\\Services\\PriceService->totals(Array)\n#5 /var/www/app/vendor/laravel/framework/src/Illuminate/Routing/ControllerDispatcher.php(46): App\\Http\\Controllers\\CartController->show(Object(Illuminate\\Http\\Request))\n#6 {main}"
+  },
+  "expected": {
+    "platform": "php",
+    "group": "price-totals-closure",
+    "signature": {
+      "ExceptionType": "ErrorException",
+      "Method": "App\\Services\\PriceService::closure"
+    }
+  }
+}

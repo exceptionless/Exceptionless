@@ -1,0 +1,16 @@
+{
+  "description": "Swift runtime fatal error captured from the console without frames. Swift 5.x message: '<file>:<line>: Fatal error: <reason>'.",
+  "error": {
+    "type": "Fatal error",
+    "message": "MyApp/OrderStore.swift:57: Fatal error: Unexpectedly found nil while unwrapping an Optional value",
+    "platform": "swift"
+  },
+  "expected": {
+    "platform": "apple",
+    "group": "swift-fatal-orderstore",
+    "signature": {
+      "ExceptionType": "Fatal error",
+      "Message": "MyApp/OrderStore.swift:<n>: Fatal error: Unexpectedly found nil while unwrapping an Optional value"
+    }
+  }
+}

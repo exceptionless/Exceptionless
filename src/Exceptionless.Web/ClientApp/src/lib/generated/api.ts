@@ -194,6 +194,16 @@ export interface DiscardedEnvironment {
   last_seen_utc: string;
 }
 
+/** Stacks that look like one problem. */
+export interface DuplicateStackGroup {
+  project_id: string;
+  project_name?: null | string;
+  /** The stack with the most events, which is the best one to keep. */
+  stack: RelatedStack;
+  /** The others, most certain first. */
+  duplicates: SimilarStack[];
+}
+
 export interface EventSubmissionSettings {
   enabled: boolean;
   configured_enabled: boolean;
@@ -270,6 +280,32 @@ export interface Login {
   email: string;
   password: string;
   invite_token?: null | string;
+}
+
+export interface MergedStack {
+  /** @format date-time */
+  merged_utc?: null | string;
+  id: string;
+  /** What the stack is, such as error or log. Stacks can only be merged with others of their type. */
+  type: string;
+  title: string;
+  status: StackStatus;
+  /** @format int64 */
+  total_occurrences: number;
+  /** @format date-time */
+  first_occurrence: string;
+  /** @format date-time */
+  last_occurrence: string;
+}
+
+export interface MergeStacksRequest {
+  /** The stacks to merge into this one. Their events move to it, and so do future ones. */
+  stack_ids: string[];
+  /**
+   * The message the stacks have in common, with * where it varies, such as User * signed in. When set, future
+   * messages like it go to this stack too. This adds a stacking rule to the project.
+   */
+  message_pattern?: null | string;
 }
 
 export interface NewBulkOperation {
@@ -365,6 +401,11 @@ export interface NewWebHook {
    * @pattern ^\d+(\.\d+){1,3}$
    */
   version?: null | string;
+}
+
+export interface NotDuplicateStacksRequest {
+  /** The stacks that aren't the same problem as this one. They aren't suggested or merged automatically anymore. */
+  stack_ids: string[];
 }
 
 export interface NotificationSettings {
@@ -614,9 +655,37 @@ export interface ProjectEnvironmentSettings {
   notify_other_environments: boolean;
 }
 
+export interface ProjectStackingSettings {
+  /** The project's own stacking rules, one per line. They apply before the built-in rules. */
+  rules?: null | string;
+  /** The built-in rule sets and rules the project turned off, by id. */
+  disabled_rules: string[];
+  /**
+   * The built-in rules that apply after the project's own, by platform and framework. They
+   * improve over time, and the project picks up every change to a rule it hasn't turned off.
+   */
+  rule_sets: StackingRuleSetInfo[];
+  /** The platforms of the project's recent errors, most common first. Empty when it has none. */
+  platforms: string[];
+}
+
 export interface RecordProductTourResult {
   /** @format date-time */
   recorded_utc: string;
+}
+
+export interface RelatedStack {
+  id: string;
+  /** What the stack is, such as error or log. Stacks can only be merged with others of their type. */
+  type: string;
+  title: string;
+  status: StackStatus;
+  /** @format int64 */
+  total_occurrences: number;
+  /** @format date-time */
+  first_occurrence: string;
+  /** @format date-time */
+  last_occurrence: string;
 }
 
 export interface ResetPasswordModel {
@@ -651,12 +720,33 @@ export interface SavedViewColumnSettings {
   width?: null | number;
 }
 
+export interface SeparateStackRequest {
+  /** The merged stack to bring back. It gets its events back, and isn't suggested as a duplicate anymore. */
+  stack_id: string;
+}
+
 export interface Signup {
   name: string;
   /** The email address or domain username */
   email: string;
   password: string;
   invite_token?: null | string;
+}
+
+export interface SimilarStack {
+  /** Why it looks like the same problem, in plain words. */
+  reasons: string[];
+  id: string;
+  /** What the stack is, such as error or log. Stacks can only be merged with others of their type. */
+  type: string;
+  title: string;
+  status: StackStatus;
+  /** @format int64 */
+  total_occurrences: number;
+  /** @format date-time */
+  first_occurrence: string;
+  /** @format date-time */
+  last_occurrence: string;
 }
 
 export interface SourceMapArtifact {
@@ -700,6 +790,26 @@ export interface Stack {
   snooze_until_utc?: null | string;
   /** The signature used for stacking future occurrences. */
   signature_hash: string;
+  /**
+   * Other signatures whose events go to this stack: the one its error got when stacking improved, and those of the stacks
+   * that were merged into it.
+   */
+  signature_aliases?: string[] | null;
+  /**
+   * The stack this one was merged into. A merged stack is marked as deleted, and is only kept so the merge can be undone.
+   * @pattern ^[a-fA-F0-9]{24}$
+   */
+  merged_into_stack_id?: null | string;
+  /**
+   * When the stack was merged into MergedIntoStackId.
+   * @format date-time
+   */
+  merged_utc?: null | string;
+  /**
+   * Stacks that aren't duplicates of this one: someone said so, or stacking split this one from them. They aren't suggested
+   * or merged automatically.
+   */
+  not_duplicate_stack_ids?: string[] | null;
   /** The collection of information that went into creating the signature hash for the stack. */
   signature_info: Record<string, string>;
   /** The version the stack was fixed in. */
@@ -743,8 +853,8 @@ export interface Stack {
    */
   is_regression_notification_pending: boolean;
   /**
-   * The stack of an earlier stacking version this one took its status from, such as ignored or discarded. When an error that
-   * belonged to a different stack with another status arrives, this stack reopens. Changing the stack's status clears it.
+   * The stack the errors of this one went to before the project's stacking rules or Exceptionless's stacking changed. This
+   * stack started with its status, references and description.
    * @pattern ^[a-fA-F0-9]{24}$
    */
   previous_stack_id?: null | string;
@@ -762,8 +872,102 @@ export interface Stack {
   allow_notifications: boolean;
 }
 
+/** Which events go to a stack, and the stacks it has to do with. */
+export interface StackGrouping {
+  /** Says in plain words which events go to the stack. */
+  explanation: string;
+  /** The stacks that were merged into this one, newest first. Their events go to this stack until they're separated. */
+  merged_stacks: MergedStack[];
+  /** Stacks that look like the same problem, most certain first. */
+  duplicates: SimilarStack[];
+  /** Stacks that someone said are different from this one, or separated from it. They aren't suggested or merged automatically. */
+  not_duplicates: RelatedStack[];
+  /** The stack this one was split from, because it held more than one problem. */
+  previous_stack?: null | RelatedStack;
+}
+
+export interface StackingPreview {
+  /**
+   * How many recent errors were restacked.
+   * @format int32
+   */
+  events_sampled: number;
+  /**
+   * How many stacks the sampled errors are in with the saved rules.
+   * @format int32
+   */
+  stacks_before: number;
+  /**
+   * How many stacks the sampled errors would be in.
+   * @format int32
+   */
+  stacks_after: number;
+  /**
+   * How many current stacks would be combined with another stack.
+   * @format int32
+   */
+  merged_stacks: number;
+  /**
+   * How many current stacks would be divided into more than one stack.
+   * @format int32
+   */
+  split_stacks: number;
+  /** Examples of current stacks that would be combined, one list per combined stack. */
+  merges: StackingPreviewStack[][];
+  /** Examples of current stacks that would be divided. */
+  splits: StackingPreviewSplit[];
+  /** How many sampled errors each rule matched, by rule id (custom:line for the project's own rules). Rules that matched nothing are left out. */
+  rule_hits: StackingRuleHits[];
+}
+
+export interface StackingPreviewSplit {
+  stack: StackingPreviewStack;
+  /** @format int32 */
+  new_stack_count: number;
+}
+
+export interface StackingPreviewStack {
+  id: string;
+  title?: null | string;
+}
+
+/** How many sampled errors a stacking rule matched. */
+export interface StackingRuleHits {
+  id: string;
+  /** @format int32 */
+  events: number;
+}
+
+export interface StackingRuleInfo {
+  /** The rule's id, such as dotnet/efcore:library-save-changes. It stays the same when the rule changes. */
+  id: string;
+  /** The rule, in the same syntax as the project's own rules. */
+  text: string;
+  /** Why the rule exists. */
+  comment?: null | string;
+}
+
+export interface StackingRuleSetInfo {
+  /** The rule set's id, such as dotnet/efcore. Add it to the disabled rules to turn off every rule in the set. */
+  id: string;
+  /** The platform the rules apply to, such as dotnet. */
+  platform: string;
+  /** The set's name. A platform's own rules are named base. */
+  name: string;
+  title: string;
+  description?: null | string;
+  rules: StackingRuleInfo[];
+}
+
 export interface StringValueFromBody {
   value?: null | string;
+}
+
+export interface TestStackingRules {
+  /** The draft rules to test, one per line. */
+  rules?: null | string;
+  /** The draft built-in rule sets and rules to turn off, by id. */
+  disabled_rules?: string[] | null;
 }
 
 export interface TokenResult {
@@ -826,6 +1030,16 @@ export interface UpdateProjectEnvironmentSettings {
   discard_events_without_environment?: null | boolean;
   /** If true, events from environments that are not listed and events without an environment can send notifications. */
   notify_other_environments?: null | boolean;
+}
+
+export interface UpdateProjectStackingSettings {
+  /** The project's stacking rules, one per line. Omit to keep the current rules; send an empty string to remove them. */
+  rules?: null | string;
+  /**
+   * The built-in rule sets and rules to turn off, by id. Omit to keep the current
+   * list; send an empty list to turn every built-in rule on.
+   */
+  disabled_rules?: string[] | null;
 }
 
 /** A class the tracks changes (i.e. the Delta) for a particular TEntityType. */

@@ -1,0 +1,12 @@
+{
+  "description": "An older Spring proxy name and another email: the same stack.",
+  "error": {
+    "type": "org.springframework.dao.DataIntegrityViolationException",
+    "message": "could not execute statement [ERROR: duplicate key value violates unique constraint \"uq_users_email\"]",
+    "raw_stack_trace": "org.springframework.dao.DataIntegrityViolationException: could not execute statement [ERROR: duplicate key value violates unique constraint \"uq_users_email\"]\n\tat org.springframework.orm.jpa.vendor.HibernateJpaDialect.convertHibernateAccessException(HibernateJpaDialect.java:290)\n\tat org.springframework.dao.support.PersistenceExceptionTranslationInterceptor.invoke(PersistenceExceptionTranslationInterceptor.java:152)\n\tat com.acme.users.UserService$$EnhancerBySpringCGLIB$$9f3a1c2e.register(<generated>)\n\tat com.acme.users.UserController.register(UserController.java:27)\nCaused by: org.hibernate.exception.ConstraintViolationException: could not execute statement\n\tat org.hibernate.exception.internal.SQLStateConversionDelegate.convert(SQLStateConversionDelegate.java:95)\n\tat org.hibernate.engine.jdbc.internal.ResultSetReturnImpl.executeUpdate(ResultSetReturnImpl.java:194)\n\tat com.acme.users.UserService.register(UserService.java:41)\n\t... 12 more\nCaused by: org.postgresql.util.PSQLException: ERROR: duplicate key value violates unique constraint \"uq_users_email\"\n  Detail: Key (email)=(c@d.test) already exists.\n\tat org.postgresql.core.v3.QueryExecutorImpl.receiveErrorResponse(QueryExecutorImpl.java:2725)\n\tat com.zaxxer.hikari.pool.HikariProxyPreparedStatement.executeUpdate(HikariProxyPreparedStatement.java)\n\t... 20 more"
+  },
+  "expected": {
+    "platform": "java",
+    "group": "users-register-unique"
+  }
+}

@@ -3,26 +3,23 @@ using Exceptionless.Core.Models;
 using Exceptionless.Core.Models.Data;
 using Exceptionless.Core.Plugins.EventProcessor;
 using Exceptionless.Tests.Utility;
-using Foundatio.Serializer;
 using Xunit;
 using DataDictionary = Exceptionless.Core.Models.DataDictionary;
 
 namespace Exceptionless.Tests.Plugins;
 
 /// <summary>
-/// Pins the signature that every existing project groups its errors by. A signature that changes sends known errors to
-/// new stacks, which lose their status, so only update an expected value for a change that is meant to do that.
+/// Pins the signatures that errors had before platform-aware stacking. They find the stacks of every project from before
+/// it, so they must never change.
 /// Runs every event plugin instead of a specific one, so the tests stay valid when the stacking code moves.
 /// </summary>
 public sealed class LegacyStackSignatureTests : TestWithServices
 {
     private readonly EventPluginManager _plugins;
-    private readonly ITextSerializer _serializer;
 
     public LegacyStackSignatureTests(ITestOutputHelper output) : base(output)
     {
         _plugins = GetService<EventPluginManager>();
-        _serializer = GetService<ITextSerializer>();
     }
 
     public static TheoryData<string, string> ErrorSignatures => new()
@@ -46,13 +43,12 @@ public sealed class LegacyStackSignatureTests : TestWithServices
         { "AngularUnhandledRejectionWithType", "ExceptionType=HttpError" },
         { "SimpleError", "ExceptionType=TypeError;StackTrace=7b0b1f7b40b498bc3d5e44452220367275c2e6bb" },
         { "SimpleErrorWithoutStackTrace", "ExceptionType=TypeError" },
-        { "SimpleErrorWithoutType", "StackTrace=7b0b1f7b40b498bc3d5e44452220367275c2e6bb" },
-        { "ManualStacking", "Feature=Checkout" }
+        { "SimpleErrorWithoutType", "StackTrace=7b0b1f7b40b498bc3d5e44452220367275c2e6bb" }
     };
 
     [Theory]
     [MemberData(nameof(ErrorSignatures))]
-    public async Task EventBatchProcessingAsync_ErrorWithDefaultSettings_KeepsItsSignature(string scenario, string expectedSignature)
+    public async Task EventBatchProcessingAsync_ErrorWithDefaultSettings_HasItsLegacySignature(string scenario, string expectedSignature)
     {
         // Arrange
         var context = CreateContext(CreateEvent(scenario));
@@ -62,7 +58,7 @@ public sealed class LegacyStackSignatureTests : TestWithServices
 
         // Assert
         Assert.False(context.HasError, context.ErrorMessage);
-        Assert.Equal(expectedSignature, Format(context.StackSignatureData));
+        Assert.Equal(GetHash(expectedSignature), Assert.Single(context.PreviousSignatureHashes));
     }
 
     [Theory]
@@ -80,7 +76,7 @@ public sealed class LegacyStackSignatureTests : TestWithServices
         await _plugins.EventBatchProcessingAsync([context]);
 
         // Assert
-        Assert.Equal($"ExceptionType=System.InvalidOperationException;{expectedSignature}", Format(context.StackSignatureData));
+        Assert.Equal(GetHash($"ExceptionType=System.InvalidOperationException;{expectedSignature}"), Assert.Single(context.PreviousSignatureHashes));
     }
 
     [Fact]
@@ -93,7 +89,7 @@ public sealed class LegacyStackSignatureTests : TestWithServices
         await _plugins.EventBatchProcessingAsync([context]);
 
         // Assert
-        Assert.Equal("ExceptionType=System.InvalidOperationException;Method=Acme.Data.Entities.SaveChanges()", Format(context.StackSignatureData));
+        Assert.Equal(GetHash("ExceptionType=System.InvalidOperationException;Method=Acme.Data.Entities.SaveChanges()"), Assert.Single(context.PreviousSignatureHashes));
     }
 
     [Theory]
@@ -101,39 +97,31 @@ public sealed class LegacyStackSignatureTests : TestWithServices
     [InlineData("$exceptionHandler", null)]
     [InlineData("onerror", "Possibly unhandled rejection: {}")]
     [InlineData(null, "Possibly unhandled rejection: {}")]
-    public async Task EventBatchProcessingAsync_ErrorsWithNothingToStackBy_StartTheirOwnStacks(string? submissionMethod, string? message)
+    public async Task EventBatchProcessingAsync_ErrorThatHadItsOwnStack_HasNoLegacySignature(string? submissionMethod, string? message)
     {
         // Arrange
-        var first = CreateContext(CreateErrorEvent(new Error { Message = message }, submissionMethod));
-        var second = CreateContext(CreateErrorEvent(new Error { Message = message }, submissionMethod));
-
-        // Act
-        await _plugins.EventBatchProcessingAsync([first, second]);
-
-        // Assert
-        Assert.Equal("NoStackingInformation", Assert.Single(first.StackSignatureData).Key);
-        Assert.Equal("NoStackingInformation", Assert.Single(second.StackSignatureData).Key);
-        Assert.NotEqual(first.StackSignatureData["NoStackingInformation"], second.StackSignatureData["NoStackingInformation"]);
-    }
-
-    [Fact]
-    public async Task EventBatchProcessingAsync_TargetMethod_IsFlaggedAndDescribedByTheTarget()
-    {
-        // Arrange
-        var context = CreateContext(CreateEvent("TargetMethodOnly"));
+        var context = CreateContext(CreateErrorEvent(new Error { Message = message }, submissionMethod));
 
         // Act
         await _plugins.EventBatchProcessingAsync([context]);
 
         // Assert
-        var error = context.Event.GetError(_serializer, _logger);
-        Assert.NotNull(error);
-        var target = error.GetStackingTarget();
-        Assert.Equal("System.TimeoutException", target.Error.Type);
-        Assert.Equal("Connect", target.Method?.Name);
-        Assert.True(target.Method?.IsSignatureTarget);
-        var targetInfo = error.Data?.GetValue<SettingsDictionary>(Error.KnownDataKeys.TargetInfo, _serializer);
-        Assert.Equal("System.Net.Socket.Connect()", targetInfo?["Method"]);
+        Assert.False(context.HasError, context.ErrorMessage);
+        Assert.Empty(context.PreviousSignatureHashes);
+    }
+
+    [Fact]
+    public async Task EventBatchProcessingAsync_ManualStacking_KeepsItsSignature()
+    {
+        // Arrange
+        var context = CreateContext(CreateEvent("ManualStacking"));
+
+        // Act
+        await _plugins.EventBatchProcessingAsync([context]);
+
+        // Assert
+        Assert.Equal(new Dictionary<string, string> { ["Feature"] = "Checkout" }, context.StackSignatureData);
+        Assert.Null(context.SignatureHash);
     }
 
     [Theory]
@@ -152,7 +140,8 @@ public sealed class LegacyStackSignatureTests : TestWithServices
         Assert.Equal(expectedMessage, context.Event.Message);
     }
 
-    private static string Format(IDictionary<string, string> signature) => String.Join(';', signature.Select(s => $"{s.Key}={s.Value}"));
+    /// <summary>The hash of the signature's values, such as <c>ExceptionType=TypeError;Method=submitOrder()</c>.</summary>
+    private static string GetHash(string signature) => signature.Split(';').Select(s => s[(s.IndexOf('=') + 1)..]).ToSHA1();
 
     private static EventContext CreateContext(PersistentEvent ev, string? setting = null, string? value = null)
     {

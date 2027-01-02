@@ -1,0 +1,18 @@
+{
+  "description": "Near miss: same match fails with {error,eacces}.",
+  "error": {
+    "type": "error",
+    "message": "{badmatch,{error,eacces}}",
+    "raw_stack_trace": "[{my_config,load,1,[{file,\"src/my_config.erl\"},{line,42}]},\n {my_app_sup,init,1,[{file,\"src/my_app_sup.erl\"},{line,28}]},\n {supervisor,init,1,[{file,\"supervisor.erl\"},{line,330}]},\n {gen_server,init_it,2,[{file,\"gen_server.erl\"},{line,423}]},\n {gen_server,init_it,6,[{file,\"gen_server.erl\"},{line,390}]},\n {proc_lib,init_p_do_apply,3,[{file,\"proc_lib.erl\"},{line,240}]}]",
+    "platform": "erlang"
+  },
+  "expected": {
+    "platform": "elixir",
+    "group": "erlang-config-eacces",
+    "signature": {
+      "ExceptionType": "error",
+      "Method": "my_config:load",
+      "Message": "{badmatch,{error,eacces}}"
+    }
+  }
+}

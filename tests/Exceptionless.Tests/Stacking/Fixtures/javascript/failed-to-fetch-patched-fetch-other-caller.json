@@ -1,0 +1,16 @@
+{
+  "description": "Near miss: `Failed to fetch` from a different caller (the settings sync) through the same patched `window.fetch`. A different call site is a different stack.",
+  "error": {
+    "type": "TypeError",
+    "message": "Failed to fetch",
+    "raw_stack_trace": "TypeError: Failed to fetch\n    at window.fetch (https://app.example.space/js/7794.966d4f57d9986bf4.js:1:334095)\n    at SettingsSyncPlugin.pushSettings_ (https://app.example.space/js/3310.5a6b7c8d9e0f1a2b.js:88:1290)\n    at https://app.example.space/js/3310.5a6b7c8d9e0f1a2b.js:88:2011"
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "fetch-settings",
+    "signature": {
+      "ExceptionType": "TypeError",
+      "Method": "js/chunk.js:pushSettings_"
+    }
+  }
+}

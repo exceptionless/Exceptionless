@@ -1,0 +1,22 @@
+{
+  "description": "Near miss for SQL codes: the database is down, PDO's constructor throws SQLSTATE[HY000] [2002] in the connection factory.",
+  "platform": null,
+  "submission_method": null,
+  "message": null,
+  "error": {
+    "type": "PDOException",
+    "message": "SQLSTATE[HY000] [2002] Connection refused",
+    "platform": "php",
+    "raw_stack_trace": "PDOException: SQLSTATE[HY000] [2002] Connection refused in /var/www/app/src/Database/ConnectionFactory.php:21\nStack trace:\n#0 /var/www/app/src/Database/ConnectionFactory.php(21): PDO->__construct('mysql:host=db;d...', 'app', Object(SensitiveParameterValue), Array)\n#1 /var/www/app/src/Repository/UserRepository.php(19): App\\Database\\ConnectionFactory->create()\n#2 /var/www/app/src/Controller/SignupController.php(40): App\\Repository\\UserRepository->__construct()\n#3 /var/www/app/public/index.php(27): App\\Controller\\SignupController->handle(Array)\n#4 {main}"
+  },
+  "expected": {
+    "platform": "php",
+    "group": "plain-db-connect-refused",
+    "signature": {
+      "ExceptionType": "PDOException",
+      "Method": "App\\Database\\ConnectionFactory::create",
+      "SqlState": "HY000",
+      "ErrorCode": "2002"
+    }
+  }
+}

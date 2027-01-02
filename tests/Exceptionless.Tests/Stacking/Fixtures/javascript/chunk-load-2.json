@@ -1,0 +1,12 @@
+{
+  "description": "Another chunk.",
+  "error": {
+    "type": "ChunkLoadError",
+    "message": "Loading chunk 212 failed.\n(error: https://shop.example.com/_next/static/chunks/212.1f2e3d4c5b6a7980.js)",
+    "raw_stack_trace": "ChunkLoadError: Loading chunk 212 failed.\n(error: https://shop.example.com/_next/static/chunks/212.1f2e3d4c5b6a7980.js)\n    at d.f.j (https://shop.example.com/_next/static/chunks/webpack-59c5c889f52620d6.js:1:3631)\n    at https://shop.example.com/_next/static/chunks/webpack-59c5c889f52620d6.js:1:1428"
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "chunk-load"
+  }
+}

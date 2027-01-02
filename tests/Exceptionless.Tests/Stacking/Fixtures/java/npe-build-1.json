@@ -1,0 +1,16 @@
+{
+  "description": "A JDK 21 NullPointerException with a helpful message, detected from the trace with no platform hint.",
+  "error": {
+    "type": "java.lang.NullPointerException",
+    "message": "Cannot invoke \"com.acme.orders.Customer.getId()\" because \"order.customer\" is null",
+    "raw_stack_trace": "java.lang.NullPointerException: Cannot invoke \"com.acme.orders.Customer.getId()\" because \"order.customer\" is null\n\tat com.acme.orders.OrderService.place(OrderService.java:58)\n\tat com.acme.orders.OrderController.create(OrderController.java:31)\n\tat java.base/jdk.internal.reflect.DirectMethodHandleAccessor.invoke(DirectMethodHandleAccessor.java:103)\n\tat java.base/java.lang.reflect.Method.invoke(Method.java:580)\n\tat org.springframework.web.method.support.InvocableHandlerMethod.doInvoke(InvocableHandlerMethod.java:255)\n\tat org.springframework.web.servlet.DispatcherServlet.doDispatch(DispatcherServlet.java:1089)\n\tat org.apache.catalina.core.ApplicationFilterChain.doFilter(ApplicationFilterChain.java:144)\n\tat java.base/java.lang.Thread.run(Thread.java:1583)"
+  },
+  "expected": {
+    "platform": "java",
+    "group": "npe-order-place",
+    "signature": {
+      "ExceptionType": "java.lang.NullPointerException",
+      "Method": "com.acme.orders.OrderService.place"
+    }
+  }
+}

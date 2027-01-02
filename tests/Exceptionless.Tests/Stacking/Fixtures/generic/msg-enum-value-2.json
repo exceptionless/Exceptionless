@@ -1,0 +1,15 @@
+{
+  "description": "Near miss: an enum/state value that distinguishes problems",
+  "error": {
+    "type": "ApplicationError",
+    "message": "Cannot ship order in state Cancelled"
+  },
+  "expected": {
+    "platform": "generic",
+    "group": "msg-state-pending-b",
+    "signature": {
+      "ExceptionType": "ApplicationError",
+      "Message": "Cannot ship order in state Cancelled"
+    }
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "description": "numpy < 1.25 dispatches through a generated '<__array_function__ internals>' pseudo-file. Every frame but the user's script (a relative path on Python 3.7) is library code: the stack should be the user's transforms_2.",
+  "error": {
+    "type": "ValueError",
+    "message": "all the input arrays must have same number of dimensions, but the array at index 0 has 1 dimension(s) and the array at index 1 has 0 dimension(s)",
+    "raw_stack_trace": "Traceback (most recent call last):\n  File \"torch2keras.py\", line 83, in <module>\n    transforms_2()\n  File \"torch2keras.py\", line 76, in transforms_2\n    k_model = pytorch_to_keras(model.module, input_var, (3, 448, 448), verbose=True, name_policy='short')\n  File \"/home/dev/.local/lib/python3.7/site-packages/pytorch2keras/converter.py\", line 83, in pytorch_to_keras\n    verbose=verbose, change_ordering=change_ordering)\n  File \"/home/dev/.local/lib/python3.7/site-packages/onnx2keras/converter.py\", line 181, in onnx_to_keras\n    keras_names\n  File \"/home/dev/.local/lib/python3.7/site-packages/onnx2keras/reshape_layers.py\", line 107, in convert_concat\n    layers[node_name] = np.concatenate(layer_input, axis=params['axis'])\n  File \"<__array_function__ internals>\", line 6, in concatenate\nValueError: all the input arrays must have same number of dimensions, but the array at index 0 has 1 dimension(s) and the array at index 1 has 0 dimension(s)",
+    "platform": "python"
+  },
+  "expected": {
+    "platform": "python",
+    "group": "numpy-transforms-2",
+    "signature": {
+      "ExceptionType": "ValueError",
+      "Method": "torch2keras.py:transforms_2"
+    }
+  }
+}

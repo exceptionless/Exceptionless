@@ -1,0 +1,16 @@
+{
+  "description": "Error thrown in code run through nested eval calls, Chrome format. The script that called eval is the location a developer can act on.",
+  "error": {
+    "type": "Error",
+    "message": "message string",
+    "raw_stack_trace": "Error: message string\nat baz (eval at foo (eval at speak (http://localhost:8080/file.js:21:17)), <anonymous>:1:30)\nat foo (eval at speak (http://localhost:8080/file.js:21:17), <anonymous>:2:96)\nat eval (eval at speak (http://localhost:8080/file.js:21:17), <anonymous>:4:18)\nat Object.speak (http://localhost:8080/file.js:21:17)\nat http://localhost:8080/file.js:31:13\n"
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "nested-eval",
+    "signature": {
+      "ExceptionType": "Error",
+      "Method": "file.js:speak"
+    }
+  }
+}

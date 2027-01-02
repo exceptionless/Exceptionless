@@ -1,0 +1,16 @@
+{
+  "description": "NestJS with relative paths (source-map-support prints them relative to cwd), and a mangled-looking relative '/node_modules/@nestjs' frame. App frame: UsersController.find.",
+  "error": {
+    "type": "TypeError",
+    "message": "Cannot read properties of undefined (reading 'get')",
+    "raw_stack_trace": "TypeError: Cannot read properties of undefined (reading 'get')\n    at ServerResponse.json (node_modules/express/lib/response.js:268:20)\n    at UsersController.find (src/users/user.controller.ts:51:54)\n    at processTicksAndRejections (node:internal/process/task_queues:95:5)\n    at /node_modules/@nestjs/core/router/router-execution-context.js:46:28\n    at node_modules/@nestjs/core/router/router-proxy.js:9:17"
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "nest-users-find",
+    "signature": {
+      "ExceptionType": "TypeError",
+      "Method": "src/users/user.controller.ts:find"
+    }
+  }
+}

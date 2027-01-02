@@ -1,0 +1,16 @@
+{
+  "description": "Near miss: the worker app's own bootstrap() in apps/worker/src/main.ts fails with another message; different program, different stack.",
+  "error": {
+    "type": "Error",
+    "message": "Missing required environment variable: REDIS_URL",
+    "raw_stack_trace": "Error: Missing required environment variable: REDIS_URL\n    at bootstrap (/repo/apps/worker/src/main.ts:9:11)\n    at Object.<anonymous> (/repo/apps/worker/src/main.ts:30:1)\n    at Module._compile (node:internal/modules/cjs/loader:1256:14)\n    at Module.m._compile (/repo/node_modules/ts-node/src/index.ts:1618:23)"
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "worker-bootstrap",
+    "signature": {
+      "ExceptionType": "Error",
+      "Method": "apps/worker/src/main.ts:bootstrap"
+    }
+  }
+}

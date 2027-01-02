@@ -1,0 +1,15 @@
+{
+  "description": "unix epoch seconds and milliseconds",
+  "error": {
+    "type": "ApplicationError",
+    "message": "Signature timestamp 1704164645 is older than 1704164345"
+  },
+  "expected": {
+    "platform": "generic",
+    "group": "msg-signature-expired",
+    "signature": {
+      "ExceptionType": "ApplicationError",
+      "Message": "Signature timestamp <n> is older than <n>"
+    }
+  }
+}

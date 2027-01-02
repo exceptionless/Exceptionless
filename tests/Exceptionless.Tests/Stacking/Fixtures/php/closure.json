@@ -1,0 +1,13 @@
+{
+  "description": "A closure is attributed to the method it's in.",
+  "error": {
+    "type": "ErrorException",
+    "message": "Undefined array key \"sku\"",
+    "platform": "php",
+    "raw_stack_trace": "#0 /var/www/app/Services/CartService.php(44): Illuminate\\Foundation\\Bootstrap\\HandleExceptions->handleError()\n#1 [internal function]: App\\Services\\CartService->{closure}(Array)\n#2 /var/www/app/Services/CartService.php(43): array_map(Object(Closure), Array)\n#3 /var/www/app/Http/Controllers/CartController.php(19): App\\Services\\CartService->totals()\n#4 {main}"
+  },
+  "expected": {
+    "platform": "php",
+    "group": "cart-totals"
+  }
+}

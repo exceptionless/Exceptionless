@@ -1,0 +1,17 @@
+{
+  "description": "A WPF crash while a window message is handled, without an app frame. HwndWrapper is at the bottom of every WPF trace, so it must not be what these crashes have in common.",
+  "error": {
+    "type": "System.NullReferenceException",
+    "message": "Object reference not set to an instance of an object.",
+    "raw_stack_trace": "   at System.Windows.Data.BindingExpression.SetupDefaultValueConverter(Type type)\n   at MS.Internal.Data.PropertyPathWorker.ReplaceItem(Int32 k, Object newO, Object parent)\n   at System.Windows.Data.BindingExpression.Activate(Object item)\n   at System.Windows.SystemResources.SystemThemeFilterMessage(IntPtr hwnd, Int32 msg, IntPtr wParam, IntPtr lParam, Boolean& handled)\n   at MS.Win32.HwndWrapper.WndProc(IntPtr hwnd, Int32 msg, IntPtr wParam, IntPtr lParam, Boolean& handled)\n   at MS.Win32.HwndSubclass.DispatcherCallbackOperation(Object o)\n   at System.Windows.Threading.ExceptionWrapper.InternalRealCall(Delegate callback, Object args, Int32 numArgs)"
+  },
+  "expected": {
+    "platform": "dotnet",
+    "group": "wpf-binding",
+    "signature": {
+      "ExceptionType": "System.NullReferenceException",
+      "Method": "System.Windows.Data.BindingExpression.SetupDefaultValueConverter",
+      "Message": "Object reference not set to an instance of an object."
+    }
+  }
+}

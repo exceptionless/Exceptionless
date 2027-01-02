@@ -19,6 +19,7 @@ export interface EnvironmentInfo {
 
 export interface ErrorInfo extends InnerErrorInfo {
     modules?: ModuleInfo[];
+    platform?: string;
 }
 
 export interface IErrorData extends Record<string, unknown> {
@@ -31,7 +32,9 @@ export interface InnerErrorInfo {
     code?: string;
     data?: IErrorData;
     inner?: InnerErrorInfo;
+    inner_errors?: InnerErrorInfo[];
     message?: string;
+    raw_stack_trace?: string;
     stack_trace?: StackFrameInfo[];
     target_method?: MethodInfo;
     type?: string;

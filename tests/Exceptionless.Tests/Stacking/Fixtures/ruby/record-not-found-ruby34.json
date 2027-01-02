@@ -1,0 +1,19 @@
+{
+  "description": "The same failure after upgrading to Ruby 3.4: labels now include the class ('block in VersionReorderer#reorder_versions'). The stack must not change.",
+  "platform": null,
+  "submission_method": null,
+  "message": null,
+  "error": {
+    "type": "ActiveRecord::RecordNotFound",
+    "message": "Couldn't find Version with 'id'=7 [WHERE \"versions\".\"api_key_id\" = ?]",
+    "raw_stack_trace": "/Users/dev/.gem/ruby/3.4.1/gems/activerecord-7.1.0/lib/active_record/relation/finder_methods.rb:416:in 'ActiveRecord::FinderMethods#raise_record_not_found_exception!'\n/Users/dev/.gem/ruby/3.4.1/gems/activerecord-7.1.0/lib/active_record/relation/finder_methods.rb:522:in 'ActiveRecord::FinderMethods#find_one'\n/Users/dev/.gem/ruby/3.4.1/gems/activerecord-7.1.0/lib/active_record/relation/finder_methods.rb:499:in 'ActiveRecord::FinderMethods#find_with_ids'\n/Users/dev/.gem/ruby/3.4.1/gems/activerecord-7.1.0/lib/active_record/relation/finder_methods.rb:92:in 'ActiveRecord::FinderMethods#find'\n/Users/dev/.gem/ruby/3.4.1/gems/activerecord-7.1.0/lib/active_record/querying.rb:23:in 'ActiveRecord::Querying#find'\n/Users/dev/.gem/ruby/3.4.1/gems/activerecord-7.1.0/lib/active_record/core.rb:245:in 'ActiveRecord::Core::ClassMethods#find'\nUntitled.rb:59:in 'block in VersionReorderer#reorder_versions'\nUntitled.rb:58:in 'VersionReorderer#each_value'\nUntitled.rb:58:in 'VersionReorderer#reorder_versions'\nUntitled.rb:46:in 'VersionReorderer#reorder_versions'"
+  },
+  "expected": {
+    "platform": "ruby",
+    "group": "reorder-versions-not-found",
+    "signature": {
+      "ExceptionType": "ActiveRecord::RecordNotFound",
+      "Method": "Untitled.rb:reorder_versions"
+    }
+  }
+}

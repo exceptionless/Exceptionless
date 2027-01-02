@@ -1,0 +1,32 @@
+{
+  "description": "Stripe rejects an unknown PaymentMethod; the callback-style stack has only Stripe and Node frames, so the message (with the object id) counts.",
+  "error": {
+    "type": "StripeInvalidRequestError",
+    "message": "No such PaymentMethod: pm_1GoHU32eZvKYlo2CYLA3SCaX",
+    "raw_stack_trace": "StripeInvalidRequestError: No such PaymentMethod: pm_1GoHU32eZvKYlo2CYLA3SCaX\nat Function.generate (/root/coco/node_modules/stripe/lib/Error.js:39:16)\nat IncomingMessage.<anonymous> (/root/coco/node_modules/stripe/lib/StripeResource.js:175:33)\nat Object.onceWrapper (events.js:421:28)\nat IncomingMessage.emit (events.js:327:22)\nat IncomingMessage.EventEmitter.emit (domain.js:485:12)\nat endReadableNT (_stream_readable.js:1225:12)\nat processTicksAndRejections (internal/process/task_queues.js:84:21)",
+    "data": {
+      "@ext": {
+        "type": "StripeInvalidRequestError",
+        "raw": {
+          "code": "resource_missing",
+          "param": "payment_method",
+          "type": "invalid_request_error"
+        },
+        "code": "resource_missing",
+        "param": "payment_method",
+        "statusCode": 404,
+        "requestId": "req_8Hx1yG2Qk4QwZ1"
+      }
+    }
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "stripe-no-such-pm",
+    "signature": {
+      "ExceptionType": "StripeInvalidRequestError",
+      "Method": "node_modules/stripe/lib/Error.js:generate",
+      "StripeCode": "resource_missing",
+      "Message": "No such PaymentMethod: <id>"
+    }
+  }
+}

@@ -8,6 +8,32 @@ namespace Exceptionless.Core.Repositories;
 public interface IEventRepository : IRepositoryOwnedByOrganizationAndProject<PersistentEvent>
 {
     Task<FindResults<PersistentEvent>> GetByReferenceIdAsync(string projectId, string referenceId);
+
+    /// <summary>
+    /// The project's most recent errors, newest first, one page at a time, because an event can be large. The events only
+    /// have the given data and what stacking them needs: their id, stack, type, message and date.
+    /// </summary>
+    /// <param name="projectId">The project.</param>
+    /// <param name="limit">The most errors to read.</param>
+    /// <param name="dataKeys">The event data to read, as keys or paths such as <c>@error.platform</c>.</param>
+    IAsyncEnumerable<IReadOnlyCollection<PersistentEvent>> GetRecentErrorsAsync(string projectId, int limit, IReadOnlyCollection<string> dataKeys);
+
+    /// <summary>The stack's most recent errors, newest first, with only the given data. Empty when its last ones are long gone.</summary>
+    Task<IReadOnlyCollection<PersistentEvent>> GetRecentErrorsByStackAsync(Stack stack, int limit, IReadOnlyCollection<string> dataKeys);
+
+    /// <summary>When the first and last of the stack's events happened, without the ones that have any of the signatures.</summary>
+    Task<(DateTime? FirstOccurrenceUtc, DateTime? LastOccurrenceUtc)> GetOccurrenceDatesAsync(Stack stack, IReadOnlyCollection<string> excludedSignatures);
+
+    /// <summary>How many events a separated stack gets back that were only counted on the other stack.</summary>
+    Task<long> CountSinceMergeAsync(Stack separated, string targetStackId, DateTime mergedUtc);
+
+    /// <summary>Moves every event of stacks that were merged to the stack they were merged into.</summary>
+    /// <returns>How many events moved.</returns>
+    Task<long> MoveToStackAsync(IReadOnlyCollection<Stack> merged, string targetStackId);
+
+    /// <summary>Moves the events that have a separated stack's signatures back to it.</summary>
+    /// <returns>How many events moved.</returns>
+    Task<long> MoveFromStackAsync(Stack separated, string targetStackId);
     Task<PreviousAndNextEventIdResult> GetPreviousAndNextEventIdsAsync(PersistentEvent ev, AppFilter? systemFilter = null, DateTime? utcStart = null, DateTime? utcEnd = null);
     Task<FindResults<PersistentEvent>> GetOpenSessionsAsync(DateTime createdBeforeUtc, CommandOptionsDescriptor<PersistentEvent>? options = null);
     Task<bool> UpdateSessionStartLastActivityAsync(string id, DateTime lastActivityUtc, bool isSessionEnd = false, bool hasError = false, bool sendNotifications = true);

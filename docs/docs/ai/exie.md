@@ -55,13 +55,15 @@ verifying their email. On the Free or Small plan, opening Exie shows **Upgrade P
 - **Ask Exie about your first error** on **Exie's checklist**, the getting-started list in a new organization, asks Exie
   to find your most recent error and explain what went wrong and how to fix it. It's available once your first event
   arrives.
+- **Look Further** under **Duplicates** on the **Stacks** list asks Exie for stacks that are the same problem but don't
+  look alike. It shows you the evidence, and merges only what you agree to.
 
 See [Navigating the app](/docs/navigation/) for the other shortcuts and the **Meet Exie** guided tour.
 
 ## Ask a question
 
 Type in the message box and press <kbd>Enter</kbd> to send. <kbd>Shift</kbd>+<kbd>Enter</kbd> adds a new line. An empty
-chat shows three suggested questions that fit the page you're on, such as **Explain this error** on an event or **Top
+chat shows a few suggested questions that fit the page you're on, such as **Explain this error** on an event or **Top
 errors in this project** on a project.
 
 Exie uses the page you're on as context:
@@ -82,23 +84,27 @@ up to three suggested follow-ups that you can select instead of typing.
 
 Exie answers from your live data with these tools:
 
-| Tool                | What Exie uses it for                                                                                     |
-| ------------------- | --------------------------------------------------------------------------------------------------------- |
-| `count_events`      | Ranking the most frequent or new errors in a period, and counting by version, environment, user, and more |
-| `search_stacks`     | Finding stacks by status, tag, title, or type                                                             |
-| `get_stack`         | A stack's status, totals, first and last occurrence, tags, and reference links                            |
-| `get_stack_events`  | A stack's recent occurrences                                                                              |
-| `get_event`         | An event's error and stack trace, request, environment, and custom data                                   |
-| `list_projects`     | The projects in the organization                                                                          |
-| `get_project_setup` | The project's **Client Setup** page and which clients are supported                                       |
-| `list_saved_views`  | Finding a visible saved view by name, URL name, or ID before changing it                                  |
+| Tool                    | What Exie uses it for                                                                                     |
+| ----------------------- | --------------------------------------------------------------------------------------------------------- |
+| `count_events`          | Ranking the most frequent or new errors in a period, and counting by version, environment, user, and more |
+| `search_stacks`         | Finding stacks by status, tag, title, or type                                                             |
+| `get_stack`             | A stack's status, totals, first and last occurrence, tags, and reference links                            |
+| `get_stack_grouping`    | Why events are in a stack together, what was merged into it, and which stacks look like duplicates        |
+| `find_duplicate_stacks` | A project's stacks that look like one problem, with the reasons                                           |
+| `get_stacking_rules`    | The [stacking rules](/docs/concepts/stacking/#stacking-rules) a project added                             |
+| `test_stacking_rules`   | Which stacks a rule change would merge or split, without saving it                                        |
+| `get_stack_events`      | A stack's recent occurrences                                                                              |
+| `get_event`             | An event's error and stack trace, request, environment, and custom data                                   |
+| `list_projects`         | The projects in the organization                                                                          |
+| `get_project_setup`     | The project's **Client Setup** page and which clients are supported                                       |
+| `list_saved_views`      | Finding a visible saved view by name, URL name, or ID before changing it                                  |
 
 Every tool call appears as a step above the answer, with the project, filter, and time range it used. Expand a step to
 see its request and response.
 
 Exie can't see data outside the current organization, delete events, stacks, projects, or organizations, change project
-or organization settings, or read your source code. To work with your code, connect a coding agent to the
-[MCP server](/docs/ai/mcp-server/).
+or organization settings other than stacking rules, or read your source code. To work with your code, connect a coding
+agent to the [MCP server](/docs/ai/mcp-server/).
 
 ## What Exie can change
 
@@ -111,17 +117,21 @@ When you ask, Exie can:
 | `set_stack_critical`          | Mark future occurrences of a stack critical, or stop marking them                            |
 | `add_stack_reference_link`    | Add a link to an issue, pull request, deployment, or incident                                |
 | `remove_stack_reference_link` | Remove a reference link                                                                      |
+| `merge_stacks`                | Put stacks in one stack. Asks you first if new messages like theirs should follow            |
+| `separate_stack`              | Undo a merge                                                                                 |
+| `update_stacking_rules`       | Add or remove a project's own stacking rules, after you confirm                              |
 | `create_saved_view`           | Create a private or shared view with projects, filters, a time range, and sort               |
 | `update_saved_view`           | Rename a view or change its projects, filters, time range, or sort; its URL stays the same   |
 | `delete_saved_view`           | Permanently delete a saved view; deleting a shared view removes it for everyone              |
 
-Exie is instructed to make only the change your message asks for. Stack changes, creating a private or shared view, and
-updating a private view don't require a separate confirmation. After a change, Exie says what changed, or that nothing
-needed to change, and the change appears as a step above the answer.
+Exie is instructed to make only the change your message asks for. Stack changes that don't add a stacking rule, creating
+a private or shared view, and updating a private view don't require a separate confirmation. After a change, Exie says
+what changed, or that nothing needed to change, and the change appears as a step above the answer.
 
-Before deleting any saved view or changing a shared view, Exie asks you to confirm in the chat. Select **Yes, continue**
-or reply with a plain "yes" in your next message. The server checks that the tool repeats the same action; one reply can
-confirm several named views from the same request. Creating a shared view does not require this extra confirmation.
+Before deleting any saved view, changing a shared view, changing stacking rules, or merging log stacks by their wording,
+Exie asks you to confirm in the chat. Select **Yes, continue** or reply with a plain "yes" in your next message. The
+server checks that the tool repeats the same action; one reply can confirm several named views from the same request.
+Creating a shared view does not require this extra confirmation.
 
 New views default to private; ask Exie to share one with the organization when creating it. Exie uses the current
 project unless you request another project or all projects. Visibility can't be changed after creation; ask for a new

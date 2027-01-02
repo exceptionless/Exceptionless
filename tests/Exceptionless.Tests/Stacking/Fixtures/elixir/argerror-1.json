@@ -1,0 +1,17 @@
+{
+  "description": "Phoenix controller ArgumentError, Exception.format_stacktrace output (no '** (' header). User frame: MyApp.Orders.status_label/1.",
+  "error": {
+    "type": "ArgumentError",
+    "message": "errors were found at the given arguments:\n\n  * 1st argument: not an atom\n",
+    "raw_stack_trace": "    :erlang.atom_to_binary(\"pending\", :utf8)\n    (my_app 0.1.0) lib/my_app/orders.ex:112: MyApp.Orders.status_label/1\n    (my_app 0.1.0) lib/my_app_web/controllers/order_controller.ex:18: MyAppWeb.OrderController.show/2\n    (my_app 0.1.0) lib/my_app_web/controllers/order_controller.ex:1: MyAppWeb.OrderController.action/2\n    (my_app 0.1.0) lib/my_app_web/controllers/order_controller.ex:1: MyAppWeb.OrderController.phoenix_controller_pipeline/2\n    (phoenix 1.7.10) lib/phoenix/router.ex:432: Phoenix.Router.__call__/5\n    (my_app 0.1.0) lib/my_app_web/endpoint.ex:1: MyAppWeb.Endpoint.plug_builder_call/2\n    (my_app 0.1.0) deps/plug/lib/plug/debugger.ex:136: MyAppWeb.Endpoint.\"call (overridable 3)\"/2\n    (my_app 0.1.0) lib/my_app_web/endpoint.ex:1: MyAppWeb.Endpoint.call/2\n    (phoenix 1.7.10) lib/phoenix/endpoint/sync_code_reload_plug.ex:22: Phoenix.Endpoint.SyncCodeReloadPlug.do_call/4",
+    "platform": "elixir"
+  },
+  "expected": {
+    "platform": "elixir",
+    "group": "elixir-status-label",
+    "signature": {
+      "ExceptionType": "ArgumentError",
+      "Method": "MyApp.Orders.status_label"
+    }
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "description": "Generic exception types stack by their open type.",
+  "error": {
+    "type": "Acme.Core.ValidationException`1[[Acme.Orders.Order, Acme.Orders, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]]",
+    "message": "Order is invalid.",
+    "raw_stack_trace": "   at Acme.Core.Validator`1.Validate(T value) in /src/Acme.Core/Validator.cs:line 15\n   at Acme.Orders.OrderService.Save(Order order) in /src/Acme.Orders/OrderService.cs:line 120"
+  },
+  "expected": {
+    "platform": "dotnet",
+    "group": "validate-generic",
+    "signature": {
+      "ExceptionType": "Acme.Core.ValidationException",
+      "Method": "Acme.Core.Validator.Validate"
+    }
+  }
+}

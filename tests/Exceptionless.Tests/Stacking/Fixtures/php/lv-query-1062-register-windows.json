@@ -1,0 +1,22 @@
+{
+  "description": "The same duplicate e-mail on a developer's XAMPP install on Windows.",
+  "platform": null,
+  "submission_method": null,
+  "message": null,
+  "error": {
+    "type": "Illuminate\\Database\\QueryException",
+    "message": "SQLSTATE[23000]: Integrity constraint violation: 1062 Duplicate entry 'dev@example.com' for key 'users.users_email_unique' (Connection: mysql, SQL: insert into `users` (`name`, `email`, `password`, `updated_at`, `created_at`) values (Dev, dev@example.com, $2y$12$abc, 2025-03-01 10:00:00, 2025-03-01 10:00:00))",
+    "platform": "php",
+    "raw_stack_trace": "#0 C:\\xampp\\htdocs\\shop\\vendor\\laravel\\framework\\src\\Illuminate\\Database\\Connection.php(790): Illuminate\\Database\\Connection->runQueryCallback('insert into `us...', Array, Object(Closure))\n#1 C:\\xampp\\htdocs\\shop\\vendor\\laravel\\framework\\src\\Illuminate\\Database\\MySqlConnection.php(42): Illuminate\\Database\\Connection->run('insert into `us...', Array, Object(Closure))\n#2 C:\\xampp\\htdocs\\shop\\vendor\\laravel\\framework\\src\\Illuminate\\Database\\Query\\Processors\\MySqlProcessor.php(35): Illuminate\\Database\\MySqlConnection->insert('insert into `us...', Array, NULL)\n#3 C:\\xampp\\htdocs\\shop\\vendor\\laravel\\framework\\src\\Illuminate\\Database\\Query\\Builder.php(3766): Illuminate\\Database\\Query\\Processors\\MySqlProcessor->processInsertGetId(Object(Illuminate\\Database\\Query\\Builder), 'insert into `us...', Array, 'id')\n#4 C:\\xampp\\htdocs\\shop\\vendor\\laravel\\framework\\src\\Illuminate\\Database\\Eloquent\\Builder.php(2135): Illuminate\\Database\\Query\\Builder->insertGetId(Array, 'id')\n#5 C:\\xampp\\htdocs\\shop\\vendor\\laravel\\framework\\src\\Illuminate\\Database\\Eloquent\\Model.php(1410): Illuminate\\Database\\Eloquent\\Builder->__call('insertGetId', Array)\n#6 C:\\xampp\\htdocs\\shop\\vendor\\laravel\\framework\\src\\Illuminate\\Database\\Eloquent\\Model.php(1175): Illuminate\\Database\\Eloquent\\Model->insertAndSetId(Object(Illuminate\\Database\\Eloquent\\Builder), Array)\n#7 C:\\xampp\\htdocs\\shop\\app\\Actions\\RegisterUser.php(28): Illuminate\\Database\\Eloquent\\Model->save()\n#8 C:\\xampp\\htdocs\\shop\\app\\Http\\Controllers\\RegisterController.php(31): App\\Actions\\RegisterUser->handle(Array)\n#9 C:\\xampp\\htdocs\\shop\\vendor\\laravel\\framework\\src\\Illuminate\\Routing\\ControllerDispatcher.php(46): App\\Http\\Controllers\\RegisterController->store(Object(Illuminate\\Http\\Request))\n#10 C:\\xampp\\htdocs\\shop\\vendor\\laravel\\framework\\src\\Illuminate\\Routing\\Route.php(260): Illuminate\\Routing\\ControllerDispatcher->dispatch(Object(Illuminate\\Routing\\Route), Object(App\\Http\\Controllers\\RegisterController), 'store')\n#11 C:\\xampp\\htdocs\\shop\\vendor\\laravel\\framework\\src\\Illuminate\\Routing\\Route.php(205): Illuminate\\Routing\\Route->runController()\n#12 C:\\xampp\\htdocs\\shop\\vendor\\laravel\\framework\\src\\Illuminate\\Routing\\Router.php(808): Illuminate\\Routing\\Route->run()\n#13 C:\\xampp\\htdocs\\shop\\public\\index.php(17): Illuminate\\Foundation\\Application->handleRequest(Object(Illuminate\\Http\\Request))\n#14 {main}"
+  },
+  "expected": {
+    "platform": "php",
+    "group": "register-duplicate-email",
+    "signature": {
+      "ExceptionType": "Illuminate\\Database\\QueryException",
+      "Method": "App\\Actions\\RegisterUser::handle",
+      "SqlState": "23000",
+      "ErrorCode": "1062"
+    }
+  }
+}

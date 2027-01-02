@@ -1,0 +1,23 @@
+{
+  "description": "An aggregate with one child stacks as that child.",
+  "error": {
+    "type": "System.AggregateException",
+    "message": "One or more errors occurred.",
+    "raw_stack_trace": "   at System.Threading.Tasks.Task.Wait()",
+    "inner_errors": [
+      {
+        "type": "System.TimeoutException",
+        "message": "The operation has timed out.",
+        "raw_stack_trace": "   at Acme.Sync.InventorySync.PullAsync() in /src/Acme.Sync/InventorySync.cs:line 20"
+      }
+    ]
+  },
+  "expected": {
+    "platform": "dotnet",
+    "group": "aggregate-single-timeout",
+    "signature": {
+      "ExceptionType": "System.TimeoutException",
+      "Method": "Acme.Sync.InventorySync.PullAsync"
+    }
+  }
+}

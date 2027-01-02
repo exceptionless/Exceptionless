@@ -1,0 +1,26 @@
+{
+  "description": "Same plugin failure in Linux CI with Node 18 core frame names.",
+  "error": {
+    "type": "Error",
+    "message": "ENOENT: no such file or directory, open './sitemap_template.xml'",
+    "raw_stack_trace": "Error: ENOENT: no such file or directory, open './sitemap_template.xml'\n      at Object.openSync (node:fs:601:3)\n      at readFileSync (node:fs:469:35)\n      at module.exports (/builds/blog/node_modules/hexo-generator-sitemap/lib/template.js:27:34)\n      at Hexo.module.exports (/builds/blog/node_modules/hexo-generator-sitemap/lib/generator.js:36:16)\n      at Hexo.tryCatcher (/builds/blog/node_modules/bluebird/js/release/util.js:16:23)\n      at Hexo.<anonymous> (/builds/blog/node_modules/bluebird/js/release/method.js:15:34)\n      at /builds/blog/node_modules/hexo/lib/hexo/index.js:405:22\n      at processImmediate (node:internal/timers:476:21)",
+    "data": {
+      "@ext": {
+        "errno": -2,
+        "syscall": "open",
+        "code": "ENOENT",
+        "path": "./sitemap_template.xml"
+      }
+    }
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "hexo-sitemap-enoent",
+    "signature": {
+      "ExceptionType": "Error",
+      "Method": "node_modules/hexo-generator-sitemap/lib/template.js:exports",
+      "Code": "ENOENT",
+      "Message": "ENOENT: no such file or directory, open './sitemap_template.xml'"
+    }
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "description": "Near miss: signals (SIGSEGV vs SIGKILL) given as numbers",
+  "error": {
+    "type": "ApplicationError",
+    "message": "Child terminated by signal 9"
+  },
+  "expected": {
+    "platform": "generic",
+    "group": "msg-signal-11-b",
+    "signature": {
+      "ExceptionType": "ApplicationError",
+      "Message": "Child terminated by signal 9"
+    }
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "description": "A panic in an async axum handler: the handler's async block is a {{closure}} of shop::routes::orders::create, under axum and futures frames from the registry.",
+  "error": {
+    "type": "panic",
+    "message": "called `Result::unwrap()` on an `Err` value: Error { kind: InvalidDigit }",
+    "raw_stack_trace": "thread 'tokio-runtime-worker' panicked at src/routes/orders.rs:42:18:\ncalled `Result::unwrap()` on an `Err` value: Error { kind: InvalidDigit }\nstack backtrace:\n   0: rust_begin_unwind\n             at /rustc/82e1608dfa6e0b5569232559e3d385fea5a93112/library/std/src/panicking.rs:665:5\n   1: core::panicking::panic_fmt\n             at /rustc/82e1608dfa6e0b5569232559e3d385fea5a93112/library/core/src/panicking.rs:74:14\n   2: core::result::unwrap_failed\n             at /rustc/82e1608dfa6e0b5569232559e3d385fea5a93112/library/core/src/result.rs:1700:5\n   3: core::result::Result<T,E>::unwrap\n             at /rustc/82e1608dfa6e0b5569232559e3d385fea5a93112/library/core/src/result.rs:1104:23\n   4: shop::routes::orders::create::{{closure}}\n             at ./src/routes/orders.rs:42:18\n   5: <axum::handler::HandlerFn<F,S> as axum::handler::Handler<T,S>>::call::{{closure}}\n             at /home/app/.cargo/registry/src/index.crates.io-6f17d22bba15001f/axum-0.7.4/src/handler/mod.rs:213:52\n   6: <core::pin::Pin<P> as core::future::future::Future>::poll\n             at /rustc/82e1608dfa6e0b5569232559e3d385fea5a93112/library/core/src/future/future.rs:123:9\n   7: <futures_util::future::future::map::Map<Fut,F> as core::future::future::Future>::poll\n             at /home/app/.cargo/registry/src/index.crates.io-6f17d22bba15001f/futures-util-0.3.30/src/future/future/map.rs:55:37",
+    "platform": "rust"
+  },
+  "expected": {
+    "platform": "rust",
+    "group": "rust-orders-create",
+    "signature": {
+      "ExceptionType": "panic",
+      "Method": "shop::routes::orders::create"
+    }
+  }
+}

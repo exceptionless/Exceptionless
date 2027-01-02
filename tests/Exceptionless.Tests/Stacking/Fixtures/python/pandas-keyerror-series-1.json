@@ -1,0 +1,17 @@
+{
+  "description": "pandas Series lookup with a missing label: the KeyError is raised in pandas' Cython hashtable (relative .pyx/.pxi paths) and re-raised from pandas. The stack should point at the user's line, not at pandas' compiled code.",
+  "error": {
+    "type": "KeyError",
+    "message": "'int64'",
+    "raw_stack_trace": "Traceback (most recent call last):\n  File \"/home/dev/stepik/venv/lib/python3.8/site-packages/pandas/core/indexes/base.py\", line 3361, in get_loc\n    return self._engine.get_loc(casted_key)\n  File \"pandas/_libs/index.pyx\", line 76, in pandas._libs.index.IndexEngine.get_loc\n  File \"pandas/_libs/index.pyx\", line 108, in pandas._libs.index.IndexEngine.get_loc\n  File \"pandas/_libs/hashtable_class_helper.pxi\", line 5198, in pandas._libs.hashtable.PyObjectHashTable.get_item\n  File \"pandas/_libs/hashtable_class_helper.pxi\", line 5206, in pandas._libs.hashtable.PyObjectHashTable.get_item\nKeyError: 'int64'\n\nThe above exception was the direct cause of the following exception:\n\nTraceback (most recent call last):\n  File \"/home/dev/stepik/test.py\", line 8, in <module>\n    print(dt['int64'])\n  File \"/home/dev/stepik/venv/lib/python3.8/site-packages/pandas/core/series.py\", line 942, in __getitem__\n    return self._get_value(key)\n  File \"/home/dev/stepik/venv/lib/python3.8/site-packages/pandas/core/series.py\", line 1051, in _get_value\n    loc = self.index.get_loc(label)\n  File \"/home/dev/stepik/venv/lib/python3.8/site-packages/pandas/core/indexes/base.py\", line 3363, in get_loc\n    raise KeyError(key) from err\nKeyError: 'int64'",
+    "platform": "python"
+  },
+  "expected": {
+    "platform": "python",
+    "group": "pandas-series-label",
+    "signature": {
+      "ExceptionType": "KeyError",
+      "Method": "stepik/test.py:module"
+    }
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "description": "Flask in a Docker image under /app with gunicorn: an app-defined error raised by a helper in a top-level module. The deployment folder (/app) is left out of the location, so the same module deployed elsewhere stacks together.",
+  "error": {
+    "type": "mains.CustomError",
+    "message": "this is eror in blueprint",
+    "raw_stack_trace": "Traceback (most recent call last):\n  File \"/usr/local/lib/python3.12/site-packages/flask/app.py\", line 1473, in wsgi_app\n    response = self.full_dispatch_request()\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.12/site-packages/flask/app.py\", line 882, in full_dispatch_request\n    rv = self.handle_user_exception(e)\n         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.12/site-packages/flask/app.py\", line 880, in full_dispatch_request\n    rv = self.dispatch_request()\n         ^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.12/site-packages/flask/app.py\", line 865, in dispatch_request\n    return self.ensure_sync(self.view_functions[rule.endpoint])(**view_args)  # type: ignore[no-any-return]\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/app/aaa.py\", line 11, in aaa\n    raise_error(\"this is eror in blueprint\")\n  File \"/app/mains.py\", line 17, in raise_error\n    raise CustomError(msg, status_code=status)\nmains.CustomError: this is eror in blueprint",
+    "platform": "python"
+  },
+  "expected": {
+    "platform": "python",
+    "group": "flask-custom-error",
+    "signature": {
+      "ExceptionType": "mains.CustomError",
+      "Method": "mains.py:raise_error"
+    }
+  }
+}

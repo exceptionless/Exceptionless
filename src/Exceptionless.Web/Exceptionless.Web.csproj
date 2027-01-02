@@ -58,7 +58,8 @@
     Condition="'$(SkipSpaPublish)' != 'true'">
     <!-- As part of publishing, ensure the JS resources are freshly built in production mode -->
     <Exec WorkingDirectory="$(SpaRoot)" Command="npm ci" />
-    <Exec WorkingDirectory="$(SpaRoot)" Command="npm run build" />
+    <!-- Build warnings quote source code, and MSBuild fails on text such as "error :" in it, so go by the exit code. -->
+    <Exec WorkingDirectory="$(SpaRoot)" Command="npm run build" IgnoreStandardErrorWarningFormat="true" />
     <!-- Include the newly-built files in the publish output -->
     <ItemGroup>
       <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(ResolvedFileToPublish.RelativePath)' == 'wwwroot/index.html' Or '%(ResolvedFileToPublish.RelativePath)' == 'wwwroot\index.html'" />

@@ -1,0 +1,20 @@
+{
+  "description": "Near miss: a warning in a different function (build_report) in the same app, also through exception_error_handler(). A different bug.",
+  "platform": null,
+  "submission_method": null,
+  "message": null,
+  "error": {
+    "type": "ErrorException",
+    "message": "Undefined array key \"total\"",
+    "platform": "php",
+    "raw_stack_trace": "#0 /var/www/html/lib/report.php(88): exception_error_handler(2, 'Undefined array...', '/var/www/html/l...', 88)\n#1 /var/www/html/report.php(12): build_report(Array)\n#2 {main}"
+  },
+  "expected": {
+    "platform": "php",
+    "group": "legacy-report-total",
+    "signature": {
+      "ExceptionType": "ErrorException",
+      "Method": "build_report"
+    }
+  }
+}

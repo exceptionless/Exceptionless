@@ -1,0 +1,17 @@
+{
+  "description": "Unity IL2CPP player build: log format with \"(at <00000000000000000000000000000000>:0)\" and local functions with unnamed by-ref closure parameters.",
+  "error": {
+    "type": "ArgumentNullException",
+    "message": "Value cannot be null.\nParameter name: array",
+    "raw_stack_trace": "System.ArraySegment`1[T]..ctor (T[] array, System.Int32 offset, System.Int32 count) (at <00000000000000000000000000000000>:0)\nFishNet.Managing.Transporting.TransportManager.<IterateOutgoing>g__ProcessPacketBundle|69_2 (FishNet.Connection.PacketBundle ppb, System.Boolean isLast, FishNet.Managing.Transporting.TransportManager+<>c__DisplayClass69_0& , FishNet.Managing.Transporting.TransportManager+<>c__DisplayClass69_1& , FishNet.Managing.Transporting.TransportManager+<>c__DisplayClass69_2& ) (at <00000000000000000000000000000000>:0)\nFishNet.Managing.Transporting.TransportManager.<IterateOutgoing>g__SendAsServer|69_0 (FishNet.Managing.Transporting.TransportManager+<>c__DisplayClass69_0& ) (at <00000000000000000000000000000000>:0)\nFishNet.Managing.Transporting.TransportManager.IterateOutgoing (System.Boolean asServer) (at <00000000000000000000000000000000>:0)\nFishNet.Managing.Timing.TimeManager.IncreaseTick () (at <00000000000000000000000000000000>:0)\nFishNet.Managing.Timing.TimeManager.TickUpdate () (at <00000000000000000000000000000000>:0)",
+    "platform": "unity"
+  },
+  "expected": {
+    "platform": "dotnet",
+    "group": "unity-fishnet-processpacketbundle",
+    "signature": {
+      "ExceptionType": "System.ArgumentNullException",
+      "Method": "FishNet.Managing.Transporting.TransportManager.IterateOutgoing.ProcessPacketBundle"
+    }
+  }
+}

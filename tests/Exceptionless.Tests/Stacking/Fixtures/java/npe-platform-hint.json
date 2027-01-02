@@ -1,0 +1,26 @@
+{
+  "description": "A client that names the java platform: frames are parsed and the stack uses the app frame.",
+  "error": {
+    "type": "java.lang.NullPointerException",
+    "message": "Cannot invoke \"Order.total()\" because \"order\" is null",
+    "platform": "java",
+    "raw_stack_trace": "java.lang.NullPointerException: Cannot invoke \"Order.total()\" because \"order\" is null\n\tat com.acme.orders.OrderService.place(OrderService.java:58)\n\tat com.acme.orders.OrderController.create(OrderController.java:31)\n"
+  },
+  "expected": {
+    "platform": "java",
+    "group": "npe-order-place",
+    "signature": {
+      "ExceptionType": "java.lang.NullPointerException",
+      "Method": "com.acme.orders.OrderService.place"
+    },
+    "frames": [
+      {
+        "declaring_namespace": "com.acme.orders",
+        "declaring_type": "OrderService",
+        "name": "place",
+        "file_name": "OrderService.java",
+        "line_number": 58
+      }
+    ]
+  }
+}

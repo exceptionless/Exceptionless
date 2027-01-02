@@ -1,0 +1,20 @@
+{
+  "description": "Near miss: a different fatal (time limit) with the same type and no trace.",
+  "platform": null,
+  "submission_method": null,
+  "message": null,
+  "error": {
+    "type": "Symfony\\Component\\ErrorHandler\\Error\\FatalError",
+    "message": "Maximum execution time of 30 seconds exceeded",
+    "platform": "php",
+    "raw_stack_trace": "#0 {main}"
+  },
+  "expected": {
+    "platform": "php",
+    "group": "fatal-timeout",
+    "signature": {
+      "ExceptionType": "Symfony\\Component\\ErrorHandler\\Error\\FatalError",
+      "Message": "Maximum execution time of <n> seconds exceeded"
+    }
+  }
+}

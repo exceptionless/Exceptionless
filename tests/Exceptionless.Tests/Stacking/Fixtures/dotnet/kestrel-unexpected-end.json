@@ -1,0 +1,17 @@
+{
+  "description": "A client disconnects while posting a form to a library dashboard (Hangfire, Swashbuckle middleware). No app frame: type, throw site and message.",
+  "error": {
+    "type": "Microsoft.AspNetCore.Server.Kestrel.Core.BadHttpRequestException",
+    "message": "Unexpected end of request content.",
+    "raw_stack_trace": "   at Microsoft.AspNetCore.Server.Kestrel.Core.Internal.Http.Http1ContentLengthMessageBody.ReadAsyncInternal(CancellationToken cancellationToken)\n   at System.Runtime.CompilerServices.PoolingAsyncValueTaskMethodBuilder`1.StateMachineBox`1.System.Threading.Tasks.Sources.IValueTaskSource<TResult>.GetResult(Int16 token)\n   at Microsoft.AspNetCore.WebUtilities.FormPipeReader.ReadFormAsync(CancellationToken cancellationToken)\n   at Microsoft.AspNetCore.Http.Features.FormFeature.InnerReadFormAsync(CancellationToken cancellationToken)\n   at Hangfire.Dashboard.AspNetCoreDashboardRequest.GetFormValuesAsync(String key)\n   at Hangfire.Dashboard.JsonStats.Dispatch(DashboardContext context)\n   at Hangfire.Dashboard.AspNetCoreDashboardMiddleware.Invoke(HttpContext httpContext)\n   at Microsoft.AspNetCore.Builder.Extensions.MapMiddleware.InvokeCore(HttpContext context, PathString matchedPath, PathString remainingPath)\n   at Microsoft.AspNetCore.Authorization.AuthorizationMiddleware.Invoke(HttpContext context)\n   at Swashbuckle.AspNetCore.SwaggerUI.SwaggerUIMiddleware.Invoke(HttpContext httpContext)\n   at Swashbuckle.AspNetCore.Swagger.SwaggerMiddleware.Invoke(HttpContext httpContext, ISwaggerProvider swaggerProvider)\n   at Microsoft.AspNetCore.Server.Kestrel.Core.Internal.Http.HttpProtocol.ProcessRequests[TContext](IHttpApplication`1 application)"
+  },
+  "expected": {
+    "platform": "dotnet",
+    "group": "kestrel-unexpected-end",
+    "signature": {
+      "ExceptionType": "Microsoft.AspNetCore.Server.Kestrel.Core.BadHttpRequestException",
+      "Method": "Microsoft.AspNetCore.Server.Kestrel.Core.Internal.Http.Http1ContentLengthMessageBody.ReadAsyncInternal",
+      "Message": "Unexpected end of request content."
+    }
+  }
+}

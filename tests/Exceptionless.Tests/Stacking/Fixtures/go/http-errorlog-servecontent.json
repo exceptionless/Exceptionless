@@ -1,0 +1,19 @@
+{
+  "description": "Go 1.14: http.ServeContent panics in the standard library on a malformed If-None-Match; the handler closure main.main.func1 is the user's frame. Old 'created by' line and positional args.",
+  "platform": "go",
+  "submission_method": null,
+  "message": null,
+  "error": {
+    "type": null,
+    "message": "http: panic serving 127.0.0.1:53287: runtime error: index out of range [0] with length 0",
+    "raw_stack_trace": "goroutine 24 [running]:\nnet/http.(*conn).serve.func1(0xc0000bca00)\n        /usr/local/Cellar/go/1.14/libexec/src/net/http/server.go:1772 +0x139\npanic(0x12ea760, 0xc0000c21c0)\n        /usr/local/Cellar/go/1.14/libexec/src/runtime/panic.go:973 +0x396\nnet/http.checkIfNoneMatch(0x137b140, 0xc0000fa0e0, 0xc0000fe100, 0x0)\n        /usr/local/Cellar/go/1.14/libexec/src/net/http/fs.go:415 +0x336\nnet/http.checkPreconditions(0x137b140, 0xc0000fa0e0, 0xc0000fe100, 0x0, 0x0, 0x0, 0x490c800, 0x20300000000000, 0x4afffff)\n        /usr/local/Cellar/go/1.14/libexec/src/net/http/fs.go:522 +0x7d\nnet/http.serveContent(0x137b140, 0xc0000fa0e0, 0xc0000fe100, 0x130c852, 0x5, 0x0, 0x0, 0x0, 0xc000062b30, 0x1377bc0, ...)\n        /usr/local/Cellar/go/1.14/libexec/src/net/http/fs.go:184 +0xd9\nnet/http.ServeContent(0x137b140, 0xc0000fa0e0, 0xc0000fe100, 0x130c852, 0x5, 0x0, 0x0, 0x0, 0x1377bc0, 0xc0000a3110)\n        /usr/local/Cellar/go/1.14/libexec/src/net/http/fs.go:165 +0xd8\nmain.main.func1(0x137b140, 0xc0000fa0e0, 0xc0000fe100)\n        /Users/dev/src/repro/main.go:16 +0xef\nnet/http.HandlerFunc.ServeHTTP(0x1324018, 0x137b140, 0xc0000fa0e0, 0xc0000fe100)\n        /usr/local/Cellar/go/1.14/libexec/src/net/http/server.go:2012 +0x44\nnet/http.serverHandler.ServeHTTP(0xc0000fa000, 0x137b140, 0xc0000fa0e0, 0xc0000fe100)\n        /usr/local/Cellar/go/1.14/libexec/src/net/http/server.go:2807 +0xa3\nnet/http.(*conn).serve(0xc0000bca00, 0x137b700, 0xc000090300)\n        /usr/local/Cellar/go/1.14/libexec/src/net/http/server.go:1895 +0x86c\ncreated by net/http.(*Server).Serve\n        /usr/local/Cellar/go/1.14/libexec/src/net/http/server.go:2933 +0x35c"
+  },
+  "expected": {
+    "platform": "go",
+    "group": "servecontent-if-none-match",
+    "signature": {
+      "Method": "main.main.func",
+      "Message": "http: panic serving <ip>: runtime error: index out of range [<n>] with length <n>"
+    }
+  }
+}

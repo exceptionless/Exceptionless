@@ -142,13 +142,13 @@ test('operator can find and inspect a user session', async ({ e2eApi, e2eScenari
             .toBe('table-cell');
 
         await page.getByRole('button', { name: 'Stack options' }).click();
-        const stackingInformationItem = page.getByRole('menuitem', { name: 'View Stacking Information' });
-        await expect(stackingInformationItem).toBeVisible();
+        const groupingItem = page.getByRole('menuitem', { name: 'Grouping' });
+        await expect(groupingItem).toBeVisible();
         // The icon is spaced from its label by the menu item's gap, the same as in every other menu.
         await expect
             .poll(async () => {
-                const iconBounds = await stackingInformationItem.locator('svg').boundingBox();
-                const itemGap = await stackingInformationItem.evaluate((element) => Number.parseFloat(getComputedStyle(element).columnGap));
+                const iconBounds = await groupingItem.locator('svg').boundingBox();
+                const itemGap = await groupingItem.evaluate((element) => Number.parseFloat(getComputedStyle(element).columnGap));
                 return iconBounds && itemGap > 0 ? itemGap : 0;
             })
             .toBeGreaterThanOrEqual(6);

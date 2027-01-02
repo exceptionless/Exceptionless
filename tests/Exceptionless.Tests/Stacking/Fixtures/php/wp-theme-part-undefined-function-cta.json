@@ -1,0 +1,20 @@
+{
+  "description": "Near miss: the same undefined function in another template part.",
+  "platform": null,
+  "submission_method": null,
+  "message": null,
+  "error": {
+    "type": "Error",
+    "message": "Call to undefined function get_field()",
+    "platform": "php",
+    "raw_stack_trace": "PHP Fatal error:  Uncaught Error: Call to undefined function get_field() in /var/www/html/wp-content/themes/acme/template-parts/footer-cta.php:12\nStack trace:\n#0 /var/www/html/wp-includes/template.php(812): require()\n#1 /var/www/html/wp-includes/template.php(745): load_template('/var/www/html/w...', false, Array)\n#2 /var/www/html/wp-includes/general-template.php(206): locate_template(Array, true, false, Array)\n#3 /var/www/html/wp-content/themes/acme/front-page.php(8): get_template_part('template-parts/...')\n#4 /var/www/html/wp-includes/template-loader.php(106): include('/var/www/html/w...')\n#5 /var/www/html/wp-blog-header.php(19): require_once('/var/www/html/w...')\n#6 /var/www/html/index.php(17): require('/var/www/html/w...')\n#7 {main}\n  thrown in /var/www/html/wp-content/themes/acme/template-parts/footer-cta.php on line 12"
+  },
+  "expected": {
+    "platform": "php",
+    "group": "wp-cta-get-field",
+    "signature": {
+      "ExceptionType": "Error",
+      "Method": "template-parts/footer-cta.php"
+    }
+  }
+}

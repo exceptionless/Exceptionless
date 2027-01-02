@@ -1,0 +1,17 @@
+{
+  "description": "Ecto.NoResultsError from Repo.get!: the message embeds the query with the bound id.",
+  "error": {
+    "type": "Ecto.NoResultsError",
+    "message": "expected at least one result but got none in query:\n\nfrom u0 in MyApp.Accounts.User,\n  where: u0.id == ^42\n",
+    "raw_stack_trace": "    (ecto 3.11.1) lib/ecto/repo/queryable.ex:164: Ecto.Repo.Queryable.one!/3\n    (my_app 0.1.0) lib/my_app/accounts.ex:44: MyApp.Accounts.get_user!/1\n    (my_app 0.1.0) lib/my_app_web/controllers/user_controller.ex:12: MyAppWeb.UserController.show/2\n    (my_app 0.1.0) lib/my_app_web/controllers/user_controller.ex:1: MyAppWeb.UserController.action/2",
+    "platform": "elixir"
+  },
+  "expected": {
+    "platform": "elixir",
+    "group": "elixir-get-user",
+    "signature": {
+      "ExceptionType": "Ecto.NoResultsError",
+      "Method": "MyApp.Accounts.get_user!"
+    }
+  }
+}

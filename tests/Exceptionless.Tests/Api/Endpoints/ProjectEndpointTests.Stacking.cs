@@ -1,0 +1,339 @@
+using Exceptionless.Core.Models;
+using Exceptionless.Core.Models.Data;
+using Exceptionless.Core.Stacking;
+using Exceptionless.Core.Stacking.Rules;
+using Exceptionless.Core.Utility;
+using Exceptionless.Tests.Extensions;
+using Exceptionless.Web.Models;
+using Foundatio.Repositories;
+using Microsoft.AspNetCore.Mvc;
+using Xunit;
+using DataDictionary = Exceptionless.Core.Models.DataDictionary;
+
+namespace Exceptionless.Tests.Api.Endpoints;
+
+public sealed partial class ProjectEndpointTests
+{
+    private const string StackingPath = "stacking";
+
+    [Fact]
+    public async Task ChangeStackingSettingsAsync_WithRules_SavesValidRulesAndRejectsInvalidOnes()
+    {
+        // Arrange
+        const string rules = "namespace:Acme.Shared -> library\ntype:*TimeoutException -> group timeouts";
+
+        // Act
+        var saved = await SendRequestAsAsync<ProjectStackingSettings>(r => r
+            .AsTestOrganizationUser()
+            .Put()
+            .AppendPaths("projects", SampleDataService.TEST_PROJECT_ID, StackingPath)
+            .Content(new UpdateProjectStackingSettings { Rules = rules })
+            .StatusCodeShouldBeOk()
+        );
+        var problem = await SendRequestAsAsync<ValidationProblemDetails>(r => r
+            .AsTestOrganizationUser()
+            .Put()
+            .AppendPaths("projects", SampleDataService.TEST_PROJECT_ID, StackingPath)
+            .Content(new UpdateProjectStackingSettings { Rules = "color:red -app" })
+            .StatusCodeShouldBeUnprocessableEntity()
+        );
+
+        // Assert
+        Assert.Equal(rules, saved?.Rules);
+        Assert.NotNull(problem);
+        Assert.Contains(problem.Errors, e => String.Equals(e.Key, "rules", StringComparison.Ordinal) && e.Value.Any(m => m.StartsWith("Line 1:")));
+        var project = await _projectRepository.GetByIdAsync(SampleDataService.TEST_PROJECT_ID);
+        Assert.Equal(rules, project!.StackingRules);
+    }
+
+    [Fact]
+    public async Task ChangeStackingSettings_RulesAndUserNamespaces_RememberTheSettingsUsedBefore()
+    {
+        // Arrange
+        string projectId = SampleDataService.TEST_PROJECT_ID;
+
+        // Act
+        await SendRequestAsync(r => r.AsTestOrganizationUser().Put().AppendPaths("projects", projectId, StackingPath)
+            .Content(new UpdateProjectStackingSettings { Rules = "namespace:Acme.Shared -> library" }).StatusCodeShouldBeOk());
+        TimeProvider.Advance(TimeSpan.FromMinutes(10));
+        await SendRequestAsync(r => r.AsTestOrganizationUser().Put().AppendPaths("projects", projectId, StackingPath)
+            .Content(new UpdateProjectStackingSettings { Rules = "namespace:Acme.Tried -> library" }).StatusCodeShouldBeOk());
+        TimeProvider.Advance(TimeSpan.FromHours(2));
+        await SendRequestAsync(r => r.AsTestOrganizationUser().Post().AppendPaths("projects", projectId, "data").QueryString("key", StackSignatureCalculator.UserNamespacesKey)
+            .Content(new ValueFromBody<string>("Acme.Orders")).StatusCodeShouldBeOk());
+
+        // Assert
+        var project = await _projectRepository.GetByIdAsync(projectId);
+        Assert.NotNull(project?.PreviousStackingSettings);
+        Assert.Equal(2, project.PreviousStackingSettings.Count);
+        Assert.Equal("namespace:Acme.Tried -> library", project.PreviousStackingSettings[0].Rules);
+        Assert.Null(project.PreviousStackingSettings[0].UserNamespaces);
+        Assert.Null(project.PreviousStackingSettings[1].Rules);
+    }
+
+    [Fact]
+    public async Task ChangeStackingSettingsAsync_WithEmptyRules_RemovesTheRules()
+    {
+        // Arrange
+        await SendRequestAsync(r => r.AsTestOrganizationUser().Put().AppendPaths("projects", SampleDataService.TEST_PROJECT_ID, StackingPath)
+            .Content(new UpdateProjectStackingSettings { Rules = "namespace:Acme.Shared -> library" }).StatusCodeShouldBeOk());
+
+        // Act
+        var settings = await SendRequestAsAsync<ProjectStackingSettings>(r => r
+            .AsTestOrganizationUser()
+            .Put()
+            .AppendPaths("projects", SampleDataService.TEST_PROJECT_ID, StackingPath)
+            .Content(new UpdateProjectStackingSettings { Rules = "" })
+            .StatusCodeShouldBeOk()
+        );
+
+        // Assert
+        Assert.Null(settings?.Rules);
+        var project = await _projectRepository.GetByIdAsync(SampleDataService.TEST_PROJECT_ID);
+        Assert.Null(project!.StackingRules);
+    }
+
+    [Fact]
+    public async Task ChangeStackingSettingsAsync_WithEmptyBody_ReturnsUnprocessableEntity()
+    {
+        // Arrange
+        var update = new UpdateProjectStackingSettings();
+
+        // Act
+        var problem = await SendRequestAsAsync<ValidationProblemDetails>(r => r
+            .AsTestOrganizationUser()
+            .Put()
+            .AppendPaths("projects", SampleDataService.TEST_PROJECT_ID, StackingPath)
+            .Content(update)
+            .StatusCodeShouldBeUnprocessableEntity()
+        );
+
+        // Assert
+        Assert.NotNull(problem);
+        Assert.Contains(problem.Errors, e => String.Equals(e.Key, "rules", StringComparison.Ordinal));
+        var project = await _projectRepository.GetByIdAsync(SampleDataService.TEST_PROJECT_ID);
+        Assert.Null(project!.PreviousStackingSettings);
+    }
+
+    [Fact]
+    public async Task StackingEndpoints_ForAnotherOrganizationsProject_ReturnNotFound()
+    {
+        // Arrange
+        string projectId = SampleDataService.TEST_PROJECT_ID;
+
+        // Act
+        await SendRequestAsync(r => r.AsFreeOrganizationUser().AppendPaths("projects", projectId, StackingPath).StatusCodeShouldBeNotFound());
+        await SendRequestAsync(r => r.AsFreeOrganizationUser().Put().AppendPaths("projects", projectId, StackingPath).Content(new UpdateProjectStackingSettings { Rules = "namespace:Acme -> library" }).StatusCodeShouldBeNotFound());
+        await SendRequestAsync(r => r.AsFreeOrganizationUser().Post().AppendPaths("projects", projectId, StackingPath, "test").Content(new TestStackingRules()).StatusCodeShouldBeNotFound());
+
+        // Assert
+        var project = await _projectRepository.GetByIdAsync(projectId);
+        Assert.Null(project!.StackingRules);
+    }
+
+    [Fact]
+    public async Task StackingEndpoints_WithClientTokenOrAnonymous_AreRejected()
+    {
+        // Arrange
+        string projectId = SampleDataService.TEST_PROJECT_ID;
+
+        // Act
+        await SendRequestAsync(r => r.AsTestOrganizationClientUser().Put().AppendPaths("projects", projectId, StackingPath).Content(new UpdateProjectStackingSettings { Rules = "namespace:Acme -> library" }).StatusCodeShouldBeForbidden());
+        await SendRequestAsync(r => r.AsTestOrganizationClientUser().Post().AppendPaths("projects", projectId, StackingPath, "test").Content(new TestStackingRules()).StatusCodeShouldBeForbidden());
+        await SendRequestAsync(r => r.AsAnonymousUser().AppendPaths("projects", projectId, StackingPath).StatusCodeShouldBeUnauthorized());
+        await SendRequestAsync(r => r.AsAnonymousUser().Put().AppendPaths("projects", projectId, StackingPath).Content(new UpdateProjectStackingSettings { Rules = "namespace:Acme -> library" }).StatusCodeShouldBeUnauthorized());
+
+        // Assert
+        var project = await _projectRepository.GetByIdAsync(projectId);
+        Assert.Null(project!.StackingRules);
+    }
+
+    [Fact]
+    public async Task GetStackingSettingsAsync_BuiltInRules_AreListedByPlatformAndFramework()
+    {
+        // Arrange: the sample project is created by ResetDataAsync.
+
+        // Act
+        var settings = await SendRequestAsAsync<ProjectStackingSettings>(r => r
+            .AsTestOrganizationUser()
+            .AppendPaths("projects", SampleDataService.TEST_PROJECT_ID, StackingPath)
+            .StatusCodeShouldBeOk()
+        );
+
+        // Assert
+        Assert.NotNull(settings);
+        Assert.Empty(settings.DisabledRules);
+        var efCore = Assert.Single(settings.RuleSets, s => String.Equals(s.Id, "dotnet/efcore", StringComparison.Ordinal));
+        Assert.Equal("dotnet", efCore.Platform);
+        Assert.Equal("Entity Framework Core", efCore.Title);
+        Assert.Contains(efCore.Rules, rule => String.Equals(rule.Text, "type:Microsoft.EntityFrameworkCore.DbUpdateException -> unwrap", StringComparison.Ordinal) && rule.Id.StartsWith("dotnet/efcore:"));
+    }
+
+    [Fact]
+    public async Task ChangeStackingSettingsAsync_WithDisabledRules_SavesKnownIdsAndRejectsUnknownOnes()
+    {
+        // Arrange
+        var settings = await SendRequestAsAsync<ProjectStackingSettings>(r => r.AsTestOrganizationUser().AppendPaths("projects", SampleDataService.TEST_PROJECT_ID, StackingPath).StatusCodeShouldBeOk());
+        string ruleId = settings!.RuleSets.Single(s => String.Equals(s.Id, "dotnet/efcore", StringComparison.Ordinal)).Rules[0].Id;
+
+        // Act
+        var saved = await SendRequestAsAsync<ProjectStackingSettings>(r => r
+            .AsTestOrganizationUser()
+            .Put()
+            .AppendPaths("projects", SampleDataService.TEST_PROJECT_ID, StackingPath)
+            .Content(new UpdateProjectStackingSettings { DisabledRules = ["javascript/jquery", ruleId, ruleId] })
+            .StatusCodeShouldBeOk()
+        );
+        var problem = await SendRequestAsAsync<ValidationProblemDetails>(r => r
+            .AsTestOrganizationUser()
+            .Put()
+            .AppendPaths("projects", SampleDataService.TEST_PROJECT_ID, StackingPath)
+            .Content(new UpdateProjectStackingSettings { DisabledRules = ["dotnet/nope"] })
+            .StatusCodeShouldBeUnprocessableEntity()
+        );
+
+        // Assert
+        Assert.Equal([ruleId, "javascript/jquery"], saved?.DisabledRules);
+        Assert.NotNull(problem);
+        Assert.Contains(problem.Errors, e => String.Equals(e.Key, "disabled_rules", StringComparison.Ordinal));
+        var project = await _projectRepository.GetByIdAsync(SampleDataService.TEST_PROJECT_ID);
+        Assert.Equal([ruleId, "javascript/jquery"], project!.DisabledStackingRules);
+    }
+
+    [Fact]
+    public async Task TestStackingRulesAsync_DraftRules_ReportsStacksAndRuleHitsWithoutSaving()
+    {
+        // Arrange
+        var project = await _projectRepository.GetByIdAsync(SampleDataService.TEST_PROJECT_ID);
+        var organization = await _organizationRepository.GetByIdAsync(project!.OrganizationId);
+        var events = new[] { "Save", "Cancel" }.Select(method => new PersistentEvent
+        {
+            Type = Event.KnownTypes.Error,
+            Date = TimeProvider.GetUtcNow(),
+            Data = new DataDictionary
+            {
+                [Event.KnownDataKeys.Error] = new Error
+                {
+                    Type = "System.NullReferenceException",
+                    Message = "Object reference not set to an instance of an object.",
+                    RawStackTrace = $"   at Acme.Orders.OrderService.{method}() in /src/Acme.Orders/OrderService.cs:line 42",
+                    StackTrace = []
+                }
+            }
+        }).ToList();
+        await _pipeline.RunAsync(events, organization!, project);
+        await RefreshDataAsync();
+
+        // Act
+        var preview = await SendRequestAsAsync<StackingPreview>(r => r
+            .AsTestOrganizationUser()
+            .Post()
+            .AppendPaths("projects", SampleDataService.TEST_PROJECT_ID, StackingPath, "test")
+            .Content(new TestStackingRules { Rules = "type:NullReferenceException -> group null-reference\npath:**/legacy/** -> library", DisabledRules = ["dotnet/efcore"] })
+            .StatusCodeShouldBeOk()
+        );
+        var problem = await SendRequestAsAsync<ValidationProblemDetails>(r => r
+            .AsTestOrganizationUser()
+            .Post()
+            .AppendPaths("projects", SampleDataService.TEST_PROJECT_ID, StackingPath, "test")
+            .Content(new TestStackingRules { Rules = "type:Acme -> library" })
+            .StatusCodeShouldBeUnprocessableEntity()
+        );
+
+        // Assert
+        Assert.NotNull(preview);
+        Assert.NotEqual(events[0].StackId, events[1].StackId);
+        Assert.Equal(2, preview.EventsSampled);
+        Assert.Equal(2, preview.StacksBefore);
+        Assert.Equal(1, preview.StacksAfter);
+        Assert.Equal(2, preview.MergedStacks);
+        Assert.Contains(preview.RuleHits, hit => hit is { Id: "custom:1", Events: 2 });
+        Assert.DoesNotContain(preview.RuleHits, hit => String.Equals(hit.Id, "custom:2", StringComparison.Ordinal));
+        Assert.NotNull(problem);
+        Assert.Contains(problem.Errors, e => String.Equals(e.Key, "rules", StringComparison.Ordinal));
+        project = await _projectRepository.GetByIdAsync(SampleDataService.TEST_PROJECT_ID);
+        Assert.Null(project!.StackingRules);
+        Assert.Null(project.DisabledStackingRules);
+    }
+
+    [Fact]
+    public async Task TestStackingRulesAsync_RulesSavedAfterTheErrors_OnlyReportsWhatTheDraftChanges()
+    {
+        // Arrange
+        const string SavedRules = "type:NullReferenceException -> group null-reference";
+        var project = await _projectRepository.GetByIdAsync(SampleDataService.TEST_PROJECT_ID);
+        var organization = await _organizationRepository.GetByIdAsync(project!.OrganizationId);
+        var events = new[] { "Save", "Cancel" }.Select(method => new PersistentEvent
+        {
+            Type = Event.KnownTypes.Error,
+            Date = TimeProvider.GetUtcNow(),
+            Data = new DataDictionary
+            {
+                [Event.KnownDataKeys.Error] = new Error
+                {
+                    Type = "System.NullReferenceException",
+                    Message = "Object reference not set to an instance of an object.",
+                    RawStackTrace = $"   at Acme.Orders.OrderService.{method}() in /src/Acme.Orders/OrderService.cs:line 42",
+                    StackTrace = []
+                }
+            }
+        }).ToList();
+        await _pipeline.RunAsync(events, organization!, project);
+        await RefreshDataAsync();
+        await _projectRepository.SetStackingSettingsAsync(project, SavedRules);
+
+        // Act
+        var preview = await SendRequestAsAsync<StackingPreview>(r => r
+            .AsTestOrganizationUser()
+            .Post()
+            .AppendPaths("projects", SampleDataService.TEST_PROJECT_ID, StackingPath, "test")
+            .Content(new TestStackingRules { Rules = $"# A comment\n{SavedRules}", DisabledRules = [] })
+            .StatusCodeShouldBeOk()
+        );
+
+        // Assert
+        Assert.NotNull(preview);
+        Assert.NotEqual(events[0].StackId, events[1].StackId);
+        Assert.Equal(2, preview.EventsSampled);
+        Assert.Equal(1, preview.StacksBefore);
+        Assert.Equal(1, preview.StacksAfter);
+        Assert.Equal(0, preview.MergedStacks);
+        Assert.Equal(0, preview.SplitStacks);
+    }
+
+    [Fact]
+    public async Task GetStackingSettingsAsync_RecentErrors_ListsTheirPlatformsMostCommonFirst()
+    {
+        // Arrange
+        var project = await _projectRepository.GetByIdAsync(SampleDataService.TEST_PROJECT_ID);
+        var organization = await _organizationRepository.GetByIdAsync(project!.OrganizationId);
+        string[] traces =
+        [
+            "   at Acme.Orders.OrderService.Save() in /src/Acme.Orders/OrderService.cs:line 42",
+            "   at Acme.Orders.OrderService.Cancel() in /src/Acme.Orders/OrderService.cs:line 50",
+            "Traceback (most recent call last):\n  File \"/app/orders.py\", line 12, in save\n    raise ValueError(\"bad\")\nValueError: bad"
+        ];
+        var events = traces.Select(trace => new PersistentEvent
+        {
+            Type = Event.KnownTypes.Error,
+            Date = TimeProvider.GetUtcNow(),
+            Data = new DataDictionary
+            {
+                [Event.KnownDataKeys.Error] = new Error { Type = "Exception", Message = "Failed", RawStackTrace = trace, StackTrace = [] }
+            }
+        }).ToList();
+        await _pipeline.RunAsync(events, organization!, project);
+        await RefreshDataAsync();
+
+        // Act
+        var settings = await SendRequestAsAsync<ProjectStackingSettings>(r => r
+            .AsTestOrganizationUser()
+            .AppendPaths("projects", SampleDataService.TEST_PROJECT_ID, StackingPath)
+            .StatusCodeShouldBeOk()
+        );
+
+        // Assert
+        Assert.NotNull(settings);
+        Assert.Equal(["dotnet", "python"], settings.Platforms);
+    }
+}

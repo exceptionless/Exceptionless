@@ -1,0 +1,16 @@
+{
+  "description": "Flutter/Dart shortHash (#5 hex) of render objects",
+  "error": {
+    "type": "ApplicationError",
+    "message": "RenderBox was not laid out: RenderViewport#5a477 NEEDS-LAYOUT NEEDS-PAINT",
+    "platform": "dart"
+  },
+  "expected": {
+    "platform": "dart",
+    "group": "msg-render-not-laid-out",
+    "signature": {
+      "ExceptionType": "ApplicationError",
+      "Message": "RenderBox was not laid out: RenderViewport#<hex> NEEDS-LAYOUT NEEDS-PAINT"
+    }
+  }
+}

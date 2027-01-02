@@ -157,6 +157,35 @@ public sealed record McpStackUpdateResult(
     bool Changed,
     string Message);
 
+public sealed record McpRelatedStackResult(
+    string Id,
+    string Title,
+    string Type,
+    string Status,
+    long TotalOccurrences,
+    DateTime FirstOccurrence,
+    DateTime LastOccurrence,
+    string Url,
+    IReadOnlyList<string>? Reasons = null);
+
+public sealed record McpStackGroupingResult(
+    McpStackResult Stack,
+    string Explanation,
+    IReadOnlyList<McpRelatedStackResult> MergedStacks,
+    IReadOnlyList<McpRelatedStackResult> Duplicates);
+
+/// <summary>Stacks that look like one problem. The first one has the most events.</summary>
+public sealed record McpDuplicateStackGroup(
+    McpRelatedStackResult Stack,
+    IReadOnlyList<McpRelatedStackResult> Duplicates);
+
+public sealed record McpStackingRulesResult(
+    string Id,
+    string Name,
+    string Rules,
+    string Url,
+    bool Changed);
+
 public sealed record McpEventResult(
     string Id,
     string OrganizationId,

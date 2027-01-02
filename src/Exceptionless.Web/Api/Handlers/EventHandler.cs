@@ -56,6 +56,13 @@ public class EventHandler(
     private readonly ILogger _logger = loggerFactory.CreateLogger<EventHandler>();
     private static readonly ICollection<string> _allowedDateFields = new List<string> { EventIndex.Alias.Date };
     private const string DefaultDateField = EventIndex.Alias.Date;
+
+    /// <summary>
+    /// Each daily index ranks its own stacks and only returns its first ones. When a page asks for only as many as it shows, counts
+    /// come out too low, and a stack that is never at the top of a day is missing.
+    /// </summary>
+    private const int MinimumRankedStacks = 250;
+
     private static Result<T> PlanLimitResult<T>(string message) => Result.Invalid(ValidationError.Create(ApiValidationErrorIdentifiers.PlanLimit, message));
     private static bool ShouldIncludeTotal(string? include) => ShouldInclude(include, "total");
 
@@ -122,7 +129,7 @@ public class EventHandler(
         if (model is null)
             return Result.NotFound("Event not found.");
 
-        if (!String.IsNullOrEmpty(message.ExpectedStackId) && !String.Equals(model.StackId, message.ExpectedStackId, StringComparison.Ordinal))
+        if (!String.IsNullOrEmpty(message.ExpectedStackId) && !await IsSameStackAsync(model.StackId, message.ExpectedStackId))
             return Result.BadRequest($"The event \"{model.Id}\" belongs to stack \"{model.StackId}\", not stack \"{message.ExpectedStackId}\". Open the event from its current stack.");
 
         var organization = await GetOrganizationAsync(model.OrganizationId, httpContext);
@@ -672,6 +679,17 @@ public class EventHandler(
 
     #region Private Helpers
 
+    /// <summary>Links keep the stack they were copied from, and a merge moves the events a little later, so either can be the merged one.</summary>
+    private async Task<bool> IsSameStackAsync(string stackId, string expectedStackId)
+    {
+        if (String.Equals(stackId, expectedStackId, StringComparison.Ordinal))
+            return true;
+
+        var stack = await stackRepository.GetByIdOrMergeTargetAsync(stackId);
+        var expectedStack = await stackRepository.GetByIdOrMergeTargetAsync(expectedStackId);
+        return stack is not null && String.Equals(stack.Id, expectedStack?.Id, StringComparison.Ordinal);
+    }
+
     private async Task<Result<CountResult>> CountInternalAsync(AppFilter sf, TimeInfo ti, HttpContext httpContext, string? filter = null, string? aggregations = null, string? mode = null)
     {
         var pr = await GetQueryValidator(mode).ValidateQueryAsync(filter);
@@ -800,9 +818,10 @@ public class EventHandler(
                     if (mode == "stack_new")
                         filter = AddFirstOccurrenceFilter(ti.Range, filter);
 
+                    int rankedStacks = Math.Max(Pagination.GetSkip(resolvedPage + 1, limit) + 1, MinimumRankedStacks);
                     string aggregationExpression = includeTotal
-                        ? $"cardinality:stack_id terms:(stack_id~{Pagination.GetSkip(resolvedPage + 1, limit) + 1} {stackAggregations})"
-                        : $"terms:(stack_id~{Pagination.GetSkip(resolvedPage + 1, limit) + 1} {stackAggregations})";
+                        ? $"cardinality:stack_id terms:(stack_id~{rankedStacks} {stackAggregations})"
+                        : $"terms:(stack_id~{rankedStacks} {stackAggregations})";
 
                     var countResponse = await eventRepository.CountAsync(q => q
                         .SystemFilter(systemFilter)
@@ -1011,7 +1030,7 @@ public class EventHandler(
         if (String.IsNullOrEmpty(stackId))
             return null;
 
-        var stack = await stackRepository.GetByIdAsync(stackId, o => o.Cache(useCache));
+        var stack = await stackRepository.GetByIdOrMergeTargetAsync(stackId, useCache);
         if (stack is null || !httpContext.Request.CanAccessOrganization(stack.OrganizationId))
             return null;
 

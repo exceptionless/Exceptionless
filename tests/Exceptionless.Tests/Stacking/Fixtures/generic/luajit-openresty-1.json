@@ -1,0 +1,18 @@
+{
+  "description": "OpenResty/LuaJIT error in a content handler (nginx error.log format).",
+  "error": {
+    "type": "error",
+    "message": "/usr/local/openresty/nginx/lua/handler.lua:42: attempt to index local 'res' (a nil value)",
+    "raw_stack_trace": "/usr/local/openresty/nginx/lua/handler.lua:42: attempt to index local 'res' (a nil value)\nstack traceback:\ncoroutine 0:\n\t/usr/local/openresty/nginx/lua/handler.lua: in function 'fetch_user'\n\t/usr/local/openresty/nginx/lua/handler.lua:88: in function </usr/local/openresty/nginx/lua/handler.lua:80>",
+    "platform": "lua"
+  },
+  "expected": {
+    "platform": "generic",
+    "group": "lua-fetch-user",
+    "signature": {
+      "ExceptionType": "error",
+      "Message": "<path>/handler.lua:<n>: attempt to index local 'res' (a nil value)",
+      "TraceShape": "64f41302136aba93c6df4ff73cfe55f1ec89e579"
+    }
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "description": "A cause that was never raised (raise X from ValueError(...)) prints only its type line.",
+  "error": {
+    "type": "orders.errors.InvalidOrder",
+    "message": "Order 42 is invalid",
+    "raw_stack_trace": "ValueError: quantity must be positive\n\nThe above exception was the direct cause of the following exception:\n\nTraceback (most recent call last):\n  File \"/srv/shop/orders/views.py\", line 40, in create\n    raise InvalidOrder(\"Order 42 is invalid\") from ValueError(\"quantity must be positive\")\norders.errors.InvalidOrder: Order 42 is invalid"
+  },
+  "expected": {
+    "platform": "python",
+    "group": "invalid-order",
+    "inner_types": [
+      "ValueError"
+    ]
+  }
+}

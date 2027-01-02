@@ -1,0 +1,18 @@
+{
+  "description": "Expo/React Native dev build on the Android emulator: one Metro bundle URL holds app, library and React Native code; promiseMethodWrapper is React Native's native-module bridge.",
+  "error": {
+    "type": "Error",
+    "message": "There is no FontManager in module registry. Are you sure all the dependencies of expo-font are installed and linked?",
+    "raw_stack_trace": "Error: There is no FontManager in module registry. Are you sure all the dependencies of expo-font are installed and linked?\n    at promiseMethodWrapper (http://10.0.2.2:8081/index.bundle?platform=android&dev=true&minify=false:2176:45)\n    at anonymous (http://10.0.2.2:8081/index.bundle?platform=android&dev=true&minify=false:167493:40)\n    at loadSingleFontAsync$ (http://10.0.2.2:8081/index.bundle?platform=android&dev=true&minify=false:168033:80)\n    at call (native)\n    at tryCatch (http://10.0.2.2:8081/index.bundle?platform=android&dev=true&minify=false:24976:23)\n    at invoke (http://10.0.2.2:8081/index.bundle?platform=android&dev=true&minify=false:25149:32)\n    at anonymous (http://10.0.2.2:8081/index.bundle?platform=android&dev=true&minify=false:25019:30)",
+    "platform": "react-native"
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "expo-fontmanager",
+    "signature": {
+      "ExceptionType": "Error",
+      "Method": "index.bundle",
+      "Message": "There is no FontManager in module registry. Are you sure all the dependencies of expo-font are installed and linked?"
+    }
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "description": "A macOS crash report names the queue after \"Crashed::\".",
+  "error": {
+    "type": "EXC_BAD_ACCESS",
+    "message": "KERN_INVALID_ADDRESS at 0x0000000000000000",
+    "raw_stack_trace": "Thread 1:: com.apple.NSEventThread\n0   AppKit                        \t    0x7ff80a1b2c3d _NSEventThread + 122\n\nThread 0 Crashed:: Dispatch queue: com.apple.main-thread\n0   Ledger                        \t       0x104a1c2d4 LedgerWindow.reload() + 28 (LedgerWindow.swift:42)\n1   Ledger                        \t       0x104a1c300 AppDelegate.start() + 60 (AppDelegate.swift:12)\n\nThread 2:\n0   libsystem_pthread.dylib       \t    0x7ff80a1b0000 start_wqthread + 0",
+    "platform": "macos"
+  },
+  "expected": {
+    "platform": "apple",
+    "group": "apple-ledger-reload",
+    "signature": {
+      "ExceptionType": "EXC_BAD_ACCESS",
+      "Method": "LedgerWindow.reload()"
+    }
+  }
+}

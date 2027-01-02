@@ -1,0 +1,19 @@
+{
+  "description": "The same bug in Firefox, which uses fn@url:line:col and a different message.",
+  "error": {
+    "type": "TypeError",
+    "message": "can't access property \"id\", order.customer is undefined",
+    "raw_stack_trace": "submitOrder@http://localhost:5173/src/cart/checkout.ts?t=1700000004567:42:24\nonClick@http://localhost:5173/src/cart/CartPage.tsx?t=1700000004567:88:7\ncallCallback@http://localhost:5173/node_modules/.vite/deps/react-dom.js?v=9f3c1a2b:3942:22\n"
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "checkout-submit-order",
+    "frames": [
+      {
+        "name": "submitOrder",
+        "line_number": 42,
+        "column": 24
+      }
+    ]
+  }
+}

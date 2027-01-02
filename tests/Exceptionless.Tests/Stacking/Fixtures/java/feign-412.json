@@ -1,0 +1,17 @@
+{
+  "description": "A status Feign has no nested type for (412) is a generic FeignClientException: the status in the message classifies it.",
+  "error": {
+    "type": "feign.FeignException$FeignClientException",
+    "message": "[412 Precondition Failed] during [POST] to [https://auth.example.com/oauth/token] [AuthClient#getAuthToken(AuthFormData)]: []",
+    "raw_stack_trace": "feign.FeignException$FeignClientException: [412 Precondition Failed] during [POST] to [https://auth.example.com/oauth/token] [AuthClient#getAuthToken(AuthFormData)]: []\n\tat feign.FeignException.clientErrorStatus(FeignException.java:224)\n\tat feign.FeignException.errorStatus(FeignException.java:203)\n\tat feign.FeignException.errorStatus(FeignException.java:194)\n\tat feign.codec.ErrorDecoder$Default.decode(ErrorDecoder.java:103)\n\tat feign.InvocationContext.decodeError(InvocationContext.java:126)\n\tat feign.InvocationContext.proceed(InvocationContext.java:72)\n\tat feign.ResponseHandler.handleResponse(ResponseHandler.java:63)\n\tat feign.SynchronousMethodHandler.executeAndDecode(SynchronousMethodHandler.java:114)\n\tat feign.SynchronousMethodHandler.invoke(SynchronousMethodHandler.java:70)\n\tat feign.ReflectiveFeign$FeignInvocationHandler.invoke(ReflectiveFeign.java:99)\n\tat jdk.proxy2/jdk.proxy2.$Proxy113.getAuthToken(Unknown Source)\n\tat com.acme.payments.AuthenticationTokenProvider.getToken(AuthenticationTokenProvider.java:34)"
+  },
+  "expected": {
+    "platform": "java",
+    "group": "feign-auth-412",
+    "signature": {
+      "ExceptionType": "feign.FeignException.FeignClientException",
+      "Method": "com.acme.payments.AuthenticationTokenProvider.getToken",
+      "HttpStatus": "412"
+    }
+  }
+}

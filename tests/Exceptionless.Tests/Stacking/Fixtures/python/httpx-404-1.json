@@ -1,0 +1,18 @@
+{
+  "description": "httpx raise_for_status() with HTTP 404 in get_user. 404 (no such user) and 401 (bad token) at the same call are different problems.",
+  "error": {
+    "type": "httpx.HTTPStatusError",
+    "message": "Client error '404 Not Found' for url 'https://api.github.com/users/missing-user-1'\nFor more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/404",
+    "raw_stack_trace": "Traceback (most recent call last):\n  File \"/app/services/github.py\", line 44, in get_user\n    response.raise_for_status()\n  File \"/app/.venv/lib/python3.12/site-packages/httpx/_models.py\", line 829, in raise_for_status\n    raise HTTPStatusError(message, request=request, response=self)\nhttpx.HTTPStatusError: Client error '404 Not Found' for url 'https://api.github.com/users/missing-user-1'\nFor more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/404",
+    "platform": "python"
+  },
+  "expected": {
+    "platform": "python",
+    "group": "httpx-get-user-404",
+    "signature": {
+      "ExceptionType": "httpx.HTTPStatusError",
+      "Method": "services/github.py:get_user",
+      "HttpStatus": "404"
+    }
+  }
+}

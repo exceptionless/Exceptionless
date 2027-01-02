@@ -104,8 +104,9 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
 
             totalStackIds += stackIds.Length;
 
-            var stacks = await _stackRepository.GetByIdsAsync(stackIds, o => o.ImmediateConsistency());
-            var foundStackIds = stacks.Select(stack => stack.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            // A merged stack is marked as deleted, but its events are still moving to the stack it was merged into.
+            var stacks = await _stackRepository.GetByIdsAsync(stackIds, o => o.ImmediateConsistency().IncludeSoftDeletes());
+            var foundStackIds = stacks.Where(stack => !stack.IsDeleted || stack.MergedIntoStackId is not null).Select(stack => stack.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
             string[] missingStackIds = stackIds.Where(stackId => !foundStackIds.Contains(stackId)).ToArray();
 
             if (missingStackIds.Length == 0)
@@ -314,7 +315,17 @@ public class CleanupOrphanedDataJob : JobWithLockBase, IHealthCheck
                     targetStack.References = stacks.Documents.SelectMany(d => d.References).Distinct().ToList();
                     targetStack.OccurrencesAreCritical = stacks.Documents.Any(d => d.OccurrencesAreCritical);
 
+                    targetStack.SignatureAliases = stacks.Documents.SelectMany(d => d.SignatureAliases ?? []).Distinct(StringComparer.Ordinal).ToList();
+
+                    // Merged stacks are removed with the stack they were merged into, so they go to the one that's kept.
+                    var mergedStacks = await _stackRepository.GetMergedStacksAsync(projectId, duplicateStacks.Select(s => s.Id).ToList());
+                    foreach (var mergedStack in mergedStacks)
+                        mergedStack.MergedIntoStackId = targetStack.Id;
+
                     duplicateStacks.ForEach(s => s.IsDeleted = true);
+                    if (mergedStacks.Count > 0)
+                        await _stackRepository.SaveAsync(mergedStacks);
+
                     await _stackRepository.SaveAsync(duplicateStacks);
                     await _stackRepository.SaveAsync(targetStack);
                     processed++;

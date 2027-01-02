@@ -1,0 +1,16 @@
+{
+  "description": "DbUpdateConcurrencyException (a DbUpdateException subclass with no inner exception) from an optimistic concurrency check at the app method that saved.",
+  "error": {
+    "type": "Microsoft.EntityFrameworkCore.DbUpdateConcurrencyException",
+    "message": "The database operation was expected to affect 1 row(s), but actually affected 0 row(s); data may have been modified or deleted since entities were loaded. See https://go.microsoft.com/fwlink/?LinkId=527962 for information on understanding and handling optimistic concurrency exceptions.",
+    "raw_stack_trace": "   at Microsoft.EntityFrameworkCore.Update.AffectedCountModificationCommandBatch.ThrowAggregateUpdateConcurrencyExceptionAsync(RelationalDataReader reader, Int32 commandIndex, Int32 expectedRowsAffected, Int32 rowsAffected, CancellationToken cancellationToken)\n   at Microsoft.EntityFrameworkCore.Update.AffectedCountModificationCommandBatch.ConsumeResultSetWithRowsAffectedOnlyAsync(Int32 commandIndex, RelationalDataReader reader, CancellationToken cancellationToken)\n   at Microsoft.EntityFrameworkCore.Update.AffectedCountModificationCommandBatch.ConsumeAsync(RelationalDataReader reader, CancellationToken cancellationToken)\n   at Microsoft.EntityFrameworkCore.Update.ReaderModificationCommandBatch.ExecuteAsync(IRelationalConnection connection, CancellationToken cancellationToken)\n   at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)\n   at Microsoft.EntityFrameworkCore.ChangeTracking.Internal.StateManager.SaveChangesAsync(IList`1 entriesToSave, CancellationToken cancellationToken)\n   at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)\n   at Acme.Data.AppDbContext.SaveChangesAsync(CancellationToken cancellationToken) in /src/Acme.Data/AppDbContext.cs:line 30\n   at Acme.Orders.OrderService.UpdateStatusAsync(Int32 orderId, OrderStatus status) in /src/Acme.Orders/OrderService.cs:line 112\n   at Acme.Web.Controllers.OrdersController.Ship(Int32 id) in /src/Acme.Web/Controllers/OrdersController.cs:line 48"
+  },
+  "expected": {
+    "platform": "dotnet",
+    "group": "efcore-order-concurrency",
+    "signature": {
+      "ExceptionType": "Microsoft.EntityFrameworkCore.DbUpdateConcurrencyException",
+      "Method": "Acme.Orders.OrderService.UpdateStatusAsync"
+    }
+  }
+}

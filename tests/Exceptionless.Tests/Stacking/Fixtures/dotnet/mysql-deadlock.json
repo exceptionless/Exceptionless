@@ -1,0 +1,26 @@
+{
+  "description": "Near miss: a deadlock (1213) in the same action. Must not join the duplicate key stack.",
+  "error": {
+    "type": "MySqlConnector.MySqlException",
+    "message": "Deadlock found when trying to get lock; try restarting transaction",
+    "raw_stack_trace": "   at MySqlConnector.MySqlDataReader.ActivateResultSet(CancellationToken cancellationToken)\n   at MySqlConnector.MySqlDataReader.<InitAsync>d__111.MoveNext()\n   at MySqlConnector.Core.CommandExecutor.<ExecuteReaderAsync>d__0.MoveNext()\n   at MySqlConnector.MySqlCommand.<ExecuteReaderAsync>d__87.MoveNext()\n   at MySqlConnector.MySqlCommand.<ExecuteDbDataReaderAsync>d__86.MoveNext()\n   at Apps.Server.Controllers.UserController.<RegisterUserAsync>d__3.MoveNext() in A:\\apps\\server\\Controllers\\Controllers\\UserController.cs:line 61\n   at Microsoft.AspNetCore.Mvc.Infrastructure.ActionMethodExecutor.TaskOfIActionResultExecutor.<Execute>d__0.MoveNext()\n   at Microsoft.AspNetCore.Mvc.Infrastructure.ControllerActionInvoker.<<InvokeActionMethodAsync>g__Awaited|12_0>d.MoveNext()\n   at Microsoft.AspNetCore.Mvc.Infrastructure.ControllerActionInvoker.<<InvokeNextActionFilterAsync>g__Awaited|10_0>d.MoveNext()",
+    "data": {
+      "@ext": {
+        "ErrorCode": "LockDeadlock",
+        "Number": 1213,
+        "SqlState": "40001"
+      }
+    }
+  },
+  "expected": {
+    "platform": "dotnet",
+    "group": "mysql-register-deadlock",
+    "signature": {
+      "ExceptionType": "MySqlConnector.MySqlException",
+      "Method": "Apps.Server.Controllers.UserController.RegisterUserAsync",
+      "Number": "1213",
+      "ErrorCode": "LockDeadlock",
+      "SqlState": "40001"
+    }
+  }
+}

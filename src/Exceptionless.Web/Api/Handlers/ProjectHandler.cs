@@ -8,6 +8,8 @@ using Exceptionless.Core.Repositories;
 using Exceptionless.Core.Repositories.Queries;
 using Exceptionless.Core.Services;
 using Exceptionless.Core.Services.BackgroundTasks;
+using Exceptionless.Core.Stacking;
+using Exceptionless.Core.Stacking.Rules;
 using Exceptionless.Core.Utility;
 using Exceptionless.Web.Api.Infrastructure;
 using Exceptionless.Web.Api.Messages;
@@ -44,6 +46,8 @@ public class ProjectHandler(
     AppOptions options,
     UsageService usageService,
     DiscardedEnvironmentService discardedEnvironmentService,
+    StackingPreviewService stackingPreviewService,
+    StackingEngine stackingEngine,
     TimeProvider timeProvider,
     LinkGenerator linkGenerator,
     ILoggerFactory loggerFactory)
@@ -403,6 +407,7 @@ public class ProjectHandler(
         if (project is null)
             return Result.NotFound("Project not found.");
 
+        RememberStackingSettings(project, message.Key);
         project.Data ??= new DataDictionary();
         project.Data[message.Key.Trim()] = message.Value.Value.Trim();
         await repository.SaveAsync(project, o => o.Cache());
@@ -419,10 +424,18 @@ public class ProjectHandler(
         if (project is null)
             return Result.NotFound("Project not found.");
 
+        RememberStackingSettings(project, message.Key);
         if (project.Data is not null && project.Data.Remove(message.Key.Trim()))
             await repository.SaveAsync(project, o => o.Cache());
 
         return Result.Success();
+    }
+
+    /// <summary>Two stacking settings are project data. Errors that get another signature after a change find their stack with the old ones.</summary>
+    private void RememberStackingSettings(Project project, string key)
+    {
+        if (key.Trim() is StackSignatureCalculator.UserNamespacesKey or StackSignatureCalculator.CommonMethodsKey)
+            project.PreviousStackingSettings = PreviousStackingSettings.Add(project.PreviousStackingSettings, StackSignatureCalculator.GetSettings(null, project), timeProvider.GetUtcNow().UtcDateTime);
     }
 
     public async Task<Result<object>> Handle(AddProjectSlack message)
@@ -582,6 +595,91 @@ public class ProjectHandler(
         };
     }
 
+    public async Task<Result<ProjectStackingSettings>> Handle(GetProjectStackingSettings message)
+    {
+        var project = await GetModelAsync(message.Id, message.Context);
+        return project is null ? Result.NotFound("Project not found.") : await MapStackingSettingsAsync(project);
+    }
+
+    public async Task<Result<ProjectStackingSettings>> Handle(ChangeProjectStackingSettings message)
+    {
+        var settings = message.Settings;
+        if (settings.Rules is null && settings.DisabledRules is null)
+            return Result.Invalid(ValidationError.Create("rules", "Send stacking rules, disabled rules, or both."));
+
+        var ruleErrors = ValidateRules(settings.Rules, settings.DisabledRules);
+        if (ruleErrors.Count > 0)
+            return Result.Invalid(ruleErrors);
+
+        var project = await GetModelAsync(message.Id, message.Context, useCache: false);
+        if (project is null)
+            return Result.NotFound("Project not found.");
+
+        await repository.SetStackingSettingsAsync(project, settings.Rules, settings.DisabledRules);
+        return await MapStackingSettingsAsync(project);
+    }
+
+    public async Task<Result<Exceptionless.Core.Stacking.StackingPreview>> Handle(TestProjectStackingRules message)
+    {
+        var request = message.Request;
+        var ruleErrors = ValidateRules(request.Rules, request.DisabledRules);
+        if (ruleErrors.Count > 0)
+            return Result.Invalid(ruleErrors);
+
+        var project = await GetModelAsync(message.Id, message.Context);
+        if (project is null)
+            return Result.NotFound("Project not found.");
+
+        var organization = await organizationRepository.GetByIdAsync(project.OrganizationId, o => o.Cache());
+        if (organization is null)
+            return Result.NotFound("Organization not found.");
+
+        if (organization.IsSuspended)
+            return Result.Invalid(ValidationError.Create(ApiValidationErrorIdentifiers.PlanLimit, "Unable to view event occurrences for the suspended organization."));
+
+        return await stackingPreviewService.TestRulesAsync(project, organization, request.Rules, request.DisabledRules ?? []);
+    }
+
+    private List<ValidationError> ValidateRules(string? rules, IReadOnlyCollection<string>? disabledRules)
+    {
+        var errors = new List<ValidationError>();
+        if (rules is not null)
+        {
+            ProjectStackingRules.Parse(rules, out var lineErrors);
+            errors.AddRange(lineErrors.Select(error => ValidationError.Create("rules", error)));
+        }
+
+        if (disabledRules is not null)
+        {
+            foreach (string id in disabledRules.Where(id => !stackingEngine.IsKnownBuiltInRuleId(id)).Take(10))
+                errors.Add(ValidationError.Create("disabled_rules", $"'{id}' isn't a built-in stacking rule or rule set."));
+        }
+
+        return errors;
+    }
+
+    private async Task<ProjectStackingSettings> MapStackingSettingsAsync(Project project)
+    {
+        return new ProjectStackingSettings
+        {
+            Rules = project.StackingRules,
+            DisabledRules = project.DisabledStackingRules?.Select(stackingEngine.ResolveBuiltInRuleId).OfType<string>().Distinct(StringComparer.Ordinal).ToList() ?? [],
+            RuleSets = GetRuleSetInfos(),
+            Platforms = await stackingPreviewService.GetRecentPlatformsAsync(project)
+        };
+    }
+
+    private IReadOnlyList<StackingRuleSetInfo> GetRuleSetInfos()
+        => stackingEngine.RuleSets.Select(set => new StackingRuleSetInfo
+        {
+            Id = set.Id,
+            Platform = set.Platform,
+            Name = set.Name,
+            Title = set.Title,
+            Description = set.Description,
+            Rules = set.Rules.Select(rule => new StackingRuleInfo { Id = rule.Id, Text = rule.Text, Comment = rule.Comment }).ToList()
+        }).ToList();
+
     private async Task<Result<ProjectEnvironmentSettings>> GetEnvironmentSettingsAsync(string id, HttpContext context)
     {
         // Read the saved project so the response includes concurrent edits, not just this one.
@@ -690,6 +788,7 @@ public class ProjectHandler(
     {
         value.PromotedTabs = NormalizePromotedTabs(value.PromotedTabs);
         value.IsConfigured = false;
+        value.StackingVersion = StackingVersions.Latest;
         value.NextSummaryEndOfDayTicks = timeProvider.GetUtcNow().UtcDateTime.Date.AddDays(1).AddHours(1).Ticks;
         value.AddDefaultNotificationSettings(GetCurrentUserId(httpContext));
         value.SetDefaultUserAgentBotPatterns();

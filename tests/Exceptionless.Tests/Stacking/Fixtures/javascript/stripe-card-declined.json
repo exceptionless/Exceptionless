@@ -1,0 +1,26 @@
+{
+  "description": "Near miss: a declined card from the same Stripe code path must be its own stack.",
+  "error": {
+    "type": "StripeCardError",
+    "message": "Your card was declined.",
+    "raw_stack_trace": "StripeCardError: Your card was declined.\nat Function.generate (/root/coco/node_modules/stripe/lib/Error.js:39:16)\nat IncomingMessage.<anonymous> (/root/coco/node_modules/stripe/lib/StripeResource.js:175:33)\nat Object.onceWrapper (events.js:421:28)\nat IncomingMessage.emit (events.js:327:22)\nat IncomingMessage.EventEmitter.emit (domain.js:485:12)\nat endReadableNT (_stream_readable.js:1225:12)\nat processTicksAndRejections (internal/process/task_queues.js:84:21)",
+    "data": {
+      "@ext": {
+        "type": "StripeCardError",
+        "code": "card_declined",
+        "decline_code": "generic_decline",
+        "statusCode": 402
+      }
+    }
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "stripe-card-declined",
+    "signature": {
+      "ExceptionType": "StripeCardError",
+      "Method": "node_modules/stripe/lib/Error.js:generate",
+      "StripeCode": "card_declined",
+      "Message": "Your card was declined."
+    }
+  }
+}

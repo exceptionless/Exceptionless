@@ -36,19 +36,23 @@ public sealed class AssistantConfirmationTests(ITestOutputHelper output) : TestW
     }
 
     [Theory]
-    [InlineData("delete_saved_view", false, true)]
-    [InlineData("delete_saved_view", true, true)]
-    [InlineData("update_saved_view", true, true)]
-    [InlineData("update_saved_view", false, false)]
-    [InlineData("create_saved_view", true, false)]
-    [InlineData("create_saved_view", false, false)]
-    public void IsRequired_Tool_CoversDeletesAndChangesToSharedViews(string toolName, bool isSharedView, bool expected)
+    [InlineData("delete_saved_view", "{}", false, true)]
+    [InlineData("delete_saved_view", "{}", true, true)]
+    [InlineData("update_saved_view", "{}", true, true)]
+    [InlineData("update_saved_view", "{}", false, false)]
+    [InlineData("create_saved_view", "{}", true, false)]
+    [InlineData("create_saved_view", "{}", false, false)]
+    [InlineData("update_stacking_rules", "{}", false, true)]
+    [InlineData("merge_stacks", """{"stackId":"first","messagePattern":" "}""", false, false)]
+    [InlineData("merge_stacks", """{"stackId":"first","messagePattern":"User * signed in"}""", false, true)]
+    [InlineData("merge_stacks", """{"stack_id":"first","message_pattern":"User * signed in"}""", false, true)]
+    public void IsRequired_Tool_CoversDeletesAndChangesForEveryone(string toolName, string arguments, bool isSharedView, bool expected)
     {
         // Arrange
-        // The theory data supplies the tool, whether its view is shared, and the expected confirmation requirement.
+        // The theory data supplies the tool, its arguments, whether its view is shared, and the expected confirmation requirement.
 
         // Act
-        bool result = AssistantConfirmation.IsRequired(toolName, isSharedView);
+        bool result = AssistantConfirmation.IsRequired(toolName, arguments, isSharedView);
 
         // Assert
         Assert.Equal(expected, result);
@@ -75,14 +79,17 @@ public sealed class AssistantConfirmationTests(ITestOutputHelper output) : TestW
     }
 
     [Theory]
-    [InlineData("delete_saved_view", "Yes, delete it.", true)]
-    [InlineData("delete_saved_view", "Change it", false)]
-    [InlineData("update_saved_view", "Yes, change it.", true)]
-    [InlineData("update_saved_view", "Delete it", false)]
-    public void FindConfirmed_ActionNamedInReply_MustMatchThePendingAction(string toolName, string prompt, bool expected)
+    [InlineData("delete_saved_view", "{}", "Yes, delete it.", true)]
+    [InlineData("delete_saved_view", "{}", "Change it", false)]
+    [InlineData("update_saved_view", "{}", "Yes, change it.", true)]
+    [InlineData("update_saved_view", "{}", "Delete it", false)]
+    [InlineData("update_stacking_rules", "{}", "Yes, continue", true)]
+    [InlineData("update_stacking_rules", "{}", "Delete it", false)]
+    [InlineData("update_stacking_rules", """{"removeRules":["type:A -> split"]}""", "Yes, delete it", true)]
+    [InlineData("merge_stacks", "{}", "Delete it", false)]
+    public void FindConfirmed_ActionNamedInReply_MustMatchThePendingAction(string toolName, string arguments, string prompt, bool expected)
     {
         // Arrange
-        const string arguments = "{}";
         var pending = new AssistantConversationToolResult("call-id", toolName, arguments, AssistantConfirmation.CreateRequiredResult(toolName, JsonSerializerOptions.Web), null, DateTimeOffset.UtcNow, []);
         var request = new AssistantChatRequest([new AssistantChatMessage("user", prompt)]);
 

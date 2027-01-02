@@ -7,9 +7,18 @@ export type {
     ProjectDiscardedEnvironments,
     ProjectEnvironment,
     ProjectEnvironmentSettings,
+    ProjectStackingSettings,
+    StackingPreview,
+    StackingPreviewSplit,
+    StackingPreviewStack,
+    StackingRuleHits,
+    StackingRuleInfo,
+    StackingRuleSetInfo,
+    TestStackingRules,
     UpdateProject,
     UpdateProjectEnvironment,
     UpdateProjectEnvironmentSettings,
+    UpdateProjectStackingSettings,
     ViewProject
 } from '#generated/api.ts';
 

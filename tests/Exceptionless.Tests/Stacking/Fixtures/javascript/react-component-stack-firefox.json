@@ -1,0 +1,15 @@
+{
+  "description": "The same render error in Firefox, whose component stack uses Name@location lines.",
+  "error": {
+    "type": "Error",
+    "message": "Rendered more hooks than during the previous render.",
+    "data": {
+      "@component_stack": "CartSummary@https://shop.example.com/assets/index-BdSh3kQ9.js:1:48211\ndiv\nCartPage@https://shop.example.com/assets/index-BdSh3kQ9.js:1:51002\n"
+    },
+    "raw_stack_trace": "renderWithHooks@https://shop.example.com/node_modules/react-dom/cjs/react-dom.development.js:16305:23\nupdateFunctionComponent@https://shop.example.com/node_modules/react-dom/cjs/react-dom.development.js:19588:20\n"
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "react-cart-summary-hooks"
+  }
+}

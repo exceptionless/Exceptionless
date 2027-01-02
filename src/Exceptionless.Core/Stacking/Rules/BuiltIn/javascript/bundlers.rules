@@ -1,0 +1,16 @@
+# Bundlers
+# webpack, Vite, Turbopack, Parcel and React Refresh runtime frames, and the vendor bundles they split third-party packages into.
+
+# id library-bootstrap
+path:**/webpack/bootstrap**,**webpack/runtime/**,**/@vite/client**,**/.vite/deps/**,**/@react-refresh**,**/__vite**,**/turbopack**,**/@parcel/**,**/parcel-runtime**,**/@hmr** -> library
+# Only scripts served from a URL: src/vendor.service.ts is the app's own code.
+# id library-vendor
+path:**://**/vendor.js*,**://**/vendor.*.js*,**://**/vendor-*.js*,**://**/vendors~*.js*,**://**/vendors-*.js*,**://**/vendors.*js*,**://**/vendors_*.js* -> library
+
+# A chunk that's gone after a deploy, or that the network dropped: one stack however each browser words it.
+# id group-chunk-load-error
+type:ChunkLoadError -> group chunk-load
+# id group-css-chunk-load
+message:"Loading CSS chunk * failed*" -> group css-chunk-load
+# id group-dynamic-import-failed
+message:"Failed to fetch dynamically imported module*","error loading dynamically imported module*","Importing a module script failed*" -> group dynamic-import-failed

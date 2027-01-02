@@ -1,0 +1,47 @@
+{
+  "description": "Source-mapped frames stack by original file and function.",
+  "error": {
+    "type": "Error",
+    "message": "Payment declined",
+    "stack_trace": [
+      {
+        "name": "confirmPayment",
+        "file_name": "webpack://shop/./src/payments/stripe.ts",
+        "line_number": 33,
+        "column": 11,
+        "data": {
+          "@source_map": {
+            "generated_file_name": "https://shop.example.com/static/js/main.8c1d2e3f.js",
+            "generated_line_number": 2,
+            "generated_column": 18823,
+            "generated_name": "a",
+            "source_map_id": "abc"
+          }
+        }
+      },
+      {
+        "name": "handleSubmit",
+        "file_name": "webpack://shop/./src/payments/PaymentForm.tsx",
+        "line_number": 51,
+        "column": 9,
+        "data": {
+          "@source_map": {
+            "generated_file_name": "https://shop.example.com/static/js/main.8c1d2e3f.js",
+            "generated_line_number": 2,
+            "generated_column": 19723,
+            "generated_name": "r",
+            "source_map_id": "abc"
+          }
+        }
+      }
+    ]
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "stripe-confirm",
+    "signature": {
+      "ExceptionType": "Error",
+      "Method": "src/payments/stripe.ts:confirmPayment"
+    }
+  }
+}

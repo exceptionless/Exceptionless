@@ -1,0 +1,23 @@
+{
+  "description": "Without a namespace the compiler's name starts the frame, and its number still changes with every build.",
+  "platform": "dotnet",
+  "error": {
+    "type": "InvalidOperationException",
+    "message": "Worker stopped",
+    "stack_trace": [
+      {
+        "declaring_type": "<>c__DisplayClass5_0+<<Run>b__5>d",
+        "name": "MoveNext"
+      }
+    ]
+  },
+  "expected": {
+    "platform": "dotnet",
+    "group": "async-lambda-client-no-namespace",
+    "signature": {
+      "ExceptionType": "System.InvalidOperationException",
+      "Method": "Run.lambda",
+      "Message": "Worker stopped"
+    }
+  }
+}

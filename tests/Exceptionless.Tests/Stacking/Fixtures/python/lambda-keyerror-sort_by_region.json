@@ -1,0 +1,17 @@
+{
+  "description": "KeyError inside a sort-key lambda in sort_by_region. Two different lambdas in one file are different code; both print '<lambda>' as the function, so the lambda should be named after the function that defines it.",
+  "error": {
+    "type": "KeyError",
+    "message": "'region'",
+    "raw_stack_trace": "Traceback (most recent call last):\n  File \"/app/worker.py\", line 8, in show\n    fn()\n    ~~^^\n  File \"/app/worker.py\", line 22, in <lambda>\n    \"lambda1\": lambda: totals.sort_by_region([{\"region\": 1}, {}]),\n                       ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^\n  File \"/app/reports/totals.py\", line 10, in sort_by_region\n    return sorted(rows, key=lambda r: r[\"region\"])\n  File \"/app/reports/totals.py\", line 10, in <lambda>\n    return sorted(rows, key=lambda r: r[\"region\"])\n                                      ~^^^^^^^^^^\nKeyError: 'region'",
+    "platform": "python"
+  },
+  "expected": {
+    "platform": "python",
+    "group": "lambda-sort-by-region",
+    "signature": {
+      "ExceptionType": "KeyError",
+      "Method": "reports/totals.py:sort_by_region"
+    }
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "description": "A Vite build without source maps, deploy 2: Rollup's base64url hash can contain - and _, and is removed by position.",
+  "error": {
+    "type": "TypeError",
+    "message": "Cannot read properties of null (reading 'id')",
+    "raw_stack_trace": "TypeError: Cannot read properties of null (reading 'id')\n    at Nt (https://shop.example.com/assets/barn-Q8r_x-2a.js:1:2048)\n    at https://shop.example.com/assets/index-Cz81mQ4e.js:40:113"
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "vite-barn"
+  }
+}

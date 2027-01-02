@@ -1,0 +1,16 @@
+{
+  "description": "Same endpoint after another endpoint lambda was added above it: ordinal b__0_3 and a new line.",
+  "error": {
+    "type": "System.NullReferenceException",
+    "message": "Object reference not set to an instance of an object.",
+    "raw_stack_trace": "   at Program.<>c.<<Main>$>b__0_3(Int32 id, AppDbContext db) in /src/Acme.Api/Program.cs:line 38\n   at lambda_method7(Closure, Object, HttpContext)\n   at Microsoft.AspNetCore.Routing.EndpointMiddleware.Invoke(HttpContext httpContext)\n   at Microsoft.AspNetCore.Authorization.AuthorizationMiddleware.Invoke(HttpContext context)\n   at Microsoft.AspNetCore.Authentication.AuthenticationMiddleware.Invoke(HttpContext context)\n   at Microsoft.AspNetCore.Diagnostics.DeveloperExceptionPageMiddlewareImpl.Invoke(HttpContext context)"
+  },
+  "expected": {
+    "platform": "dotnet",
+    "group": "minimal-api-get-order",
+    "signature": {
+      "ExceptionType": "System.NullReferenceException",
+      "Method": "Program.Main.lambda(Int32, AppDbContext)"
+    }
+  }
+}

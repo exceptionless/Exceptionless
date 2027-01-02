@@ -1,0 +1,12 @@
+{
+  "description": "The same lambda after the compiler renumbered its closure class.",
+  "error": {
+    "type": "System.DivideByZeroException",
+    "message": "Attempted to divide by zero.",
+    "raw_stack_trace": "   at Acme.Billing.InvoiceCalculator.<>c__DisplayClass7_1.<GetTotals>b__2(InvoiceLine line) in /src/Acme.Billing/InvoiceCalculator.cs:line 31\n   at System.Linq.Enumerable.SelectListIterator`2.MoveNext()\n   at System.Linq.Enumerable.Sum(IEnumerable`1 source)\n   at Acme.Billing.InvoiceCalculator.GetTotals(Invoice invoice) in /src/Acme.Billing/InvoiceCalculator.cs:line 29"
+  },
+  "expected": {
+    "platform": "dotnet",
+    "group": "lambda-gettotals"
+  }
+}

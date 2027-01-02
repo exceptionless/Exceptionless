@@ -1,0 +1,17 @@
+{
+  "description": "anyhow numbers its causes like frames; only the backtrace is frames.",
+  "error": {
+    "type": "anyhow::Error",
+    "message": "failed to start",
+    "platform": "rust",
+    "raw_stack_trace": "failed to start\n\nCaused by:\n    0: failed to load app::config from disk\n    1: No such file or directory (os error 2)\n\nStack backtrace:\n   0: anyhow::error::<impl anyhow::Error>::msg\n             at /home/app/.cargo/registry/src/index.crates.io-6f17d22bba15001f/anyhow-1.0.86/src/error.rs:83:36\n   1: ledger::config::load\n             at ./src/config.rs:12:5\n   2: ledger::main\n             at ./src/main.rs:8:3"
+  },
+  "expected": {
+    "platform": "rust",
+    "group": "rust-anyhow-config-load",
+    "signature": {
+      "ExceptionType": "anyhow::Error",
+      "Method": "ledger::config::load"
+    }
+  }
+}

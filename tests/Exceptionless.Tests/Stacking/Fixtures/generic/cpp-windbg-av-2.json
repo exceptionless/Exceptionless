@@ -1,0 +1,18 @@
+{
+  "description": "Same crash from a build made on a CI agent (source paths under D:\\a\\1\\s) and other stack addresses.",
+  "error": {
+    "type": "EXCEPTION_ACCESS_VIOLATION_READ",
+    "message": "Access violation reading location 0x0000000000000010",
+    "raw_stack_trace": " # Child-SP          RetAddr               Call Site\n00 000000c2`1e2ff6a8 00007ff6`1a3b1c3e     MyApp!OrderParser::Parse+0x4e [D:\\a\\1\\s\\myapp\\OrderParser.cpp @ 88]\n01 000000c2`1e2ff6b0 00007ff6`1a3b0f12     MyApp!OrderService::Load+0x7a [D:\\a\\1\\s\\myapp\\OrderService.cpp @ 41]\n02 000000c2`1e2ff720 00007ff6`1a3b3301     MyApp!main+0x32 [D:\\a\\1\\s\\myapp\\main.cpp @ 12]\n03 000000c2`1e2ff760 00007ffd`8e6a7344     MyApp!__scrt_common_main_seh+0x10c [D:\\a\\_work\\1\\s\\src\\vctools\\crt\\vcstartup\\src\\startup\\exe_common.inl @ 288]\n04 000000c2`1e2ff7a0 00007ffd`8f7c26b1     KERNEL32!BaseThreadInitThunk+0x14\n05 000000c2`1e2ff7d0 00000000`00000000     ntdll!RtlUserThreadStart+0x21",
+    "platform": "c++"
+  },
+  "expected": {
+    "platform": "generic",
+    "group": "cpp-orderparser-av",
+    "signature": {
+      "ExceptionType": "EXCEPTION_ACCESS_VIOLATION_READ",
+      "Message": "Access violation reading location <hex>",
+      "TraceShape": "f258550b97b6b3210990f44850887b25d3367df4"
+    }
+  }
+}

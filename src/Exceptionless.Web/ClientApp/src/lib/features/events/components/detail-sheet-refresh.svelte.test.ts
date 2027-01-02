@@ -43,6 +43,7 @@ const stack = {
     total_occurrences: 1,
     type: 'log'
 };
+const grouping = { duplicates: [], explanation: 'Log messages.', merged_stacks: [] };
 const project = { id: 'project-id', name: 'Example project', organization_id: 'organization-id' };
 
 const cases = [
@@ -65,7 +66,8 @@ function respond(events: unknown[], failingPath?: string, fail?: () => never): v
         'events/event-id': event,
         'projects/project-id': project,
         'stacks/stack-id': stack,
-        'stacks/stack-id/events': events
+        'stacks/stack-id/events': events,
+        'stacks/stack-id/grouping': grouping
     };
     mocks.getJSON.mockImplementation(async (path: string) => (path === failingPath ? fail?.() : { data: responses[path] ?? {} }));
 }

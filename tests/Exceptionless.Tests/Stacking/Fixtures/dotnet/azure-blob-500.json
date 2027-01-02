@@ -1,0 +1,22 @@
+{
+  "description": "Near miss: a 500 with no error code at the same call.",
+  "error": {
+    "type": "Azure.RequestFailedException",
+    "message": "Service request failed.\nRequestId:7d1b8f0e-201e-0033-1c2a-4b8a7e000000\nTime:2026-11-30T14:03:11.5512345Z\nStatus: 500 (Internal Server Error)\n\nHeaders:\n...",
+    "raw_stack_trace": "   at Azure.Core.HttpPipelineExtensions.ProcessMessageAsync(HttpPipeline pipeline, HttpMessage message, RequestContext requestContext, CancellationToken cancellationToken)\n   at Azure.Storage.Blobs.BlobRestClient.DownloadAsync(String snapshot, String versionId, Nullable`1 timeout, String range, String leaseId, Nullable`1 rangeGetContentMD5, Nullable`1 rangeGetContentCRC64, String encryptionKey, String encryptionKeySha256, Nullable`1 encryptionAlgorithm, Nullable`1 ifModifiedSince, Nullable`1 ifUnmodifiedSince, String ifMatch, String ifNoneMatch, String ifTags, CancellationToken cancellationToken)\n   at Azure.Storage.Blobs.Specialized.BlobBaseClient.StartDownloadAsync(HttpRange range, BlobRequestConditions conditions, DownloadTransferValidationOptions validationOptions, Int64 startOffset, Boolean async, CancellationToken cancellationToken)\n   at Azure.Storage.Blobs.Specialized.BlobBaseClient.DownloadStreamingInternal(HttpRange range, BlobRequestConditions conditions, DownloadTransferValidationOptions transferValidationOverride, IProgress`1 progressHandler, String operationName, Boolean async, CancellationToken cancellationToken)\n   at Azure.Storage.Blobs.Specialized.BlobBaseClient.DownloadContentInternal(BlobRequestConditions conditions, DownloadTransferValidationOptions transferValidationOverride, IProgress`1 progressHandler, String operationName, Boolean async, CancellationToken cancellationToken)\n   at Azure.Storage.Blobs.Specialized.BlobBaseClient.DownloadContentAsync(CancellationToken cancellationToken)\n   at Acme.Documents.DocumentStore.GetAsync(String path) in /src/Acme.Documents/DocumentStore.cs:line 44\n   at Acme.Web.Controllers.DocumentsController.Get(String id) in /src/Acme.Web/Controllers/DocumentsController.cs:line 19",
+    "data": {
+      "@ext": {
+        "Status": 500
+      }
+    }
+  },
+  "expected": {
+    "platform": "dotnet",
+    "group": "azure-blob-500",
+    "signature": {
+      "ExceptionType": "Azure.RequestFailedException",
+      "Method": "Acme.Documents.DocumentStore.GetAsync",
+      "StatusCode": "500"
+    }
+  }
+}

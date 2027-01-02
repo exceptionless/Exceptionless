@@ -1,0 +1,31 @@
+{
+  "description": "The same failure waited for in other app code.",
+  "error": {
+    "type": "System.AggregateException",
+    "message": "One or more errors occurred.",
+    "platform": "dotnet",
+    "raw_stack_trace": "   at System.Threading.Tasks.Task.WaitAll(Task[] tasks)\n   at Acme.PriceSync.Refresh() in /src/Sync.cs:line 20",
+    "inner_errors": [
+      {
+        "type": "System.Net.Http.HttpRequestException",
+        "message": "Connection refused",
+        "raw_stack_trace": "   at System.Net.Http.HttpConnectionPool.ConnectAsync(HttpRequestMessage request)\n   at System.Net.Http.HttpClient.SendAsync(HttpRequestMessage request)"
+      },
+      {
+        "type": "System.Net.Http.HttpRequestException",
+        "message": "Connection refused",
+        "raw_stack_trace": "   at System.Net.Http.HttpConnectionPool.ConnectAsync(HttpRequestMessage request)\n   at System.Net.Http.HttpClient.SendAsync(HttpRequestMessage request)"
+      }
+    ]
+  },
+  "expected": {
+    "platform": "dotnet",
+    "group": "aggregate-price-sync",
+    "signature": {
+      "AggregateType": "System.AggregateException",
+      "ExceptionType": "System.Net.Http.HttpRequestException",
+      "Method": "Acme.PriceSync.Refresh",
+      "Message": "Connection refused"
+    }
+  }
+}

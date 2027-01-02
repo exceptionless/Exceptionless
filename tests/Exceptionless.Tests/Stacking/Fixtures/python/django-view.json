@@ -1,0 +1,16 @@
+{
+  "description": "Django: framework frames in site-packages are skipped; the view is the app frame.",
+  "error": {
+    "type": "django.core.exceptions.ObjectDoesNotExist",
+    "message": "Order matching query does not exist.",
+    "raw_stack_trace": "Traceback (most recent call last):\n  File \"/usr/local/lib/python3.12/site-packages/django/core/handlers/exception.py\", line 55, in inner\n    response = get_response(request)\n  File \"/usr/local/lib/python3.12/site-packages/django/core/handlers/base.py\", line 197, in _get_response\n    response = wrapped_callback(request, *callback_args, **callback_kwargs)\n  File \"/app/orders/views.py\", line 21, in order_detail\n    order = Order.objects.get(pk=pk)\n  File \"/usr/local/lib/python3.12/site-packages/django/db/models/query.py\", line 649, in get\n    raise self.model.DoesNotExist(\ndjango.core.exceptions.ObjectDoesNotExist: Order matching query does not exist."
+  },
+  "expected": {
+    "platform": "python",
+    "group": "django-order-detail",
+    "signature": {
+      "ExceptionType": "django.core.exceptions.ObjectDoesNotExist",
+      "Method": "orders/views.py:order_detail"
+    }
+  }
+}

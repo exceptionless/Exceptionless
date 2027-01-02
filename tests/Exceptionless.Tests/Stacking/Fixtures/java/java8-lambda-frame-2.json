@@ -1,0 +1,15 @@
+{
+  "description": "The same NPE after a restart: lambda class number and identity hash changed.",
+  "error": {
+    "type": "java.lang.NullPointerException",
+    "raw_stack_trace": "java.lang.NullPointerException\n\tat com.acme.report.Totals$$Lambda$6/295530567.apply(Unknown Source)\n\tat java.util.stream.ReferencePipeline$3$1.accept(Unknown Source)\n\tat java.util.stream.ReferencePipeline$2$1.accept(Unknown Source)\n\tat java.util.stream.ReferencePipeline$3$1.accept(Unknown Source)\n\tat java.util.Spliterators$ArraySpliterator.forEachRemaining(Unknown Source)\n\tat java.util.stream.AbstractPipeline.copyInto(Unknown Source)\n\tat java.util.stream.AbstractPipeline.wrapAndCopyInto(Unknown Source)\n\tat java.util.stream.ForEachOps$ForEachOp.evaluateSequential(Unknown Source)\n\tat java.util.stream.ForEachOps$ForEachOp$OfRef.evaluateSequential(Unknown Source)\n\tat java.util.stream.AbstractPipeline.evaluate(Unknown Source)\n\tat java.util.stream.ReferencePipeline.forEach(Unknown Source)\n\tat com.acme.report.Totals.print(Totals.java:12)"
+  },
+  "expected": {
+    "platform": "java",
+    "group": "java8-totals-npe",
+    "signature": {
+      "ExceptionType": "java.lang.NullPointerException",
+      "Method": "com.acme.report.Totals.print"
+    }
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "description": "The same panic as gin-html-recovery reported from gin.CustomRecovery with debug.Stack(): the app's reporting function and gin's deferred recover sit above panic() and must be skipped.",
+  "platform": "go",
+  "submission_method": null,
+  "message": null,
+  "error": {
+    "type": "runtime.errorString",
+    "message": "runtime error: invalid memory address or nil pointer dereference",
+    "raw_stack_trace": "goroutine 7 [running]:\nruntime/debug.Stack()\n\t/usr/local/go/src/runtime/debug/stack.go:24 +0x5e\nmain.reportPanic(0xc000214100, {0x7bd2a0, 0xb0e9a0})\n\t/src/main.go:31 +0x3a\ngithub.com/gin-gonic/gin.CustomRecoveryWithWriter.func1.1()\n\t/root/go/pkg/mod/github.com/gin-gonic/gin@v1.9.1/recovery.go:93 +0x175\npanic({0x7bd2a0?, 0xb0e9a0?})\n\t/usr/local/go/src/runtime/panic.go:914 +0x21f\ngithub.com/gin-gonic/gin.(*Context).HTML(0xc000214100, 0xc8, {0x8b6a1e, 0xa}, {0x7c3e40, 0xc0000a6930})\n\t/root/go/pkg/mod/github.com/gin-gonic/gin@v1.9.1/context.go:954 +0x42\nmain.Index(0xc000214100)\n\t/src/main.go:11 +0x9b\ngithub.com/gin-gonic/gin.(*Context).Next(...)\n\t/root/go/pkg/mod/github.com/gin-gonic/gin@v1.9.1/context.go:174\ngithub.com/gin-gonic/gin.CustomRecoveryWithWriter.func1(0xc000214100)\n\t/root/go/pkg/mod/github.com/gin-gonic/gin@v1.9.1/recovery.go:102 +0x7a\ngithub.com/gin-gonic/gin.(*Context).Next(...)\n\t/root/go/pkg/mod/github.com/gin-gonic/gin@v1.9.1/context.go:174\ngithub.com/gin-gonic/gin.LoggerWithConfig.func1(0xc000214100)\n\t/root/go/pkg/mod/github.com/gin-gonic/gin@v1.9.1/logger.go:240 +0xde\ngithub.com/gin-gonic/gin.(*Context).Next(...)\n\t/root/go/pkg/mod/github.com/gin-gonic/gin@v1.9.1/context.go:174\ngithub.com/gin-gonic/gin.(*Engine).handleHTTPRequest(0xc0000d6820, 0xc000214100)\n\t/root/go/pkg/mod/github.com/gin-gonic/gin@v1.9.1/gin.go:620 +0x65b\ngithub.com/gin-gonic/gin.(*Engine).ServeHTTP(0xc0000d6820, {0x8f3c50?, 0xc00022a000}, 0xc000210000)\n\t/root/go/pkg/mod/github.com/gin-gonic/gin@v1.9.1/gin.go:576 +0x1dd\nnet/http.serverHandler.ServeHTTP({0xc0000a6810?}, {0x8f3c50?, 0xc00022a000?}, 0x6?)\n\t/usr/local/go/src/net/http/server.go:2938 +0x8e\nnet/http.(*conn).serve(0xc0001ac000, {0x8f4f78, 0xc0000a6720})\n\t/usr/local/go/src/net/http/server.go:2009 +0x5f4\ncreated by net/http.(*Server).Serve in goroutine 1\n\t/usr/local/go/src/net/http/server.go:3086 +0x5cb\n"
+  },
+  "expected": {
+    "platform": "go",
+    "group": "gin-index-html",
+    "signature": {
+      "ExceptionType": "runtime.errorString",
+      "Method": "main.Index",
+      "Message": "runtime error: invalid memory address or nil pointer dereference"
+    }
+  }
+}

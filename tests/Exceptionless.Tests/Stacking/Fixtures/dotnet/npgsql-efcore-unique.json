@@ -1,0 +1,32 @@
+{
+  "description": "EF Core on PostgreSQL (Npgsql 3.1 frames, including the nested local-function state machine Npgsql.NpgsqlConnector+<>c__DisplayClass160_0+<<DoReadMessage>g__ReadMessageLong|0>d). A unique violation, SQL state 23505, at the app method that saved.",
+  "error": {
+    "type": "Microsoft.EntityFrameworkCore.DbUpdateException",
+    "message": "An error occurred while updating the entries. See the inner exception for details.",
+    "raw_stack_trace": "   at Microsoft.EntityFrameworkCore.Update.ReaderModificationCommandBatch.ExecuteAsync(IRelationalConnection connection, CancellationToken cancellationToken)\n   at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)\n   at Microsoft.EntityFrameworkCore.ChangeTracking.Internal.StateManager.SaveChangesAsync(IList`1 entriesToSave, CancellationToken cancellationToken)\n   at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)\n   at Acme.Users.UserService.RegisterAsync(RegisterRequest request) in /src/Acme.Users/UserService.cs:line 58\n   at Acme.Web.Controllers.AccountController.Register(RegisterRequest request) in /src/Acme.Web/Controllers/AccountController.cs:line 22",
+    "inner": {
+      "type": "Npgsql.PostgresException",
+      "message": "23505: duplicate key value violates unique constraint \"PK_TestTables\"",
+      "raw_stack_trace": "   at Npgsql.NpgsqlConnector+<>c__DisplayClass160_0+<<DoReadMessage>g__ReadMessageLong|0>d.MoveNext()\n--- End of stack trace from previous location where exception was thrown ---\n   at Npgsql.NpgsqlDataReader.NextResult(Boolean async, Boolean isConsuming)\n   at Npgsql.NpgsqlCommand.ExecuteReaderAsync(CommandBehavior behavior, Boolean async, CancellationToken cancellationToken)\n   at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteReaderAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)\n   at Microsoft.EntityFrameworkCore.Update.ReaderModificationCommandBatch.ExecuteAsync(IRelationalConnection connection, CancellationToken cancellationToken)",
+      "data": {
+        "@ext": {
+          "SqlState": "23505",
+          "ErrorCode": -2147467259,
+          "Severity": "ERROR",
+          "ConstraintName": "PK_TestTables",
+          "TableName": "TestTables"
+        }
+      }
+    }
+  },
+  "expected": {
+    "platform": "dotnet",
+    "group": "npgsql-register-unique",
+    "signature": {
+      "ExceptionType": "Npgsql.PostgresException",
+      "Method": "Acme.Users.UserService.RegisterAsync",
+      "SqlState": "23505",
+      "ErrorCode": "-2147467259"
+    }
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "description": "ULIDs (Crockford base32)",
+  "error": {
+    "type": "ApplicationError",
+    "message": "Session 01HGW2N7EHJVJ4CJ999RRS2E97 not found"
+  },
+  "expected": {
+    "platform": "generic",
+    "group": "msg-session-missing",
+    "signature": {
+      "ExceptionType": "ApplicationError",
+      "Message": "Session <id> not found"
+    }
+  }
+}

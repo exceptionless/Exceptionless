@@ -1,0 +1,16 @@
+# Symfony, Doctrine and Twig
+# The framework and its components, the Doctrine ORM and DBAL, Twig and its compiled templates, and the router's not-found errors.
+
+# id library-symfony
+namespace:Symfony,Doctrine,Twig -> library
+# Twig compiles each template to a class named by a hash, in the cache directory.
+# id library-twig
+path:**/var/cache/**/twig/** -> library
+# Twig wraps an error a template raised; the error inside it is the problem.
+# id unwrap-runtime-error
+type:Twig\Error\RuntimeError -> unwrap
+# The path (and referer) a bot asked for doesn't tell not-found errors apart.
+# id message-not-found-http-exception
+type:Symfony\Component\HttpKernel\Exception\NotFoundHttpException message:"No route found for *" -> message "No route found"
+# id message-resource-not-found-exception
+type:Symfony\Component\Routing\Exception\ResourceNotFoundException message:"No routes found for *" -> message "No routes found"

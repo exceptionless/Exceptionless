@@ -1,0 +1,17 @@
+{
+  "description": "Production webpack bundle of a Babel-compiled React class app: Babel's createClass defines every class method as `value`, so V8 prints `n.value` for all of them. Code sits on line 38 with columns over 200,000 (minified), and the message names the minifier's variable `t`.",
+  "error": {
+    "type": "TypeError",
+    "message": "t.map is not a function",
+    "raw_stack_trace": "TypeError: t.map is not a function\n    at n.value (https://exchange.example.com/static/js/commons.a4a3da59.js:38:217144)\n    at e.markets (https://exchange.example.com/static/js/commons.a4a3da59.js:38:216140)\n    at n.value (https://exchange.example.com/static/js/commons.a4a3da59.js:38:216999)\n    at Bo (https://exchange.example.com/static/js/commons.a4a3da59.js:120:69876)\n    at Ro (https://exchange.example.com/static/js/commons.a4a3da59.js:120:69671)\n    at ms (https://exchange.example.com/static/js/commons.a4a3da59.js:120:105470)\n    at uc (https://exchange.example.com/static/js/commons.a4a3da59.js:120:96717)\n    at sc (https://exchange.example.com/static/js/commons.a4a3da59.js:120:96642)\n    at $s (https://exchange.example.com/static/js/commons.a4a3da59.js:120:93672)\n    at https://exchange.example.com/static/js/commons.a4a3da59.js:120:45314"
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "babel-markets-map",
+    "signature": {
+      "ExceptionType": "TypeError",
+      "Method": "static/js/commons.js",
+      "Message": "map is not a function"
+    }
+  }
+}

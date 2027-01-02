@@ -21,6 +21,7 @@
         updateProject
     } from '#features/projects/api.svelte.ts';
     import ProjectLogLevel from '#features/projects/components/project-log-level.svelte';
+    import ProjectStackingSettings from '#features/projects/components/project-stacking-settings.svelte';
 
     let toastId = $state<number | string>();
     const projectId = $derived(page.params.projectId || '');
@@ -252,25 +253,30 @@
     </section>
 
     <section class="space-y-2" id="error-stacking">
-        <H4>Error Stacking</H4>
+        <H4>Stacking</H4>
         <div class="space-y-4">
+            <!-- Unsaved rules belong to one project, so switching projects starts over. -->
+            {#key projectId}
+                <ProjectStackingSettings {projectId} />
+            {/key}
+
             <div class="space-y-2">
                 <Large>User Namespaces</Large>
                 <Muted>
-                    A comma delimited list of the namespace names that your applications code belongs to. If this value is set, only methods inside of these
-                    namespaces will be considered as stacking targets.
+                    The namespaces your application's code is in, separated by commas. Errors are then grouped by where they happened in these namespaces. Leave
+                    it empty to let Exceptionless tell your code from library code.
                 </Muted>
                 <Input type="text" placeholder="Example: Contoso" bind:value={userNamespaces} onchange={debouncedSaveUserNamespaces} />
             </div>
 
-            <div class="space-y-2">
-                <Large>Common Methods</Large>
-                <Muted>
-                    A comma delimited list of common method names that should not be used as stacking targets. This is useful when your code contains shared
-                    utility methods that throw a lot of errors.
-                </Muted>
-                <Input type="text" placeholder="Example: Assert, Writeline" bind:value={commonMethods} onchange={debouncedSaveCommonMethods} />
-            </div>
+            <!-- A setting from before stacking rules, which say the same and more. It still applies where it's set. -->
+            {#if savedCommonMethods || commonMethods}
+                <div class="space-y-2">
+                    <Large>Common Methods</Large>
+                    <Muted>Methods to skip when finding where an error happened, separated by commas. A stacking rule can do the same.</Muted>
+                    <Input type="text" placeholder="Example: Assert, Writeline" bind:value={commonMethods} onchange={debouncedSaveCommonMethods} />
+                </div>
+            {/if}
 
             <div class="space-y-2">
                 <Large>JavaScript Source Maps</Large>

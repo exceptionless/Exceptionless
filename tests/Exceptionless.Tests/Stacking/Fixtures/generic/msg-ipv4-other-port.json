@@ -1,0 +1,15 @@
+{
+  "description": "Near miss: another service on the same address",
+  "error": {
+    "type": "ApplicationError",
+    "message": "Connection to 10.0.12.7:6379 timed out"
+  },
+  "expected": {
+    "platform": "generic",
+    "group": "msg-conn-refused-v4-other-port",
+    "signature": {
+      "ExceptionType": "ApplicationError",
+      "Message": "Connection to <ip>:6379 timed out"
+    }
+  }
+}

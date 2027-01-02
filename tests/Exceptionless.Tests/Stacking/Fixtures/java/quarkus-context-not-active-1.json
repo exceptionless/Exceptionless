@@ -1,0 +1,16 @@
+{
+  "description": "Quarkus: Panache repository used from a JMS thread without a request context. The Hibernate session proxy is generated (Session_<hash>_Synthetic_ClientProxy); the app's repository is the frame.",
+  "error": {
+    "type": "javax.enterprise.context.ContextNotActiveException",
+    "message": "Cannot use the EntityManager/Session because neither a transaction nor a CDI request context is active. Consider adding @Transactional to your method to automatically activate a transaction, or @ActivateRequestContext if you have valid reasons not to use transactions.",
+    "raw_stack_trace": "javax.enterprise.context.ContextNotActiveException: Cannot use the EntityManager/Session because neither a transaction nor a CDI request context is active. Consider adding @Transactional to your method to automatically activate a transaction, or @ActivateRequestContext if you have valid reasons not to use transactions.\n\tat io.quarkus.hibernate.orm.runtime.session.TransactionScopedSession.acquireSession(TransactionScopedSession.java:106)\n\tat io.quarkus.hibernate.orm.runtime.session.TransactionScopedSession.find(TransactionScopedSession.java:173)\n\tat org.hibernate.engine.spi.SessionLazyDelegator.find(SessionLazyDelegator.java:650)\n\tat org.hibernate.Session_5b93bee577ae2f8d76647de04cfab36afbf52958_Synthetic_ClientProxy.find(Unknown Source)\n\tat io.quarkus.hibernate.orm.panache.common.runtime.AbstractJpaOperations.findById(AbstractJpaOperations.java:179)\n\tat com.acme.orders.OrderRepository.findById(OrderRepository.java)"
+  },
+  "expected": {
+    "platform": "java",
+    "group": "quarkus-order-repo-ctx",
+    "signature": {
+      "ExceptionType": "javax.enterprise.context.ContextNotActiveException",
+      "Method": "com.acme.orders.OrderRepository.findById"
+    }
+  }
+}

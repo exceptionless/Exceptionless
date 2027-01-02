@@ -1,6 +1,7 @@
 using Exceptionless.Core.Billing;
 using Exceptionless.Core.Extensions;
 using Exceptionless.Core.Models;
+using Exceptionless.Core.Models.WorkItems;
 using Exceptionless.Core.Repositories;
 using Exceptionless.Core.Repositories.Queries;
 using Exceptionless.Core.Services;
@@ -11,6 +12,7 @@ using Exceptionless.DateTimeExtensions;
 using Foundatio.Caching;
 using Foundatio.Jobs;
 using Foundatio.Lock;
+using Foundatio.Queues;
 using Foundatio.Repositories;
 using Foundatio.Repositories.Models;
 using Foundatio.Resilience;
@@ -27,6 +29,7 @@ public class CleanupDataJob : JobWithLockBase, IHealthCheck
     private static readonly TimeSpan OAuthApplicationCleanupSafetyWindow = TimeSpan.FromDays(1);
     private static readonly TimeSpan SyntheticOrganizationCleanupSafetyWindow = TimeSpan.FromDays(1);
     private static readonly TimeSpan SyntheticUserCleanupSafetyWindow = TimeSpan.FromDays(1);
+    private static readonly TimeSpan LateMergedEventsPeriod = TimeSpan.FromDays(2);
     private const string SyntheticOrganizationNamePrefix = "E2E Playwright Org";
     private const string SyntheticUserEmailPrefix = "playwright-";
     private const string SyntheticUserEmailSuffix = "@exceptionless.test";
@@ -51,6 +54,7 @@ public class CleanupDataJob : JobWithLockBase, IHealthCheck
     private readonly ILockProvider _lockProvider;
     private readonly ICacheClient _cacheClient;
     private readonly IFileStorage _fileStorage;
+    private readonly IQueue<WorkItemData> _workItemQueue;
     private DateTime? _lastRun;
 
     public CleanupDataJob(
@@ -68,6 +72,7 @@ public class CleanupDataJob : JobWithLockBase, IHealthCheck
         ILockProvider lockProvider,
         ICacheClient cacheClient,
         IFileStorage fileStorage,
+        IQueue<WorkItemData> workItemQueue,
         BillingManager billingManager,
         BillingPlans billingPlans,
         UsageService usageService,
@@ -97,6 +102,7 @@ public class CleanupDataJob : JobWithLockBase, IHealthCheck
         _lockProvider = lockProvider;
         _cacheClient = cacheClient;
         _fileStorage = fileStorage;
+        _workItemQueue = workItemQueue;
     }
 
     protected override Task<ILock?> GetLockAsync(CancellationToken cancellationToken = default)
@@ -117,6 +123,7 @@ public class CleanupDataJob : JobWithLockBase, IHealthCheck
         await CleanupSyntheticUsersAsync(context);
         await CleanupSoftDeletedOrganizationsAsync(context);
         await CleanupSoftDeletedProjectsAsync(context);
+        await MoveLateEventsOfMergedStacksAsync(context);
         await CleanupSoftDeletedStacksAsync(context);
 
         await EnforceRetentionAsync(context, canCleanupSourceMaps);
@@ -327,6 +334,40 @@ public class CleanupDataJob : JobWithLockBase, IHealthCheck
         }
     }
 
+    /// <summary>Events that were being processed while their stack was merged are saved to the merged stack.</summary>
+    private async Task MoveLateEventsOfMergedStacksAsync(JobContext context)
+    {
+        var mergedStacks = await _stackRepository.GetMergedSinceAsync(_timeProvider.GetUtcNow().UtcDateTime.Subtract(LateMergedEventsPeriod));
+        while (mergedStacks.Documents.Count > 0 && !context.CancellationToken.IsCancellationRequested)
+        {
+            await RenewLockAsync(context);
+            try
+            {
+                // Hardly any merged stack has late events, so one count says which do.
+                var counts = await _eventRepository.CountAsync(q => q.Stack(mergedStacks.Documents.Select(s => s.Id)).AggregationsExpression($"terms:(stack_id~{mergedStacks.Documents.Count})"));
+                var stackIds = (counts.Aggregations.Terms("terms_stack_id")?.Buckets ?? []).Select(b => b.Key).ToHashSet(StringComparer.Ordinal);
+                foreach (var stacks in mergedStacks.Documents.Where(s => stackIds.Contains(s.Id)).GroupBy(s => (s.OrganizationId, s.ProjectId, s.MergedIntoStackId)))
+                {
+                    // Someone can separate a stack at any time. The work item waits for other moves of its events, and checks that it's still merged.
+                    await _workItemQueue.EnqueueAsync(new MoveStackEventsWorkItem
+                    {
+                        OrganizationId = stacks.Key.OrganizationId,
+                        ProjectId = stacks.Key.ProjectId,
+                        StackIds = stacks.Select(s => s.Id).ToList(),
+                        TargetStackId = stacks.Key.MergedIntoStackId!
+                    });
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error moving late events of merged stacks: {Message}", ex.Message);
+            }
+
+            if (!await mergedStacks.NextPageAsync())
+                break;
+        }
+    }
+
     private async Task CleanupSoftDeletedStacksAsync(JobContext context)
     {
         var stackResults = await _stackRepository.GetSoftDeleted();
@@ -469,6 +510,7 @@ public class CleanupDataJob : JobWithLockBase, IHealthCheck
         }
 
         await _stackRepository.RemoveAsync(stacks);
+        await _stackRepository.RemoveMergedStacksAsync(stacks.Select(s => s.Id).ToList());
 
         foreach (var projectGroup in projectGroups)
             await _cacheClient.RemoveByPrefixAsync(EventStackFilterQueryBuilder.GetScopedCachePrefix(projectGroup.Key.OrganizationId, projectGroup.Key.ProjectId));

@@ -1,0 +1,16 @@
+{
+  "description": "Spring 6 wraps a controller's error in a ServletException; the stack uses the error inside.",
+  "error": {
+    "type": "jakarta.servlet.ServletException",
+    "message": "Request processing failed: java.lang.IllegalStateException: Coupon expired",
+    "raw_stack_trace": "jakarta.servlet.ServletException: Request processing failed: java.lang.IllegalStateException: Coupon expired\n\tat org.springframework.web.servlet.FrameworkServlet.processRequest(FrameworkServlet.java:1022)\n\tat jakarta.servlet.http.HttpServlet.service(HttpServlet.java:590)\n\tat org.apache.catalina.core.ApplicationFilterChain.internalDoFilter(ApplicationFilterChain.java:205)\nCaused by: java.lang.IllegalStateException: Coupon expired\n\tat com.acme.checkout.CouponService.apply(CouponService.java:51)\n\tat com.acme.checkout.CheckoutController.apply(CheckoutController.java:19)\n\t... 3 more"
+  },
+  "expected": {
+    "platform": "java",
+    "group": "coupon-apply",
+    "signature": {
+      "ExceptionType": "java.lang.IllegalStateException",
+      "Method": "com.acme.checkout.CouponService.apply"
+    }
+  }
+}

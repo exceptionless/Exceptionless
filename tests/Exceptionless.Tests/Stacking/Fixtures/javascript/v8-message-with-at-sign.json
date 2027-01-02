@@ -1,0 +1,16 @@
+{
+  "description": "A V8 message containing an @ is the header, not a Firefox frame.",
+  "error": {
+    "type": "Error",
+    "message": "Invalid email: user@example.com",
+    "raw_stack_trace": "Error: Invalid email: user@example.com\n    at validateEmail (https://shop.example.com/src/signup/validate.ts:14:11)\n    at SignupForm.submit (https://shop.example.com/src/signup/form.ts:30:5)"
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "validate-email",
+    "signature": {
+      "ExceptionType": "Error",
+      "Method": "src/signup/validate.ts:validateEmail"
+    }
+  }
+}

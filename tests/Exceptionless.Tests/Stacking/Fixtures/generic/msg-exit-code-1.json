@@ -1,0 +1,15 @@
+{
+  "description": "process exit codes (137 = OOM kill vs 1 = failure)",
+  "error": {
+    "type": "ApplicationError",
+    "message": "Worker process exited with code 137"
+  },
+  "expected": {
+    "platform": "generic",
+    "group": "msg-exit-137",
+    "signature": {
+      "ExceptionType": "ApplicationError",
+      "Message": "Worker process exited with code 137"
+    }
+  }
+}

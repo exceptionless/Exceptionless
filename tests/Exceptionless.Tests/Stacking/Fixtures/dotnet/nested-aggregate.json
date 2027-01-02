@@ -1,0 +1,29 @@
+{
+  "description": "An aggregate inside an aggregate: the inner aggregate's children count once.",
+  "error": {
+    "type": "System.AggregateException",
+    "message": "One or more errors occurred.",
+    "inner_errors": [
+      {
+        "type": "System.AggregateException",
+        "message": "One or more errors occurred.",
+        "inner_errors": [
+          {
+            "type": "System.TimeoutException",
+            "message": "The operation has timed out.",
+            "raw_stack_trace": "   at Acme.Sync.InventorySync.PullAsync() in /src/Acme.Sync/InventorySync.cs:line 20"
+          },
+          {
+            "type": "System.TimeoutException",
+            "message": "The operation has timed out.",
+            "raw_stack_trace": "   at Acme.Sync.InventorySync.PullAsync() in /src/Acme.Sync/InventorySync.cs:line 20"
+          }
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "platform": "dotnet",
+    "group": "nested-aggregate"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "description": "A route chunk that 404s after a deploy (SvelteKit). Chrome's message names the chunk URL; the error has no frames. Every browser's wording of 'the dynamic import failed' is one problem.",
+  "platform": "javascript",
+  "error": {
+    "type": "TypeError",
+    "message": "Failed to fetch dynamically imported module: https://app.example.com/_app/immutable/nodes/3.fT9AtB7_.js",
+    "raw_stack_trace": "TypeError: Failed to fetch dynamically imported module: https://app.example.com/_app/immutable/nodes/3.fT9AtB7_.js"
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "dynamic-import-failed",
+    "signature": {
+      "Rule": "dynamic-import-failed"
+    }
+  }
+}

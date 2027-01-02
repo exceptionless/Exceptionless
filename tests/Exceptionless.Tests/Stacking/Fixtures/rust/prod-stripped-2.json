@@ -1,0 +1,17 @@
+{
+  "description": "Same crash from the next build (symbol hashes and addresses change).",
+  "error": {
+    "type": "panic",
+    "message": "already borrowed: BorrowMutError",
+    "raw_stack_trace": "thread 'tokio-runtime-worker' panicked at /usr/local/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/tokio-1.43.0/src/runtime/scheduler/multi_thread/worker.rs:1060:49:\nalready borrowed: BorrowMutError\nstack backtrace:\n  17:     0x5599c5c17496 - core::panicking::panic_cannot_unwind::h0123456789abcdef\n                               at /rustc/4d91de4e48198da2e33413efdcd9cd2cc0c46688/library/core/src/panicking.rs:307:5\n  18:     0x5599c5c42ba3 - async_timer::oneshot::posix::ffi::timer_handler::h0123456789abcdef\n  19:     0x737b5a6ff140 - <unknown>\n  20:     0x737b5a4c2f69 - syscall\n  21:     0x5599c636346d - tokio::runtime::scheduler::multi_thread::worker::<impl tokio::runtime::scheduler::multi_thread::handle::Handle>::schedule_task::h0123456789abcdef\n  22:     0x5599c63ad094 - <hyper_util::rt::tokio::TokioExecutor as hyper::rt::Executor<Fut>>::execute::h0123456789abcdef\n  23:     0x5599c63a43e2 - hyper::proto::h2::client::ClientTask<B,E,T>::poll_pipe::h0123456789abcdef",
+    "platform": "rust"
+  },
+  "expected": {
+    "platform": "rust",
+    "group": "rust-timer-handler",
+    "signature": {
+      "ExceptionType": "panic",
+      "Method": "async_timer::oneshot::posix::ffi::timer_handler"
+    }
+  }
+}

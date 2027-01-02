@@ -1,0 +1,31 @@
+{
+  "description": "Parsed Java frames without a platform: their files tell them apart from .NET frames.",
+  "error": {
+    "type": "java.lang.IllegalArgumentException",
+    "message": "Bad order",
+    "stack_trace": [
+      {
+        "declaring_namespace": "org.springframework.util",
+        "declaring_type": "Assert",
+        "name": "notNull",
+        "file_name": "Assert.java",
+        "line_number": 201
+      },
+      {
+        "declaring_namespace": "com.acme.orders",
+        "declaring_type": "OrderService",
+        "name": "place",
+        "file_name": "OrderService.java",
+        "line_number": 42
+      }
+    ]
+  },
+  "expected": {
+    "platform": "java",
+    "group": "structured-java-order",
+    "signature": {
+      "ExceptionType": "java.lang.IllegalArgumentException",
+      "Method": "com.acme.orders.OrderService.place"
+    }
+  }
+}

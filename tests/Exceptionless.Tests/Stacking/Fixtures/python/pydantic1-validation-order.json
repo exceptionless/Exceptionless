@@ -1,0 +1,17 @@
+{
+  "description": "pydantic v1 ships compiled with Cython: its frames print a relative 'pydantic/main.py' path and a dotted Cython function name. That frame is library code; the stack should be parse_order.",
+  "error": {
+    "type": "pydantic.error_wrappers.ValidationError",
+    "message": "1 validation error for Order\ndetail\n  field required (type=value_error.missing)",
+    "raw_stack_trace": "Traceback (most recent call last):\n  File \"/app/api/handlers.py\", line 88, in handle_post\n    result = parse_order(payload)\n  File \"/app/api/parsing.py\", line 40, in parse_order\n    return Order(**payload)\n  File \"pydantic/main.py\", line 341, in pydantic.main.BaseModel.__init__\npydantic.error_wrappers.ValidationError: 1 validation error for Order\ndetail\n  field required (type=value_error.missing)",
+    "platform": "python"
+  },
+  "expected": {
+    "platform": "python",
+    "group": "pydantic1-parse-order",
+    "signature": {
+      "ExceptionType": "pydantic.error_wrappers.ValidationError",
+      "Method": "api/parsing.py:parse_order"
+    }
+  }
+}

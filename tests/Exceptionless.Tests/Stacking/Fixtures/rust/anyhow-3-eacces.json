@@ -1,0 +1,18 @@
+{
+  "description": "Near miss: same context, different root cause (permission denied, os error 13).",
+  "error": {
+    "type": "anyhow::Error",
+    "message": "Failed to read instrs from ./path/to/instrs.json",
+    "raw_stack_trace": "Error: Failed to read instrs from ./path/to/instrs.json\n\nCaused by:\n    Permission denied (os error 13)",
+    "platform": "rust"
+  },
+  "expected": {
+    "platform": "rust",
+    "group": "rust-anyhow-read-instrs-eacces",
+    "signature": {
+      "ExceptionType": "anyhow::Error",
+      "Message": "Failed to read instrs from ./path/to/instrs.json",
+      "TraceShape": "269bf4cab6558a68e356b55cfdf332bb7a11e86d"
+    }
+  }
+}

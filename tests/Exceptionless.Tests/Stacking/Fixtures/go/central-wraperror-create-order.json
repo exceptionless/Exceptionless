@@ -1,0 +1,20 @@
+{
+  "description": "Near miss: a completely different wrapped error that reaches the same central handler.",
+  "platform": "go",
+  "submission_method": null,
+  "message": null,
+  "error": {
+    "type": "*fmt.wrapError",
+    "message": "create order: insert order lines: pq: insert or update on table \"order_lines\" violates foreign key constraint \"order_lines_product_id_fkey\"",
+    "raw_stack_trace": "github.com/acme/shop/internal/web.(*Server).handleError\n\t/src/internal/web/errors.go:27\ngithub.com/acme/shop/internal/web.(*Server).ServeHTTP\n\t/src/internal/web/server.go:88\ngithub.com/labstack/echo/v4.(*Echo).ServeHTTP\n\t/root/go/pkg/mod/github.com/labstack/echo/v4@v4.11.4/echo.go:669\nnet/http.serverHandler.ServeHTTP\n\t/usr/local/go/src/net/http/server.go:3137\nnet/http.(*conn).serve\n\t/usr/local/go/src/net/http/server.go:2039\nruntime.goexit\n\t/usr/local/go/src/runtime/asm_amd64.s:1695\n"
+  },
+  "expected": {
+    "platform": "go",
+    "group": "central-create-order-fk",
+    "signature": {
+      "ExceptionType": "fmt.wrapError",
+      "Method": "github.com/acme/shop/internal/web.Server.handleError",
+      "Message": "create order: insert order lines: pq: insert or update on table \"order_lines\" violates foreign key constraint \"order_lines_product_id_fkey\""
+    }
+  }
+}

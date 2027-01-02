@@ -1,0 +1,17 @@
+{
+  "description": "The same bug on iOS Safari, which appends the failing expression to the message.",
+  "error": {
+    "type": "TypeError",
+    "message": "s.map is not a function. (In 's.map(e=>(0,r.jsx)(c,{project:e},e.id))', 's.map' is undefined)",
+    "raw_stack_trace": "m@https://hangar.example.com/_next/static/chunks/app/software/page-f1951add2ce101d6.js:1:758\nl2@https://hangar.example.com/_next/static/chunks/4bd1b696-22a36082b0e1bc15.js:1:50093\nox@https://hangar.example.com/_next/static/chunks/4bd1b696-22a36082b0e1bc15.js:1:69884\n@https://hangar.example.com/_next/static/chunks/4bd1b696-22a36082b0e1bc15.js:1:112229\nw@https://hangar.example.com/_next/static/chunks/684-de9d74ebdf369da0.js:1:25809"
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "next-page-map",
+    "signature": {
+      "ExceptionType": "TypeError",
+      "Method": "_next/static/chunks/app/software/page.js",
+      "Message": "map is not a function"
+    }
+  }
+}

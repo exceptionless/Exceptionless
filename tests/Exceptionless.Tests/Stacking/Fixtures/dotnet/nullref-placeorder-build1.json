@@ -1,0 +1,32 @@
+{
+  "description": "NullReferenceException in an async method, as Exception.StackTrace prints it on .NET 8.",
+  "error": {
+    "type": "System.NullReferenceException",
+    "message": "Object reference not set to an instance of an object.",
+    "raw_stack_trace": "   at Acme.Orders.OrderService.<PlaceOrderAsync>d__5.MoveNext() in /src/Acme.Orders/OrderService.cs:line 42\n--- End of stack trace from previous location ---\n   at Acme.Web.Controllers.OrdersController.Create(CreateOrderRequest request) in /src/Acme.Web/Controllers/OrdersController.cs:line 31\n   at lambda_method12(Closure, Object)\n   at Microsoft.AspNetCore.Mvc.Infrastructure.ActionMethodExecutor.AwaitableObjectResultExecutor.Execute(ActionContext actionContext, IActionResultTypeMapper mapper, ObjectMethodExecutor executor, Object controller, Object[] arguments)\n   at Microsoft.AspNetCore.Mvc.Infrastructure.ControllerActionInvoker.<InvokeActionMethodAsync>g__Awaited|12_0(ControllerActionInvoker invoker, ValueTask`1 actionResultValueTask)\n   at Microsoft.AspNetCore.Routing.EndpointMiddleware.<Invoke>g__AwaitRequestTask|7_0(Endpoint endpoint, Task requestTask, ILogger logger)\n   at Microsoft.AspNetCore.Authorization.AuthorizationMiddleware.Invoke(HttpContext context)"
+  },
+  "expected": {
+    "platform": "dotnet",
+    "group": "nullref-placeorder",
+    "signature": {
+      "ExceptionType": "System.NullReferenceException",
+      "Method": "Acme.Orders.OrderService.PlaceOrderAsync"
+    },
+    "frames": [
+      {
+        "declaring_namespace": "Acme.Orders",
+        "declaring_type": "OrderService+<PlaceOrderAsync>d__5",
+        "name": "MoveNext",
+        "file_name": "/src/Acme.Orders/OrderService.cs",
+        "line_number": 42
+      },
+      {
+        "declaring_namespace": "Acme.Web.Controllers",
+        "declaring_type": "OrdersController",
+        "name": "Create",
+        "file_name": "/src/Acme.Web/Controllers/OrdersController.cs",
+        "line_number": 31
+      }
+    ]
+  }
+}

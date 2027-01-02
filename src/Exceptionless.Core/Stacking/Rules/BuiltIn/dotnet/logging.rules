@@ -1,0 +1,7 @@
+# Logging
+# Logging libraries and the Exceptionless client, which appear in traces of logged exceptions.
+
+# id library-serilog
+namespace:Serilog,NLog,log4net,Common.Logging,Exceptionless.Extensions,Exceptionless.Plugins,Exceptionless.Logging -> library
+# id library-exceptionless-client
+function:Exceptionless.ExceptionlessClient*,Exceptionless.EventBuilder* -> library

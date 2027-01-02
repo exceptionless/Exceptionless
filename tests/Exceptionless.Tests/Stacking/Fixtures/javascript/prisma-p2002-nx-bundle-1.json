@@ -1,0 +1,30 @@
+{
+  "description": "NestJS app bundled by Nx/webpack into one minified main.js that keeps class and method names (OrderService.createOrder). Prisma unique violation P2002.",
+  "error": {
+    "type": "PrismaClientKnownRequestError",
+    "message": "\nInvalid `prisma.order.create()` invocation:\nUnique constraint failed on the fields: (`dataSource`,`symbol`)",
+    "raw_stack_trace": "PrismaClientKnownRequestError: \nInvalid `prisma.order.create()` invocation:\nUnique constraint failed on the fields: (`dataSource`,`symbol`)\n    at ei.handleRequestError (/ghostfolio/apps/api/node_modules/@prisma/client/runtime/library.js:121:7283)\n    at ei.handleAndLogRequestError (/ghostfolio/apps/api/node_modules/@prisma/client/runtime/library.js:121:6608)\n    at ei.request (/ghostfolio/apps/api/node_modules/@prisma/client/runtime/library.js:121:6315)\n    at async a (/ghostfolio/apps/api/node_modules/@prisma/client/runtime/library.js:130:9551)\n    at async OrderService.createOrder (/ghostfolio/apps/api/main.js:1:540324)\n    at async OrderController.createOrder (/ghostfolio/apps/api/main.js:1:523798)",
+    "data": {
+      "@ext": {
+        "code": "P2002",
+        "meta": {
+          "modelName": "Order",
+          "target": [
+            "dataSource",
+            "symbol"
+          ]
+        },
+        "clientVersion": "6.15.0"
+      }
+    }
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "prisma-order-create-p2002",
+    "signature": {
+      "ExceptionType": "PrismaClientKnownRequestError",
+      "Method": "apps/api/main.js:createOrder",
+      "PrismaCode": "P2002"
+    }
+  }
+}

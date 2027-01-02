@@ -1,0 +1,16 @@
+{
+  "description": "An app's own guard throws for the code that called it, so two failed checks are two problems.",
+  "error": {
+    "type": "System.ArgumentNullException",
+    "message": "Value cannot be null. (Parameter 'customer')",
+    "raw_stack_trace": "   at Acme.Common.Guard.NotNull[T](T value, String name) in /src/Acme.Common/Guard.cs:line 12\n   at Acme.Orders.OrderService.Place(Customer customer) in /src/Acme/Orders/OrderService.cs:line 41\n   at Acme.Web.Program.Main(String[] args) in /src/Acme.Web/Program.cs:line 8"
+  },
+  "expected": {
+    "platform": "dotnet",
+    "group": "guard-orders",
+    "signature": {
+      "ExceptionType": "System.ArgumentNullException",
+      "Method": "Acme.Orders.OrderService.Place"
+    }
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "description": "A different React error code is a different stack.",
+  "error": {
+    "type": "Error",
+    "message": "Minified React error #423; visit https://react.dev/errors/423?args[]= for the full message or use the non-minified dev environment for full errors and additional helpful warnings.",
+    "raw_stack_trace": "Error: Minified React error #423; visit https://react.dev/errors/423?args[]= for the full message or use the non-minified dev environment for full errors and additional helpful warnings.\n    at rI (https://shop.example.com/_next/static/chunks/framework-2c79e2a64abdb08b.js:9:44328)\n    at ou (https://shop.example.com/_next/static/chunks/framework-2c79e2a64abdb08b.js:9:84106)\n    at oo (https://shop.example.com/_next/static/chunks/framework-2c79e2a64abdb08b.js:9:83887)"
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "react-423"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "description": "Safari's wording of the same failed dynamic import (no stack, no URL).",
+  "platform": "javascript",
+  "error": {
+    "type": "TypeError",
+    "message": "Importing a module script failed.",
+    "raw_stack_trace": ""
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "dynamic-import-failed",
+    "signature": {
+      "Rule": "dynamic-import-failed"
+    }
+  }
+}

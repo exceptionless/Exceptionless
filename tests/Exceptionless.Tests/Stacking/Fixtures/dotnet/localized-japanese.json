@@ -1,0 +1,16 @@
+{
+  "description": "A Japanese Windows machine prints localized frame words; it stacks with the English trace.",
+  "error": {
+    "type": "System.InvalidOperationException",
+    "message": "Der Vorgang ist aufgrund des aktuellen Zustands des Objekts ungültig.",
+    "raw_stack_trace": "   場所 Acme.Inventory.StockService.Reserve(Int32 productId, Int32 quantity) 場所 D:\\build\\Acme.Inventory\\StockService.cs:行 73\n   場所 Acme.Inventory.StockController.Post(ReserveRequest request) 場所 D:\\build\\Acme.Inventory\\StockController.cs:行 19"
+  },
+  "expected": {
+    "platform": "dotnet",
+    "group": "stock-reserve",
+    "signature": {
+      "ExceptionType": "System.InvalidOperationException",
+      "Method": "Acme.Inventory.StockService.Reserve"
+    }
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "description": "Same crash with other argument values, another port, and an edited source line (the echoed source text differs).",
+  "error": {
+    "type": "SIGSEGV",
+    "message": "Segmentation fault",
+    "raw_stack_trace": "Program received signal SIGSEGV, Segmentation fault.\n0x00005555555551a9 in parse_header (buf=0x0, len=4096) at src/parser.c:44\n44\t    if (buf[0] == '#' || buf[0] == ';')\n#0  0x00005555555551a9 in parse_header (buf=0x0, len=4096) at src/parser.c:44\n#1  0x0000555555555230 in handle_request (conn=0x55555555b6c0) at src/server.c:117\n#2  0x00005555555552f1 in serve (port=9090) at src/server.c:201\n#3  0x0000555555555352 in main (argc=1, argv=0x7fffffffe0b8) at src/main.c:23",
+    "platform": "c"
+  },
+  "expected": {
+    "platform": "generic",
+    "group": "c-parse-header-segv",
+    "signature": {
+      "ExceptionType": "SIGSEGV",
+      "Message": "Segmentation fault",
+      "TraceShape": "15e865a2139d4b53828c159bffa73631369b85f4"
+    }
+  }
+}

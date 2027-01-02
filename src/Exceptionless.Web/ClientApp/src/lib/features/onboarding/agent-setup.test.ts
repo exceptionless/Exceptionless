@@ -59,6 +59,19 @@ describe('agent setup', () => {
         expect(markdown).toContain('```bash\ndotnet add package Exceptionless.AspNetCore\n```');
     });
 
+    it('tells agents to send @error with the raw stack trace', () => {
+        // Arrange
+        const rawStackTraceField = 'raw_stack_trace';
+        const simpleErrorStep = 'In `@simple_error`';
+
+        // Act
+        const markdown = buildAgentSetupMarkdown();
+
+        // Assert
+        expect(markdown).toContain(rawStackTraceField);
+        expect(markdown).not.toContain(simpleErrorStep);
+    });
+
     // The website publishes docs/public/setup.md.txt at AGENT_SETUP_URL. Run `npx vitest run -u` after changing platform steps.
     it('matches the published setup instructions', async () => {
         // Arrange

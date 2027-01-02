@@ -1,0 +1,20 @@
+{
+  "description": "Near miss: a JsonException from json_decode() in a different service (webhook payload parser). A different bug.",
+  "platform": null,
+  "submission_method": null,
+  "message": null,
+  "error": {
+    "type": "JsonException",
+    "message": "Syntax error",
+    "platform": "php",
+    "raw_stack_trace": "#0 /var/www/app/src/Services/WebhookParser.php(18): json_decode('{\"id\": 12, \"it...', true, 512, 4194304)\n#1 /var/www/app/src/Http/Controllers/StripeWebhookAction.php(20): App\\Services\\WebhookParser->decode('{\"id\": 12, \"it...')\n#2 /var/www/app/vendor/slim/slim/Slim/Handlers/Strategies/RequestResponse.php(38): App\\Http\\Controllers\\StripeWebhookAction->__invoke(Object(Slim\\Psr7\\Request), Object(Slim\\Psr7\\Response), Array)\n#3 /var/www/app/vendor/slim/slim/Slim/Routing/Route.php(363): Slim\\Handlers\\Strategies\\RequestResponse->__invoke(Array, Object(Slim\\Psr7\\Request), Object(Slim\\Psr7\\Response), Array)\n#4 /var/www/app/vendor/slim/slim/Slim/MiddlewareDispatcher.php(65): Slim\\Routing\\Route->handle(Object(Slim\\Psr7\\Request))\n#5 /var/www/app/vendor/slim/slim/Slim/Routing/RouteRunner.php(74): Slim\\MiddlewareDispatcher->handle(Object(Slim\\Psr7\\Request))\n#6 /var/www/app/vendor/slim/slim/Slim/App.php(209): Slim\\Routing\\RouteRunner->handle(Object(Slim\\Psr7\\Request))\n#7 /var/www/app/public/index.php(34): Slim\\App->run()\n#8 {main}"
+  },
+  "expected": {
+    "platform": "php",
+    "group": "slim-webhook-json",
+    "signature": {
+      "ExceptionType": "JsonException",
+      "Method": "App\\Services\\WebhookParser::decode"
+    }
+  }
+}

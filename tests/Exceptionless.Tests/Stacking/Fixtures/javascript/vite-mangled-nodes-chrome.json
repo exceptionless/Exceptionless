@@ -1,0 +1,17 @@
+{
+  "description": "Vite production build: the top frame is a minifier-chosen name (`Ms`) in a route chunk, on line 253, under the React renderer in a vendor chunk. The name changes every build, so the stack should use the chunk path and the message.",
+  "error": {
+    "type": "TypeError",
+    "message": "Cannot read properties of undefined (reading 'name')",
+    "raw_stack_trace": "TypeError: Cannot read properties of undefined (reading 'name')\n    at Ms (https://notes.example.com/static/assets/nodes.DMohZ7oM.js:253:3488)\n    at Mo (https://notes.example.com/static/assets/vendor-react.ViTgrzW6.js:5:52553)\n    at ul (https://notes.example.com/static/assets/vendor-react.ViTgrzW6.js:9:8641)\n    at Zc (https://notes.example.com/static/assets/vendor-react.ViTgrzW6.js:9:942)\n    at Yc (https://notes.example.com/static/assets/vendor-react.ViTgrzW6.js:9:870)\n    at Jc (https://notes.example.com/static/assets/vendor-react.ViTgrzW6.js:9:726)\n    at zc (https://notes.example.com/static/assets/vendor-react.ViTgrzW6.js:7:10812)\n    at https://notes.example.com/static/assets/vendor-react.ViTgrzW6.js:5:38449\n    at e.unstable_runWithPriority (https://notes.example.com/static/assets/vendor-react.ViTgrzW6.js:1:14028)\n    at va (https://notes.example.com/static/assets/vendor-react.ViTgrzW6.js:5:38227)"
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "vite-mangled-nodes",
+    "signature": {
+      "ExceptionType": "TypeError",
+      "Method": "static/assets/nodes.js",
+      "Message": "Cannot read properties of undefined (reading 'name')"
+    }
+  }
+}

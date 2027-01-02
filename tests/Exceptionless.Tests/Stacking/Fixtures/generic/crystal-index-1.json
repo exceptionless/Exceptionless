@@ -1,0 +1,18 @@
+{
+  "description": "Crystal unhandled IndexError (Linux package install).",
+  "error": {
+    "type": "IndexError",
+    "message": "Index out of bounds",
+    "raw_stack_trace": "Unhandled exception: Index out of bounds (IndexError)\n  from /usr/share/crystal/src/indexable.cr:39:7 in 'at'\n  from /usr/share/crystal/src/indexable.cr:0:3 in '[]'\n  from src/app.cr:12:3 in 'process'\n  from src/app.cr:20:1 in '__crystal_main'\n  from /usr/share/crystal/src/crystal/main.cr:115:5 in 'main_user_code'\n  from /usr/share/crystal/src/crystal/main.cr:101:7 in 'main'",
+    "platform": "crystal"
+  },
+  "expected": {
+    "platform": "generic",
+    "group": "crystal-process",
+    "signature": {
+      "ExceptionType": "IndexError",
+      "Message": "Index out of bounds",
+      "TraceShape": "32e2fa9db19417b07ba844e70e26050827244f46"
+    }
+  }
+}

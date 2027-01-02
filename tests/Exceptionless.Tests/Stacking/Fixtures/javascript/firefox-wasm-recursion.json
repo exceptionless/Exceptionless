@@ -1,0 +1,16 @@
+{
+  "description": "Firefox `too much recursion` in a WebAssembly game: the frames are wasm functions (`index.wasm.readToken(ParseState*, bool)@...index.wasm:wasm-function[6412]:0x593bb2`) with emscripten `invoke_*` glue in index.js. The recursing wasm function is the location.",
+  "error": {
+    "type": "InternalError",
+    "message": "too much recursion",
+    "raw_stack_trace": "index.wasm.readToken(ParseState*, bool)@https://games.example.com/block-puzzle/index.wasm:wasm-function[6412]:0x593bb2\nindex.wasm.readToken(ParseState*, bool)@https://games.example.com/block-puzzle/index.wasm:wasm-function[6412]:0x59eb84\nindex.wasm.readToken(ParseState*, bool)@https://games.example.com/block-puzzle/index.wasm:wasm-function[6412]:0x59eb84\nindex.wasm.readToken(ParseState*, bool)@https://games.example.com/block-puzzle/index.wasm:wasm-function[6412]:0x59b370\nindex.wasm.parse(std::__2::vector<Token, std::__2::allocator<Token>>&, bool, bool)@https://games.example.com/block-puzzle/index.wasm:wasm-function[6418]:0x59fc3a\ninvoke_viiii@https://games.example.com/block-puzzle/index.js:7929:29\nindex.wasm.readJsonFile(std::__2::basic_string<char, std::__2::char_traits<char>, std::__2::allocator<char>>)@https://games.example.com/block-puzzle/index.wasm:wasm-function[3682]:0x23a920\ninvoke_vii@https://games.example.com/block-puzzle/index.js:7841:29\nindex.wasm.init@https://games.example.com/block-puzzle/index.wasm:wasm-function[12424]:0x9abf6e\nindex.wasm.initRenderer()@https://games.example.com/block-puzzle/index.wasm:wasm-function[12771]:0xa13ec7"
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "wasm-readtoken-recursion",
+    "signature": {
+      "ExceptionType": "RangeError",
+      "Method": "block-puzzle/index.wasm:readToken(ParseState*, bool)"
+    }
+  }
+}

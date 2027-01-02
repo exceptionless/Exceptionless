@@ -35,13 +35,23 @@ public class InnerError : IData
     public StackFrameCollection? StackTrace { get; set; } = new();
 
     /// <summary>
+    /// The stack trace exactly as the runtime printed it. Clients send this and the server parses it into <see cref="StackTrace"/>.
+    /// </summary>
+    public string? RawStackTrace { get; set; }
+
+    /// <summary>
+    /// The errors an aggregate error wraps, such as an AggregateException, AggregateError, ExceptionGroup or joined Go errors.
+    /// </summary>
+    public List<InnerError>? InnerErrors { get; set; }
+
+    /// <summary>
     /// The target method.
     /// </summary>
     public Method? TargetMethod { get; set; }
 
     protected bool Equals(InnerError other)
     {
-        return String.Equals(Message, other.Message) && String.Equals(Type, other.Type) && String.Equals(Code, other.Code) && Equals(Data, other.Data) && Equals(Inner, other.Inner) && StackTrace.CollectionEquals(other.StackTrace) && Equals(TargetMethod, other.TargetMethod);
+        return String.Equals(Message, other.Message) && String.Equals(Type, other.Type) && String.Equals(Code, other.Code) && Equals(Data, other.Data) && Equals(Inner, other.Inner) && StackTrace.CollectionEquals(other.StackTrace) && Equals(TargetMethod, other.TargetMethod) && String.Equals(RawStackTrace, other.RawStackTrace) && InnerErrors.CollectionEquals(other.InnerErrors);
     }
 
     public override bool Equals(object? obj)
@@ -66,6 +76,8 @@ public class InnerError : IData
             hashCode = (hashCode * 397) ^ (Inner?.GetHashCode() ?? 0);
             hashCode = (hashCode * 397) ^ (StackTrace?.GetCollectionHashCode() ?? 0);
             hashCode = (hashCode * 397) ^ (TargetMethod?.GetHashCode() ?? 0);
+            hashCode = (hashCode * 397) ^ (RawStackTrace?.GetHashCode() ?? 0);
+            hashCode = (hashCode * 397) ^ (InnerErrors?.GetCollectionHashCode() ?? 0);
             return hashCode;
         }
     }

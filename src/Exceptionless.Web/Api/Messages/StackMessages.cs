@@ -19,3 +19,10 @@ public record DeleteStacks(string Ids, HttpContext Context);
 public record GetAllStacks(string? Filter, string? Sort, string? Time, string? Offset, string? Mode, int Page, int Limit, HttpContext Context);
 public record GetStacksByOrganization(string OrganizationId, string? Filter, string? Sort, string? Time, string? Offset, string? Mode, int Page, int Limit, HttpContext Context);
 public record GetStacksByProject(string ProjectId, string? Filter, string? Sort, string? Time, string? Offset, string? Mode, int Page, int Limit, HttpContext Context);
+public record GetStackGrouping(string Id, HttpContext Context);
+public record GetDuplicateStacks(string OrganizationId, string? ProjectId, HttpContext Context);
+public record MergeStacks(string Id, MergeStacksRequest Request, HttpContext Context);
+public record SeparateStack(string Id, SeparateStackRequest Request, HttpContext Context);
+public record MarkStacksNotDuplicates(string Id, NotDuplicateStacksRequest Request, HttpContext Context);
+
+public record RemoveStacksNotDuplicates(string Id, string StackIds, HttpContext Context);

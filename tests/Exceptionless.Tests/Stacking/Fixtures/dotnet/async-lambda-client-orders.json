@@ -1,0 +1,32 @@
+{
+  "description": "The .NET client sends an async lambda's closure without the controller around it, so the message tells two controllers' Get lambdas apart.",
+  "error": {
+    "type": "InvalidOperationException",
+    "message": "Orders service is offline",
+    "stack_trace": [
+      {
+        "declaring_namespace": "Acme.Controllers",
+        "declaring_type": "<>c__DisplayClass0_0+<<Get>b__0>d",
+        "name": "MoveNext",
+        "file_name": "/src/OrdersController.cs",
+        "line_number": 3
+      },
+      {
+        "declaring_namespace": "Acme.Controllers",
+        "declaring_type": "OrdersController+<Get>d__0",
+        "name": "MoveNext",
+        "file_name": "/src/OrdersController.cs",
+        "line_number": 3
+      }
+    ]
+  },
+  "expected": {
+    "platform": "dotnet",
+    "group": "async-lambda-client-orders",
+    "signature": {
+      "ExceptionType": "System.InvalidOperationException",
+      "Method": "Acme.Controllers.Get.lambda",
+      "Message": "Orders service is offline"
+    }
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "description": "The same function called from another file is the same problem.",
+  "error": {
+    "type": "TypeError",
+    "message": "format_price(): Argument #1 ($amount) must be of type float, string given",
+    "platform": "php",
+    "raw_stack_trace": "#0 /var/www/html/checkout.php(31): format_price()\n#1 {main}"
+  },
+  "expected": {
+    "platform": "php",
+    "group": "format-price",
+    "signature": {
+      "ExceptionType": "TypeError",
+      "Method": "format_price"
+    }
+  }
+}

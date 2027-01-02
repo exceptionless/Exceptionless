@@ -1,0 +1,17 @@
+{
+  "description": "With no app frames the stack uses where the error was thrown plus the message, with ids removed.",
+  "error": {
+    "type": "System.Text.Json.JsonException",
+    "message": "'<' is an invalid start of a value. Path: $ | LineNumber: 0 | BytePositionInLine: 0.",
+    "raw_stack_trace": "   at System.Text.Json.ThrowHelper.ReThrowWithPath(ReadStack& state, JsonReaderException ex)\n   at System.Text.Json.Serialization.JsonConverter`1.ReadCore(Utf8JsonReader& reader, JsonSerializerOptions options, ReadStack& state)\n   at System.Text.Json.JsonSerializer.Deserialize[TValue](String json, JsonSerializerOptions options)"
+  },
+  "expected": {
+    "platform": "dotnet",
+    "group": "json-invalid-start",
+    "signature": {
+      "ExceptionType": "System.Text.Json.JsonException",
+      "Method": "System.Text.Json.ThrowHelper.ReThrowWithPath",
+      "Message": "'<' is an invalid start of a value. Path: $ | LineNumber: <n> | BytePositionInLine: <n>."
+    }
+  }
+}

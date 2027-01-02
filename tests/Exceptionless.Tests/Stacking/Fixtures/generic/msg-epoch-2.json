@@ -1,0 +1,15 @@
+{
+  "description": "Same problem: unix epoch seconds and milliseconds",
+  "error": {
+    "type": "ApplicationError",
+    "message": "Signature timestamp 1717171717123 is older than 1717171417123"
+  },
+  "expected": {
+    "platform": "generic",
+    "group": "msg-signature-expired",
+    "signature": {
+      "ExceptionType": "ApplicationError",
+      "Message": "Signature timestamp <n> is older than <n>"
+    }
+  }
+}

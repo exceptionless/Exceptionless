@@ -1,0 +1,17 @@
+{
+  "description": "The same error on iOS Safari: JavaScriptCore words the message differently and names the minified variable in it, and prints anonymous frames as `@url`.",
+  "error": {
+    "type": "TypeError",
+    "message": "undefined is not an object (evaluating 'e.name')",
+    "raw_stack_trace": "Ms@https://notes.example.com/static/assets/nodes.DMohZ7oM.js:253:3488\nMo@https://notes.example.com/static/assets/vendor-react.ViTgrzW6.js:5:52553\nul@https://notes.example.com/static/assets/vendor-react.ViTgrzW6.js:9:8641\nZc@https://notes.example.com/static/assets/vendor-react.ViTgrzW6.js:9:942\n@https://notes.example.com/static/assets/vendor-react.ViTgrzW6.js:5:38449\nva@https://notes.example.com/static/assets/vendor-react.ViTgrzW6.js:5:38227"
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "vite-mangled-nodes",
+    "signature": {
+      "ExceptionType": "TypeError",
+      "Method": "static/assets/nodes.js",
+      "Message": "Cannot read properties of undefined (reading 'name')"
+    }
+  }
+}

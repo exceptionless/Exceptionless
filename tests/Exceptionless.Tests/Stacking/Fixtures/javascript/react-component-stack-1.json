@@ -1,0 +1,21 @@
+{
+  "description": "A render error thrown inside React with no app frame: the component stack names the component.",
+  "error": {
+    "type": "Error",
+    "message": "Rendered more hooks than during the previous render.",
+    "data": {
+      "@component_stack": "\n    at CartSummary (https://shop.example.com/assets/index-BdSh3kQ9.js:1:48211)\n    at div\n    at CartPage (https://shop.example.com/assets/index-BdSh3kQ9.js:1:51002)"
+    },
+    "raw_stack_trace": "Error: Rendered more hooks than during the previous render.\n    at renderWithHooks (https://shop.example.com/node_modules/react-dom/cjs/react-dom.development.js:16305:23)\n    at updateFunctionComponent (https://shop.example.com/node_modules/react-dom/cjs/react-dom.development.js:19588:20)"
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "react-cart-summary-hooks",
+    "signature": {
+      "ExceptionType": "Error",
+      "Method": "node_modules/react-dom/cjs/react-dom.development.js:renderWithHooks",
+      "Message": "Rendered more hooks than during the previous render.",
+      "Component": "CartSummary"
+    }
+  }
+}

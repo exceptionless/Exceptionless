@@ -1,0 +1,16 @@
+{
+  "description": "Nuxt 3 production build: chunks are named by hash alone (`/_nuxt/BE1PCx1-.js`), here with relative paths as some reporters send them.",
+  "error": {
+    "type": "TypeError",
+    "message": "Cannot read properties of null (reading 'parentNode')",
+    "raw_stack_trace": "TypeError: Cannot read properties of null (reading 'parentNode')\n    at parentNode (https://www.example.com/_nuxt/BE1PCx1-.js:19:801)\n    at dy.Q [as fn] (https://www.example.com/_nuxt/BE1PCx1-.js:15:23338)\n    at dy.run (https://www.example.com/_nuxt/BE1PCx1-.js:10:1808)\n    at dy.runIfDirty (https://www.example.com/_nuxt/BE1PCx1-.js:10:2118)\n    at Fi (https://www.example.com/_nuxt/BE1PCx1-.js:14:46)"
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "nuxt-parentnode",
+    "signature": {
+      "ExceptionType": "TypeError",
+      "Method": "_nuxt/chunk.js:parentNode"
+    }
+  }
+}

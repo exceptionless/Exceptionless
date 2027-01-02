@@ -1,0 +1,5 @@
+# Django
+# Django re-raises the database driver's error as its own (raise ... from), so the driver's error type tells a duplicate key from a missing value.
+
+# id unwrap-error
+type:django.db.utils.Error,django.db.utils.InterfaceError,django.db.utils.DatabaseError,django.db.utils.DataError,django.db.utils.OperationalError,django.db.utils.IntegrityError,django.db.utils.InternalError,django.db.utils.ProgrammingError,django.db.utils.NotSupportedError -> unwrap

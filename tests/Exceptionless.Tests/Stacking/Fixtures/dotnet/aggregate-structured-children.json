@@ -1,0 +1,23 @@
+{
+  "description": "Clients send aggregate children as inner_errors.",
+  "error": {
+    "type": "System.AggregateException",
+    "message": "One or more errors occurred.",
+    "inner_errors": [
+      {
+        "type": "System.Net.Http.HttpRequestException",
+        "message": "Connection refused (api.acme.test:443)",
+        "raw_stack_trace": "   at Acme.Sync.PriceSync.PullAsync() in /src/Acme.Sync/PriceSync.cs:line 31"
+      },
+      {
+        "type": "System.TimeoutException",
+        "message": "The operation has timed out.",
+        "raw_stack_trace": "   at Acme.Sync.InventorySync.PullAsync() in /src/Acme.Sync/InventorySync.cs:line 20"
+      }
+    ]
+  },
+  "expected": {
+    "platform": "dotnet",
+    "group": "aggregate-sync"
+  }
+}

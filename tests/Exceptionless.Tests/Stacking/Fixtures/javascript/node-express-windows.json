@@ -1,0 +1,12 @@
+{
+  "description": "The same bug on a Windows dev machine.",
+  "error": {
+    "type": "TypeError",
+    "message": "Cannot destructure property 'email' of 'req.body' as it is undefined.",
+    "raw_stack_trace": "TypeError: Cannot destructure property 'email' of 'req.body' as it is undefined.\n    at createUser (C:\\Users\\dev\\shop\\src\\routes\\users.js:42:11)\n    at Layer.handle [as handle_request] (C:\\Users\\dev\\shop\\node_modules\\express\\lib\\router\\layer.js:95:5)\n    at next (C:\\Users\\dev\\shop\\node_modules\\express\\lib\\router\\route.js:149:13)\n    at Route.dispatch (C:\\Users\\dev\\shop\\node_modules\\express\\lib\\router\\route.js:119:3)\n    at process.processTicksAndRejections (node:internal/process/task_queues:95:5)"
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "node-create-user"
+  }
+}

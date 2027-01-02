@@ -1,0 +1,17 @@
+{
+  "description": "The same duplicate-row error after moving to Python 3.11 in a container (site-packages, other Django line numbers), with three duplicates.",
+  "error": {
+    "type": "download.models.MultipleObjectsReturned",
+    "message": "get() returned more than one ReleaseDownloadsByDate -- it returned 3!",
+    "raw_stack_trace": "Traceback (most recent call last):\n  File \"/usr/local/lib/python3.11/site-packages/django/core/handlers/base.py\", line 197, in get_response\n    response = wrapped_callback(request, *callback_args, **callback_kwargs)\n  File \"/srv/appstore/download/views.py\", line 43, in release_download\n    _increment_count(ReleaseDownloadsByDate, release = release, when = when)\n  File \"/srv/appstore/download/views.py\", line 26, in _increment_count\n    obj, created = klass.objects.get_or_create(**args)\n  File \"/usr/local/lib/python3.11/site-packages/django/db/models/manager.py\", line 87, in manager_method\n    return getattr(self.get_queryset(), name)(*args, **kwargs)\n  File \"/usr/local/lib/python3.11/site-packages/django/db/models/query.py\", line 948, in get_or_create\n    return self.get(**lookup), False\n  File \"/usr/local/lib/python3.11/site-packages/django/db/models/query.py\", line 653, in get\n    (self.model._meta.object_name, num)\ndownload.models.MultipleObjectsReturned: get() returned more than one ReleaseDownloadsByDate -- it returned 3!",
+    "platform": "python"
+  },
+  "expected": {
+    "platform": "python",
+    "group": "django-increment-multiple",
+    "signature": {
+      "ExceptionType": "download.models.MultipleObjectsReturned",
+      "Method": "download/views.py:_increment_count"
+    }
+  }
+}

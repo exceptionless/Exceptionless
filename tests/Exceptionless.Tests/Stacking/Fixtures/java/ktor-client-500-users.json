@@ -1,0 +1,17 @@
+{
+  "description": "Near miss: the same Ktor call fails with 500 (ServerResponseException).",
+  "error": {
+    "type": "io.ktor.client.plugins.ServerResponseException",
+    "message": "Server error(GET https://api.example.com/users/42: 500 Internal Server Error. Text: \"{\"error\":\"not found\"}\"",
+    "raw_stack_trace": "io.ktor.client.plugins.ServerResponseException: Server error(GET https://api.example.com/users/42: 500 Internal Server Error. Text: \"{\"error\":\"not found\"}\"\n\tat io.ktor.client.plugins.DefaultResponseValidationKt$addDefaultResponseValidation$1$1.invokeSuspend(DefaultResponseValidation.kt:54)\n\tat io.ktor.client.plugins.DefaultResponseValidationKt$addDefaultResponseValidation$1$1.invoke(DefaultResponseValidation.kt)\n\tat io.ktor.client.plugins.HttpCallValidator.validateResponse(HttpCallValidator.kt:51)\n\tat io.ktor.client.plugins.HttpCallValidator$Companion$install$3.invokeSuspend(HttpCallValidator.kt:152)\n\tat _COROUTINE._BOUNDARY._(CoroutineDebugging.kt:42)\n\tat com.acme.users.UserClient.fetch(UserClient.kt:22)\n\tat com.acme.users.UserService$load$1.invokeSuspend(UserService.kt:40)\nCaused by: io.ktor.client.plugins.ServerResponseException: Server error(GET https://api.example.com/users/42: 500 Internal Server Error. Text: \"{\"error\":\"not found\"}\"\n\tat io.ktor.client.plugins.DefaultResponseValidationKt$addDefaultResponseValidation$1$1.invokeSuspend(DefaultResponseValidation.kt:54)\n\tat io.ktor.client.plugins.DefaultResponseValidationKt$addDefaultResponseValidation$1$1.invoke(DefaultResponseValidation.kt)\n\tat io.ktor.client.plugins.HttpCallValidator.validateResponse(HttpCallValidator.kt:51)\n\tat io.ktor.client.plugins.HttpCallValidator$Companion$install$3.invokeSuspend(HttpCallValidator.kt:152)\n\tat kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)\n\tat kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:108)\n\tat io.ktor.util.pipeline.SuspendFunctionGun.resumeRootWith(SuspendFunctionGun.kt:138)\n\tat kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.run(CoroutineScheduler.kt:793)"
+  },
+  "expected": {
+    "platform": "java",
+    "group": "ktor-users-500",
+    "signature": {
+      "ExceptionType": "io.ktor.client.plugins.ServerResponseException",
+      "Method": "com.acme.users.UserClient.fetch",
+      "HttpStatus": "500"
+    }
+  }
+}

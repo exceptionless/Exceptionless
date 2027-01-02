@@ -1,0 +1,21 @@
+{
+  "description": "Hangfire wraps job failures; the stack uses the job's own exception.",
+  "error": {
+    "type": "Hangfire.Server.JobPerformanceException",
+    "message": "An exception occurred during performance of the job.",
+    "raw_stack_trace": "   at Hangfire.Server.CoreBackgroundJobPerformer.InvokeMethod(PerformContext context, Object instance, Object[] arguments)\n   at Hangfire.Server.BackgroundJobPerformer.Perform(PerformContext context)",
+    "inner": {
+      "type": "System.InvalidOperationException",
+      "message": "Report 'weekly' has no recipients.",
+      "raw_stack_trace": "   at Acme.Reports.ReportMailer.SendWeekly() in /src/Acme.Reports/ReportMailer.cs:line 25\n   at Hangfire.Server.CoreBackgroundJobPerformer.InvokeMethod(PerformContext context, Object instance, Object[] arguments)"
+    }
+  },
+  "expected": {
+    "platform": "dotnet",
+    "group": "report-weekly",
+    "signature": {
+      "ExceptionType": "System.InvalidOperationException",
+      "Method": "Acme.Reports.ReportMailer.SendWeekly"
+    }
+  }
+}

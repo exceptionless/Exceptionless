@@ -89,7 +89,8 @@ a sort order, and the columns and charts to show.
 
 Every organization starts with built-in views that cover the classic dashboards:
 
-- **Stacks**: All, Most Frequent Errors, Most Frequent 404s, and Most Used Features.
+- **Stacks**: All, New Errors This Week, Most Frequent Errors, Most Frequent Logs, Most Frequent 404s, and Most Used
+  Features.
 - **Events**: All, Errors, and Logs.
 - **Sessions**: All.
 
@@ -110,6 +111,22 @@ Choose **Custom range** in the date filter to pick dates on a calendar or type t
 the **Absolute** tab. The **Relative** tab keeps the date math expressions, such as `now-7d`. The quick ranges, from
 **Last 15 minutes** to **Last 90 days**, still apply with one click. See
 [Filtering and searching](/docs/filtering-and-searching/).
+
+## Better grouping, on its own
+
+Errors, log messages, and 404s are grouped much better, and you don't have to do anything to get it. Your stacks keep
+their links, status, and history.
+
+- **Errors are grouped by the code that caused them** on every platform, including JavaScript, Java, Python, Go, PHP, and
+  Ruby. A new build, a minified script, or another browser no longer splits a stack.
+- **Log messages are grouped by kind.** Each kind of message is its own stack, and messages that only differ in a name or
+  a number share one.
+- **Duplicates are found for you.** When two stacks look like one problem, Exceptionless says why, and you can merge them
+  with one click. You can separate them again at any time.
+- **You can ask why.** **Stack options** > **Grouping** says which events belong to a stack.
+- **Rules, if you want them.** Change how a kind of event is grouped, and test the change on your recent errors first.
+
+See [Stacking](/docs/concepts/stacking/) and [Merge stacks](/docs/managing-stacks/#merge-stacks).
 
 ## Exie, the AI assistant
 

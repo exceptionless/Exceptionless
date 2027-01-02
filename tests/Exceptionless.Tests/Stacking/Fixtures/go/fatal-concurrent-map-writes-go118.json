@@ -1,0 +1,19 @@
+{
+  "description": "The same race on Go 1.18, where a runtime throw prints every frame with fp= sp= pc= (as GOTRACEBACK=system does).",
+  "platform": "go",
+  "submission_method": null,
+  "message": null,
+  "error": {
+    "type": null,
+    "message": "concurrent map writes",
+    "raw_stack_trace": "fatal error: concurrent map writes\n\ngoroutine 267 [running]:\nruntime.throw({0x9bdf2e?, 0x10?})\n\t/usr/local/go/src/runtime/panic.go:992 +0x50 fp=0xc0001a99e0 sp=0xc0001a99b0 pc=0x43df90\nruntime.mapassign_faststr(0x9a1840?, 0xc?, {0x9a1840, 0xc})\n\t/usr/local/go/src/runtime/map_faststr.go:212 +0x3fc fp=0xc0001a9a50 sp=0xc0001a99e0 pc=0x41a65c\nnet/textproto.MIMEHeader.Add(...)\n\t/usr/local/go/src/net/textproto/header.go:15\nnet/http.Header.Add(...)\n\t/usr/local/go/src/net/http/header.go:31\ngithub.com/labstack/echo/v4/middleware.CORSWithConfig.func1.1({0xa7f210, 0xc0000cdc70})\n\t/home/dev/go/pkg/mod/github.com/labstack/echo/v4@v4.7.2/middleware/cors.go:183 +0x1b4 fp=0xc0001a9b60 sp=0xc0001a9b00 pc=0x8e3a78\ngithub.com/labstack/echo/v4/middleware.BodyLimitWithConfig.func1.1({0xa7f210, 0xc0000cdc70})\n\t/home/dev/go/pkg/mod/github.com/labstack/echo/v4@v4.7.2/middleware/body_limit.go:85 +0x15c fp=0xc0001a9bd0 sp=0xc0001a9b60 pc=0x8e5c0c\nmain.main.func1.1({0xa7f3e0?, 0xc0000c9040?})\n\t/home/dev/backend/main.go:47 +0x59 fp=0xc0001a9c50 sp=0xc0001a9bd0 pc=0x8e5da8\ngithub.com/labstack/echo/v4.(*Echo).ServeHTTP(0xc00019a488, {0xa752c0, 0xc0004420e0}, 0xc000306500)\n\t/home/dev/go/pkg/mod/github.com/labstack/echo/v4@v4.7.2/echo.go:662 +0x323 fp=0xc0001a9df0 sp=0xc0001a9c50 pc=0x8e8cbc\nnet/http.serverHandler.ServeHTTP({0xc000302c60?}, {0xa752c0?, 0xc0004420e0?}, 0x6?)\n\t/usr/local/go/src/net/http/server.go:2916 +0x8e fp=0xc0001a9e30 sp=0xc0001a9df0 pc=0x6f70e0\nnet/http.(*conn).serve(0xc000157680, {0xa76400, 0xc0001bd1d0})\n\t/usr/local/go/src/net/http/server.go:1966 +0x625 fp=0xc0001a9fb8 sp=0xc0001a9e30 pc=0x6e6ed0\nnet/http.(*Server).Serve.func3()\n\t/usr/local/go/src/net/http/server.go:3071 +0x2e fp=0xc0001a9fe0 sp=0xc0001a9fb8 pc=0x6f2a2e\nruntime.goexit()\n\t/usr/local/go/src/runtime/asm_amd64.s:1571 +0x1 fp=0xc0001a9fe8 sp=0xc0001a9fe0 pc=0x46f2a1\ncreated by net/http.(*Server).Serve\n\t/usr/local/go/src/net/http/server.go:3071 +0x4db\n"
+  },
+  "expected": {
+    "platform": "go",
+    "group": "echo-cors-header-race",
+    "signature": {
+      "Method": "main.main.func",
+      "Message": "concurrent map writes"
+    }
+  }
+}

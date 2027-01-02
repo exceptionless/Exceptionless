@@ -22,6 +22,10 @@ public sealed class ExceptionlessMcpToolMetadataTests
     [InlineData(nameof(ExceptionlessMcpTools.CountEventsAsync))]
     [InlineData(nameof(ExceptionlessMcpTools.GetFilterFields))]
     [InlineData(nameof(ExceptionlessMcpTools.ListSavedViewsAsync))]
+    [InlineData(nameof(ExceptionlessMcpTools.GetStackGroupingAsync))]
+    [InlineData(nameof(ExceptionlessMcpTools.FindDuplicateStacksAsync))]
+    [InlineData(nameof(ExceptionlessMcpTools.GetStackingRulesAsync))]
+    [InlineData(nameof(ExceptionlessMcpTools.TestStackingRulesAsync))]
     public void ReadTools_AnnotationsAdvertiseReadOnly(string methodName)
     {
         var tool = CreateTool(methodName);
@@ -39,6 +43,9 @@ public sealed class ExceptionlessMcpToolMetadataTests
     [InlineData(nameof(ExceptionlessMcpTools.CreateSavedViewAsync), false, false)]
     [InlineData(nameof(ExceptionlessMcpTools.UpdateSavedViewAsync), true, true)]
     [InlineData(nameof(ExceptionlessMcpTools.DeleteSavedViewAsync), true, true)]
+    [InlineData(nameof(ExceptionlessMcpTools.MergeStacksAsync), false, true)]
+    [InlineData(nameof(ExceptionlessMcpTools.SeparateStackAsync), false, false)]
+    [InlineData(nameof(ExceptionlessMcpTools.UpdateStackingRulesAsync), true, false)]
     public void StackWriteTools_AnnotationsAdvertiseSideEffects(string methodName, bool destructive, bool idempotent)
     {
         var tool = CreateTool(methodName);

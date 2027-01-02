@@ -1,0 +1,13 @@
+{
+  "description": "The same error after edits moved the lines.",
+  "error": {
+    "type": "KeyError",
+    "message": "'user_id'",
+    "platform": "python",
+    "raw_stack_trace": "Traceback (most recent call last):\n  File \"/app/handlers.py\", line 15, in handle\n    return load_user(event)\n  File \"/app/users.py\", line 47, in load_user\n    uid = event[\"user_id\"]\nKeyError: 'user_id'"
+  },
+  "expected": {
+    "platform": "python",
+    "group": "python-load-user"
+  }
+}

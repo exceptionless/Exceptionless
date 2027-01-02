@@ -1,0 +1,21 @@
+{
+  "description": "When the wrapped error has no app frames, the stack uses the wrapper's app frame but still takes the inner error's type.",
+  "error": {
+    "type": "System.Reflection.TargetInvocationException",
+    "message": "Exception has been thrown by the target of an invocation.",
+    "raw_stack_trace": "   at System.RuntimeMethodHandle.InvokeMethod(Object target, Void** arguments, Signature sig, Boolean isConstructor)\n   at Acme.Plugins.PluginHost.Execute(String name) in /src/Acme.Plugins/PluginHost.cs:line 44",
+    "inner": {
+      "type": "System.Collections.Generic.KeyNotFoundException",
+      "message": "The given key 'export' was not present in the dictionary.",
+      "raw_stack_trace": "   at System.Collections.Generic.Dictionary`2.get_Item(TKey key)"
+    }
+  },
+  "expected": {
+    "platform": "dotnet",
+    "group": "plugin-host-keynotfound",
+    "signature": {
+      "ExceptionType": "System.Collections.Generic.KeyNotFoundException",
+      "Method": "Acme.Plugins.PluginHost.Execute"
+    }
+  }
+}

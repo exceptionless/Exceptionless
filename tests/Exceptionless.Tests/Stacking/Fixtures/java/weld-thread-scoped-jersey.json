@@ -1,0 +1,17 @@
+{
+  "description": "Weld SE + Jersey: a generated Weld client proxy throws because a context isn't active; every frame is library code, so the type and message stack it.",
+  "error": {
+    "type": "org.jboss.weld.contexts.ContextNotActiveException",
+    "message": "WELD-001303: No active contexts for scope type org.jboss.weld.environment.se.contexts.ThreadScoped",
+    "raw_stack_trace": "org.jboss.weld.contexts.ContextNotActiveException: WELD-001303: No active contexts for scope type org.jboss.weld.environment.se.contexts.ThreadScoped\norg.jboss.weld.environment.se.contexts.ThreadScoped\n\tat org.jboss.weld.manager.BeanManagerImpl.getContext(BeanManagerImpl.java:628)\n\tat org.jboss.weld.bean.ContextualInstanceStrategy$DefaultContextualInstanceStrategy.getIfExists(ContextualInstanceStrategy.java:89)\n\tat org.jboss.weld.bean.ContextualInstance.getIfExists(ContextualInstance.java:63)\n\tat org.jboss.weld.bean.proxy.ContextBeanInstance.getInstance(ContextBeanInstance.java:87)\n\tat org.jboss.weld.bean.proxy.ProxyMethodHandler.getInstance(ProxyMethodHandler.java:131)\n\tat org.jboss.weld.generated.proxiesx.xml.parsers.SAXParserFactory$Proxy$_$$_WeldClientProxy.newSAXParser(Unknown Source)\n\tat org.glassfish.jersey.jaxb.internal.AbstractJaxbProvider.getSAXSource(AbstractJaxbProvider.java:304)\n\t... 72 common frames omitted"
+  },
+  "expected": {
+    "platform": "java",
+    "group": "weld-threadscoped",
+    "signature": {
+      "ExceptionType": "org.jboss.weld.contexts.ContextNotActiveException",
+      "Method": "org.jboss.weld.manager.BeanManagerImpl.getContext",
+      "Message": "WELD-<n>: No active contexts for scope type org.jboss.weld.environment.se.contexts.ThreadScoped"
+    }
+  }
+}

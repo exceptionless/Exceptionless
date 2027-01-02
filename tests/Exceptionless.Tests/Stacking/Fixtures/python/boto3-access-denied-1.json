@@ -1,0 +1,18 @@
+{
+  "description": "boto3 S3 list_objects_v2 failing with the AWS error code AccessDenied. botocore raises the generic ClientError for most codes; AccessDenied (permissions) and SlowDown (throttling) at the same call are different problems.",
+  "error": {
+    "type": "botocore.exceptions.ClientError",
+    "message": "An error occurred (AccessDenied) when calling the ListObjectsV2 operation: Access Denied",
+    "raw_stack_trace": "Traceback (most recent call last):\n  File \"/app/storage/reports.py\", line 52, in list_reports\n    response = s3.list_objects_v2(Bucket=BUCKET_NAME, Prefix=prefix)\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/app/.venv/lib/python3.11/site-packages/botocore/client.py\", line 553, in _api_call\n    return self._make_api_call(operation_name, kwargs)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/app/.venv/lib/python3.11/site-packages/botocore/client.py\", line 1009, in _make_api_call\n    raise error_class(parsed_response, operation_name)\nbotocore.exceptions.ClientError: An error occurred (AccessDenied) when calling the ListObjectsV2 operation: Access Denied",
+    "platform": "python"
+  },
+  "expected": {
+    "platform": "python",
+    "group": "s3-list-denied",
+    "signature": {
+      "ExceptionType": "botocore.exceptions.ClientError",
+      "Method": "storage/reports.py:list_reports",
+      "ErrorCode": "AccessDenied"
+    }
+  }
+}

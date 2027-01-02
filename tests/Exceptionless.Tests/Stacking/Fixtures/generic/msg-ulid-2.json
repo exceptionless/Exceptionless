@@ -1,0 +1,15 @@
+{
+  "description": "Same problem: ULIDs (Crockford base32)",
+  "error": {
+    "type": "ApplicationError",
+    "message": "Session 01J0Z5R3K8M2XQ7T4B6C9D1F0G not found"
+  },
+  "expected": {
+    "platform": "generic",
+    "group": "msg-session-missing",
+    "signature": {
+      "ExceptionType": "ApplicationError",
+      "Message": "Session <id> not found"
+    }
+  }
+}

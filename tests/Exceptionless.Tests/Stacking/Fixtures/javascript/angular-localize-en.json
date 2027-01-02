@@ -1,0 +1,16 @@
+{
+  "description": "Angular app built with `ng build --localize` (esbuild builder): each locale is served from its own directory (`/en-US/`). A component method throws.",
+  "error": {
+    "type": "TypeError",
+    "message": "Cannot read properties of undefined (reading 'lines')",
+    "raw_stack_trace": "TypeError: Cannot read properties of undefined (reading 'lines')\n    at OrderSummaryComponent.recalculate (https://shop.example.com/en-US/chunk-5XQ2ZT7K.js:1:20417)\n    at OrderSummaryComponent.ngOnChanges (https://shop.example.com/en-US/chunk-5XQ2ZT7K.js:1:19980)\n    at OrderSummaryComponent.rememberChangeHistoryAndInvokeOnChangesHook (https://shop.example.com/en-US/main-4HZQ3W5B.js:7:30219)\n    at callHookInternal (https://shop.example.com/en-US/main-4HZQ3W5B.js:7:31402)\n    at _ZoneDelegate.invoke (https://shop.example.com/en-US/polyfills-FFHMD2TL.js:1:6532)\n    at Object.onInvoke (https://shop.example.com/en-US/main-4HZQ3W5B.js:7:88102)"
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "angular-recalculate",
+    "signature": {
+      "ExceptionType": "TypeError",
+      "Method": "chunk.js:recalculate"
+    }
+  }
+}

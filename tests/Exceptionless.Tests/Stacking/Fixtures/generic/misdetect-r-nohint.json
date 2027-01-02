@@ -1,0 +1,17 @@
+{
+  "description": "R traceback without a hint.",
+  "error": {
+    "type": "simpleError",
+    "message": "Error in if (x > 0) { : missing value where TRUE/FALSE needed",
+    "raw_stack_trace": "3: score(NA) at model.R#12\n2: run_batch(df) at model.R#40\n1: main()"
+  },
+  "expected": {
+    "platform": "generic",
+    "group": "r-score",
+    "signature": {
+      "ExceptionType": "simpleError",
+      "Message": "Error in if (x > <n>) { : missing value where TRUE/FALSE needed",
+      "TraceShape": "9bebdc4b329e6036a49fb1f43a8f857fa7f6168d"
+    }
+  }
+}

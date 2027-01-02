@@ -1,0 +1,714 @@
+[
+  {
+    "name": "sync",
+    "raw": "System.InvalidOperationException: Order 42 can't be cancelled.\n   at Acme.Orders.OrderService.CancelOrder(Int32 orderId) in /src/Acme.Orders/Program.cs:line 11\n   at Acme.Orders.OrderService.<>c__DisplayClass7_0.<Main>b__2() in /src/Acme.Orders/Program.cs:line 27\n   at Acme.Orders.OrderService.Main() in /src/Acme.Orders/Program.cs:line 39",
+    "type": "System.InvalidOperationException",
+    "message": "Order 42 can't be cancelled.",
+    "structured": {
+      "message": "Order 42 can't be cancelled.",
+      "type": "InvalidOperationException",
+      "code": "-2146233079",
+      "data": {},
+      "inner": null,
+      "stack_trace": [
+        {
+          "file_name": "/src/Acme.Orders/Program.cs",
+          "line_number": 11,
+          "column": 45,
+          "is_signature_target": false,
+          "declaring_namespace": "Acme.Orders",
+          "declaring_type": "OrderService",
+          "name": "CancelOrder",
+          "module_id": 2,
+          "data": {
+            "ILOffset": 57
+          },
+          "generic_arguments": [],
+          "parameters": [
+            {
+              "name": "orderId",
+              "type": "Int32",
+              "type_namespace": "System",
+              "data": {
+                "IsIn": false,
+                "IsOut": false,
+                "IsOptional": false
+              },
+              "generic_arguments": []
+            }
+          ]
+        },
+        {
+          "file_name": "/src/Acme.Orders/Program.cs",
+          "line_number": 27,
+          "column": 28,
+          "is_signature_target": false,
+          "declaring_namespace": "Acme.Orders",
+          "declaring_type": "OrderService+<>c__DisplayClass7_0",
+          "name": "<Main>b__2",
+          "module_id": 2,
+          "data": {
+            "ILOffset": 0
+          },
+          "generic_arguments": [],
+          "parameters": []
+        },
+        {
+          "file_name": "/src/Acme.Orders/Program.cs",
+          "line_number": 39,
+          "column": 19,
+          "is_signature_target": false,
+          "declaring_namespace": "Acme.Orders",
+          "declaring_type": "OrderService",
+          "name": "Main",
+          "module_id": 2,
+          "data": {
+            "ILOffset": 417
+          },
+          "generic_arguments": [],
+          "parameters": []
+        }
+      ],
+      "target_method": null
+    }
+  },
+  {
+    "name": "async",
+    "raw": "System.TimeoutException: Inventory timed out.\n   at Acme.Orders.OrderService.PlaceOrderAsync(Int32 orderId, String sku) in /src/Acme.Orders/Program.cs:line 12\n   at Acme.Orders.OrderService.<>c__DisplayClass7_0.<Main>b__3() in /src/Acme.Orders/Program.cs:line 28\n   at Acme.Orders.OrderService.Main() in /src/Acme.Orders/Program.cs:line 39",
+    "type": "System.TimeoutException",
+    "message": "Inventory timed out.",
+    "structured": {
+      "message": "Inventory timed out.",
+      "type": "TimeoutException",
+      "code": "-2146233083",
+      "data": {},
+      "inner": null,
+      "stack_trace": [
+        {
+          "file_name": "/src/Acme.Orders/Program.cs",
+          "line_number": 12,
+          "column": 91,
+          "is_signature_target": false,
+          "declaring_namespace": "Acme.Orders",
+          "declaring_type": "OrderService+<PlaceOrderAsync>d__1",
+          "name": "MoveNext",
+          "module_id": 2,
+          "data": {
+            "ILOffset": 121
+          },
+          "generic_arguments": [],
+          "parameters": []
+        },
+        {
+          "file_name": "/src/Acme.Orders/Program.cs",
+          "line_number": 28,
+          "column": 29,
+          "is_signature_target": false,
+          "declaring_namespace": "Acme.Orders",
+          "declaring_type": "OrderService+<>c__DisplayClass7_0",
+          "name": "<Main>b__3",
+          "module_id": 2,
+          "data": {
+            "ILOffset": 23
+          },
+          "generic_arguments": [],
+          "parameters": []
+        },
+        {
+          "file_name": "/src/Acme.Orders/Program.cs",
+          "line_number": 39,
+          "column": 19,
+          "is_signature_target": false,
+          "declaring_namespace": "Acme.Orders",
+          "declaring_type": "OrderService",
+          "name": "Main",
+          "module_id": 2,
+          "data": {
+            "ILOffset": 417
+          },
+          "generic_arguments": [],
+          "parameters": []
+        }
+      ],
+      "target_method": null
+    }
+  },
+  {
+    "name": "generic",
+    "raw": "System.Collections.Generic.KeyNotFoundException: The given key 'k' was not present in the dictionary.\n   at System.Collections.Generic.Dictionary`2.get_Item(TKey key)\n   at Acme.Orders.OrderService.Load[T](Dictionary`2 cache, String key) in /src/Acme.Orders/Program.cs:line 13\n   at Acme.Orders.OrderService.<>c__DisplayClass7_0.<Main>b__4() in /src/Acme.Orders/Program.cs:line 29\n   at Acme.Orders.OrderService.Main() in /src/Acme.Orders/Program.cs:line 39",
+    "type": "System.Collections.Generic.KeyNotFoundException",
+    "message": "The given key 'k' was not present in the dictionary.",
+    "structured": {
+      "message": "The given key 'k' was not present in the dictionary.",
+      "type": "System.Collections.Generic.KeyNotFoundException",
+      "code": "-2146232969",
+      "data": {},
+      "inner": null,
+      "stack_trace": [
+        {
+          "file_name": "",
+          "line_number": 0,
+          "column": 0,
+          "is_signature_target": false,
+          "declaring_namespace": "System.Collections.Generic",
+          "declaring_type": "Dictionary`2",
+          "name": "get_Item",
+          "module_id": 1,
+          "data": {
+            "ILOffset": 23
+          },
+          "generic_arguments": [],
+          "parameters": [
+            {
+              "name": "key",
+              "type": "TKey",
+              "type_namespace": "System.Collections.Generic",
+              "data": {
+                "IsIn": false,
+                "IsOut": false,
+                "IsOptional": false
+              },
+              "generic_arguments": []
+            }
+          ]
+        },
+        {
+          "file_name": "/src/Acme.Orders/Program.cs",
+          "line_number": 13,
+          "column": 72,
+          "is_signature_target": false,
+          "declaring_namespace": "Acme.Orders",
+          "declaring_type": "OrderService",
+          "name": "Load",
+          "module_id": 2,
+          "data": {
+            "ILOffset": 0
+          },
+          "generic_arguments": [
+            "T"
+          ],
+          "parameters": [
+            {
+              "name": "cache",
+              "type": "Dictionary`2",
+              "type_namespace": "System.Collections.Generic",
+              "data": {
+                "IsIn": false,
+                "IsOut": false,
+                "IsOptional": false
+              },
+              "generic_arguments": []
+            },
+            {
+              "name": "key",
+              "type": "String",
+              "type_namespace": "System",
+              "data": {
+                "IsIn": false,
+                "IsOut": false,
+                "IsOptional": false
+              },
+              "generic_arguments": []
+            }
+          ]
+        },
+        {
+          "file_name": "/src/Acme.Orders/Program.cs",
+          "line_number": 29,
+          "column": 31,
+          "is_signature_target": false,
+          "declaring_namespace": "Acme.Orders",
+          "declaring_type": "OrderService+<>c__DisplayClass7_0",
+          "name": "<Main>b__4",
+          "module_id": 2,
+          "data": {
+            "ILOffset": 11
+          },
+          "generic_arguments": [],
+          "parameters": []
+        },
+        {
+          "file_name": "/src/Acme.Orders/Program.cs",
+          "line_number": 39,
+          "column": 19,
+          "is_signature_target": false,
+          "declaring_namespace": "Acme.Orders",
+          "declaring_type": "OrderService",
+          "name": "Main",
+          "module_id": 2,
+          "data": {
+            "ILOffset": 417
+          },
+          "generic_arguments": [],
+          "parameters": []
+        }
+      ],
+      "target_method": null
+    }
+  },
+  {
+    "name": "lambda",
+    "raw": "System.ArgumentException: bad item\n   at Acme.Orders.OrderService.<>c.<WithLambda>b__3_0(Int32 i) in /src/Acme.Orders/Program.cs:line 14\n   at System.Linq.Enumerable.ArraySelectIterator`2.Fill(ReadOnlySpan`1 source, Span`1 destination, Func`2 func)\n   at System.Linq.Enumerable.ArraySelectIterator`2.ToList()\n   at System.Linq.Enumerable.ToList[TSource](IEnumerable`1 source)\n   at Acme.Orders.OrderService.WithLambda(IEnumerable`1 items) in /src/Acme.Orders/Program.cs:line 14\n   at Acme.Orders.OrderService.<>c__DisplayClass7_0.<Main>b__5() in /src/Acme.Orders/Program.cs:line 30\n   at Acme.Orders.OrderService.Main() in /src/Acme.Orders/Program.cs:line 39",
+    "type": "System.ArgumentException",
+    "message": "bad item",
+    "structured": {
+      "message": "bad item",
+      "type": "ArgumentException",
+      "code": "-2147024809",
+      "data": {},
+      "inner": null,
+      "stack_trace": [
+        {
+          "file_name": "/src/Acme.Orders/Program.cs",
+          "line_number": 14,
+          "column": 73,
+          "is_signature_target": false,
+          "declaring_namespace": "Acme.Orders",
+          "declaring_type": "OrderService+<>c",
+          "name": "<WithLambda>b__3_0",
+          "module_id": 2,
+          "data": {
+            "ILOffset": 17
+          },
+          "generic_arguments": [],
+          "parameters": [
+            {
+              "name": "i",
+              "type": "Int32",
+              "type_namespace": "System",
+              "data": {
+                "IsIn": false,
+                "IsOut": false,
+                "IsOptional": false
+              },
+              "generic_arguments": []
+            }
+          ]
+        },
+        {
+          "file_name": "",
+          "line_number": 0,
+          "column": 0,
+          "is_signature_target": false,
+          "declaring_namespace": "System.Linq",
+          "declaring_type": "Enumerable+ArraySelectIterator`2",
+          "name": "Fill",
+          "module_id": -1,
+          "data": {
+            "ILOffset": 4
+          },
+          "generic_arguments": [],
+          "parameters": [
+            {
+              "name": "source",
+              "type": "ReadOnlySpan`1",
+              "type_namespace": "System",
+              "data": {
+                "IsIn": false,
+                "IsOut": false,
+                "IsOptional": false
+              },
+              "generic_arguments": []
+            },
+            {
+              "name": "destination",
+              "type": "Span`1",
+              "type_namespace": "System",
+              "data": {
+                "IsIn": false,
+                "IsOut": false,
+                "IsOptional": false
+              },
+              "generic_arguments": []
+            },
+            {
+              "name": "func",
+              "type": "Func`2",
+              "type_namespace": "System",
+              "data": {
+                "IsIn": false,
+                "IsOut": false,
+                "IsOptional": false
+              },
+              "generic_arguments": []
+            }
+          ]
+        },
+        {
+          "file_name": "",
+          "line_number": 0,
+          "column": 0,
+          "is_signature_target": false,
+          "declaring_namespace": "System.Linq",
+          "declaring_type": "Enumerable+ArraySelectIterator`2",
+          "name": "ToList",
+          "module_id": -1,
+          "data": {
+            "ILOffset": 16
+          },
+          "generic_arguments": [],
+          "parameters": []
+        },
+        {
+          "file_name": "",
+          "line_number": 0,
+          "column": 0,
+          "is_signature_target": false,
+          "declaring_namespace": "System.Linq",
+          "declaring_type": "Enumerable",
+          "name": "ToList",
+          "module_id": -1,
+          "data": {
+            "ILOffset": 27
+          },
+          "generic_arguments": [
+            "TSource"
+          ],
+          "parameters": [
+            {
+              "name": "source",
+              "type": "IEnumerable`1",
+              "type_namespace": "System.Collections.Generic",
+              "data": {
+                "IsIn": false,
+                "IsOut": false,
+                "IsOptional": false
+              },
+              "generic_arguments": []
+            }
+          ]
+        },
+        {
+          "file_name": "/src/Acme.Orders/Program.cs",
+          "line_number": 14,
+          "column": 55,
+          "is_signature_target": false,
+          "declaring_namespace": "Acme.Orders",
+          "declaring_type": "OrderService",
+          "name": "WithLambda",
+          "module_id": 2,
+          "data": {
+            "ILOffset": 37
+          },
+          "generic_arguments": [],
+          "parameters": [
+            {
+              "name": "items",
+              "type": "IEnumerable`1",
+              "type_namespace": "System.Collections.Generic",
+              "data": {
+                "IsIn": false,
+                "IsOut": false,
+                "IsOptional": false
+              },
+              "generic_arguments": []
+            }
+          ]
+        },
+        {
+          "file_name": "/src/Acme.Orders/Program.cs",
+          "line_number": 30,
+          "column": 30,
+          "is_signature_target": false,
+          "declaring_namespace": "Acme.Orders",
+          "declaring_type": "OrderService+<>c__DisplayClass7_0",
+          "name": "<Main>b__5",
+          "module_id": 2,
+          "data": {
+            "ILOffset": 23
+          },
+          "generic_arguments": [],
+          "parameters": []
+        },
+        {
+          "file_name": "/src/Acme.Orders/Program.cs",
+          "line_number": 39,
+          "column": 19,
+          "is_signature_target": false,
+          "declaring_namespace": "Acme.Orders",
+          "declaring_type": "OrderService",
+          "name": "Main",
+          "module_id": 2,
+          "data": {
+            "ILOffset": 417
+          },
+          "generic_arguments": [],
+          "parameters": []
+        }
+      ],
+      "target_method": null
+    }
+  },
+  {
+    "name": "inner",
+    "raw": "System.ApplicationException: Wrapped failure\n ---> System.InvalidOperationException: Order 5 can't be cancelled.\n   at Acme.Orders.OrderService.CancelOrder(Int32 orderId) in /src/Acme.Orders/Program.cs:line 11\n   at Acme.Orders.OrderService.Wrap() in /src/Acme.Orders/Program.cs:line 15\n   --- End of inner exception stack trace ---\n   at Acme.Orders.OrderService.Wrap() in /src/Acme.Orders/Program.cs:line 15\n   at Acme.Orders.OrderService.<>c__DisplayClass7_0.<Main>b__6() in /src/Acme.Orders/Program.cs:line 31\n   at Acme.Orders.OrderService.Main() in /src/Acme.Orders/Program.cs:line 39",
+    "type": "System.ApplicationException",
+    "message": "Wrapped failure",
+    "structured": {
+      "message": "Wrapped failure",
+      "type": "ApplicationException",
+      "code": "-2146232832",
+      "data": {},
+      "inner": {
+        "message": "Order 5 can't be cancelled.",
+        "type": "InvalidOperationException",
+        "code": "-2146233079",
+        "data": {},
+        "inner": null,
+        "stack_trace": [
+          {
+            "file_name": "/src/Acme.Orders/Program.cs",
+            "line_number": 11,
+            "column": 45,
+            "is_signature_target": false,
+            "declaring_namespace": "Acme.Orders",
+            "declaring_type": "OrderService",
+            "name": "CancelOrder",
+            "module_id": -1,
+            "data": {
+              "ILOffset": 57
+            },
+            "generic_arguments": [],
+            "parameters": [
+              {
+                "name": "orderId",
+                "type": "Int32",
+                "type_namespace": "System",
+                "data": {
+                  "IsIn": false,
+                  "IsOut": false,
+                  "IsOptional": false
+                },
+                "generic_arguments": []
+              }
+            ]
+          },
+          {
+            "file_name": "/src/Acme.Orders/Program.cs",
+            "line_number": 15,
+            "column": 32,
+            "is_signature_target": false,
+            "declaring_namespace": "Acme.Orders",
+            "declaring_type": "OrderService",
+            "name": "Wrap",
+            "module_id": -1,
+            "data": {
+              "ILOffset": 2
+            },
+            "generic_arguments": [],
+            "parameters": []
+          }
+        ],
+        "target_method": null
+      },
+      "stack_trace": [
+        {
+          "file_name": "/src/Acme.Orders/Program.cs",
+          "line_number": 15,
+          "column": 73,
+          "is_signature_target": false,
+          "declaring_namespace": "Acme.Orders",
+          "declaring_type": "OrderService",
+          "name": "Wrap",
+          "module_id": 2,
+          "data": {
+            "ILOffset": 26
+          },
+          "generic_arguments": [],
+          "parameters": []
+        },
+        {
+          "file_name": "/src/Acme.Orders/Program.cs",
+          "line_number": 31,
+          "column": 29,
+          "is_signature_target": false,
+          "declaring_namespace": "Acme.Orders",
+          "declaring_type": "OrderService+<>c__DisplayClass7_0",
+          "name": "<Main>b__6",
+          "module_id": 2,
+          "data": {
+            "ILOffset": 0
+          },
+          "generic_arguments": [],
+          "parameters": []
+        },
+        {
+          "file_name": "/src/Acme.Orders/Program.cs",
+          "line_number": 39,
+          "column": 19,
+          "is_signature_target": false,
+          "declaring_namespace": "Acme.Orders",
+          "declaring_type": "OrderService",
+          "name": "Main",
+          "module_id": 2,
+          "data": {
+            "ILOffset": 417
+          },
+          "generic_arguments": [],
+          "parameters": []
+        }
+      ],
+      "target_method": null
+    }
+  },
+  {
+    "name": "nested-ref",
+    "raw": "System.NotSupportedException: nested\n   at Acme.Orders.OrderService.Nested.Run(Int32& x, String& y) in /src/Acme.Orders/Program.cs:line 16\n   at Acme.Orders.OrderService.<>c.<Main>b__7_7() in /src/Acme.Orders/Program.cs:line 32\n   at Acme.Orders.OrderService.Main() in /src/Acme.Orders/Program.cs:line 39",
+    "type": "System.NotSupportedException",
+    "message": "nested",
+    "structured": {
+      "message": "nested",
+      "type": "NotSupportedException",
+      "code": "-2146233067",
+      "data": {},
+      "inner": null,
+      "stack_trace": [
+        {
+          "file_name": "/src/Acme.Orders/Program.cs",
+          "line_number": 16,
+          "column": 80,
+          "is_signature_target": false,
+          "declaring_namespace": "Acme.Orders",
+          "declaring_type": "OrderService+Nested",
+          "name": "Run",
+          "module_id": 2,
+          "data": {
+            "ILOffset": 14
+          },
+          "generic_arguments": [],
+          "parameters": [
+            {
+              "name": "x",
+              "type": "Int32&",
+              "type_namespace": "System",
+              "data": {
+                "IsIn": false,
+                "IsOut": false,
+                "IsOptional": false
+              },
+              "generic_arguments": []
+            },
+            {
+              "name": "y",
+              "type": "String&",
+              "type_namespace": "System",
+              "data": {
+                "IsIn": false,
+                "IsOut": true,
+                "IsOptional": false
+              },
+              "generic_arguments": []
+            }
+          ]
+        },
+        {
+          "file_name": "/src/Acme.Orders/Program.cs",
+          "line_number": 32,
+          "column": 47,
+          "is_signature_target": false,
+          "declaring_namespace": "Acme.Orders",
+          "declaring_type": "OrderService+<>c",
+          "name": "<Main>b__7_7",
+          "module_id": 2,
+          "data": {
+            "ILOffset": 8
+          },
+          "generic_arguments": [],
+          "parameters": []
+        },
+        {
+          "file_name": "/src/Acme.Orders/Program.cs",
+          "line_number": 39,
+          "column": 19,
+          "is_signature_target": false,
+          "declaring_namespace": "Acme.Orders",
+          "declaring_type": "OrderService",
+          "name": "Main",
+          "module_id": 2,
+          "data": {
+            "ILOffset": 417
+          },
+          "generic_arguments": [],
+          "parameters": []
+        }
+      ],
+      "target_method": null
+    }
+  },
+  {
+    "name": "local-function",
+    "raw": "System.FormatException: local\n   at Acme.Orders.OrderService.<LocalFn>g__Inner|6_0() in /src/Acme.Orders/Program.cs:line 17\n   at Acme.Orders.OrderService.LocalFn() in /src/Acme.Orders/Program.cs:line 17\n   at Acme.Orders.OrderService.<>c__DisplayClass7_0.<Main>b__8() in /src/Acme.Orders/Program.cs:line 33\n   at Acme.Orders.OrderService.Main() in /src/Acme.Orders/Program.cs:line 39",
+    "type": "System.FormatException",
+    "message": "local",
+    "structured": {
+      "message": "local",
+      "type": "FormatException",
+      "code": "-2146233033",
+      "data": {},
+      "inner": null,
+      "stack_trace": [
+        {
+          "file_name": "/src/Acme.Orders/Program.cs",
+          "line_number": 17,
+          "column": 45,
+          "is_signature_target": false,
+          "declaring_namespace": "Acme.Orders",
+          "declaring_type": "OrderService",
+          "name": "<LocalFn>g__Inner|6_0",
+          "module_id": 2,
+          "data": {
+            "ILOffset": 10
+          },
+          "generic_arguments": [],
+          "parameters": []
+        },
+        {
+          "file_name": "/src/Acme.Orders/Program.cs",
+          "line_number": 17,
+          "column": 81,
+          "is_signature_target": false,
+          "declaring_namespace": "Acme.Orders",
+          "declaring_type": "OrderService",
+          "name": "LocalFn",
+          "module_id": 2,
+          "data": {
+            "ILOffset": 2
+          },
+          "generic_arguments": [],
+          "parameters": []
+        },
+        {
+          "file_name": "/src/Acme.Orders/Program.cs",
+          "line_number": 33,
+          "column": 38,
+          "is_signature_target": false,
+          "declaring_namespace": "Acme.Orders",
+          "declaring_type": "OrderService+<>c__DisplayClass7_0",
+          "name": "<Main>b__8",
+          "module_id": 2,
+          "data": {
+            "ILOffset": 0
+          },
+          "generic_arguments": [],
+          "parameters": []
+        },
+        {
+          "file_name": "/src/Acme.Orders/Program.cs",
+          "line_number": 39,
+          "column": 19,
+          "is_signature_target": false,
+          "declaring_namespace": "Acme.Orders",
+          "declaring_type": "OrderService",
+          "name": "Main",
+          "module_id": 2,
+          "data": {
+            "ILOffset": 417
+          },
+          "generic_arguments": [],
+          "parameters": []
+        }
+      ],
+      "target_method": null
+    }
+  }
+]

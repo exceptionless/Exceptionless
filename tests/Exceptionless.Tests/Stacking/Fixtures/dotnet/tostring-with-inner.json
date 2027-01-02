@@ -1,0 +1,32 @@
+{
+  "description": "A logger sent Exception.ToString(), with the inner exception's frames first. The server splits it into an outer and an inner error and stacks by where the inner error was thrown.",
+  "error": {
+    "type": "System.InvalidOperationException",
+    "message": "Row 14 could not be imported.",
+    "raw_stack_trace": "System.InvalidOperationException: Row 14 could not be imported.\n ---> System.FormatException: The input string 'abc' was not in a correct format.\n   at System.Number.ThrowFormatException[TChar](ReadOnlySpan`1 value)\n   at System.Int32.Parse(String s)\n   at Acme.Import.CsvParser.ParseRow(String line) in /src/Acme.Import/CsvParser.cs:line 33\n   --- End of inner exception stack trace ---\n   at Acme.Import.CsvParser.ParseRow(String line) in /src/Acme.Import/CsvParser.cs:line 40\n   at Acme.Import.Importer.Run(Stream stream) in /src/Acme.Import/Importer.cs:line 18"
+  },
+  "expected": {
+    "platform": "dotnet",
+    "group": "csv-parse-row",
+    "signature": {
+      "ExceptionType": "System.FormatException",
+      "Method": "Acme.Import.CsvParser.ParseRow"
+    },
+    "frames": [
+      {
+        "declaring_namespace": "Acme.Import",
+        "declaring_type": "CsvParser",
+        "name": "ParseRow",
+        "line_number": 40
+      },
+      {
+        "declaring_namespace": "Acme.Import",
+        "declaring_type": "Importer",
+        "name": "Run"
+      }
+    ],
+    "inner_types": [
+      "System.FormatException"
+    ]
+  }
+}

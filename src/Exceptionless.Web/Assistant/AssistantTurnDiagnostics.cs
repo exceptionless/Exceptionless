@@ -169,7 +169,8 @@ internal sealed class AssistantTurnDiagnostics : IDisposable
     {
         "count_events" or "get_event" or "get_stack" or "get_project_setup" or "get_stack_events" or "list_projects" or "search_stacks"
             or "update_stack_status" or "snooze_stack" or "set_stack_critical" or "add_stack_reference_link" or "remove_stack_reference_link"
-            or "list_saved_views" or "create_saved_view" or "update_saved_view" or "delete_saved_view" => name,
+            or "list_saved_views" or "create_saved_view" or "update_saved_view" or "delete_saved_view"
+            or "get_stack_grouping" or "find_duplicate_stacks" or "merge_stacks" or "separate_stack" or "get_stacking_rules" or "test_stacking_rules" or "update_stacking_rules" => name,
         _ => "unknown"
     };
 

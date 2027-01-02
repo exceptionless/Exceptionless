@@ -1,0 +1,16 @@
+{
+  "description": "The same bug for German users in Firefox.",
+  "error": {
+    "type": "TypeError",
+    "message": "can't access property \"lines\", this.order is undefined",
+    "raw_stack_trace": "recalculate@https://shop.example.com/de/chunk-5XQ2ZT7K.js:1:20417\nngOnChanges@https://shop.example.com/de/chunk-5XQ2ZT7K.js:1:19980\nrememberChangeHistoryAndInvokeOnChangesHook@https://shop.example.com/de/main-4HZQ3W5B.js:7:30219\ncallHookInternal@https://shop.example.com/de/main-4HZQ3W5B.js:7:31402\ninvoke@https://shop.example.com/de/polyfills-FFHMD2TL.js:1:6532"
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "angular-recalculate",
+    "signature": {
+      "ExceptionType": "TypeError",
+      "Method": "chunk.js:recalculate"
+    }
+  }
+}

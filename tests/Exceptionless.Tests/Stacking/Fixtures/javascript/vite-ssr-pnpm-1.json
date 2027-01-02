@@ -1,0 +1,17 @@
+{
+  "description": "Vite dev SSR (Oxygen) loading a CJS build through /@fs/ with pnpm's versioned store paths and ?v= cache busters; no app frame.",
+  "error": {
+    "type": "ReferenceError",
+    "message": "exports is not defined",
+    "raw_stack_trace": "ReferenceError: exports is not defined\n    at /@fs/home/dev/repos/root/node_modules/.pnpm/@supabase+postgrest-js@1.18.1/node_modules/@supabase/postgrest-js/dist/cjs/index.js?v=1f494df2:5:23\n    at /@fs/home/dev/repos/root/node_modules/.pnpm/@supabase+postgrest-js@1.18.1/node_modules/@supabase/postgrest-js/dist/esm/wrapper.mjs?v=1f494df2:1:110\n    at /@fs/home/dev/repos/root/node_modules/.pnpm/@supabase+supabase-js@2.48.1/node_modules/@supabase/supabase-js/dist/module/SupabaseClient.js?v=1f494df2:2:31"
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "supabase-cjs-exports",
+    "signature": {
+      "ExceptionType": "ReferenceError",
+      "Method": "node_modules/@supabase/postgrest-js/dist/cjs/index.js",
+      "Message": "exports is not defined"
+    }
+  }
+}

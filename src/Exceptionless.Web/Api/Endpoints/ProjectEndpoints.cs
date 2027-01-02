@@ -637,6 +637,73 @@ public static class ProjectEndpoints
             }
         });
 
+        group.MapGet("projects/{id:objectid}/stacking", async (string id, HttpContext httpContext, IMediator mediator, IMediatorResultMapper<HttpIResult> resultMapper)
+            => (await mediator.InvokeAsync<Result<ProjectStackingSettings>>(new ProjectMessages.GetProjectStackingSettings(id, httpContext))).ToHttpResult(resultMapper))
+        .RequireAuthorization(AuthorizationRoles.UserPolicy)
+        .Produces<ProjectStackingSettings>()
+        .ProducesProblem(StatusCodes.Status404NotFound)
+        .WithSummary("Get stacking settings")
+        .WithDescription("Gets the project's stacking rules and the built-in rules it can turn off.")
+        .WithMetadata(new EndpointDocumentation
+        {
+            ParameterDescriptions = new()
+            {
+                ["id"] = "The identifier of the project.",
+            },
+            ResponseDescriptions = new()
+            {
+                ["404"] = "The project could not be found.",
+            }
+        });
+
+        group.MapPut("projects/{id:objectid}/stacking", async (string id, HttpContext httpContext, IMediator mediator, IMediatorResultMapper<HttpIResult> resultMapper, [FromBody] UpdateProjectStackingSettings? settings)
+            => settings is null ? ApiValidation.MissingRequestBody() : (await mediator.InvokeAsync<Result<ProjectStackingSettings>>(new ProjectMessages.ChangeProjectStackingSettings(id, settings, httpContext))).ToHttpResult(resultMapper))
+        .RequireAuthorization(AuthorizationRoles.UserPolicy)
+        .Accepts<UpdateProjectStackingSettings>("application/json", "application/*+json")
+        .Produces<ProjectStackingSettings>()
+        .ProducesProblem(StatusCodes.Status404NotFound)
+        .ProducesValidationProblem(StatusCodes.Status422UnprocessableEntity)
+        .WithSummary("Change stacking settings")
+        .WithDescription("Changes the project's stacking rules, turns built-in rules off or on, or both. Rules apply to new events. An error whose rules changed stays in its stack, unless the stack held more than one problem: then the new stack takes over its status, critical flag and references, and isn't reported as new.")
+        .WithMetadata(new EndpointDocumentation
+        {
+            RequestBodyRequired = true,
+            RequestBodyDescription = "The rules and disabled built-in rules to use. Omitted settings are unchanged.",
+            ParameterDescriptions = new()
+            {
+                ["id"] = "The identifier of the project.",
+            },
+            ResponseDescriptions = new()
+            {
+                ["404"] = "The project could not be found.",
+                ["422"] = "A stacking rule or a disabled rule id is not valid.",
+            }
+        });
+
+        group.MapPost("projects/{id:objectid}/stacking/test", async (string id, HttpContext httpContext, IMediator mediator, IMediatorResultMapper<HttpIResult> resultMapper, [FromBody] TestStackingRules? request)
+            => request is null ? ApiValidation.MissingRequestBody() : (await mediator.InvokeAsync<Result<Exceptionless.Core.Stacking.StackingPreview>>(new ProjectMessages.TestProjectStackingRules(id, request, httpContext))).ToHttpResult(resultMapper))
+        .RequireAuthorization(AuthorizationRoles.UserPolicy)
+        .Accepts<TestStackingRules>("application/json", "application/*+json")
+        .Produces<Exceptionless.Core.Stacking.StackingPreview>()
+        .ProducesProblem(StatusCodes.Status404NotFound)
+        .ProducesValidationProblem(StatusCodes.Status422UnprocessableEntity)
+        .WithSummary("Test stacking rules")
+        .WithDescription("Restacks the project's most recent errors with draft stacking rules and reports how many stacks would be combined or divided and how many errors each rule matched, without changing anything.")
+        .WithMetadata(new EndpointDocumentation
+        {
+            RequestBodyRequired = true,
+            RequestBodyDescription = "The draft rules and the built-in rules to turn off.",
+            ParameterDescriptions = new()
+            {
+                ["id"] = "The identifier of the project.",
+            },
+            ResponseDescriptions = new()
+            {
+                ["404"] = "The project could not be found.",
+                ["422"] = "A stacking rule or a disabled rule id is not valid.",
+            }
+        });
+
         group.MapGet("projects/{id:objectid}/environments/discarded", async (string id, HttpContext httpContext, IMediator mediator, IMediatorResultMapper<HttpIResult> resultMapper)
             => (await mediator.InvokeAsync<Result<ProjectDiscardedEnvironments>>(new ProjectMessages.GetDiscardedProjectEnvironments(id, httpContext))).ToHttpResult(resultMapper))
         .RequireAuthorization(AuthorizationRoles.UserPolicy)

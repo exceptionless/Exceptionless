@@ -1,0 +1,15 @@
+{
+  "description": "sizes with a space before the unit (12.3 MB)",
+  "error": {
+    "type": "ApplicationError",
+    "message": "Payload of 12.3 MB exceeds the 10 MB limit"
+  },
+  "expected": {
+    "platform": "generic",
+    "group": "msg-payload-size-spaced",
+    "signature": {
+      "ExceptionType": "ApplicationError",
+      "Message": "Payload of <n> MB exceeds the <n> MB limit"
+    }
+  }
+}

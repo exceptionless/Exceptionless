@@ -1,0 +1,17 @@
+{
+  "description": "A Swift runtime failure in a SwiftUI view's computed property, below SwiftUI and AttributeGraph frames.",
+  "error": {
+    "type": "Fatal error",
+    "message": "Index out of range",
+    "raw_stack_trace": "0   libswiftCore.dylib            \t0x000000019a1c4f2c _assertionFailure(_:_:file:line:flags:) + 1428\n1   MyApp                         \t0x0000000102c41a88 CartView.total.getter + 340 (CartView.swift:31)\n2   MyApp                         \t0x0000000102c41c1c CartView.body.getter + 120 (CartView.swift:22)\n3   SwiftUICore                   \t0x00000001c8f5a2d0 0x1c8e00000 + 1417936\n4   SwiftUI                       \t0x00000001a6b3e1f8 ViewGraph.updateOutputs(at:) + 196\n5   AttributeGraph                \t0x00000001c4c2b4b0 AG::Graph::UpdateStack::update() + 524",
+    "platform": "swift"
+  },
+  "expected": {
+    "platform": "apple",
+    "group": "apple-cartview-total",
+    "signature": {
+      "ExceptionType": "Fatal error",
+      "Method": "CartView.total.getter"
+    }
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "description": "github.com/pkg/errors '%+v' output: the cause's message and stack, then the wrapper's. The first stack is where errors.New ran.",
+  "platform": "go",
+  "submission_method": null,
+  "message": null,
+  "error": {
+    "type": "*errors.withStack",
+    "message": "oh noes: whoops",
+    "raw_stack_trace": "whoops\ngithub.com/pkg/errors_test.fn\n\t/home/app/src/github.com/pkg/errors/example_test.go:47\ngithub.com/pkg/errors_test.ExampleCause_printf\n\t/home/app/src/github.com/pkg/errors/example_test.go:63\ntesting.runExample\n\t/home/app/go/src/testing/example.go:114\ntesting.RunExamples\n\t/home/app/go/src/testing/example.go:38\ntesting.(*M).Run\n\t/home/app/go/src/testing/testing.go:744\nmain.main\n\t/github.com/pkg/errors/_test/_testmain.go:104\nruntime.main\n\t/home/app/go/src/runtime/proc.go:183\nruntime.goexit\n\t/home/app/go/src/runtime/asm_amd64.s:2059\noh noes\ngithub.com/pkg/errors_test.fn\n\t/home/app/src/github.com/pkg/errors/example_test.go:48\ngithub.com/pkg/errors_test.ExampleCause_printf\n\t/home/app/src/github.com/pkg/errors/example_test.go:63\ntesting.runExample\n\t/home/app/go/src/testing/example.go:114\ntesting.RunExamples\n\t/home/app/go/src/testing/example.go:38\ntesting.(*M).Run\n\t/home/app/go/src/testing/testing.go:744\nmain.main\n\t/github.com/pkg/errors/_test/_testmain.go:104\nruntime.main\n\t/home/app/go/src/runtime/proc.go:183\nruntime.goexit\n\t/home/app/go/src/runtime/asm_amd64.s:2059"
+  },
+  "expected": {
+    "platform": "go",
+    "group": "pkgerrors-fn",
+    "signature": {
+      "ExceptionType": "errors.withStack",
+      "Method": "github.com/pkg/errors_test.fn"
+    }
+  }
+}

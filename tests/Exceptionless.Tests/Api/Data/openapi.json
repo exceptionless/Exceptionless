@@ -6800,6 +6800,185 @@
         }
       }
     },
+    "/api/v2/projects/{id}/stacking": {
+      "get": {
+        "tags": [
+          "Project"
+        ],
+        "summary": "Get stacking settings",
+        "description": "Gets the project\u0027s stacking rules and the built-in rules it can turn off.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The identifier of the project.",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-zA-Z\\d]{24,36}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectStackingSettings"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The project could not be found.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Project"
+        ],
+        "summary": "Change stacking settings",
+        "description": "Changes the project\u0027s stacking rules, turns built-in rules off or on, or both. Rules apply to new events. An error whose rules changed stays in its stack, unless the stack held more than one problem: then the new stack takes over its status, critical flag and references, and isn\u0027t reported as new.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The identifier of the project.",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-zA-Z\\d]{24,36}$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "The rules and disabled built-in rules to use. Omitted settings are unchanged.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateProjectStackingSettings"
+              }
+            },
+            "application/*\u002Bjson": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateProjectStackingSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectStackingSettings"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The project could not be found.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A stacking rule or a disabled rule id is not valid.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/projects/{id}/stacking/test": {
+      "post": {
+        "tags": [
+          "Project"
+        ],
+        "summary": "Test stacking rules",
+        "description": "Restacks the project\u0027s most recent errors with draft stacking rules and reports how many stacks would be combined or divided and how many errors each rule matched, without changing anything.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The identifier of the project.",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-zA-Z\\d]{24,36}$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "The draft rules and the built-in rules to turn off.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TestStackingRules"
+              }
+            },
+            "application/*\u002Bjson": {
+              "schema": {
+                "$ref": "#/components/schemas/TestStackingRules"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StackingPreview"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The project could not be found.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A stacking rule or a disabled rule id is not valid.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v2/projects/{id}/environments/discarded": {
       "get": {
         "tags": [
@@ -8928,6 +9107,324 @@
         }
       }
     },
+    "/api/v2/stacks/{id}/grouping": {
+      "get": {
+        "tags": [
+          "Stack"
+        ],
+        "summary": "Get grouping",
+        "description": "Says which events go to the stack, which stacks were merged into it, and which others look like the same problem.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The identifier of the stack.",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-zA-Z\\d]{24,36}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StackGrouping"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The stack could not be found.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/organizations/{organizationId}/duplicate-stacks": {
+      "get": {
+        "tags": [
+          "Stack"
+        ],
+        "summary": "Get duplicate stacks",
+        "description": "Groups of open stacks with recent events that look like one problem, so they can be merged. Updated every few minutes.",
+        "parameters": [
+          {
+            "name": "organizationId",
+            "in": "path",
+            "description": "The identifier of the organization.",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-zA-Z\\d]{24,36}$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "projectId",
+            "in": "query",
+            "description": "Only return the stacks of this project.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DuplicateStackGroup"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The organization could not be found.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/stacks/{id}/merge": {
+      "post": {
+        "tags": [
+          "Stack"
+        ],
+        "summary": "Merge stacks",
+        "description": "Merges other stacks of the project into this one, which keeps its title and status. Future events of the merged stacks go to this one too. The merge can be undone with separate.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The identifier of the stack to keep.",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-zA-Z\\d]{24,36}$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "The stacks to merge.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MergeStacksRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The stacks were merged. Their events move in the background.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Stack"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The stack could not be found.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The stacks can\u0027t be merged.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/stacks/{id}/separate": {
+      "post": {
+        "tags": [
+          "Stack"
+        ],
+        "summary": "Separate a merged stack",
+        "description": "Undoes a merge. The merged stack comes back with the status it had and gets its events back.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The identifier of the stack that the other one was merged into.",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-zA-Z\\d]{24,36}$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "The merged stack.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SeparateStackRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The stack that was separated. Its events move in the background.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Stack"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The stack could not be found.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The stack isn\u0027t merged into this one.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/stacks/{id}/not-duplicates": {
+      "post": {
+        "tags": [
+          "Stack"
+        ],
+        "summary": "Mark as not duplicates",
+        "description": "Stops suggesting the stacks as duplicates of this one.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The identifier of the stack.",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-zA-Z\\d]{24,36}$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "The stacks that are a different problem.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotDuplicateStacksRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The stacks aren\u0027t suggested anymore."
+          },
+          "404": {
+            "description": "The stack could not be found.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/stacks/{id}/not-duplicates/{stackIds}": {
+      "delete": {
+        "tags": [
+          "Stack"
+        ],
+        "summary": "Remove the not duplicates mark",
+        "description": "Takes back that the stacks aren\u0027t duplicates of this one, so they can be suggested again.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The identifier of the stack.",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-zA-Z\\d]{24,36}$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "stackIds",
+            "in": "path",
+            "description": "A comma-delimited list of the other stacks\u0027 identifiers.",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-zA-Z\\d]{24,36}(,[a-zA-Z\\d]{24,36})*$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The stacks can be suggested again."
+          },
+          "404": {
+            "description": "The stack could not be found.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v2/oauth/authorize": {
       "get": {
         "tags": [
@@ -9730,7 +10227,7 @@
           "Event"
         ],
         "summary": "Submit event by POST",
-        "description": "You can create an event by posting any uncompressed or compressed (gzip or deflate) string or json object. If we know how to handle it we will create a new event. If none of the JSON properties match the event object then we will create a new event and place your JSON object into the events data collection.\n\nYou can also post a multi-line string. We automatically split strings by the \\n character and create a new log event for every line.\n\nSimple event:\n\u0060\u0060\u0060{ \u0022message\u0022: \u0022Exceptionless is amazing!\u0022 }\u0060\u0060\u0060\n\nSimple log event with user identity:\n\u0060\u0060\u0060{ \u0022type\u0022: \u0022log\u0022, \u0022message\u0022: \u0022Exceptionless is amazing!\u0022, \u0022date\u0022:\u00222030-01-01T12:00:00.0000000-05:00\u0022, \u0022@user\u0022:{ \u0022identity\u0022:\u0022123456789\u0022, \u0022name\u0022: \u0022Test User\u0022 } }\u0060\u0060\u0060\n\nMultiple events from string content:\n\u0060\u0060\u0060Exceptionless is amazing!\nExceptionless is really amazing!\u0060\u0060\u0060\n\nSimple error:\n\u0060\u0060\u0060{ \u0022type\u0022: \u0022error\u0022, \u0022date\u0022:\u00222030-01-01T12:00:00.0000000-05:00\u0022, \u0022@simple_error\u0022: { \u0022message\u0022: \u0022Simple Exception\u0022, \u0022type\u0022: \u0022System.Exception\u0022, \u0022stack_trace\u0022: \u0022   at Client.Tests.ExceptionlessClientTests.CanSubmitSimpleException() in ExceptionlessClientTests.cs:line 77\u0022 } }\u0060\u0060\u0060",
+        "description": "You can create an event by posting any uncompressed or compressed (gzip or deflate) string or json object. If we know how to handle it we will create a new event. If none of the JSON properties match the event object then we will create a new event and place your JSON object into the events data collection.\n\nYou can also post a multi-line string. We automatically split strings by the \\n character and create a new log event for every line.\n\nSimple event:\n\u0060\u0060\u0060{ \u0022message\u0022: \u0022Exceptionless is amazing!\u0022 }\u0060\u0060\u0060\n\nSimple log event with user identity:\n\u0060\u0060\u0060{ \u0022type\u0022: \u0022log\u0022, \u0022message\u0022: \u0022Exceptionless is amazing!\u0022, \u0022date\u0022:\u00222030-01-01T12:00:00.0000000-05:00\u0022, \u0022@user\u0022:{ \u0022identity\u0022:\u0022123456789\u0022, \u0022name\u0022: \u0022Test User\u0022 } }\u0060\u0060\u0060\n\nMultiple events from string content:\n\u0060\u0060\u0060Exceptionless is amazing!\nExceptionless is really amazing!\u0060\u0060\u0060\n\nError with a raw stack trace (the server parses it and stacks the error):\n\u0060\u0060\u0060{ \u0022type\u0022: \u0022error\u0022, \u0022date\u0022:\u00222030-01-01T12:00:00.0000000-05:00\u0022, \u0022@error\u0022: { \u0022message\u0022: \u0022Simple Exception\u0022, \u0022type\u0022: \u0022System.Exception\u0022, \u0022raw_stack_trace\u0022: \u0022   at Client.Tests.ExceptionlessClientTests.CanSubmitSimpleException() in ExceptionlessClientTests.cs:line 77\u0022 } }\u0060\u0060\u0060",
         "parameters": [
           {
             "name": "userAgent",
@@ -10102,7 +10599,7 @@
           "Event"
         ],
         "summary": "Submit event by POST for a specific project",
-        "description": "You can create an event by posting any uncompressed or compressed (gzip or deflate) string or json object. If we know how to handle it we will create a new event. If none of the JSON properties match the event object then we will create a new event and place your JSON object into the events data collection.\n\nYou can also post a multi-line string. We automatically split strings by the \\n character and create a new log event for every line.\n\nSimple event:\n\u0060\u0060\u0060{ \u0022message\u0022: \u0022Exceptionless is amazing!\u0022 }\u0060\u0060\u0060\n\nSimple log event with user identity:\n\u0060\u0060\u0060{ \u0022type\u0022: \u0022log\u0022, \u0022message\u0022: \u0022Exceptionless is amazing!\u0022, \u0022date\u0022:\u00222030-01-01T12:00:00.0000000-05:00\u0022, \u0022@user\u0022:{ \u0022identity\u0022:\u0022123456789\u0022, \u0022name\u0022: \u0022Test User\u0022 } }\u0060\u0060\u0060\n\nMultiple events from string content:\n\u0060\u0060\u0060Exceptionless is amazing!\nExceptionless is really amazing!\u0060\u0060\u0060\n\nSimple error:\n\u0060\u0060\u0060{ \u0022type\u0022: \u0022error\u0022, \u0022date\u0022:\u00222030-01-01T12:00:00.0000000-05:00\u0022, \u0022@simple_error\u0022: { \u0022message\u0022: \u0022Simple Exception\u0022, \u0022type\u0022: \u0022System.Exception\u0022, \u0022stack_trace\u0022: \u0022   at Client.Tests.ExceptionlessClientTests.CanSubmitSimpleException() in ExceptionlessClientTests.cs:line 77\u0022 } }\u0060\u0060\u0060",
+        "description": "You can create an event by posting any uncompressed or compressed (gzip or deflate) string or json object. If we know how to handle it we will create a new event. If none of the JSON properties match the event object then we will create a new event and place your JSON object into the events data collection.\n\nYou can also post a multi-line string. We automatically split strings by the \\n character and create a new log event for every line.\n\nSimple event:\n\u0060\u0060\u0060{ \u0022message\u0022: \u0022Exceptionless is amazing!\u0022 }\u0060\u0060\u0060\n\nSimple log event with user identity:\n\u0060\u0060\u0060{ \u0022type\u0022: \u0022log\u0022, \u0022message\u0022: \u0022Exceptionless is amazing!\u0022, \u0022date\u0022:\u00222030-01-01T12:00:00.0000000-05:00\u0022, \u0022@user\u0022:{ \u0022identity\u0022:\u0022123456789\u0022, \u0022name\u0022: \u0022Test User\u0022 } }\u0060\u0060\u0060\n\nMultiple events from string content:\n\u0060\u0060\u0060Exceptionless is amazing!\nExceptionless is really amazing!\u0060\u0060\u0060\n\nError with a raw stack trace (the server parses it and stacks the error):\n\u0060\u0060\u0060{ \u0022type\u0022: \u0022error\u0022, \u0022date\u0022:\u00222030-01-01T12:00:00.0000000-05:00\u0022, \u0022@error\u0022: { \u0022message\u0022: \u0022Simple Exception\u0022, \u0022type\u0022: \u0022System.Exception\u0022, \u0022raw_stack_trace\u0022: \u0022   at Client.Tests.ExceptionlessClientTests.CanSubmitSimpleException() in ExceptionlessClientTests.cs:line 77\u0022 } }\u0060\u0060\u0060",
         "parameters": [
           {
             "name": "projectId",
@@ -13017,6 +13514,37 @@
         },
         "description": "An environment name that recently had events discarded because it is not listed on the project."
       },
+      "DuplicateStackGroup": {
+        "required": [
+          "project_id",
+          "stack",
+          "duplicates"
+        ],
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "type": "string"
+          },
+          "project_name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "stack": {
+            "description": "The stack with the most events, which is the best one to keep.",
+            "$ref": "#/components/schemas/RelatedStack"
+          },
+          "duplicates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SimilarStack"
+            },
+            "description": "The others, most certain first."
+          }
+        },
+        "description": "Stacks that look like one problem."
+      },
       "EventSubmissionSettings": {
         "required": [
           "enabled",
@@ -13264,6 +13792,77 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "MergedStack": {
+        "required": [
+          "id",
+          "type",
+          "title",
+          "status",
+          "total_occurrences",
+          "first_occurrence",
+          "last_occurrence"
+        ],
+        "type": "object",
+        "properties": {
+          "merged_utc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "description": "What the stack is, such as error or log. Stacks can only be merged with others of their type."
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/StackStatus"
+          },
+          "total_occurrences": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "first_occurrence": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_occurrence": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "MergeStacksRequest": {
+        "required": [
+          "stack_ids"
+        ],
+        "type": "object",
+        "properties": {
+          "stack_ids": {
+            "maxItems": 50,
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The stacks to merge into this one. Their events move to it, and so do future ones."
+          },
+          "message_pattern": {
+            "maxLength": 500,
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The message the stacks have in common, with * where it varies, such as User * signed in. When set, future\nmessages like it go to this stack too. This adds a stacking rule to the project."
           }
         }
       },
@@ -13593,6 +14192,23 @@
               "string"
             ],
             "description": "The schema version that should be used."
+          }
+        }
+      },
+      "NotDuplicateStacksRequest": {
+        "required": [
+          "stack_ids"
+        ],
+        "type": "object",
+        "properties": {
+          "stack_ids": {
+            "maxItems": 50,
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The stacks that aren\u0027t the same problem as this one. They aren\u0027t suggested or merged automatically anymore."
           }
         }
       },
@@ -14430,6 +15046,44 @@
           }
         }
       },
+      "ProjectStackingSettings": {
+        "required": [
+          "disabled_rules",
+          "rule_sets",
+          "platforms"
+        ],
+        "type": "object",
+        "properties": {
+          "rules": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The project\u0027s own stacking rules, one per line. They apply before the built-in rules."
+          },
+          "disabled_rules": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The built-in rule sets and rules the project turned off, by id."
+          },
+          "rule_sets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StackingRuleSetInfo"
+            },
+            "description": "The built-in rules that apply after the project\u0027s own, by platform and framework. They\nimprove over time, and the project picks up every change to a rule it hasn\u0027t turned off."
+          },
+          "platforms": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The platforms of the project\u0027s recent errors, most common first. Empty when it has none."
+          }
+        }
+      },
       "RecordProductTourResult": {
         "required": [
           "recorded_utc"
@@ -14437,6 +15091,45 @@
         "type": "object",
         "properties": {
           "recorded_utc": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "RelatedStack": {
+        "required": [
+          "id",
+          "type",
+          "title",
+          "status",
+          "total_occurrences",
+          "first_occurrence",
+          "last_occurrence"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "description": "What the stack is, such as error or log. Stacks can only be merged with others of their type."
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/StackStatus"
+          },
+          "total_occurrences": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "first_occurrence": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_occurrence": {
             "type": "string",
             "format": "date-time"
           }
@@ -14515,6 +15208,18 @@
         },
         "description": "Per-column display settings for a saved view. All properties are optional so new settings can\nbe added without changing the meaning of existing saved views."
       },
+      "SeparateStackRequest": {
+        "required": [
+          "stack_id"
+        ],
+        "type": "object",
+        "properties": {
+          "stack_id": {
+            "type": "string",
+            "description": "The merged stack to bring back. It gets its events back, and isn\u0027t suggested as a duplicate anymore."
+          }
+        }
+      },
       "Signup": {
         "required": [
           "name",
@@ -14542,6 +15247,53 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "SimilarStack": {
+        "required": [
+          "reasons",
+          "id",
+          "type",
+          "title",
+          "status",
+          "total_occurrences",
+          "first_occurrence",
+          "last_occurrence"
+        ],
+        "type": "object",
+        "properties": {
+          "reasons": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Why it looks like the same problem, in plain words."
+          },
+          "id": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "description": "What the stack is, such as error or log. Stacks can only be merged with others of their type."
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/StackStatus"
+          },
+          "total_occurrences": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "first_occurrence": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_occurrence": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },
@@ -14662,6 +15414,44 @@
             "type": "string",
             "description": "The signature used for stacking future occurrences."
           },
+          "signature_aliases": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Other signatures whose events go to this stack: the one its error got when stacking improved, and those of the stacks\nthat were merged into it."
+          },
+          "merged_into_stack_id": {
+            "maxLength": 24,
+            "minLength": 24,
+            "pattern": "^[a-fA-F0-9]{24}$",
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The stack this one was merged into. A merged stack is marked as deleted, and is only kept so the merge can be undone."
+          },
+          "merged_utc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "When the stack was merged into MergedIntoStackId.",
+            "format": "date-time"
+          },
+          "not_duplicate_stack_ids": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Stacks that aren\u0027t duplicates of this one: someone said so, or stacking split this one from them. They aren\u0027t suggested\nor merged automatically."
+          },
           "signature_info": {
             "type": "object",
             "additionalProperties": {
@@ -14732,7 +15522,7 @@
               "null",
               "string"
             ],
-            "description": "The stack of an earlier stacking version this one took its status from, such as ignored or discarded. When an error that\nbelonged to a different stack with another status arrives, this stack reopens. Changing the stack\u0027s status clears it."
+            "description": "The stack the errors of this one went to before the project\u0027s stacking rules or Exceptionless\u0027s stacking changed. This\nstack started with its status, references and description."
           },
           "references": {
             "type": "array",
@@ -14770,6 +15560,232 @@
           }
         }
       },
+      "StackGrouping": {
+        "required": [
+          "explanation",
+          "merged_stacks",
+          "duplicates",
+          "not_duplicates"
+        ],
+        "type": "object",
+        "properties": {
+          "explanation": {
+            "type": "string",
+            "description": "Says in plain words which events go to the stack."
+          },
+          "merged_stacks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MergedStack"
+            },
+            "description": "The stacks that were merged into this one, newest first. Their events go to this stack until they\u0027re separated."
+          },
+          "duplicates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SimilarStack"
+            },
+            "description": "Stacks that look like the same problem, most certain first."
+          },
+          "not_duplicates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RelatedStack"
+            },
+            "description": "Stacks that someone said are different from this one, or separated from it. They aren\u0027t suggested or merged automatically."
+          },
+          "previous_stack": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "The stack this one was split from, because it held more than one problem.",
+                "$ref": "#/components/schemas/RelatedStack"
+              }
+            ]
+          }
+        },
+        "description": "Which events go to a stack, and the stacks it has to do with."
+      },
+      "StackingPreview": {
+        "required": [
+          "events_sampled",
+          "stacks_before",
+          "stacks_after",
+          "merged_stacks",
+          "split_stacks",
+          "merges",
+          "splits",
+          "rule_hits"
+        ],
+        "type": "object",
+        "properties": {
+          "events_sampled": {
+            "type": "integer",
+            "description": "How many recent errors were restacked.",
+            "format": "int32"
+          },
+          "stacks_before": {
+            "type": "integer",
+            "description": "How many stacks the sampled errors are in with the saved rules.",
+            "format": "int32"
+          },
+          "stacks_after": {
+            "type": "integer",
+            "description": "How many stacks the sampled errors would be in.",
+            "format": "int32"
+          },
+          "merged_stacks": {
+            "type": "integer",
+            "description": "How many current stacks would be combined with another stack.",
+            "format": "int32"
+          },
+          "split_stacks": {
+            "type": "integer",
+            "description": "How many current stacks would be divided into more than one stack.",
+            "format": "int32"
+          },
+          "merges": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/StackingPreviewStack"
+              }
+            },
+            "description": "Examples of current stacks that would be combined, one list per combined stack."
+          },
+          "splits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StackingPreviewSplit"
+            },
+            "description": "Examples of current stacks that would be divided."
+          },
+          "rule_hits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StackingRuleHits"
+            },
+            "description": "How many sampled errors each rule matched, by rule id (custom:line for the project\u0027s own rules). Rules that matched nothing are left out."
+          }
+        }
+      },
+      "StackingPreviewSplit": {
+        "required": [
+          "stack",
+          "new_stack_count"
+        ],
+        "type": "object",
+        "properties": {
+          "stack": {
+            "$ref": "#/components/schemas/StackingPreviewStack"
+          },
+          "new_stack_count": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "StackingPreviewStack": {
+        "required": [
+          "id",
+          "title"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "StackingRuleHits": {
+        "required": [
+          "id",
+          "events"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "events": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "description": "How many sampled errors a stacking rule matched."
+      },
+      "StackingRuleInfo": {
+        "required": [
+          "id",
+          "text"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The rule\u0027s id, such as dotnet/efcore:library-save-changes. It stays the same when the rule changes."
+          },
+          "text": {
+            "type": "string",
+            "description": "The rule, in the same syntax as the project\u0027s own rules."
+          },
+          "comment": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Why the rule exists."
+          }
+        }
+      },
+      "StackingRuleSetInfo": {
+        "required": [
+          "id",
+          "platform",
+          "name",
+          "title",
+          "rules"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The rule set\u0027s id, such as dotnet/efcore. Add it to the disabled rules to turn off every rule in the set."
+          },
+          "platform": {
+            "type": "string",
+            "description": "The platform the rules apply to, such as dotnet."
+          },
+          "name": {
+            "type": "string",
+            "description": "The set\u0027s name. A platform\u0027s own rules are named base."
+          },
+          "title": {
+            "type": "string"
+          },
+          "description": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "rules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StackingRuleInfo"
+            }
+          }
+        }
+      },
       "StackStatus": {
         "enum": [
           "open",
@@ -14799,6 +15815,28 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "TestStackingRules": {
+        "type": "object",
+        "properties": {
+          "rules": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The draft rules to test, one per line."
+          },
+          "disabled_rules": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The draft built-in rule sets and rules to turn off, by id."
           }
         }
       },
@@ -14986,6 +16024,28 @@
               "boolean"
             ],
             "description": "If true, events from environments that are not listed and events without an environment can send notifications."
+          }
+        }
+      },
+      "UpdateProjectStackingSettings": {
+        "type": "object",
+        "properties": {
+          "rules": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The project\u0027s stacking rules, one per line. Omit to keep the current rules; send an empty string to remove them."
+          },
+          "disabled_rules": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The built-in rule sets and rules to turn off, by id. Omit to keep the current\nlist; send an empty list to turn every built-in rule on."
           }
         }
       },

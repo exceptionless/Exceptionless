@@ -1,0 +1,23 @@
+{
+  "description": "Cloud Function image upload: Node 10 prints the core 'path' module as bare 'path.js', which is runtime code; the user frame is the anonymous Busboy handler in handlers/users.js.",
+  "error": {
+    "type": "TypeError",
+    "message": "The \"path\" argument must be of type string. Received type undefined",
+    "raw_stack_trace": "TypeError [ERR_INVALID_ARG_TYPE]: The \"path\" argument must be of type string. Received type undefined\n     at validateString (internal/validators.js:112:11)\n     at Object.basename (path.js:1157:5)\n     at Bucket.upload (/Users/dev/code/litter/litter-functions/functions/node_modules/@google-cloud/storage/build/src/bucket.js:2493:38)\n     at /Users/dev/code/litter/litter-functions/functions/node_modules/@google-cloud/promisify/build/src/index.js:69:28\n     at new Promise (<anonymous>)\n     at Bucket.wrapper (/Users/dev/code/litter/litter-functions/functions/node_modules/@google-cloud/promisify/build/src/index.js:54:16)\n     at Busboy.<anonymous> (/Users/dev/code/litter/litter-functions/functions/handlers/users.js:133:8)\n     at Busboy.emit (events.js:210:5)\n     at Busboy.emit (/Users/dev/code/litter/litter-functions/functions/node_modules/busboy/lib/main.js:37:33)\n     at /Users/dev/code/litter/litter-functions/functions/node_modules/busboy/lib/types/multipart.js:52:13",
+    "data": {
+      "@ext": {
+        "code": "ERR_INVALID_ARG_TYPE"
+      }
+    }
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "firebase-upload",
+    "signature": {
+      "ExceptionType": "TypeError",
+      "Method": "handlers/users.js",
+      "Code": "ERR_INVALID_ARG_TYPE",
+      "Message": "The \"path\" argument must be of type string. Received type undefined"
+    }
+  }
+}

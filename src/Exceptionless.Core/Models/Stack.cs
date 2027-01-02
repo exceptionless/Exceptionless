@@ -55,6 +55,27 @@ public class Stack : IOwnedByOrganizationAndProjectWithIdentity, IHaveDates, ISu
     public string SignatureHash { get; set; } = null!;
 
     /// <summary>
+    /// Other signatures whose events go to this stack: the one its error got when stacking improved, and those of the stacks
+    /// that were merged into it.
+    /// </summary>
+    public ICollection<string>? SignatureAliases { get; set; }
+
+    /// <summary>
+    /// The stack this one was merged into. A merged stack is marked as deleted, and is only kept so the merge can be undone.
+    /// </summary>
+    [ObjectId]
+    public string? MergedIntoStackId { get; set; }
+
+    /// <summary>When the stack was merged into <see cref="MergedIntoStackId"/>.</summary>
+    public DateTime? MergedUtc { get; set; }
+
+    /// <summary>
+    /// Stacks that aren't duplicates of this one: someone said so, or stacking split this one from them. They aren't suggested
+    /// or merged automatically.
+    /// </summary>
+    public ICollection<string>? NotDuplicateStackIds { get; set; }
+
+    /// <summary>
     /// The collection of information that went into creating the signature hash for the stack.
     /// </summary>
     [Required]
@@ -116,8 +137,8 @@ public class Stack : IOwnedByOrganizationAndProjectWithIdentity, IHaveDates, ISu
     public bool IsRegressionNotificationPending { get; set; }
 
     /// <summary>
-    /// The stack of an earlier stacking version this one took its status from, such as ignored or discarded. When an error that
-    /// belonged to a different stack with another status arrives, this stack reopens. Changing the stack's status clears it.
+    /// The stack the errors of this one went to before the project's stacking rules or Exceptionless's stacking changed. This
+    /// stack started with its status, references and description.
     /// </summary>
     [ObjectId]
     public string? PreviousStackId { get; set; }
@@ -152,6 +173,13 @@ public class Stack : IOwnedByOrganizationAndProjectWithIdentity, IHaveDates, ISu
         public const string NotFound = "404";
         public const string Session = "session";
         public const string SessionEnd = "sessionend";
+    }
+
+    /// <summary>What a stack had before a merge named it after the pattern of its messages, so it can have it back.</summary>
+    public static class KnownSignatureInfoKeys
+    {
+        public const string TitleBeforeMerge = "TitleBeforeMerge";
+        public const string MessageBeforeMerge = "MessageBeforeMerge";
     }
 
     public static class KnownStatuses

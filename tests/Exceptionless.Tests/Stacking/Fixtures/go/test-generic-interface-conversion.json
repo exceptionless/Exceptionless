@@ -1,0 +1,19 @@
+{
+  "description": "A go test failure: panic [recovered] re-panicked by testing.tRunner, the panicking generic function prints as appendAllBad[...](...) in a module with no dots or slashes.",
+  "platform": "go",
+  "submission_method": null,
+  "message": null,
+  "error": {
+    "type": "*runtime.TypeAssertionError",
+    "message": "interface conversion: pkg.Appender[go.shape.string_0] is pkg.StrAppender, not pkg.StrAppender (types from different scopes)",
+    "raw_stack_trace": "panic: interface conversion: pkg.Appender[go.shape.string_0] is pkg.StrAppender, not pkg.StrAppender (types from different scopes) [recovered]\n        panic: interface conversion: pkg.Appender[go.shape.string_0] is pkg.StrAppender, not pkg.StrAppender (types from different scopes)\n\ngoroutine 7 [running]:\ntesting.tRunner.func1.2({0x503040, 0xc0000103f0})\n        /usr/local/go/src/testing/testing.go:1389 +0x24e\ntesting.tRunner.func1()\n        /usr/local/go/src/testing/testing.go:1392 +0x39f\npanic({0x503040, 0xc0000103f0})\n        /usr/local/go/src/runtime/panic.go:838 +0x207\ntypes-from-different-scope.appendAllBad[...](...)\n        /src/dev/types-from-different-scope/main_test.go:26\ntypes-from-different-scope.TestBad(0xc0000e4340?)\n        /src/dev/types-from-different-scope/main_test.go:38 +0x2e\ntesting.tRunner(0xc0000e4680, 0x528670)\n        /usr/local/go/src/testing/testing.go:1439 +0x102\ncreated by testing.(*T).Run\n        /usr/local/go/src/testing/testing.go:1486 +0x35f"
+  },
+  "expected": {
+    "platform": "go",
+    "group": "generic-append-all",
+    "signature": {
+      "ExceptionType": "runtime.TypeAssertionError",
+      "Method": "types-from-different-scope.appendAllBad"
+    }
+  }
+}

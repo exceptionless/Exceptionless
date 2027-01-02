@@ -1,0 +1,24 @@
+{
+  "description": "The same TaskGroup failure (Python 3.14) where the client also sends the group's children in inner_errors, each with its own traceback.",
+  "error": {
+    "type": "ExceptionGroup",
+    "message": "unhandled errors in a TaskGroup (1 sub-exception)",
+    "raw_stack_trace": "  + Exception Group Traceback (most recent call last):\n  |   File \"/app/worker.py\", line 8, in show\n  |     fn()\n  |     ~~^^\n  |   File \"/app/worker.py\", line 17, in <lambda>\n  |     \"taskgroup\": lambda: asyncio.run(prices.refresh_all([\"A\", \"BAD\"])),\n  |                          ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  |   File \"/usr/lib/python3.14/asyncio/runners.py\", line 204, in run\n  |     return runner.run(main)\n  |            ~~~~~~~~~~^^^^^^\n  |   File \"/usr/lib/python3.14/asyncio/runners.py\", line 127, in run\n  |     return self._loop.run_until_complete(task)\n  |            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^\n  |   File \"/usr/lib/python3.14/asyncio/base_events.py\", line 719, in run_until_complete\n  |     return future.result()\n  |            ~~~~~~~~~~~~~^^\n  |   File \"/app/jobs/prices.py\", line 12, in refresh_all\n  |     async with asyncio.TaskGroup() as tg:\n  |                ~~~~~~~~~~~~~~~~~^^\n  |   File \"/usr/lib/python3.14/asyncio/taskgroups.py\", line 72, in __aexit__\n  |     return await self._aexit(et, exc)\n  |            ^^^^^^^^^^^^^^^^^^^^^^^^^^\n  |   File \"/usr/lib/python3.14/asyncio/taskgroups.py\", line 174, in _aexit\n  |     raise BaseExceptionGroup(\n  |     ...<2 lines>...\n  |     ) from None\n  | ExceptionGroup: unhandled errors in a TaskGroup (1 sub-exception)\n  +-+---------------- 1 ----------------\n    | Traceback (most recent call last):\n    |   File \"/app/jobs/prices.py\", line 7, in fetch_one\n    |     raise ValueError(f\"unknown symbol {symbol!r}\")\n    | ValueError: unknown symbol 'BAD'\n    +------------------------------------",
+    "platform": "python",
+    "inner_errors": [
+      {
+        "type": "ValueError",
+        "message": "unknown symbol 'BAD'",
+        "raw_stack_trace": "Traceback (most recent call last):\n  File \"/app/jobs/prices.py\", line 7, in fetch_one\n    raise ValueError(f\"unknown symbol {symbol!r}\")\nValueError: unknown symbol 'BAD'"
+      }
+    ]
+  },
+  "expected": {
+    "platform": "python",
+    "group": "taskgroup-fetch-one",
+    "signature": {
+      "ExceptionType": "ValueError",
+      "Method": "jobs/prices.py:fetch_one"
+    }
+  }
+}

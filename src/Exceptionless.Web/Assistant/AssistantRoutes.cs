@@ -7,6 +7,8 @@ internal static class AssistantRoutes
 
     public static string ProjectConfigure(string projectId) => $"/project/{Uri.EscapeDataString(projectId)}/configure";
 
+    public static string ProjectStacking(string projectId) => $"/project/{Uri.EscapeDataString(projectId)}/settings#error-stacking";
+
     public static string ProjectStacks(string projectId) => $"/project/{Uri.EscapeDataString(projectId)}/stacks";
 
     public static string Stack(string stackId) => $"/stack/{Uri.EscapeDataString(stackId)}";

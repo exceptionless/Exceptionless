@@ -1,0 +1,16 @@
+{
+  "description": "Orleans 1.x generated grain reference (OrleansCodeGen...GrainReference in Properties\\orleans.codegen.cs) sits in the app namespace between the runtime and the caller. The caller is the app frame.",
+  "error": {
+    "type": "System.Data.InvalidExpressionException",
+    "message": "Trying to send a message Request S127.0.0.1:22222:208636476-> #51:  on a silo not from within grain and not from within system target (RuntimeContext is not set to SchedulingContext) RuntimeContext.Current=null TaskScheduler.Current=System.Threading.Tasks.ThreadPoolTaskScheduler",
+    "raw_stack_trace": "   at Orleans.Runtime.InsideRuntimeClient.SendRequestMessage(GrainReference target, Message message, TaskCompletionSource`1 context, Action`2 callback, String debugContext, InvokeMethodOptions options, String genericArguments)\n   at Orleans.Runtime.GrainReference.InvokeMethod_Impl(InvokeMethodRequest request, String debugContext, InvokeMethodOptions options)\n   at Orleans.Runtime.GrainReference.InvokeMethodAsync[T](Int32 methodId, Object[] arguments, InvokeMethodOptions options, SiloAddress silo)\n   at Acme.Telemetry.MetricsTracker.OrleansCodeGenClusterMetricsGrainReference.ReportSiloStatistics(MetricsSnapshot snapshot) in C:\\src\\Acme.Telemetry.MetricsTracker\\Acme.Telemetry.MetricsTracker\\Properties\\orleans.codegen.cs:line 71\n   at Acme.Telemetry.MetricsTracker.MetricsTrackerTelemetryConsumer.SampleMetrics(Object state) in C:\\src\\Acme.Telemetry.MetricsTracker\\Acme.Telemetry.MetricsTracker\\MetricsTrackerTelemetryConsumer.cs:line 169"
+  },
+  "expected": {
+    "platform": "dotnet",
+    "group": "orleans-metrics-sample",
+    "signature": {
+      "ExceptionType": "System.Data.InvalidExpressionException",
+      "Method": "Acme.Telemetry.MetricsTracker.MetricsTrackerTelemetryConsumer.SampleMetrics"
+    }
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "description": "The same error from the next build, with another map id and other names.",
+  "error": {
+    "type": "java.lang.IllegalStateException",
+    "message": "Order is missing",
+    "platform": "android",
+    "raw_stack_trace": "java.lang.IllegalStateException: Order is missing\n\tat a.b.c.e(r8-map-id-9a8b7c6d5e4f:30)\n\tat a.b.d.a(r8-map-id-9a8b7c6d5e4f:11)"
+  },
+  "expected": {
+    "platform": "java",
+    "group": "r8-map-id-order"
+  }
+}

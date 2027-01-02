@@ -1,0 +1,17 @@
+{
+  "description": "Yarn PnP rejects an undeclared dependency: the .pnp.cjs loader in the project root is Yarn's runtime, not app code; the error is in drizzle-kit (yarn cache zip).",
+  "error": {
+    "type": "Error",
+    "message": "drizzle-kit tried to access drizzle-orm, but it isn't declared in its dependencies; this makes the require call ambiguous and unsound.\n\nRequired package: drizzle-orm (via \"drizzle-orm/casing\")\nRequired by: drizzle-kit@npm:0.26.2 (via /Users/dev/.yarn/berry/cache/drizzle-kit-npm-0.26.2-c249bdc6e1-10c0.zip/node_modules/drizzle-kit/)\n\nRequire stack:\n- /Users/dev/.yarn/berry/cache/drizzle-kit-npm-0.26.2-c249bdc6e1-10c0.zip/node_modules/drizzle-kit/bin.cjs",
+    "raw_stack_trace": "Error: drizzle-kit tried to access drizzle-orm, but it isn't declared in its dependencies; this makes the require call ambiguous and unsound.\n\nRequired package: drizzle-orm (via \"drizzle-orm/casing\")\nRequired by: drizzle-kit@npm:0.26.2 (via /Users/dev/.yarn/berry/cache/drizzle-kit-npm-0.26.2-c249bdc6e1-10c0.zip/node_modules/drizzle-kit/)\n\nRequire stack:\n- /Users/dev/.yarn/berry/cache/drizzle-kit-npm-0.26.2-c249bdc6e1-10c0.zip/node_modules/drizzle-kit/bin.cjs\n    at require$$0.Module._resolveFilename (/Users/dev/theproject/.pnp.cjs:13083:13)\n    at Module._load (node:internal/modules/cjs/loader:1074:27)\n    at require$$0.Module._load (/Users/dev/theproject/.pnp.cjs:12974:31)\n    at TracingChannel.traceSync (node:diagnostics_channel:315:14)\n    at wrapModuleLoad (node:internal/modules/cjs/loader:217:24)\n    at Module.require (node:internal/modules/cjs/loader:1339:12)\n    at require (node:internal/modules/helpers:126:16)\n    at src/utils.ts (/Users/dev/.yarn/berry/cache/drizzle-kit-npm-0.26.2-c249bdc6e1-10c0.zip/node_modules/drizzle-kit/bin.cjs:6775:21)\n    at __init (/Users/dev/.yarn/berry/cache/drizzle-kit-npm-0.26.2-c249bdc6e1-10c0.zip/node_modules/drizzle-kit/bin.cjs:10:56)\n    at Object.<anonymous> (/Users/dev/.yarn/berry/cache/drizzle-kit-npm-0.26.2-c249bdc6e1-10c0.zip/node_modules/drizzle-kit/bin.cjs:85751:1)"
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "pnp-drizzle-orm",
+    "signature": {
+      "ExceptionType": "Error",
+      "Method": "node_modules/drizzle-kit/bin.cjs:src/utils.ts",
+      "Message": "drizzle-kit tried to access drizzle-orm, but it isn't declared in its dependencies; this makes the require call ambiguous and unsound."
+    }
+  }
+}

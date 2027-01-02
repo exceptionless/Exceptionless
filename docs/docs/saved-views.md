@@ -40,7 +40,9 @@ Every organization starts with these views. They cover the last 7 days, and all 
 | Page         | View                     | Shows                                                           |
 | ------------ | ------------------------ | --------------------------------------------------------------- |
 | **Stacks**   | **All**                  | Every open or regressed stack                                   |
+| **Stacks**   | **New Errors This Week** | Error stacks that first happened in the last 7 days             |
 | **Stacks**   | **Most Frequent Errors** | Error stacks, most events first                                 |
+| **Stacks**   | **Most Frequent Logs**   | Log stacks, most events first                                   |
 | **Stacks**   | **Most Frequent 404s**   | 404 stacks, most events first                                   |
 | **Stacks**   | **Most Used Features**   | [Feature usage](/docs/feature-usage/) stacks, most events first |
 | **Events**   | **All**                  | Every event, newest first                                       |

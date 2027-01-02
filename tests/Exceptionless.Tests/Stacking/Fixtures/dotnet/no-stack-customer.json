@@ -1,0 +1,11 @@
+{
+  "description": "A different message is a different problem.",
+  "platform": "dotnet",
+  "error": {
+    "type": "Acme.Orders.OrderNotFoundException",
+    "message": "Customer 12345 has no open orders."
+  },
+  "expected": {
+    "group": "customer-no-orders"
+  }
+}

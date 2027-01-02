@@ -1,0 +1,16 @@
+{
+  "description": "Quarkus: a request-scoped bean's generated client proxy (RequestInfo_ClientProxy) throws because no request is active. The proxy is generated; the app's observer that used it is the frame.",
+  "error": {
+    "type": "jakarta.enterprise.context.ContextNotActiveException",
+    "message": "RequestScoped context was not active when trying to obtain a bean instance for a client proxy of CLASS bean [class=com.acme.otel.RequestInfo, id=3b1a8c0e2f9d4e7a6c5b1d0f8e2a4c6b9d7f1e3a]",
+    "raw_stack_trace": "jakarta.enterprise.context.ContextNotActiveException: RequestScoped context was not active when trying to obtain a bean instance for a client proxy of CLASS bean [class=com.acme.otel.RequestInfo, id=3b1a8c0e2f9d4e7a6c5b1d0f8e2a4c6b9d7f1e3a]\n\tat io.quarkus.arc.impl.ClientProxies.notActive(ClientProxies.java:76)\n\tat io.quarkus.arc.impl.ClientProxies.getSingleContextDelegate(ClientProxies.java:30)\n\tat com.acme.otel.RequestInfo_ClientProxy.arc$delegate(Unknown Source)\n\tat com.acme.otel.RequestInfo_ClientProxy.getTenant(Unknown Source)\n\tat com.acme.otel.AuditListener.onEvent(AuditListener.java:28)\n\tat com.acme.otel.AuditListener_Observer_onEvent_9c2e4b7a1d3f5e6c8a0b2d4f6e8a1c3b5d7f9e0a.notify(Unknown Source)\n\tat io.quarkus.arc.impl.EventImpl$Notifier.notifyObservers(EventImpl.java:351)\n\tat io.quarkus.arc.impl.EventImpl$Notifier.notify(EventImpl.java:333)\n\tat io.quarkus.arc.impl.EventImpl$1.get(EventImpl.java:111)\n\tat io.smallrye.context.impl.wrappers.SlowContextualSupplier.get(SlowContextualSupplier.java:21)\n\tat java.base/java.util.concurrent.CompletableFuture$AsyncSupply.run(CompletableFuture.java:1768)\n\tat java.base/java.lang.Thread.run(Thread.java:1583)"
+  },
+  "expected": {
+    "platform": "java",
+    "group": "quarkus-audit-ctx",
+    "signature": {
+      "ExceptionType": "jakarta.enterprise.context.ContextNotActiveException",
+      "Method": "com.acme.otel.AuditListener.onEvent"
+    }
+  }
+}

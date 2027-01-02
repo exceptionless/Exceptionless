@@ -1,0 +1,24 @@
+{
+  "description": "Frames inside eval are skipped: the script that called eval is where to look.",
+  "error": {
+    "type": "SyntaxError",
+    "message": "Unexpected token '<'",
+    "raw_stack_trace": "SyntaxError: Unexpected token '<'\n    at eval (eval at loadWidget (https://shop.example.com/js/widgets.js:30:5), <anonymous>:1:1)\n    at loadWidget (https://shop.example.com/js/widgets.js:30:5)"
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "widget-eval",
+    "frames": [
+      {
+        "name": "eval",
+        "file_name": "https://shop.example.com/js/widgets.js",
+        "line_number": 30,
+        "column": 5
+      }
+    ],
+    "signature": {
+      "ExceptionType": "SyntaxError",
+      "Method": "js/widgets.js:loadWidget"
+    }
+  }
+}

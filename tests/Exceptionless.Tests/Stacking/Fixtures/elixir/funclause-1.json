@@ -1,0 +1,17 @@
+{
+  "description": "FunctionClauseError in an Oban job; the top frame prints the actual argument values (struct contents).",
+  "error": {
+    "type": "FunctionClauseError",
+    "message": "no function clause matching in MyApp.Billing.charge/1",
+    "raw_stack_trace": "    (my_app 0.1.0) lib/my_app/billing.ex:30: MyApp.Billing.charge(%MyApp.Billing.Invoice{id: 812, amount: nil, currency: \"USD\"})\n    (my_app 0.1.0) lib/my_app/workers/charge_worker.ex:9: MyApp.Workers.ChargeWorker.perform/1\n    (oban 2.17.1) lib/oban/queue/executor.ex:129: Oban.Queue.Executor.perform/1",
+    "platform": "elixir"
+  },
+  "expected": {
+    "platform": "elixir",
+    "group": "elixir-billing-charge",
+    "signature": {
+      "ExceptionType": "FunctionClauseError",
+      "Method": "MyApp.Billing.charge"
+    }
+  }
+}

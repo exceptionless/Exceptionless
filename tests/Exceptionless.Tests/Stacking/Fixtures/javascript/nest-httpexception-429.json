@@ -1,0 +1,23 @@
+{
+  "description": "Near miss: the same method throws HttpException with 429 when the upstream rate-limits; a different problem.",
+  "error": {
+    "type": "HttpException",
+    "message": "Upstream service failed",
+    "raw_stack_trace": "HttpException: Upstream service failed\n    at OrdersService.syncInventory (/usr/src/app/dist/orders/orders.service.js:124:19)\n    at process.processTicksAndRejections (node:internal/process/task_queues:95:5)\n    at async OrdersController.sync (/usr/src/app/dist/orders/orders.controller.js:52:16)\n    at async /usr/src/app/node_modules/@nestjs/core/router/router-execution-context.js:46:28\n    at async /usr/src/app/node_modules/@nestjs/core/router/router-proxy.js:9:17",
+    "data": {
+      "@ext": {
+        "response": "Upstream service failed",
+        "status": 429
+      }
+    }
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "nest-sync-429",
+    "signature": {
+      "ExceptionType": "HttpException",
+      "Method": "dist/orders/orders.service.js:syncInventory",
+      "HttpStatus": "429"
+    }
+  }
+}

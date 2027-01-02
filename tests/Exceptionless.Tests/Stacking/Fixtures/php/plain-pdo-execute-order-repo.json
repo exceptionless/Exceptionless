@@ -1,0 +1,22 @@
+{
+  "description": "Near miss: the same SQL state and error number from another repository (OrderRepository::insert). A different bug.",
+  "platform": null,
+  "submission_method": null,
+  "message": null,
+  "error": {
+    "type": "PDOException",
+    "message": "SQLSTATE[23000]: Integrity constraint violation: 1062 Duplicate entry 'jane@example.com' for key 'orders.reference'",
+    "platform": "php",
+    "raw_stack_trace": "PDOException: SQLSTATE[23000]: Integrity constraint violation: 1062 Duplicate entry 'jane@example.com' for key 'users.email' in /var/www/app/src/Repository/OrderRepository.php:33\nStack trace:\n#0 /var/www/app/src/Repository/OrderRepository.php(33): PDOStatement->execute(Array)\n#1 /var/www/app/src/Controller/SignupController.php(44): App\\Repository\\OrderRepository->insert(Array)\n#2 /var/www/app/public/index.php(27): App\\Controller\\SignupController->handle(Array)\n#3 {main}"
+  },
+  "expected": {
+    "platform": "php",
+    "group": "plain-order-insert-duplicate",
+    "signature": {
+      "ExceptionType": "PDOException",
+      "Method": "App\\Repository\\OrderRepository::insert",
+      "SqlState": "23000",
+      "ErrorCode": "1062"
+    }
+  }
+}

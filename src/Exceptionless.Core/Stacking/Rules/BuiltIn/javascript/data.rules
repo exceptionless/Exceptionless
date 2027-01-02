@@ -1,0 +1,15 @@
+# Databases
+# ORM error codes (Prisma's P2002, PostgreSQL's SQLSTATE through TypeORM) that tell errors of one type apart, and knex's messages, which start with the failed SQL statement.
+
+# id code-prisma-client-known-request-error
+type:PrismaClientKnownRequestError property:code -> code PrismaCode
+# id code-query-failed-error
+type:QueryFailedError property:code,driverError.code value:????? -> code SqlState
+# knex puts the statement before the driver's message: "insert into `item` (`sku`, ...) values (...) - Duplicate entry ...".
+# The values change with every row; the statement's table stays.
+# id message-insert-table
+message:"insert into `{code}`*","insert into \"{code}\"*" -> message "insert into {code}"
+# id message-update-table
+message:"update `{code}`*","update \"{code}\"*" -> message "update {code}"
+# id message-delete-table
+message:"delete from `{code}`*","delete from \"{code}\"*" -> message "delete from {code}"

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Exceptionless.Core.Serialization;
+using Exceptionless.Core.Stacking;
 using Exceptionless.Web.Assistant;
 using Exceptionless.Web.Mcp;
 using Xunit;
@@ -50,6 +51,34 @@ public sealed class AssistantToolResultSerializerTests
         Assert.Equal(expectedUrl, createdDocument.RootElement.GetProperty("data").GetProperty("webUrl").GetString());
         Assert.Equal(expectedUrl, listedDocument.RootElement.GetProperty("data").GetProperty("items")[0].GetProperty("webUrl").GetString());
         Assert.False(deletedDocument.RootElement.GetProperty("data").TryGetProperty("webUrl", out _));
+    }
+
+    [Fact]
+    public void Serialize_StackingResults_LinkEveryStack()
+    {
+        // Arrange
+        var options = new JsonSerializerOptions(JsonSerializerDefaults.Web).ConfigureExceptionlessApiDefaults();
+        var utcNow = new DateTime(2026, 6, 1, 0, 0, 0, DateTimeKind.Utc);
+        var group = new McpDuplicateStackGroup(
+            new McpRelatedStackResult("stack-a", "Checkout failed", "error", "open", 5, utcNow, utcNow, "/api/v2/stacks/stack-a"),
+            [new McpRelatedStackResult("stack-b", "Checkout failed", "error", "open", 2, utcNow, utcNow, "/api/v2/stacks/stack-b", ["Same message"])]);
+        var preview = new StackingPreview { Merges = [[new StackingPreviewStack("stack-a", "Checkout failed"), new StackingPreviewStack("stack-b", "Checkout failed")]] };
+        var rules = new McpStackingRulesResult("project-id", "Acme", "type:TimeoutException -> group timeouts", "/api/v2/projects/project-id/stacking", Changed: true);
+
+        // Act
+        string groups = AssistantToolResultSerializer.Serialize("find_duplicate_stacks", McpResponse<McpListData<McpDuplicateStackGroup>>.Success(new McpListData<McpDuplicateStackGroup>([group])), options);
+        string tested = AssistantToolResultSerializer.Serialize("test_stacking_rules", McpResponse<StackingPreview>.Success(preview), options);
+        string updated = AssistantToolResultSerializer.Serialize("update_stacking_rules", McpResponse<McpStackingRulesResult>.Success(rules), options);
+
+        // Assert
+        using var groupsDocument = JsonDocument.Parse(groups);
+        using var testedDocument = JsonDocument.Parse(tested);
+        using var updatedDocument = JsonDocument.Parse(updated);
+        var item = groupsDocument.RootElement.GetProperty("data").GetProperty("items")[0];
+        Assert.Equal("/stack/stack-a", item.GetProperty("stack").GetProperty("webUrl").GetString());
+        Assert.Equal("/stack/stack-b", item.GetProperty("duplicates")[0].GetProperty("webUrl").GetString());
+        Assert.Equal("/stack/stack-b", testedDocument.RootElement.GetProperty("data").GetProperty("merges")[0][1].GetProperty("webUrl").GetString());
+        Assert.Equal("/project/project-id/settings#error-stacking", updatedDocument.RootElement.GetProperty("data").GetProperty("webUrl").GetString());
     }
 
     [Fact]

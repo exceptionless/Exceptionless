@@ -1,0 +1,19 @@
+{
+  "description": "The same failure on Ruby 3.3 (backtick labels, no class).",
+  "platform": null,
+  "submission_method": null,
+  "message": null,
+  "error": {
+    "type": "TypeError",
+    "message": "wrong argument type nil (expected PG::TypeMap)",
+    "raw_stack_trace": "/Users/dev/.rbenv/versions/3.3.6/lib/ruby/gems/3.3.0/gems/pg-1.5.9/lib/pg/result.rb:17:in `type_map='\n/Users/dev/.rbenv/versions/3.3.6/lib/ruby/gems/3.3.0/gems/pg-1.5.9/lib/pg/result.rb:17:in `map_types!'\n/Users/dev/.rbenv/versions/3.3.6/lib/ruby/gems/3.3.0/gems/activerecord-8.0.1/lib/active_record/connection_adapters/postgresql/database_statements.rb:16:in `query'\n/Users/dev/.rbenv/versions/3.3.6/lib/ruby/gems/3.3.0/gems/activerecord-8.0.1/lib/active_record/connection_adapters/abstract/database_statements.rb:110:in `query_values'\n/Users/dev/.rbenv/versions/3.3.6/lib/ruby/gems/3.3.0/gems/activerecord-8.0.1/lib/active_record/connection_adapters/abstract/schema_statements.rb:35:in `data_sources'\n/Users/dev/.rbenv/versions/3.3.6/lib/ruby/gems/3.3.0/gems/activerecord-8.0.1/lib/active_record/connection_adapters/schema_cache.rb:430:in `block in tables_to_cache'\n/Users/dev/.rbenv/versions/3.3.6/lib/ruby/gems/3.3.0/gems/activerecord-8.0.1/lib/active_record/connection_adapters/abstract/connection_pool.rb:418:in `with_connection'\n/Users/dev/.rbenv/versions/3.3.6/lib/ruby/gems/3.3.0/gems/activerecord-8.0.1/lib/active_record/connection_adapters/schema_cache.rb:429:in `tables_to_cache'\n/Users/dev/.rbenv/versions/3.3.6/lib/ruby/gems/3.3.0/gems/activerecord-8.0.1/lib/active_record/connection_adapters/schema_cache.rb:313:in `data_source_exists?'\n/Users/dev/.rbenv/versions/3.3.6/lib/ruby/gems/3.3.0/gems/activerecord-8.0.1/lib/active_record/connection_adapters/schema_cache.rb:38:in `data_source_exists?'\n/Users/dev/.rbenv/versions/3.3.6/lib/ruby/gems/3.3.0/gems/activerecord-8.0.1/lib/active_record/connection_adapters/schema_cache.rb:182:in `data_source_exists?'\n/Users/dev/.rbenv/versions/3.3.6/lib/ruby/gems/3.3.0/gems/activerecord-8.0.1/lib/active_record/model_schema.rb:417:in `table_exists?'\n/Users/dev/.rbenv/versions/3.3.6/lib/ruby/gems/3.3.0/gems/activerecord-8.0.1/lib/active_record/attribute_methods/primary_key.rb:108:in `get_primary_key'\n/Users/dev/.rbenv/versions/3.3.6/lib/ruby/gems/3.3.0/gems/activerecord-8.0.1/lib/active_record/attribute_methods/primary_key.rb:97:in `reset_primary_key'\n/Users/dev/.rbenv/versions/3.3.6/lib/ruby/gems/3.3.0/gems/activerecord-8.0.1/lib/active_record/attribute_methods/primary_key.rb:81:in `primary_key'\n/Users/dev/.rbenv/versions/3.3.6/lib/ruby/gems/3.3.0/gems/activerecord-8.0.1/lib/active_record/persistence.rb:225:in `query_constraints_list'\n/Users/dev/.rbenv/versions/3.3.6/lib/ruby/gems/3.3.0/gems/activerecord-8.0.1/lib/active_record/relation/finder_methods.rb:641:in `ordered_relation'\n/Users/dev/.rbenv/versions/3.3.6/lib/ruby/gems/3.3.0/gems/activerecord-8.0.1/lib/active_record/relation/finder_methods.rb:205:in `last'\n/Users/dev/.rbenv/versions/3.3.6/lib/ruby/gems/3.3.0/gems/activerecord-8.0.1/lib/active_record/querying.rb:24:in `last'\n/Users/dev/src/test.rb:61:in `block (2 levels) in test_association_stuff'"
+  },
+  "expected": {
+    "platform": "ruby",
+    "group": "pg-typemap-test",
+    "signature": {
+      "ExceptionType": "TypeError",
+      "Method": "src/test.rb:test_association_stuff"
+    }
+  }
+}

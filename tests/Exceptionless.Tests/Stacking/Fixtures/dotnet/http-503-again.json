@@ -1,0 +1,18 @@
+{
+  "description": "The same outage later.",
+  "error": {
+    "type": "System.Net.Http.HttpRequestException",
+    "message": "Response status code does not indicate success: 503.",
+    "data": {
+      "@ext": {
+        "StatusCode": 503,
+        "HttpRequestError": "Unknown"
+      }
+    },
+    "raw_stack_trace": "   at System.Net.Http.HttpResponseMessage.EnsureSuccessStatusCode()\n   at Acme.Shipping.CarrierClient.GetRatesAsync(Shipment shipment) in /src/Acme.Shipping/CarrierClient.cs:line 44"
+  },
+  "expected": {
+    "platform": "dotnet",
+    "group": "carrier-503"
+  }
+}

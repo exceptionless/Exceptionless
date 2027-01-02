@@ -1,0 +1,30 @@
+{
+  "description": "Near miss: a UNIQUE violation (extended code 2067) at the same save. Same primary code 19 as NOT NULL, so only the extended code tells them apart.",
+  "error": {
+    "type": "Microsoft.EntityFrameworkCore.DbUpdateException",
+    "message": "An error occurred while updating the entries. See the inner exception for details.",
+    "raw_stack_trace": "   at Microsoft.EntityFrameworkCore.Update.ReaderModificationCommandBatch.Execute(IRelationalConnection connection)\n   at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.Execute(IEnumerable`1 commandBatches, IRelationalConnection connection)\n   at Microsoft.EntityFrameworkCore.Storage.RelationalDatabase.SaveChanges(IReadOnlyList`1 entries)\n   at Microsoft.EntityFrameworkCore.ChangeTracking.Internal.StateManager.SaveChanges(IReadOnlyList`1 entriesToSave)\n   at Microsoft.EntityFrameworkCore.ChangeTracking.Internal.StateManager.SaveChanges(Boolean acceptAllChangesOnSuccess)\n   at Microsoft.EntityFrameworkCore.DbContext.SaveChanges(Boolean acceptAllChangesOnSuccess)\n   at Microsoft.EntityFrameworkCore.DbContext.SaveChanges()\n   at ListenerTest.Program.Main() in C:\\Stuff\\ListenerTest\\ListenerTest\\Program.cs:line 48",
+    "inner": {
+      "type": "Microsoft.Data.Sqlite.SqliteException",
+      "message": "SQLite Error 19: 'UNIQUE constraint failed: Category.Name'.",
+      "raw_stack_trace": "   at Microsoft.Data.Sqlite.Interop.MarshalEx.ThrowExceptionForRC(Int32 rc, Sqlite3Handle db)\n   at Microsoft.Data.Sqlite.SqliteCommand.ExecuteReader(CommandBehavior behavior)\n   at Microsoft.Data.Sqlite.SqliteCommand.ExecuteDbDataReader(CommandBehavior behavior)\n   at System.Data.Common.DbCommand.ExecuteReader()\n   at Microsoft.EntityFrameworkCore.Storage.Internal.RelationalCommand.Execute(IRelationalConnection connection, String executeMethod, IReadOnlyDictionary`2 parameterValues, Boolean openConnection, Boolean closeConnection)\n   at Microsoft.EntityFrameworkCore.Storage.Internal.RelationalCommand.ExecuteReader(IRelationalConnection connection, IReadOnlyDictionary`2 parameterValues, Boolean manageConnection)\n   at Microsoft.EntityFrameworkCore.Update.ReaderModificationCommandBatch.Execute(IRelationalConnection connection)",
+      "data": {
+        "@ext": {
+          "SqliteErrorCode": 19,
+          "SqliteExtendedErrorCode": 2067,
+          "ErrorCode": 19
+        }
+      }
+    }
+  },
+  "expected": {
+    "platform": "dotnet",
+    "group": "sqlite-save-unique",
+    "signature": {
+      "ExceptionType": "Microsoft.Data.Sqlite.SqliteException",
+      "Method": "ListenerTest.Program.Main",
+      "SqliteExtendedErrorCode": "2067",
+      "ErrorCode": "19"
+    }
+  }
+}

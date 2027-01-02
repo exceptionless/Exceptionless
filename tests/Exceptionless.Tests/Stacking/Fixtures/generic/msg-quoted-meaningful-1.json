@@ -1,0 +1,15 @@
+{
+  "description": "a quoted value that IS the problem (missing config key) must keep stacks apart",
+  "error": {
+    "type": "ApplicationError",
+    "message": "Configuration key 'Database:Host' is missing"
+  },
+  "expected": {
+    "platform": "generic",
+    "group": "msg-config-missing-dbhost",
+    "signature": {
+      "ExceptionType": "ApplicationError",
+      "Message": "Configuration key 'Database:Host' is missing"
+    }
+  }
+}

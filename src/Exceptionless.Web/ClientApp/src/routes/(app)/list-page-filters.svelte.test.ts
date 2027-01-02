@@ -69,6 +69,10 @@ async function answer(input: Request | string | URL): Promise<Response> {
         return Response.json([{ data: { Message: 'event-1' }, date: '2026-01-01T00:00:00Z', id: '1', template_key: 'event-simple-summary' }]);
     }
 
+    if (pathname.endsWith('/duplicate-stacks')) {
+        return Response.json([]);
+    }
+
     return Response.json(pathname.endsWith('/organizations/organization-1') ? { has_premium_features: true, id: 'organization-1' } : {});
 }
 

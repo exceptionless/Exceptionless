@@ -440,8 +440,37 @@
         ],
         type: 'System.NullReferenceException'
     };
+
+    const aggregateError: ErrorInfo = {
+        inner_errors: [
+            {
+                message: 'Disk is full',
+                stack_trace: [
+                    {
+                        declaring_namespace: 'Acme',
+                        declaring_type: 'Store',
+                        name: 'Save'
+                    }
+                ],
+                type: 'System.IO.IOException'
+            },
+            {
+                message: 'Timed out',
+                raw_stack_trace: 'at Acme.Client.Send()\nat Acme.Client.Retry()',
+                type: 'System.TimeoutException'
+            }
+        ],
+        message: 'One or more errors occurred.',
+        type: 'System.AggregateException'
+    };
 </script>
 
+<Story
+    name="Aggregate Errors"
+    args={{
+        error: aggregateError
+    }}
+/>
 <Story
     name="Default"
     args={{

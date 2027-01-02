@@ -40,6 +40,10 @@ describe('event overview in the event sheet', () => {
         accessToken.current = 'test-token';
         client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
         mocks.getJSON.mockImplementation(async (path: string) => {
+            if (path.endsWith('/grouping')) {
+                return { data: { duplicates: [], explanation: 'Errors.', merged_stacks: [] } };
+            }
+
             const index = stackEvents.findIndex(({ id }) => path === `events/${id}`);
             const event = stackEvents[index];
             if (!event) {

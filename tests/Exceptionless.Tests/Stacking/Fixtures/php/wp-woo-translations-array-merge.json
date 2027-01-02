@@ -1,0 +1,20 @@
+{
+  "description": "WordPress debug.log 'PHP Fatal error:  Uncaught TypeError' from array_merge() inside WooCommerce, with 'thrown in ... on line N'. Frame #0 is PHP's own array_merge(); the plugin method that called it is the code to blame.",
+  "platform": null,
+  "submission_method": null,
+  "message": null,
+  "error": {
+    "type": "TypeError",
+    "message": "array_merge(): Argument #1 must be of type array, null given",
+    "platform": "php",
+    "raw_stack_trace": "Uncaught TypeError: array_merge(): Argument #1 must be of type array, null given in /var/www/html/wp-content/plugins/woocommerce/src/Internal/Admin/Translations.php:169\nStack trace:\n#0 /var/www/html/wp-content/plugins/woocommerce/src/Internal/Admin/Translations.php(169): array_merge()\n#1 /var/www/html/wp-content/plugins/woocommerce/src/Internal/Admin/Translations.php(222): Automattic\\WooCommerce\\Internal\\Admin\\Translations->combine_user_translation_chunks()\n#2 /var/www/html/wp-content/plugins/woocommerce/src/Internal/Admin/Translations.php(239): Automattic\\WooCommerce\\Internal\\Admin\\Translations->get_translation_chunk_data()\n#3 /var/www/html/wp-content/plugins/woocommerce/src/Internal/Admin/Translations.php(320): Automattic\\WooCommerce\\Internal\\Admin\\Translations->build_and_save_translations()\n#4 /var/www/html/wp-content/plugins/woocommerce/src/Internal/Admin/Translations.php(367): Automattic\\WooCommerce\\Internal\\Admin\\Translations->generate_translation_strings()\n#5 /var/www/html/wp-includes/class-wp-hook.php(353): Automattic\\WooCommerce\\Internal\\Admin\\Translations->load_script_translation_file()\n#6 /var/www/html/wp-includes/plugin.php(206): WP_Hook->apply_filters()\n#7 /var/www/html/wp-includes/l10n.php(1386): apply_filters()\n#8 /var/www/html/wp-includes/l10n.php(1227): load_script_translations()\n#9 /var/www/html/wp-includes/l10n.php(1156): _load_script_textdomain_from_src()\n#10 /var/www/html/wp-includes/class-wp-scripts.php(756): load_script_textdomain()\n#11 /var/www/html/wp-includes/class-wp-scripts.php(355): WP_Scripts->print_translations()\n#12 /var/www/html/wp-includes/class-wp-dependencies.php(150): WP_Scripts->do_item()\n#13 /var/www/html/wp-includes/class-wp-scripts.php(832): WP_Dependencies->do_items()\n#14 /var/www/html/wp-includes/script-loader.php(2208): WP_Scripts->do_footer_items()\n#15 /var/www/html/wp-includes/script-loader.php(2309): print_footer_scripts()\n#16 /var/www/html/wp-includes/class-wp-hook.php(353): _wp_footer_scripts()\n#17 /var/www/html/wp-includes/class-wp-hook.php(377): WP_Hook->apply_filters()\n#18 /var/www/html/wp-includes/plugin.php(523): WP_Hook->do_action()\n#19 /var/www/html/wp-admin/admin-footer.php(95): do_action()\n#20 /var/www/html/wp-admin/admin.php(302): require_once('...')\n#21 {main}\n  thrown in /var/www/html/wp-content/plugins/woocommerce/src/Internal/Admin/Translations.php on line 169"
+  },
+  "expected": {
+    "platform": "php",
+    "group": "woo-translations-merge",
+    "signature": {
+      "ExceptionType": "TypeError",
+      "Method": "Automattic\\WooCommerce\\Internal\\Admin\\Translations::combine_user_translation_chunks"
+    }
+  }
+}

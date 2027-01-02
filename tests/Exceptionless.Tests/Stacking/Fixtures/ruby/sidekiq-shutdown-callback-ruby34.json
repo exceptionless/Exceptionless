@@ -1,0 +1,20 @@
+{
+  "description": "The same shutdown error on Ruby 3.4: message 'for nil' and class-qualified labels.",
+  "platform": null,
+  "submission_method": null,
+  "message": null,
+  "error": {
+    "type": "NoMethodError",
+    "message": "undefined method 'call' for nil",
+    "raw_stack_trace": "/usr/local/bundle/gems/sidekiq-6.5.0/lib/sidekiq/processor.rb:73:in 'rescue in Sidekiq::Processor#run'\n/usr/local/bundle/gems/sidekiq-6.5.0/lib/sidekiq/processor.rb:67:in 'Sidekiq::Processor#run'\n/usr/local/bundle/gems/sidekiq-6.5.0/lib/sidekiq/component.rb:8:in 'Sidekiq::Component#watchdog'\n/usr/local/bundle/gems/sidekiq-6.5.0/lib/sidekiq/component.rb:17:in 'block in Sidekiq::Component#safe_thread'"
+  },
+  "expected": {
+    "platform": "ruby",
+    "group": "sidekiq-shutdown-callback",
+    "signature": {
+      "ExceptionType": "NoMethodError",
+      "Method": "sidekiq/processor.rb:run",
+      "Message": "undefined method 'call' for nil"
+    }
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "description": "Express app deployed into a timestamped releases/ directory (node resolves the 'current' symlink to it).",
+  "error": {
+    "type": "TypeError",
+    "message": "Cannot read properties of undefined (reading 'id')",
+    "raw_stack_trace": "TypeError: Cannot read properties of undefined (reading 'id')\n    at getCart (/var/www/shop/releases/20240311094512/routes/cart.js:31:24)\n    at Layer.handle [as handle_request] (/var/www/shop/releases/20240311094512/node_modules/express/lib/router/layer.js:95:5)\n    at next (/var/www/shop/releases/20240311094512/node_modules/express/lib/router/route.js:149:13)\n    at process.processTicksAndRejections (node:internal/process/task_queues:95:5)"
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "cart-get-id",
+    "signature": {
+      "ExceptionType": "TypeError",
+      "Method": "routes/cart.js:getCart"
+    }
+  }
+}

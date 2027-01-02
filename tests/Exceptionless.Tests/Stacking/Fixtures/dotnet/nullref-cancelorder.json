@@ -1,0 +1,29 @@
+{
+  "description": "A NullReferenceException in a different method is a different problem.",
+  "error": {
+    "type": "System.NullReferenceException",
+    "message": "Object reference not set to an instance of an object.",
+    "raw_stack_trace": "   at Acme.Orders.OrderService.CancelOrder(Int32 orderId) in /src/Acme.Orders/OrderService.cs:line 88\n   at Acme.Web.Controllers.OrdersController.Cancel(Int32 id) in /src/Acme.Web/Controllers/OrdersController.cs:line 52"
+  },
+  "expected": {
+    "platform": "dotnet",
+    "group": "nullref-cancelorder",
+    "signature": {
+      "ExceptionType": "System.NullReferenceException",
+      "Method": "Acme.Orders.OrderService.CancelOrder"
+    },
+    "frames": [
+      {
+        "declaring_namespace": "Acme.Orders",
+        "declaring_type": "OrderService",
+        "name": "CancelOrder",
+        "parameters": [
+          {
+            "type": "Int32",
+            "name": "orderId"
+          }
+        ]
+      }
+    ]
+  }
+}

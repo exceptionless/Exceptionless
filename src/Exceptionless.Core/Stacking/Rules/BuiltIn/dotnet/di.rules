@@ -1,0 +1,8 @@
+# Dependency injection
+# Containers and dynamic proxies, whose generated frames sit between callers and the app's own code.
+
+# id library-proxies
+namespace:Castle.Proxies,Castle.DynamicProxy,Autofac,Ninject,SimpleInjector,Lamar,DryIoc,StructureMap,Scrutor -> library
+# Each missing registration is its own problem, though they all throw from the same container frame.
+# id code-invalid-operation-exception
+type:System.InvalidOperationException message:"Unable to resolve service for type '{code}'*" -> code MissingService

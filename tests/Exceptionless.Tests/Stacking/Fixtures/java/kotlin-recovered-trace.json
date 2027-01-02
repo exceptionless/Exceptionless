@@ -1,0 +1,16 @@
+{
+  "description": "kotlinx.coroutines stack trace recovery (debug mode): the exception is copied at the coroutine boundary with an artificial _COROUTINE._BOUNDARY._ frame, and the original is its cause.",
+  "error": {
+    "type": "com.acme.FileEditException",
+    "message": "When editing line 15: Unexpected token",
+    "raw_stack_trace": "com.acme.FileEditException: When editing line 15: Unexpected token\n\tat com.acme.RecoveryExampleKt.editFile(RecoveryExample.kt:54)\n\tat com.acme.RecoveryExampleKt.access$editFile(RecoveryExample.kt:1)\n\tat com.acme.RecoveryExampleKt$main$2$fileEdit$1.invokeSuspend(RecoveryExample.kt:62)\n\tat _COROUTINE._BOUNDARY._(CoroutineDebugging.kt:42)\n\tat com.acme.RecoveryExampleKt$main$2.invokeSuspend(RecoveryExample.kt:67)\nCaused by: com.acme.FileEditException: When editing line 15: Unexpected token\n\tat com.acme.RecoveryExampleKt.editFile(RecoveryExample.kt:54)\n\tat com.acme.RecoveryExampleKt.access$editFile(RecoveryExample.kt:1)\n\tat com.acme.RecoveryExampleKt$main$2$fileEdit$1.invokeSuspend(RecoveryExample.kt:62)\n\tat kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:34)\n\tat kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:100)\n\tat kotlinx.coroutines.scheduling.CoroutineScheduler.runSafely(CoroutineScheduler.kt:586)\n\tat kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.executeTask(CoroutineScheduler.kt:807)\n\tat kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.runWorker(CoroutineScheduler.kt:717)\n\tat kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.run(CoroutineScheduler.kt:704)"
+  },
+  "expected": {
+    "platform": "java",
+    "group": "kotlin-edit-file",
+    "signature": {
+      "ExceptionType": "com.acme.FileEditException",
+      "Method": "com.acme.RecoveryExampleKt.editFile"
+    }
+  }
+}

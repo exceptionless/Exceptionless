@@ -1,0 +1,15 @@
+{
+  "description": "Same problem: numeric ids glued with an underscore",
+  "error": {
+    "type": "ApplicationError",
+    "message": "Could not acquire lock for job_67890"
+  },
+  "expected": {
+    "platform": "generic",
+    "group": "msg-lock-job",
+    "signature": {
+      "ExceptionType": "ApplicationError",
+      "Message": "Could not acquire lock for job_<n>"
+    }
+  }
+}

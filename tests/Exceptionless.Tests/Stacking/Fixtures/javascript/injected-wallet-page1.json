@@ -1,0 +1,17 @@
+{
+  "description": "A wallet script the browser (Brave on iOS) injects into every page fails; the only frame is `global code` at the page's own URL, which contains the article slug. It's one problem on every page.",
+  "error": {
+    "type": "TypeError",
+    "message": "undefined is not an object (evaluating 'window.ethereum.selectedAddress = undefined')",
+    "raw_stack_trace": "global code@https://music.example.com/homi/2017-criolo-espiral-de-ilusao/:1:16"
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "injected-wallet",
+    "signature": {
+      "ExceptionType": "TypeError",
+      "Method": "(page)",
+      "Message": "Cannot set properties of undefined (setting 'selectedAddress')"
+    }
+  }
+}

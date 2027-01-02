@@ -189,16 +189,16 @@ sign in first. The screen shows:
 
 Select **Approve** to finish, or **Cancel** to deny access.
 
-| Permission        | Scope               | Lets the agent                                                                            |
-| ----------------- | ------------------- | ----------------------------------------------------------------------------------------- |
-| MCP               | `mcp:read`          | Connect to the server, list organizations, find a project by name, and list filter fields |
-| Projects Read     | `projects:read`     | List and read projects and their setup information                                        |
-| Stacks Read       | `stacks:read`       | Search and read stacks                                                                    |
-| Events Read       | `events:read`       | Search, count, and read events                                                            |
-| Stacks Write      | `stacks:write`      | Change stack status, snooze, set critical, and add or remove reference links              |
-| Saved Views Read  | `saved-views:read`  | List saved views visible to your account                                                  |
-| Saved Views Write | `saved-views:write` | Create, update, and permanently delete saved views, including shared views                |
-| Offline Access    | `offline_access`    | Stay connected without asking you again when its access token expires                     |
+| Permission        | Scope               | Lets the agent                                                                                                                 |
+| ----------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| MCP               | `mcp:read`          | Connect to the server, list organizations, find a project by name, and list filter fields                                      |
+| Projects Read     | `projects:read`     | List and read projects and their setup information                                                                             |
+| Stacks Read       | `stacks:read`       | Search and read stacks                                                                                                         |
+| Events Read       | `events:read`       | Search, count, and read events                                                                                                 |
+| Stacks Write      | `stacks:write`      | Change stack status, snooze, set critical, merge and separate stacks, change stacking rules, and add or remove reference links |
+| Saved Views Read  | `saved-views:read`  | List saved views visible to your account                                                                                       |
+| Saved Views Write | `saved-views:write` | Create, update, and permanently delete saved views, including shared views                                                     |
+| Offline Access    | `offline_access`    | Stay connected without asking you again when its access token expires                                                          |
 
 The saved-view scopes apply to the MCP resource, not OAuth access to the REST API.
 
@@ -264,6 +264,10 @@ saved views in results include a `url` with their REST API path. Dates in result
 | `get_client_setup_instructions` | `projects:read` | Returns setup steps for a React Native or Expo app (`platform`: `react-native` or `expo`), including the project's API key.                                                                                                                                                                    |
 | `search_stacks`                 | `stacks:read`   | Searches one project's stacks by status, tag, title, type, and other stack fields. `time` matches each stack's last occurrence. Pass `projectId` when more than one project is available.                                                                                                      |
 | `get_stack`                     | `stacks:read`   | Returns a stack by `stackId`: status, all-time total, first and last occurrence, tags, reference links, and fixed version.                                                                                                                                                                     |
+| `get_stack_grouping`            | `stacks:read`   | Explains why a stack's events are together, and lists the stacks merged into it and the ones that look like the same problem.                                                                                                                                                                  |
+| `find_duplicate_stacks`         | `stacks:read`   | Finds a project's recent stacks that look like one problem, with the reasons.                                                                                                                                                                                                                  |
+| `get_stacking_rules`            | `projects:read` | Returns the [stacking rules](/docs/concepts/stacking/#stacking-rules) a project added. Built-in rules aren't listed.                                                                                                                                                                           |
+| `test_stacking_rules`           | `events:read`   | Shows which stacks of recent errors a rule change would combine or divide, without saving it. Also needs `projects:read`.                                                                                                                                                                      |
 | `get_stack_events`              | `events:read`   | Lists a stack's recent events. Takes `filter`, `sort`, `time`, and paging.                                                                                                                                                                                                                     |
 | `search_events`                 | `events:read`   | Searches a project's events by user, message, path, error type, environment, tag, indexed custom data (`data.*`), and more.                                                                                                                                                                    |
 | `get_event`                     | `events:read`   | Returns an event by `eventId`, with its error and stack trace, request, environment, and custom data. `maxDetailSize` sets the detail size in bytes: 16384 by default, up to 65536.                                                                                                            |
@@ -282,13 +286,16 @@ Project, stack, and event list tools return 10 rows by default and up to 100. Wh
 Stack write tools need **Stacks Write**. They're marked as not read-only, so agents that ask before running such tools
 will ask you first.
 
-| Tool                          | What it does                                                                                                                                         |
-| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `update_stack_status`         | Sets a stack's `status` to `open`, `fixed`, `ignored`, or `discarded`. With `fixed`, `fixedInVersion` (such as `1.0.2`) marks it fixed in a release. |
-| `snooze_stack`                | Snoozes a stack for a `duration` such as `2h`, `3d`, or `1w`, or until `snoozeUntilUtc`.                                                             |
-| `set_stack_critical`          | With `critical` true, marks future occurrences of a stack critical. False stops it.                                                                  |
-| `add_stack_reference_link`    | Adds a `url`, such as an issue, pull request, deployment, or incident, to a stack.                                                                   |
-| `remove_stack_reference_link` | Removes a reference link from a stack.                                                                                                               |
+| Tool                          | What it does                                                                                                                                                   |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `update_stack_status`         | Sets a stack's `status` to `open`, `fixed`, `ignored`, or `discarded`. With `fixed`, `fixedInVersion` (such as `1.0.2`) marks it fixed in a release.           |
+| `snooze_stack`                | Snoozes a stack for a `duration` such as `2h`, `3d`, or `1w`, or until `snoozeUntilUtc`.                                                                       |
+| `set_stack_critical`          | With `critical` true, marks future occurrences of a stack critical. False stops it.                                                                            |
+| `add_stack_reference_link`    | Adds a `url`, such as an issue, pull request, deployment, or incident, to a stack.                                                                             |
+| `merge_stacks`                | Puts stacks of one project and type in one stack, which keeps its status. Future events follow. For logs, `messagePattern` also groups new messages like them. |
+| `separate_stack`              | Undoes a merge: the stack comes back with its events and the status it had.                                                                                    |
+| `update_stacking_rules`       | Adds or removes a project's own stacking rules. The other rules stay as they are.                                                                              |
+| `remove_stack_reference_link` | Removes a reference link from a stack.                                                                                                                         |
 
 ### Saved-view tools {#saved-view-tools}
 
@@ -314,7 +321,8 @@ a new URL and doesn't keep custom columns.
 Saved-view writes are marked as not read-only, and update and delete are also marked destructive. MCP clients use their
 own approval settings; these calls don't use Exie's follow-up chat confirmation. See [Saved views](/docs/saved-views/).
 
-No tool can delete events, stacks, projects, or organizations, or change project or organization settings.
+No tool can delete events, stacks, projects, or organizations, or change project or organization settings
+other than stacking rules.
 
 ## Example prompts
 

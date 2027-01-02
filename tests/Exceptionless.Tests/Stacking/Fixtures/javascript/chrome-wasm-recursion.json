@@ -1,0 +1,16 @@
+{
+  "description": "The same wasm recursion in Chrome: `RangeError: Maximum call stack size exceeded`, V8's wasm frame format, 10 frames by default.",
+  "error": {
+    "type": "RangeError",
+    "message": "Maximum call stack size exceeded",
+    "raw_stack_trace": "RangeError: Maximum call stack size exceeded\n    at index.wasm.readToken(ParseState*, bool) (https://games.example.com/block-puzzle/index.wasm:wasm-function[6412]:0x593bb2)\n    at index.wasm.readToken(ParseState*, bool) (https://games.example.com/block-puzzle/index.wasm:wasm-function[6412]:0x59eb84)\n    at index.wasm.readToken(ParseState*, bool) (https://games.example.com/block-puzzle/index.wasm:wasm-function[6412]:0x59eb84)\n    at index.wasm.readToken(ParseState*, bool) (https://games.example.com/block-puzzle/index.wasm:wasm-function[6412]:0x59eb84)\n    at index.wasm.readToken(ParseState*, bool) (https://games.example.com/block-puzzle/index.wasm:wasm-function[6412]:0x59eb84)\n    at index.wasm.readToken(ParseState*, bool) (https://games.example.com/block-puzzle/index.wasm:wasm-function[6412]:0x59eb84)\n    at index.wasm.readToken(ParseState*, bool) (https://games.example.com/block-puzzle/index.wasm:wasm-function[6412]:0x59eb84)\n    at index.wasm.readToken(ParseState*, bool) (https://games.example.com/block-puzzle/index.wasm:wasm-function[6412]:0x59eb84)\n    at index.wasm.readToken(ParseState*, bool) (https://games.example.com/block-puzzle/index.wasm:wasm-function[6412]:0x59eb84)\n    at index.wasm.readToken(ParseState*, bool) (https://games.example.com/block-puzzle/index.wasm:wasm-function[6412]:0x59eb84)"
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "wasm-readtoken-recursion",
+    "signature": {
+      "ExceptionType": "RangeError",
+      "Method": "block-puzzle/index.wasm:readToken(ParseState*, bool)"
+    }
+  }
+}

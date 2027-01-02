@@ -1,0 +1,17 @@
+{
+  "description": "findOrFail called from InvoiceController: the controller method runs in the app's file even though the framework called it, so each controller gets its own stack.",
+  "error": {
+    "type": "Illuminate\\Database\\Eloquent\\ModelNotFoundException",
+    "message": "No query results for model [App\\Models\\Order] 42",
+    "platform": "php",
+    "raw_stack_trace": "#0 /var/www/vendor/laravel/framework/src/Illuminate/Support/Traits/ForwardsCalls.php(23): Illuminate\\Database\\Eloquent\\Builder->findOrFail(42)\n#1 /var/www/vendor/laravel/framework/src/Illuminate/Database/Eloquent/Model.php(2334): Illuminate\\Database\\Eloquent\\Model->forwardCallTo(Object(Illuminate\\Database\\Eloquent\\Builder), 'findOrFail', Array)\n#2 /var/www/vendor/laravel/framework/src/Illuminate/Database/Eloquent/Model.php(2346): Illuminate\\Database\\Eloquent\\Model->__call('findOrFail', Array)\n#3 /var/www/app/Http/Controllers/InvoiceController.php(18): Illuminate\\Database\\Eloquent\\Model::__callStatic('findOrFail', Array)\n#4 /var/www/vendor/laravel/framework/src/Illuminate/Routing/Controller.php(54): App\\Http\\Controllers\\InvoiceController->show('42')\n#5 /var/www/vendor/laravel/framework/src/Illuminate/Routing/ControllerDispatcher.php(43): Illuminate\\Routing\\Controller->callAction('show', Array)\n#6 {main}"
+  },
+  "expected": {
+    "platform": "php",
+    "group": "invoice-show-not-found",
+    "signature": {
+      "ExceptionType": "Illuminate\\Database\\Eloquent\\ModelNotFoundException",
+      "Method": "App\\Http\\Controllers\\InvoiceController::show"
+    }
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "description": "The same timeout, another process: another ServiceRecord hash.",
+  "error": {
+    "type": "android.app.RemoteServiceException",
+    "message": "Context.startForegroundService() did not then call Service.startForeground(): ServiceRecord{2f4a6d1 u0 com.acme.tracker/.sync.LocationService}",
+    "raw_stack_trace": "android.app.RemoteServiceException: Context.startForegroundService() did not then call Service.startForeground(): ServiceRecord{2f4a6d1 u0 com.acme.tracker/.sync.LocationService}\n\tat android.app.ActivityThread$H.handleMessage(ActivityThread.java:1768)\n\tat android.os.Handler.dispatchMessage(Handler.java:106)\n\tat android.os.Looper.loop(Looper.java:164)\n\tat android.app.ActivityThread.main(ActivityThread.java:6494)\n\tat java.lang.reflect.Method.invoke(Native Method)\n\tat com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:438)\n\tat com.android.internal.os.ZygoteInit.main(ZygoteInit.java:807)"
+  },
+  "expected": {
+    "platform": "java",
+    "group": "fgs-old-location",
+    "signature": {
+      "ExceptionType": "android.app.RemoteServiceException",
+      "Method": "android.app.ActivityThread.H.handleMessage",
+      "Message": "Context.startForegroundService() did not then call Service.startForeground(): ServiceRecord{<hex> u0 com.acme.tracker/.sync.LocationService}"
+    }
+  }
+}

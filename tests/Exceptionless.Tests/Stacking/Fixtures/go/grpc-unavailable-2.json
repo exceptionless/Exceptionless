@@ -1,0 +1,20 @@
+{
+  "description": "The same Unavailable failure against another pod IP.",
+  "platform": "go",
+  "submission_method": null,
+  "message": null,
+  "error": {
+    "type": "*status.Error",
+    "message": "rpc error: code = Unavailable desc = connection error: desc = \"transport: Error while dialing: dial tcp 10.0.9.4:50051: i/o timeout\"",
+    "raw_stack_trace": "github.com/acme/shop/internal/inventory.(*Client).Reserve\n\t/src/internal/inventory/client.go:58\ngithub.com/acme/shop/internal/orders.(*Service).Place\n\t/src/internal/orders/service.go:77\ngithub.com/acme/shop/internal/web.(*Server).placeOrder\n\t/src/internal/web/orders.go:30\nnet/http.HandlerFunc.ServeHTTP\n\t/usr/local/go/src/net/http/server.go:2166\nruntime.goexit\n\t/usr/local/go/src/runtime/asm_amd64.s:1695\n"
+  },
+  "expected": {
+    "platform": "go",
+    "group": "grpc-reserve-unavailable",
+    "signature": {
+      "ExceptionType": "status.Error",
+      "Method": "github.com/acme/shop/internal/inventory.Client.Reserve",
+      "StatusCode": "Unavailable"
+    }
+  }
+}

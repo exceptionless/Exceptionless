@@ -35,8 +35,8 @@ To send logs, see the sending events page for [.NET](/docs/clients/dotnet/sendin
 
 ![The Logs events view](/assets/img/docs/setting-log-levels-logs-view-light.webp)
 
-Logs from the same source group into one stack, so you can mark a noisy source ignored, or snooze it, like any other
-stack. See [Stacks](/docs/managing-stacks/).
+Messages from the same source with the same level and wording group into one stack, so you can ignore a noisy message, or
+snooze it, like any other stack. See [Stacks](/docs/managing-stacks/).
 
 ## Log levels
 

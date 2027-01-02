@@ -13,6 +13,7 @@ using Exceptionless.Tests.Utility;
 using Exceptionless.Web.Api.Infrastructure;
 using Exceptionless.Web.Assistant;
 using Exceptionless.Web.Mcp;
+using Foundatio.Mediator;
 using Foundatio.Repositories;
 using Foundatio.Serializer;
 using ModelContextProtocol.Server;
@@ -20,7 +21,7 @@ using Xunit;
 
 namespace Exceptionless.Tests.Mcp;
 
-public sealed class ExceptionlessMcpToolsTests : IntegrationTestsBase
+public sealed partial class ExceptionlessMcpToolsTests : IntegrationTestsBase
 {
     private readonly IEventRepository _eventRepository;
     private readonly IOrganizationRepository _organizationRepository;
@@ -1214,58 +1215,6 @@ public sealed class ExceptionlessMcpToolsTests : IntegrationTestsBase
         Assert.NotNull(stack.DateFixed);
     }
 
-    [Theory]
-    [InlineData(TestConstants.StackId2, true)]
-    [InlineData(null, false)]
-    public async Task UpdateStackStatusAsync_WithTheCurrentStatus_ClearsOnlyThePreviousStackId(string? previousStackId, bool expectedChanged)
-    {
-        // Arrange
-        var (stacks, _) = await CreateDataAsync(d => d.Event().TestProject().Message("MCP same status"));
-        var stack = stacks[0];
-        stack.Status = StackStatus.Fixed;
-        stack.DateFixed = new DateTime(2026, 6, 24, 12, 0, 0, DateTimeKind.Utc);
-        stack.PreviousStackId = previousStackId;
-        await _stackRepository.SaveAsync(stack, o => o.ImmediateConsistency());
-        var tools = await CreateToolsAsync(AuthorizationRoles.McpRead, AuthorizationRoles.StacksWrite);
-
-        // Act
-        var result = await tools.UpdateStackStatusAsync(stack.Id, "fixed", TestConstants.ProjectId);
-
-        // Assert
-        Assert.True(result.Ok);
-        Assert.Equal(expectedChanged, Data(result).Changed);
-        var saved = await _stackRepository.GetByIdAsync(stack.Id, o => o.Cache(false));
-        Assert.NotNull(saved);
-        Assert.Equal(StackStatus.Fixed, saved.Status);
-        Assert.Equal(new DateTime(2026, 6, 24, 12, 0, 0, DateTimeKind.Utc), saved.DateFixed);
-        Assert.Null(saved.PreviousStackId);
-    }
-
-    [Fact]
-    public async Task SnoozeStackAsync_WithTheCurrentSnooze_ClearsOnlyThePreviousStackId()
-    {
-        // Arrange
-        var snoozeUntilUtc = new DateTime(2100, 1, 1, 0, 0, 0, DateTimeKind.Utc);
-        var (stacks, _) = await CreateDataAsync(d => d.Event().TestProject().Message("MCP same snooze"));
-        var stack = stacks[0];
-        stack.Status = StackStatus.Snoozed;
-        stack.SnoozeUntilUtc = snoozeUntilUtc;
-        stack.PreviousStackId = TestConstants.StackId2;
-        await _stackRepository.SaveAsync(stack, o => o.ImmediateConsistency());
-        var tools = await CreateToolsAsync(AuthorizationRoles.McpRead, AuthorizationRoles.StacksWrite);
-
-        // Act
-        var result = await tools.SnoozeStackAsync(stack.Id, TestConstants.ProjectId, snoozeUntilUtc: "2100-01-01T00:00:00Z");
-
-        // Assert
-        Assert.True(result.Ok);
-        var saved = await _stackRepository.GetByIdAsync(stack.Id, o => o.Cache(false));
-        Assert.NotNull(saved);
-        Assert.Equal(StackStatus.Snoozed, saved.Status);
-        Assert.Equal(snoozeUntilUtc, saved.SnoozeUntilUtc);
-        Assert.Null(saved.PreviousStackId);
-    }
-
     [Fact]
     public async Task UpdateStackStatusAsync_UnchangedFixedStatus_DoesNotSaveAgain()
     {
@@ -1903,6 +1852,7 @@ public sealed class ExceptionlessMcpToolsTests : IntegrationTestsBase
             _organizationRepository,
             _projectRepository,
             assistantToolContext);
+        var mediator = GetService<IMediator>();
 
         return Task.FromResult(new ExceptionlessMcpTools(
             accessor,
@@ -1918,7 +1868,7 @@ public sealed class ExceptionlessMcpToolsTests : IntegrationTestsBase
             GetService<ITextSerializer>(),
             GetService<ILogger<ExceptionlessMcpTools>>(),
             TimeProvider,
-            null!,
+            mediator,
             assistantToolContext));
     }
 

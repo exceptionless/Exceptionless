@@ -9,6 +9,11 @@ public class Error : InnerError
     /// </summary>
     public ModuleCollection Modules { get; set; } = new();
 
+    /// <summary>
+    /// The platform that produced the error, such as dotnet or javascript. Optional: the server detects it from the stack trace.
+    /// </summary>
+    public string? Platform { get; set; }
+
     public static class KnownDataKeys
     {
         public const string ExtraProperties = "@ext";
@@ -18,7 +23,7 @@ public class Error : InnerError
 
     protected bool Equals(Error other)
     {
-        return base.Equals(other) && Modules.CollectionEquals(other.Modules);
+        return base.Equals(other) && Modules.CollectionEquals(other.Modules) && String.Equals(Platform, other.Platform);
     }
 
     public override bool Equals(object? obj)
@@ -36,7 +41,7 @@ public class Error : InnerError
     {
         unchecked
         {
-            return (base.GetHashCode() * 397) ^ (Modules?.GetCollectionHashCode() ?? 0);
+            return (((base.GetHashCode() * 397) ^ (Modules?.GetCollectionHashCode() ?? 0)) * 397) ^ (Platform?.GetHashCode() ?? 0);
         }
     }
 }

@@ -1,0 +1,15 @@
+{
+  "description": "The same error in another component is a different stack.",
+  "error": {
+    "type": "Error",
+    "message": "Rendered more hooks than during the previous render.",
+    "data": {
+      "@component_stack": "\n    in OrderHistory (at OrderHistory.js:20)\n    in div (at App.js:8)"
+    },
+    "raw_stack_trace": "Error: Rendered more hooks than during the previous render.\n    at renderWithHooks (https://shop.example.com/node_modules/react-dom/cjs/react-dom.development.js:16305:23)"
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "react-order-history-hooks"
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "description": "Same bug after upgrading to Node 18, which adds 'new NodeError (node:internal/errors)' and prints 'node:_http_outgoing'.",
+  "error": {
+    "type": "Error",
+    "message": "Cannot set headers after they are sent to the client",
+    "raw_stack_trace": "Error [ERR_HTTP_HEADERS_SENT]: Cannot set headers after they are sent to the client\n    at new NodeError (node:internal/errors:399:5)\n    at ServerResponse.setHeader (node:_http_outgoing:645:11)\n    at ServerResponse.header (/home/dev/mailmonster/api/v1/node_modules/express/lib/response.js:767:10)\n    at ServerResponse.send (/home/dev/mailmonster/api/v1/node_modules/express/lib/response.js:170:12)\n    at done (/home/dev/mailmonster/api/v1/node_modules/express/lib/response.js:1004:10)\n    at tryHandleCache (/home/dev/mailmonster/api/v1/node_modules/ejs/lib/ejs.js:257:5)\n    at View.exports.renderFile [as engine] (/home/dev/mailmonster/api/v1/node_modules/ejs/lib/ejs.js:482:10)\n    at View.render (/home/dev/mailmonster/api/v1/node_modules/express/lib/view.js:135:8)\n    at tryRender (/home/dev/mailmonster/api/v1/node_modules/express/lib/application.js:640:10)\n    at Function.render (/home/dev/mailmonster/api/v1/node_modules/express/lib/application.js:592:3)\n    at ServerResponse.render (/home/dev/mailmonster/api/v1/node_modules/express/lib/response.js:1008:7)\n    at /home/dev/mailmonster/api/v1/node_modules/express-ejs-layouts/lib/express-layouts.js:113:20",
+    "data": {
+      "@ext": {
+        "code": "ERR_HTTP_HEADERS_SENT"
+      }
+    }
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "headers-sent-ejs",
+    "signature": {
+      "ExceptionType": "Error",
+      "Method": "node_modules/express/lib/response.js:header",
+      "Code": "ERR_HTTP_HEADERS_SENT",
+      "Message": "Cannot set headers after they are sent to the client"
+    }
+  }
+}

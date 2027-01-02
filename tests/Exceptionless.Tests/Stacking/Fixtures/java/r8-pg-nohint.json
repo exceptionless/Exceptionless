@@ -1,0 +1,12 @@
+{
+  "description": "Older R8 builds write \"PG\" instead of a source file; detected without a platform hint.",
+  "error": {
+    "type": "java.lang.IllegalStateException",
+    "message": "Order is missing",
+    "raw_stack_trace": "java.lang.IllegalStateException: Order is missing\n\tat a.b.c.d(PG:30)\n\tat a.b.d.a(PG:11)"
+  },
+  "expected": {
+    "platform": "java",
+    "group": "r8-map-id-order"
+  }
+}

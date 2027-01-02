@@ -9,6 +9,7 @@ using Exceptionless.Core.Queues.Models;
 using Exceptionless.Core.Repositories;
 using Exceptionless.Core.Services;
 using Exceptionless.Core.Utility;
+using Exceptionless.DateTimeExtensions;
 using Exceptionless.Tests.Utility;
 using Foundatio.Queues;
 using Foundatio.Repositories;
@@ -735,6 +736,7 @@ public sealed class EnvironmentManagementPipelineTests : IntegrationTestsBase
         var context = new EventContext(ev, await GetOrganizationAsync(), project);
         foreach (var item in dev.Stack.SignatureInfo)
             context.StackSignatureData[item.Key] = item.Value;
+        context.SignatureHash = dev.Stack.SignatureHash;
 
         // Act
         await action.ProcessBatchAsync([context]);

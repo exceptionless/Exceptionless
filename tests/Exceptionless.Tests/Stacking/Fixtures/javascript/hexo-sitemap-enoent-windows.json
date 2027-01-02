@@ -1,0 +1,26 @@
+{
+  "description": "A plugin reads a template relative to cwd; only library and Node frames.",
+  "error": {
+    "type": "Error",
+    "message": "ENOENT: no such file or directory, open './sitemap_template.xml'",
+    "raw_stack_trace": "Error: ENOENT: no such file or directory, open './sitemap_template.xml'\n      at Object.openSync (fs.js:498:3)\n      at readFileSync (fs.js:394:35)\n      at module.exports (C:\\Users\\dev\\myblog\\node_modules\\hexo-generator-sitemap\\lib\\template.js:27:34)\n      at Hexo.module.exports (C:\\Users\\dev\\myblog\\node_modules\\hexo-generator-sitemap\\lib\\generator.js:36:16)\n      at Hexo.tryCatcher (C:\\Users\\dev\\myblog\\node_modules\\bluebird\\js\\release\\util.js:16:23)\n      at Hexo.<anonymous> (C:\\Users\\dev\\myblog\\node_modules\\bluebird\\js\\release\\method.js:15:34)\n      at C:\\Users\\dev\\myblog\\node_modules\\hexo\\lib\\hexo\\index.js:405:22\n      at processImmediate (internal/timers.js:464:21)",
+    "data": {
+      "@ext": {
+        "errno": -4058,
+        "syscall": "open",
+        "code": "ENOENT",
+        "path": "./sitemap_template.xml"
+      }
+    }
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "hexo-sitemap-enoent",
+    "signature": {
+      "ExceptionType": "Error",
+      "Method": "node_modules/hexo-generator-sitemap/lib/template.js:exports",
+      "Code": "ENOENT",
+      "Message": "ENOENT: no such file or directory, open './sitemap_template.xml'"
+    }
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "description": "The same route-reuse bug thrown synchronously (not through a promise), so Angular's ErrorHandler gets the TypeError itself. It is the same problem as the zone-wrapped one.",
+  "error": {
+    "type": "TypeError",
+    "message": "Cannot read property 'routeConfig' of undefined",
+    "raw_stack_trace": "TypeError: Cannot read property 'routeConfig' of undefined\n    at Qd.shouldReuseRoute (https://app.example.com/main.1414f458336b0098f411.js:1)\n    at https://app.example.com/main.1414f458336b0098f411.js:1\n    at Array.map (<anonymous>)\n    at e (https://app.example.com/main.1414f458336b0098f411.js:1)"
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "angular-routeconfig",
+    "signature": {
+      "ExceptionType": "TypeError",
+      "Method": "main.js:shouldReuseRoute"
+    }
+  }
+}

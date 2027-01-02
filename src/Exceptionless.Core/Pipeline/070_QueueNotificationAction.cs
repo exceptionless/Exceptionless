@@ -104,12 +104,13 @@ public class QueueNotificationAction : EventPipelineActionBase
     /// <summary>
     /// A stack is new for notifications on its first occurrence in a notifying environment. That is the occurrence that created it,
     /// or the first one after it was created in an environment that does not notify. Stacks created before environments were managed
-    /// are never pending, so they are never reported as new again.
+    /// are never pending, so they are never reported as new again. A stack that starts because its event's signature
+    /// changed isn't new to anyone, unless the event's old stack was never reported.
     /// </summary>
     private async Task<bool> IsNewForNotificationAsync(EventContext ctx)
     {
         if (ctx.IsNew)
-            return true;
+            return ctx.PreviousStack is null or { IsNewNotificationPending: true };
 
         return await ClaimPendingAsync(ctx, PendingStackNotification.New);
     }

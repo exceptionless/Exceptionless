@@ -13,7 +13,11 @@ internal static class AssistantToolResultSerializer
             return root?.ToJsonString(serializerOptions) ?? "null";
         }
 
-        if (data["items"] is JsonArray items)
+        if (toolName is "get_stack_grouping" or "find_duplicate_stacks" or "merge_stacks" or "separate_stack" or "test_stacking_rules")
+        {
+            AddStackWebUrls(data);
+        }
+        else if (data["items"] is JsonArray items)
         {
             foreach (var item in items.OfType<JsonObject>())
                 AddWebUrl(toolName, item);
@@ -35,6 +39,27 @@ internal static class AssistantToolResultSerializer
         return root.ToJsonString(serializerOptions);
     }
 
+    /// <summary>Everything with an id in these results is a stack, at any depth.</summary>
+    private static void AddStackWebUrls(JsonNode? node)
+    {
+        if (node is JsonArray items)
+        {
+            foreach (var item in items)
+                AddStackWebUrls(item);
+
+            return;
+        }
+
+        if (node is not JsonObject value)
+            return;
+
+        foreach (var property in value)
+            AddStackWebUrls(property.Value);
+
+        if (value["title"] is not null && value["id"]?.GetValue<string>() is { Length: > 0 } stackId)
+            value["webUrl"] = AssistantRoutes.Stack(stackId);
+    }
+
     private static void AddWebUrl(string toolName, JsonObject item)
     {
         string? id = item["id"]?.GetValue<string>();
@@ -49,6 +74,7 @@ internal static class AssistantToolResultSerializer
             "get_stack" or "search_stacks" => AssistantRoutes.Stack(id),
             "get_project_setup" => AssistantRoutes.ProjectConfigure(id),
             "list_projects" => AssistantRoutes.ProjectStacks(id),
+            "get_stacking_rules" or "update_stacking_rules" => AssistantRoutes.ProjectStacking(id),
             "list_saved_views" or "create_saved_view" or "update_saved_view"
                 when item["view_type"]?.GetValue<string>() is { Length: > 0 } viewType && item["slug"]?.GetValue<string>() is { Length: > 0 } slug
                 => AssistantRoutes.SavedView(viewType, slug, id),

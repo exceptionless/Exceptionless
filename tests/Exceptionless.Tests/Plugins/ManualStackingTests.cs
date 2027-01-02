@@ -49,8 +49,9 @@ public class ManualStackingTests : TestWithServices
         var context = new EventContext(ev, _organizationData.GenerateSampleOrganization(billingManager, plans), _projectData.GenerateSampleProject());
         var manualStackingPlugin = GetService<ManualStackingPlugin>();
         var sourceMapPlugin = GetService<SourceMapPlugin>();
-        var errorPlugin = GetService<ErrorPlugin>();
-        IEventProcessorPlugin[] plugins = [manualStackingPlugin, sourceMapPlugin, errorPlugin];
+        var errorParsingPlugin = GetService<ErrorParsingPlugin>();
+        var stackingPlugin = GetService<StackingPlugin>();
+        IEventProcessorPlugin[] plugins = [manualStackingPlugin, errorParsingPlugin, sourceMapPlugin, stackingPlugin];
 
         // Act
         foreach (var plugin in plugins)

@@ -1,0 +1,16 @@
+{
+  "description": "Same failure on a newer Deno (ext: line numbers moved), without a platform hint.",
+  "error": {
+    "type": "Error",
+    "message": "Could not open library: Could not open library: The specified module could not be found. (os error 126)",
+    "raw_stack_trace": "Error: Could not open library: Could not open library: The specified module could not be found. (os error 126)\n    at new DynamicLibrary (ext:deno_ffi/00_ffi.js:428:46)\n    at Object.dlopen (ext:deno_ffi/00_ffi.js:561:10)\n    at ProjectMain (file:///D:/Projects/Deno/TestCEF/TestCEF.ts:37:22)"
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "deno-dlopen",
+    "signature": {
+      "ExceptionType": "Error",
+      "Method": "Deno/TestCEF/TestCEF.ts:ProjectMain"
+    }
+  }
+}

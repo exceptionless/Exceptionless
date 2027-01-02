@@ -1,0 +1,20 @@
+{
+  "description": "A warning inside an array_map() closure in PriceService::totals on PHP 8.3, which prints the closure as App\\Services\\{closure}.",
+  "platform": null,
+  "submission_method": null,
+  "message": null,
+  "error": {
+    "type": "ErrorException",
+    "message": "Undefined array key \"price\"",
+    "platform": "php",
+    "raw_stack_trace": "#0 /var/www/app/vendor/laravel/framework/src/Illuminate/Foundation/Bootstrap/HandleExceptions.php(256): Illuminate\\Foundation\\Bootstrap\\HandleExceptions->handleError(2, 'Undefined array...', '/var/www/app/ap...', 32)\n#1 /var/www/app/app/Services/PriceService.php(32): Illuminate\\Foundation\\Bootstrap\\HandleExceptions->Illuminate\\Foundation\\Bootstrap\\{closure}(2, 'Undefined array...', '/var/www/app/ap...', 32)\n#2 [internal function]: App\\Services\\PriceService->App\\Services\\{closure}(Array)\n#3 /var/www/app/app/Services/PriceService.php(31): array_map(Object(Closure), Array)\n#4 /var/www/app/app/Http/Controllers/CartController.php(22): App\\Services\\PriceService->totals(Array)\n#5 /var/www/app/vendor/laravel/framework/src/Illuminate/Routing/ControllerDispatcher.php(46): App\\Http\\Controllers\\CartController->show(Object(Illuminate\\Http\\Request))\n#6 {main}"
+  },
+  "expected": {
+    "platform": "php",
+    "group": "price-totals-closure",
+    "signature": {
+      "ExceptionType": "ErrorException",
+      "Method": "App\\Services\\PriceService::closure"
+    }
+  }
+}

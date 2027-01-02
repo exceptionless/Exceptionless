@@ -35,13 +35,15 @@ Exie acts as you, inside the organization you're viewing:
   to.
 - It can read projects, stacks, events, and visible saved views, including stack traces, request details, and custom
   data.
-- It can change stack status, snooze, critical flags, and reference links. It can also create, update, and permanently
-  delete saved views. Deleting or changing a shared view affects everyone in the organization.
+- It can change stack status, snooze, critical flags, and reference links, and merge and separate stacks. It can change
+  a project's stacking rules. It can also create, update, and permanently delete saved views. Deleting or changing a
+  shared view affects everyone in the organization.
 - It is instructed to change data only when your message asks for that change, and every change appears as a step above
-  Exie's answer. Deleting a saved view or changing a shared view also requires confirmation in your next message,
-  enforced by the server. Creating private or shared views, updating private views, and stack changes don't require this
-  extra confirmation.
-- It can't delete events, stacks, projects, or organizations, or change project or organization settings.
+  Exie's answer. Deleting a saved view, changing a shared view, or changing stacking rules also requires confirmation in
+  your next message, enforced by the server. Creating private or shared views, updating private views, and other stack
+  changes don't require this extra confirmation.
+- It can't delete events, stacks, projects, or organizations, or change project or organization settings other than
+  stacking rules.
 
 See [Exie](/docs/ai/exie/) for the full list of tools.
 
@@ -116,10 +118,12 @@ How Exie limits this:
   inside them.
 - It is instructed to change data only when your own message asks for that change, never because of something it read.
   These instructions reduce risk but don't guarantee that the model will follow them.
-- Deleting a saved view or updating a shared view requires a plain confirmation in your next message for the same
-  pending action. The server checks this separately from the model's instructions; event text can't supply that message.
-- It has no way to run code, browse the web, send messages, or reach other organizations. Its write tools change stacks
-  and saved views. Saved-view deletion is permanent, so review the views named in a confirmation before approving it.
+- Deleting a saved view, updating a shared view, or changing stacking rules requires a plain confirmation in your next
+  message for the same pending action. The server checks this separately from the model's instructions; event text can't
+  supply that message.
+- It has no way to run code, browse the web, send messages, or reach other organizations. Its write tools change stacks,
+  stacking rules, and saved views. Saved-view deletion is permanent, so review the views named in a confirmation before
+  approving it.
 
 How to limit it with the MCP server:
 

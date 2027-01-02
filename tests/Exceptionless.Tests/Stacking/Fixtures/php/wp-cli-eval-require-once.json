@@ -1,0 +1,20 @@
+{
+  "description": "WP-CLI fatal with an eval()'d-code frame, elided frames and the throw site on its own line ('in file:line' without a leading space): a WooCommerce file require_once()'d by PageController calls an undefined function.",
+  "platform": null,
+  "submission_method": null,
+  "message": null,
+  "error": {
+    "type": "Error",
+    "message": "Call to undefined function wc_get_page_screen_id()",
+    "platform": "php",
+    "raw_stack_trace": "PHP Fatal error: Uncaught Error: Call to undefined function wc_get_page_screen_id()\nin wp-content/plugins/woocommerce/includes/react-admin/connect-existing-pages.php:163\n#0 wp-content/plugins/woocommerce/src/Admin/PageController.php(528): require_once()\n#1 wp-includes/class-wp-hook.php(341): Automattic\\WooCommerce\\Admin\\PageController->register_page_handler('')\n...\n#4 wp-admin/includes/menu.php(168): do_action('admin_menu', '')\n#5 wp-admin/menu.php(441): require_once(...)\n#6 .../wp-cli/php/WP_CLI/Context/Admin.php(131) : eval()'d code(159): require(...)"
+  },
+  "expected": {
+    "platform": "php",
+    "group": "woo-connect-existing-pages",
+    "signature": {
+      "ExceptionType": "Error",
+      "Method": "react-admin/connect-existing-pages.php"
+    }
+  }
+}

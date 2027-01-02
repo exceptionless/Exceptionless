@@ -1,0 +1,20 @@
+{
+  "description": "The same misconfiguration on Ruby 3.4: NoMethodError now says 'for an instance of TestJob' instead of the object's inspect output, and labels carry the class.",
+  "platform": null,
+  "submission_method": null,
+  "message": null,
+  "error": {
+    "type": "NoMethodError",
+    "message": "undefined method 'jid=' for an instance of TestJob",
+    "raw_stack_trace": "/usr/local/bundle/gems/sidekiq-6.1.3/lib/sidekiq/processor.rb:134:in 'block (5 levels) in Sidekiq::Processor#dispatch'\n/usr/local/bundle/gems/sidekiq-6.1.3/lib/sidekiq/rails.rb:14:in 'block in Sidekiq::Rails::Reloader#call'\n/usr/local/bundle/gems/activesupport-6.0.3.4/lib/active_support/execution_wrapper.rb:88:in 'ActiveSupport::ExecutionWrapper#wrap'\n/usr/local/bundle/gems/activesupport-6.0.3.4/lib/active_support/reloader.rb:72:in 'block in ActiveSupport::Reloader#wrap'\n/usr/local/bundle/gems/activesupport-6.0.3.4/lib/active_support/execution_wrapper.rb:88:in 'ActiveSupport::ExecutionWrapper#wrap'\n/usr/local/bundle/gems/activesupport-6.0.3.4/lib/active_support/reloader.rb:71:in 'ActiveSupport::Reloader#wrap'\n/usr/local/bundle/gems/sidekiq-6.1.3/lib/sidekiq/rails.rb:13:in 'Sidekiq::Rails::Reloader#call'\n/usr/local/bundle/gems/sidekiq-6.1.3/lib/sidekiq/processor.rb:131:in 'block (4 levels) in Sidekiq::Processor#dispatch'\n/usr/local/bundle/gems/sidekiq-6.1.3/lib/sidekiq/processor.rb:257:in 'Sidekiq::Processor#stats'\n/usr/local/bundle/gems/sidekiq-6.1.3/lib/sidekiq/processor.rb:126:in 'block (3 levels) in Sidekiq::Processor#dispatch'\n/usr/local/bundle/gems/sidekiq-6.1.3/lib/sidekiq/job_logger.rb:13:in 'Sidekiq::JobLogger#call'\n/usr/local/bundle/gems/sidekiq-6.1.3/lib/sidekiq/processor.rb:125:in 'block (2 levels) in Sidekiq::Processor#dispatch'\n/usr/local/bundle/gems/sidekiq-6.1.3/lib/sidekiq/job_retry.rb:79:in 'Sidekiq::JobRetry#global'\n/usr/local/bundle/gems/sidekiq-6.1.3/lib/sidekiq/processor.rb:124:in 'block in Sidekiq::Processor#dispatch'\n/usr/local/bundle/gems/sidekiq-6.1.3/lib/sidekiq/logger.rb:11:in 'Sidekiq::Context#with'\n/usr/local/bundle/gems/sidekiq-6.1.3/lib/sidekiq/job_logger.rb:33:in 'Sidekiq::JobLogger#prepare'\n/usr/local/bundle/gems/sidekiq-6.1.3/lib/sidekiq/processor.rb:123:in 'Sidekiq::Processor#dispatch'\n/usr/local/bundle/gems/sidekiq-6.1.3/lib/sidekiq/processor.rb:162:in 'Sidekiq::Processor#process'\n/usr/local/bundle/gems/sidekiq-6.1.3/lib/sidekiq/processor.rb:78:in 'Sidekiq::Processor#process_one'\n/usr/local/bundle/gems/sidekiq-6.1.3/lib/sidekiq/processor.rb:68:in 'Sidekiq::Processor#run'\n/usr/local/bundle/gems/sidekiq-6.1.3/lib/sidekiq/util.rb:15:in 'Sidekiq::Util#watchdog'\n/usr/local/bundle/gems/sidekiq-6.1.3/lib/sidekiq/util.rb:24:in 'block in Sidekiq::Util#safe_thread'"
+  },
+  "expected": {
+    "platform": "ruby",
+    "group": "sidekiq-jid",
+    "signature": {
+      "ExceptionType": "NoMethodError",
+      "Method": "sidekiq/processor.rb:dispatch",
+      "Message": "undefined method 'jid=' for an instance of TestJob"
+    }
+  }
+}

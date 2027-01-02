@@ -1,0 +1,17 @@
+{
+  "description": "A C program on macOS logging backtrace_symbols(): the same column format as a crash report.",
+  "error": {
+    "type": "SIGSEGV",
+    "message": "Segmentation fault: 11",
+    "raw_stack_trace": "0   crashy                              0x0000000100003e94 parse_header + 52\n1   crashy                              0x0000000100003f2d main + 61\n2   dyld                                0x00000001899a0274 start + 2840",
+    "platform": "macos"
+  },
+  "expected": {
+    "platform": "apple",
+    "group": "apple-parse-header",
+    "signature": {
+      "ExceptionType": "SIGSEGV",
+      "Method": "parse_header"
+    }
+  }
+}

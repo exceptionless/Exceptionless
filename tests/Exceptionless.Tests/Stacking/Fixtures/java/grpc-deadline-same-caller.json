@@ -1,0 +1,17 @@
+{
+  "description": "Near miss: the same call times out with DEADLINE_EXCEEDED instead: a different problem (slow server) from UNAVAILABLE (no connection).",
+  "error": {
+    "type": "io.grpc.StatusRuntimeException",
+    "message": "DEADLINE_EXCEEDED: deadline exceeded after 4.999834721s. [closed=[], open=[[remote_addr=speech.acme.internal/10.0.12.5:443]]]",
+    "raw_stack_trace": "io.grpc.StatusRuntimeException: DEADLINE_EXCEEDED: deadline exceeded after 4.999834721s. [closed=[], open=[[remote_addr=speech.acme.internal/10.0.12.5:443]]]\n\tat io.grpc.stub.ClientCalls.toStatusRuntimeException(ClientCalls.java:262)\n\tat io.grpc.stub.ClientCalls.getUnchecked(ClientCalls.java:243)\n\tat io.grpc.stub.ClientCalls.blockingUnaryCall(ClientCalls.java:156)\n\tat com.acme.speech.SpeechRecognitionGrpc$SpeechRecognitionBlockingStub.recognize(SpeechRecognitionGrpc.java:246)\n\tat com.acme.speech.TranscribeJob.run(TranscribeJob.java:59)"
+  },
+  "expected": {
+    "platform": "java",
+    "group": "grpc-transcribe-deadline",
+    "signature": {
+      "ExceptionType": "io.grpc.StatusRuntimeException",
+      "Method": "com.acme.speech.TranscribeJob.run",
+      "StatusCode": "DEADLINE_EXCEEDED"
+    }
+  }
+}

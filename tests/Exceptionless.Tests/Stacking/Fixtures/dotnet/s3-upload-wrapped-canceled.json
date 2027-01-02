@@ -1,0 +1,16 @@
+{
+  "description": "App code wraps an AWS SDK TaskCanceledException in System.Exception (ToString from a log). The inner error has the app frame, so its type is used.",
+  "error": {
+    "type": "System.Exception",
+    "message": "Failed to upload file /files/myfile.test: A task was canceled.",
+    "raw_stack_trace": "System.Exception: Failed to upload file /files/myfile.test: A task was canceled.\n ---> System.Threading.Tasks.TaskCanceledException: A task was canceled.\n   at Amazon.Runtime.Internal.RetryHandler.InvokeAsync[T](IExecutionContext executionContext)\n   at Amazon.Runtime.Internal.CallbackHandler.InvokeAsync[T](IExecutionContext executionContext)\n   at Amazon.Runtime.Internal.BaseAuthResolverHandler.InvokeAsync[T](IExecutionContext executionContext)\n   at Amazon.Runtime.Internal.CallbackHandler.InvokeAsync[T](IExecutionContext executionContext)\n   at Amazon.S3.Internal.AmazonS3ExceptionHandler.InvokeAsync[T](IExecutionContext executionContext)\n   at Amazon.Runtime.Internal.ErrorCallbackHandler.InvokeAsync[T](IExecutionContext executionContext)\n   at Amazon.Runtime.Internal.MetricsHandler.InvokeAsync[T](IExecutionContext executionContext)\n   at Amazon.S3.Transfer.Internal.MultipartUploadCommand.UploadPartAsync(UploadPartRequest uploadRequest, CancellationTokenSource internalCts, SemaphoreSlim asyncThrottler)\n   at Amazon.S3.Transfer.Internal.TaskHelpers.WhenAllOrFirstExceptionAsync[T](List`1 pendingTasks, CancellationToken cancellationToken)\n   at Amazon.S3.Transfer.Internal.MultipartUploadCommand.ExecuteAsync(CancellationToken cancellationToken)\n   at Amazon.S3.Transfer.TransferUtility.UploadAsync(TransferUtilityUploadRequest request, CancellationToken cancellationToken)\n   at S3DeliveryModule.Worker.UploadFile(S3DeliveryConfig config, TempFileDto file, String s3Key) in /src/S3DeliveryModule/src/Worker.cs:line 208\n   --- End of inner exception stack trace ---\n   at S3DeliveryModule.Worker.UploadFile(S3DeliveryConfig config, TempFileDto file, String s3Key) in /src/S3DeliveryModule/src/Worker.cs:line 212\n   at S3DeliveryModule.Worker.ProcessTask(TaskDto task) in /src/S3DeliveryModule/src/Worker.cs:line 98"
+  },
+  "expected": {
+    "platform": "dotnet",
+    "group": "s3-upload-canceled",
+    "signature": {
+      "ExceptionType": "System.Threading.Tasks.TaskCanceledException",
+      "Method": "S3DeliveryModule.Worker.UploadFile"
+    }
+  }
+}

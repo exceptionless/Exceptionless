@@ -1,0 +1,17 @@
+{
+  "description": "A Redis timeout with no app frame stacks by the kind of timeout, not by the key and connection state in its message.",
+  "error": {
+    "type": "StackExchange.Redis.RedisTimeoutException",
+    "message": "Timeout awaiting response (outbound=13KiB, inbound=0KiB, 5085ms elapsed, timeout is 5000ms), command=HGET, next: HGET cart:orders, inst: 0, qu: 0, qs: 13, aw: False, bw: SpinningDown, rs: ReadAsync, ws: Idle, serverEndpoint: redis:6379",
+    "raw_stack_trace": "   at Foundatio.Caching.RedisCacheClient.GetAsync[T](String key)\n   at System.Threading.Tasks.Task.<>c.<ThrowAsync>b__128_1(Object state)\n   at System.Threading.ThreadPoolWorkQueue.Dispatch()"
+  },
+  "expected": {
+    "platform": "dotnet",
+    "group": "redis-timeout-awaiting",
+    "signature": {
+      "ExceptionType": "StackExchange.Redis.RedisTimeoutException",
+      "Method": "Foundatio.Caching.RedisCacheClient.GetAsync",
+      "Message": "Timeout awaiting response"
+    }
+  }
+}

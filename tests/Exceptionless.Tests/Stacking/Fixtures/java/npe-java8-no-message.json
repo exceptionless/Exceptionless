@@ -1,0 +1,15 @@
+{
+  "description": "The same NPE on Java 8: no message at all.",
+  "error": {
+    "type": "java.lang.NullPointerException",
+    "raw_stack_trace": "java.lang.NullPointerException\n\tat com.acme.service.JavaScriptServiceImpl.main(JavaScriptServiceImpl.java:52)"
+  },
+  "expected": {
+    "platform": "java",
+    "group": "npe-script-engine",
+    "signature": {
+      "ExceptionType": "java.lang.NullPointerException",
+      "Method": "com.acme.service.JavaScriptServiceImpl.main"
+    }
+  }
+}

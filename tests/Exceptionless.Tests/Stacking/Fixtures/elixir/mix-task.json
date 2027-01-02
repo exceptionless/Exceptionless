@@ -1,0 +1,18 @@
+{
+  "description": "A mix task run from the project: the app's frames have no (app vsn) prefix.",
+  "error": {
+    "type": "CaseClauseError",
+    "message": "no case clause matching: [\"sku\", \"\"]",
+    "raw_stack_trace": "    lib/my_app/importer.ex:61: MyApp.Importer.parse_row/1\n    (elixir 1.16.0) lib/enum.ex:1700: Enum.\"-map/2-lists^map/1-1-\"/2\n    lib/my_app/importer.ex:40: MyApp.Importer.run/1\n    (mix 1.16.0) lib/mix/task.ex:478: anonymous fn/3 in Mix.Task.run_task/5",
+    "platform": "elixir"
+  },
+  "expected": {
+    "platform": "elixir",
+    "group": "elixir-importer-parse-row",
+    "signature": {
+      "ExceptionType": "CaseClauseError",
+      "Method": "MyApp.Importer.parse_row",
+      "Message": "no case clause matching: [\"sku\", \"\"]"
+    }
+  }
+}

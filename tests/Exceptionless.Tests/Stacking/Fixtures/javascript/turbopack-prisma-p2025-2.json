@@ -1,0 +1,28 @@
+{
+  "description": "Same error from the next build: new chunk hash and mangled names.",
+  "error": {
+    "type": "PrismaClientKnownRequestError",
+    "message": "\nInvalid `prisma.appSetting.findUniqueOrThrow()` invocation:\n\n\nAn operation failed because it depends on one or more records that were required but not found. No record was found for a query.",
+    "raw_stack_trace": "Error [PrismaClientKnownRequestError]: \nInvalid `prisma.appSetting.findUniqueOrThrow()` invocation:\n\n\nAn operation failed because it depends on one or more records that were required but not found. No record was found for a query.\n    at async ue (.next/server/chunks/src_instrumentation-node_ts_0q-7xk2a._.js:72:18240)\n    at async n (.next/server/chunks/src_instrumentation-node_ts_0q-7xk2a._.js:72:19388)",
+    "data": {
+      "@ext": {
+        "code": "P2025",
+        "meta": {
+          "modelName": "AppSetting",
+          "operation": "a query"
+        },
+        "clientVersion": "7.8.0"
+      }
+    }
+  },
+  "expected": {
+    "platform": "javascript",
+    "group": "turbopack-scheduler-p2025",
+    "signature": {
+      "ExceptionType": "PrismaClientKnownRequestError",
+      "Method": ".next/server/chunks/src_instrumentation-node_ts._.js",
+      "PrismaCode": "P2025",
+      "Message": "Invalid `prisma.appSetting.findUniqueOrThrow()` invocation: An operation failed because it depends on one or more records that were required but not found. No record was found for a query."
+    }
+  }
+}

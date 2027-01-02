@@ -28,17 +28,24 @@ public sealed partial class AssistantService(
     private const string CountEventsTool = "count_events";
     private const string CreateSavedViewTool = "create_saved_view";
     private const string DeleteSavedViewTool = "delete_saved_view";
+    private const string FindDuplicateStacksTool = "find_duplicate_stacks";
     private const string GetEventTool = "get_event";
     private const string GetProjectSetupTool = "get_project_setup";
     private const string GetStackTool = "get_stack";
     private const string GetStackEventsTool = "get_stack_events";
+    private const string GetStackGroupingTool = "get_stack_grouping";
+    private const string GetStackingRulesTool = "get_stacking_rules";
     private const string ListProjectsTool = "list_projects";
     private const string ListSavedViewsTool = "list_saved_views";
+    private const string MergeStacksTool = "merge_stacks";
     private const string RemoveStackReferenceLinkTool = "remove_stack_reference_link";
     private const string SearchStacksTool = "search_stacks";
+    private const string SeparateStackTool = "separate_stack";
     private const string SetStackCriticalTool = "set_stack_critical";
     private const string SnoozeStackTool = "snooze_stack";
+    private const string TestStackingRulesTool = "test_stacking_rules";
     private const string UpdateSavedViewTool = "update_saved_view";
+    private const string UpdateStackingRulesTool = "update_stacking_rules";
     private const string UpdateStackStatusTool = "update_stack_status";
     private static readonly JsonSerializerOptions s_jsonOptions = CreateJsonOptions();
 
@@ -433,7 +440,7 @@ public sealed partial class AssistantService(
                     if (toolCall.Name is SearchStacksTool or CountEventsTool)
                         remainingProjectSearches--;
 
-                    bool confirmationRequired = AssistantConfirmation.IsRequired(toolCall.Name, toolCall.Name == UpdateSavedViewTool && await IsSharedSavedViewAsync(arguments, request));
+                    bool confirmationRequired = AssistantConfirmation.IsRequired(toolCall.Name, arguments, toolCall.Name is UpdateSavedViewTool && await IsSharedSavedViewAsync(arguments, request));
                     bool confirmed = false;
                     if (confirmationRequired && AssistantConfirmation.FindConfirmed(toolCall.Name, arguments, request, pendingConfirmations) is { } confirmedAction)
                     {
@@ -684,6 +691,28 @@ public sealed partial class AssistantService(
                 GetString(root, "time"),
                 GetString(root, "sort")),
             DeleteSavedViewTool => await tools.DeleteSavedViewAsync(GetString(root, "savedViewId", "saved_view_id") ?? String.Empty),
+            GetStackGroupingTool => await tools.GetStackGroupingAsync(
+                GetString(root, "stackId", "stack_id") ?? currentStackId ?? String.Empty,
+                GetString(root, "projectId", "project_id") ?? request.ProjectId),
+            FindDuplicateStacksTool => await tools.FindDuplicateStacksAsync(GetString(root, "projectId", "project_id") ?? request.ProjectId),
+            MergeStacksTool => await tools.MergeStacksAsync(
+                GetString(root, "stackId", "stack_id") ?? String.Empty,
+                GetStrings(root, "mergeStackIds", "merge_stack_ids") ?? [],
+                GetString(root, "messagePattern", "message_pattern"),
+                GetString(root, "projectId", "project_id") ?? request.ProjectId),
+            SeparateStackTool => await tools.SeparateStackAsync(
+                GetString(root, "stackId", "stack_id") ?? String.Empty,
+                GetString(root, "mergedStackId", "merged_stack_id") ?? String.Empty,
+                GetString(root, "projectId", "project_id") ?? request.ProjectId),
+            GetStackingRulesTool => await tools.GetStackingRulesAsync(GetString(root, "projectId", "project_id") ?? request.ProjectId),
+            TestStackingRulesTool => await tools.TestStackingRulesAsync(
+                GetString(root, "addRules", "add_rules"),
+                GetStrings(root, "removeRules", "remove_rules"),
+                GetString(root, "projectId", "project_id") ?? request.ProjectId),
+            UpdateStackingRulesTool => await tools.UpdateStackingRulesAsync(
+                GetString(root, "addRules", "add_rules"),
+                GetStrings(root, "removeRules", "remove_rules"),
+                GetString(root, "projectId", "project_id") ?? request.ProjectId),
             _ => new { ok = false, error = $"Unknown tool '{name}'." }
         };
 

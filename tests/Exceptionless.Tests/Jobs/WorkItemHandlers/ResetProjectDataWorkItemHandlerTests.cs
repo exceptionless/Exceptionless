@@ -1,8 +1,10 @@
 using Exceptionless.Core.Billing;
 using Exceptionless.Core.Models.WorkItems;
+using Exceptionless.Core.Pipeline;
 using Exceptionless.Core.Repositories;
 using Exceptionless.Core.Services;
 using Exceptionless.Tests.Utility;
+using Foundatio.Caching;
 using Foundatio.Jobs;
 using Foundatio.Queues;
 using Foundatio.Repositories;
@@ -53,6 +55,13 @@ public class ResetProjectDataWorkItemHandlerTests : IntegrationTestsBase
 
         var events = _eventData.GenerateEvents(5, organization.Id, project.Id, stack.Id).ToList();
         await _eventRepository.AddAsync(events, o => o.ImmediateConsistency());
+        var cache = GetService<ICacheClient>();
+        string logMessageStacksKey = AssignToStackAction.GetLogMessageStacksKey(project, "Acme.Search");
+        await cache.SetAsync(logMessageStacksKey, (long)AssignToStackAction.MaximumLogMessageStacks);
+        const string alias = "0123456789abcdef0123456789abcdef01234567";
+        await _stackRepository.AddSignatureAliasAsync(stack, alias);
+        await RefreshDataAsync();
+        Assert.Equal(stack.Id, (await _stackRepository.GetStackBySignatureHashAsync(project.Id, alias))?.Id);
 
         // Act
         await _workItemQueue.EnqueueAsync(new ResetProjectDataWorkItem { OrganizationId = organization.Id, ProjectId = project.Id });
@@ -60,9 +69,11 @@ public class ResetProjectDataWorkItemHandlerTests : IntegrationTestsBase
         await RefreshDataAsync();
 
         // Assert
+        Assert.False(await cache.ExistsAsync(logMessageStacksKey));
         var remaining = await _eventRepository.GetAllAsync();
         Assert.DoesNotContain(remaining.Documents, e => String.Equals(e.ProjectId, project.Id, StringComparison.Ordinal));
         Assert.Null(await _stackRepository.GetByIdAsync(stack.Id, o => o.IncludeSoftDeletes()));
+        Assert.Null(await _stackRepository.GetStackBySignatureHashAsync(project.Id, alias));
 
         var usageResponse = await _usageService.GetUsageAsync(organization.Id, project.Id);
         Assert.Equal(5, usageResponse.CurrentUsage.Deleted);

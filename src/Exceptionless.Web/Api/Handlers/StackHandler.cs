@@ -449,7 +449,7 @@ public class StackHandler(
         if (String.IsNullOrEmpty(id))
             return null;
 
-        var model = await stackRepository.GetByIdAsync(id, o => o.Cache(useCache));
+        var model = await stackRepository.GetByIdOrMergeTargetAsync(id, useCache);
         if (model is null)
             return null;
 

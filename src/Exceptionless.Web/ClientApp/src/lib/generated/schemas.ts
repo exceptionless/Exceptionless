@@ -228,6 +228,19 @@ export type DiscardedEnvironmentFormData = Infer<
   typeof DiscardedEnvironmentSchema
 >;
 
+export const DuplicateStackGroupSchema = object({
+  project_id: string().min(1, "Project id is required"),
+  project_name: string()
+    .min(1, "Project name is required")
+    .nullable()
+    .optional(),
+  stack: lazy(() => RelatedStackSchema),
+  duplicates: array(lazy(() => SimilarStackSchema)),
+});
+export type DuplicateStackGroupFormData = Infer<
+  typeof DuplicateStackGroupSchema
+>;
+
 export const EventSubmissionSettingsSchema = object({
   enabled: boolean(),
   configured_enabled: boolean(),
@@ -313,6 +326,28 @@ export const LoginSchema = object({
     .optional(),
 });
 export type LoginFormData = Infer<typeof LoginSchema>;
+
+export const MergedStackSchema = object({
+  merged_utc: iso.datetime().nullable().optional(),
+  id: string().min(1, "Id is required"),
+  type: string().min(1, "Type is required"),
+  title: string().min(1, "Title is required"),
+  status: StackStatusSchema,
+  total_occurrences: int(),
+  first_occurrence: iso.datetime(),
+  last_occurrence: iso.datetime(),
+});
+export type MergedStackFormData = Infer<typeof MergedStackSchema>;
+
+export const MergeStacksRequestSchema = object({
+  stack_ids: array(string()),
+  message_pattern: string()
+    .min(1, "Message pattern is required")
+    .max(500, "Message pattern must be at most 500 characters")
+    .nullable()
+    .optional(),
+});
+export type MergeStacksRequestFormData = Infer<typeof MergeStacksRequestSchema>;
 
 export const NewBulkOperationSchema = object({
   type: string()
@@ -468,6 +503,13 @@ export const NewWebHookSchema = object({
     .optional(),
 });
 export type NewWebHookFormData = Infer<typeof NewWebHookSchema>;
+
+export const NotDuplicateStacksRequestSchema = object({
+  stack_ids: array(string()),
+});
+export type NotDuplicateStacksRequestFormData = Infer<
+  typeof NotDuplicateStacksRequestSchema
+>;
 
 export const NotificationSettingsSchema = object({
   send_daily_summary: boolean(),
@@ -744,12 +786,33 @@ export type ProjectEnvironmentSettingsFormData = Infer<
   typeof ProjectEnvironmentSettingsSchema
 >;
 
+export const ProjectStackingSettingsSchema = object({
+  rules: string().min(1, "Rules is required").nullable().optional(),
+  disabled_rules: array(string()),
+  rule_sets: array(lazy(() => StackingRuleSetInfoSchema)),
+  platforms: array(string()),
+});
+export type ProjectStackingSettingsFormData = Infer<
+  typeof ProjectStackingSettingsSchema
+>;
+
 export const RecordProductTourResultSchema = object({
   recorded_utc: iso.datetime(),
 });
 export type RecordProductTourResultFormData = Infer<
   typeof RecordProductTourResultSchema
 >;
+
+export const RelatedStackSchema = object({
+  id: string().min(1, "Id is required"),
+  type: string().min(1, "Type is required"),
+  title: string().min(1, "Title is required"),
+  status: StackStatusSchema,
+  total_occurrences: int(),
+  first_occurrence: iso.datetime(),
+  last_occurrence: iso.datetime(),
+});
+export type RelatedStackFormData = Infer<typeof RelatedStackSchema>;
 
 export const ResetPasswordModelSchema = object({
   password_reset_token: string().length(
@@ -782,6 +845,13 @@ export type SavedViewColumnSettingsFormData = Infer<
   typeof SavedViewColumnSettingsSchema
 >;
 
+export const SeparateStackRequestSchema = object({
+  stack_id: string().min(1, "Stack id is required"),
+});
+export type SeparateStackRequestFormData = Infer<
+  typeof SeparateStackRequestSchema
+>;
+
 export const SignupSchema = object({
   name: string().min(1, "Name is required"),
   email: email(),
@@ -794,6 +864,18 @@ export const SignupSchema = object({
     .optional(),
 });
 export type SignupFormData = Infer<typeof SignupSchema>;
+
+export const SimilarStackSchema = object({
+  reasons: array(string()),
+  id: string().min(1, "Id is required"),
+  type: string().min(1, "Type is required"),
+  title: string().min(1, "Title is required"),
+  status: StackStatusSchema,
+  total_occurrences: int(),
+  first_occurrence: iso.datetime(),
+  last_occurrence: iso.datetime(),
+});
+export type SimilarStackFormData = Infer<typeof SimilarStackSchema>;
 
 export const SourceMapArtifactSchema = object({
   id: string().min(1, "Id is required"),
@@ -823,6 +905,14 @@ export const StackSchema = object({
   status: StackStatusSchema,
   snooze_until_utc: iso.datetime().nullable().optional(),
   signature_hash: string().min(1, "Signature hash is required"),
+  signature_aliases: array(string()).nullable().optional(),
+  merged_into_stack_id: string()
+    .length(24, "Merged into stack id must be exactly 24 characters")
+    .regex(/^[a-fA-F0-9]{24}$/, "Merged into stack id has invalid format")
+    .nullable()
+    .optional(),
+  merged_utc: iso.datetime().nullable().optional(),
+  not_duplicate_stack_ids: array(string()).nullable().optional(),
   signature_info: record(string(), string()),
   fixed_in_version: string().nullable().optional(),
   date_fixed: iso.datetime().nullable().optional(),
@@ -851,12 +941,80 @@ export const StackSchema = object({
 });
 export type StackFormData = Infer<typeof StackSchema>;
 
+export const StackGroupingSchema = object({
+  explanation: string().min(1, "Explanation is required"),
+  merged_stacks: array(lazy(() => MergedStackSchema)),
+  duplicates: array(lazy(() => SimilarStackSchema)),
+  not_duplicates: array(lazy(() => RelatedStackSchema)),
+  previous_stack: lazy(() => RelatedStackSchema).optional(),
+});
+export type StackGroupingFormData = Infer<typeof StackGroupingSchema>;
+
+export const StackingPreviewSchema = object({
+  events_sampled: int32(),
+  stacks_before: int32(),
+  stacks_after: int32(),
+  merged_stacks: int32(),
+  split_stacks: int32(),
+  merges: array(array(lazy(() => StackingPreviewStackSchema))),
+  splits: array(lazy(() => StackingPreviewSplitSchema)),
+  rule_hits: array(lazy(() => StackingRuleHitsSchema)),
+});
+export type StackingPreviewFormData = Infer<typeof StackingPreviewSchema>;
+
+export const StackingPreviewSplitSchema = object({
+  stack: lazy(() => StackingPreviewStackSchema),
+  new_stack_count: int32(),
+});
+export type StackingPreviewSplitFormData = Infer<
+  typeof StackingPreviewSplitSchema
+>;
+
+export const StackingPreviewStackSchema = object({
+  id: string().min(1, "Id is required"),
+  title: string().min(1, "Title is required").nullable(),
+});
+export type StackingPreviewStackFormData = Infer<
+  typeof StackingPreviewStackSchema
+>;
+
+export const StackingRuleHitsSchema = object({
+  id: string().min(1, "Id is required"),
+  events: int32(),
+});
+export type StackingRuleHitsFormData = Infer<typeof StackingRuleHitsSchema>;
+
+export const StackingRuleInfoSchema = object({
+  id: string().min(1, "Id is required"),
+  text: string().min(1, "Text is required"),
+  comment: string().min(1, "Comment is required").nullable().optional(),
+});
+export type StackingRuleInfoFormData = Infer<typeof StackingRuleInfoSchema>;
+
+export const StackingRuleSetInfoSchema = object({
+  id: string().min(1, "Id is required"),
+  platform: string().min(1, "Platform is required"),
+  name: string().min(1, "Name is required"),
+  title: string().min(1, "Title is required"),
+  description: string().min(1, "Description is required").nullable().optional(),
+  rules: array(lazy(() => StackingRuleInfoSchema)),
+});
+export type StackingRuleSetInfoFormData = Infer<
+  typeof StackingRuleSetInfoSchema
+>;
+
 export const StringValueFromBodySchema = object({
   value: string().min(1, "Value is required").nullable(),
 });
 export type StringValueFromBodyFormData = Infer<
   typeof StringValueFromBodySchema
 >;
+
+export const TestStackingRulesSchema = object({
+  rules: string().min(1, "Rules is required").nullable().optional(),
+  disabled_rules: array(string()).nullable().optional(),
+});
+export type TestStackingRulesFormData = Infer<typeof TestStackingRulesSchema>;
 
 export const TokenResultSchema = object({
   token: string().min(1, "Token is required"),
@@ -943,6 +1101,14 @@ export const UpdateProjectEnvironmentSettingsSchema = object({
 });
 export type UpdateProjectEnvironmentSettingsFormData = Infer<
   typeof UpdateProjectEnvironmentSettingsSchema
+>;
+
+export const UpdateProjectStackingSettingsSchema = object({
+  rules: string().min(1, "Rules is required").nullable().optional(),
+  disabled_rules: array(string()).nullable().optional(),
+});
+export type UpdateProjectStackingSettingsFormData = Infer<
+  typeof UpdateProjectStackingSettingsSchema
 >;
 
 export const UpdateSavedViewSchema = object({

@@ -1,0 +1,19 @@
+{
+  "description": "Near miss: a nil dereference crash in the same function. With no error type, only the message separates it from the nil map write.",
+  "platform": "go",
+  "submission_method": null,
+  "message": null,
+  "error": {
+    "type": null,
+    "message": "runtime error: invalid memory address or nil pointer dereference",
+    "raw_stack_trace": "panic: runtime error: invalid memory address or nil pointer dereference\n[signal SIGSEGV: segmentation violation code=0x2 addr=0x0 pc=0x10155a4d4]\n\ngoroutine 1 [running]:\ngithub.com/docker/compose/v2/pkg/compose.applyRunOptions(0x140003d55f0, _, {0x14000426280, 0x0, {0x0, 0x0}, {0x16f9f7758, 0xa}, {0x0, 0x0, ...}, ...})\n\tgithub.com/docker/compose/v2/pkg/compose/run.go:161 +0x4d4\ngithub.com/docker/compose/v2/pkg/compose.(*composeService).prepareRun(0x1400013ed40, {_, _}, _, {0x14000426280, 0x0, {0x0, 0x0}, {0x16f9f7758, 0xa}, ...})\n\tgithub.com/docker/compose/v2/pkg/compose/run.go:66 +0xe0\ngithub.com/docker/compose/v2/pkg/compose.(*composeService).RunOneOffContainer(0x1400013ed40, {_, _}, _, {0x14000426280, 0x0, {0x0, 0x0}, {0x16f9f7758, 0xa}, ...})\n\tgithub.com/docker/compose/v2/pkg/compose/run.go:35 +0x64\ngithub.com/docker/compose/v2/cmd/compose.runRun({_, _}, {_, _}, _, {0x1400048b240, {0x16f9f7758, 0xa}, {0x0, 0x0, ...}, ...}, ...)\n\tgithub.com/docker/compose/v2/cmd/compose/run.go:329 +0x7e0\ngithub.com/docker/compose/v2/cmd/compose.runCommand.func2({0x102b5ec00, 0x1400059a140}, {0x100450930?, 0x1400046a1c8?, 0x140000021c0?})\n\tgithub.com/docker/compose/v2/cmd/compose/run.go:197 +0x1e8\ngithub.com/docker/compose/v2/cmd/compose.runCommand.Adapt.func5({0x102b5ec00?, 0x1400059a140?}, 0x2?, {0x140002a3a70?, 0x101b20e?, 0xc1f32153dd0d4180?})\n\tgithub.com/docker/compose/v2/cmd/compose/compose.go:138 +0x3c\ngithub.com/docker/compose/v2/cmd/compose.runCommand.Adapt.AdaptCmd.func7(0x14000113808, {0x140002a3a70, 0x1, 0x3})\n\tgithub.com/docker/compose/v2/cmd/compose/compose.go:122 +0x10c\ngithub.com/docker/cli/cli-plugins/plugin.RunPlugin.func1.1.2(0x14000113808, {0x140002a3a70, 0x1, 0x3})\n\tgithub.com/docker/cli@v28.0.1+incompatible/cli-plugins/plugin/plugin.go:65 +0x68\ngithub.com/docker/compose/v2/cmd/cmdtrace.Setup.wrapRunE.func2(0x14000113808?, {0x140002a3a70?, 0x1?, 0x3?})\n\tgithub.com/docker/compose/v2/cmd/cmdtrace/cmd_span.go:85 +0x58\ngithub.com/spf13/cobra.(*Command).execute(0x14000113808, {0x140002612a0, 0x3, 0x3})\n\tgithub.com/spf13/cobra@v1.9.1/command.go:1015 +0x82c\ngithub.com/spf13/cobra.(*Command).ExecuteC(0x14000336f08)\n\tgithub.com/spf13/cobra@v1.9.1/command.go:1148 +0x350\ngithub.com/spf13/cobra.(*Command).Execute(...)\n\tgithub.com/spf13/cobra@v1.9.1/command.go:1071\ngithub.com/docker/cli/cli-plugins/plugin.RunPlugin(0x140004288c0, 0x14000213208, {{0x10201e929, 0x5}, {0x10202890c, 0xb}, {0x1023df880, 0x11}, {0x0, 0x0}, ...})\n\tgithub.com/docker/cli@v28.0.1+incompatible/cli-plugins/plugin/plugin.go:80 +0x138\ngithub.com/docker/cli/cli-plugins/plugin.Run(0x102b272d8, {{0x10201e929, 0x5}, {0x10202890c, 0xb}, {0x1023df880, 0x11}, {0x0, 0x0}, {0x0, ...}})\n\tgithub.com/docker/cli@v28.0.1+incompatible/cli-plugins/plugin/plugin.go:95 +0x124\nmain.pluginMain()\n\tgithub.com/docker/compose/v2/cmd/main.go:38 +0x98\nmain.main()\n\tgithub.com/docker/compose/v2/cmd/main.go:98 +0x1a4"
+  },
+  "expected": {
+    "platform": "go",
+    "group": "compose-nil-deref",
+    "signature": {
+      "Method": "github.com/docker/compose/v2/pkg/compose.applyRunOptions",
+      "Message": "runtime error: invalid memory address or nil pointer dereference"
+    }
+  }
+}

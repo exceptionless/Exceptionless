@@ -6,6 +6,7 @@ using Exceptionless.Core.Models.BackgroundTasks;
 using Exceptionless.Core.Models.WorkItems;
 using Exceptionless.Core.Repositories;
 using Exceptionless.Core.Services.BackgroundTasks;
+using Exceptionless.Core.Stacking;
 using Foundatio.Jobs;
 using Foundatio.Queues;
 using Foundatio.Repositories;
@@ -135,6 +136,7 @@ public class SampleDataService
             Id = TEST_PROJECT_ID,
             Name = "Disintegrating Pistol",
             OrganizationId = organization.Id,
+            StackingVersion = StackingVersions.Latest,
             NextSummaryEndOfDayTicks = _timeProvider.GetUtcNow().UtcDateTime.Date.AddDays(1).AddHours(1).Ticks
         };
         disintegratingPistolProject.Configuration.Settings.Add("IncludeConditionalData", "true");
@@ -145,6 +147,7 @@ public class SampleDataService
             Id = TEST_ROCKET_SHIP_PROJECT_ID,
             Name = "Rocket Ship",
             OrganizationId = organization.Id,
+            StackingVersion = StackingVersions.Latest,
             NextSummaryEndOfDayTicks = _timeProvider.GetUtcNow().UtcDateTime.Date.AddDays(1).AddHours(1).Ticks
         };
 
@@ -214,6 +217,7 @@ public class SampleDataService
             Id = FREE_PROJECT_ID,
             Name = "Free Plan Project",
             OrganizationId = organization.Id,
+            StackingVersion = StackingVersions.Latest,
             NextSummaryEndOfDayTicks = _timeProvider.GetUtcNow().UtcDateTime.Date.AddDays(1).AddHours(1).Ticks
         };
         project.Configuration.Settings.Add("IncludeConditionalData", "true");
@@ -263,6 +267,7 @@ public class SampleDataService
             Id = INTERNAL_PROJECT_ID,
             Name = "Exceptionless",
             OrganizationId = organization.Id,
+            StackingVersion = StackingVersions.Latest,
             NextSummaryEndOfDayTicks = _timeProvider.GetUtcNow().UtcDateTime.Date.AddDays(1).AddHours(1).Ticks
         };
         project.AddDefaultNotificationSettings(userId);

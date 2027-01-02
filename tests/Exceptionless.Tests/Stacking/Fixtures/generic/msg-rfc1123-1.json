@@ -1,0 +1,15 @@
+{
+  "description": "RFC 1123 dates (HTTP Date / Expires headers)",
+  "error": {
+    "type": "ApplicationError",
+    "message": "Token expired at Tue, 02 Jan 2024 03:04:05 GMT"
+  },
+  "expected": {
+    "platform": "generic",
+    "group": "msg-token-expired",
+    "signature": {
+      "ExceptionType": "ApplicationError",
+      "Message": "Token expired at <date>"
+    }
+  }
+}

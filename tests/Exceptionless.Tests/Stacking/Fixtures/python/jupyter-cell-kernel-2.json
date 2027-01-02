@@ -1,0 +1,17 @@
+{
+  "description": "The same unchanged cell after a kernel restart: same cell hash, new pid directory.",
+  "error": {
+    "type": "ZeroDivisionError",
+    "message": "division by zero",
+    "raw_stack_trace": "Traceback (most recent call last):\n  File \"/tmp/ipykernel_31877/2248173011.py\", line 4, in <module>\n    total = summary[\"revenue\"] / summary[\"orders\"]\n            ~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~\nZeroDivisionError: division by zero",
+    "platform": "python"
+  },
+  "expected": {
+    "platform": "python",
+    "group": "jupyter-cell-division",
+    "signature": {
+      "ExceptionType": "ZeroDivisionError",
+      "Method": "ipykernel/2248173011.py:module"
+    }
+  }
+}

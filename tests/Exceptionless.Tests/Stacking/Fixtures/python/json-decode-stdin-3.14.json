@@ -1,0 +1,18 @@
+{
+  "description": "Python 3.14 output (multi-line source excerpts, ~~~^^^ markers) for json.load in a `python -c` one-liner: the only non-stdlib frame is <string>, so there is no app frame; stacks by the innermost json frame and the message.",
+  "error": {
+    "type": "json.decoder.JSONDecodeError",
+    "message": "Expecting value: line 1 column 1 (char 0)",
+    "raw_stack_trace": "Traceback (most recent call last):\n  File \"<string>\", line 1, in <module>\n    import json,sys; [print(i[\"url\"], i[\"title\"][:80]) for i in json.load(sys.stdin)]\n                                                                ~~~~~~~~~^^^^^^^^^^^\n  File \"/usr/lib/python3.14/json/__init__.py\", line 298, in load\n    return loads(fp.read(),\n        cls=cls, object_hook=object_hook,\n        parse_float=parse_float, parse_int=parse_int,\n        parse_constant=parse_constant, object_pairs_hook=object_pairs_hook, **kw)\n  File \"/usr/lib/python3.14/json/__init__.py\", line 352, in loads\n    return _default_decoder.decode(s)\n           ~~~~~~~~~~~~~~~~~~~~~~~^^^\n  File \"/usr/lib/python3.14/json/decoder.py\", line 345, in decode\n    obj, end = self.raw_decode(s, idx=_w(s, 0).end())\n               ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/lib/python3.14/json/decoder.py\", line 363, in raw_decode\n    raise JSONDecodeError(\"Expecting value\", s, err.value) from None\njson.decoder.JSONDecodeError: Expecting value: line 1 column 1 (char 0)",
+    "platform": "python"
+  },
+  "expected": {
+    "platform": "python",
+    "group": "json-stdin-oneliner",
+    "signature": {
+      "ExceptionType": "json.decoder.JSONDecodeError",
+      "Method": "json/decoder.py:raw_decode",
+      "Message": "Expecting value: line <n> column <n> (char <n>)"
+    }
+  }
+}

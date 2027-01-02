@@ -1,0 +1,14 @@
+{
+  "description": "An error raised while handling a KeyError is its own problem: the KeyError it interrupted isn't its cause.",
+  "platform": "python",
+  "error": {
+    "type": "sqlite3.OperationalError",
+    "message": "database is locked",
+    "raw_stack_trace": "Traceback (most recent call last):\n  File \"/srv/shop/users/cache.py\", line 12, in get_user\n    return _cache[user_id]\nKeyError: 'user_id'\n\nDuring handling of the above exception, another exception occurred:\n\nTraceback (most recent call last):\n  File \"/srv/shop/users/views.py\", line 40, in profile\n    user = get_user(request.user_id)\n  File \"/srv/shop/users/cache.py\", line 15, in get_user\n    return _load_from_db(user_id)\nsqlite3.OperationalError: database is locked"
+  },
+  "expected": {
+    "platform": "python",
+    "group": "context-db-error",
+    "inner_types": []
+  }
+}

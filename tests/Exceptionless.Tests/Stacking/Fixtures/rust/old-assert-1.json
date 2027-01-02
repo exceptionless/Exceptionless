@@ -1,0 +1,18 @@
+{
+  "description": "Old-format (pre-1.73) multi-line assert_ne! panic inside tokio's linked list, sent from a mirror registry (rsproxy.cn).",
+  "error": {
+    "type": "panic",
+    "message": "assertion failed: `(left != right)`\n  left: `Some(0x7f5608014ea8)`,\n right: `Some(0x7f5608014ea8)`",
+    "raw_stack_trace": "panicked at 'assertion failed: `(left != right)`\n  left: `Some(0x7f5608014ea8)`,\n right: `Some(0x7f5608014ea8)`', /home/ee/.cargo/registry/src/rsproxy.cn-8f6827c7555bfaf8/tokio-1.27.0/src/util/linked_list.rs:130:9",
+    "platform": "rust"
+  },
+  "expected": {
+    "platform": "rust",
+    "group": "rust-tokio-linked-list",
+    "signature": {
+      "ExceptionType": "panic",
+      "Method": "util/linked_list.rs",
+      "Message": "assertion failed: `(left != right)`"
+    }
+  }
+}

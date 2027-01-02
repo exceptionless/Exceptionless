@@ -1,0 +1,15 @@
+{
+  "description": "Same problem: SQL with string literals",
+  "error": {
+    "type": "ApplicationError",
+    "message": "Duplicate entry 'zed@example.net' for key 'users.email_unique'"
+  },
+  "expected": {
+    "platform": "generic",
+    "group": "msg-sql-dup",
+    "signature": {
+      "ExceptionType": "ApplicationError",
+      "Message": "Duplicate entry '<email>' for key 'users.email_unique'"
+    }
+  }
+}

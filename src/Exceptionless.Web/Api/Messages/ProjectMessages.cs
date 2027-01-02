@@ -34,3 +34,6 @@ public record ChangeProjectEnvironment(string Id, string? Name, UpdateProjectEnv
 public record RemoveProjectEnvironment(string Id, string? Name, HttpContext Context);
 public record ChangeProjectEnvironmentSettings(string Id, UpdateProjectEnvironmentSettings Settings, HttpContext Context);
 public record GetDiscardedProjectEnvironments(string Id, HttpContext Context);
+public record GetProjectStackingSettings(string Id, HttpContext Context);
+public record ChangeProjectStackingSettings(string Id, UpdateProjectStackingSettings Settings, HttpContext Context);
+public record TestProjectStackingRules(string Id, TestStackingRules Request, HttpContext Context);

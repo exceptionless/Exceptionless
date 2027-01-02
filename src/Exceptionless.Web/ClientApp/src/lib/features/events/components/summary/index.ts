@@ -80,6 +80,9 @@ export interface StackErrorSummaryData {
 }
 
 export interface StackLogSummaryData {
+    Level?: string;
+    /** True when the stack is one kind of message from its source, titled with the message. */
+    Pattern?: boolean;
     Source?: string;
     SourceShortName?: string;
 }

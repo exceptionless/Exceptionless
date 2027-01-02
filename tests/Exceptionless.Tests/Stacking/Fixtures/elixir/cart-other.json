@@ -1,0 +1,17 @@
+{
+  "description": "The same error in another function, Shop.Cart.tax, is a different stack.",
+  "platform": "elixir",
+  "error": {
+    "type": "ArithmeticError",
+    "message": "bad argument in arithmetic expression: nil",
+    "raw_stack_trace": "** (ArithmeticError) bad argument in arithmetic expression\n    (shop 0.1.0) lib/shop/cart.ex:40: Shop.Cart.tax/1\n    (shop 0.1.0) lib/shop_web/controllers/cart_controller.ex:12: ShopWeb.CartController.show/2"
+  },
+  "expected": {
+    "platform": "elixir",
+    "group": "elixir-cart-tax",
+    "signature": {
+      "ExceptionType": "ArithmeticError",
+      "Method": "Shop.Cart.tax"
+    }
+  }
+}

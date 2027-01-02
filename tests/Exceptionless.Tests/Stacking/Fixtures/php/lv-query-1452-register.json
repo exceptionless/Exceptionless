@@ -1,0 +1,22 @@
+{
+  "description": "Near miss: the same save in RegisterUser fails a foreign key (MySQL 1452) with the same SQL state 23000. A different bug from the duplicate e-mail.",
+  "platform": null,
+  "submission_method": null,
+  "message": null,
+  "error": {
+    "type": "Illuminate\\Database\\QueryException",
+    "message": "SQLSTATE[23000]: Integrity constraint violation: 1452 Cannot add or update a child row: a foreign key constraint fails (`shop`.`users`, CONSTRAINT `users_team_id_foreign` FOREIGN KEY (`team_id`) REFERENCES `teams` (`id`)) (Connection: mysql, SQL: insert into `users` (`name`, `email`, `team_id`) values (Jane, jane@example.com, 99))",
+    "platform": "php",
+    "raw_stack_trace": "#0 /var/www/html/vendor/laravel/framework/src/Illuminate/Database/Connection.php(790): Illuminate\\Database\\Connection->runQueryCallback('insert into `us...', Array, Object(Closure))\n#1 /var/www/html/vendor/laravel/framework/src/Illuminate/Database/MySqlConnection.php(42): Illuminate\\Database\\Connection->run('insert into `us...', Array, Object(Closure))\n#2 /var/www/html/vendor/laravel/framework/src/Illuminate/Database/Query/Processors/MySqlProcessor.php(35): Illuminate\\Database\\MySqlConnection->insert('insert into `us...', Array, NULL)\n#3 /var/www/html/vendor/laravel/framework/src/Illuminate/Database/Query/Builder.php(3766): Illuminate\\Database\\Query\\Processors\\MySqlProcessor->processInsertGetId(Object(Illuminate\\Database\\Query\\Builder), 'insert into `us...', Array, 'id')\n#4 /var/www/html/vendor/laravel/framework/src/Illuminate/Database/Eloquent/Builder.php(2135): Illuminate\\Database\\Query\\Builder->insertGetId(Array, 'id')\n#5 /var/www/html/vendor/laravel/framework/src/Illuminate/Database/Eloquent/Model.php(1410): Illuminate\\Database\\Eloquent\\Builder->__call('insertGetId', Array)\n#6 /var/www/html/vendor/laravel/framework/src/Illuminate/Database/Eloquent/Model.php(1175): Illuminate\\Database\\Eloquent\\Model->insertAndSetId(Object(Illuminate\\Database\\Eloquent\\Builder), Array)\n#7 /var/www/html/app/Actions/RegisterUser.php(28): Illuminate\\Database\\Eloquent\\Model->save()\n#8 /var/www/html/app/Http/Controllers/RegisterController.php(31): App\\Actions\\RegisterUser->handle(Array)\n#9 /var/www/html/vendor/laravel/framework/src/Illuminate/Routing/ControllerDispatcher.php(46): App\\Http\\Controllers\\RegisterController->store(Object(Illuminate\\Http\\Request))\n#10 /var/www/html/vendor/laravel/framework/src/Illuminate/Routing/Route.php(260): Illuminate\\Routing\\ControllerDispatcher->dispatch(Object(Illuminate\\Routing\\Route), Object(App\\Http\\Controllers\\RegisterController), 'store')\n#11 /var/www/html/vendor/laravel/framework/src/Illuminate/Routing/Route.php(205): Illuminate\\Routing\\Route->runController()\n#12 /var/www/html/vendor/laravel/framework/src/Illuminate/Routing/Router.php(808): Illuminate\\Routing\\Route->run()\n#13 /var/www/html/public/index.php(17): Illuminate\\Foundation\\Application->handleRequest(Object(Illuminate\\Http\\Request))\n#14 {main}"
+  },
+  "expected": {
+    "platform": "php",
+    "group": "register-team-fk",
+    "signature": {
+      "ExceptionType": "Illuminate\\Database\\QueryException",
+      "Method": "App\\Actions\\RegisterUser::handle",
+      "SqlState": "23000",
+      "ErrorCode": "1452"
+    }
+  }
+}
